@@ -50,6 +50,11 @@ internal sealed class Utf8YamlTokenSource
     // The pooled buffer was given back: the locations of the input can no longer be computed
     private bool _bufferReturned;
 
+    // The pooled copy of a string is kept once a deferred location of the text was handed out, which can be resolved
+    // after the source is done: like the copy that is not pooled, it is then left to the garbage collector
+    private readonly bool _keepsBufferForLocations;
+    private bool _handedOutLocation;
+
     private byte[] _buffer;
     private int _start;
     private int _length;
@@ -113,8 +118,9 @@ internal sealed class Utf8YamlTokenSource
     /// <param name="sourceName">The name of the source, for the errors.</param>
     /// <param name="poolsBuffer">
     /// <see langword="true"/> to encode the text to a pooled buffer, which <see cref="ReturnPooledBuffers"/> gives back, so a
-    /// large text does not allocate its copy on the large object heap. The caller must not give the buffer back while a
-    /// deferred location of the text, see <see cref="YamlLocation"/>, can still be resolved.
+    /// large text does not allocate its copy on the large object heap. The buffer is not given back once
+    /// <see cref="TokenLocation"/> handed out a deferred location, which can be resolved after the read, like a location of
+    /// a copy that is not pooled.
     /// </param>
     public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName, bool poolsBuffer)
     {
@@ -127,6 +133,7 @@ internal sealed class Utf8YamlTokenSource
                 var byteCount = StrictUtf8.GetByteCount(yaml);
                 _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
                 _isPooledBuffer = true;
+                _keepsBufferForLocations = true;
                 _length = StrictUtf8.GetBytes(yaml, _buffer);
             }
             else
@@ -305,6 +312,7 @@ internal sealed class Utf8YamlTokenSource
                 start = Math.Min(start, token.Properties.TagStart);
             }
 
+            _handedOutLocation = true;
             return new YamlLocation(this, _tokenBufferOffset + start, _tokenBufferOffset + token.Start + token.Length);
         }
     }
@@ -350,7 +358,7 @@ internal sealed class Utf8YamlTokenSource
             s_cachedBatch = batch;
         }
 
-        if (_isPooledBuffer)
+        if (_isPooledBuffer && !(_keepsBufferForLocations && _handedOutLocation))
         {
             _isPooledBuffer = false;
             _bufferReturned = true;

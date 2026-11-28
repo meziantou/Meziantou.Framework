@@ -1429,14 +1429,14 @@ public static class YamlSerializer
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         ArgumentNullException.ThrowIfNull(yaml);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName, poolsBuffer: true));
     }
 
     private static T? DeserializeCore<T>(YamlTypeInfo<T> typeInfo, string yaml)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         ArgumentNullException.ThrowIfNull(yaml);
-        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName));
+        return DeserializeCore(typeInfo, new Utf8YamlTokenSource(yaml, typeInfo.Options.EffectiveMaxDepth, typeInfo.Options.SourceName, poolsBuffer: true));
     }
 
     private static object? DeserializeCore(YamlTypeInfo typeInfo, ReadOnlySpan<byte> utf8Yaml)

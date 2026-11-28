@@ -34,6 +34,22 @@ public class YamlSerializerApiTests
         #endregion
     }
 
+    // The UTF-8 copy of a string is a pooled buffer, which the serializer gives back: a large document does not allocate
+    // its copy at every call
+    [Fact]
+    public void Deserialize_String_DoesNotAllocateACopyOfTheText()
+    {
+        var yaml = string.Concat(Enumerable.Repeat("# a comment line that the reader skips\n", 5000)) + "42\n";
+        Assert.Equal(42, YamlSerializer.Deserialize<int>(yaml));
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(42, YamlSerializer.Deserialize<int>(yaml));
+        Assert.Equal(42, YamlSerializer.Deserialize(yaml, typeof(int)));
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < yaml.Length / 4, $"Allocated {allocated} bytes for a text of {yaml.Length} characters");
+    }
+
     [Fact]
     public void ReadmeExample_TryDeserialize()
     {

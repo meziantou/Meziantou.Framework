@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -274,8 +275,14 @@ internal sealed class FourierTransform : IDisposable
             case 2:
                 Butterfly2(block, twiddles, stride, m);
                 break;
+            case 3:
+                Butterfly3(block, twiddles, length, stride, m);
+                break;
             case 4:
                 Butterfly4(block, twiddles, stride, m);
+                break;
+            case 5:
+                Butterfly5(block, twiddles, length, stride, m);
                 break;
             default:
                 ButterflyGeneric(block, twiddles, length, stride, m, radix);
@@ -330,8 +337,129 @@ internal sealed class FourierTransform : IDisposable
         }
     }
 
-    /// <summary>A butterfly of any radix (3 and 5), in <c>radix²</c> multiplications per group.</summary>
-    private static void ButterflyGeneric(Span<double> block, ReadOnlySpan<double> twiddles, int length, int stride, int m, int radix)
+    /// <summary>
+    /// <see cref="ButterflyGeneric"/> for the radix 3, unrolled: the same multiplications and additions, in the same order,
+    /// so the same results. The roots of the outputs are the twiddles 0, r and 2r (r = n / 3) for the second output, 0, 2r
+    /// and r for the third one (4r - n).
+    /// </summary>
+    internal static void Butterfly3(Span<double> block, ReadOnlySpan<double> twiddles, int length, int stride, int m)
+    {
+        var rootStep = length / 3;
+        var oneRe = twiddles[0];
+        var oneIm = twiddles[1];
+        var rootRe = twiddles[2 * rootStep];
+        var rootIm = twiddles[(2 * rootStep) + 1];
+        var doubleRootRe = twiddles[4 * rootStep];
+        var doubleRootIm = twiddles[(4 * rootStep) + 1];
+        for (var k = 0; k < m; k++)
+        {
+            var i0 = 2 * k;
+            var i1 = 2 * (k + m);
+            var i2 = 2 * (k + (2 * m));
+            var t1 = 2 * k * stride;
+            var t2 = 4 * k * stride;
+            Multiply(block[i0], block[i0 + 1], twiddles[0], twiddles[1], out var re0, out var im0);
+            Multiply(block[i1], block[i1 + 1], twiddles[t1], twiddles[t1 + 1], out var re1, out var im1);
+            Multiply(block[i2], block[i2 + 1], twiddles[t2], twiddles[t2 + 1], out var re2, out var im2);
+
+            Multiply(re1, im1, oneRe, oneIm, out var a1, out var b1);
+            Multiply(re2, im2, oneRe, oneIm, out var a2, out var b2);
+            var out0Re = re0 + a1 + a2;
+            var out0Im = im0 + b1 + b2;
+
+            Multiply(re1, im1, rootRe, rootIm, out a1, out b1);
+            Multiply(re2, im2, doubleRootRe, doubleRootIm, out a2, out b2);
+            var out1Re = re0 + a1 + a2;
+            var out1Im = im0 + b1 + b2;
+
+            Multiply(re1, im1, doubleRootRe, doubleRootIm, out a1, out b1);
+            Multiply(re2, im2, rootRe, rootIm, out a2, out b2);
+            block[i0] = out0Re;
+            block[i0 + 1] = out0Im;
+            block[i1] = out1Re;
+            block[i1 + 1] = out1Im;
+            block[i2] = re0 + a1 + a2;
+            block[i2 + 1] = im0 + b1 + b2;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ButterflyGeneric"/> for the radix 5, unrolled: the same multiplications and additions, in the same order,
+    /// so the same results. Output s adds the term q times the root <c>(q s mod 5) r</c> (r = n / 5), for q from 1 to 4.
+    /// </summary>
+    internal static void Butterfly5(Span<double> block, ReadOnlySpan<double> twiddles, int length, int stride, int m)
+    {
+        var rootStep = length / 5;
+        Span<double> roots = stackalloc double[10];
+        for (var root = 0; root < 5; root++)
+        {
+            roots[2 * root] = twiddles[2 * root * rootStep];
+            roots[(2 * root) + 1] = twiddles[(2 * root * rootStep) + 1];
+        }
+
+        var w0Re = roots[0];
+        var w0Im = roots[1];
+        var w1Re = roots[2];
+        var w1Im = roots[3];
+        var w2Re = roots[4];
+        var w2Im = roots[5];
+        var w3Re = roots[6];
+        var w3Im = roots[7];
+        var w4Re = roots[8];
+        var w4Im = roots[9];
+        for (var k = 0; k < m; k++)
+        {
+            var i0 = 2 * k;
+            var i1 = 2 * (k + m);
+            var i2 = 2 * (k + (2 * m));
+            var i3 = 2 * (k + (3 * m));
+            var i4 = 2 * (k + (4 * m));
+            Multiply(block[i0], block[i0 + 1], twiddles[0], twiddles[1], out var t0Re, out var t0Im);
+            Multiply(block[i1], block[i1 + 1], twiddles[2 * k * stride], twiddles[(2 * k * stride) + 1], out var t1Re, out var t1Im);
+            Multiply(block[i2], block[i2 + 1], twiddles[4 * k * stride], twiddles[(4 * k * stride) + 1], out var t2Re, out var t2Im);
+            Multiply(block[i3], block[i3 + 1], twiddles[6 * k * stride], twiddles[(6 * k * stride) + 1], out var t3Re, out var t3Im);
+            Multiply(block[i4], block[i4 + 1], twiddles[8 * k * stride], twiddles[(8 * k * stride) + 1], out var t4Re, out var t4Im);
+
+            Sum(t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, t3Re, t3Im, t4Re, t4Im, w0Re, w0Im, w0Re, w0Im, w0Re, w0Im, w0Re, w0Im, out var out0Re, out var out0Im);
+            Sum(t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, t3Re, t3Im, t4Re, t4Im, w1Re, w1Im, w2Re, w2Im, w3Re, w3Im, w4Re, w4Im, out var out1Re, out var out1Im);
+            Sum(t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, t3Re, t3Im, t4Re, t4Im, w2Re, w2Im, w4Re, w4Im, w1Re, w1Im, w3Re, w3Im, out var out2Re, out var out2Im);
+            Sum(t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, t3Re, t3Im, t4Re, t4Im, w3Re, w3Im, w1Re, w1Im, w4Re, w4Im, w2Re, w2Im, out var out3Re, out var out3Im);
+            Sum(t0Re, t0Im, t1Re, t1Im, t2Re, t2Im, t3Re, t3Im, t4Re, t4Im, w4Re, w4Im, w3Re, w3Im, w2Re, w2Im, w1Re, w1Im, out var out4Re, out var out4Im);
+            block[i0] = out0Re;
+            block[i0 + 1] = out0Im;
+            block[i1] = out1Re;
+            block[i1 + 1] = out1Im;
+            block[i2] = out2Re;
+            block[i2 + 1] = out2Im;
+            block[i3] = out3Re;
+            block[i3 + 1] = out3Im;
+            block[i4] = out4Re;
+            block[i4 + 1] = out4Im;
+        }
+
+        // t0 + t1 a + t2 b + t3 c + t4 d, added from the left
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Sum(double t0Re, double t0Im, double t1Re, double t1Im, double t2Re, double t2Im, double t3Re, double t3Im, double t4Re, double t4Im, double aRe, double aIm, double bRe, double bIm, double cRe, double cIm, double dRe, double dIm, out double re, out double im)
+        {
+            re = t0Re;
+            im = t0Im;
+            Multiply(t1Re, t1Im, aRe, aIm, out var termRe, out var termIm);
+            re += termRe;
+            im += termIm;
+            Multiply(t2Re, t2Im, bRe, bIm, out termRe, out termIm);
+            re += termRe;
+            im += termIm;
+            Multiply(t3Re, t3Im, cRe, cIm, out termRe, out termIm);
+            re += termRe;
+            im += termIm;
+            Multiply(t4Re, t4Im, dRe, dIm, out termRe, out termIm);
+            re += termRe;
+            im += termIm;
+        }
+    }
+
+    /// <summary>A butterfly of any radix, in <c>radix²</c> multiplications per group: the reference of <see cref="Butterfly3"/> and <see cref="Butterfly5"/>.</summary>
+    internal static void ButterflyGeneric(Span<double> block, ReadOnlySpan<double> twiddles, int length, int stride, int m, int radix)
     {
         Span<double> terms = stackalloc double[2 * 5];
         var rootStep = length / radix;

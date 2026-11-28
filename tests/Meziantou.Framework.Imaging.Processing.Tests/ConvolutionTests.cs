@@ -3409,6 +3409,53 @@ public sealed class ConvolutionTests
     }
 
     [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void FourierTransformButterfliesMatchTheGenericButterfly(int radix)
+    {
+        // The unrolled butterflies make the multiplications and the additions of the generic one, in the same order: the
+        // same bits, signed zeros included
+        var random = new Random(radix);
+        foreach (var (stride, m) in new[] { (1, 1), (1, 4), (2, 3), (4, 16), (3, 5), (8, 9) })
+        {
+            var length = radix * m * stride;
+            var twiddles = new double[2 * length];
+            for (var k = 0; k < length; k++)
+            {
+                var angle = -2 * Math.PI * k / length;
+                twiddles[2 * k] = Math.Cos(angle);
+                twiddles[(2 * k) + 1] = Math.Sin(angle);
+            }
+
+            var block = new double[2 * radix * m];
+            for (var i = 0; i < block.Length; i++)
+            {
+                block[i] = random.Next(8) switch
+                {
+                    0 => 0d,
+                    1 => -0d,
+                    _ => (random.NextDouble() * 2) - 1,
+                };
+            }
+
+            var expected = block.ToArray();
+            FourierTransform.ButterflyGeneric(expected, twiddles, length, stride, m, radix);
+            var actual = block.ToArray();
+            if (radix == 3)
+            {
+                FourierTransform.Butterfly3(actual, twiddles, length, stride, m);
+            }
+            else
+            {
+                FourierTransform.Butterfly5(actual, twiddles, length, stride, m);
+            }
+
+            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), actual.Select(BitConverter.DoubleToInt64Bits));
+        }
+    }
+
+    [Theory]
     [InlineData(1, 1)]
     [InlineData(7, 8)]
     [InlineData(17, 18)]

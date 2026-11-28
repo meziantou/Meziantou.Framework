@@ -210,6 +210,9 @@ public abstract partial class TomlNode
 
     internal void SetParentUnchecked(TomlNode parent) => Parent = parent;
 
+    // For a node of the pool of the serializer, which is used again once the document is written
+    internal void ClearParent() => Parent = null;
+
     private protected virtual bool HasChildren => false;
 
     internal static TomlNode? Attach(TomlNode parent, TomlNode? node)

@@ -1633,8 +1633,21 @@ public static partial class TomlFuzzTargets
             switch (pair.Value)
             {
                 case LanguageToml.TomlStringSyntax value:
-                    FuzzAssert.Equal(value.Value, element.ValueKind is TomlValueKind.String ? element.GetString() : null, message);
+                {
+                    // TOML lets a parser normalize the new lines of a multi-line string: the oracle writes \n, TomlDocument keeps
+                    // the new lines of the document, like the previous versions of the library. An escaped \r\n is kept by both.
+                    var actual = element.ValueKind is TomlValueKind.String ? element.GetString() : null;
+                    if (value.IsMultiLine && actual is not null)
+                    {
+                        FuzzAssert.Equal(value.Value.Replace("\r\n", "\n", StringComparison.Ordinal), actual.Replace("\r\n", "\n", StringComparison.Ordinal), message);
+                    }
+                    else
+                    {
+                        FuzzAssert.Equal(value.Value, actual, message);
+                    }
+
                     break;
+                }
                 case LanguageToml.TomlIntegerSyntax value:
                     FuzzAssert.True(element.TryGetInt64(out var integer) && integer == value.Value, message);
                     break;
@@ -1669,8 +1682,11 @@ public static partial class TomlFuzzTargets
         _ => false,
     };
 
+    // The limits of the library, which are by design: the nesting depth, and the dates and times that .NET cannot represent, such
+    // as an offset further from UTC than ±14:00
     private static bool IsLimitError(string message)
-        => message.Contains("maximum depth of", StringComparison.Ordinal) || message.Contains("nested too deeply", StringComparison.Ordinal);
+        => message.Contains("maximum depth of", StringComparison.Ordinal) || message.Contains("nested too deeply", StringComparison.Ordinal) ||
+           message.Contains("is valid TOML but cannot be represented", StringComparison.Ordinal);
 
     private static string Canonicalize(object? value, bool tableArraysAsArrays = false)
     {

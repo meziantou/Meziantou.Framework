@@ -20,6 +20,9 @@ public sealed class TomlWriter
     private readonly TomlSerializationOperationState _operationState;
     private readonly TextWriter? _textWriter;
     private readonly TomlOutputBuffer? _output;
+
+    // The nodes of a document written by TomlSerializer, which are used again once it is written
+    private readonly TomlNodePool? _pool;
     private TomlNode? _root;
     private string? _pendingPropertyName;
     private bool _pendingPropertyNameIsLiteral;
@@ -39,8 +42,9 @@ public sealed class TomlWriter
         ArgumentNullException.ThrowIfNull(writer);
     }
 
-    internal TomlWriter(TextWriter? writer, TomlOutputBuffer? output, TomlSerializerOptions? options, TomlSerializationOperationState? operationState)
+    internal TomlWriter(TextWriter? writer, TomlOutputBuffer? output, TomlSerializerOptions? options, TomlSerializationOperationState? operationState, TomlNodePool? pool = null)
     {
+        _pool = pool;
         _textWriter = writer;
         _output = output;
         Options = options ?? TomlSerializerOptions.Default;
@@ -176,7 +180,7 @@ public sealed class TomlWriter
         ArgumentOutOfRangeException.ThrowIfNegative(capacity);
         ValidateContainerDepth();
         var inline = _stack.Count > 0 && _stack.Peek() is TomlArray;
-        var table = new TomlTable(inline, capacity);
+        var table = _pool?.RentTable(inline, capacity) ?? new TomlTable(inline, capacity);
 
         // The table can be an existing table created by the expansion of a dotted key
         _stack.Push((TomlTable)WriteValue(table));
@@ -188,7 +192,7 @@ public sealed class TomlWriter
     public void WriteStartInlineTable()
     {
         ValidateContainerDepth();
-        var table = new TomlTable(inline: true);
+        var table = _pool?.RentTable(inline: true, capacity: 0) ?? new TomlTable(inline: true);
         WriteValue(table);
         _stack.Push(table);
     }
@@ -257,7 +261,7 @@ public sealed class TomlWriter
     public void WriteStartArray()
     {
         ValidateContainerDepth();
-        var array = new TomlArray();
+        var array = _pool?.RentArray() ?? new TomlArray();
         WriteValue(array);
         _stack.Push(array);
     }
@@ -271,7 +275,7 @@ public sealed class TomlWriter
     public void WriteStartTableArray()
     {
         ValidateContainerDepth();
-        var array = new TomlTableArray();
+        var array = _pool?.RentTableArray() ?? new TomlTableArray();
         WriteValue(array);
         _stack.Push(array);
     }
@@ -309,7 +313,7 @@ public sealed class TomlWriter
     public void WriteStringValue(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        WriteValue(TomlValue.Create(value));
+        WriteValue(_pool?.RentString(value) ?? TomlValue.Create(value));
     }
 
     /// <summary>
@@ -318,7 +322,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteIntegerValue(long value)
     {
-        WriteValue(TomlValue.Create(value));
+        WriteValue(_pool?.RentInteger(value) ?? TomlValue.Create(value));
     }
 
     /// <summary>
@@ -327,7 +331,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteFloatValue(double value)
     {
-        WriteValue(TomlValue.Create(value));
+        WriteValue(_pool?.RentFloat(value) ?? TomlValue.Create(value));
     }
 
     // Writes a scalar that another TomlWriter produced, so it is already a TOML value
@@ -368,7 +372,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteBooleanValue(bool value)
     {
-        WriteValue(TomlValue.Create(value));
+        WriteValue(_pool?.RentBoolean(value) ?? TomlValue.Create(value));
     }
 
     /// <summary>
@@ -377,7 +381,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteDateTimeValue(TomlDateTime value)
     {
-        WriteValue(TomlValue.Create(value));
+        WriteValue(_pool?.RentDateTime(value) ?? TomlValue.Create(value));
     }
 
     // Returns the value stored in the document

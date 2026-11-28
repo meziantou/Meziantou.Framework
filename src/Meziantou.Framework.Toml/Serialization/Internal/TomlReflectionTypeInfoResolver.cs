@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
@@ -229,11 +230,20 @@ internal static class TomlReflectionTypeInfoResolver
                 continue;
             }
 
+            var hasSetter = property.SetMethod is not null && (property.SetMethod.IsPublic || HasIncludeAttribute(property));
+
+            // The accessors of a property of a class are called through delegates, which read and write a value type without
+            // boxing it. Like generated code and System.Text.Json, an exception thrown by an accessor is not wrapped.
+            var accessor = PropertyAccessor.TryCreate(type, property, hasSetter);
+            Func<object, object?> getter = accessor is not null
+                ? accessor.GetValue
+                : instance => property.GetValue(instance, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
             Action<object, object?>? setter = null;
-            if (property.SetMethod is not null && (property.SetMethod.IsPublic || HasIncludeAttribute(property)))
+            if (hasSetter)
             {
-                // Like generated code and System.Text.Json, an exception thrown by the setter is not wrapped
-                setter = (instance, value) => property.SetValue(instance, value, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
+                setter = accessor is not null
+                    ? accessor.SetValue
+                    : (instance, value) => property.SetValue(instance, value, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null);
             }
 
             // A property without an accessible setter is read-only; an init accessor makes it writable
@@ -243,7 +253,7 @@ internal static class TomlReflectionTypeInfoResolver
                 property,
                 name,
                 property.PropertyType,
-                instance => property.GetValue(instance, BindingFlags.DoNotWrapExceptions, binder: null, index: null, culture: null),
+                getter,
                 setter,
                 GetOrder(property),
                 writeIgnoreCondition,
@@ -257,7 +267,8 @@ internal static class TomlReflectionTypeInfoResolver
                 CreateFormattingMetadata(property, property.PropertyType),
                 TryCreateMemberConverter(property, property.PropertyType, options),
                 DisallowNullOnSerialize: DisallowNull(property.PropertyType, nullabilityContext?.Create(property).ReadState),
-                DisallowNullOnDeserialize: DisallowNull(property.PropertyType, nullabilityContext?.Create(property).WriteState)));
+                DisallowNullOnDeserialize: DisallowNull(property.PropertyType, nullabilityContext?.Create(property).WriteState),
+                Accessor: accessor));
         }
 
         var fields = GetInstanceFields(type);
@@ -633,7 +644,156 @@ internal static class TomlReflectionTypeInfoResolver
         TomlPropertyMetadata? FormattingMetadata,
         TomlConverter? Converter,
         bool DisallowNullOnSerialize = false,
-        bool DisallowNullOnDeserialize = false);
+        bool DisallowNullOnDeserialize = false,
+        PropertyAccessor? Accessor = null);
+
+    // The members or the parameters that were read: a mask for up to 64 of them, like the generated code, and an array for more
+    [StructLayout(LayoutKind.Auto)]
+    private struct SeenFlags(int count)
+    {
+        private ulong _mask;
+
+        public readonly bool[]? Array { get; } = count > 64 ? new bool[count] : null;
+
+        public readonly ulong Mask => _mask;
+
+        public bool this[int index]
+        {
+            readonly get => Array is null ? (_mask & (1UL << index)) != 0 : Array[index];
+            set
+            {
+                if (Array is not null)
+                {
+                    Array[index] = value;
+                }
+                else if (value)
+                {
+                    _mask |= 1UL << index;
+                }
+                else
+                {
+                    _mask &= ~(1UL << index);
+                }
+            }
+        }
+    }
+
+    private enum AccessorReadResult
+    {
+        // The metadata is not a TomlTypeInfo<T>: the value is read as an object
+        NotTyped,
+        Set,
+        Recovered,
+        Null,
+    }
+
+    // The accessors of a property of a class, called through delegates instead of reflection. The typed methods read and
+    // write a value type without boxing it.
+    [RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+    [RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+    private abstract class PropertyAccessor
+    {
+        public abstract object? GetValue(object instance);
+
+        // Like PropertyInfo.SetValue: null sets the default value of a value type, and a value of another type is rejected
+        public abstract void SetValue(object instance, object? value);
+
+        // Reads the value and sets it. The errors of the value are recovered from like those of the other values. Null is not set
+        // when disallowNull is true.
+        public abstract AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, TomlReaderState startState, bool disallowNull);
+
+        // Writes the key and the value of a value type that cannot be null. Returns false, without writing, for another type.
+        public abstract bool TryWriteNonNullableValueType(TomlWriter writer, object instance, TomlTypeInfo typeInfo, string serializedName, TomlPropertyMetadata? formattingMetadata, TomlDottedKeyHandling? dottedKeyHandling, HashSet<string>? usedKeys);
+
+        // Null for a property that a delegate cannot call, such as a property of a struct or of a pointer type
+        public static PropertyAccessor? TryCreate(Type type, PropertyInfo property, bool hasSetter)
+        {
+            var propertyType = property.PropertyType;
+            if (type.IsValueType || type.ContainsGenericParameters || propertyType.IsPointer || propertyType.IsByRef || propertyType.IsByRefLike || propertyType.IsFunctionPointer || propertyType.ContainsGenericParameters)
+            {
+                return null;
+            }
+
+            try
+            {
+                var accessorType = typeof(PropertyAccessor<,>).MakeGenericType(type, propertyType);
+                var getter = Delegate.CreateDelegate(typeof(Func<,>).MakeGenericType(type, propertyType), property.GetMethod!);
+                var setter = hasSetter ? Delegate.CreateDelegate(typeof(Action<,>).MakeGenericType(type, propertyType), property.SetMethod!) : null;
+                return (PropertyAccessor)Activator.CreateInstance(accessorType, getter, setter)!;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    [RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+    [RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+    private sealed class PropertyAccessor<TDeclaring, TValue>(Func<TDeclaring, TValue> getter, Action<TDeclaring, TValue>? setter) : PropertyAccessor
+        where TDeclaring : class
+    {
+        private static readonly bool IsNonNullableValueType = typeof(TValue).IsValueType && Nullable.GetUnderlyingType(typeof(TValue)) is null;
+
+        public override object? GetValue(object instance) => getter((TDeclaring)instance);
+
+        public override void SetValue(object instance, object? value)
+        {
+            var typed = value switch
+            {
+                TValue v => v,
+                null => default!,
+                _ => throw new ArgumentException($"Object of type '{value.GetType()}' cannot be converted to type '{typeof(TValue)}'.", nameof(value)),
+            };
+
+            setter!((TDeclaring)instance, typed);
+        }
+
+        public override AccessorReadResult TryReadAndSet(TomlReader reader, object instance, TomlTypeInfo typeInfo, TomlReaderState startState, bool disallowNull)
+        {
+            if (setter is null || typeInfo is not TomlTypeInfo<TValue> typed)
+            {
+                return AccessorReadResult.NotTyped;
+            }
+
+            TValue? value;
+            try
+            {
+                value = typed.Read(reader);
+            }
+            catch (TomlException ex) when (reader.TryRecoverValue(ex, startState))
+            {
+                return AccessorReadResult.Recovered;
+            }
+
+            if (value is null && disallowNull)
+            {
+                return AccessorReadResult.Null;
+            }
+
+            setter((TDeclaring)instance, value!);
+            return AccessorReadResult.Set;
+        }
+
+        public override bool TryWriteNonNullableValueType(TomlWriter writer, object instance, TomlTypeInfo typeInfo, string serializedName, TomlPropertyMetadata? formattingMetadata, TomlDottedKeyHandling? dottedKeyHandling, HashSet<string>? usedKeys)
+        {
+            if (!IsNonNullableValueType || typeInfo is not TomlTypeInfo<TValue> typed)
+            {
+                return false;
+            }
+
+            var value = getter((TDeclaring)instance);
+            if (formattingMetadata is not null)
+            {
+                writer.ApplyPropertyMetadata(serializedName, formattingMetadata);
+            }
+
+            writer.WritePropertyName(serializedName, dottedKeyHandling);
+            usedKeys?.Add(serializedName);
+            typed.Write(writer, value);
+            return true;
+        }
+    }
 
     // NullabilityInfoContext is disabled in trimmed applications unless the application opts in
     private static NullabilityInfoContext? CreateNullabilityContext(TomlSerializerOptions options)
@@ -872,6 +1032,14 @@ internal static class TomlReflectionTypeInfoResolver
                     continue;
                 }
 
+                // A value type that cannot be null is never skipped by these conditions: it is written without boxing it
+                var ignoreCondition = member.WriteIgnoreCondition ?? Options.DefaultIgnoreCondition;
+                if (member.Accessor is { } accessor && member.Converter is null && ignoreCondition is TomlIgnoreCondition.Never or TomlIgnoreCondition.WhenWritingNull &&
+                    accessor.TryWriteNonNullableValueType(writer, value, GetMemberTypeInfo(writer.OperationState, i, member.MemberType), member.SerializedName, member.FormattingMetadata, _dottedKeyHandling, usedKeys))
+                {
+                    continue;
+                }
+
                 // The check applies before DefaultIgnoreCondition, but a member whose own ignore condition skips null values is
                 // skipped
                 var memberValue = member.Getter(value);
@@ -880,7 +1048,6 @@ internal static class TomlReflectionTypeInfoResolver
                     throw new TomlException($"The member '{member.Member.Name}' on '{Type.FullName}' cannot be serialized as null because it is declared as non-nullable.");
                 }
 
-                var ignoreCondition = member.WriteIgnoreCondition ?? Options.DefaultIgnoreCondition;
                 if (ShouldIgnoreValue(memberValue, ignoreCondition, member.DefaultValue))
                 {
                     continue;
@@ -1093,6 +1260,21 @@ internal static class TomlReflectionTypeInfoResolver
                     }
 
                     var memberValueStartState = reader.CurrentState;
+
+                    // A property of a class is read and set without boxing its value
+                    if (member.Accessor is { } accessor && member.Setter is not null && member.Converter is null && !member.HasSingleOrArray && member.ObjectCreationHandling != TomlObjectCreationHandling.Populate)
+                    {
+                        var typeInfo = GetMemberTypeInfo(reader.OperationState, memberIndex, member.MemberType);
+                        switch (accessor.TryReadAndSet(reader, instance, typeInfo, memberValueStartState, member.DisallowNullOnDeserialize))
+                        {
+                            case AccessorReadResult.Set:
+                            case AccessorReadResult.Recovered:
+                                continue;
+                            case AccessorReadResult.Null:
+                                throw CreateNullForNonNullableMemberException(reader, name);
+                        }
+                    }
+
                     object? memberValue;
                     try
                     {
@@ -1490,9 +1672,11 @@ internal static class TomlReflectionTypeInfoResolver
             }
 
             var ctorArgs = new object?[_parameters.Length];
-            var ctorSeen = new bool[_parameters.Length];
-            var memberValues = new object?[_members.Count];
-            var memberSeen = new bool[_members.Count];
+            var ctorSeen = new SeenFlags(_parameters.Length);
+
+            // The values of the members that are not bound to a parameter, set once the instance is created: a record has none
+            object?[]? memberValues = null;
+            var memberSeen = new SeenFlags(_members.Count);
             Dictionary<string, object?>? extensionData = null;
 
             string? inlineValueName = null;
@@ -1558,7 +1742,7 @@ internal static class TomlReflectionTypeInfoResolver
                             if (duplicateBinding.MemberIndex is { } duplicateLinkedMemberIndex && duplicateLinkedMemberIndex >= 0 && duplicateLinkedMemberIndex < _members.Count)
                             {
                                 memberSeen[duplicateLinkedMemberIndex] = true;
-                                memberValues[duplicateLinkedMemberIndex] = updatedArgument;
+                                (memberValues ??= new object?[_members.Count])[duplicateLinkedMemberIndex] = updatedArgument;
                             }
 
                             continue;
@@ -1621,7 +1805,7 @@ internal static class TomlReflectionTypeInfoResolver
                         bool extended;
                         try
                         {
-                            extended = ReflectionObjectTomlTypeInfo.TryReadTableHeaderExtension(reader, memberValues, memberIndex, duplicateMember);
+                            extended = ReflectionObjectTomlTypeInfo.TryReadTableHeaderExtension(reader, memberValues ??= new object?[_members.Count], memberIndex, duplicateMember);
                         }
                         catch (TomlException ex) when (reader.TryRecoverValue(ex, extensionStartState))
                         {
@@ -1680,7 +1864,7 @@ internal static class TomlReflectionTypeInfoResolver
                         throw CreateNullForNonNullableMemberException(reader, name);
                     }
 
-                    memberValues[memberIndex] = value;
+                    (memberValues ??= new object?[_members.Count])[memberIndex] = value;
                     continue;
                 }
 
@@ -1735,7 +1919,7 @@ internal static class TomlReflectionTypeInfoResolver
                 reader.OperationState.RecordOrThrow((tableStart.Span ?? tableEnd.Span) is { } span ? new TomlException(span, message) : new TomlException(message));
             }
 
-            ValidateRequiredMembers(reader, memberSeen, seenMask: 0, tableStart, tableEnd);
+            ValidateRequiredMembers(reader, memberSeen.Array, memberSeen.Mask, tableStart, tableEnd);
 
             // The values of this table that have errors are missing, so the instance cannot be created. Errors of the rest of the
             // document do not prevent it.
@@ -1779,13 +1963,13 @@ internal static class TomlReflectionTypeInfoResolver
                             throw TomlException.CreateConfigurationError($"Member '{member.Member.Name}' on '{Type.FullName}' uses [TomlSingleOrArray] but '{member.MemberType.FullName}' doesn't support populating the existing collection.");
                         }
 
-                        reader.OperationState.SingleOrArrayCollections.PopulateExistingFromCollection(member.MemberType, existingValue, memberValues[i]!);
+                        reader.OperationState.SingleOrArrayCollections.PopulateExistingFromCollection(member.MemberType, existingValue, memberValues?[i]!);
                     }
 
                     continue;
                 }
 
-                member.Setter(instance, memberValues[i]);
+                member.Setter(instance, memberValues?[i]);
             }
 
             if (extensionData is not null && extensionData.Count > 0)

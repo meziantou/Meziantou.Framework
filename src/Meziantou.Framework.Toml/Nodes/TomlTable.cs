@@ -339,6 +339,37 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
 
     internal TomlNode GetValueAt(int index) => _entries[index].Value;
 
+    // Clears the table for the pool of the serializer, which uses it for another table
+    internal void ResetForReuse()
+    {
+        // A large array is not kept by the pool
+        if (_entries.Length > 64)
+        {
+            _entries = [];
+        }
+        else
+        {
+            Array.Clear(_entries, 0, _count);
+        }
+
+        _count = 0;
+        _version++;
+        _map = null;
+        IsInline = false;
+        PropertiesMetadata = null;
+        ClearParent();
+    }
+
+    // Prepares a table of the pool for its new keys
+    internal void PrepareForReuse(bool inline, int capacity)
+    {
+        IsInline = inline;
+        if (_entries.Length < capacity)
+        {
+            _entries = new Entry[capacity];
+        }
+    }
+
     // Adds a key that the table does not have, with a value without a parent that does not contain the table, such as a value
     // read from a document. The dictionary of the keys is created when a key is looked up.
     internal void AddUnchecked(string key, TomlNode value)

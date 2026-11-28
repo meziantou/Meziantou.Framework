@@ -1235,7 +1235,10 @@ public static partial class TomlSerializer
         }
 
         var utf8Output = (writer as TomlUtf8TextWriter)?.Output;
-        var tomlWriter = new TomlWriter(utf8Output is null ? writer : null, utf8Output, options, operationState);
+
+        // The nodes of the document are used again for the next document once it is written
+        var pool = TomlNodePool.Rent();
+        var tomlWriter = new TomlWriter(utf8Output is null ? writer : null, utf8Output, options, operationState, pool);
         tomlWriter.WriteStartDocument();
 
         if (options.RootValueHandling == TomlRootValueHandling.WrapInRootKey)
@@ -1251,6 +1254,7 @@ public static partial class TomlSerializer
         }
 
         tomlWriter.WriteEndDocument();
+        TomlNodePool.Return(pool);
     }
 
     private static void WriteDocument(TextWriter writer, Nodes.TomlTable table, TomlSerializerOptions options)

@@ -38,6 +38,9 @@ internal readonly struct TomlNodeCollection<T> : IList<T>
         }
     }
 
+    // For an array of the pool of the serializer: the items are reset by the pool too
+    public void ClearForReuse() => _items.Clear();
+
     public void AddUnchecked(T item)
     {
         item.SetParentUnchecked(_owner);

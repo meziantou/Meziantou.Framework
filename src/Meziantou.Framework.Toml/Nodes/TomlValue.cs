@@ -188,7 +188,14 @@ internal sealed class TomlValue<T> : TomlValue
         TypedValue = value;
     }
 
-    public T TypedValue { get; }
+    public T TypedValue { get; private set; }
+
+    // Sets the value of a node of the pool of the serializer. A default value releases the previous one.
+    internal void SetForReuse(T value)
+    {
+        TypedValue = value;
+        ClearParent();
+    }
 
     public override object Value => TypedValue;
 

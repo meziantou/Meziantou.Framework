@@ -676,6 +676,205 @@ public class NewApiReflectionPocoTests
         Assert.Equal("Inner = 10", TomlSerializer.Serialize(new OptionsOuterModel { Inner = new() { X = 1 } }, otherOptions).TrimEnd());
     }
 
+    // The properties of a class are called through delegates, those of a struct through reflection: both read and write the
+    // same values
+    [Fact]
+    public void Properties_AreReadAndWrittenWhateverTheirDeclaration()
+    {
+        const string Toml = "Base = 1\nVirtual = 2\nPrivateSetter = 3\nInit = 4\nNullable = 5\nText = \"a\"\n";
+
+        var model = TomlSerializer.Deserialize<AccessorDerivedModel>(Toml)!;
+        Assert.Equal((1, 2, 3, 4, 5, "a"), (model.Base, model.Virtual, model.GetPrivateSetter(), model.Init, model.Nullable, model.Text));
+        Assert.Equal(Toml, TomlSerializer.Serialize(model).ReplaceLineEndings("\n"));
+
+        var value = TomlSerializer.Deserialize<AccessorStructModel>("Value = 7\nText = 'b'");
+        Assert.Equal((7, "b"), (value.Value, value.Text));
+        Assert.Equal("Value = 7\nText = \"b\"\n", TomlSerializer.Serialize(value).ReplaceLineEndings("\n"));
+
+        Assert.Null(TomlSerializer.Deserialize<AccessorDerivedModel>("Base = 1")!.Nullable);
+        Assert.Equal("Base = 1\nVirtual = 0\nPrivateSetter = 0\nInit = 0\n", TomlSerializer.Serialize(new AccessorDerivedModel { Base = 1 }, new TomlSerializerOptions { DefaultIgnoreCondition = TomlIgnoreCondition.WhenWritingNull }).ReplaceLineEndings("\n"));
+    }
+
+    public class AccessorBaseModel
+    {
+        public int Base { get; set; }
+
+        public virtual int Virtual { get; set; }
+    }
+
+    public sealed class AccessorDerivedModel : AccessorBaseModel
+    {
+        private int _virtual;
+
+        public override int Virtual { get => _virtual; set => _virtual = value; }
+
+        [TomlInclude]
+        public int PrivateSetter { get; private set; }
+
+        public int Init { get; init; }
+
+        public int? Nullable { get; set; }
+
+        public string? Text { get; set; }
+
+        public int GetPrivateSetter() => PrivateSetter;
+    }
+
+    public struct AccessorStructModel
+    {
+        public int Value { get; set; }
+
+        public string? Text { get; set; }
+    }
+
+    // The constructor path tracks the members it read in an array for a type of more than 64 members
+    [Fact]
+    public void Constructor_WithMoreThan64Members_ReadsEveryMember()
+    {
+        var model = TomlSerializer.Deserialize<WideConstructorModel>("A = 1\nB = 2\nP0 = 3\nP63 = 4\nLast = 5")!;
+        Assert.Equal((1, 2, 3, 4, 5), (model.A, model.B, model.P0, model.P63, model.Last));
+
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<WideConstructorModel>("A = 1\nB = 2\nP0 = 3"));
+        Assert.Contains("Missing required TOML key 'Last'", ex.Message, StringComparison.Ordinal);
+    }
+
+    public sealed class WideConstructorModel(int a, int b)
+    {
+        public int A { get; } = a;
+
+        public int B { get; } = b;
+
+        public int P0 { get; set; }
+
+        public int P1 { get; set; }
+
+        public int P2 { get; set; }
+
+        public int P3 { get; set; }
+
+        public int P4 { get; set; }
+
+        public int P5 { get; set; }
+
+        public int P6 { get; set; }
+
+        public int P7 { get; set; }
+
+        public int P8 { get; set; }
+
+        public int P9 { get; set; }
+
+        public int P10 { get; set; }
+
+        public int P11 { get; set; }
+
+        public int P12 { get; set; }
+
+        public int P13 { get; set; }
+
+        public int P14 { get; set; }
+
+        public int P15 { get; set; }
+
+        public int P16 { get; set; }
+
+        public int P17 { get; set; }
+
+        public int P18 { get; set; }
+
+        public int P19 { get; set; }
+
+        public int P20 { get; set; }
+
+        public int P21 { get; set; }
+
+        public int P22 { get; set; }
+
+        public int P23 { get; set; }
+
+        public int P24 { get; set; }
+
+        public int P25 { get; set; }
+
+        public int P26 { get; set; }
+
+        public int P27 { get; set; }
+
+        public int P28 { get; set; }
+
+        public int P29 { get; set; }
+
+        public int P30 { get; set; }
+
+        public int P31 { get; set; }
+
+        public int P32 { get; set; }
+
+        public int P33 { get; set; }
+
+        public int P34 { get; set; }
+
+        public int P35 { get; set; }
+
+        public int P36 { get; set; }
+
+        public int P37 { get; set; }
+
+        public int P38 { get; set; }
+
+        public int P39 { get; set; }
+
+        public int P40 { get; set; }
+
+        public int P41 { get; set; }
+
+        public int P42 { get; set; }
+
+        public int P43 { get; set; }
+
+        public int P44 { get; set; }
+
+        public int P45 { get; set; }
+
+        public int P46 { get; set; }
+
+        public int P47 { get; set; }
+
+        public int P48 { get; set; }
+
+        public int P49 { get; set; }
+
+        public int P50 { get; set; }
+
+        public int P51 { get; set; }
+
+        public int P52 { get; set; }
+
+        public int P53 { get; set; }
+
+        public int P54 { get; set; }
+
+        public int P55 { get; set; }
+
+        public int P56 { get; set; }
+
+        public int P57 { get; set; }
+
+        public int P58 { get; set; }
+
+        public int P59 { get; set; }
+
+        public int P60 { get; set; }
+
+        public int P61 { get; set; }
+
+        public int P62 { get; set; }
+
+        public int P63 { get; set; }
+
+        public required int Last { get; set; }
+    }
+
     public sealed class OptionsOuterModel
     {
         public OptionsInnerModel? Inner { get; set; }

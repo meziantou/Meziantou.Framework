@@ -134,6 +134,55 @@ public class SerializationTests
         Assert.Equal(value, TomlSerializer.Deserialize<Dictionary<string, string>>(toml)!["a"]);
     }
 
+    // The nodes of a document are used again for the next document of the thread: nothing of a document is in the next one
+    [Fact]
+    public void Serialize_NextDocumentsOfTheThread_HaveOnlyTheirValues()
+    {
+        var large = new Dictionary<string, object>
+        {
+            ["text"] = "a",
+            ["number"] = 1L,
+            ["float"] = 1.5,
+            ["flag"] = true,
+            ["date"] = new DateOnly(2024, 1, 2),
+            ["list"] = new List<object> { 1L, "x" },
+            ["table"] = new Dictionary<string, object> { ["a"] = 1L, ["b"] = 2L, ["c"] = 3L, ["d"] = 4L, ["e"] = 5L },
+            ["tables"] = new List<Dictionary<string, object>> { new() { ["k"] = 1L }, new() { ["k"] = 2L } },
+        };
+
+        var expected = TomlSerializer.Serialize(large);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(expected, TomlSerializer.Serialize(large));
+            Assert.Equal("b = \"y\"\n", TomlSerializer.Serialize(new Dictionary<string, string> { ["b"] = "y" }).ReplaceLineEndings("\n"));
+            Assert.Equal("[t]\nk = 3\n", TomlSerializer.Serialize(new Dictionary<string, Dictionary<string, long>> { ["t"] = new() { ["k"] = 3 } }, new TomlSerializerOptions { InlineTablePolicy = TomlInlineTablePolicy.Never }).ReplaceLineEndings("\n"));
+        }
+    }
+
+    // A converter can serialize another document while its own is written
+    [Fact]
+    public void Serialize_DocumentInAConverter_IsIndependentOfTheOuterDocument()
+    {
+        var options = new TomlSerializerOptions { Converters = [new NestedDocumentConverter()] };
+
+        var toml = TomlSerializer.Serialize(new Dictionary<string, NestedDocumentValue> { ["a"] = new("x"), ["b"] = new("y") }, options);
+
+        Assert.Equal("a = \"inner = \\\"x\\\"\\n\"\nb = \"inner = \\\"y\\\"\\n\"\n", toml.ReplaceLineEndings("\n"));
+    }
+
+    public sealed record NestedDocumentValue(string Value);
+
+    private sealed class NestedDocumentConverter : TomlConverter<NestedDocumentValue>
+    {
+        public override NestedDocumentValue? Read(TomlReader reader) => throw new NotSupportedException();
+
+        public override void Write(TomlWriter writer, NestedDocumentValue value)
+        {
+            var inner = TomlSerializer.Serialize(new Dictionary<string, string> { ["inner"] = value.Value }).ReplaceLineEndings("\n");
+            writer.WriteStringValue(inner);
+        }
+    }
+
     [Fact]
     public void Serialize_DictionaryKeysMappedToTheSameName_Throws()
     {

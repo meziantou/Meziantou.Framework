@@ -42,6 +42,13 @@ public sealed class TomlTableArray : TomlNode, IList<TomlTable>
 
     internal void AddUnchecked(TomlTable item) => _items.AddUnchecked(item);
 
+    // Clears the array for the pool of the serializer
+    internal void ResetForReuse()
+    {
+        _items.ClearForReuse();
+        ClearParent();
+    }
+
     /// <summary>Inserts a table.</summary>
     public void Insert(int index, TomlTable item) => _items.Insert(index, item);
 

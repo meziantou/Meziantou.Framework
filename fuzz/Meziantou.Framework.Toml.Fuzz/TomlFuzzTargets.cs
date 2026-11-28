@@ -225,6 +225,14 @@ public static partial class TomlFuzzTargets
                 FuzzAssert.True(!isSpecial || double.IsNaN(number) || double.IsInfinity(number), "A float with SpecialFloat is finite");
                 FuzzAssert.True(!double.IsNaN(number) || isSpecial, "A NaN float does not have SpecialFloat");
                 FuzzAssert.Equal(value.Contains((byte)'_'), (flags & Utf8TomlTokenFlags.HasUnderscores) != Utf8TomlTokenFlags.None, "The HasUnderscores flag does not match the float");
+                if (!isSpecial)
+                {
+                    // The reader parses short decimals itself: the value must be the one of the BCL parser
+                    var digits = StrictUtf8.GetString(value).Replace("_", "", StringComparison.Ordinal);
+                    var expected = double.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture);
+                    FuzzAssert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(number), $"The float {digits} is not the value of double.Parse");
+                }
+
                 text.Append(' ').Append(BitConverter.DoubleToInt64Bits(number).ToString("X16", CultureInfo.InvariantCulture));
                 break;
             }

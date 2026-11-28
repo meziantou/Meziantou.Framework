@@ -792,7 +792,7 @@ public ref partial struct Utf8TomlReader
         }
         else if (IsBareKeyByte(b))
         {
-            var index = buffer[pos..].IndexOfAnyExcept(BareKeyBytes);
+            var index = IndexOfAnyExceptBare(buffer[pos..], BareKeyBytes, isValue: false);
             if (index < 0)
             {
                 if (!_isFinalBlock)
@@ -1062,7 +1062,7 @@ public ref partial struct Utf8TomlReader
 
     private readonly bool TryGetBareRunEnd(int pos, out int end)
     {
-        var index = _buffer[pos..].IndexOfAnyExcept(BareValueBytes);
+        var index = IndexOfAnyExceptBare(_buffer[pos..], BareValueBytes, isValue: true);
         if (index < 0)
         {
             end = _buffer.Length;
@@ -1071,6 +1071,29 @@ public ref partial struct Utf8TomlReader
 
         end = pos + index;
         return true;
+    }
+
+    // Keys and values are usually short: a loop finds the end of a short one faster than a vectorized search, which takes over
+    // after 16 bytes. Returns -1 when every byte matches, like IndexOfAnyExcept.
+    private static int IndexOfAnyExceptBare(ReadOnlySpan<byte> span, SearchValues<byte> values, bool isValue)
+    {
+        var length = Math.Min(span.Length, 16);
+        for (var i = 0; i < length; i++)
+        {
+            var b = span[i];
+            if (!IsBareKeyByte(b) && !(isValue && b is (byte)'+' or (byte)'.' or (byte)':'))
+            {
+                return i;
+            }
+        }
+
+        if (length == span.Length)
+        {
+            return -1;
+        }
+
+        var index = span[length..].IndexOfAnyExcept(values);
+        return index < 0 ? -1 : length + index;
     }
 
     private static bool TryGetSpecialFloat(ReadOnlySpan<byte> text, out double value)

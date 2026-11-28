@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -53,6 +54,25 @@ public sealed class Utf8TomlReaderTests
             ],
             tokens.Select(token => (token.Type, token.Value)));
         Assert.Equal([false, false, true], tokens.Take(3).Select(token => (token.Flags & Utf8TomlTokenFlags.LastKeySegment) != Utf8TomlTokenFlags.None));
+    }
+
+    // An ASCII value is compared with the text without transcoding it
+    [Theory]
+    [InlineData("a = 'abc'", "abc", true)]
+    [InlineData("a = 'abc'", "abd", false)]
+    [InlineData("a = 'abc'", "ab", false)]
+    [InlineData("a = '\u00E9'", "\u00E9", true)]
+    [InlineData("a = '\u00E9'", "ab", false)]
+    [InlineData("a = '\u00E9a'", "\u00E9", false)]
+    [InlineData("a = \"a\\u0062c\"", "abc", true)]
+    [InlineData("a = 'ab'", "aé", false)]
+    public void ValueTextEquals_ComparesTheText(string toml, string text, bool expected)
+    {
+        var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes(toml));
+        Assert.True(reader.Read());
+        Assert.True(reader.Read());
+        Assert.Equal(expected, reader.ValueTextEquals(text));
+        Assert.Equal(expected, reader.ValueTextEquals(text.AsSpan()));
     }
 
     [Theory]
@@ -126,6 +146,65 @@ public sealed class Utf8TomlReaderTests
         reader.Read();
         reader.Read();
         Assert.Equal(expected.Value, reader.GetDouble());
+    }
+
+    // The reader parses decimals of up to 15 digits itself: the values must be the ones of double.Parse, including -0.0
+    [Theory]
+    [InlineData("0.0")]
+    [InlineData("-0.0")]
+    [InlineData("+0.5")]
+    [InlineData("0.1")]
+    [InlineData("0.3")]
+    [InlineData("123456789012345.0")]
+    [InlineData("1234567890123456.0")]
+    [InlineData("0.000000000000001")]
+    [InlineData("9007199254740993.0")]
+    [InlineData("1.7976931348623157")]
+    public void Floats_AreTheValuesOfDoubleParse(string text)
+    {
+        AssertFloat(text);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void Floats_RandomDecimals_AreTheValuesOfDoubleParse()
+    {
+        var random = new Random(42);
+        var builder = new StringBuilder();
+        for (var i = 0; i < 20_000; i++)
+        {
+            builder.Clear();
+            if (random.Next(3) == 0)
+            {
+                builder.Append(random.Next(2) == 0 ? '-' : '+');
+            }
+
+            // 1 to 18 digits, around the 15 digits the reader parses itself
+            var digitCount = random.Next(1, 19);
+            var integerDigits = random.Next(1, digitCount + 1);
+            builder.Append(integerDigits == 1 ? (char)('0' + random.Next(10)) : (char)('1' + random.Next(9)));
+            for (var j = 1; j < integerDigits; j++)
+            {
+                builder.Append((char)('0' + random.Next(10)));
+            }
+
+            builder.Append('.');
+            for (var j = integerDigits; j < Math.Max(digitCount, integerDigits + 1); j++)
+            {
+                builder.Append((char)('0' + random.Next(10)));
+            }
+
+            AssertFloat(builder.ToString());
+        }
+    }
+
+    private static void AssertFloat(string text)
+    {
+        var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes("a = " + text));
+        reader.Read();
+        reader.Read();
+        var expected = double.Parse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(reader.GetDouble()));
     }
 
     [Theory]

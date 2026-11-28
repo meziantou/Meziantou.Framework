@@ -132,6 +132,12 @@ internal static class Utf8TomlStringDecoder
 
     public static bool ValueEquals(ReadOnlySpan<byte> raw, Utf8TomlTokenFlags flags, ReadOnlySpan<char> other)
     {
+        // An ASCII value is compared without transcoding the other value. Any other text is compared below.
+        if (IsRaw(flags) && raw.Length == other.Length && Ascii.Equals(raw, other))
+        {
+            return true;
+        }
+
         // A UTF-16 code unit is 1 to 3 UTF-8 bytes
         if (other.Length > raw.Length || (IsRaw(flags) && (long)other.Length * 3 < raw.Length))
         {

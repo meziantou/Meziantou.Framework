@@ -218,6 +218,132 @@ public sealed class Utf8YamlReaderTests
         Assert.Equal(1024, ReadEvents(Encoding.UTF8.GetBytes(new string('k', 1024) + ": v\n")).Split('\n').Single(line => line.StartsWith("=VAL :k", StringComparison.Ordinal)).Length - "=VAL :".Length);
     }
 
+    public static TheoryData<string> AllYamlTestSuiteCases() => YamlTestSuite.Ids(_ => true);
+
+    // The fast paths of the common nodes read the same tokens as the general path, and report the same errors, also with
+    // other line breaks, another indentation, and a few bytes of the grammar inserted, removed or replaced
+    [Theory]
+    [MemberData(nameof(AllYamlTestSuiteCases))]
+    public void YamlTestSuite_FastPaths_ReadTheSameTokensAsTheGeneralPath(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+        // The mutations are the same from one run to the next: string.GetHashCode is randomized
+        var random = new Random(id.Aggregate(17, (hash, c) => (hash * 31) + c));
+        foreach (var variant in GetVariants(yaml))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 1, 7]);
+            for (var i = 0; i < 20; i++)
+            {
+                AssertFastPathsReadTheSameTokens(Mutate(variant, random), [0, 7]);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CorpusDocuments))]
+    public void Corpus_FastPaths_ReadTheSameTokensAsTheGeneralPath(string name)
+    {
+        foreach (var variant in GetVariants(ReadCorpus(name)))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 7]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TestFiles))]
+    public void TestFiles_FastPaths_ReadTheSameTokensAsTheGeneralPath(string name)
+    {
+        using var reader = new StreamReader(typeof(Utf8YamlReaderTests).Assembly.GetManifestResourceStream("Meziantou.Framework.Yaml.Tests.files." + name)!);
+        foreach (var variant in GetVariants(reader.ReadToEnd()))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 1, 7]);
+        }
+    }
+
+    private static string[] GetVariants(string yaml) =>
+    [
+        yaml,
+        yaml.Replace("\n", "\r\n", StringComparison.Ordinal),
+        yaml.Replace("\n ", "\n         ", StringComparison.Ordinal),
+    ];
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static byte[] Mutate(string yaml, Random random)
+    {
+        ReadOnlySpan<byte> alphabet = " \t\n\r:#-?&*!|>'\"%@`,[]{}abc19."u8;
+        var bytes = new List<byte>(Encoding.UTF8.GetBytes(yaml));
+        var count = random.Next(1, 4);
+        for (var i = 0; i < count; i++)
+        {
+            var position = bytes.Count == 0 ? 0 : random.Next(bytes.Count);
+            switch (random.Next(3))
+            {
+                case 0:
+                    bytes.Insert(position, alphabet[random.Next(alphabet.Length)]);
+                    break;
+
+                case 1 when bytes.Count > 0:
+                    bytes.RemoveAt(position);
+                    break;
+
+                case 2 when bytes.Count > 0:
+                    bytes[position] = alphabet[random.Next(alphabet.Length)];
+                    break;
+            }
+        }
+
+        return [.. bytes];
+    }
+
+    private static void AssertFastPathsReadTheSameTokens(string yaml, int[] chunkSizes) => AssertFastPathsReadTheSameTokens(Encoding.UTF8.GetBytes(yaml), chunkSizes);
+
+    private static void AssertFastPathsReadTheSameTokens(byte[] utf8, int[] chunkSizes)
+    {
+        foreach (var chunkSize in chunkSizes)
+        {
+            Assert.Equal(ReadAllTokens(utf8, chunkSize, generalPathOnly: true), ReadAllTokens(utf8, chunkSize, generalPathOnly: false));
+        }
+    }
+
+    // Every field of every token, read in one buffer (chunkSize 0) or in parts like a stream, and the error that ends the input
+    private static string ReadAllTokens(byte[] utf8, int chunkSize, bool generalPathOnly)
+    {
+        var tokens = new StringBuilder();
+        try
+        {
+            var state = default(Utf8YamlReaderState);
+            var start = 0;
+            var available = chunkSize == 0 ? utf8.Length : Math.Min(chunkSize, utf8.Length);
+            while (true)
+            {
+                var isFinalBlock = start + available == utf8.Length;
+                var reader = new Utf8YamlReader(utf8.AsSpan(start, available), isFinalBlock, state) { GeneralPathOnly = generalPathOnly };
+                while (reader.Read())
+                {
+                    tokens.Append(FormattableString.Invariant($"{reader.TokenKind} {reader.TokenFlags} {reader.BufferOffset + reader.TokenStart}+{reader.TokenLength} i={reader.IndicatorOffset} k={reader.ExplicitKeyIndicatorOffset} a={reader.AnchorStart}+{reader.AnchorLength} t={reader.TagStart}+{reader.TagLength} d={reader.CurrentDepth}"));
+                    if (reader.TokenKind is Utf8YamlTokenKind.Scalar)
+                    {
+                        tokens.Append(" raw=").Append(reader.ValueIsRaw).Append(" v=").Append(reader.GetString());
+                    }
+
+                    tokens.Append('\n');
+                }
+
+                if (isFinalBlock)
+                    return tokens.ToString();
+
+                var consumed = reader.BytesConsumed;
+                state = reader.CurrentState;
+                start += consumed;
+                available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+            }
+        }
+        catch (YamlException ex)
+        {
+            return tokens.Append("error: ").Append(ex.Message).ToString();
+        }
+    }
+
     private static void AssertEventsMatchScannerParser(string yaml)
     {
         string expected;

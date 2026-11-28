@@ -50,6 +50,9 @@ public ref struct Utf8YamlReader
     private bool _stoppedAtIncompleteToken;
     private int _readCount;
 
+    // Set by the tests, which check that the fast paths of the common nodes read the same tokens as the general path
+    private bool _generalPathOnly;
+
     // Absolute offset of the first byte of the buffer, and number of lines before it
     private readonly long _bufferStart;
     private readonly int _lineNumber;
@@ -466,6 +469,16 @@ public ref struct Utf8YamlReader
     /// the state after the last complete token.
     /// </summary>
     internal readonly bool StoppedAtIncompleteToken => _stoppedAtIncompleteToken;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether every node is read by the general path, without the fast paths of the
+    /// common nodes of block collections, which must read the same tokens and report the same errors.
+    /// </summary>
+    internal bool GeneralPathOnly
+    {
+        readonly get => _generalPathOnly;
+        set => _generalPathOnly = value;
+    }
 
     /// <summary>
     /// Gets the number of calls to <see cref="Read"/> that returned a token, which is exact for a reader created with
@@ -1102,7 +1115,7 @@ public ref struct Utf8YamlReader
     {
         var buffer = _buffer;
         var start = _pos;
-        if (_properties.HasValue || !char.IsAsciiLetterOrDigit((char)buffer[start]))
+        if (_generalPathOnly || _properties.HasValue || !char.IsAsciiLetterOrDigit((char)buffer[start]))
             return false;
 
         // A '#' that starts a comment, a line break, a byte to validate and the end of the input are read by the general path
@@ -1292,7 +1305,7 @@ public ref struct Utf8YamlReader
     /// </returns>
     private bool TryReadSingleLinePlainScalar(int parentIndent, bool sequenceEntry)
     {
-        if (_properties.HasValue || _explicitKeyIndicator >= 0)
+        if (_generalPathOnly || _properties.HasValue || _explicitKeyIndicator >= 0)
             return false;
 
         // The indicator is followed by spaces, then by a letter or a digit, which starts no other node and needs no validation.

@@ -62,11 +62,18 @@ public static class YamlFuzzTargets
     /// every document that parser accepts. Its tokens, indicators and properties cover every byte that is not
     /// whitespace, a line break or a comment. Reading the input in parts gives the same tokens at the same positions,
     /// and <see cref="YamlDocument"/> holds the same nodes. A clone of a node holds the same nodes at the same positions.
+    /// The fast paths of the common nodes read the same tokens, and report the same errors, as the general path.
     /// </summary>
     private static void Utf8Reader(ReadOnlySpan<byte> data)
     {
         var yaml = FuzzText.Decode(data);
         var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var partSize = 1 + (data.Length % 13);
+        foreach (var chunkSize in (int[])[0, partSize])
+        {
+            FuzzAssert.Equal(ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: true), ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: false), $"The fast paths and the general path read different tokens (parts of {chunkSize} bytes)");
+        }
+
         var actual = ReadUtf8ReaderNodes(utf8);
         if (actual.Error is null)
         {
@@ -355,6 +362,39 @@ public static class YamlFuzzTargets
             state = reader.CurrentState;
             start += consumed;
             available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+        }
+    }
+
+    // Every field of every token, read in one buffer (chunkSize 0) or in parts like a stream, and the error that ends the input
+    private static string ReadUtf8ReaderTokens(byte[] utf8, int chunkSize, bool generalPathOnly)
+    {
+        var tokens = new StringBuilder();
+        try
+        {
+            var state = default(Utf8YamlReaderState);
+            var start = 0;
+            var available = chunkSize == 0 ? utf8.Length : Math.Min(chunkSize, utf8.Length);
+            while (true)
+            {
+                var isFinalBlock = start + available == utf8.Length;
+                var reader = new Utf8YamlReader(utf8.AsSpan(start, available), isFinalBlock, state) { GeneralPathOnly = generalPathOnly };
+                while (reader.Read())
+                {
+                    tokens.Append(CultureInfo.InvariantCulture, $"{reader.TokenKind} {reader.TokenFlags} {reader.BufferOffset + reader.TokenStart}+{reader.TokenLength} i={reader.IndicatorOffset} k={reader.ExplicitKeyIndicatorOffset} a={reader.AnchorStart}+{reader.AnchorLength} t={reader.TagStart}+{reader.TagLength} d={reader.CurrentDepth} {(reader.TokenKind is Utf8YamlTokenKind.Scalar ? reader.GetString() : "")}\n");
+                }
+
+                if (isFinalBlock)
+                    return tokens.ToString();
+
+                var consumed = reader.BytesConsumed;
+                state = reader.CurrentState;
+                start += consumed;
+                available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+            }
+        }
+        catch (YamlException ex)
+        {
+            return tokens.Append("error: ").Append(ex.Message).ToString();
         }
     }
 

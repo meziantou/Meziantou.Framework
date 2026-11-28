@@ -2473,9 +2473,9 @@ internal sealed partial class TextLayoutEngine
         // Most lists have about one entry per glyph of the lines: they are given that capacity, so that filling them
         // does not grow them again and again (the limit on the glyphs is checked below).
         var glyphCapacity = (int)Math.Min(_glyphCount, _limits.MaxTextGlyphs + 1L);
-        var glyphs = new List<int>(glyphCapacity);
-        var positions = new List<double>(glyphCapacity * 2);
-        var anchors = new List<double>(glyphCapacity);
+        var glyphs = new LayoutArrayBuilder<int>(glyphCapacity);
+        var positions = new LayoutArrayBuilder<double>(glyphCapacity * 2);
+        var anchors = new LayoutArrayBuilder<double>(glyphCapacity);
         var runs = new List<GlyphRun>();
         var brushes = new List<Brush?>();
         var decorations = new List<DecorationRectangle>();
@@ -2489,9 +2489,10 @@ internal sealed partial class TextLayoutEngine
 
         // The rectangle of each placeholder, in the order of the text; empty for one the layout does not hold
         var placeholders = placeholderCount == 0 ? [] : new RectangleD[placeholderCount];
-        var hitBoxes = new List<TextHitBox>(glyphCapacity);
+        var hitBoxes = new LayoutArrayBuilder<TextHitBox>(glyphCapacity);
         var hitBoxStarts = new int[_lines.Count + 1];
-        var boundaries = new List<int>(_text.Length + _lines.Count);
+        // The boundaries of the characters of the clusters of several characters: few of them in most texts
+        var boundaries = new List<int>();
         var clusters = new List<int>();
         var textLines = new TextLine[_lines.Count];
 
@@ -2727,9 +2728,9 @@ internal sealed partial class TextLayoutEngine
             SubpixelRendering = _options.SubpixelRendering,
             Brushes = [.. brushes],
             Runs = [.. runs],
-            Glyphs = [.. glyphs],
-            Positions = [.. positions],
-            Anchors = [.. anchors],
+            Glyphs = glyphs.ToArray(),
+            Positions = positions.ToArray(),
+            Anchors = anchors.ToArray(),
             Decorations = [.. decorations],
             Backgrounds = [.. backgrounds],
             Outlines = [.. outlines],
@@ -2751,7 +2752,7 @@ internal sealed partial class TextLayoutEngine
             IsTruncated = _isTruncated,
             HasMissingGlyphs = _hasMissingGlyphs,
             TextLength = _text.Length,
-            HitBoxes = [.. hitBoxes],
+            HitBoxes = hitBoxes.ToArray(),
             HitBoxStarts = hitBoxStarts,
             CharacterBoundaries = [.. boundaries],
         };
@@ -2881,7 +2882,7 @@ internal sealed partial class TextLayoutEngine
     /// of the text, or to the end of the line. What a line adds to its text (a hyphen, an ellipsis) has no character,
     /// and is not a place of the text.
     /// </remarks>
-    private void AddHitBoxes(Line line, ReadOnlySpan<PlacedGlyph> placed, double x, List<TextHitBox> hitBoxes, List<int> boundaries, List<int> clusters)
+    private void AddHitBoxes(Line line, ReadOnlySpan<PlacedGlyph> placed, double x, LayoutArrayBuilder<TextHitBox> hitBoxes, List<int> boundaries, List<int> clusters)
     {
         // The first characters of the clusters, in the order of the text
         clusters.Clear();

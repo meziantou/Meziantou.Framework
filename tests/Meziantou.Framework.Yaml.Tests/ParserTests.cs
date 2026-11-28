@@ -124,6 +124,133 @@ public class ParserTests : ParserTestHelper
         Assert.Equal(expected.Message, actual.Message);
     }
 
+    public static TheoryData<string> AllYamlTestSuiteIds() => YamlTestSuite.Ids(_ => true);
+
+    // The parser computes the locations of the tokens of a batch together: they are the ones that the token source computes
+    // for each token when they are asked for, also with other line breaks, byte order marks, non-ASCII characters, and a
+    // few bytes of the grammar inserted, removed or replaced
+    [Theory]
+    [MemberData(nameof(AllYamlTestSuiteIds))]
+    public void YamlTestSuite_LocationsComputedByBatch_AreTheLocationsOfEachToken(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+
+        // The mutations are the same from one run to the next: string.GetHashCode is randomized
+        var random = new Random(id.Aggregate(17, (hash, c) => (hash * 31) + c));
+        foreach (var variant in GetLocationVariants(yaml))
+        {
+            AssertLocationsComputedByBatch(variant, trickle: true);
+            for (var i = 0; i < 10; i++)
+            {
+                AssertLocationsComputedByBatch(Mutate(variant, random), trickle: false);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Utf8YamlReaderTests.CorpusDocuments), MemberType = typeof(Utf8YamlReaderTests))]
+    public void Corpus_LocationsComputedByBatch_AreTheLocationsOfEachToken(string name)
+    {
+        foreach (var variant in GetLocationVariants(ReadResource("corpus." + name + ".yaml")))
+        {
+            AssertLocationsComputedByBatch(variant, trickle: false);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Utf8YamlReaderTests.TestFiles), MemberType = typeof(Utf8YamlReaderTests))]
+    public void TestFiles_LocationsComputedByBatch_AreTheLocationsOfEachToken(string name)
+    {
+        foreach (var variant in GetLocationVariants(ReadResource("Meziantou.Framework.Yaml.Tests.files." + name)))
+        {
+            AssertLocationsComputedByBatch(variant, trickle: true);
+        }
+    }
+
+    private static string ReadResource(string nameSuffix)
+    {
+        var assembly = typeof(ParserTests).Assembly;
+        var resourceName = assembly.GetManifestResourceNames().Single(resource => resource.EndsWith(nameSuffix, StringComparison.Ordinal));
+        using var reader = new StreamReader(assembly.GetManifestResourceStream(resourceName)!);
+        return reader.ReadToEnd();
+    }
+
+    private static string[] GetLocationVariants(string yaml) =>
+    [
+        yaml,
+        yaml.Replace("\n", "\r\n", StringComparison.Ordinal),
+        yaml.Replace("\n", "\r", StringComparison.Ordinal),
+        "\uFEFF" + yaml,
+        yaml.Replace(" ", " é", StringComparison.Ordinal).Replace("\n", "\n\uFEFF# \U0001F600 comment\n", StringComparison.Ordinal),
+    ];
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static string Mutate(string yaml, Random random)
+    {
+        const string Alphabet = " \t\n\r:#-?&*!|>'\"%@`,[]{}abc19é\uFEFF";
+        var builder = new StringBuilder(yaml);
+        var count = random.Next(1, 4);
+        for (var i = 0; i < count; i++)
+        {
+            var position = builder.Length == 0 ? 0 : random.Next(builder.Length);
+            switch (random.Next(3))
+            {
+                case 0:
+                    builder.Insert(position, Alphabet[random.Next(Alphabet.Length)]);
+                    break;
+
+                case 1 when builder.Length > 0:
+                    builder.Remove(position, 1);
+                    break;
+
+                case 2 when builder.Length > 0:
+                    builder[position] = Alphabet[random.Next(Alphabet.Length)];
+                    break;
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AssertLocationsComputedByBatch(string yaml, bool trickle)
+    {
+        var expected = ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null));
+        Assert.Equal(expected, ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }));
+        if (trickle)
+        {
+            using var reader = CreateTrickleStreamReader(yaml);
+            using var expectedReader = CreateTrickleStreamReader(yaml);
+            Assert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(expectedReader, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(reader, maxDepth: 64, sourceName: null) { ComputesMarksByBatch = true }));
+        }
+    }
+
+    // The events and their locations, and the error that ends the input
+    private static string ReadTokenLocations(Utf8YamlTokenSource source)
+    {
+        var result = new StringBuilder();
+        try
+        {
+            while (source.Read())
+            {
+                var current = source.CreateEvent();
+                result.Append(CultureInfo.InvariantCulture, $"{current} {current.Start.Index}:{current.Start.Line}:{current.Start.Column}..{current.End.Index}:{current.End.Line}:{current.End.Column}\n");
+            }
+
+            var end = source.Start;
+            result.Append(CultureInfo.InvariantCulture, $"end {end.Index}:{end.Line}:{end.Column}\n");
+        }
+        catch (YamlException ex)
+        {
+            result.Append("error: ").Append(ex.Message);
+        }
+        finally
+        {
+            source.ReturnPooledBuffers();
+        }
+
+        return result.ToString();
+    }
+
     private static StreamReader CreateTrickleStreamReader(string yaml)
     {
         // The byte order mark of the document, if any, is kept as a character, like the string parser sees it

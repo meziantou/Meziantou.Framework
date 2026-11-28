@@ -11,12 +11,13 @@ internal sealed class Utf8YamlParser : IParser
 
     public Utf8YamlParser(string yaml, int maxDepth, string? sourceName)
     {
-        _source = new Utf8YamlTokenSource(yaml, maxDepth, sourceName);
+        // The events hold their locations, so the copy of the text is pooled and given back at the end of the stream
+        _source = new Utf8YamlTokenSource(yaml, maxDepth, sourceName, poolsBuffer: true) { ComputesMarksByBatch = true };
     }
 
     public Utf8YamlParser(TextReader reader, int maxDepth, string? sourceName)
     {
-        _source = new Utf8YamlTokenSource(reader, maxDepth, sourceName);
+        _source = new Utf8YamlTokenSource(reader, maxDepth, sourceName) { ComputesMarksByBatch = true };
     }
 
     public ParsingEvent? Current { get; private set; }
@@ -45,6 +46,9 @@ internal sealed class Utf8YamlParser : IParser
         var end = _source.Start;
         Current = new StreamEnd(end, end);
         _streamEnded = true;
+
+        // The events hold their locations: the pooled copy of the text is no longer needed
+        _source.ReturnPooledBuffers();
         return true;
     }
 }

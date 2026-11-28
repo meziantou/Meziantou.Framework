@@ -818,6 +818,36 @@ public static class YamlFuzzTargets
             using var reader = new StreamReader(new TrickleStream(data.ToArray()), encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 16);
             FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(reader)), "The string and StreamReader buffers produce different events");
         }
+
+        // The parser computes the locations of the tokens of a batch together: they are the ones computed for each token
+        FuzzAssert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }), "The locations computed by batch are not the locations of each token");
+    }
+
+    // The events of a token source and their locations, and the error that ends the input
+    private static string ReadTokenLocations(Utf8YamlTokenSource source)
+    {
+        var result = new StringBuilder();
+        try
+        {
+            while (source.Read())
+            {
+                var current = source.CreateEvent();
+                result.Append(CultureInfo.InvariantCulture, $"{current} {current.Start.Index}:{current.Start.Line}:{current.Start.Column}..{current.End.Index}:{current.End.Line}:{current.End.Column}\n");
+            }
+
+            var end = source.Start;
+            result.Append(CultureInfo.InvariantCulture, $"end {end.Index}:{end.Line}:{end.Column}\n");
+        }
+        catch (YamlException ex)
+        {
+            result.Append("error: ").Append(ex.Message);
+        }
+        finally
+        {
+            source.ReturnPooledBuffers();
+        }
+
+        return result.ToString();
     }
 
     private static void SyntaxTree(ReadOnlySpan<byte> data)

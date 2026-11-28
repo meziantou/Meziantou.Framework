@@ -248,6 +248,24 @@ public sealed class JpegEncoderTests
     }
 
     [Fact]
+    public void TheTablesOfAnnexKAreSharedByTheDecoders()
+    {
+        var luminanceAc = JpegHuffmanTable.TryCreate(JpegEncodingTables.LuminanceAcBits, JpegEncodingTables.LuminanceAcValues, out var error, ac: true);
+        Assert.Null(error);
+        Assert.Same(luminanceAc, JpegHuffmanTable.TryCreate(JpegEncodingTables.LuminanceAcBits, JpegEncodingTables.LuminanceAcValues, out _, ac: true));
+
+        // The same codes for another class of table, or other codes, are a table of their own
+        var asDc = JpegHuffmanTable.TryCreate(JpegEncodingTables.LuminanceAcBits, JpegEncodingTables.LuminanceAcValues, out _, ac: false);
+        Assert.NotSame(luminanceAc, asDc);
+        var values = JpegEncodingTables.LuminanceAcValues.ToArray();
+        (values[0], values[1]) = (values[1], values[0]);
+        var other = JpegHuffmanTable.TryCreate(JpegEncodingTables.LuminanceAcBits, values, out _, ac: true);
+        Assert.NotSame(luminanceAc, other);
+
+        Assert.NotNull(other);
+    }
+
+    [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void ScanHuffmanTablesListTheSymbolsLikeTheReferenceProcedures()
     {

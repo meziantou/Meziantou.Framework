@@ -86,6 +86,19 @@ internal sealed class JpegHuffmanTable
             return null;
         }
 
+        // Most files use the tables of Annex K, whose tables (and the lookups built from them) are shared: they are not
+        // changed once built
+        if (GetStandardTable(counts, values, ac) is { } standard)
+        {
+            error = null;
+            return standard;
+        }
+
+        return Build(counts, values, ac, out error);
+    }
+
+    private static JpegHuffmanTable? Build(ReadOnlySpan<byte> counts, ReadOnlySpan<byte> values, bool ac, out string? error)
+    {
         var table = new JpegHuffmanTable(counts.ToArray(), values.ToArray());
         var code = 0;
         var index = 0;
@@ -138,14 +151,14 @@ internal sealed class JpegHuffmanTable
     /// magnitude (T.81 F.2.2.1, EXTEND applied), or 0 when the symbol is an end of block or a ZRL, or when its code or its
     /// magnitude bits do not fit. Until <see cref="PrepareFastAc"/> is called, and for DC tables, every entry is 0.
     /// </summary>
-    public int[] FastAc => _fastAc ?? NoFastAc;
+    public int[] FastAc => Volatile.Read(ref _fastAc) ?? NoFastAc;
 
     /// <summary>Builds the entries of <see cref="FastAc"/> of an AC table, which pay for themselves on large images only.</summary>
     public void PrepareFastAc()
     {
-        if (_isAc)
+        if (_isAc && Volatile.Read(ref _fastAc) is null)
         {
-            _fastAc ??= BuildFastAc(_lookup);
+            Interlocked.CompareExchange(ref _fastAc, BuildFastAc(_lookup), comparand: null);
         }
     }
 
@@ -178,7 +191,33 @@ internal sealed class JpegHuffmanTable
     /// ZRL). An entry is 0 when the code is longer than <see cref="FastLookupBits"/>. The magnitude size of a symbol is its
     /// value for a DC table, its low nibble for an AC table; a DC symbol above 15 is never complete.
     /// </summary>
-    public int[] FastLookup => _fastLookup ??= BuildFastLookup();
+    public int[] FastLookup => Volatile.Read(ref _fastLookup) ?? InitializeFastLookup();
+
+    // A shared table can be used by several decoders at once: the first lookup built is the one kept (they are the same)
+    private int[] InitializeFastLookup()
+    {
+        var lookup = BuildFastLookup();
+        return Interlocked.CompareExchange(ref _fastLookup, lookup, comparand: null) ?? lookup;
+    }
+
+    private static readonly JpegHuffmanTable[] StandardTables =
+    [
+        Build(JpegEncodingTables.LuminanceDcBits, JpegEncodingTables.LuminanceDcValues, ac: false, out _)!,
+        Build(JpegEncodingTables.ChrominanceDcBits, JpegEncodingTables.ChrominanceDcValues, ac: false, out _)!,
+        Build(JpegEncodingTables.LuminanceAcBits, JpegEncodingTables.LuminanceAcValues, ac: true, out _)!,
+        Build(JpegEncodingTables.ChrominanceAcBits, JpegEncodingTables.ChrominanceAcValues, ac: true, out _)!,
+    ];
+
+    private static JpegHuffmanTable? GetStandardTable(ReadOnlySpan<byte> counts, ReadOnlySpan<byte> values, bool ac)
+    {
+        foreach (var table in StandardTables)
+        {
+            if (table._isAc == ac && counts.SequenceEqual(table._counts) && values.SequenceEqual(table._values))
+                return table;
+        }
+
+        return null;
+    }
 
     private int[] BuildFastLookup()
     {

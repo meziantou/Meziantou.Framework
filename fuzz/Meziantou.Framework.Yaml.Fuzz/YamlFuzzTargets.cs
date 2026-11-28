@@ -862,14 +862,15 @@ public static class YamlFuzzTargets
         }
         catch (YamlException ex)
         {
-            // The scanner of the syntax tree reads repeated byte order marks differently, see HasRepeatedByteOrderMark
-            FuzzAssert.True(parserError is not null || HasRepeatedByteOrderMark(yaml), $"The syntax tree rejects YAML that the parser accepts: {ex.Message}");
+            // The syntax tree and the parser read the text with the same reader
+            FuzzAssert.True(parserError is not null, $"The syntax tree rejects YAML that the parser accepts: {ex.Message}");
             return;
         }
 
         FuzzAssert.True(parserError is null, $"The syntax tree accepts YAML that the parser rejects: {parserError}");
         FuzzAssert.Equal(yaml, tree.ToFullString(), "The syntax tree does not round-trip");
         var previousStart = 0;
+        var covered = new bool[yaml.Length];
         foreach (var token in tree.Tokens)
         {
             var start = token.Span.Start.Index;
@@ -877,8 +878,18 @@ public static class YamlFuzzTargets
             FuzzAssert.True(start >= 0 && start <= end && end <= yaml.Length, $"The span of the token {token} is outside the text ({yaml.Length} characters)");
             FuzzAssert.True(start >= previousStart, $"The token {token} starts before the previous token");
             FuzzAssert.Equal(yaml[start..end], token.Text, $"The text of the token {token} does not match its span");
+            covered.AsSpan(start, end - start).Fill(value: true);
             previousStart = start;
         }
+
+        // The tokens and the trivia cover the text, but the byte order marks
+        for (var i = 0; i < yaml.Length; i++)
+        {
+            FuzzAssert.True(covered[i] || yaml[i] == '\uFEFF', $"The character at {i} is not covered by a token");
+        }
+
+        // Sorting the tokens, and reading the trivia from the text they do not cover, gives the same tree
+        FuzzAssert.Equal(FormatTokens(tree.Tokens), FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
 
         var withoutTrivia = YamlSyntaxTree.Parse(yaml, new YamlSyntaxOptions { IncludeTrivia = false });
         FuzzAssert.False(withoutTrivia.Tokens.Any(token => IsTrivia(token.Kind)), "The syntax tree contains trivia although it is excluded");
@@ -907,7 +918,7 @@ public static class YamlFuzzTargets
 
     private static bool IsTrivia(YamlSyntaxKind kind) => kind is YamlSyntaxKind.WhitespaceTrivia or YamlSyntaxKind.NewLineTrivia or YamlSyntaxKind.CommentTrivia;
 
-    private static string FormatTokens(IEnumerable<YamlSyntaxToken> tokens) => string.Join('\n', tokens.Select(token => $"{token.Kind} {token.Span.Start.Index}..{token.Span.End.Index} {token.Text}"));
+    private static string FormatTokens(IEnumerable<YamlSyntaxToken> tokens) => string.Join('\n', tokens.Select(token => FormattableString.Invariant($"{token.Kind} {token.Span.Start.Index}:{token.Span.Start.Line}:{token.Span.Start.Column}..{token.Span.End.Index}:{token.Span.End.Line}:{token.Span.End.Column} {token.Text}")));
 
     private static void Model(ReadOnlySpan<byte> data)
     {

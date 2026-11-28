@@ -57,6 +57,23 @@ Assert.Equal(yaml, tree.ToFullString());
   around it.
 - [WriteTo](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxTree.WriteTo) writes the original text to a `TextWriter`.
 
+## Tokens
+
+The tokens follow the model of a YAML scanner:
+
+- Every indicator has its text: `:` is a [Value](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.Value), `-` a [BlockEntry](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockEntry), `,` a [FlowEntry](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.FlowEntry) (the one after the last
+  entry of a flow collection too), and `[`, `]`, `{` and `}` start and end the flow collections. So do the directives,
+  the `---` of a [DocumentStart](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.DocumentStart) and the `...` of a [DocumentEnd](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.DocumentEnd).
+- A [Scalar](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.Scalar) has the text of the scalar in the document: its quotes, or the `|` or `>` header and the lines of a block
+  scalar. The line break that ends a block scalar is a [NewLineTrivia](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.NewLineTrivia).
+- The structure tokens have no text. A block mapping or a block sequence starts with a [BlockMappingStart](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockMappingStart) or a
+  [BlockSequenceStart](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockSequenceStart) at its first entry, and ends with a [BlockEnd](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.BlockEnd) where the next token starts. A sequence that is the value of a key, at the
+  indentation of the key, has neither: its entries are its `-` tokens.
+- A [Key](cref:Meziantou.Framework.Yaml.Syntax.YamlSyntaxKind.Key) starts each key: the `?` of an explicit key, or a token without text before an implicit key. In a flow mapping, an
+  implicit key is a `Key` when its `:` is on the line where it starts: `{a, b: c}` has a `Key` for `b` only.
+- Invalid YAML throws the [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) that [Parser](cref:Meziantou.Framework.Yaml.Parser) reports for the same text, as both read the text with
+  [Utf8YamlReader](10-Utf8Reader.md).
+
 ## Edit a file without changing its layout
 
 The positions of the tokens let you change a part of the text and keep the rest as it is, comments included:

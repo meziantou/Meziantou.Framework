@@ -16,11 +16,11 @@ public sealed class YamlScannerParserErrorTests
     }
 
     [Fact]
-    public void Parse_InvalidFlowSequence_ThrowsSemanticErrorException()
+    public void Parse_InvalidFlowSequence_ThrowsSyntaxErrorException()
     {
         const string Yaml = "a: [1, 2\n";
 
-        var ex = Assert.Throws<SemanticErrorException>(() => YamlSyntaxTree.Parse(Yaml));
+        var ex = Assert.Throws<SyntaxErrorException>(() => YamlSyntaxTree.Parse(Yaml));
         Assert.True(ex.Start.Index >= 0);
         Assert.True(ex.End.Index >= ex.Start.Index);
         Assert.Contains("flow sequence", ex.Message);

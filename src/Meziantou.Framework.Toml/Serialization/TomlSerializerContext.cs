@@ -169,6 +169,29 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
     }
 
     /// <summary>
+    /// Writes a value with its metadata. A value type is not boxed when the metadata is a <see cref="TomlTypeInfo{T}"/>, unlike
+    /// <see cref="TomlTypeInfo.Write(TomlWriter, object?)"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="typeInfo">The metadata of the type.</param>
+    /// <param name="writer">The TOML writer.</param>
+    /// <param name="value">The value.</param>
+    protected static void WriteValue<T>(TomlTypeInfo typeInfo, TomlWriter writer, T value)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        ArgumentNullException.ThrowIfNull(writer);
+
+        if (typeInfo is TomlTypeInfo<T> typed)
+        {
+            typed.Write(writer, value);
+        }
+        else
+        {
+            typeInfo.Write(writer, value);
+        }
+    }
+
+    /// <summary>
     /// Gets the number of recoverable deserialization diagnostics recorded for the reader, to pass to
     /// <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlReaderState)"/> at the end of a table.
     /// </summary>

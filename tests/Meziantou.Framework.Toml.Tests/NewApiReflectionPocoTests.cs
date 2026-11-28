@@ -662,6 +662,53 @@ public class NewApiReflectionPocoTests
         Assert.Null(TomlSerializer.Deserialize<ValidationCtorModel>("Name = \"a\"\nCount = 1", options)!.Name);
     }
 
+    // The metadata of the members is cached for the options of the metadata: a reader or a writer of other options, such as
+    // the one of a converter that uses the metadata of other options, resolves the members with its own options
+    [Fact]
+    public void MemberMetadata_IsResolvedWithTheOptionsOfTheOperation()
+    {
+        var defaultOptions = new TomlSerializerOptions();
+        Assert.Equal(1, TomlSerializer.Deserialize<OptionsOuterModel>("[Inner]\nX = 1", defaultOptions)!.Inner!.X);
+        Assert.Equal("[Inner]\nX = 1", TomlSerializer.Serialize(new OptionsOuterModel { Inner = new() { X = 1 } }, defaultOptions).ReplaceLineEndings("\n").TrimEnd());
+
+        var otherOptions = new TomlSerializerOptions { Converters = [new OuterWithOptionsConverter(defaultOptions), new TimesTenInnerConverter()] };
+        Assert.Equal(10, TomlSerializer.Deserialize<OptionsOuterModel>("[Inner]\nX = 1", otherOptions)!.Inner!.X);
+        Assert.Equal("Inner = 10", TomlSerializer.Serialize(new OptionsOuterModel { Inner = new() { X = 1 } }, otherOptions).TrimEnd());
+    }
+
+    public sealed class OptionsOuterModel
+    {
+        public OptionsInnerModel? Inner { get; set; }
+    }
+
+    public sealed class OptionsInnerModel
+    {
+        public int X { get; set; }
+    }
+
+    // Reads and writes with the metadata of other options
+    private sealed class OuterWithOptionsConverter(TomlSerializerOptions metadataOptions) : TomlConverter<OptionsOuterModel>
+    {
+        public override OptionsOuterModel? Read(TomlReader reader) => metadataOptions.GetTypeInfo<OptionsOuterModel>().Read(reader);
+
+        public override void Write(TomlWriter writer, OptionsOuterModel value) => metadataOptions.GetTypeInfo<OptionsOuterModel>().Write(writer, value);
+    }
+
+    private sealed class TimesTenInnerConverter : TomlConverter<OptionsInnerModel>
+    {
+        public override OptionsInnerModel? Read(TomlReader reader)
+        {
+            reader.Read();
+            reader.Read();
+            var x = (int)reader.GetInt64();
+            reader.Read();
+            reader.Read();
+            return new OptionsInnerModel { X = x * 10 };
+        }
+
+        public override void Write(TomlWriter writer, OptionsInnerModel value) => writer.WriteIntegerValue(value.X * 10);
+    }
+
     public sealed class KeySyntaxModel
     {
         // A key longer than 128 UTF-8 bytes

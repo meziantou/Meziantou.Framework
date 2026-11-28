@@ -677,6 +677,7 @@ internal static class TomlReflectionTypeInfoResolver
         private readonly List<MemberModel> _members;
         private readonly Dictionary<string, int> _indexByName;
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByNameLookup;
+        private TomlTypeInfo?[]? _memberTypeInfos;
         private readonly ConstructorInfo? _constructor;
         private readonly string? _constructorError;
         private readonly ParameterBinding[] _parameters;
@@ -903,7 +904,7 @@ internal static class TomlReflectionTypeInfoResolver
                 }
                 else
                 {
-                    var typeInfo = writer.ResolveTypeInfo(member.MemberType);
+                    var typeInfo = GetMemberTypeInfo(writer.OperationState, i, member.MemberType);
                     typeInfo.Write(writer, memberValue);
                 }
             }
@@ -1004,7 +1005,10 @@ internal static class TomlReflectionTypeInfoResolver
             }
 
             var needsSeen = Options.DuplicateKeyHandling == TomlDuplicateKeyHandling.Error || _hasRequiredMembers;
-            var seen = needsSeen ? new bool[_members.Count] : null;
+            // A mask for a type of up to 64 members, like the generated code, and an array for a larger one
+            var useSeenMask = _members.Count <= 64;
+            ulong seenMask = 0;
+            var seen = needsSeen && !useSeenMask ? new bool[_members.Count] : null;
 
             string? inlineValueName = null;
             string? lastPropertyName = null;
@@ -1050,7 +1054,7 @@ internal static class TomlReflectionTypeInfoResolver
                     }
 
                     // seen also tracks the required members, so it can exist when duplicate keys are allowed
-                    if (seen is not null && seen[memberIndex] && Options.DuplicateKeyHandling == TomlDuplicateKeyHandling.Error)
+                    if (needsSeen && (useSeenMask ? (seenMask & (1UL << memberIndex)) != 0 : seen![memberIndex]) && Options.DuplicateKeyHandling == TomlDuplicateKeyHandling.Error)
                     {
                         // The errors of the table that extends the member are recovered from like those of any value
                         var extensionStartState = reader.CurrentState;
@@ -1073,7 +1077,11 @@ internal static class TomlReflectionTypeInfoResolver
                         continue;
                     }
 
-                    if (seen is not null)
+                    if (useSeenMask)
+                    {
+                        seenMask |= 1UL << memberIndex;
+                    }
+                    else if (seen is not null)
                     {
                         seen[memberIndex] = true;
                     }
@@ -1088,7 +1096,7 @@ internal static class TomlReflectionTypeInfoResolver
                     object? memberValue;
                     try
                     {
-                        memberValue = ReadMemberValue(reader, instance, member);
+                        memberValue = ReadMemberValue(reader, instance, member, memberIndex);
                     }
                     catch (TomlException ex) when (reader.TryRecoverValue(ex, memberValueStartState))
                     {
@@ -1133,9 +1141,9 @@ internal static class TomlReflectionTypeInfoResolver
             TomlPropertyMetadataCapture.AppendTrailingTriviaAfterEndOfLine(propertiesMetadata, lastPropertyName, reader.CurrentLeadingTrivia);
             reader.Read(); // consume EndTable
 
-            if (seen is not null)
+            if (needsSeen)
             {
-                ValidateRequiredMembers(reader, seen, tableStart, tableEnd);
+                ValidateRequiredMembers(reader, seen, seenMask, tableStart, tableEnd);
             }
 
             reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStart);
@@ -1153,7 +1161,7 @@ internal static class TomlReflectionTypeInfoResolver
             return instance;
         }
 
-        private object? ReadMemberValue(TomlReader reader, object instance, MemberModel member)
+        private object? ReadMemberValue(TomlReader reader, object instance, MemberModel member, int memberIndex)
         {
             if (member.HasSingleOrArray)
             {
@@ -1162,11 +1170,26 @@ internal static class TomlReflectionTypeInfoResolver
 
             if (member.ObjectCreationHandling != TomlObjectCreationHandling.Populate)
             {
-                return ReflectionObjectTomlTypeInfo.ReadMemberValue(reader, member);
+                return member.Converter is { } converter
+                    ? ReadWithConverter(reader, converter, member.MemberType)
+                    : GetMemberTypeInfo(reader.OperationState, memberIndex, member.MemberType).ReadAsObject(reader);
             }
 
             var existingValue = member.Getter(instance);
             return ReadMemberValueWithPopulate(reader, member, existingValue);
+        }
+
+        // The metadata of the type of a member, resolved once for the options of this metadata: an operation with other options
+        // resolves it with its own
+        private TomlTypeInfo GetMemberTypeInfo(TomlSerializationOperationState operationState, int memberIndex, Type memberType)
+        {
+            if (!ReferenceEquals(operationState.Options, Options))
+            {
+                return operationState.ResolveTypeInfo(memberType);
+            }
+
+            var typeInfos = _memberTypeInfos ??= new TomlTypeInfo?[_members.Count];
+            return typeInfos[memberIndex] ??= operationState.ResolveTypeInfo(memberType);
         }
 
         private static object? ReadMemberValue(TomlReader reader, MemberModel member)
@@ -1712,7 +1735,7 @@ internal static class TomlReflectionTypeInfoResolver
                 reader.OperationState.RecordOrThrow((tableStart.Span ?? tableEnd.Span) is { } span ? new TomlException(span, message) : new TomlException(message));
             }
 
-            ValidateRequiredMembers(reader, memberSeen, tableStart, tableEnd);
+            ValidateRequiredMembers(reader, memberSeen, seenMask: 0, tableStart, tableEnd);
 
             // The values of this table that have errors are missing, so the instance cannot be created. Errors of the rest of the
             // document do not prevent it.
@@ -1850,7 +1873,8 @@ internal static class TomlReflectionTypeInfoResolver
         }
 
         // The location of the table is only computed when a key is missing: the start of the table, else its end
-        private void ValidateRequiredMembers(TomlReader reader, bool[] seen, TomlReaderState tableStart, TomlReaderState tableEnd)
+        // seen is null when the members are in seenMask
+        private void ValidateRequiredMembers(TomlReader reader, bool[]? seen, ulong seenMask, TomlReaderState tableStart, TomlReaderState tableEnd)
         {
             for (var i = 0; i < _members.Count; i++)
             {
@@ -1862,7 +1886,7 @@ internal static class TomlReflectionTypeInfoResolver
                 }
 
                 // Every missing key is reported
-                if (!seen[i])
+                if (!(seen is null ? (seenMask & (1UL << i)) != 0 : seen[i]))
                 {
                     var span = tableStart.Span ?? tableEnd.Span;
                     var message = $"Missing required TOML key '{member.SerializedName}' when deserializing '{Type.FullName}'.";

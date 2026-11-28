@@ -1244,6 +1244,7 @@ namespace Meziantou.Framework.Toml.Serialization
         protected static void ThrowIfDeserializationDiagnostics(Meziantou.Framework.Toml.Serialization.TomlReader reader, int diagnosticCount, Meziantou.Framework.Toml.Serialization.TomlReaderState tableStart) { }
         protected static bool TryAddDeserializationDiagnostic(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Serialization.TomlReaderState startState, Meziantou.Framework.Toml.TomlException exception) => throw null;
         protected static void WritePropertyName(Meziantou.Framework.Toml.Serialization.TomlWriter writer, string name, Meziantou.Framework.Toml.TomlDottedKeyHandling? dottedKeyHandling) { }
+        protected static void WriteValue<T>(Meziantou.Framework.Toml.TomlTypeInfo typeInfo, Meziantou.Framework.Toml.Serialization.TomlWriter writer, T value) { }
     }
 
     [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]

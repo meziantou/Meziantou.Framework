@@ -1314,7 +1314,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             builder.AppendLine("                    if (__usedKeys is not null && __usedKeys.Contains(__key)) throw new global::Meziantou.Framework.Toml.TomlException($\"Extension data key '{__key}' conflicts with an existing member key.\");");
             // The keys of the document are written as they were read, so a key such as "a.b" is not expanded
             builder.AppendLine("                    WritePropertyName(writer, __key, global::Meziantou.Framework.Toml.TomlDottedKeyHandling.Literal);");
-            builder.Append("                    ").Append(GetTypeInfoAccess(extensionDataWrite.ValueType)).Append(".Write(writer, ").Append(writeValueArgument).AppendLine(");");
+            builder.Append("                    ").AppendLine(GetValueWriteStatement(extensionDataWrite.ValueType, GetTypeInfoAccess(extensionDataWrite.ValueType), writeValueArgument));
             builder.AppendLine("                }");
             builder.AppendLine("            }");
         }
@@ -3915,7 +3915,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     builder.Append(writeIndent).Append(usedKeysVariable).Append("?.Add(\"").Append(serializedName).AppendLine("\");");
                 }
-                builder.Append(writeIndent).Append(GetMemberTypeInfoAccess(member)).Append(".Write(writer, ").Append(localName).AppendLine(");");
+                builder.Append(writeIndent).AppendLine(GetValueWriteStatement(member.Type, GetMemberTypeInfoAccess(member), localName));
                 builder.Append(openIndent).AppendLine("}");
                 return;
             }
@@ -3925,7 +3925,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.Append(openIndent).Append(usedKeysVariable).Append("?.Add(\"").Append(serializedName).AppendLine("\");");
             }
-            builder.Append(openIndent).Append(GetMemberTypeInfoAccess(member)).Append(".Write(writer, ").Append(localName).AppendLine(");");
+            builder.Append(openIndent).AppendLine(GetValueWriteStatement(member.Type, GetMemberTypeInfoAccess(member), localName));
             return;
         }
 
@@ -3952,7 +3952,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.Append(writeIndent).Append(usedKeysVariable).Append("?.Add(\"").Append(serializedName).AppendLine("\");");
             }
-            builder.Append(writeIndent).Append(GetMemberTypeInfoAccess(member)).Append(".Write(writer, ").Append(writeArgument).AppendLine(");");
+            builder.Append(writeIndent).AppendLine(GetValueWriteStatement(member.Type, GetMemberTypeInfoAccess(member), writeArgument));
             builder.Append(openIndent).AppendLine("}");
             return;
         }
@@ -3972,7 +3972,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             builder.Append(openIndent).Append(usedKeysVariable).Append("?.Add(\"").Append(serializedName).AppendLine("\");");
         }
 
-        builder.Append(openIndent).Append(GetMemberTypeInfoAccess(member)).Append(".Write(writer, ").Append(writeArgument).AppendLine(");");
+        builder.Append(openIndent).AppendLine(GetValueWriteStatement(member.Type, GetMemberTypeInfoAccess(member), writeArgument));
     }
 
     // Whether a collection has a value: a default ImmutableArray<T> has none, like a null collection, and cannot be compared
@@ -7306,6 +7306,14 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     private static string GetTypeInfoReadExpression(ITypeSymbol type)
         => GetValueReadExpression(type, GetTypeInfoAccess(type));
+
+    // A value type is written without boxing it
+    private static string GetValueWriteStatement(ITypeSymbol type, string typeInfoAccess, string valueExpression)
+    {
+        return type.IsValueType
+            ? "WriteValue<" + type.ToDisplayString(FullyQualifiedNullableFormat) + ">(" + typeInfoAccess + ", writer, " + valueExpression + ");"
+            : typeInfoAccess + ".Write(writer, " + valueExpression + ");";
+    }
 
     // A value type is read without boxing it
     private static string GetValueReadExpression(ITypeSymbol type, string typeInfoAccess)

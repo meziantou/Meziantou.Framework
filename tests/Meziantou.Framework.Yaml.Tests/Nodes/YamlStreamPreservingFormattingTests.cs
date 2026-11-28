@@ -294,6 +294,94 @@ public sealed class YamlStreamPreservingFormattingTests
         return writer.ToString();
     }
 
+    public static TheoryData<string, string, string> AdjacentEdits()
+    {
+        var result = new TheoryData<string, string, string>();
+        foreach (var nested in (string[])["mapping", "sequence"])
+        {
+            foreach (var nestedEdit in (string[])["none", "add", "remove", "replace"])
+            {
+                foreach (var parentEdit in (string[])["none", "add", "remove next", "replace next", "add before next", "remove nested"])
+                {
+                    result.Add(nested, nestedEdit, parentEdit);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // The edits of a nested collection and the ones of its parent can start at the same position, such as an entry added
+    // at the end of a nested mapping and the removal of the next entry of the parent: they are applied in the order of
+    // the text, and the result reads as the model
+    [Theory]
+    [MemberData(nameof(AdjacentEdits))]
+    public void ToStringPreservingFormatting_NestedAndParentEdits_ReadAsTheModel(string nested, string nestedEdit, string parentEdit)
+    {
+        var stream = Load("""
+            # header
+            name: web
+            env:
+              LEVEL: info
+              # retries
+              RETRIES: 3
+            ports:
+              - 80
+              - 443
+            flow: {a: 1, b: [x, y]}
+            last: end
+            """);
+        var root = Root(stream);
+        var nestedKey = nested is "mapping" ? "env" : "ports";
+        var nextKey = nested is "mapping" ? "ports" : "flow";
+        switch ((nested, nestedEdit))
+        {
+            case ("mapping", "add"):
+                ((YamlMapping)root["env"]!).Add(new YamlValue("MODE"), new YamlValue("fast"));
+                break;
+            case ("mapping", "remove"):
+                ((YamlMapping)root["env"]!).Remove("RETRIES");
+                break;
+            case ("mapping", "replace"):
+                ((YamlMapping)root["env"]!)["RETRIES"] = new YamlValue("5");
+                break;
+            case ("sequence", "add"):
+                ((YamlSequence)root["ports"]!).Add(new YamlValue("8080"));
+                break;
+            case ("sequence", "remove"):
+                ((YamlSequence)root["ports"]!).RemoveAt(1);
+                break;
+            case ("sequence", "replace"):
+                ((YamlSequence)root["ports"]!)[1] = new YamlValue("8443");
+                break;
+        }
+
+        switch (parentEdit)
+        {
+            case "add":
+                root.Add(new YamlValue("added"), new YamlValue("value"));
+                break;
+            case "remove next":
+                root.Remove(nextKey);
+                break;
+            case "replace next":
+                root[nextKey] = new YamlValue("replaced");
+                break;
+            case "add before next":
+                var entries = root.ToList();
+                var index = entries.FindIndex(entry => entry.Key is YamlValue { Value: var key } && key == nextKey);
+                root.Insert(index, new KeyValuePair<YamlNode, YamlNode?>(new YamlValue("inserted"), new YamlValue("value")));
+                break;
+            case "remove nested":
+                root.Remove(nestedKey);
+                break;
+        }
+
+        var text = stream.ToStringPreservingFormatting();
+        Assert.StartsWith("# header\n", text, StringComparison.Ordinal);
+        Assert.Equal(stream.ToString(), Load(text).ToString());
+    }
+
     public static TheoryData<string> ValidYamlTestSuiteIds() => YamlTestSuite.Ids(testCase => !testCase.Error);
 
     // A stream that did not change is its text, which it returns without writing it again
@@ -337,7 +425,7 @@ public sealed class YamlStreamPreservingFormattingTests
             ("indexer", () => root["name"] = new YamlValue("worker")),
             ("added entry", () => ((YamlMapping)root["env"]!).Add(new YamlValue("MODE"), added)),
             ("node that was not loaded", () => added.Value = "second"),
-            ("removed entry", () => root.Remove("script")),
+            ("removed entry", () => root.Remove("flow")),
             ("sequence", () => ((YamlSequence)root["ports"]!).Add(new YamlValue("8080"))),
             ("container style", () => ((YamlMapping)root["env"]!).Style = YamlStyle.Flow),
             ("document", () => stream.Add(new YamlStreamDocument { Contents = new YamlValue("next") })),

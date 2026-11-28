@@ -192,7 +192,10 @@ internal static class YamlSourceEditor
         if (edits.Count == 0)
             return source;
 
-        edits.Sort((a, b) => a.Start.CompareTo(b.Start));
+        // The edits are sorted by their start, then by their end: an insertion comes before a replacement at the same
+        // position, such as the entry added at the end of a nested mapping before the removal of the next entry of its
+        // parent. The sort is stable, so the insertions at the same position keep the order of the text.
+        edits = [.. edits.OrderBy(edit => edit.Start).ThenBy(edit => edit.End)];
         var crlf = source.Contains("\r\n", StringComparison.Ordinal);
         var builder = new StringBuilder(source.Length);
         var position = 0;
@@ -200,6 +203,9 @@ internal static class YamlSourceEditor
         {
             var edit = edits[i];
 
+            // Edits that overlap cannot be applied to the text: the stream is written again
+            if (edit.Start < position)
+                return EmitStream(stream);
 
             builder.Append(source, position, edit.Start - position);
             var text = edit.Text;

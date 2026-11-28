@@ -586,6 +586,7 @@ public static class YamlFuzzTargets
             }
         }
 
+        ModelPreservingFormattingStructure(yaml);
         if (changed == 0)
             return;
 
@@ -631,6 +632,89 @@ public static class YamlFuzzTargets
                         count += ChangeScalars(item);
                     }
 
+                    break;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Entries are added to the mappings, the entry after a nested collection is removed, and items are added to the
+    /// sequences: the edits of a collection and the ones of its parent can start at the same position of the text. The
+    /// text written after the changes loads to the same nodes.
+    /// </summary>
+    private static void ModelPreservingFormattingStructure(string yaml)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+        var visited = new HashSet<YamlNode>(ReferenceEqualityComparer.Instance);
+        var changed = 0;
+        foreach (var document in stream)
+        {
+            if (document.Contents is not null)
+            {
+                changed += ChangeStructure(document.Contents, visited);
+            }
+        }
+
+        if (changed == 0)
+            return;
+
+        var written = stream.ToStringPreservingFormatting();
+        YamlStream reloaded;
+        try
+        {
+            reloaded = YamlStream.Load(new StringReader(written), LoadOptions);
+        }
+        catch (YamlException ex)
+        {
+            throw new FuzzAssertionException($"The text written after the entries changed cannot be loaded: {FuzzAssert.Format(written)}", ex);
+        }
+
+        FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the entries changed loads to different nodes: {FuzzAssert.Format(written)}");
+
+        // The nested collections are changed first, then the entries of their parent
+        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited)
+        {
+            if (!visited.Add(node))
+                return 0;
+
+            var count = 0;
+            switch (node)
+            {
+                case YamlMapping mapping:
+                    var entries = mapping.ToList();
+                    YamlNode? removed = null;
+                    for (var i = 0; i < entries.Count; i++)
+                    {
+                        if (entries[i].Value is { } value)
+                        {
+                            count += ChangeStructure(value, visited);
+                            if (removed is null && value is YamlContainer && i + 1 < entries.Count)
+                            {
+                                removed = entries[i + 1].Key;
+                            }
+                        }
+                    }
+
+                    if (removed is not null)
+                    {
+                        mapping.Remove(removed);
+                        count++;
+                    }
+
+                    mapping.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)), new YamlValue("value"));
+                    count++;
+                    break;
+
+                case YamlSequence sequence:
+                    foreach (var item in sequence.ToList())
+                    {
+                        count += ChangeStructure(item, visited);
+                    }
+
+                    sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
+                    count++;
                     break;
             }
 

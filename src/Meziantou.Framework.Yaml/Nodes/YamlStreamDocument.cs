@@ -79,6 +79,7 @@ public class YamlStreamDocument : IYamlModelNode
         [MemberNotNull(nameof(_documentEnd))]
         set
         {
+            YamlSourceEditor.OnModelChanging();
             _documentEnd = value;
         }
     }
@@ -107,6 +108,7 @@ public class YamlStreamDocument : IYamlModelNode
     /// <summary>Records the state of the document before its first change.</summary>
     internal void OnChanging()
     {
+        YamlSourceEditor.OnModelChanging();
         if (IsTracked && Snapshot is null)
         {
             Snapshot = YamlSourceEditor.CaptureCurrent(this);

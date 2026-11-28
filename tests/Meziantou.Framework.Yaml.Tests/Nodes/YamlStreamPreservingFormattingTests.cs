@@ -294,6 +294,66 @@ public sealed class YamlStreamPreservingFormattingTests
         return writer.ToString();
     }
 
+    public static TheoryData<string> ValidYamlTestSuiteIds() => YamlTestSuite.Ids(testCase => !testCase.Error);
+
+    // A stream that did not change is its text, which it returns without writing it again
+    [Theory]
+    [MemberData(nameof(ValidYamlTestSuiteIds))]
+    public void YamlTestSuite_UnchangedStream_IsItsText(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+        foreach (var variant in (string[])[yaml, yaml.Replace("\n", "\r\n", StringComparison.Ordinal)])
+        {
+            YamlStream stream;
+            try
+            {
+                stream = Load(variant);
+            }
+            catch (YamlException)
+            {
+                // A case the model does not load, such as one with an alias to an anchor that it does not support
+                continue;
+            }
+
+            Assert.Equal(variant, stream.ToStringPreservingFormatting());
+            Assert.Equal(variant, YamlSourceEditor.Render(stream));
+        }
+    }
+
+    // The text written again is reused until a node of a model changes, in any thread: every change gives the text of the change
+    [Fact]
+    public void ToStringPreservingFormatting_AfterEachChange_WritesTheChange()
+    {
+        var stream = Load(Source);
+        Assert.Equal(Source, stream.ToStringPreservingFormatting());
+
+        var root = Root(stream);
+        var added = new YamlValue("first");
+        var changes = new (string Name, Action Change)[]
+        {
+            ("value", () => ((YamlValue)root["name"]!).Value = "api"),
+            ("anchor", () => ((YamlValue)root["image"]!).Anchor = "img"),
+            ("style", () => ((YamlValue)root["image"]!).Style = ScalarStyle.SingleQuoted),
+            ("indexer", () => root["name"] = new YamlValue("worker")),
+            ("added entry", () => ((YamlMapping)root["env"]!).Add(new YamlValue("MODE"), added)),
+            ("node that was not loaded", () => added.Value = "second"),
+            ("removed entry", () => root.Remove("script")),
+            ("sequence", () => ((YamlSequence)root["ports"]!).Add(new YamlValue("8080"))),
+            ("container style", () => ((YamlMapping)root["env"]!).Style = YamlStyle.Flow),
+            ("document", () => stream.Add(new YamlStreamDocument { Contents = new YamlValue("next") })),
+        };
+
+        foreach (var (name, change) in changes)
+        {
+            var before = stream.ToStringPreservingFormatting();
+            change();
+            var after = stream.ToStringPreservingFormatting();
+            Assert.NotEqual(before, after);
+            Assert.Equal(YamlSourceEditor.Render(stream), after);
+            Assert.Equal(after, stream.ToStringPreservingFormatting(), $"The text after the change of the {name} changed");
+        }
+    }
+
     private static YamlStream Load(string yaml) => YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = 100_000 });
 
     private static YamlMapping Root(YamlStream stream) => (YamlMapping)stream[0].Contents!;

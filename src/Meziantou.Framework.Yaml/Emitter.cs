@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Yaml.Events;
@@ -300,6 +301,46 @@ public partial class Emitter : IEmitter
     }
 
     /// <summary>Check if a scalar is valid.</summary>
+    // Letters, digits, the space, and the punctuation that the analysis of the characters reads as an indicator only at
+    // the start of the scalar: '-' followed by a space or the end, and the "---" and "..." of a document marker
+    private static readonly SearchValues<char> SimpleScalarCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_./+=~;$()<^");
+
+    // Set by the tests, which check that the analysis of a simple scalar is the one of its characters
+    private bool _analyzesEveryCharacter;
+
+    /// <summary>
+    /// Analyzes a scalar of <see cref="SimpleScalarCharacters"/>, such as most names and numbers, as the loop of
+    /// <see cref="AnalyzeScalar"/> does: these printable ASCII characters have no line break, no special character, and
+    /// no indicator but the ones at the start, so only the spaces at the ends and the start of the scalar matter.
+    /// </summary>
+    private void AnalyzeSimpleScalar(string value)
+    {
+        var indicators = value.StartsWith("---", StringComparison.Ordinal) || value.StartsWith("...", StringComparison.Ordinal) || (value[0] == '-' && (value.Length == 1 || value[1] == ' '));
+        var leadingSpace = value[0] == ' ';
+        var trailingSpace = value[^1] == ' ';
+        var plainAllowed = !indicators && !leadingSpace && !trailingSpace;
+        _scalarData.IsMultiline = false;
+        _scalarData.IsFlowPlainAllowed = plainAllowed;
+        _scalarData.IsBlockPlainAllowed = plainAllowed;
+        _scalarData.IsSingleQuotedAllowed = true;
+        _scalarData.IsBlockAllowed = !trailingSpace;
+    }
+
+    /// <summary>Gets the styles that can represent a scalar, from the fast path of the simple scalars or from the analysis of every character.</summary>
+    internal (bool IsMultiline, bool IsFlowPlainAllowed, bool IsBlockPlainAllowed, bool IsSingleQuotedAllowed, bool IsBlockAllowed) AnalyzeScalarForTests(string value, bool analyzesEveryCharacter)
+    {
+        _analyzesEveryCharacter = analyzesEveryCharacter;
+        try
+        {
+            AnalyzeScalar(value);
+            return (_scalarData.IsMultiline, _scalarData.IsFlowPlainAllowed, _scalarData.IsBlockPlainAllowed, _scalarData.IsSingleQuotedAllowed, _scalarData.IsBlockAllowed);
+        }
+        finally
+        {
+            _analyzesEveryCharacter = false;
+        }
+    }
+
     private void AnalyzeScalar(string value)
     {
         bool block_indicators = false;
@@ -327,6 +368,12 @@ public partial class Emitter : IEmitter
             _scalarData.IsBlockPlainAllowed = true;
             _scalarData.IsSingleQuotedAllowed = true;
             _scalarData.IsBlockAllowed = false;
+            return;
+        }
+
+        if (!_analyzesEveryCharacter && _isUnicode && !value.AsSpan().ContainsAnyExcept(SimpleScalarCharacters))
+        {
+            AnalyzeSimpleScalar(value);
             return;
         }
 

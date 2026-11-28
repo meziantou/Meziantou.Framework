@@ -145,7 +145,31 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Gets enumerator.</summary>
     public IEnumerator<KeyValuePair<YamlNode, YamlNode?>> GetEnumerator()
     {
-        return _keys.Select(k => new KeyValuePair<YamlNode, YamlNode?>(k, _contents[k])).GetEnumerator();
+        return new Enumerator(this);
+    }
+
+    // The entries in the order of the keys. Like the enumerator of the keys, it throws when the mapping changes.
+    private sealed class Enumerator(YamlMapping mapping) : IEnumerator<KeyValuePair<YamlNode, YamlNode?>>
+    {
+        private List<YamlNode>.Enumerator _keys = mapping._keys.GetEnumerator();
+
+        public KeyValuePair<YamlNode, YamlNode?> Current { get; private set; }
+
+        object IEnumerator.Current => Current;
+
+        public bool MoveNext()
+        {
+            if (!_keys.MoveNext())
+                return false;
+
+            var key = _keys.Current;
+            Current = new KeyValuePair<YamlNode, YamlNode?>(key, mapping._contents[key]);
+            return true;
+        }
+
+        public void Reset() => throw new NotSupportedException();
+
+        public void Dispose() => _keys.Dispose();
     }
 
     void ICollection<KeyValuePair<YamlNode, YamlNode?>>.Add(KeyValuePair<YamlNode, YamlNode?> item)

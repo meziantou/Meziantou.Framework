@@ -53,6 +53,10 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         var parser = Parser.CreateParser(new StringReader(text), effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName);
         var result = Load(new EventReader(parser), effectiveOptions, trackSource: true);
         result.SourceText = text;
+
+        // Written back unchanged, a stream is its text
+        result._preservedText = text;
+        result._preservedTextVersion = YamlSourceEditor.ModelVersion;
         return result;
     }
 
@@ -81,8 +85,20 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// </summary>
     public string ToStringPreservingFormatting()
     {
-        return YamlSourceEditor.Render(this);
+        // The text is written again only when a node of a model changed since the last time
+        var version = YamlSourceEditor.ModelVersion;
+        if (_preservedText is not null && _preservedTextVersion == version)
+            return _preservedText;
+
+        var text = YamlSourceEditor.Render(this);
+        _preservedText = text;
+        _preservedTextVersion = version;
+        return text;
     }
+
+    // The last text written by ToStringPreservingFormatting, and the version of the models it was written at
+    private string? _preservedText;
+    private long _preservedTextVersion;
 
     /// <summary>Loads data.</summary>
     public static YamlStream Load(EventReader eventReader)
@@ -220,6 +236,7 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// <summary>Records the state of the stream before its first change.</summary>
     internal void OnChanging()
     {
+        YamlSourceEditor.OnModelChanging();
         if (IsTracked && Snapshot is null)
         {
             Snapshot = YamlSourceEditor.CaptureCurrent(this);

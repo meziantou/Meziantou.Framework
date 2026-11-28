@@ -1204,6 +1204,13 @@ public static class YamlFuzzTargets
             }
 
             emitted = writer.ToString();
+
+            // The styles of a simple scalar are found without reading its characters one by one: they are the same
+            var analyzer = new Emitter(new StringWriter());
+            foreach (var scalar in events.OfType<Scalar>())
+            {
+                FuzzAssert.Equal(analyzer.AnalyzeScalarForTests(scalar.Value, analyzesEveryCharacter: true), analyzer.AnalyzeScalarForTests(scalar.Value, analyzesEveryCharacter: false), $"The styles of the scalar {FuzzAssert.Format(scalar.Value)} differ from the analysis of its characters");
+            }
         }
 
         List<ParsingEvent> reparsed;

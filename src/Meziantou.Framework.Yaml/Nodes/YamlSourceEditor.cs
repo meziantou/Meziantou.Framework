@@ -13,6 +13,14 @@ internal static class YamlSourceEditor
 {
     private const char ByteOrderMark = '\uFEFF';
 
+    // Incremented before every change of a node, document or stream of any model: a stream whose text was written at the
+    // current version has not changed since
+    private static long s_modelVersion;
+
+    internal static long ModelVersion => Volatile.Read(ref s_modelVersion);
+
+    internal static void OnModelChanging() => Interlocked.Increment(ref s_modelVersion);
+
     /// <summary>The state of a node, recorded before its first change: its event, its location and its children.</summary>
     public static YamlNodeSnapshot CaptureCurrent(IYamlModelNode node)
     {
@@ -92,13 +100,19 @@ internal static class YamlSourceEditor
         return node.Snapshot ??= CaptureCurrent(node);
     }
 
-    // The nodes of the stream being written, to know whether the node of an anchor is still there
+    // The nodes of the stream being written, to know whether the node of an anchor is still there: collected the first
+    // time an alias needs them, as most streams have no alias
     [ThreadStatic]
     private static HashSet<YamlNode>? s_liveNodes;
+
+    [ThreadStatic]
+    private static YamlStream? s_liveNodesStream;
 
     // The %TAG directives of the document being written, which the text declares: a node written again uses them
     [ThreadStatic]
     private static TagDirectiveCollection? s_documentTags;
+
+    private static bool IsLive(YamlNode node) => s_liveNodesStream is { } stream && (s_liveNodes ??= CollectNodes(stream)).Contains(node);
 
     private static HashSet<YamlNode> CollectNodes(YamlStream stream)
     {
@@ -151,7 +165,8 @@ internal static class YamlSourceEditor
             return EmitStream(stream);
 
         var edits = new List<Edit>();
-        s_liveNodes = CollectNodes(stream);
+        s_liveNodes = null;
+        s_liveNodesStream = stream;
         try
         {
             foreach (var document in stream)
@@ -170,6 +185,7 @@ internal static class YamlSourceEditor
         finally
         {
             s_liveNodes = null;
+            s_liveNodesStream = null;
             s_documentTags = null;
         }
 
@@ -183,6 +199,8 @@ internal static class YamlSourceEditor
         for (var i = 0; i < edits.Count; i++)
         {
             var edit = edits[i];
+
+
             builder.Append(source, position, edit.Start - position);
             var text = edit.Text;
 
@@ -307,7 +325,7 @@ internal static class YamlSourceEditor
         {
             // A copy of an anchored node: its text is the alias, which stays as long as neither the copy nor the anchored
             // node changed. Otherwise the copy is written in the flow style, which is valid where the alias was.
-            if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || s_liveNodes?.Contains(target) is not true)
+            if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || !IsLive(target))
             {
                 edits.Add(new Edit(aliasStart.Index, node.AliasEnd!.Value.Index, Emit(node, ColumnOf(source, aliasStart), inFlow: true)));
             }
@@ -364,7 +382,7 @@ internal static class YamlSourceEditor
                 }
 
                 var flowSequence = inFlow || sequence.Style is YamlStyle.Flow;
-                if (sequence.Count == snapshot.Items!.Length && sequence.Select((item, i) => ReferenceEquals(item, snapshot.Items[i])).All(same => same))
+                if (SameItems(sequence, snapshot))
                 {
                     foreach (var item in sequence)
                     {
@@ -383,6 +401,21 @@ internal static class YamlSourceEditor
 
                 return;
         }
+    }
+
+    private static bool SameItems(YamlSequence sequence, YamlNodeSnapshot snapshot)
+    {
+        var items = snapshot.Items!;
+        if (sequence.Count != items.Length)
+            return false;
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (!ReferenceEquals(sequence[i], items[i]))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool SameEntries(YamlMapping mapping, YamlNodeSnapshot snapshot)

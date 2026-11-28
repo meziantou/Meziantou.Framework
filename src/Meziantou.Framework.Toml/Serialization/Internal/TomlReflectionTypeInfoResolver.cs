@@ -1497,7 +1497,7 @@ internal static class TomlReflectionTypeInfoResolver
                 // The location and the comments are only computed for the metadata store
                 var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
                 var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
-                var name = reader.PropertyName!;
+                var foundMemberIndex = FindMember(reader, out var name);
                 reader.Read(); // value
                 TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
                 lastPropertyName = name;
@@ -1506,7 +1506,7 @@ internal static class TomlReflectionTypeInfoResolver
                     inlineValueName = name;
                 }
 
-                if (_indexByName.TryGetValue(name, out var ignoredMemberIndex) && _members[ignoredMemberIndex].IgnoreOnRead)
+                if (foundMemberIndex >= 0 && _members[foundMemberIndex].IgnoreOnRead)
                 {
                     reader.Skip();
                     continue;
@@ -1588,8 +1588,9 @@ internal static class TomlReflectionTypeInfoResolver
                     continue;
                 }
 
-                if (_indexByName.TryGetValue(name, out var memberIndex))
+                if (foundMemberIndex >= 0)
                 {
+                    var memberIndex = foundMemberIndex;
                     if (memberSeen[memberIndex] && Options.DuplicateKeyHandling == TomlDuplicateKeyHandling.Error)
                     {
                         var duplicateMember = _members[memberIndex];

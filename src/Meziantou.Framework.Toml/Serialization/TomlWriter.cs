@@ -510,7 +510,7 @@ public sealed class TomlWriter
     // table created by the expansion of a dotted key (a.b = 1) can be extended by a table written later (a).
     private TomlNode SetValue(TomlTable table, string key, TomlNode value, string propertyName)
     {
-        if (table.TryGetValue(key, out var existing))
+        if (table.TryGetValueWithoutMap(key, out var existing))
         {
             if (value is TomlTable { IsInline: false, Count: 0 } && existing is TomlTable existingTable && _implicitTables?.Remove(existingTable) == true)
             {
@@ -520,7 +520,7 @@ public sealed class TomlWriter
             throw new TomlException($"The TOML key '{propertyName}' is written more than once.");
         }
 
-        table[key] = value;
+        table.AddNew(key, value);
         return value;
     }
 

@@ -128,6 +128,29 @@ public class SerializationTests
         Assert.Contains("'foo' is written more than once", ex.Message, StringComparison.Ordinal);
     }
 
+    // The writer searches small tables key by key, and larger ones with a dictionary
+    [Theory]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(40)]
+    public void Serialize_DictionaryKeysMappedToTheSameName_ThrowsWhateverTheNumberOfKeys(int keyCount)
+    {
+        var options = new TomlSerializerOptions { DictionaryKeyPolicy = TomlNamingPolicy.CamelCase };
+        var value = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < keyCount; i++)
+        {
+            value[FormattableString.Invariant($"key{i}")] = i;
+        }
+
+        Assert.HasCount(keyCount, TomlSerializer.Deserialize<Dictionary<string, int>>(TomlSerializer.Serialize(value, options))!);
+
+        value["Key3"] = -1;
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Serialize(value, options));
+        Assert.Contains("'key3' is written more than once", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Serialize_MembersMappedToTheSameName_Throws()
     {

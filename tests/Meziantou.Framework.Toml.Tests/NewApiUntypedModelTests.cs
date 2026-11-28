@@ -112,6 +112,75 @@ public sealed class NewApiUntypedModelTests
     [Theory]
     [InlineData(1)]
     [InlineData(100)]
+    public void TomlTable_KeysAddedOrRemovedDuringAnEnumeration_StopIt(int count)
+    {
+        var table = new TomlTable();
+        for (var i = 0; i < count; i++)
+        {
+            table[$"k{i}"] = (long)i;
+        }
+
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var pair in table)
+            {
+                table["added"] = 1L;
+            }
+        });
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var pair in table)
+            {
+                table.Remove(pair.Key);
+            }
+        });
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            foreach (var pair in table)
+            {
+                table.Clear();
+            }
+        });
+
+        Assert.Empty(table);
+        var enumerator = table.GetEnumerator();
+        Assert.False(enumerator.MoveNext());
+        Assert.False(enumerator.MoveNext());
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(100)]
+    public void TomlTable_RemovingKeys_KeepsTheOrderOfTheOthers(int count)
+    {
+        var table = new TomlTable();
+        for (var i = 0; i < count; i++)
+        {
+            table.Add($"k{i}", (long)i);
+        }
+
+        Assert.True(table.Remove("k0"));
+        Assert.True(table.Remove($"k{count - 1}"));
+        table.AddFirst("first", -1L);
+        table["last"] = -2L;
+
+        var expected = new List<string> { "first" };
+        for (var i = 1; i < count - 1; i++)
+        {
+            expected.Add($"k{i}");
+        }
+
+        expected.Add("last");
+        Assert.Equal(expected, table.Select(pair => pair.Key).ToList());
+        Assert.Equal(expected, table.Keys.ToList());
+        Assert.Equal(-2L, table["last"]);
+        Assert.Null(table["k0"]);
+        Assert.All(table, pair => Assert.Same(table, pair.Value.Parent));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
     public void TomlTable_FollowsTheDictionaryContract(int count)
     {
         var table = new TomlTable();

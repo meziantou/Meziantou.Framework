@@ -2,11 +2,19 @@ using System.Collections;
 
 namespace Meziantou.Framework.Toml.Nodes;
 
-// The list of the elements of an array, which sets their parent
-internal sealed class TomlNodeCollection<T>(TomlNode owner, int capacity) : IList<T>
+// The list of the elements of an array, which sets their parent. It is a struct stored in the array, which saves an object
+// per array: its two references never change, so a copy uses the same list.
+internal readonly struct TomlNodeCollection<T> : IList<T>
     where T : TomlNode
 {
-    private readonly List<T> _items = new(capacity);
+    private readonly TomlNode _owner;
+    private readonly List<T> _items;
+
+    public TomlNodeCollection(TomlNode owner, int capacity)
+    {
+        _owner = owner;
+        _items = new List<T>(capacity);
+    }
 
     public int Count => _items.Count;
 
@@ -24,7 +32,7 @@ internal sealed class TomlNodeCollection<T>(TomlNode owner, int capacity) : ILis
                 return;
             }
 
-            value.AttachTo(owner);
+            value.AttachTo(_owner);
             existing.Detach();
             _items[index] = value;
         }
@@ -32,14 +40,14 @@ internal sealed class TomlNodeCollection<T>(TomlNode owner, int capacity) : ILis
 
     public void AddUnchecked(T item)
     {
-        item.SetParentUnchecked(owner);
+        item.SetParentUnchecked(_owner);
         _items.Add(item);
     }
 
     public void Add(T item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        item.AttachTo(owner);
+        item.AttachTo(_owner);
         _items.Add(item);
     }
 
@@ -47,7 +55,7 @@ internal sealed class TomlNodeCollection<T>(TomlNode owner, int capacity) : ILis
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_items.Count, nameof(index));
-        item.AttachTo(owner);
+        item.AttachTo(_owner);
         _items.Insert(index, item);
     }
 

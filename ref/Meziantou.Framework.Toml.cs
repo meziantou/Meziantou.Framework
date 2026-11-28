@@ -865,9 +865,9 @@ namespace Meziantou.Framework.Toml.Nodes
         public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
         public struct Enumerator : System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.IEnumerator, System.IDisposable
         {
-            public System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> Current { get => throw null; }
-            object System.Collections.IEnumerator.Current { get => throw null; }
-            public void Dispose() { }
+            public readonly System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> Current { get => throw null; }
+            readonly object System.Collections.IEnumerator.Current { get => throw null; }
+            public readonly void Dispose() { }
             public bool MoveNext() => throw null;
             public readonly void Reset() { }
         }

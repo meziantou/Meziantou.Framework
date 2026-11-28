@@ -12,9 +12,16 @@ namespace Meziantou.Framework.Toml.Nodes;
 /// </summary>
 public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOnlyDictionary<string, TomlNode>
 {
-    private const int MapCreationThreshold = 16;
+    private const int MapCreationThreshold = 8;
 
-    private readonly List<Entry> _order;
+    // The serializer searches up to this number of keys without creating the dictionary
+    private const int WriterLinearSearchThreshold = 16;
+
+    // The entries in order, without a List: a table is one object less. _version changes when keys are added or removed, like
+    // the version of a List, so that an enumerator detects it.
+    private Entry[] _entries;
+    private int _count;
+    private int _version;
     private Dictionary<string, int>? _map;
 
     /// <summary>Initializes a new empty table.</summary>
@@ -28,13 +35,13 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     public TomlTable(bool inline)
     {
         IsInline = inline;
-        _order = [];
+        _entries = [];
     }
 
     internal TomlTable(bool inline, int capacity)
     {
         IsInline = inline;
-        _order = new List<Entry>(capacity);
+        _entries = capacity == 0 ? [] : new Entry[capacity];
     }
 
     /// <summary>Initializes a new table with keys and values.</summary>
@@ -84,7 +91,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     public override TomlValueKind GetValueKind() => TomlValueKind.Table;
 
     /// <summary>Gets the number of keys.</summary>
-    public int Count => _order.Count;
+    public int Count => _count;
 
     bool ICollection<KeyValuePair<string, TomlNode>>.IsReadOnly => false;
 
@@ -100,7 +107,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             var index = IndexOfKey(key);
             if (index >= 0)
             {
-                ref var entry = ref CollectionsMarshal.AsSpan(_order)[index];
+                ref var entry = ref _entries[index];
                 if (ReferenceEquals(entry.Value, value))
                 {
                     return;
@@ -130,8 +137,8 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     {
         get
         {
-            var keys = new List<string>(_order.Count);
-            foreach (var entry in _order)
+            var keys = new List<string>(_count);
+            foreach (var entry in _entries.AsSpan(0, _count))
             {
                 keys.Add(entry.Key);
             }
@@ -145,8 +152,8 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     {
         get
         {
-            var values = new List<TomlNode>(_order.Count);
-            foreach (var entry in _order)
+            var values = new List<TomlNode>(_count);
+            foreach (var entry in _entries.AsSpan(0, _count))
             {
                 values.Add(entry.Value);
             }
@@ -178,14 +185,15 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     internal void AddFirst(string key, TomlNode value)
     {
         Add(key, value);
-        if (_order.Count == 1)
+        if (_count == 1)
         {
             return;
         }
 
-        var entry = _order[^1];
-        _order.RemoveAt(_order.Count - 1);
-        _order.Insert(0, entry);
+        var entry = _entries[_count - 1];
+        Array.Copy(_entries, 0, _entries, 1, _count - 1);
+        _entries[0] = entry;
+        _version++;
         RebuildMap();
     }
 
@@ -194,12 +202,14 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     /// <summary>Removes all the keys.</summary>
     public void Clear()
     {
-        foreach (var entry in _order)
+        foreach (var entry in _entries.AsSpan(0, _count))
         {
             entry.Value.Detach();
         }
 
-        _order.Clear();
+        Array.Clear(_entries, 0, _count);
+        _count = 0;
+        _version++;
         _map = null;
     }
 
@@ -209,21 +219,21 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     bool ICollection<KeyValuePair<string, TomlNode>>.Contains(KeyValuePair<string, TomlNode> item)
     {
         var index = IndexOfKey(item.Key);
-        return index >= 0 && Equals(_order[index].Value, item.Value);
+        return index >= 0 && Equals(_entries[index].Value, item.Value);
     }
 
     void ICollection<KeyValuePair<string, TomlNode>>.CopyTo(KeyValuePair<string, TomlNode>[] array, int arrayIndex)
     {
         ArgumentNullException.ThrowIfNull(array);
         ArgumentOutOfRangeException.ThrowIfNegative(arrayIndex);
-        if (array.Length - arrayIndex < _order.Count)
+        if (array.Length - arrayIndex < _count)
         {
             throw new ArgumentException("The destination array is not long enough to copy all the items in the table.", nameof(array));
         }
 
-        for (var i = 0; i < _order.Count; i++)
+        for (var i = 0; i < _count; i++)
         {
-            array[arrayIndex + i] = new KeyValuePair<string, TomlNode>(_order[i].Key, _order[i].Value);
+            array[arrayIndex + i] = new KeyValuePair<string, TomlNode>(_entries[i].Key, _entries[i].Value);
         }
     }
 
@@ -237,8 +247,11 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             return false;
         }
 
-        _order[index].Value.Detach();
-        _order.RemoveAt(index);
+        _entries[index].Value.Detach();
+        _count--;
+        Array.Copy(_entries, index + 1, _entries, index, _count - index);
+        _entries[_count] = default;
+        _version++;
         if (_map is not null)
         {
             RebuildMap();
@@ -250,7 +263,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     bool ICollection<KeyValuePair<string, TomlNode>>.Remove(KeyValuePair<string, TomlNode> item)
     {
         var index = IndexOfKey(item.Key);
-        return index >= 0 && Equals(_order[index].Value, item.Value) && Remove(item.Key);
+        return index >= 0 && Equals(_entries[index].Value, item.Value) && Remove(item.Key);
     }
 
     /// <summary>Gets the value of a key.</summary>
@@ -263,12 +276,12 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             return false;
         }
 
-        value = _order[index].Value;
+        value = _entries[index].Value;
         return true;
     }
 
     /// <summary>Gets an enumerator of the keys and values, in order.</summary>
-    public Enumerator GetEnumerator() => new(_order);
+    public Enumerator GetEnumerator() => new(this);
 
     IEnumerator<KeyValuePair<string, TomlNode>> IEnumerable<KeyValuePair<string, TomlNode>>.GetEnumerator() => GetEnumerator();
 
@@ -276,7 +289,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
 
     internal string GetKeyOf(TomlNode node)
     {
-        foreach (var entry in _order)
+        foreach (var entry in _entries.AsSpan(0, _count))
         {
             if (ReferenceEquals(entry.Value, node))
             {
@@ -291,7 +304,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     public override TomlNode DeepClone()
     {
         var clone = new TomlTable(IsInline) { PropertiesMetadata = PropertiesMetadata?.Clone() };
-        foreach (var entry in _order)
+        foreach (var entry in _entries.AsSpan(0, _count))
         {
             clone.Add(entry.Key, entry.Value.DeepClone());
         }
@@ -306,7 +319,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             return false;
         }
 
-        foreach (var entry in _order)
+        foreach (var entry in _entries.AsSpan(0, _count))
         {
             if (!table.TryGetValue(entry.Key, out var otherValue) || !DeepEquals(entry.Value, otherValue))
             {
@@ -329,35 +342,70 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     internal void AddUnchecked(string key, TomlNode value)
     {
         value.SetParentUnchecked(this);
-        _order.Add(new Entry(key, value));
-        _map?.Add(key, _order.Count - 1);
+        AppendEntry(new Entry(key, value));
+        _map?.Add(key, _count - 1);
     }
 
+    // The dictionary of the keys is created by the next lookup
     private void AddEntry(string key, TomlNode value)
     {
-        _order.Add(new Entry(key, value));
-        if (_map is not null)
+        AppendEntry(new Entry(key, value));
+        _map?.Add(key, _count - 1);
+    }
+
+    // For the serializer, which looks up each key it writes once to detect duplicates: a table of a few keys is searched
+    // without creating the dictionary of its keys, which a lookup creates above MapCreationThreshold keys
+    internal bool TryGetValueWithoutMap(string key, [MaybeNullWhen(false)] out TomlNode value)
+    {
+        if (_map is null && _count <= WriterLinearSearchThreshold)
         {
-            _map.Add(key, _order.Count - 1);
+            foreach (var entry in _entries.AsSpan(0, _count))
+            {
+                if (string.Equals(entry.Key, key, StringComparison.Ordinal))
+                {
+                    value = entry.Value;
+                    return true;
+                }
+            }
+
+            value = null;
+            return false;
         }
-        else if (_order.Count > MapCreationThreshold)
+
+        return TryGetValue(key, out value);
+    }
+
+    // Adds a key that TryGetValueWithoutMap did not find
+    internal void AddNew(string key, TomlNode value)
+    {
+        value.AttachTo(this);
+        AddEntry(key, value);
+    }
+
+    private void AppendEntry(Entry entry)
+    {
+        if (_count == _entries.Length)
         {
-            RebuildMap();
+            // The growth of a List
+            Array.Resize(ref _entries, _entries.Length == 0 ? 4 : (int)Math.Min(Array.MaxLength, 2L * _entries.Length));
         }
+
+        _entries[_count++] = entry;
+        _version++;
     }
 
     private void RebuildMap()
     {
-        if (_order.Count <= MapCreationThreshold)
+        if (_count <= MapCreationThreshold)
         {
             _map = null;
             return;
         }
 
-        var map = new Dictionary<string, int>(_order.Count, StringComparer.Ordinal);
-        for (var i = 0; i < _order.Count; i++)
+        var map = new Dictionary<string, int>(_count, StringComparer.Ordinal);
+        for (var i = 0; i < _count; i++)
         {
-            map.Add(_order[i].Key, i);
+            map.Add(_entries[i].Key, i);
         }
 
         _map = map;
@@ -367,7 +415,7 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     private int IndexOfKey(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        if (_map is null && _order.Count > MapCreationThreshold)
+        if (_map is null && _count > MapCreationThreshold)
         {
             RebuildMap();
         }
@@ -377,9 +425,9 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
             return _map.TryGetValue(key, out var index) ? index : -1;
         }
 
-        for (var i = 0; i < _order.Count; i++)
+        for (var i = 0; i < _count; i++)
         {
-            if (string.Equals(_order[i].Key, key, StringComparison.Ordinal))
+            if (string.Equals(_entries[i].Key, key, StringComparison.Ordinal))
             {
                 return i;
             }
@@ -400,32 +448,53 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
     [StructLayout(LayoutKind.Auto)]
     public struct Enumerator : IEnumerator<KeyValuePair<string, TomlNode>>
     {
-        private List<Entry>.Enumerator _enumerator;
+        private readonly TomlTable _table;
+        private readonly int _version;
+        private int _index;
+        private Entry _current;
 
-        internal Enumerator(List<Entry> order)
+        internal Enumerator(TomlTable table)
         {
-            _enumerator = order.GetEnumerator();
+            _table = table;
+            _version = table._version;
+            _index = 0;
+            _current = default;
         }
 
         /// <inheritdoc />
-        public KeyValuePair<string, TomlNode> Current
+        public readonly KeyValuePair<string, TomlNode> Current => new(_current.Key, _current.Value);
+
+        readonly object IEnumerator.Current => Current;
+
+        /// <inheritdoc />
+        /// <exception cref="InvalidOperationException">A key was added or removed after the enumerator was created.</exception>
+        public bool MoveNext()
         {
-            get
+            var table = _table;
+            if (_version != table._version)
             {
-                var current = _enumerator.Current;
-                return new KeyValuePair<string, TomlNode>(current.Key, current.Value);
+                // The message of List<T>
+                throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");
             }
+
+            if ((uint)_index < (uint)table._count)
+            {
+                _current = table._entries[_index];
+                _index++;
+                return true;
+            }
+
+            _index = table._count + 1;
+            _current = default;
+            return false;
         }
-
-        object IEnumerator.Current => Current;
-
-        /// <inheritdoc />
-        public bool MoveNext() => _enumerator.MoveNext();
 
         /// <inheritdoc />
         public readonly void Reset() => throw new NotSupportedException();
 
         /// <inheritdoc />
-        public void Dispose() => _enumerator.Dispose();
+        public readonly void Dispose()
+        {
+        }
     }
 }

@@ -59,4 +59,9 @@ internal static class BenchmarkModels
 
         public int Score { get; set; }
     }
+
+    // The same keys, read through the constructors (the other keys are skipped)
+    internal sealed record BenchmarkRecordConfig(string? Title, long Version, bool Enabled, DateTimeOffset Created, List<BenchmarkPackageRecord>? Packages);
+
+    internal sealed record BenchmarkPackageRecord(string? Name, string? Version, long Downloads, double Rating, bool Stable, DateOnly Released, List<string>? Authors, string? Description, Dictionary<string, string>? Dependencies);
 }

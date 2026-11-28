@@ -49,56 +49,36 @@ public static partial class TomlSerializer
         return builder.ToString();
     }
 
+    // The stream is read into a pooled buffer, which the document returns when it is disposed. With MaxInputLength, it is read
+    // no further than the limit.
     private static TomlDocument ReadStream(Stream stream, TomlSerializerOptions options)
     {
-        var buffer = new MemoryStream();
-        if (options.MaxInputLength == 0)
-        {
-            stream.CopyTo(buffer);
-        }
-        else
-        {
-            var chunk = new byte[Math.Min(StreamReadBufferSize, options.MaxInputLength) + 1];
-            int read;
-            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                buffer.Write(chunk, 0, read);
-                ThrowIfInputTooLong(buffer.Length, options, "bytes");
-            }
-        }
-
-        return DecodeStream(buffer, options);
+        var buffer = TomlDocument.ReadToEnd(stream, out var length, options.MaxInputLength);
+        return DecodeStream(buffer, length, options);
     }
 
     private static async Task<TomlDocument> ReadStreamAsync(Stream stream, TomlSerializerOptions options, CancellationToken cancellationToken)
     {
-        var buffer = new MemoryStream();
-        if (options.MaxInputLength == 0)
-        {
-            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            var chunk = new byte[Math.Min(StreamReadBufferSize, options.MaxInputLength) + 1];
-            int read;
-            while ((read = await stream.ReadAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                buffer.Write(chunk, 0, read);
-                ThrowIfInputTooLong(buffer.Length, options, "bytes");
-            }
-        }
-
-        return DecodeStream(buffer, options);
+        var (buffer, length) = await TomlDocument.ReadToEndAsync(stream, cancellationToken, options.MaxInputLength).ConfigureAwait(false);
+        return DecodeStream(buffer, length, options);
     }
 
     // The bytes of the stream are parsed as they are. Invalid UTF-8 is reported as a TomlException with its location, so
     // TryDeserialize returns false.
-    private static TomlDocument DecodeStream(MemoryStream buffer, TomlSerializerOptions options)
+    private static TomlDocument DecodeStream(byte[] rentedBuffer, int length, TomlSerializerOptions options)
     {
-        var bytes = buffer.GetBuffer();
-        var length = (int)buffer.Length;
-        ValidateUtf8(bytes.AsSpan(0, length), options);
-        return TomlDocument.Parse(bytes.AsMemory(0, length), options.GetDocumentOptions());
+        try
+        {
+            ThrowIfInputTooLong(length, options, "bytes");
+            ValidateUtf8(rentedBuffer.AsSpan(0, length), options);
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(rentedBuffer);
+            throw;
+        }
+
+        return TomlDocument.ParseOwned(rentedBuffer, length, options.GetDocumentOptions());
     }
 
     internal static void ValidateUtf8(ReadOnlySpan<byte> bytes, TomlSerializerOptions options)

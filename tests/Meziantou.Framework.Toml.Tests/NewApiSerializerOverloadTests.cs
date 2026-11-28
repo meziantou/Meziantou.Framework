@@ -571,6 +571,11 @@ public sealed class NewApiSerializerOverloadTests
             Assert.NotNull(TomlSerializer.Deserialize<Nodes.TomlTable>(reader, exactOptions));
         }
 
+        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(SampleToml)))
+        {
+            Assert.NotNull(TomlSerializer.Deserialize<Nodes.TomlTable>(stream, exactOptions));
+        }
+
         Assert.NotNull(await ReadAsync(stream => TomlSerializer.DeserializeAsync<Nodes.TomlTable>(stream, exactOptions, cancellationToken)));
     }
 

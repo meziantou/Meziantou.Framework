@@ -12,13 +12,17 @@ internal static class TomlTextFormatter
     // The characters of a basic string that are escaped: the control characters (C0, DEL and C1), the quote and the backslash
     private static readonly SearchValues<char> BasicEscapedChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: true));
     private static readonly SearchValues<char> MultilineBasicEscapedChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: false));
+
+    // The same characters without C1, for an ASCII value: a set of ASCII characters is searched with vectorized instructions
+    private static readonly SearchValues<char> BasicEscapedAsciiChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: true, includeC1: false));
+    private static readonly SearchValues<char> MultilineBasicEscapedAsciiChars = SearchValues.Create(CreateEscapedChars(includeNewLineAndTab: false, includeC1: false));
     private static readonly SearchValues<char> BareKeyChars = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-");
     private static readonly SearchValues<byte> BareKeyBytes = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"u8);
 
     // The control characters a comment cannot contain: all of them but tab
     private static readonly SearchValues<char> InvalidCommentChars = SearchValues.Create(CreateInvalidCommentChars());
 
-    private static string CreateEscapedChars(bool includeNewLineAndTab)
+    private static string CreateEscapedChars(bool includeNewLineAndTab, bool includeC1 = true)
     {
         var builder = new StringBuilder();
         for (var c = 0; c < 0x20; c++)
@@ -31,7 +35,7 @@ internal static class TomlTextFormatter
             builder.Append((char)c);
         }
 
-        for (var c = 0x7F; c <= 0x9F; c++)
+        for (var c = 0x7F; c <= (includeC1 ? 0x9F : 0x7F); c++)
         {
             builder.Append((char)c);
         }
@@ -240,7 +244,9 @@ internal static class TomlTextFormatter
 
     public static void WriteEscapedBasicContent(TomlOutputBuffer output, ReadOnlySpan<char> value, bool multiline, bool allowHexEscapes, string kind)
     {
-        var escaped = multiline ? MultilineBasicEscapedChars : BasicEscapedChars;
+        var escaped = Ascii.IsValid(value)
+            ? (multiline ? MultilineBasicEscapedAsciiChars : BasicEscapedAsciiChars)
+            : (multiline ? MultilineBasicEscapedChars : BasicEscapedChars);
         var offset = 0;
         while (true)
         {

@@ -118,6 +118,22 @@ public class SerializationTests
         Assert.Equal(expected, Helpers.TomlFormatHelper.ToString(value, displayKind));
     }
 
+    // An ASCII value and a value with other characters are searched for the characters to escape with different sets
+    [Theory]
+    [InlineData("plain", "\"plain\"")]
+    [InlineData("a \"quote\" and a \\ backslash", "\"a \\\"quote\\\" and a \\\\ backslash\"")]
+    [InlineData("tab\tbell\u0007del\u007F", "\"tab\\tbell\\u0007del\\u007F\"")]
+    [InlineData("c1\u0085\u009F", "\"c1\\u0085\\u009F\"")]
+    [InlineData("café \"x\"\u0001\u0080", "\"café \\\"x\\\"\\u0001\\u0080\"")]
+    [InlineData("¡ÿ", "\"¡ÿ\"")]
+    public void Serialize_String_EscapesTheCharactersOfABasicString(string value, string expected)
+    {
+        var toml = TomlSerializer.Serialize(new Dictionary<string, string> { ["a"] = value });
+
+        Assert.Equal("a = " + expected, toml.TrimEnd());
+        Assert.Equal(value, TomlSerializer.Deserialize<Dictionary<string, string>>(toml)!["a"]);
+    }
+
     [Fact]
     public void Serialize_DictionaryKeysMappedToTheSameName_Throws()
     {

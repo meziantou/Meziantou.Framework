@@ -160,20 +160,29 @@ public sealed partial class TomlDocument : IDisposable
         return new TomlException(new TomlSourceSpan(sourceName ?? string.Empty, position, position), $"The text contains an unpaired surrogate (U+{(int)toml[index]:X4}) at index {index}, which TOML cannot represent.");
     }
 
-    internal static byte[] ReadToEnd(Stream stream, out int length)
+    // With maxLength, the stream is read no further than maxLength + 1 bytes: a length greater than maxLength means the stream is
+    // longer than the limit
+    internal static byte[] ReadToEnd(Stream stream, out int length, int maxLength = 0)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(GetInitialStreamBufferSize(stream));
+        var buffer = ArrayPool<byte>.Shared.Rent(GetInitialStreamBufferSize(stream, maxLength));
         length = 0;
         try
         {
             while (true)
             {
+                if (maxLength > 0 && length > maxLength)
+                {
+                    return buffer;
+                }
+
                 if (length == buffer.Length)
                 {
                     buffer = Grow(buffer, length);
                 }
 
-                var read = stream.Read(buffer, length, buffer.Length - length);
+                var count = GetReadCount(buffer, length, maxLength);
+
+                var read = stream.Read(buffer, length, count);
                 if (read == 0)
                 {
                     return buffer;
@@ -189,20 +198,27 @@ public sealed partial class TomlDocument : IDisposable
         }
     }
 
-    internal static async Task<(byte[] Buffer, int Length)> ReadToEndAsync(Stream stream, CancellationToken cancellationToken)
+    internal static async Task<(byte[] Buffer, int Length)> ReadToEndAsync(Stream stream, CancellationToken cancellationToken, int maxLength = 0)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(GetInitialStreamBufferSize(stream));
+        var buffer = ArrayPool<byte>.Shared.Rent(GetInitialStreamBufferSize(stream, maxLength));
         var length = 0;
         try
         {
             while (true)
             {
+                if (maxLength > 0 && length > maxLength)
+                {
+                    return (buffer, length);
+                }
+
                 if (length == buffer.Length)
                 {
                     buffer = Grow(buffer, length);
                 }
 
-                var read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
+                var count = GetReadCount(buffer, length, maxLength);
+
+                var read = await stream.ReadAsync(buffer.AsMemory(length, count), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                 {
                     return (buffer, length);
@@ -216,6 +232,18 @@ public sealed partial class TomlDocument : IDisposable
             ArrayPool<byte>.Shared.Return(buffer);
             throw;
         }
+    }
+
+    private static int GetReadCount(byte[] buffer, int length, int maxLength)
+    {
+        var count = buffer.Length - length;
+        return maxLength > 0 ? (int)Math.Min(count, (long)maxLength + 1 - length) : count;
+    }
+
+    private static int GetInitialStreamBufferSize(Stream stream, int maxLength)
+    {
+        var size = GetInitialStreamBufferSize(stream);
+        return maxLength > 0 ? (int)Math.Min(size, (long)maxLength + 1) : size;
     }
 
     private static int GetInitialStreamBufferSize(Stream stream)

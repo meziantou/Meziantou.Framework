@@ -1252,6 +1252,85 @@ public sealed class YamlWriterTests
         Assert.Equal(writeIndented ? "&k !t key: value\nother: *k" : "{&k !t key: value, other: *k}", buffer.ToString());
     }
 
+    // The serializer buffers the text, which writes the keys it already wrote plain in one copy: the text is the same as
+    // the one of a writer that writes the text as it comes
+    [Theory]
+    [InlineData(YamlSequenceItemStyle.Compact, false)]
+    [InlineData(YamlSequenceItemStyle.Expanded, false)]
+    [InlineData(YamlSequenceItemStyle.Compact, true)]
+    [InlineData(YamlSequenceItemStyle.Expanded, true)]
+    public void RepeatedPropertyNames_BufferedAndUnbufferedWritersWriteTheSameText(YamlSequenceItemStyle mappingStyle, bool indentBlockSequences)
+    {
+        YamlSerializerOptions CreateOptions(IReadOnlyList<YamlConverter> converters) => new() { BlockSequenceMappingStyle = mappingStyle, IndentBlockSequences = indentBlockSequences, Converters = converters };
+        var buffered = YamlSerializer.Serialize(new RepeatedKeys(), CreateOptions([new RepeatedKeysConverter()]));
+
+        var writer = CreateWriter(CreateOptions([]), out var unbuffered);
+        RepeatedKeysConverter.WriteKeys(writer);
+
+        Assert.Equal(unbuffered + "\n", buffered);
+        Assert.Contains("? " + new string('k', 1100), buffered, StringComparison.Ordinal);
+        Assert.Contains("  --- marker: 4", buffered, StringComparison.Ordinal);
+        Assert.Contains("\n\"--- marker\": 5", buffered, StringComparison.Ordinal);
+    }
+
+    private sealed class RepeatedKeys;
+
+    private sealed class RepeatedKeysConverter : YamlConverter<RepeatedKeys>
+    {
+        private static readonly string[] Anchors = ["a0", "a1", "a2"];
+
+        public override RepeatedKeys? Read(YamlReader reader) => throw new NotSupportedException();
+
+        public override void Write(YamlWriter writer, RepeatedKeys value) => WriteKeys(writer);
+
+        public static void WriteKeys(YamlWriter writer)
+        {
+            var longName = new string('k', 1100);
+            writer.WriteStartMapping();
+            writer.WritePropertyName("first");
+            writer.WriteScalar(0);
+            writer.WritePropertyName("name");
+            writer.WriteScalar(1);
+            writer.WritePropertyName("list");
+            writer.WriteStartSequence();
+            for (var i = 0; i < 3; i++)
+            {
+                writer.WriteStartMapping();
+                writer.WritePropertyName("name");
+                writer.WriteScalar(i);
+                writer.WritePropertyName("child");
+                writer.WriteStartMapping();
+                writer.WritePropertyName("name");
+                writer.WriteString("value");
+                writer.WritePropertyName("items");
+                writer.WriteStartSequence();
+                writer.WriteStartMapping();
+                writer.WritePropertyName("name");
+                writer.WriteScalar(true);
+                writer.WriteEndMapping();
+                writer.WriteEndSequence();
+                writer.WriteAnchor(Anchors[i]);
+                writer.WritePropertyName("name");
+                writer.WriteScalar(2);
+                writer.WriteEndMapping();
+                writer.WritePropertyName(longName);
+                writer.WriteScalar(3);
+                writer.WritePropertyName("--- marker");
+                writer.WriteScalar(4);
+                writer.WriteEndMapping();
+            }
+
+            writer.WriteEndSequence();
+
+            // At the first column, a name that starts with a document marker is quoted
+            writer.WritePropertyName("--- marker");
+            writer.WriteScalar(5);
+            writer.WritePropertyName("child");
+            writer.WriteScalar(6);
+            writer.WriteEndMapping();
+        }
+    }
+
     [Theory]
     [InlineData("~")]
     [InlineData("null")]

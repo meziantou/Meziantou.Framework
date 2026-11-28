@@ -131,6 +131,35 @@ public sealed class Utf8YamlReaderTests
         Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(testCase.Yaml)));
     }
 
+    // The spaces of the indentation are counted 8 at a time, and one by one at the end of the input
+    [Theory]
+    [InlineData("a:\n         b:\n                 c: d\n                 e: f\n         g: h\n")]
+    [InlineData("a:\n                b: c\n                d:\n                        e\n                        f\n")]
+    [InlineData("a:\n        b: c   \t\n        d: e\t # comment\n\n          \n        f: g")]
+    [InlineData("- a:\n           - b\n           - c\n  d: e\n")]
+    [InlineData("a:\n         b:\n\t         c: d\n")]
+    public void Read_DeepIndentation_EventsMatchParser(string yaml)
+    {
+        string expected;
+        try
+        {
+            expected = YamlTestSuite.ReadEvents(Parser.CreateParser(new StringReader(yaml)));
+        }
+        catch (YamlException)
+        {
+            Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+            return;
+        }
+
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        Assert.Equal(expected, ReadEvents(utf8));
+        Assert.Null(CheckTokenCoverage(utf8));
+        foreach (var chunkSize in (int[])[1, 5, 9])
+        {
+            Assert.Equal(ReadEventsAndPositions(utf8, chunkSize: 0), ReadEventsAndPositions(utf8, chunkSize));
+        }
+    }
+
     [Theory]
     [InlineData("key: value", "value")]
     [InlineData("key: 'it''s'", "it's")]

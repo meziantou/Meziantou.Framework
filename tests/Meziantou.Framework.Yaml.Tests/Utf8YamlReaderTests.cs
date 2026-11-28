@@ -138,16 +138,75 @@ public sealed class Utf8YamlReaderTests
     [InlineData("a:\n        b: c   \t\n        d: e\t # comment\n\n          \n        f: g")]
     [InlineData("- a:\n           - b\n           - c\n  d: e\n")]
     [InlineData("a:\n         b:\n\t         c: d\n")]
-    public void Read_DeepIndentation_EventsMatchParser(string yaml)
+    public void Read_DeepIndentation_EventsMatchScannerParser(string yaml)
+    {
+        AssertEventsMatchScannerParser(yaml);
+    }
+
+    // A plain key, and a plain value after "key:" or "-", that end on their line are read by a shorter path, which leaves
+    // the other scalars to the general one
+    [Theory]
+    [InlineData("a: b\nc: d\n")]
+    [InlineData("a: b")]
+    [InlineData("a: b\r\nc: d\r\n")]
+    [InlineData("a: b  \t\nc:   d\n")]
+    [InlineData("a: b # comment\nc: d#e\n")]
+    [InlineData("a: b\n# comment\nc: d\n  # indented comment\n")]
+    [InlineData("a: b\n  c\n  d\ne: f\n")]
+    [InlineData("a: b\n\n  c\ne: f\n")]
+    [InlineData("a: b\n\t\nc: d\n")]
+    [InlineData("a: b\n  \tc\n")]
+    [InlineData("a: http://example.com:80/x\nb:c: d\n")]
+    [InlineData("a: b: c\n")]
+    [InlineData("a: b:\n")]
+    [InlineData("a: café\nb: x\u00a0y\n")]
+    [InlineData("a: b\n---\nc: d\n...\n")]
+    [InlineData("a:\tb\nc: \td\n")]
+    [InlineData("- a\n- b c\n-  d\n- e: f\n  g: h\n- - i\n")]
+    [InlineData("- a\n  b\n- c\n")]
+    [InlineData("a:\n- b\n- c\nd: e\n")]
+    [InlineData("a: b\n  : c\n")]
+    [InlineData("a b: c\n1: 2\nk:\n")]
+    [InlineData("&x a: b\n!t c: d\ne: &y f\ng: !t h\n")]
+    [InlineData("? a\n: b\n")]
+    [InlineData("a: b\n c: d\n")]
+    [InlineData("a: \"b\"\nc: \"d \\\" e\"  # comment\n")]
+    [InlineData("a: \"b\n  c\"\nd: \"e\\\n  f\"\n")]
+    [InlineData("a: \"b\": c\n")]
+    [InlineData("a: \"b\"c\n")]
+    [InlineData("a: \"b\n")]
+    [InlineData("a: \"b\nc\"\n")]
+    [InlineData("- \"a\"\n- \"b\": c\n- \"d\"\n")]
+    [InlineData("- a: b\n  c: d\n- e:\n- f :g\n- h: i: j\n")]
+    [InlineData("- a:b\n- a : b\n- 1: 2\n-   c: d\n    e: f\n")]
+    [InlineData("- a: b\n   c: d\n")]
+    [InlineData("- a: b\n c: d\n")]
+    public void Read_SingleLinePlainScalars_EventsMatchScannerParser(string yaml)
+    {
+        AssertEventsMatchScannerParser(yaml);
+    }
+
+    [Fact]
+    public void Read_LongImplicitKey_IsRejected()
+    {
+        var yaml = new string('k', 1025) + ": v\n";
+        Assert.Throws<SyntaxErrorException>(() => YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml))));
+        Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+        Assert.Equal(1024, ReadEvents(Encoding.UTF8.GetBytes(new string('k', 1024) + ": v\n")).Split('\n').Single(line => line.StartsWith("=VAL :k", StringComparison.Ordinal)).Length - "=VAL :".Length);
+    }
+
+    private static void AssertEventsMatchScannerParser(string yaml)
     {
         string expected;
         try
         {
-            expected = YamlTestSuite.ReadEvents(Parser.CreateParser(new StringReader(yaml)));
+            expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
         }
         catch (YamlException)
         {
-            Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+            var bytes = Encoding.UTF8.GetBytes(yaml);
+            Assert.ThrowsAny<YamlException>(() => ReadEvents(bytes));
+            Assert.ThrowsAny<YamlException>(() => ReadEventsAndPositions(bytes, chunkSize: 3));
             return;
         }
 

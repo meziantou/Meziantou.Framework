@@ -1274,7 +1274,22 @@ public static class YamlFuzzTargets
         {
             yield return FuzzSeed.FromText(id, yaml);
         }
+
+        foreach (var (id, yaml) in ReaderEdgeCases)
+        {
+            yield return FuzzSeed.FromText(id, yaml);
+        }
     }
+
+    // The keys and the values that Utf8YamlReader reads on their line without its general path, and the cases that it
+    // leaves to the general path: comments, continuation lines, keys after a "-", quoted values followed by a ':'
+    private static readonly (string Id, string Yaml)[] ReaderEdgeCases =
+    [
+        ("single-line-scalars", "a: b\nc:   d  \ne: f # g\nh: http://x:80/y\n- i\n"),
+        ("single-line-scalars-continued", "a: b\n  c\n\n  d\ne: f\n\t\ng: h\n"),
+        ("sequence-entry-keys", "- a: b\n  c: d\n- e:\n-   f: g\n    h: i\n- j: k: l\n"),
+        ("double-quoted-values", "a: \"b\"\nc: \"d\\\" e\" # f\ng: \"h\n  i\"\n- \"j\": k\nl: \"m\": n\n"),
+    ];
 
     /// <summary>Each case with the default options, and with options that vary from one case to the next.</summary>
     /// <summary>

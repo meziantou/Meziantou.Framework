@@ -77,6 +77,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private PngCanvas? _canvas;
     private PngOptimizedLayout? _layout;
     private List<PngOptimizedLayout>? _candidates;
+    private PngOptimizedLayout? _unoptimizedLayout;
     private ImageFrame? _plannedPoster;
     private IReadOnlyList<ImageFrame>? _plannedFrames;
 
@@ -424,6 +425,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             // The layout of the pixel format, which the encoder writes without optimization: with the filter strategy and
             // the level of the default encoder among the trials, a still image is never larger than that output
             var unoptimized = PngOptimizedLayout.ForPixelFormat(Options.PixelFormat);
+            _unoptimizedLayout = unoptimized;
             if (!paletteOnly && !_layoutOnly && !_candidates.Exists(candidate => candidate.IsSameAs(unoptimized)))
             {
                 _candidates.Add(unoptimized);
@@ -549,11 +551,17 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
     }
 
-    /// <summary>Adds a layout trial at SmallestSize, and again at Optimal, the level of the default encoder.</summary>
+    /// <summary>
+    /// Adds a layout trial at SmallestSize, and again at Optimal, the level of the default encoder, for the layout of the
+    /// pixel format, which the default encoder writes: the layout chosen is never larger than its output.
+    /// </summary>
     private void AddLevels(Trial trial)
     {
         _trials.Add(trial);
-        _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, CompressionLevel.Optimal) { Group = trial.Group, PreviousImage = trial.PreviousImage });
+        if (_unoptimizedLayout is { } unoptimized && trial.Layout.IsSameAs(unoptimized))
+        {
+            _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, CompressionLevel.Optimal) { Group = trial.Group, PreviousImage = trial.PreviousImage });
+        }
     }
 
     /// <summary>Starts the choice of the encoding of the image of the operation.</summary>

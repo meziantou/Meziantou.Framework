@@ -660,6 +660,78 @@ public sealed class VectorizedKernelTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void PaletteRefinementWithBoundsMatchesTheScalarReferenceOverPasses()
+    {
+        // The passes of a refinement: the items move with the bounds of the previous passes, then the entries move a little,
+        // a lot or not at all, and sometimes one changes class. Few coordinate values give ties
+        var random = new Random(43);
+        using var quantizer = new PaletteQuantizer(new AllocationScope(new ImageResourceLimits()), translucent: true);
+        var colors = new int[1 << 16];
+        foreach (var entries in new[] { 2, 3, 16, 17, 64, 255, 256 })
+        {
+            for (var round = 0; round < 8; round++)
+            {
+                var range = round % 2 == 0 ? 256 : 4;
+                var coordinates = new int[entries * 4];
+                var entryTranslucent = new bool[entries];
+                for (var entry = 0; entry < entries; entry++)
+                {
+                    for (var c = 0; c < 4; c++)
+                    {
+                        coordinates[(4 * entry) + c] = random.Next(range);
+                    }
+
+                    entryTranslucent[entry] = round >= 4 && random.Next(2) == 0;
+                }
+
+                var itemCount = random.Next(1, 2000);
+                var items = new int[itemCount];
+                var owners = new int[itemCount];
+                for (var i = 0; i < itemCount; i++)
+                {
+                    items[i] = random.Next(1 << 16);
+                    owners[i] = random.Next(entries);
+                    colors[items[i]] = (random.Next(range) << 24) | (random.Next(range) << 16) | (random.Next(range) << 8) | random.Next(range);
+                }
+
+                var bounds = new PaletteQuantizer.RefinementBounds(new float[itemCount]);
+                for (var pass = 0; pass < 6; pass++)
+                {
+                    var expected = owners.ToArray();
+                    var expectedMoved = quantizer.AssignItemsScalar(entries, itemCount, items, colors, [], expected, coordinates, entryTranslucent);
+                    var actual = owners.ToArray();
+                    var actualMoved = quantizer.AssignItemsBounded(entries, itemCount, items, colors, [], actual, coordinates, entryTranslucent, ref bounds);
+                    Assert.Equal(expected, actual);
+                    Assert.Equal(expectedMoved, actualMoved);
+                    owners = expected;
+
+                    var previous = coordinates.ToArray();
+                    var step = (pass % 3) switch
+                    {
+                        0 => 0,
+                        1 => 2,
+                        _ => 40,
+                    };
+                    for (var c = 0; c < coordinates.Length; c++)
+                    {
+                        coordinates[c] = Math.Clamp(coordinates[c] + random.Next(-step, step + 1), 0, 255);
+                    }
+
+                    var sameClasses = round < 4 || random.Next(3) != 0;
+                    if (!sameClasses)
+                    {
+                        var flipped = random.Next(entries);
+                        entryTranslucent[flipped] = !entryTranslucent[flipped];
+                    }
+
+                    bounds.Move(previous, coordinates, sameClasses);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void PaletteRefinementAssignmentMatchesTheScalarReference()
     {
         // Items below 2^15 are opaque histogram buckets, the others translucent ones; the coordinates span every value or a

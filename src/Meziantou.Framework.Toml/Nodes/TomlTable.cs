@@ -337,6 +337,8 @@ public sealed class TomlTable : TomlNode, IDictionary<string, TomlNode>, IReadOn
         TomlNodeWriter.Write(writer, this);
     }
 
+    internal TomlNode GetValueAt(int index) => _entries[index].Value;
+
     // Adds a key that the table does not have, with a value without a parent that does not contain the table, such as a value
     // read from a document. The dictionary of the keys is created when a key is looked up.
     internal void AddUnchecked(string key, TomlNode value)

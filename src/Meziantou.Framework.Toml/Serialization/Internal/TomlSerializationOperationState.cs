@@ -14,6 +14,7 @@ internal sealed class TomlSerializationOperationState
     private static readonly ConditionalWeakTable<TomlSerializerOptions, ConcurrentDictionary<Type, TomlTypeInfo>> TypeInfoCaches = new();
 
     private readonly ConcurrentDictionary<Type, TomlTypeInfo> _typeInfoCache;
+    private TomlSingleOrArrayCollectionHelper? _singleOrArrayCollections;
 
     public TomlSerializationOperationState(TomlSerializerOptions options)
     {
@@ -21,12 +22,12 @@ internal sealed class TomlSerializationOperationState
 
         Options = options;
         _typeInfoCache = TypeInfoCaches.GetValue(options, static _ => new ConcurrentDictionary<Type, TomlTypeInfo>());
-        SingleOrArrayCollections = new TomlSingleOrArrayCollectionHelper();
     }
 
     public TomlSerializerOptions Options { get; }
 
-    public TomlSingleOrArrayCollectionHelper SingleOrArrayCollections { get; }
+    // Created when a [TomlSingleOrArray] member is read: most operations have none
+    public TomlSingleOrArrayCollectionHelper SingleOrArrayCollections => _singleOrArrayCollections ??= new TomlSingleOrArrayCollectionHelper();
 
     public DiagnosticsBag? Diagnostics { get; private set; }
 

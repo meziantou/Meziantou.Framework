@@ -153,6 +153,22 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
     }
 
     /// <summary>
+    /// Reads a value with its metadata. A value type is not boxed when the metadata is a <see cref="TomlTypeInfo{T}"/>, unlike
+    /// <see cref="TomlTypeInfo.ReadAsObject(TomlReader)"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="typeInfo">The metadata of the type.</param>
+    /// <param name="reader">The TOML reader, positioned on the first token of the value.</param>
+    /// <returns>The value.</returns>
+    protected static T? ReadValue<T>(TomlTypeInfo typeInfo, TomlReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        ArgumentNullException.ThrowIfNull(reader);
+
+        return typeInfo is TomlTypeInfo<T> typed ? typed.Read(reader) : (T?)typeInfo.ReadAsObject(reader);
+    }
+
+    /// <summary>
     /// Gets the number of recoverable deserialization diagnostics recorded for the reader, to pass to
     /// <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlReaderState)"/> at the end of a table.
     /// </summary>

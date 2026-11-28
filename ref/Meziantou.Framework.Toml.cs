@@ -1237,6 +1237,7 @@ namespace Meziantou.Framework.Toml.Serialization
         protected static Meziantou.Framework.Toml.TomlTypeInfo<T> GetBuiltInTypeInfo<T>(Meziantou.Framework.Toml.TomlSerializerOptions options) => throw null;
         protected static int GetDeserializationDiagnosticCount(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         public abstract Meziantou.Framework.Toml.TomlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Toml.TomlSerializerOptions options);
+        protected static T? ReadValue<T>(Meziantou.Framework.Toml.TomlTypeInfo typeInfo, Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         protected static void ReportDeserializationError(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Text.TomlSourceSpan? span, string message) { }
         protected static void ReportDuplicateKey(Meziantou.Framework.Toml.Serialization.TomlReader reader, string name) { }
         protected static Meziantou.Framework.Toml.TomlTypeInfo? ResolveRuntimeConverterTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, System.Type type, System.Type[]? ignoredConverterTypes) => throw null;

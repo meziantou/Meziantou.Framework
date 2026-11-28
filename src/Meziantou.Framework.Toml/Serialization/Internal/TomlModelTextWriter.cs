@@ -16,48 +16,58 @@ internal static class TomlModelTextWriter
     /// </summary>
     public static bool CanWriteDirectly(TomlTable root, TomlSerializerOptions options)
     {
-        // A loop rather than a recursion. A table deeper than MaxDepth is written by the converters, which report the error.
+        // A loop rather than a recursion, with one frame per level: a container and the index of its next value. A table deeper
+        // than MaxDepth is written by the converters, which report the error.
         var maxDepth = Math.Min(TomlDepthHelper.GetEffectiveMaxDepth(options.MaxDepth), MaxDirectWriteDepth);
-        var pending = new Stack<(TomlNode Value, int Depth)>();
-        pending.Push((root, 1));
-        while (pending.Count > 0)
+        if (maxDepth < 1)
         {
-            var (value, depth) = pending.Pop();
-            if (depth > maxDepth)
+            return false;
+        }
+
+        var frames = new List<(TomlNode Container, int Index, int Depth)>(capacity: 16) { (root, 0, 1) };
+        while (frames.Count > 0)
+        {
+            var last = frames.Count - 1;
+            var (container, index, depth) = frames[last];
+            if (index == GetChildCount(container))
+            {
+                frames.RemoveAt(last);
+                continue;
+            }
+
+            frames[last] = (container, index + 1, depth);
+            var child = GetChild(container, index);
+            if (depth + 1 > maxDepth)
             {
                 return false;
             }
 
-            switch (value)
+            switch (child)
             {
                 case TomlValue { IsTomlPrimitive: false }:
                     return false;
-                case TomlTable table:
-                    foreach (var pair in table)
-                    {
-                        pending.Push((pair.Value, depth + 1));
-                    }
-
-                    break;
-                case TomlArray array:
-                    foreach (var item in array)
-                    {
-                        pending.Push((item, depth + 1));
-                    }
-
-                    break;
-                case TomlTableArray tableArray:
-                    foreach (var item in tableArray)
-                    {
-                        pending.Push((item, depth + 1));
-                    }
-
+                case TomlTable or TomlArray or TomlTableArray:
+                    frames.Add((child, 0, depth + 1));
                     break;
             }
         }
 
         return true;
     }
+
+    private static int GetChildCount(TomlNode container) => container switch
+    {
+        TomlTable table => table.Count,
+        TomlArray array => array.Count,
+        _ => ((TomlTableArray)container).Count,
+    };
+
+    private static TomlNode GetChild(TomlNode container, int index) => container switch
+    {
+        TomlTable table => table.GetValueAt(index),
+        TomlArray array => array[index],
+        _ => ((TomlTableArray)container)[index],
+    };
 
     public static void WriteDocument(TomlOutputBuffer output, TomlTable root, TomlSerializerOptions options)
     {

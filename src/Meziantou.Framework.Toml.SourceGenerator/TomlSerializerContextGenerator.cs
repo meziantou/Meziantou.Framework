@@ -7305,7 +7305,16 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         => "GetTypeInfo<" + type.ToDisplayString(FullyQualifiedNullableFormat) + ">(_context." + GetTypeInfoPropertyName(type) + ")";
 
     private static string GetTypeInfoReadExpression(ITypeSymbol type)
-        => "(" + type.ToDisplayString(FullyQualifiedNullableFormat) + ")" + GetTypeInfoAccess(type) + ".ReadAsObject(reader)!";
+        => GetValueReadExpression(type, GetTypeInfoAccess(type));
+
+    // A value type is read without boxing it
+    private static string GetValueReadExpression(ITypeSymbol type, string typeInfoAccess)
+    {
+        var typeName = type.ToDisplayString(FullyQualifiedNullableFormat);
+        return type.IsValueType
+            ? "ReadValue<" + typeName + ">(" + typeInfoAccess + ", reader)!"
+            : "(" + typeName + ")" + typeInfoAccess + ".ReadAsObject(reader)!";
+    }
 
     private const string AllowNullAttributeMetadataName = "System.Diagnostics.CodeAnalysis.AllowNullAttribute";
     private const string MaybeNullAttributeMetadataName = "System.Diagnostics.CodeAnalysis.MaybeNullAttribute";
@@ -7367,7 +7376,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     {
         if (!member.DisallowNullOnDeserialize)
         {
-            return "(" + member.Type.ToDisplayString(FullyQualifiedNullableFormat) + ")" + GetMemberTypeInfoAccess(member) + ".ReadAsObject(reader)!";
+            return GetValueReadExpression(member.Type, GetMemberTypeInfoAccess(member));
         }
 
         return "((" + GetNullableTypeDisplay(member.Type) + ")" + GetMemberTypeInfoAccess(member) + ".ReadAsObject(reader) ?? throw reader.CreateException($\"The TOML key '" +
@@ -7379,7 +7388,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var typeInfoAccess = parameter.ConverterTypeInfoName ?? GetTypeInfoAccess(parameter.ParameterType);
         if (!parameter.DisallowNull)
         {
-            return "(" + parameter.ParameterType.ToDisplayString(FullyQualifiedNullableFormat) + ")" + typeInfoAccess + ".ReadAsObject(reader)!";
+            return GetValueReadExpression(parameter.ParameterType, typeInfoAccess);
         }
 
         return "((" + GetNullableTypeDisplay(parameter.ParameterType) + ")" + typeInfoAccess + ".ReadAsObject(reader) ?? throw reader.CreateException($\"The constructor parameter '" +

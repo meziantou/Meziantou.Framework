@@ -6,9 +6,16 @@ namespace Meziantou.Framework.Yaml.Nodes;
 /// <summary>Represents the Yaml Mapping.</summary>
 public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, IList<KeyValuePair<YamlNode, YamlNode?>>
 {
+    // Most mappings have a few entries, whose keys are found by a search; a larger mapping keeps the positions of its
+    // keys, built when a key is looked up
+    private const int SearchedKeyCount = 8;
+
     private MappingStart _mappingStart;
+
+    // The entries in their order: the keys and their values
     private readonly List<YamlNode> _keys;
-    private readonly Dictionary<YamlNode, YamlNode?> _contents;
+    private readonly List<YamlNode?> _values;
+    private Dictionary<YamlNode, int>? _positions;
 
     private Dictionary<string, YamlValue>? _stringKeys;
 
@@ -18,13 +25,13 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         _mappingStart = new MappingStart();
         MappingEnd = new MappingEnd();
         _keys = new List<YamlNode>();
-        _contents = new Dictionary<YamlNode, YamlNode?>();
+        _values = new List<YamlNode?>();
     }
 
-    internal YamlMapping(MappingStart mappingStart, MappingEnd mappingEnd, List<YamlNode> keys, Dictionary<YamlNode, YamlNode?> contents)
+    internal YamlMapping(MappingStart mappingStart, MappingEnd mappingEnd, List<YamlNode> keys, List<YamlNode?> values)
     {
         _keys = keys;
-        _contents = contents;
+        _values = values;
         MappingStart = mappingStart;
         MappingEnd = mappingEnd;
     }
@@ -117,7 +124,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         var mappingStart = eventReader.Expect<MappingStart>();
 
         var keys = new List<YamlNode>();
-        var contents = new Dictionary<YamlNode, YamlNode?>();
+        var values = new List<YamlNode?>();
         while (!eventReader.Accept<MappingEnd>())
         {
             var key = ReadElement(eventReader, context);
@@ -128,13 +135,14 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
                 throw new YamlException("Unexpected end of mapping while loading YAML model.");
             }
 
+            // Every node read is a new instance, so no key is already in the mapping
             keys.Add(key);
-            contents[key] = value;
+            values.Add(value);
         }
 
         var mappingEnd = eventReader.Expect<MappingEnd>();
 
-        return new YamlMapping(mappingStart, mappingEnd, keys, contents);
+        return new YamlMapping(mappingStart, mappingEnd, keys, values);
     }
 
     IEnumerator IEnumerable.GetEnumerator()
@@ -152,6 +160,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     private sealed class Enumerator(YamlMapping mapping) : IEnumerator<KeyValuePair<YamlNode, YamlNode?>>
     {
         private List<YamlNode>.Enumerator _keys = mapping._keys.GetEnumerator();
+        private int _index = -1;
 
         public KeyValuePair<YamlNode, YamlNode?> Current { get; private set; }
 
@@ -162,8 +171,8 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             if (!_keys.MoveNext())
                 return false;
 
-            var key = _keys.Current;
-            Current = new KeyValuePair<YamlNode, YamlNode?>(key, mapping._contents[key]);
+            _index++;
+            Current = new KeyValuePair<YamlNode, YamlNode?>(_keys.Current, mapping._values[_index]);
             return true;
         }
 
@@ -181,15 +190,17 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     public void Clear()
     {
         OnChanging();
-        _contents.Clear();
         _keys.Clear();
+        _values.Clear();
+        _positions = null;
 
         _stringKeys = null;
     }
 
     bool ICollection<KeyValuePair<YamlNode, YamlNode?>>.Contains(KeyValuePair<YamlNode, YamlNode?> item)
     {
-        return _contents.TryGetValue(item.Key, out var value) && EqualityComparer<YamlNode?>.Default.Equals(value, item.Value);
+        var index = IndexOfKey(item.Key);
+        return index >= 0 && EqualityComparer<YamlNode?>.Default.Equals(_values[index], item.Value);
     }
 
     void ICollection<KeyValuePair<YamlNode, YamlNode?>>.CopyTo(KeyValuePair<YamlNode, YamlNode?>[] array, int arrayIndex)
@@ -204,7 +215,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         // Copy in key order, which is the order the mapping is enumerated and written in.
         for (var i = 0; i < _keys.Count; i++)
         {
-            array[arrayIndex + i] = new KeyValuePair<YamlNode, YamlNode?>(_keys[i], _contents[_keys[i]]);
+            array[arrayIndex + i] = new KeyValuePair<YamlNode, YamlNode?>(_keys[i], _values[i]);
         }
     }
 
@@ -215,7 +226,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     }
 
     /// <summary>Gets count.</summary>
-    public int Count { get { return _contents.Count; } }
+    public int Count { get { return _keys.Count; } }
     /// <summary>Gets a value indicating whether is Read Only.</summary>
     public bool IsReadOnly { get { return false; } }
 
@@ -223,8 +234,10 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     public void Add(YamlNode key, YamlNode? value)
     {
         OnChanging();
-        _contents.Add(key, value);
-        _keys.Add(key);
+        if (IndexOfKey(key) >= 0)
+            throw new ArgumentException("An item with the same key has already been added.", nameof(key));
+
+        AddEntry(key, value);
 
         if (_stringKeys != null && key is YamlValue value1)
         {
@@ -235,7 +248,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Determines whether key.</summary>
     public bool ContainsKey(YamlNode key)
     {
-        return _contents.ContainsKey(key);
+        return IndexOfKey(key) >= 0;
     }
 
     /// <summary>Determines whether key.</summary>
@@ -247,11 +260,49 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         return _stringKeys.ContainsKey(key);
     }
 
+    // The position of a key, found like the keys of a dictionary that uses the default comparer of the nodes
+    private int IndexOfKey(YamlNode key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (_positions is null)
+        {
+            if (_keys.Count <= SearchedKeyCount)
+            {
+                var comparer = EqualityComparer<YamlNode>.Default;
+                for (var i = 0; i < _keys.Count; i++)
+                {
+                    if (comparer.Equals(_keys[i], key))
+                        return i;
+                }
+
+                return -1;
+            }
+
+            var positions = new Dictionary<YamlNode, int>(_keys.Count);
+            for (var i = 0; i < _keys.Count; i++)
+            {
+                positions[_keys[i]] = i;
+            }
+
+            _positions = positions;
+        }
+
+        return _positions.TryGetValue(key, out var index) ? index : -1;
+    }
+
+    // Appends an entry whose key is not in the mapping
+    private void AddEntry(YamlNode key, YamlNode? value)
+    {
+        _positions?.Add(key, _keys.Count);
+        _keys.Add(key);
+        _values.Add(value);
+    }
+
     /// <summary>Removes an item.</summary>
     public bool Remove(YamlNode key)
     {
         OnChanging();
-        var index = _keys.IndexOf(key);
+        var index = IndexOfKey(key);
         if (index >= 0)
         {
             RemoveAt(index);
@@ -284,7 +335,15 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Tries to get Value.</summary>
     public bool TryGetValue(YamlNode key, [MaybeNullWhen(false)] out YamlNode value)
     {
-        return _contents.TryGetValue(key, out value);
+        var index = IndexOfKey(key);
+        if (index < 0)
+        {
+            value = null;
+            return false;
+        }
+
+        value = _values[index]!;
+        return true;
     }
 
     /// <summary>Tries to get Value.</summary>
@@ -307,23 +366,24 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     {
         get
         {
-            _contents.TryGetValue(key, out var item);
-            return item;
+            var index = IndexOfKey(key);
+            return index >= 0 ? _values[index] : null;
         }
         set
         {
             OnChanging();
-            if (!_contents.ContainsKey(key))
+            var index = IndexOfKey(key);
+            if (index >= 0)
             {
-                _keys.Add(key);
-
-                if (_stringKeys != null && key is YamlValue yamlValue)
-                {
-                    _stringKeys[yamlValue.Value] = yamlValue;
-                }
+                _values[index] = value;
+                return;
             }
 
-            _contents[key] = value;
+            AddEntry(key, value);
+            if (_stringKeys != null && key is YamlValue yamlValue)
+            {
+                _stringKeys[yamlValue.Value] = yamlValue;
+            }
         }
     }
 
@@ -362,31 +422,26 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     {
         get
         {
-            var values = new YamlNode?[_keys.Count];
-            for (var i = 0; i < _keys.Count; i++)
-            {
-                values[i] = _contents[_keys[i]];
-            }
-
-            return Array.AsReadOnly(values);
+            return Array.AsReadOnly(_values.ToArray());
         }
     }
 
     /// <summary>Gets the zero-based index of the specified item.</summary>
     public int IndexOf(KeyValuePair<YamlNode, YamlNode?> item)
     {
-        return _keys.IndexOf(item.Key);
+        return IndexOfKey(item.Key);
     }
 
     /// <summary>Inserts an item at the specified index.</summary>
     public void Insert(int index, KeyValuePair<YamlNode, YamlNode?> item)
     {
         OnChanging();
-        if (_contents.ContainsKey(item.Key))
+        if (IndexOfKey(item.Key) >= 0)
             throw new ArgumentException("Key already present", nameof(item));
 
         _keys.Insert(index, item.Key);
-        _contents[item.Key] = item.Value;
+        _values.Insert(index, item.Value);
+        _positions = null;
 
         if (_stringKeys != null && item.Key is YamlValue yamlValue)
         {
@@ -401,7 +456,8 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         var key = _keys[index];
 
         _keys.RemoveAt(index);
-        _contents.Remove(key);
+        _values.RemoveAt(index);
+        _positions = null;
 
         if (key is YamlValue value1)
         {
@@ -421,19 +477,17 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Gets or sets an element at the specified index.</summary>
     public KeyValuePair<YamlNode, YamlNode?> this[int index]
     {
-        get { return new KeyValuePair<YamlNode, YamlNode?>(_keys[index], _contents[_keys[index]]); }
+        get { return new KeyValuePair<YamlNode, YamlNode?>(_keys[index], _values[index]); }
         set
         {
             OnChanging();
-            if (_keys[index] != value.Key && _contents.ContainsKey(value.Key))
+            if (_keys[index] != value.Key && IndexOfKey(value.Key) >= 0)
                 throw new ArgumentException("Key already present at a different index.", nameof(value));
 
             var oldKey = _keys[index];
 
             if (oldKey != value.Key)
             {
-                _contents.Remove(oldKey);
-
                 // The replaced key is no longer part of the mapping, so it must not be found by its text anymore.
                 if (oldKey is YamlValue yamlValue)
                 {
@@ -447,7 +501,8 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             }
 
             _keys[index] = value.Key;
-            _contents[value.Key] = value.Value;
+            _values[index] = value.Value;
+            _positions = null;
         }
     }
 
@@ -458,17 +513,15 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         for (var i = 0; i < _keys.Count; i++)
             keysClone.Add((YamlNode)_keys[i].DeepClone());
 
-        var cloneContents = new Dictionary<YamlNode, YamlNode?>();
-
-        for (var i = 0; i < _keys.Count; i++)
+        var valuesClone = new List<YamlNode?>(_values.Count);
+        for (var i = 0; i < _values.Count; i++)
         {
-            var content = _contents[_keys[i]];
-            cloneContents[keysClone[i]] = content is null ? null : (YamlNode)content.DeepClone();
+            valuesClone.Add(_values[i]?.DeepClone());
         }
 
         return new YamlMapping(_mappingStart,
             MappingEnd,
             keysClone,
-            cloneContents);
+            valuesClone);
     }
 }

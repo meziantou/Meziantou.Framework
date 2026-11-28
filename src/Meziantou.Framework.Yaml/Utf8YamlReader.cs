@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -1352,10 +1354,24 @@ public ref struct Utf8YamlReader
         }
     }
 
-    private readonly int CountSpaces(int start)
+    private readonly int CountSpaces(int start) => CountSpaces(_buffer, start);
+
+    // The indentation is read 8 bytes at a time: the first byte that is not a space is the lowest byte that differs from
+    // the spaces of the pattern
+    private static int CountSpaces(ReadOnlySpan<byte> buffer, int start)
     {
+        const ulong Spaces = 0x2020202020202020;
         var p = start;
-        while (p < _buffer.Length && _buffer[p] == ' ')
+        while (buffer.Length - p >= sizeof(ulong))
+        {
+            var difference = BinaryPrimitives.ReadUInt64LittleEndian(buffer[p..]) ^ Spaces;
+            if (difference != 0)
+                return p - start + (BitOperations.TrailingZeroCount(difference) >> 3);
+
+            p += sizeof(ulong);
+        }
+
+        while (p < buffer.Length && buffer[p] == ' ')
         {
             p++;
         }
@@ -2252,11 +2268,7 @@ public ref struct Utf8YamlReader
                 {
                     q = SkipLineBreak(buffer, q);
                     lineStart = q;
-                    while (q < buffer.Length && buffer[q] == ' ')
-                    {
-                        q++;
-                    }
-
+                    q += CountSpaces(buffer, q);
                     indentEnd = q;
                     while (q < buffer.Length && buffer[q] is (byte)' ' or (byte)'\t')
                     {
@@ -2730,6 +2742,7 @@ public ref struct Utf8YamlReader
                 pos++;
                 _lineStart = pos;
                 _newLine = true;
+                pos += CountSpaces(buffer, pos);
             }
             else if (c == '\r')
             {
@@ -2741,6 +2754,7 @@ public ref struct Utf8YamlReader
 
                 _lineStart = pos;
                 _newLine = true;
+                pos += CountSpaces(buffer, pos);
             }
             else if (c == '#' && (pos == 0 || buffer[pos - 1] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' || pos == _lineStart))
             {

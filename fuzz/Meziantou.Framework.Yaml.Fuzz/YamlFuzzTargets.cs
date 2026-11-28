@@ -1395,7 +1395,8 @@ public static class YamlFuzzTargets
         ("plain-keys", "0: a\n_12: b\ntrue: c\nnullx: d\n+foo: e\n1_000: f\n"),
         ("merge-and-duplicate-keys", "a: 1\n<<: {a: 2, b: 3}\nb: 4\n"),
         ("duplicate-keys-around-merge", "a: 1\na: 2\n<<: {a: 9, c: 3}\na: 5\n"),
-        ("quoted-strings", "- \"1 _\"\n- \"007  __\"\n- \"_12\"\n- \"Infinity\"\n- \"NaN\"\n- \"43532\"\n- \" 12\"\n- \"true \"\n- \"893 tango street\"\n- \"Oankee Yilo\"\n- \"Infinityy\"\n- \"2001-12-14 21:59:43.10 -5\"\n"),
+        ("deep-indentation-and-repeated-keys", "list:\n- name: a\n  child:\n           name: b\n           items:\n                    - name: c\n                      other: d\n- name: e\n  child:\n           name: f\n           items: []\n"),
+        ("quoted-strings","- \"1 _\"\n- \"007  __\"\n- \"_12\"\n- \"Infinity\"\n- \"NaN\"\n- \"43532\"\n- \" 12\"\n- \"true \"\n- \"893 tango street\"\n- \"Oankee Yilo\"\n- \"Infinityy\"\n- \"2001-12-14 21:59:43.10 -5\"\n"),
     ];
 
     /// <summary>

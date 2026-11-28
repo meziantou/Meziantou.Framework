@@ -78,6 +78,9 @@ internal abstract class YamlTypedMemberWriter
 
 internal sealed class YamlTypedMemberWriter<TValue>(YamlConverter<TValue> converter, Func<object, TValue> getter, YamlMemberWriteInfo info) : YamlTypedMemberWriter
 {
+    // Most members keep the styles of the writer: their value is written without the scopes that would restore them
+    private readonly bool _hasStyles = info.BlockSequenceMappingStyle is not YamlSequenceItemStyle.Default || info.BlockSequenceSequenceStyle is not YamlSequenceItemStyle.Default || info.StringStyle is not ScalarStyle.Any;
+
     public override void Write(YamlWriter writer, object instance)
     {
         var value = getter(instance);
@@ -97,6 +100,12 @@ internal sealed class YamlTypedMemberWriter<TValue>(YamlConverter<TValue> conver
         }
 
         writer.WritePropertyName(info.Name);
+        if (!_hasStyles)
+        {
+            converter.Write(writer, value);
+            return;
+        }
+
         using var styleScope = writer.PushBlockSequenceItemStyle(info.BlockSequenceMappingStyle, info.BlockSequenceSequenceStyle);
         using var stringStyleScope = writer.PushStringStyle(info.StringStyle);
         converter.Write(writer, value);

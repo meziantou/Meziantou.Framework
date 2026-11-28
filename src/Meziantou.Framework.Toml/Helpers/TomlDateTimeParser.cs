@@ -1,0 +1,236 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Meziantou.Framework.Toml.Helpers;
+
+// Parses the RFC 3339 dates and times of TOML 1.1 from UTF-8 text:
+//   full-date      = 4DIGIT "-" 2DIGIT "-" 2DIGIT
+//   partial-time   = 2DIGIT ":" 2DIGIT [ ":" 2DIGIT [ "." 1*DIGIT ] ]   (the seconds are optional since TOML 1.1)
+//   time-offset    = "Z" / ( "+" / "-" ) 2DIGIT ":" 2DIGIT
+//   offset-date-time = full-date ( "T" / " " ) partial-time time-offset
+//   local-date-time  = full-date ( "T" / " " ) partial-time
+//   local-date       = full-date
+//   local-time       = partial-time
+internal static class TomlDateTimeParser
+{
+    // .NET stores 7 fractional digits (ticks): more precision is truncated, as TOML requires
+    private const int MaxFractionalSecondDigits = 7;
+
+    public static bool LooksLikeDateTime(ReadOnlySpan<byte> text)
+    {
+        if (text.Length >= 3 && IsDigit(text[0]) && IsDigit(text[1]) && text[2] == ':')
+        {
+            return true;
+        }
+
+        return text.Length >= 5 && IsDigit(text[0]) && IsDigit(text[1]) && IsDigit(text[2]) && IsDigit(text[3]) && text[4] == '-';
+    }
+
+    public static bool IsFullDate(ReadOnlySpan<byte> text)
+    {
+        return text.Length == 10 && IsDigits(text, 0, 4) && text[4] == '-' && IsDigits(text, 5, 2) && text[7] == '-' && IsDigits(text, 8, 2);
+    }
+
+    public static bool TryParse(ReadOnlySpan<byte> text, out TomlDateTime value, [NotNullWhen(false)] out string? error)
+    {
+        value = default;
+        error = null;
+        int year = 1, month = 1, day = 1;
+        var position = 0;
+        var hasDate = false;
+        if (text.Length >= 10 && IsFullDate(text[..10]))
+        {
+            hasDate = true;
+            year = ReadNumber(text, 0, 4);
+            month = ReadNumber(text, 5, 2);
+            day = ReadNumber(text, 8, 2);
+            if (month is < 1 or > 12 || day < 1 || day > DaysInMonth(year, month))
+            {
+                return Invalid(text, out error);
+            }
+
+            if (text.Length == 10)
+            {
+                if (year == 0)
+                {
+                    return Unsupported(text, "the year 0 is before the first year .NET represents", out error);
+                }
+
+                value = new TomlDateTime(new DateTimeOffset(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Unspecified), TimeSpan.Zero), 0, TomlDateTimeKind.LocalDate);
+                return true;
+            }
+
+            if (text[10] is not ((byte)'T' or (byte)'t' or (byte)' '))
+            {
+                return Invalid(text, out error);
+            }
+
+            position = 11;
+        }
+
+        // hour ":" minute [ ":" second [ "." fraction ] ]
+        if (!IsDigits(text, position, 2) || position + 2 >= text.Length || text[position + 2] != ':' || !IsDigits(text, position + 3, 2))
+        {
+            return Invalid(text, out error);
+        }
+
+        var hour = ReadNumber(text, position, 2);
+        var minute = ReadNumber(text, position + 3, 2);
+        var second = 0;
+        var precision = 0;
+        long fractionTicks = 0;
+        position += 5;
+        if (position < text.Length && text[position] == ':')
+        {
+            if (!IsDigits(text, position + 1, 2))
+            {
+                return Invalid(text, out error);
+            }
+
+            second = ReadNumber(text, position + 1, 2);
+            position += 3;
+            if (position < text.Length && text[position] == '.')
+            {
+                position++;
+                var fractionStart = position;
+                while (position < text.Length && IsDigit(text[position]))
+                {
+                    if (position - fractionStart < MaxFractionalSecondDigits)
+                    {
+                        fractionTicks = (fractionTicks * 10) + (text[position] - '0');
+                    }
+
+                    position++;
+                }
+
+                var digits = position - fractionStart;
+                if (digits == 0)
+                {
+                    return Invalid(text, out error);
+                }
+
+                precision = Math.Min(digits, MaxFractionalSecondDigits);
+                for (var i = precision; i < MaxFractionalSecondDigits; i++)
+                {
+                    fractionTicks *= 10;
+                }
+            }
+        }
+
+        var kind = hasDate ? TomlDateTimeKind.LocalDateTime : TomlDateTimeKind.LocalTime;
+        var offsetMinutes = 0;
+        if (position < text.Length)
+        {
+            if (!hasDate)
+            {
+                return Invalid(text, out error);
+            }
+
+            var c = text[position];
+            if (c is (byte)'Z' or (byte)'z' && position + 1 == text.Length)
+            {
+                kind = TomlDateTimeKind.OffsetDateTimeByZ;
+            }
+            else if (c is (byte)'+' or (byte)'-' && text.Length == position + 6 && IsDigits(text, position + 1, 2) && text[position + 3] == ':' && IsDigits(text, position + 4, 2))
+            {
+                var offsetHour = ReadNumber(text, position + 1, 2);
+                var offsetMinute = ReadNumber(text, position + 4, 2);
+                if (offsetHour > 23 || offsetMinute > 59)
+                {
+                    return Invalid(text, out error);
+                }
+
+                offsetMinutes = ((offsetHour * 60) + offsetMinute) * (c == '-' ? -1 : 1);
+                kind = TomlDateTimeKind.OffsetDateTimeByNumber;
+            }
+            else
+            {
+                return Invalid(text, out error);
+            }
+        }
+
+        if (hour > 23 || minute > 59 || second > 60)
+        {
+            return Invalid(text, out error);
+        }
+
+        if (second == 60)
+        {
+            return Unsupported(text, "a leap second cannot be represented in .NET", out error);
+        }
+
+        if (year == 0)
+        {
+            return Unsupported(text, "the year 0 is before the first year .NET represents", out error);
+        }
+
+        var local = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified).AddTicks(fractionTicks);
+        if (kind is TomlDateTimeKind.LocalDateTime or TomlDateTimeKind.LocalTime)
+        {
+            value = new TomlDateTime(new DateTimeOffset(local, TimeSpan.Zero), precision, kind);
+            return true;
+        }
+
+        if (Math.Abs(offsetMinutes) > 14 * 60)
+        {
+            return Unsupported(text, "the offset is further from UTC than ±14:00, the limit of DateTimeOffset", out error);
+        }
+
+        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        if (offset > local - DateTime.MinValue || -offset > DateTime.MaxValue - local)
+        {
+            return Unsupported(text, "the instant is outside the range of DateTimeOffset", out error);
+        }
+
+        value = new TomlDateTime(new DateTimeOffset(local, offset), precision, kind);
+        return true;
+    }
+
+    private static int DaysInMonth(int year, int month)
+    {
+        // The year 0 is a leap year in the proleptic Gregorian calendar RFC 3339 uses
+        return DateTime.DaysInMonth(year == 0 ? 2000 : year, month);
+    }
+
+    private static bool Invalid(ReadOnlySpan<byte> text, out string error)
+    {
+        error = $"Unable to parse the date time/offset `{TomlErrorText.ToPrintable(text)}`";
+        return false;
+    }
+
+    private static bool Unsupported(ReadOnlySpan<byte> text, string reason, out string error)
+    {
+        error = $"The date or time `{TomlErrorText.ToPrintable(text)}` is valid TOML but cannot be represented: {reason}";
+        return false;
+    }
+
+    private static bool IsDigit(byte b) => (uint)(b - '0') <= 9;
+
+    private static bool IsDigits(ReadOnlySpan<byte> text, int start, int count)
+    {
+        if (start + count > text.Length)
+        {
+            return false;
+        }
+
+        for (var i = start; i < start + count; i++)
+        {
+            if (!IsDigit(text[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int ReadNumber(ReadOnlySpan<byte> text, int start, int count)
+    {
+        var result = 0;
+        for (var i = start; i < start + count; i++)
+        {
+            result = (result * 10) + (text[i] - '0');
+        }
+
+        return result;
+    }
+}

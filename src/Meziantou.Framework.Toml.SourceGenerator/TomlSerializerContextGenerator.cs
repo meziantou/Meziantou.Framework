@@ -1237,7 +1237,8 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         {
             builder.AppendLine("            __OnTomlSerializing(ref value);");
         }
-        builder.AppendLine("            writer.WriteStartTable();");
+        // The table is sized for the members
+        builder.Append("            writer.WriteStartTable(").Append(poco.Members.Length.ToString(CultureInfo.InvariantCulture)).AppendLine(");");
         builder.AppendLine("            AttachPropertiesMetadata(writer, value);");
         string? usedKeysVariable = null;
         if (poco.ExtensionData is { } extensionData)
@@ -1356,7 +1357,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             builder.Append("        public override ").Append(readReturnType).AppendLine(" Read(global::Meziantou.Framework.Toml.Serialization.TomlReader reader)");
             builder.AppendLine("        {");
             builder.AppendLine("            if (reader.TokenType != global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartTable) throw reader.CreateException($\"Expected StartTable token but was {reader.TokenType}.\");");
-            builder.AppendLine("            var tableStartSpan = reader.CurrentSpan;");
+            builder.AppendLine("            var tableStart = reader.CurrentState;");
             builder.AppendLine("            var __diagnosticCount = GetDeserializationDiagnosticCount(reader);");
             builder.Append("            var __propertiesMetadata = BeginPropertiesMetadata<").Append(typeName).AppendLine(">(reader);");
 
@@ -1369,7 +1370,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             builder.AppendLine("            catch (global::System.Exception ex)");
             builder.AppendLine("            {");
             builder.Append("                var __message = $\"Failed to create an instance of '{typeof(").Append(typeName).AppendLine(").FullName}'.\";");
-            builder.AppendLine("                throw tableStartSpan is { } __span ? new global::Meziantou.Framework.Toml.TomlException(__span, __message, ex) : new global::Meziantou.Framework.Toml.TomlException(__message, ex);");
+            builder.AppendLine("                throw tableStart.Span is { } __span ? new global::Meziantou.Framework.Toml.TomlException(__span, __message, ex) : new global::Meziantou.Framework.Toml.TomlException(__message, ex);");
             builder.AppendLine("            }");
             if (callsOnDeserializing)
             {
@@ -1420,7 +1421,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 EmitMemberDispatch(builder, poco, ignoreCase: false, model.Options);
             }
             builder.AppendLine("            }");
-            builder.AppendLine("            var endTableSpan = reader.CurrentSpan;");
+            builder.AppendLine("            var tableEnd = reader.CurrentState;");
             builder.AppendLine("            reader.Read();");
             if (hasRequiredMembers)
             {
@@ -1428,7 +1429,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     builder.AppendLine("            if (requiredMask != 0 && (seenMask & requiredMask) != requiredMask)");
                     builder.AppendLine("            {");
-                    builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                    builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                     for (var i = 0; i < poco.Members.Length; i++)
                     {
                         if (!poco.Members[i].IsRequired)
@@ -1452,7 +1453,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 {
                     builder.AppendLine("            if (seen is not null)");
                     builder.AppendLine("            {");
-                    builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                    builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                     for (var i = 0; i < poco.Members.Length; i++)
                     {
                         if (!poco.Members[i].IsRequired)
@@ -1474,7 +1475,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
                 }
             }
             // The missing required keys are reported with the errors of the values
-            builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStartSpan);");
+            builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStart);");
             builder.AppendLine("            EndPropertiesMetadata(reader, __propertiesMetadata, value);");
             if (callsOnDeserialized)
             {
@@ -1728,7 +1729,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.Append("        public override ").Append(readReturnType).AppendLine(" Read(global::Meziantou.Framework.Toml.Serialization.TomlReader reader)");
         builder.AppendLine("        {");
         builder.AppendLine("            if (reader.TokenType != global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartTable) throw reader.CreateException($\"Expected StartTable token but was {reader.TokenType}.\");");
-        builder.AppendLine("            var tableStartSpan = reader.CurrentSpan;");
+        builder.AppendLine("            var tableStart = reader.CurrentState;");
             builder.AppendLine("            var __diagnosticCount = GetDeserializationDiagnosticCount(reader);");
         builder.Append("            var __propertiesMetadata = BeginPropertiesMetadata<").Append(typeName).AppendLine(">(reader);");
 
@@ -2235,7 +2236,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
         builder.AppendLine("            }");
 
-        builder.AppendLine("            var endTableSpan = reader.CurrentSpan;");
+        builder.AppendLine("            var tableEnd = reader.CurrentState;");
         builder.AppendLine("            reader.Read();");
 
         // Validate constructor parameters.
@@ -2257,7 +2258,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             else
             {
                 var keyName = EscapeInterpolatedStringLiteral(parameter.KeyName);
-                builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                 builder.Append("                ReportDeserializationError(reader, span, $\"Missing required constructor parameter '")
                     .Append(keyName)
                     .Append("' when deserializing '{typeof(")
@@ -2275,7 +2276,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.AppendLine("            if (requiredMask != 0 && (seenMask & requiredMask) != requiredMask)");
                 builder.AppendLine("            {");
-                builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                 for (var i = 0; i < poco.Members.Length; i++)
                 {
                     if (!poco.Members[i].IsRequired)
@@ -2299,7 +2300,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.AppendLine("            if (seen is not null)");
                 builder.AppendLine("            {");
-                builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                 for (var i = 0; i < poco.Members.Length; i++)
                 {
                     if (!poco.Members[i].IsRequired)
@@ -2322,7 +2323,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         }
 
         // The values of this table that have errors, or that are missing, prevent creating the instance
-        builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStartSpan);");
+        builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStart);");
 
         // Construct instance.
         var initAccessors = new List<(string Name, string SetterName, ITypeSymbol DeclaringType, ITypeSymbol ValueType)>();
@@ -2861,7 +2862,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine("                return Read(reader);");
         builder.AppendLine("            }");
         builder.AppendLine("            if (reader.TokenType != global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartTable) throw reader.CreateException($\"Expected StartTable token but was {reader.TokenType}.\");");
-        builder.AppendLine("            var tableStartSpan = reader.CurrentSpan;");
+        builder.AppendLine("            var tableStart = reader.CurrentState;");
             builder.AppendLine("            var __diagnosticCount = GetDeserializationDiagnosticCount(reader);");
         builder.Append("            var __propertiesMetadata = BeginPropertiesMetadata<").Append(typeName).AppendLine(">(reader);");
         if (callsOnDeserializing)
@@ -2916,7 +2917,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             EmitMemberDispatch(builder, poco, ignoreCase: false, options);
         }
         builder.AppendLine("            }");
-        builder.AppendLine("            var endTableSpan = reader.CurrentSpan;");
+        builder.AppendLine("            var tableEnd = reader.CurrentState;");
         builder.AppendLine("            reader.Read();");
 
         if (hasRequiredMembers)
@@ -2925,7 +2926,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.AppendLine("            if (requiredMask != 0 && (seenMask & requiredMask) != requiredMask)");
                 builder.AppendLine("            {");
-                builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                 for (var i = 0; i < poco.Members.Length; i++)
                 {
                     if (!poco.Members[i].IsRequired)
@@ -2949,7 +2950,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             {
                 builder.AppendLine("            if (seen is not null)");
                 builder.AppendLine("            {");
-                builder.AppendLine("                var span = tableStartSpan ?? endTableSpan;");
+                builder.AppendLine("                var span = tableStart.Span ?? tableEnd.Span;");
                 for (var i = 0; i < poco.Members.Length; i++)
                 {
                     if (!poco.Members[i].IsRequired)
@@ -2971,7 +2972,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             }
         }
 
-        builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStartSpan);");
+        builder.AppendLine("            ThrowIfDeserializationDiagnostics(reader, __diagnosticCount, tableStart);");
         builder.AppendLine("            EndPropertiesMetadata(reader, __propertiesMetadata, value);");
         if (callsOnDeserialized)
         {
@@ -3057,7 +3058,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         builder.AppendLine("            catch (global::System.Exception ex)");
         builder.AppendLine("            {");
         builder.AppendLine("                var __message = $\"Failed to create an instance of '{typeof(" + typeName + ").FullName}'.\";");
-        builder.AppendLine("                throw (tableStartSpan ?? endTableSpan) is { } __span ? new global::Meziantou.Framework.Toml.TomlException(__span, __message, ex) : new global::Meziantou.Framework.Toml.TomlException(__message, ex);");
+        builder.AppendLine("                throw (tableStart.Span ?? tableEnd.Span) is { } __span ? new global::Meziantou.Framework.Toml.TomlException(__span, __message, ex) : new global::Meziantou.Framework.Toml.TomlException(__message, ex);");
         builder.AppendLine("            }");
     }
 
@@ -3226,13 +3227,13 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     // The errors of the table that extends the member are recovered from like those of any value
     private static void EmitRecoverableTableExtensionRead(StringBuilder builder, string indent, string readExpression)
     {
-        builder.Append(indent).AppendLine("    var __extensionSpan = reader.CurrentSpan;");
+        builder.Append(indent).AppendLine("    var __extensionState = reader.CurrentState;");
         builder.Append(indent).AppendLine("    object? __tableExtension;");
         builder.Append(indent).AppendLine("    try");
         builder.Append(indent).AppendLine("    {");
         builder.Append(indent).Append("        __tableExtension = ").Append(readExpression).AppendLine(";");
         builder.Append(indent).AppendLine("    }");
-        builder.Append(indent).AppendLine("    catch (global::Meziantou.Framework.Toml.TomlException __extensionException) when (TryAddDeserializationDiagnostic(reader, global::Meziantou.Framework.Toml.Serialization.TomlTokenType.StartTable, __extensionSpan, __extensionException))");
+        builder.Append(indent).AppendLine("    catch (global::Meziantou.Framework.Toml.TomlException __extensionException) when (TryAddDeserializationDiagnostic(reader, __extensionState, __extensionException))");
         builder.Append(indent).AppendLine("    {");
         builder.Append(indent).AppendLine("        continue;");
         builder.Append(indent).AppendLine("    }");
@@ -3562,13 +3563,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     private static void EmitRecoverableMemberRead(StringBuilder builder, PocoMember member, int index, string indent, SourceGenOptions options)
     {
-        builder.Append(indent).AppendLine("var __readTokenType = reader.TokenType;");
-        builder.Append(indent).AppendLine("var __readSpan = reader.CurrentSpan;");
+        builder.Append(indent).AppendLine("var __readState = reader.CurrentState;");
         builder.Append(indent).AppendLine("try");
         builder.Append(indent).AppendLine("{");
         EmitMemberRead(builder, member, index, indent + "    ", options);
         builder.Append(indent).AppendLine("}");
-        builder.Append(indent).AppendLine("catch (global::Meziantou.Framework.Toml.TomlException __ex) when (TryAddDeserializationDiagnostic(reader, __readTokenType, __readSpan, __ex))");
+        builder.Append(indent).AppendLine("catch (global::Meziantou.Framework.Toml.TomlException __ex) when (TryAddDeserializationDiagnostic(reader, __readState, __ex))");
         builder.Append(indent).AppendLine("{");
         builder.Append(indent).AppendLine("    continue;");
         builder.Append(indent).AppendLine("}");
@@ -3579,13 +3579,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
     private static void EmitRecoverableRead(StringBuilder builder, string indent, Action<string> emitRead)
     {
         builder.Append(indent).AppendLine("{");
-        builder.Append(indent).AppendLine("    var __readTokenType = reader.TokenType;");
-        builder.Append(indent).AppendLine("    var __readSpan = reader.CurrentSpan;");
+        builder.Append(indent).AppendLine("    var __readState = reader.CurrentState;");
         builder.Append(indent).AppendLine("    try");
         builder.Append(indent).AppendLine("    {");
         emitRead(indent + "        ");
         builder.Append(indent).AppendLine("    }");
-        builder.Append(indent).AppendLine("    catch (global::Meziantou.Framework.Toml.TomlException __ex) when (TryAddDeserializationDiagnostic(reader, __readTokenType, __readSpan, __ex))");
+        builder.Append(indent).AppendLine("    catch (global::Meziantou.Framework.Toml.TomlException __ex) when (TryAddDeserializationDiagnostic(reader, __readState, __ex))");
         builder.Append(indent).AppendLine("    {");
         builder.Append(indent).AppendLine("        continue;");
         builder.Append(indent).AppendLine("    }");
@@ -4006,7 +4005,7 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
     private static void EmitPropertyMetadataInitializer(StringBuilder builder, PocoMember member)
     {
-        builder.Append("new global::Meziantou.Framework.Toml.Model.TomlPropertyMetadata { ");
+        builder.Append("new global::Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata { ");
         var hasPrevious = false;
 
         void AppendSeparator()
@@ -6098,9 +6097,9 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         var memberTypeNoOuterNullability = memberType.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
         var memberTypeNameNoNullability = memberTypeNoOuterNullability.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var memberTypeName = memberTypeNoOuterNullability.ToDisplayString(FullyQualifiedNullableFormat);
-        if (memberTypeNameNoNullability == "global::Meziantou.Framework.Toml.Model.TomlTable")
+        if (memberTypeNameNoNullability == "global::Meziantou.Framework.Toml.Nodes.TomlTable")
         {
-            createExpression = "new global::Meziantou.Framework.Toml.Model.TomlTable()";
+            createExpression = "new global::Meziantou.Framework.Toml.Nodes.TomlTable()";
             return true;
         }
 
@@ -7118,10 +7117,12 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
             "global::Meziantou.Framework.Toml.TomlDateTime" or
             "global::System.DateOnly" or
             "global::System.TimeOnly" or
-            "global::Meziantou.Framework.Toml.Model.TomlObject" or
-            "global::Meziantou.Framework.Toml.Model.TomlTable" or
-            "global::Meziantou.Framework.Toml.Model.TomlArray" or
-            "global::Meziantou.Framework.Toml.Model.TomlTableArray";
+            "global::Meziantou.Framework.Toml.Nodes.TomlNode" or
+            "global::Meziantou.Framework.Toml.Nodes.TomlValue" or
+            "global::Meziantou.Framework.Toml.TomlElement" or
+            "global::Meziantou.Framework.Toml.Nodes.TomlTable" or
+            "global::Meziantou.Framework.Toml.Nodes.TomlArray" or
+            "global::Meziantou.Framework.Toml.Nodes.TomlTableArray";
     }
 
     // A System.Numerics.Complex (whose parts are double), or a Complex<T> whose parts are a floating-point type with a built-in

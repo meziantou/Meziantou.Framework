@@ -1,5 +1,4 @@
 using System;
-using Meziantou.Framework.Toml.Syntax;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml;
@@ -27,7 +26,7 @@ public sealed class TomlException : Exception
         OperationDiagnostics = operationDiagnostics;
         _firstRecordedDiagnostic = firstDiagnostic;
         _recordedDiagnosticsEnd = operationDiagnostics.Count;
-        Span = firstDiagnostic < operationDiagnostics.Count ? ToSpan(operationDiagnostics[firstDiagnostic].Span) : null;
+        Span = firstDiagnostic < operationDiagnostics.Count ? operationDiagnostics[firstDiagnostic].Span : null;
         IsRecordedValueError = true;
         RecordedValueStart = recordedValueStart;
     }
@@ -78,7 +77,7 @@ public sealed class TomlException : Exception
     {
         Span = span;
         _diagnostics = new DiagnosticsBag();
-        _diagnostics.Error(ToLegacySpan(span), message);
+        _diagnostics.Error(span, message);
     }
 
     /// <summary>
@@ -160,14 +159,8 @@ public sealed class TomlException : Exception
             return null;
         }
 
-        return ToSpan(diagnostics[0].Span);
+        return diagnostics[0].Span;
     }
-
-    private static TomlSourceSpan ToSpan(SourceSpan span)
-        => new(span.FileName, new TomlTextPosition(span.Start.Offset, span.Start.Line, span.Start.Column), new TomlTextPosition(span.End.Offset, span.End.Line, span.End.Column));
-
-    private static SourceSpan ToLegacySpan(TomlSourceSpan span)
-        => new SourceSpan(span.SourceName, new TextPosition(span.Start.Offset, span.Start.Line, span.Start.Column), new TextPosition(span.End.Offset, span.End.Line, span.End.Column));
 
     // The message lists the first diagnostics only: a document with an error on every line would build a message as long as
     // the document, which callers typically log. Diagnostics holds all of them.

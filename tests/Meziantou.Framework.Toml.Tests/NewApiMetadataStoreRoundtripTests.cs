@@ -1,4 +1,5 @@
 using Meziantou.Framework.Toml.Serialization;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -42,7 +43,7 @@ public class NewApiMetadataStoreRoundtripTests
     {
         var options = new TomlSerializerOptions { MetadataStore = new TomlMetadataStore() };
 
-        var output = TomlSerializer.Serialize(TomlSerializer.Deserialize<Model.TomlTable>(toml, options), options);
+        var output = TomlSerializer.Serialize(TomlSerializer.Deserialize<TomlTable>(toml, options), options);
 
         Assert.Equal(toml, output);
     }
@@ -53,7 +54,7 @@ public class NewApiMetadataStoreRoundtripTests
         var options = new TomlSerializerOptions { MetadataStore = new TomlMetadataStore() };
         var toml = "# first\n[[items]]\nname = 'a'\n\n# second\n[[items]] # two\nname = 'b'\n";
 
-        var output = TomlSerializer.Serialize(TomlSerializer.Deserialize<Model.TomlTable>(toml, options), options);
+        var output = TomlSerializer.Serialize(TomlSerializer.Deserialize<TomlTable>(toml, options), options);
 
         // The second header has no key of its own to hold its comments, so they move to its first key
         Assert.Equal("# first\n[[items]]\nname = 'a'\n\n[[items]]\n# second\n# two\nname = 'b'\n", output);
@@ -86,11 +87,11 @@ public class NewApiMetadataStoreRoundtripTests
     {
         var toml = StandardTests.GetCase(name).Toml!;
         var options = new TomlSerializerOptions { MetadataStore = new TomlMetadataStore(), InlineTablePolicy = policy, TableArrayStyle = style };
-        var model = TomlSerializer.Deserialize<Model.TomlTable>(toml, options)!;
+        var model = TomlSerializer.Deserialize<TomlTable>(toml, options)!;
 
         var output = TomlSerializer.Serialize(model, options);
 
-        Assert.False(Parsing.SyntaxParser.Parse(output).HasErrors, output);
-        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(model), ModelHelper.ToJson(TomlSerializer.Deserialize<Model.TomlTable>(output))), output);
+        TomlDocument.Parse(output).Dispose();
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ModelHelper.ToJson(model), ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(output))), output);
     }
 }

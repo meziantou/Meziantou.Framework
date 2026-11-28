@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Syntax;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Serialization.Internal;
@@ -13,8 +12,8 @@ internal static class TomlPropertyMetadataCapture
         TomlPropertiesMetadata? propertiesMetadata,
         string name,
         TomlSourceSpan? span,
-        TomlSyntaxTriviaMetadata[]? leadingTrivia,
-        TomlSyntaxTriviaMetadata[]? trailingTrivia,
+        TomlTriviaMetadata[]? leadingTrivia,
+        TomlTriviaMetadata[]? trailingTrivia,
         TomlPropertyDisplayKind displayKind)
     {
         if (propertiesMetadata is not null && Create(span, leadingTrivia, trailingTrivia, displayKind) is { } propertyMetadata)
@@ -25,8 +24,8 @@ internal static class TomlPropertyMetadataCapture
 
     public static TomlPropertyMetadata? Create(
         TomlSourceSpan? span,
-        TomlSyntaxTriviaMetadata[]? leadingTrivia,
-        TomlSyntaxTriviaMetadata[]? trailingTrivia,
+        TomlTriviaMetadata[]? leadingTrivia,
+        TomlTriviaMetadata[]? trailingTrivia,
         TomlPropertyDisplayKind displayKind)
     {
         var hasLeading = leadingTrivia is { Length: > 0 };
@@ -43,20 +42,17 @@ internal static class TomlPropertyMetadataCapture
 
         if (span is { } locatedSpan)
         {
-            propertyMetadata.Span = new SourceSpan(
-                locatedSpan.SourceName,
-                new TextPosition(locatedSpan.Start.Offset, locatedSpan.Start.Line, locatedSpan.Start.Column),
-                new TextPosition(locatedSpan.End.Offset, locatedSpan.End.Line, locatedSpan.End.Column));
+            propertyMetadata.Span = locatedSpan;
         }
 
         if (hasLeading)
         {
-            propertyMetadata.LeadingTrivia = new List<TomlSyntaxTriviaMetadata>(leadingTrivia!);
+            propertyMetadata.LeadingTrivia = new List<TomlTriviaMetadata>(leadingTrivia!);
         }
 
         if (hasTrailing)
         {
-            propertyMetadata.TrailingTrivia = new List<TomlSyntaxTriviaMetadata>(trailingTrivia!);
+            propertyMetadata.TrailingTrivia = new List<TomlTriviaMetadata>(trailingTrivia!);
         }
 
         return propertyMetadata;
@@ -82,7 +78,7 @@ internal static class TomlPropertyMetadataCapture
 
     // The trailing comment of an inline array or table is only known once its closing token is read
     // The comments that follow the last key of a table, on their own lines, are written after the line of that key
-    public static bool AppendTrailingTriviaAfterEndOfLine(TomlPropertiesMetadata? propertiesMetadata, string? name, TomlSyntaxTriviaMetadata[]? trivia)
+    public static bool AppendTrailingTriviaAfterEndOfLine(TomlPropertiesMetadata? propertiesMetadata, string? name, TomlTriviaMetadata[]? trivia)
     {
         if (propertiesMetadata is null || name is null || trivia is not { Length: > 0 })
         {
@@ -95,13 +91,13 @@ internal static class TomlPropertyMetadataCapture
         }
         else
         {
-            propertiesMetadata.SetProperty(name, new TomlPropertyMetadata { TrailingTriviaAfterEndOfLine = new List<TomlSyntaxTriviaMetadata>(trivia) });
+            propertiesMetadata.SetProperty(name, new TomlPropertyMetadata { TrailingTriviaAfterEndOfLine = new List<TomlTriviaMetadata>(trivia) });
         }
 
         return true;
     }
 
-    public static bool AppendTrailingTrivia(TomlPropertiesMetadata? propertiesMetadata, string name, TomlSyntaxTriviaMetadata[]? trailingTrivia)
+    public static bool AppendTrailingTrivia(TomlPropertiesMetadata? propertiesMetadata, string name, TomlTriviaMetadata[]? trailingTrivia)
     {
         if (propertiesMetadata is null || trailingTrivia is not { Length: > 0 })
         {
@@ -114,7 +110,7 @@ internal static class TomlPropertyMetadataCapture
         }
         else
         {
-            propertiesMetadata.SetProperty(name, new TomlPropertyMetadata { TrailingTrivia = new List<TomlSyntaxTriviaMetadata>(trailingTrivia) });
+            propertiesMetadata.SetProperty(name, new TomlPropertyMetadata { TrailingTrivia = new List<TomlTriviaMetadata>(trailingTrivia) });
         }
 
         return true;
@@ -134,13 +130,14 @@ internal static class TomlPropertyMetadataCapture
             }
             case TomlTokenType.String:
             {
-                return reader.CurrentStringTokenKind switch
+                var flags = reader.CurrentValueFlags;
+                var isMultiline = (flags & Utf8TomlTokenFlags.Multiline) != Utf8TomlTokenFlags.None;
+                if ((flags & Utf8TomlTokenFlags.Literal) != Utf8TomlTokenFlags.None)
                 {
-                    TokenKind.StringMulti => TomlPropertyDisplayKind.StringMulti,
-                    TokenKind.StringLiteral => TomlPropertyDisplayKind.StringLiteral,
-                    TokenKind.StringLiteralMulti => TomlPropertyDisplayKind.StringLiteralMulti,
-                    _ => TomlPropertyDisplayKind.Default,
-                };
+                    return isMultiline ? TomlPropertyDisplayKind.StringLiteralMulti : TomlPropertyDisplayKind.StringLiteral;
+                }
+
+                return isMultiline ? TomlPropertyDisplayKind.StringMulti : TomlPropertyDisplayKind.Default;
             }
             case TomlTokenType.DateTime:
             {

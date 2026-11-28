@@ -8,7 +8,7 @@ public sealed class TomlTableExtensionDataModel
     public int Known { get; set; }
 
     [Meziantou.Framework.Toml.Serialization.TomlExtensionData]
-    public Model.TomlTable? Extra { get; set; }
+    public Nodes.TomlTable? Extra { get; set; }
 }
 
 public sealed class InitializedTomlTableExtensionDataModel
@@ -16,7 +16,7 @@ public sealed class InitializedTomlTableExtensionDataModel
     public int Known { get; set; }
 
     [Meziantou.Framework.Toml.Serialization.TomlExtensionData]
-    public Model.TomlTable Extra { get; set; } = new();
+    public Nodes.TomlTable Extra { get; set; } = new();
 }
 
 [Meziantou.Framework.Toml.Serialization.TomlSerializable(typeof(TomlTableExtensionDataModel))]
@@ -41,11 +41,11 @@ public sealed class NewApiExtensionDataTests
         Assert.Equal(Expected, TomlSerializer.Serialize(model));
         Assert.Equal(Expected, TomlSerializer.Serialize(model, TomlTableExtensionDataContext.Default.TomlTableExtensionDataModel));
 
-        static void AssertExtra(Model.TomlTable? extra)
+        static void AssertExtra(Nodes.TomlTable? extra)
         {
             Assert.NotNull(extra);
             Assert.Equal("x", extra["Unknown"]);
-            Assert.Equal(2L, ((Model.TomlTable)extra["Sub"])["y"]);
+            Assert.Equal(2L, ((Nodes.TomlTable)extra["Sub"]!)["y"]);
         }
     }
 
@@ -61,7 +61,7 @@ public sealed class NewApiExtensionDataTests
         Assert.Equal(80, value.Port);
         Assert.NotNull(value.Extra);
         Assert.Equal(30L, value.Extra["Timeout"]);
-        Assert.Equal("debug", ((Model.TomlTable)value.Extra["Logging"]!)["Level"]);
+        Assert.Equal("debug", ((Nodes.TomlTable)value.Extra["Logging"]!)["Level"]);
         Assert.HasCount(2, disallowed.Extra!);
     }
 

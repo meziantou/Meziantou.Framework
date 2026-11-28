@@ -25,6 +25,8 @@ public sealed class NewApiSerializerOverloadTests
         var expected = TomlSerializer.Serialize(new GeneratedPerson { Name = "Ada", Age = 37 }, context.GeneratedPerson);
         var methods = typeof(TomlSerializer).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(method => method.Name is nameof(TomlSerializer.Serialize) or nameof(TomlSerializer.SerializeAsync) or nameof(TomlSerializer.Deserialize) or nameof(TomlSerializer.DeserializeAsync) or nameof(TomlSerializer.TryDeserialize))
+            // A span cannot be passed through reflection: the UTF-8 overloads are tested below
+            .Where(method => !method.GetParameters().Any(parameter => parameter.ParameterType.IsByRefLike))
             .ToList();
 
         foreach (var method in methods)
@@ -35,6 +37,7 @@ public sealed class NewApiSerializerOverloadTests
             var arguments = new object?[parameters.Length];
             MemoryStream? outputStream = null;
             StringWriter? outputWriter = null;
+            System.Buffers.ArrayBufferWriter<byte>? outputBuffer = null;
             for (var i = 0; i < parameters.Length; i++)
             {
                 var type = parameters[i].ParameterType;
@@ -44,6 +47,8 @@ public sealed class NewApiSerializerOverloadTests
                     _ when type == typeof(string) => SampleToml,
                     _ when type == typeof(TextReader) => new StringReader(SampleToml),
                     _ when type == typeof(TextWriter) => outputWriter = new StringWriter(),
+                    _ when type == typeof(System.Buffers.IBufferWriter<byte>) => outputBuffer = new System.Buffers.ArrayBufferWriter<byte>(),
+                    _ when type == typeof(TomlDocument) => TomlDocument.Parse(SampleToml),
                     _ when type == typeof(Stream) => isWrite ? outputStream = new MemoryStream() : new MemoryStream(Encoding.UTF8.GetBytes(SampleToml)),
                     _ when type == typeof(Type) => typeof(GeneratedPerson),
                     _ when type == typeof(TomlSerializerOptions) => context.Options,
@@ -71,7 +76,7 @@ public sealed class NewApiSerializerOverloadTests
             var description = target.ToString();
             if (isWrite)
             {
-                var written = result as string ?? outputWriter?.ToString() ?? Encoding.UTF8.GetString(outputStream!.ToArray());
+                var written = result as string ?? outputWriter?.ToString() ?? (outputBuffer is not null ? Encoding.UTF8.GetString(outputBuffer.WrittenSpan) : Encoding.UTF8.GetString(outputStream!.ToArray()));
                 Assert.Equal(expected, written, description);
             }
             else
@@ -87,7 +92,28 @@ public sealed class NewApiSerializerOverloadTests
             }
         }
 
-        Assert.HasCount(66, methods);
+        Assert.HasCount(74, methods);
+    }
+
+    [Fact]
+    public void Utf8Overloads_ReadAndWriteTheSameDocument()
+    {
+        var context = TestTomlSerializerContext.Default;
+        var person = new GeneratedPerson { Name = "Ada", Age = 37 };
+        var expected = Encoding.UTF8.GetBytes(TomlSerializer.Serialize(person, context.GeneratedPerson));
+        var utf8 = Encoding.UTF8.GetBytes(SampleToml);
+
+        Assert.Equal(expected, TomlSerializer.SerializeToUtf8Bytes(person, context.GeneratedPerson));
+        Assert.Equal(expected, TomlSerializer.SerializeToUtf8Bytes(person, context));
+        Assert.Equal(expected, TomlSerializer.SerializeToUtf8Bytes((object)person, (TomlTypeInfo)context.GeneratedPerson));
+        Assert.Equal(("Ada", 37L), Read(TomlSerializer.Deserialize(utf8, context.GeneratedPerson)));
+        Assert.Equal(("Ada", 37L), Read(TomlSerializer.Deserialize<GeneratedPerson>(utf8, context)));
+        Assert.Equal(("Ada", 37L), Read((GeneratedPerson?)TomlSerializer.Deserialize(utf8, (TomlTypeInfo)context.GeneratedPerson)));
+        Assert.True(TomlSerializer.TryDeserialize(utf8, context.GeneratedPerson, out var value));
+        Assert.Equal(("Ada", 37L), Read(value));
+        Assert.False(TomlSerializer.TryDeserialize("Name = "u8, context.GeneratedPerson, out _));
+
+        static (string?, long) Read(GeneratedPerson? value) => (value!.Name, value.Age);
     }
 
     [Fact]
@@ -523,29 +549,29 @@ public sealed class NewApiSerializerOverloadTests
         var options = new TomlSerializerOptions { MaxInputLength = SampleToml.Length - 1 };
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(SampleToml, options));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Nodes.TomlTable>(SampleToml, options));
         Assert.Contains(nameof(TomlSerializerOptions.MaxInputLength), ex.Message, StringComparison.Ordinal);
         using (var reader = new StringReader(SampleToml))
         {
-            Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(reader, options));
+            Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Nodes.TomlTable>(reader, options));
         }
 
         using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(SampleToml)))
         {
-            Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(stream, options));
+            Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Nodes.TomlTable>(stream, options));
         }
 
-        Assert.False(TomlSerializer.TryDeserialize<Model.TomlTable>(SampleToml, out _, options));
-        await Assert.ThrowsAsync<TomlException>(async () => await ReadAsync(stream => TomlSerializer.DeserializeAsync<Model.TomlTable>(stream, options, cancellationToken)));
+        Assert.False(TomlSerializer.TryDeserialize<Nodes.TomlTable>(SampleToml, out _, options));
+        await Assert.ThrowsAsync<TomlException>(async () => await ReadAsync(stream => TomlSerializer.DeserializeAsync<Nodes.TomlTable>(stream, options, cancellationToken)));
 
         var exactOptions = options with { MaxInputLength = SampleToml.Length };
-        Assert.NotNull(TomlSerializer.Deserialize<Model.TomlTable>(SampleToml, exactOptions));
+        Assert.NotNull(TomlSerializer.Deserialize<Nodes.TomlTable>(SampleToml, exactOptions));
         using (var reader = new StringReader(SampleToml))
         {
-            Assert.NotNull(TomlSerializer.Deserialize<Model.TomlTable>(reader, exactOptions));
+            Assert.NotNull(TomlSerializer.Deserialize<Nodes.TomlTable>(reader, exactOptions));
         }
 
-        Assert.NotNull(await ReadAsync(stream => TomlSerializer.DeserializeAsync<Model.TomlTable>(stream, exactOptions, cancellationToken)));
+        Assert.NotNull(await ReadAsync(stream => TomlSerializer.DeserializeAsync<Nodes.TomlTable>(stream, exactOptions, cancellationToken)));
     }
 
     [Fact]
@@ -554,8 +580,8 @@ public sealed class NewApiSerializerOverloadTests
         var options = new TomlSerializerOptions { MaxInputLength = 1_000_000 };
         using var stream = new EndlessStream();
 
-        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(stream, options));
-        await Assert.ThrowsAsync<TomlException>(async () => await TomlSerializer.DeserializeAsync<Model.TomlTable>(stream, options, TestContext.Current.CancellationToken));
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Nodes.TomlTable>(stream, options));
+        await Assert.ThrowsAsync<TomlException>(async () => await TomlSerializer.DeserializeAsync<Nodes.TomlTable>(stream, options, TestContext.Current.CancellationToken));
     }
 
     // The naming policy of TestTomlSerializerContext, for the overloads that use reflection

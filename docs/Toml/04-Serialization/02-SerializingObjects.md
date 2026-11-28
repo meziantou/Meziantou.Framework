@@ -41,7 +41,7 @@ list at the root, set `RootValueHandling = TomlRootValueHandling.WrapInRootKey`:
 | Other | `Guid`, `TimeSpan`, `Uri`, `Version`, enums |
 | Collections | `T[]`, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableHashSet<T>` |
 | Dictionaries | `Dictionary<string, T>`, `IDictionary<string, T>`, `IReadOnlyDictionary<string, T>`, `SortedDictionary<string, T>`; `ImmutableDictionary<string, T>` is written but cannot be read |
-| Document model | [TomlTable](cref:Meziantou.Framework.Toml.Model.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Model.TomlArray), [TomlTableArray](cref:Meziantou.Framework.Toml.Model.TomlTableArray), [TomlObject](cref:Meziantou.Framework.Toml.Model.TomlObject), `object` |
+| Document model | [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Nodes.TomlArray), [TomlTableArray](cref:Meziantou.Framework.Toml.Nodes.TomlTableArray), [TomlValue](cref:Meziantou.Framework.Toml.Nodes.TomlValue), [TomlNode](cref:Meziantou.Framework.Toml.Nodes.TomlNode), [TomlElement](cref:Meziantou.Framework.Toml.TomlElement), `object` |
 | Objects | Classes, records and structs |
 
 Nullable value types, such as `int?`, are supported. For any other type, such as `Queue<T>` or `ConcurrentBag<T>`,
@@ -125,7 +125,7 @@ A dictionary is written as a table: its keys are the keys of the table, so they 
 another key type is rejected (`MFTOML004` with the source generator). [DictionaryKeyPolicy](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DictionaryKeyPolicy) converts the keys when they
 are written.
 
-A member typed as [TomlTable](cref:Meziantou.Framework.Toml.Model.TomlTable), [TomlObject](cref:Meziantou.Framework.Toml.Model.TomlObject) or `object` receives the values without conversion, as described in
+A member typed as [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlNode](cref:Meziantou.Framework.Toml.Nodes.TomlNode) or `object` receives the values without conversion, as described in
 [Document model](../07-DocumentModel.md).
 
 ## Dates and times
@@ -184,6 +184,21 @@ var config = TomlSerializer.Deserialize<ServerConfig>(stream);
 
 using var writer = new StreamWriter("output.toml");
 TomlSerializer.Serialize(writer, config);
+```
+<!-- endref -->
+
+The serializer reads and writes UTF-8 directly: with UTF-8 bytes, a `Stream` or an `IBufferWriter<byte>`, the document
+is never converted to UTF-16. [SerializeToUtf8Bytes](cref:Meziantou.Framework.Toml.TomlSerializer.SerializeToUtf8Bytes)
+returns the UTF-8 bytes of the document, and [Deserialize](cref:Meziantou.Framework.Toml.TomlSerializer.Deserialize)
+accepts a `ReadOnlySpan<byte>` and a [TomlDocument](../09-ReadOnlyDocument.md):
+
+<!-- ref:../../../samples/Meziantou.Framework.Toml.Samples/ReadmeSnippets.cs;region=TomlSerializer_Utf8;format=md-fenced-code-block;dedent=true -->
+```csharp
+var utf8 = File.ReadAllBytes("config.toml");
+var config = TomlSerializer.Deserialize<ServerConfig>(utf8);
+
+var output = TomlSerializer.SerializeToUtf8Bytes(config);
+File.WriteAllBytes("output.toml", output);
 ```
 <!-- endref -->
 

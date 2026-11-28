@@ -28,6 +28,7 @@
     <Project Path="benchmarks/Meziantou.Framework.TaggedValues.Benchmarks/Meziantou.Framework.TaggedValues.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.TextDiff.Benchmarks/Meziantou.Framework.TextDiff.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Threading.Benchmarks/Meziantou.Framework.Threading.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Toml.Benchmarks/Meziantou.Framework.Toml.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Unicode.Benchmarks/Meziantou.Framework.Unicode.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks/Meziantou.Framework.VectorGraphics.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.WasmEngine.Benchmarks/Meziantou.Framework.WasmEngine.Benchmarks.csproj" />

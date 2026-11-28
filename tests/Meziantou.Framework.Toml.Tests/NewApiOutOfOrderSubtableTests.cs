@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -263,7 +263,7 @@ public class NewApiOutOfOrderSubtableTests
         Assert.Equal("HelloWorld.csproj", msbuild["project"]);
         Assert.IsType<TomlTable>(msbuild["properties"]);
 
-        var properties = (TomlTable)msbuild["properties"];
+        var properties = (TomlTable)msbuild["properties"]!;
         Assert.Equal(false, properties["PublishReadyToRun"]);
     }
 
@@ -309,12 +309,12 @@ public class NewApiOutOfOrderSubtableTests
     {
         var result = TomlSerializer.Deserialize<TomlTable>(CargoToml)!;
 
-        var bins = (TomlTableArray)result["bin"];
+        var bins = (TomlTableArray)result["bin"]!;
         Assert.HasCount(2, bins);
         Assert.Equal("first", bins[0]["name"]);
         Assert.Equal("second", bins[1]["name"]);
-        Assert.Equal("3", ((TomlTable)bins[1]["settings"])["opt"]);
-        Assert.HasCount(2, (TomlTableArray)result["example"]);
+        Assert.Equal("3", ((TomlTable)bins[1]["settings"]!)["opt"]);
+        Assert.HasCount(2, (TomlTableArray)result["example"]!);
         Assert.Equal(["package", "bin", "dependencies", "example"], result.Keys);
     }
 
@@ -323,9 +323,9 @@ public class NewApiOutOfOrderSubtableTests
     {
         var result = TomlSerializer.Deserialize<Dictionary<string, object>>(CargoToml)!;
 
-        var bins = (TomlTableArray)result["bin"];
+        var bins = (TomlTableArray)result["bin"]!;
         Assert.HasCount(2, bins);
-        Assert.Equal("3", ((TomlTable)bins[1]["settings"])["opt"]);
+        Assert.Equal("3", ((TomlTable)bins[1]["settings"]!)["opt"]);
     }
 
     [Fact]
@@ -343,9 +343,9 @@ public class NewApiOutOfOrderSubtableTests
             color = "red"
             """)!;
 
-        var fruit = Assert.Single((TomlTableArray)result["fruit"]);
+        var fruit = Assert.Single((TomlTableArray)result["fruit"]!);
         Assert.Equal("apple", fruit["name"]);
-        Assert.Equal("red", ((TomlTable)fruit["physical"])["color"]);
+        Assert.Equal("red", ((TomlTable)fruit["physical"]!)["color"]);
     }
 
     [Fact]
@@ -354,10 +354,10 @@ public class NewApiOutOfOrderSubtableTests
         var result = TomlSerializer.Deserialize<TomlTable>("a.x = 1\nb = 2\na.y = 3\nt = {c.x = 1, d = 2, c.y = 3}\n")!;
 
         Assert.Equal(["a", "b", "t"], result.Keys);
-        var a = (TomlTable)result["a"];
+        var a = (TomlTable)result["a"]!;
         Assert.Equal(1L, a["x"]);
         Assert.Equal(3L, a["y"]);
-        var c = (TomlTable)((TomlTable)result["t"])["c"];
+        var c = (TomlTable)((TomlTable)result["t"]!)["c"]!;
         Assert.Equal(1L, c["x"]);
         Assert.Equal(3L, c["y"]);
     }
@@ -408,7 +408,7 @@ public class NewApiOutOfOrderSubtableTests
             Assert.Equal(2, result?.Other?.Value);
             var unknown = Assert.IsType<TomlTable>(result?.Extra?["unknown"]);
             Assert.Equal(1L, unknown["x"]);
-            Assert.Equal(3L, ((TomlTable)unknown["sub"])["y"]);
+            Assert.Equal(3L, ((TomlTable)unknown["sub"]!)["y"]);
         }
     }
 

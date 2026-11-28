@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -43,7 +43,7 @@ public sealed class NewApiUntypedModelTests
         Assert.HasCount(1, tableArray);
         Assert.True(tableArray[0].TryGetValue("metadata", out var metadata));
         Assert.IsAssignableTo<TomlTable>(metadata);
-        Assert.Equal("recent", ((TomlTable)metadata!)["result_type"]);
+        Assert.Equal("recent", ((TomlTable)metadata!)["result_type"]!);
     }
 
     // A small table searches a list, and a large one a dictionary
@@ -58,12 +58,12 @@ public sealed class NewApiUntypedModelTests
             table[$"k{i}"] = (long)i;
         }
 
-        ICollection<KeyValuePair<string, object>> collection = table;
+        ICollection<KeyValuePair<string, TomlNode>> collection = table;
 
-        Assert.Contains(new KeyValuePair<string, object>("k0", 0L), collection);
-        Assert.DoesNotContain(new KeyValuePair<string, object>("k0", 1L), collection);
-        Assert.False(collection.Remove(new KeyValuePair<string, object>("k0", 1L)));
-        Assert.True(collection.Remove(new KeyValuePair<string, object>("k0", 0L)));
+        Assert.Contains(new KeyValuePair<string, TomlNode>("k0", 0L), collection);
+        Assert.DoesNotContain(new KeyValuePair<string, TomlNode>("k0", 1L), collection);
+        Assert.False(collection.Remove(new KeyValuePair<string, TomlNode>("k0", 1L)));
+        Assert.True(collection.Remove(new KeyValuePair<string, TomlNode>("k0", 0L)));
         Assert.DoesNotContain("k0", table.Keys);
     }
 
@@ -131,11 +131,11 @@ public sealed class NewApiUntypedModelTests
         Assert.True(table.Values.IsReadOnly);
         Assert.Throws<NotSupportedException>(() => table.Keys.Add("x"));
 
-        ICollection<KeyValuePair<string, object>> collection = table;
+        ICollection<KeyValuePair<string, TomlNode>> collection = table;
         Assert.Throws<ArgumentNullException>(() => collection.CopyTo(null!, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => collection.CopyTo(new KeyValuePair<string, object>[count], -1));
-        Assert.Throws<ArgumentException>(() => collection.CopyTo(new KeyValuePair<string, object>[count], 1));
-        var destination = new KeyValuePair<string, object>[count + 1];
+        Assert.Throws<ArgumentOutOfRangeException>(() => collection.CopyTo(new KeyValuePair<string, TomlNode>[count], -1));
+        Assert.Throws<ArgumentException>(() => collection.CopyTo(new KeyValuePair<string, TomlNode>[count], 1));
+        var destination = new KeyValuePair<string, TomlNode>[count + 1];
         collection.CopyTo(destination, 1);
         Assert.Equal("k0", destination[1].Key);
     }
@@ -147,20 +147,19 @@ public sealed class NewApiUntypedModelTests
         TomlTable? missing = null;
 
         Assert.DoesNotContain(missing!, array);
-        Assert.Equal(-1, array.IndexOf(missing));
-        Assert.False(array.Remove(missing));
+        Assert.Equal(-1, array.IndexOf(missing!));
+        Assert.False(array.Remove(missing!));
         Assert.HasCount(1, array);
     }
 
     [Fact]
-    public void TomlArray_Null_IsHandledLikeAnyOtherItem()
+    public void TomlArray_Null_IsRejected()
     {
-        var array = new TomlArray { 1L, null };
-        object? nullItem = null;
+        var array = new TomlArray { 1L };
 
-        Assert.Contains(nullItem, array);
-        Assert.Equal(1, array.IndexOf(null));
-        Assert.True(array.Remove(null));
-        Assert.DoesNotContain(nullItem, array);
+        Assert.Throws<ArgumentNullException>(() => array.Add(null!));
+        Assert.Equal(-1, array.IndexOf(null!));
+        Assert.False(array.Remove(null!));
+        Assert.HasCount(1, array);
     }
 }

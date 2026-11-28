@@ -1,7 +1,6 @@
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
+using System.Text;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
-using Meziantou.Framework.Toml.Syntax;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -21,10 +20,10 @@ public sealed class Toml11ParsingTests
             start = 07:30 # the seconds are optional
             """)!;
 
-        var server = (TomlTable)document["server"];
+        var server = (TomlTable)document["server"]!;
         Assert.Equal(8080L, server["port"]);
         Assert.Equal("\u001B[1mMy App\u001B[0m", document["title"]);
-        Assert.Equal("07:30:00", document["start"].ToString());
+        Assert.Equal("07:30:00", document["start"]!.ToString());
 
         // The output uses no TOML 1.1 syntax, so TOML 1.0 readers can read it
         Assert.Equal("""
@@ -52,7 +51,7 @@ public sealed class Toml11ParsingTests
         var table = (TomlTable)result!;
         Assert.IsType<TomlTable>(table["a"]);
 
-        var inline = (TomlTable)table["a"];
+        var inline = (TomlTable)table["a"]!;
         Assert.Equal(1L, inline["b"]);
         Assert.Equal(2L, inline["c"]);
     }
@@ -64,30 +63,23 @@ public sealed class Toml11ParsingTests
     [InlineData("a = {b\n= 1}\n")]
     public void InlineTable_NewlineInsideKeyValuePair_IsRejected(string toml)
     {
-        Assert.True(SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
-
-        var parser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-        while (parser.MoveNext())
-        {
-        }
-
-        Assert.True(parser.HasErrors);
+        Assert.Throws<TomlException>(() => Utf8TomlReaderTests.ReadAll(Encoding.UTF8.GetBytes(toml), default));
     }
 
     [Theory]
-    [InlineData("\uFEFFa = 1\n", true)]
-    [InlineData("\uFEFF", true)]
-    [InlineData("\uFEFF# comment\n[t]\n", true)]
-    [InlineData("a = 1\n", false)]
-    public void SyntaxParser_ByteOrderMark_IsKept(string toml, bool hasByteOrderMark)
+    [InlineData("\uFEFFa = 1\n", new[] { "a" })]
+    [InlineData("\uFEFF", new string[0])]
+    [InlineData("\uFEFF# comment\n[t]\n", new[] { "t" })]
+    [InlineData("a = 1\n", new[] { "a" })]
+    public void ByteOrderMark_IsSkipped(string toml, string[] expectedKeys)
     {
-        var doc = SyntaxParser.Parse(toml);
+        using var document = TomlDocument.Parse(toml);
+        Assert.Equal(expectedKeys, document.RootElement.EnumerateTable().Select(property => property.Name));
 
-        Assert.False(doc.HasErrors);
-        Assert.Equal(hasByteOrderMark, doc.HasByteOrderMark);
-        Assert.Equal(toml, doc.ToString());
-        Assert.Equal(toml, SyntaxParser.Parse(new StringReader(toml)).ToString());
+        using var documentFromStream = TomlDocument.Parse(new MemoryStream(Encoding.UTF8.GetBytes(toml)));
+        Assert.Equal(expectedKeys, documentFromStream.RootElement.EnumerateTable().Select(property => property.Name));
     }
 
     [Theory]
@@ -101,12 +93,10 @@ public sealed class Toml11ParsingTests
     [InlineData("a = 1 2 3\nb = \"x")]
     [InlineData("[[t]\n")]
     [InlineData("a.=1\n")]
-    public void SyntaxParser_InvalidDocument_KeepsEveryCharacter(string toml)
+    public void InvalidSyntax_Throws(string toml)
     {
-        var doc = SyntaxParser.Parse(toml);
-
-        Assert.True(doc.HasErrors);
-        Assert.Equal(toml, doc.ToString());
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.Throws<TomlException>(() => Utf8TomlReaderTests.ReadAll(Encoding.UTF8.GetBytes(toml), default));
     }
 
     [Fact]
@@ -158,14 +148,16 @@ public sealed class Toml11ParsingTests
     }
 
     [Fact]
-    public void TomlLexer_Default_DoesNotDecode_ButStillLexes()
+    public void Utf8TomlReader_EscapedString_ValueSpanIsNotDecoded()
     {
-        var lexer = TomlLexer.Create("s = \"A\\e\\x41\"\n");
-        while (lexer.MoveNext())
+        var reader = new Utf8TomlReader("s = \"A\\e\\x41\"\n"u8);
+        while (reader.Read())
         {
-            if (lexer.Current.Kind == TokenKind.String)
+            if (reader.TokenType == Utf8TomlTokenType.String)
             {
-                Assert.Null(lexer.Current.StringValue);
+                Assert.True(reader.ValueIsEscaped);
+                Assert.Equal("A\\e\\x41", Encoding.UTF8.GetString(reader.ValueSpan));
+                Assert.Equal("A\u001BA", reader.GetString());
                 return;
             }
         }
@@ -174,22 +166,13 @@ public sealed class Toml11ParsingTests
     }
 
     [Fact]
-    public void TomlParser_DecodeScalars_ProducesMaterializedStringValue()
+    public void TomlDocument_EscapedString_IsDecoded()
     {
-        var parser = TomlParser.Create(
-            "s = \"A\\e\\x41\"\n",
-            new Meziantou.Framework.Toml.Parsing.TomlParserOptions { DecodeScalars = true });
+        using var document = TomlDocument.Parse("s = \"A\\e\\x41\"\n");
 
-        while (parser.MoveNext())
-        {
-            if (parser.Current.Kind == TomlParseEventKind.String)
-            {
-                Assert.Equal("A\u001BA", parser.Current.StringValue);
-                Assert.Equal("A\u001BA", parser.GetString());
-                return;
-            }
-        }
-
-        Assert.Fail("Expected a string parse event.");
+        var value = document.RootElement.GetProperty("s");
+        Assert.Equal(TomlValueKind.String, value.ValueKind);
+        Assert.Equal("A\u001BA", value.GetString());
+        Assert.True(value.ValueEquals("A\u001BA"));
     }
 }

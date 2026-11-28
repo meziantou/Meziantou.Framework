@@ -1,5 +1,5 @@
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -40,8 +40,8 @@ public class FloatingRoundtripTests
         var parsed = TomlSerializer.Deserialize<TomlTable>(toml);
         Assert.NotNull(parsed);
         var parsedTable = parsed!;
-        var parsedDouble = (double)parsedTable["double"];
-        var parsedFloat = (double)parsedTable["float"];
+        var parsedDouble = (double)parsedTable["double"]!;
+        var parsedFloat = (double)parsedTable["float"]!;
         Assert.True(number == parsedDouble || double.IsNaN(number), message: $"(f64->str->f64) expected {number:g30} but got {parsedDouble:g30}. \nString form: \n{toml}");
         Assert.Equal(number, parsedDouble);
         Assert.True((float)number == parsedFloat || double.IsNaN(number), message: $"(f64->f32->str->f64->f32) expected {(float)number:g30} but got {parsedFloat:g30}. \nString form: \n{toml}");
@@ -77,8 +77,8 @@ public class FloatingRoundtripTests
         var parsed = TomlSerializer.Deserialize<TomlTable>(toml);
         Assert.NotNull(parsed);
         var parsedTable = parsed!;
-        var parsedDouble = (double)parsedTable["double"];
-        var parsedFloatAsDouble = (double)parsedTable["float"];
+        var parsedDouble = (double)parsedTable["double"]!;
+        var parsedFloatAsDouble = (double)parsedTable["float"]!;
         Assert.True((double)number == parsedDouble || double.IsNaN(number), message: $"(f32->f64->str->f64) expected double {(double)number:g64} but got double {parsedDouble:g64}. \nString form: \n{toml}");
         Assert.True(number == (float)parsedFloatAsDouble || double.IsNaN(number), message: $"(f32->str->f64->f32) expected float {number:g64} but got float {(float)parsedFloatAsDouble:g64}. \nString form: \n{toml}");
 

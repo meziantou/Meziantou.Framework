@@ -415,4 +415,11 @@ public sealed record TomlSerializerOptions
     {
         return typeInfo as TomlTypeInfo<T> ?? new DelegatingTomlTypeInfo<T>(typeInfo);
     }
+
+    internal TomlDocumentOptions GetDocumentOptions() => new()
+    {
+        MaxDepth = MaxDepth,
+        DuplicateKeyHandling = DuplicateKeyHandling,
+        SourceName = SourceName,
+    };
 }

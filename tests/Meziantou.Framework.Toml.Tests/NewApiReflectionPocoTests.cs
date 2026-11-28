@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -174,7 +174,7 @@ public class NewApiReflectionPocoTests
 
     private sealed class TomlObjectModel
     {
-        public TomlObject? Value { get; set; }
+        public TomlNode? Value { get; set; }
     }
 
     private sealed class MultipleAnnotatedConstructorsModel
@@ -546,6 +546,41 @@ public class NewApiReflectionPocoTests
         Assert.Equal("a", TomlSerializer.Deserialize<ValidationModel>("Name = \"a\"", options)!.Name);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PropertyNames_MatchMembersWhateverTheirSyntax(bool caseInsensitive)
+    {
+        var options = new TomlSerializerOptions { UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow, PropertyNameCaseInsensitive = caseInsensitive };
+
+        var model = TomlSerializer.Deserialize<KeySyntaxModel>($$"""
+            "name" = "escaped"
+            'café' = 1
+            {{KeySyntaxModel.LongKey}} = 2
+            "quoted key" = 3
+            """, options)!;
+
+        Assert.Equal("escaped", model.Name);
+        Assert.Equal(1, model.Cafe);
+        Assert.Equal(2, model.LongName);
+        Assert.Equal(3, model.Quoted);
+
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<KeySyntaxModel>("\"unkno\\u0077n\" = 1", options));
+        Assert.Contains($"The TOML key 'unknown' could not be mapped to '{typeof(KeySyntaxModel).FullName}'.", ex.Message);
+
+        ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<KeySyntaxModel>($"{KeySyntaxModel.LongKey}x = 1", options));
+        Assert.Contains($"The TOML key '{KeySyntaxModel.LongKey}x' could not be mapped to '{typeof(KeySyntaxModel).FullName}'.", ex.Message);
+    }
+
+    [Fact]
+    public void PropertyNames_AreCaseSensitiveByDefault()
+    {
+        var model = TomlSerializer.Deserialize<KeySyntaxModel>("NAME = \"a\"\nname = \"b\"")!;
+
+        Assert.Equal("b", model.Name);
+        Assert.Equal("a", TomlSerializer.Deserialize<KeySyntaxModel>("NAME = \"a\"", new TomlSerializerOptions { PropertyNameCaseInsensitive = true })!.Name);
+    }
+
     [Fact]
     public void UnmappedMemberHandlingAttribute_OverridesOptions()
     {
@@ -625,5 +660,25 @@ public class NewApiReflectionPocoTests
 
         Assert.Null(TomlSerializer.Deserialize<ValidationModel>("Name = \"a\"", options)!.Name);
         Assert.Null(TomlSerializer.Deserialize<ValidationCtorModel>("Name = \"a\"\nCount = 1", options)!.Name);
+    }
+
+    public sealed class KeySyntaxModel
+    {
+        // A key longer than 128 UTF-8 bytes
+        public const string LongKey = Key32 + Key32 + Key32 + Key32 + "z";
+
+        private const string Key32 = "abcdefghijklmnopqrstuvwxyz012345";
+
+        [TomlPropertyName("name")]
+        public string? Name { get; set; }
+
+        [TomlPropertyName("café")]
+        public int Cafe { get; set; }
+
+        [TomlPropertyName(LongKey)]
+        public int LongName { get; set; }
+
+        [TomlPropertyName("quoted key")]
+        public int Quoted { get; set; }
     }
 }

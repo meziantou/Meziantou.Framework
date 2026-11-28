@@ -6,10 +6,10 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Meziantou.Framework.Toml.Model;
+using System.Text;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 using Meziantou.Framework.Toml.Serialization.Converters;
-using Meziantou.Framework.Toml.Syntax;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Serialization.Internal;
@@ -672,8 +672,11 @@ internal static class TomlReflectionTypeInfoResolver
     [RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
     private sealed class ReflectionObjectTomlTypeInfo : TomlTypeInfo
     {
+        private const int MaxStackallocPropertyNameLength = 128;
+
         private readonly List<MemberModel> _members;
         private readonly Dictionary<string, int> _indexByName;
+        private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByNameLookup;
         private readonly ConstructorInfo? _constructor;
         private readonly string? _constructorError;
         private readonly ParameterBinding[] _parameters;
@@ -710,6 +713,7 @@ internal static class TomlReflectionTypeInfoResolver
             _indexByName = new Dictionary<string, int>(
                 _members.Count,
                 _nameComparer);
+            _indexByNameLookup = _indexByName.GetAlternateLookup<ReadOnlySpan<char>>();
 
             _extensionDataIndex = -1;
             _extensionDataValueType = null;
@@ -851,7 +855,7 @@ internal static class TomlReflectionTypeInfoResolver
                 ((ITomlOnSerializing)value).OnTomlSerializing();
             }
 
-            writer.WriteStartTable();
+            writer.WriteStartTable(_members.Count);
             writer.TryAttachMetadata(value);
             HashSet<string>? usedKeys = null;
             if (_extensionDataIndex != -1)
@@ -956,15 +960,15 @@ internal static class TomlReflectionTypeInfoResolver
                 throw TomlException.CreateConfigurationError(_constructorError);
             }
 
-            var tableStartSpan = reader.CurrentSpan;
+            var tableStart = reader.CurrentState;
 
             if (_parameters.Length > 0)
             {
-                return ReadWithConstructor(reader, tableStartSpan);
+                return ReadWithConstructor(reader, tableStart);
             }
 
-            var instance = CreateInstance(tableStartSpan);
-            return ReadIntoExistingInstance(reader, instance, tableStartSpan, invokeDeserializingCallback: true);
+            var instance = CreateInstance(tableStart);
+            return ReadIntoExistingInstance(reader, instance, tableStart, invokeDeserializingCallback: true);
         }
 
         public override object? ReadInto(TomlReader reader, object? existingValue)
@@ -981,10 +985,10 @@ internal static class TomlReflectionTypeInfoResolver
                 throw reader.CreateException($"Expected {TomlTokenType.StartTable} token but was {reader.TokenType}.");
             }
 
-            return ReadIntoExistingInstance(reader, existingValue, reader.CurrentSpan, invokeDeserializingCallback: true);
+            return ReadIntoExistingInstance(reader, existingValue, reader.CurrentState, invokeDeserializingCallback: true);
         }
 
-        private object ReadIntoExistingInstance(TomlReader reader, object instance, TomlSourceSpan? tableStartSpan, bool invokeDeserializingCallback)
+        private object ReadIntoExistingInstance(TomlReader reader, object instance, TomlReaderState tableStart, bool invokeDeserializingCallback)
         {
             // Like generated code, a table whose values have errors is not used: its callback does not run
             var diagnosticCount = reader.OperationState.DiagnosticCount;
@@ -1024,9 +1028,10 @@ internal static class TomlReflectionTypeInfoResolver
                     throw reader.CreateException($"Expected {TomlTokenType.PropertyName} token but was {reader.TokenType}.");
                 }
 
-                var leadingTrivia = reader.CurrentLeadingTrivia;
-                var nameSpan = reader.CurrentSpan;
-                var name = reader.PropertyName!;
+                // The location and the comments are only computed for the metadata store
+                var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
+                var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
+                var memberIndex = FindMember(reader, out var name);
                 reader.Read(); // value
                 TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
                 lastPropertyName = name;
@@ -1035,7 +1040,7 @@ internal static class TomlReflectionTypeInfoResolver
                     inlineValueName = name;
                 }
 
-                if (_indexByName.TryGetValue(name, out var memberIndex))
+                if (memberIndex >= 0)
                 {
                     var member = _members[memberIndex];
                     if (member.IgnoreOnRead)
@@ -1124,16 +1129,16 @@ internal static class TomlReflectionTypeInfoResolver
                 SkipUnmappedMember(reader, name);
             }
 
-            var endTableSpan = reader.CurrentSpan;
+            var tableEnd = reader.CurrentState;
             TomlPropertyMetadataCapture.AppendTrailingTriviaAfterEndOfLine(propertiesMetadata, lastPropertyName, reader.CurrentLeadingTrivia);
             reader.Read(); // consume EndTable
 
             if (seen is not null)
             {
-                ValidateRequiredMembers(reader, seen, tableStartSpan ?? endTableSpan);
+                ValidateRequiredMembers(reader, seen, tableStart, tableEnd);
             }
 
-            reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStartSpan);
+            reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStart);
 
             if (propertiesMetadata is not null)
             {
@@ -1307,7 +1312,8 @@ internal static class TomlReflectionTypeInfoResolver
             return reader.OperationState.SingleOrArrayCollections.ReadSingleElementAsCollection(reader, member.MemberType);
         }
 
-        private object CreateInstance(TomlSourceSpan? span)
+        // The location of the table is only computed for the error
+        private object CreateInstance(TomlReaderState tableStart)
         {
             try
             {
@@ -1320,7 +1326,7 @@ internal static class TomlReflectionTypeInfoResolver
             }
             catch (Exception ex)
             {
-                throw CreateInstanceException(span, ex);
+                throw CreateInstanceException(tableStart.Span, ex);
             }
         }
 
@@ -1451,7 +1457,7 @@ internal static class TomlReflectionTypeInfoResolver
             return typeInfo.ReadAsObject(reader);
         }
 
-        private object ReadWithConstructor(TomlReader reader, TomlSourceSpan? tableStartSpan)
+        private object ReadWithConstructor(TomlReader reader, TomlReaderState tableStart)
         {
             var diagnosticCount = reader.OperationState.DiagnosticCount;
             TomlPropertiesMetadata? propertiesMetadata = null;
@@ -1488,8 +1494,9 @@ internal static class TomlReflectionTypeInfoResolver
                     throw reader.CreateException($"Expected {TomlTokenType.PropertyName} token but was {reader.TokenType}.");
                 }
 
-                var leadingTrivia = reader.CurrentLeadingTrivia;
-                var nameSpan = reader.CurrentSpan;
+                // The location and the comments are only computed for the metadata store
+                var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
+                var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
                 var name = reader.PropertyName!;
                 reader.Read(); // value
                 TomlPropertyMetadataCapture.Capture(propertiesMetadata, name, nameSpan, leadingTrivia, reader.CurrentTrailingTrivia, TomlPropertyMetadataCapture.GetDisplayKind(reader));
@@ -1675,7 +1682,7 @@ internal static class TomlReflectionTypeInfoResolver
                 }
             }
 
-            var endTableSpan = reader.CurrentSpan;
+            var tableEnd = reader.CurrentState;
             TomlPropertyMetadataCapture.AppendTrailingTriviaAfterEndOfLine(propertiesMetadata, lastPropertyName, reader.CurrentLeadingTrivia);
             reader.Read(); // consume EndTable
 
@@ -1701,14 +1708,14 @@ internal static class TomlReflectionTypeInfoResolver
 
                 // The end of the table has the span of whatever follows it, possibly another table
                 var message = $"Missing required constructor parameter '{binding.KeyName}' when deserializing '{Type.FullName}'.";
-                reader.OperationState.RecordOrThrow((tableStartSpan ?? endTableSpan) is { } span ? new TomlException(span, message) : new TomlException(message));
+                reader.OperationState.RecordOrThrow((tableStart.Span ?? tableEnd.Span) is { } span ? new TomlException(span, message) : new TomlException(message));
             }
 
-            ValidateRequiredMembers(reader, memberSeen, tableStartSpan ?? endTableSpan);
+            ValidateRequiredMembers(reader, memberSeen, tableStart, tableEnd);
 
             // The values of this table that have errors are missing, so the instance cannot be created. Errors of the rest of the
             // document do not prevent it.
-            reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStartSpan);
+            reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStart);
 
             object instance;
             try
@@ -1717,7 +1724,7 @@ internal static class TomlReflectionTypeInfoResolver
             }
             catch (Exception ex)
             {
-                throw CreateInstanceException(tableStartSpan ?? endTableSpan, ex);
+                throw CreateInstanceException(tableStart.Span ?? tableEnd.Span, ex);
             }
 
             if (_invokeOnDeserializing)
@@ -1841,7 +1848,8 @@ internal static class TomlReflectionTypeInfoResolver
             return true;
         }
 
-        private void ValidateRequiredMembers(TomlReader reader, bool[] seen, TomlSourceSpan? span)
+        // The location of the table is only computed when a key is missing: the start of the table, else its end
+        private void ValidateRequiredMembers(TomlReader reader, bool[] seen, TomlReaderState tableStart, TomlReaderState tableEnd)
         {
             for (var i = 0; i < _members.Count; i++)
             {
@@ -1855,10 +1863,30 @@ internal static class TomlReflectionTypeInfoResolver
                 // Every missing key is reported
                 if (!seen[i])
                 {
+                    var span = tableStart.Span ?? tableEnd.Span;
                     var message = $"Missing required TOML key '{member.SerializedName}' when deserializing '{Type.FullName}'.";
                     reader.OperationState.RecordOrThrow(span is { } locatedSpan ? new TomlException(locatedSpan, message) : new TomlException(message));
                 }
             }
+        }
+
+        // The name of the current property and the index of its member, or -1. With a case-sensitive comparison, a name without
+        // escape sequences is looked up without allocating a string: the key of the member is the same string.
+        private int FindMember(TomlReader reader, out string name)
+        {
+            if (!Options.PropertyNameCaseInsensitive && reader.TryGetRawPropertyName(out var utf8) && utf8.Length <= MaxStackallocPropertyNameLength)
+            {
+                Span<char> chars = stackalloc char[MaxStackallocPropertyNameLength];
+                var length = Encoding.UTF8.GetChars(utf8, chars);
+                if (_indexByNameLookup.TryGetValue(chars[..length], out var key, out var index))
+                {
+                    name = key;
+                    return index;
+                }
+            }
+
+            name = reader.PropertyName!;
+            return _indexByName.TryGetValue(name, out var memberIndex) ? memberIndex : -1;
         }
 
         private int FindMemberIndexByClrName(string parameterName)

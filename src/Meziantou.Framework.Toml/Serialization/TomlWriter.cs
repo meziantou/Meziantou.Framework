@@ -1,10 +1,7 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using Meziantou.Framework.Toml;
+using System.Text;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Internal;
 
 namespace Meziantou.Framework.Toml.Serialization;
@@ -12,12 +9,18 @@ namespace Meziantou.Framework.Toml.Serialization;
 /// <summary>
 /// Writes TOML tokens for use by <see cref="TomlConverter"/> implementations.
 /// </summary>
+/// <remarks>
+/// TOML writes the keys of a table before its sub-tables, whatever order the members are written in, so the writer collects
+/// the document and writes it as UTF-8 when <see cref="WriteEndDocument"/> is called.
+/// </remarks>
 public sealed class TomlWriter
 {
-    private readonly Stack<object> _stack;
+    private readonly Stack<TomlNode> _stack;
     private readonly int _effectiveMaxDepth;
     private readonly TomlSerializationOperationState _operationState;
-    private object? _root;
+    private readonly TextWriter? _textWriter;
+    private readonly TomlOutputBuffer? _output;
+    private TomlNode? _root;
     private string? _pendingPropertyName;
     private bool _pendingPropertyNameIsLiteral;
     private TomlDottedKeyHandling? _pendingPropertyDottedKeyHandling;
@@ -31,23 +34,22 @@ public sealed class TomlWriter
     /// Initializes a new instance of the <see cref="TomlWriter"/> class.
     /// </summary>
     public TomlWriter(TextWriter writer, TomlSerializerOptions? options = null)
-        : this(writer, options, operationState: null)
-    {
-    }
-
-    internal TomlWriter(TextWriter writer, TomlSerializerOptions? options, TomlSerializationOperationState? operationState)
+        : this(writer, output: null, options, operationState: null)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        Writer = writer;
+    }
+
+    internal TomlWriter(TextWriter? writer, TomlOutputBuffer? output, TomlSerializerOptions? options, TomlSerializationOperationState? operationState)
+    {
+        _textWriter = writer;
+        _output = output;
         Options = options ?? TomlSerializerOptions.Default;
         _operationState = operationState ?? new TomlSerializationOperationState(Options);
-        _stack = new Stack<object>();
+        _stack = new Stack<TomlNode>();
         _effectiveMaxDepth = TomlDepthHelper.GetEffectiveMaxDepth(Options.MaxDepth);
     }
 
-    internal TextWriter Writer { get; }
-
-    internal object? RootValue => _root;
+    internal TomlNode? RootValue => _root;
 
     internal TomlTable? CurrentTable => _stack.Count > 0 && _stack.Peek() is TomlTable table ? table : null;
 
@@ -131,18 +133,50 @@ public sealed class TomlWriter
             throw new TomlException($"The root value must be a TOML table, but was `{_root.GetType().FullName}`.");
         }
 
-        TomlModelTextWriter.WriteDocument(Writer, rootTable, Options);
+        if (_output is not null)
+        {
+            TomlModelTextWriter.WriteDocument(_output, rootTable, Options);
+        }
+        else if (_textWriter is not null)
+        {
+            using var output = new TomlOutputBuffer();
+            TomlModelTextWriter.WriteDocument(output, rootTable, Options);
+            WriteUtf8(_textWriter, output.WrittenSpan);
+        }
+
         _documentEnded = true;
+    }
+
+    internal static void WriteUtf8(TextWriter writer, ReadOnlySpan<byte> utf8)
+    {
+        const int ChunkSize = 4096;
+        var decoder = Encoding.UTF8.GetDecoder();
+        Span<char> chars = stackalloc char[ChunkSize];
+        while (!utf8.IsEmpty)
+        {
+            var byteCount = Math.Min(utf8.Length, ChunkSize);
+            decoder.Convert(utf8[..byteCount], chars, flush: byteCount == utf8.Length, out var bytesUsed, out var charsUsed, out _);
+            writer.Write(chars[..charsUsed]);
+            utf8 = utf8[bytesUsed..];
+        }
     }
 
     /// <summary>
     /// Writes the start of a table value.
     /// </summary>
-    public void WriteStartTable()
+    public void WriteStartTable() => WriteStartTable(capacity: 0);
+
+    /// <summary>
+    /// Writes the start of a table value, sized for the expected number of keys, such as the number of members of a type.
+    /// </summary>
+    /// <param name="capacity">The expected number of keys. The table can contain more keys.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative.</exception>
+    public void WriteStartTable(int capacity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
         ValidateContainerDepth();
         var inline = _stack.Count > 0 && _stack.Peek() is TomlArray;
-        var table = new TomlTable(inline);
+        var table = new TomlTable(inline, capacity);
 
         // The table can be an existing table created by the expansion of a dotted key
         _stack.Push((TomlTable)WriteValue(table));
@@ -164,7 +198,7 @@ public sealed class TomlWriter
     /// </summary>
     public void WriteEndInlineTable()
     {
-        if (_stack.Count == 0 || _stack.Peek() is not TomlTable { Kind: ObjectKind.InlineTable })
+        if (_stack.Count == 0 || _stack.Peek() is not TomlTable { IsInline: true })
         {
             throw new InvalidOperationException("No inline table to end.");
         }
@@ -191,7 +225,7 @@ public sealed class TomlWriter
     /// <param name="name">The property name.</param>
     public void WritePropertyName(string name)
     {
-        WritePropertyNameCore(name, isLiteral: false);
+        WritePropertyNameCore(name, isLiteral: false, dottedKeyHandling: null);
     }
 
     internal void WritePropertyName(string name, TomlDottedKeyHandling? dottedKeyHandling)
@@ -201,11 +235,8 @@ public sealed class TomlWriter
 
     internal void WritePropertyNameLiteral(string name)
     {
-        WritePropertyNameCore(name, isLiteral: true);
+        WritePropertyNameCore(name, isLiteral: true, dottedKeyHandling: null);
     }
-
-    private void WritePropertyNameCore(string name, bool isLiteral)
-        => WritePropertyNameCore(name, isLiteral, dottedKeyHandling: null);
 
     private void WritePropertyNameCore(string name, bool isLiteral, TomlDottedKeyHandling? dottedKeyHandling)
     {
@@ -278,7 +309,7 @@ public sealed class TomlWriter
     public void WriteStringValue(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     /// <summary>
@@ -287,7 +318,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteIntegerValue(long value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     /// <summary>
@@ -296,13 +327,13 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteFloatValue(double value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     // Writes a scalar that another TomlWriter produced, so it is already a TOML value
     internal void WriteWrittenValue(object value)
     {
-        WriteValue(value);
+        WriteValue(value as TomlNode ?? TomlValue.CreateFromObject(value));
     }
 
     /// <summary>
@@ -312,7 +343,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteFloatValue(float value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     /// <summary>
@@ -322,13 +353,13 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteDecimalValue(decimal value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     // Writes a finite float from its invariant text, such as the exact digits of a Decimal128
     internal void WriteFloatLiteral(string text)
     {
-        WriteValue(new TomlFloatLiteral(text));
+        WriteValue(TomlValue.CreateFromObject(new TomlFloatLiteral(text)));
     }
 
     /// <summary>
@@ -337,7 +368,7 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteBooleanValue(bool value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     /// <summary>
@@ -346,11 +377,11 @@ public sealed class TomlWriter
     /// <param name="value">The value.</param>
     public void WriteDateTimeValue(TomlDateTime value)
     {
-        WriteValue(value);
+        WriteValue(TomlValue.Create(value));
     }
 
     // Returns the value stored in the document
-    private object WriteValue(object value)
+    private TomlNode WriteValue(TomlNode value)
     {
         if (!_documentStarted)
         {
@@ -426,7 +457,7 @@ public sealed class TomlWriter
         }
     }
 
-    private object WriteTableValue(TomlTable table, string propertyName, object value, bool isLiteralPropertyName, TomlDottedKeyHandling? dottedKeyHandling)
+    private TomlNode WriteTableValue(TomlTable table, string propertyName, TomlNode value, bool isLiteralPropertyName, TomlDottedKeyHandling? dottedKeyHandling)
     {
         var effectiveDottedKeyHandling = dottedKeyHandling ?? Options.DottedKeyHandling;
         if (isLiteralPropertyName || effectiveDottedKeyHandling != TomlDottedKeyHandling.Expand || !propertyName.Contains('.', StringComparison.Ordinal))
@@ -446,7 +477,7 @@ public sealed class TomlWriter
         for (var i = 0; i < segments.Length - 1; i++)
         {
             var segment = segments[i];
-            if (!current.TryGetValue(segment, out var existing) || existing is null)
+            if (!current.TryGetValue(segment, out var existing))
             {
                 var next = new TomlTable();
                 current[segment] = next;
@@ -477,11 +508,11 @@ public sealed class TomlWriter
 
     // A key written twice (for example two members that map to the same name) would silently lose a value. Only a
     // table created by the expansion of a dotted key (a.b = 1) can be extended by a table written later (a).
-    private object SetValue(TomlTable table, string key, object value, string propertyName)
+    private TomlNode SetValue(TomlTable table, string key, TomlNode value, string propertyName)
     {
         if (table.TryGetValue(key, out var existing))
         {
-            if (value is TomlTable { Kind: ObjectKind.Table, Count: 0 } && existing is TomlTable existingTable && _implicitTables?.Remove(existingTable) == true)
+            if (value is TomlTable { IsInline: false, Count: 0 } && existing is TomlTable existingTable && _implicitTables?.Remove(existingTable) == true)
             {
                 return existingTable;
             }

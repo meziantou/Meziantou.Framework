@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -498,7 +498,7 @@ public class NewApiCollectionTests
 
         var items = (TomlArray)rawItems!;
         Assert.HasCount(itemCount, items);
-        Assert.Equal(GetExpectedLongItems(itemCount), items.Cast<long>());
+        Assert.Equal(GetExpectedLongItems(itemCount), items.Select(item => item.GetValue<long>()));
     }
 
     [Theory]

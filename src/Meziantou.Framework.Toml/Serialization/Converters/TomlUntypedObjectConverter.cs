@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Internal;
-using Meziantou.Framework.Toml.Syntax;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Serialization.Converters;
@@ -19,7 +18,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
     {
         return reader.TokenType switch
         {
-            TomlTokenType.StartTable => ReadTable(reader),
+            TomlTokenType.StartTable => (object)ReadTable(reader),
             TomlTokenType.StartArray => ReadArrayValue(reader),
             TomlTokenType.String => reader.GetString().AlsoAdvance(reader),
             TomlTokenType.Boolean => reader.GetBoolean().AlsoAdvance(reader),
@@ -60,6 +59,9 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
                 return;
             case TomlTableArray tableArray:
                 WriteTableArray(writer, tableArray, isWritten: false);
+                return;
+            case TomlValue nodeValue:
+                WriteNodeValue(writer, nodeValue);
                 return;
         }
 
@@ -194,6 +196,38 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
         }
     }
 
+    // The common values are written without boxing them, unless a converter of the options can write them
+    private void WriteNodeValue(TomlWriter writer, TomlValue value)
+    {
+        if (writer.Options.Converters.Count > 0)
+        {
+            Write(writer, value.Value);
+            return;
+        }
+
+        switch (value)
+        {
+            case TomlValue<string> stringValue:
+                writer.WriteStringValue(stringValue.TypedValue);
+                return;
+            case TomlValue<long> int64Value:
+                writer.WriteIntegerValue(int64Value.TypedValue);
+                return;
+            case TomlValue<double> doubleValue:
+                writer.WriteFloatValue(doubleValue.TypedValue);
+                return;
+            case TomlValue<bool> booleanValue:
+                writer.WriteBooleanValue(booleanValue.TypedValue);
+                return;
+            case TomlValue<TomlDateTime> dateTimeValue:
+                writer.WriteDateTimeValue(dateTimeValue.TypedValue);
+                return;
+            default:
+                Write(writer, value.Value);
+                return;
+        }
+    }
+
     [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode", Justification = "Only called when reflection-based serialization is enabled; the feature switch removes the call when trimming.")]
     [UnconditionalSuppressMessage("AOT", "IL3050:RequiresDynamicCode", Justification = "Only called when reflection-based serialization is enabled; the feature switch removes the call when trimming.")]
     private static void WriteUsingRuntimeType(TomlWriter writer, object value, Type runtimeType)
@@ -205,7 +239,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
     {
         return reader.TokenType switch
         {
-            TomlTokenType.StartTable => ReadTable(reader),
+            TomlTokenType.StartTable => (object)ReadTable(reader),
             TomlTokenType.StartArray => ReadArrayValue(reader),
             TomlTokenType.String => reader.GetString().AlsoAdvance(reader),
             TomlTokenType.Boolean => reader.GetBoolean().AlsoAdvance(reader),
@@ -216,11 +250,32 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
         };
     }
 
+    // A value of a table or an array of the document model
+    internal static TomlNode ReadNode(TomlReader reader)
+    {
+        return reader.TokenType switch
+        {
+            TomlTokenType.StartTable => ReadTable(reader),
+            TomlTokenType.StartArray => ReadArrayValue(reader),
+            TomlTokenType.String => TomlValue.Create(reader.GetString()).AlsoAdvance(reader),
+            TomlTokenType.Boolean => TomlValue.Create(reader.GetBoolean()).AlsoAdvance(reader),
+            TomlTokenType.Integer => TomlValue.Create(reader.GetInt64()).AlsoAdvance(reader),
+            TomlTokenType.Float => TomlValue.Create(reader.GetDouble()).AlsoAdvance(reader),
+            TomlTokenType.DateTime => TomlValue.Create(reader.GetTomlDateTime()).AlsoAdvance(reader),
+            _ => throw reader.CreateException($"Unexpected token {reader.TokenType} when reading untyped TOML value."),
+        };
+    }
+
     internal static TomlTable ReadTable(TomlReader reader)
     {
         if (reader.TokenType != TomlTokenType.StartTable)
         {
             throw reader.CreateException($"Expected {TomlTokenType.StartTable} token but was {reader.TokenType}.");
+        }
+
+        if (reader.TryReadNode(out var node))
+        {
+            return (TomlTable)node;
         }
 
         var table = new TomlTable(inline: reader.IsInlineContainer);
@@ -262,8 +317,9 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
 
             var name = reader.PropertyName!;
             lastPropertyName = name;
-            var nameSpan = reader.CurrentSpan;
-            var leadingTrivia = reader.CurrentLeadingTrivia;
+            // The location and the comments are only computed for the metadata store
+            var nameSpan = propertiesMetadata is not null ? reader.CurrentSpan : null;
+            var leadingTrivia = propertiesMetadata is not null ? reader.CurrentLeadingTrivia : null;
             reader.Read();
             if (propertiesMetadata is not null)
             {
@@ -275,7 +331,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
                 table.TryGetValue(name, out var existingValue) &&
                 existingValue is TomlTable existingTable)
             {
-                if (existingTable.Kind == ObjectKind.InlineTable)
+                if (existingTable.IsInline)
                 {
                     throw reader.CreateException($"Cannot extend inline table '{name}' with a non-inline table definition.");
                 }
@@ -285,7 +341,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
             }
 
             var isInlineValue = reader.IsInlineContainer;
-            table[name] = ReadValue(reader);
+            table[name] = ReadNode(reader);
             if (isInlineValue)
             {
                 // The trailing comment of an inline array or table follows its closing token
@@ -305,8 +361,8 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
         TomlPropertiesMetadata propertiesMetadata,
         string name,
         TomlSourceSpan? span,
-        TomlSyntaxTriviaMetadata[]? leadingTrivia,
-        TomlSyntaxTriviaMetadata[]? trailingTrivia,
+        TomlTriviaMetadata[]? leadingTrivia,
+        TomlTriviaMetadata[]? trailingTrivia,
         TomlPropertyDisplayKind displayKind)
     {
         var hasLeading = leadingTrivia is { Length: > 0 };
@@ -323,31 +379,33 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
 
         if (span is { } locatedSpan)
         {
-            propertyMetadata.Span = new SourceSpan(
-                locatedSpan.SourceName,
-                new TextPosition(locatedSpan.Start.Offset, locatedSpan.Start.Line, locatedSpan.Start.Column),
-                new TextPosition(locatedSpan.End.Offset, locatedSpan.End.Line, locatedSpan.End.Column));
+            propertyMetadata.Span = locatedSpan;
         }
 
         if (hasLeading)
         {
-            propertyMetadata.LeadingTrivia = new List<TomlSyntaxTriviaMetadata>(leadingTrivia!);
+            propertyMetadata.LeadingTrivia = new List<TomlTriviaMetadata>(leadingTrivia!);
         }
 
         if (hasTrailing)
         {
-            propertyMetadata.TrailingTrivia = new List<TomlSyntaxTriviaMetadata>(trailingTrivia!);
+            propertyMetadata.TrailingTrivia = new List<TomlTriviaMetadata>(trailingTrivia!);
         }
 
         propertiesMetadata.SetProperty(name, propertyMetadata);
         return true;
     }
 
-    internal static object ReadArrayValue(TomlReader reader)
+    internal static TomlNode ReadArrayValue(TomlReader reader)
     {
         if (reader.TokenType != TomlTokenType.StartArray)
         {
             throw reader.CreateException($"Expected {TomlTokenType.StartArray} token but was {reader.TokenType}.");
+        }
+
+        if (reader.TryReadNode(out var node))
+        {
+            return node;
         }
 
         // Prefer preserving arrays-of-tables as TomlTableArray to match TOML semantics and writer expectations.
@@ -373,7 +431,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
         var array = new TomlArray();
         while (reader.TokenType != TomlTokenType.EndArray)
         {
-            array.Add(ReadValue(reader));
+            array.Add(ReadNode(reader));
         }
 
         reader.Read();
@@ -387,11 +445,31 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
             throw reader.CreateException($"Expected {TomlTokenType.StartArray} token but was {reader.TokenType}.");
         }
 
+        if (reader.TryReadNode(out var node))
+        {
+            // An array of tables is read as an array
+            if (node is TomlArray nodeArray)
+            {
+                return nodeArray;
+            }
+
+            var tableArray = (TomlTableArray)node;
+            var items = tableArray.ToArray();
+            tableArray.Clear();
+            var tables = new TomlArray();
+            foreach (var table in items)
+            {
+                tables.Add(table);
+            }
+
+            return tables;
+        }
+
         var array = new TomlArray();
         reader.Read();
         while (reader.TokenType != TomlTokenType.EndArray)
         {
-            array.Add(ReadValue(reader));
+            array.Add(ReadNode(reader));
         }
 
         reader.Read();
@@ -423,6 +501,10 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
                 break;
             case null:
                 throw new TomlException("TOML does not support null values.");
+            case TomlValue nodeValue:
+                // The value belongs to the table of another writer
+                writer.WriteWrittenValue(nodeValue.DeepClone());
+                break;
             default:
                 writer.WriteWrittenValue(value);
                 break;
@@ -431,7 +513,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
 
     private static void WriteTable(TomlWriter writer, TomlTable table, bool isWritten)
     {
-        if (table.Kind == ObjectKind.InlineTable)
+        if (table.IsInline)
         {
             writer.WriteStartInlineTable();
         }
@@ -454,7 +536,7 @@ internal sealed class TomlUntypedObjectConverter : TomlConverter
             WriteValue(writer, pair.Value, isWritten);
         }
 
-        if (table.Kind == ObjectKind.InlineTable)
+        if (table.IsInline)
         {
             writer.WriteEndInlineTable();
         }

@@ -1,0 +1,104 @@
+using System.Collections;
+
+namespace Meziantou.Framework.Toml.Nodes;
+
+// The list of the elements of an array, which sets their parent
+internal sealed class TomlNodeCollection<T>(TomlNode owner, int capacity) : IList<T>
+    where T : TomlNode
+{
+    private readonly List<T> _items = new(capacity);
+
+    public int Count => _items.Count;
+
+    public bool IsReadOnly => false;
+
+    public T this[int index]
+    {
+        get => _items[index];
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var existing = _items[index];
+            if (ReferenceEquals(existing, value))
+            {
+                return;
+            }
+
+            value.AttachTo(owner);
+            existing.Detach();
+            _items[index] = value;
+        }
+    }
+
+    public void AddUnchecked(T item)
+    {
+        item.SetParentUnchecked(owner);
+        _items.Add(item);
+    }
+
+    public void Add(T item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        item.AttachTo(owner);
+        _items.Add(item);
+    }
+
+    public void Insert(int index, T item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_items.Count, nameof(index));
+        item.AttachTo(owner);
+        _items.Insert(index, item);
+    }
+
+    public void Clear()
+    {
+        foreach (var item in _items)
+        {
+            item.Detach();
+        }
+
+        _items.Clear();
+    }
+
+    public bool Contains(T item) => IndexOf(item) >= 0;
+
+    public int IndexOf(T item)
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (ReferenceEquals(_items[i], item))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    public void CopyTo(T[] array, int arrayIndex) => _items.CopyTo(array, arrayIndex);
+
+    public bool Remove(T item)
+    {
+        var index = IndexOf(item);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        RemoveAt(index);
+        return true;
+    }
+
+    public void RemoveAt(int index)
+    {
+        _items[index].Detach();
+        _items.RemoveAt(index);
+    }
+
+    public List<T>.Enumerator GetEnumerator() => _items.GetEnumerator();
+
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}

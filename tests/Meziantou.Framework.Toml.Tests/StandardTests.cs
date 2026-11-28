@@ -10,9 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
-using Meziantou.Framework.Toml.Syntax;
+using Meziantou.Framework.Toml.Nodes;
 using LanguageToml = Meziantou.Framework.Language.Toml;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -52,14 +50,12 @@ public static class StandardTests
         Assert.NotNull(testCase.Toml);
         var toml = testCase.Toml.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
 
-        var doc = SyntaxParser.Parse(toml, testCase.InputName);
-        Assert.False(doc.HasErrors, message: "Unexpected parsing errors");
-        Assert.Equal(toml, doc.ToString(), message: "The roundtrip doesn't match");
+        AssertValidDocument(toml, testCase.InputName);
 
         // A parser may normalize the line breaks of a multiline string, and this one keeps them
         var expectedJson = NormalizeLineEndings(NormalizeJson(ParseTomlTestJson(testCase.Json!))!);
         var actualJson = NormalizeLineEndings(ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(toml)));
-        AssertTomlTestJsonEquivalent(expectedJson, actualJson, testCase.InputName, toml, doc, doc.ToString());
+        AssertTomlTestJsonEquivalent(expectedJson, actualJson, testCase.InputName, toml);
     }
 
     private static JsonNode NormalizeLineEndings(JsonNode node)
@@ -80,23 +76,17 @@ public static class StandardTests
         {
             // A file that is not valid UTF-8 is rejected by the decoder, before there is any text to parse
             Assert.Equal(InvalidSpec, type);
+            Assert.Throws<TomlException>(() => TomlDocument.Parse(testCase.Bytes.AsMemory()).Dispose());
             Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(new MemoryStream(testCase.Bytes)));
             return;
         }
 
-        var doc = SyntaxParser.Parse(toml, inputName);
-        var roundtrip = doc.ToString();
         switch (type)
         {
             case ValidSpec:
-                if (doc.HasErrors || toml != roundtrip)
-                {
-                    TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
-                    Dump(toml, doc, roundtrip);
-                }
-                Assert.False(doc.HasErrors, message: "Unexpected parsing errors");
-                // Only in the case of a valid spec we check for rountrip
-                Assert.Equal(toml, roundtrip, message: "The roundtrip doesn't match");
+                AssertValidDocument(toml, inputName);
+                TomlDocument.Parse(testCase.Bytes.AsMemory()).Dispose();
+                TomlDocument.Parse(new MemoryStream(testCase.Bytes)).Dispose();
 
                 // Read the original json (toml-test encodes datetimes as strings; avoid Json.NET date coercion).
                 var expectedJson = (JsonObject)NormalizeJson(ParseTomlTestJson(testCase.Json!))!;
@@ -104,50 +94,50 @@ public static class StandardTests
                 var model = TomlSerializer.Deserialize<TomlTable>(toml);
                 // Convert the model into the expected json
                 var computedJson = ModelHelper.ToJson(model);
-                AssertTomlTestJsonEquivalent(expectedJson, computedJson, inputName, toml, doc, roundtrip);
+                AssertTomlTestJsonEquivalent(expectedJson, computedJson, inputName, toml);
 
                 var modelFromStream = TomlSerializer.Deserialize<TomlTable>(new MemoryStream(testCase.Bytes));
-                AssertTomlTestJsonEquivalent(expectedJson, ModelHelper.ToJson(modelFromStream), inputName, toml, doc, roundtrip);
-
-                var tolerantParser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-                ReadAllEvents(tolerantParser);
-                Assert.False(tolerantParser.HasErrors, message: "The tolerant parser must not report an error");
+                AssertTomlTestJsonEquivalent(expectedJson, ModelHelper.ToJson(modelFromStream), inputName, toml);
 
                 var tomlFromModel = TomlSerializer.Serialize(model);
 
                 var model2 = TomlSerializer.Deserialize<TomlTable>(tomlFromModel);
                 var computedJson2 = ModelHelper.ToJson(model2);
-                AssertTomlTestJsonEquivalent(expectedJson, computedJson2, inputName, toml, doc, roundtrip, tomlFromModel);
+                AssertTomlTestJsonEquivalent(expectedJson, computedJson2, inputName, toml, tomlFromModel);
                 break;
             case InvalidSpec:
-                if (!doc.HasErrors)
+                var exception = Record.Exception(() => TomlDocument.Parse(toml, new TomlDocumentOptions { SourceName = inputName }).Dispose());
+                if (exception is null)
                 {
                     TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
-                    Dump(toml, doc, roundtrip);
+                    Dump(toml);
                 }
 
-                Assert.True(doc.HasErrors, message: "The TOML requires parsing/validation errors");
-                Assert.Equal(toml, roundtrip, message: "The roundtrip doesn't match");
+                Assert.IsType<TomlException>(exception);
+                Assert.Throws<TomlException>(() => TomlDocument.Parse(testCase.Bytes.AsMemory()).Dispose());
+                Assert.Throws<TomlException>(() => TomlDocument.Parse(new MemoryStream(testCase.Bytes)).Dispose());
                 Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
                 Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(new MemoryStream(testCase.Bytes)));
-                Assert.Throws<TomlException>(() => ReadAllEvents(TomlParser.Create(toml)));
-
-                var tolerantInvalidParser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-                ReadAllEvents(tolerantInvalidParser);
-                Assert.True(tolerantInvalidParser.HasErrors, message: "The tolerant parser must report an error");
                 break;
         }
+    }
 
+    /// <summary>Checks that the document is valid, and that <see cref="Utf8TomlReader"/> reads all its tokens.</summary>
+    internal static void AssertValidDocument(string toml, string inputName)
+    {
+        try
         {
-            using var reader = new StringReader(toml);
-            var docFromReader = SyntaxParser.Parse(reader, inputName);
-            var roundtripFromReader = docFromReader.ToString();
-            if (roundtrip != roundtripFromReader)
+            TomlDocument.Parse(toml, new TomlDocumentOptions { SourceName = inputName }).Dispose();
+            var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes(toml));
+            while (reader.Read())
             {
-                TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
-                Dump(toml, doc, roundtrip);
             }
-            Assert.Equal(roundtrip, roundtripFromReader, message: "The TextReader version doesn't match with the string version");
+        }
+        catch (TomlException ex)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
+            Dump(toml, ex.Message);
+            Assert.Fail($"Unexpected parsing error: {ex.Message}");
         }
     }
 
@@ -241,43 +231,35 @@ public static class StandardTests
     {
         var expected = LanguageToml.TomlSyntaxTree.ParseText(toml, new LanguageToml.TomlParseOptions { Version = LanguageToml.TomlVersion.V1_1 }).GetDiagnostics().Length == 0;
 
-        var doc = SyntaxParser.Parse(toml);
-        if (doc.HasErrors == expected)
-        {
-            // A few valid values do not fit in the .NET types, and both implementations do not handle them the same way
-            if (expected && doc.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("cannot be represented", StringComparison.Ordinal)))
-            {
-                return null;
-            }
-
-            return $"SyntaxParser: expected valid={expected}";
-        }
-
-        if (doc.ToString() != toml)
-        {
-            return "SyntaxParser: the roundtrip doesn't match";
-        }
-
-        var tolerantParser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-        ReadAllEvents(tolerantParser);
-        if (tolerantParser.HasErrors == expected)
-        {
-            return $"TomlParser (tolerant): expected valid={expected}";
-        }
-
         try
         {
-            ReadAllEvents(TomlParser.Create(toml));
+            TomlDocument.Parse(toml).Dispose();
             if (!expected)
             {
-                return "TomlParser: expected an error";
+                return "TomlDocument: expected an error";
             }
         }
         catch (TomlException ex)
         {
             if (expected)
             {
-                return $"TomlParser: unexpected error {ex.Message}";
+                // A few valid values do not fit in the .NET types, and both implementations do not handle them the same way
+                return ex.Message.Contains("cannot be represented", StringComparison.Ordinal) ? null : $"TomlDocument: unexpected error {ex.Message}";
+            }
+        }
+
+        if (expected)
+        {
+            try
+            {
+                var reader = new Utf8TomlReader(Encoding.UTF8.GetBytes(toml));
+                while (reader.Read())
+                {
+                }
+            }
+            catch (TomlException ex)
+            {
+                return $"Utf8TomlReader: unexpected error {ex.Message}";
             }
         }
 
@@ -298,13 +280,6 @@ public static class StandardTests
         var json = ModelHelper.ToJson(model);
         var roundtrip = ModelHelper.ToJson(TomlSerializer.Deserialize<TomlTable>(TomlSerializer.Serialize(model)));
         return JsonNode.DeepEquals(json, roundtrip) ? null : "Serialize: the document doesn't roundtrip";
-    }
-
-    private static void ReadAllEvents(TomlParser parser)
-    {
-        while (parser.MoveNext())
-        {
-        }
     }
 
     private static JsonNode? NormalizeJson(JsonNode? token)
@@ -351,26 +326,17 @@ public static class StandardTests
         return token?.DeepClone();
     }
 
-
-    internal static void Dump(string input, DocumentSyntax doc, string roundtrip)
+    internal static void Dump(string input, string? message = null)
     {
         TestContext.Current.TestOutputHelper?.WriteLine("");
         DisplayHeader("input");
         TestContext.Current.TestOutputHelper?.WriteLine(input);
 
-        TestContext.Current.TestOutputHelper?.WriteLine("");
-        DisplayHeader("round-trip");
-        TestContext.Current.TestOutputHelper?.WriteLine(roundtrip);
-
-        if (doc.Diagnostics.Count > 0)
+        if (message is not null)
         {
             TestContext.Current.TestOutputHelper?.WriteLine("");
             DisplayHeader("messages");
-
-            foreach (var syntaxMessage in doc.Diagnostics)
-            {
-                TestContext.Current.TestOutputHelper?.WriteLine(syntaxMessage.ToString());
-            }
+            TestContext.Current.TestOutputHelper?.WriteLine(message);
         }
     }
 
@@ -455,12 +421,21 @@ public static class StandardTests
 
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true, RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
+    internal static void AssertMatchesExpectedJson(TomlTestCase testCase, JsonNode actual, string? context = null)
+    {
+        var expectedJson = (JsonObject)NormalizeJson(ParseTomlTestJson(testCase.Json!))!;
+        if (!TryCompareTomlTestJson(expectedJson, actual, out var difference))
+        {
+            Assert.Fail($"{testCase.Name}: {difference}\n{context}\n{actual.ToJsonString(IndentedJsonOptions)}");
+        }
+    }
+
     private static JsonObject ParseTomlTestJson(string json)
     {
         return JsonNode.Parse(json)!.AsObject();
     }
 
-    private static void AssertTomlTestJsonEquivalent(JsonNode expected, JsonNode actual, string inputName, string toml, DocumentSyntax doc, string roundtrip, string? tomlFromModel = null)
+    private static void AssertTomlTestJsonEquivalent(JsonNode expected, JsonNode actual, string inputName, string toml, string? tomlFromModel = null)
     {
         if (TryCompareTomlTestJson(expected, actual, out var difference))
         {
@@ -468,7 +443,7 @@ public static class StandardTests
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
-        Dump(toml, doc, roundtrip);
+        Dump(toml);
         DisplayHeader("json");
         TestContext.Current.TestOutputHelper?.WriteLine(actual.ToJsonString(IndentedJsonOptions));
         DisplayHeader("expected json");

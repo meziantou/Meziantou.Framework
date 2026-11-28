@@ -26,7 +26,7 @@ internal sealed class TomlSourceGeneratedDictionaryTypeInfo<TDictionary, TValue>
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
 
-        writer.WriteStartTable();
+        writer.WriteStartTable(value.TryGetNonEnumeratedCount(out var count) ? count : 0);
         foreach (var pair in value)
         {
             var key = pair.Key;

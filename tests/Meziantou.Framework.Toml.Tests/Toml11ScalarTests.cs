@@ -1,4 +1,5 @@
 using System;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -59,10 +60,10 @@ public sealed class Toml11ScalarTests
     {
         var toml = "a = " + literal + "\n";
 
-        var table = TomlSerializer.Deserialize<Model.TomlTable>(toml)!;
+        var table = TomlSerializer.Deserialize<TomlTable>(toml)!;
 
         Assert.Equal(expected, table["a"]);
-        Assert.False(Parsing.SyntaxParser.Parse(toml).HasErrors);
+        TomlDocument.Parse(toml).Dispose();
     }
 
     [Theory]
@@ -75,9 +76,9 @@ public sealed class Toml11ScalarTests
     {
         var toml = "a = " + literal + "\n";
 
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
         Assert.Contains("greater than the maximum 64-bit signed integer", ex.Message, StringComparison.Ordinal);
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<ulong>(toml, new TomlSerializerOptions { RootValueHandling = TomlRootValueHandling.WrapInRootKey, RootValueKeyName = "a" }));
     }
 
@@ -96,9 +97,9 @@ public sealed class Toml11ScalarTests
     {
         var toml = "a = " + literal + "\n";
 
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
         Assert.Contains($"The date or time `{literal}` is valid TOML but cannot be represented: {reason}", ex.Message, StringComparison.Ordinal);
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
     }
 
     [Theory]
@@ -110,9 +111,9 @@ public sealed class Toml11ScalarTests
     [InlineData("9999-12-31T23:59:00+00:01")]
     public void Deserialize_DateTimeAtTheLimits_IsAccepted(string literal)
     {
-        var table = TomlSerializer.Deserialize<Model.TomlTable>("a = " + literal + "\n")!;
+        var table = TomlSerializer.Deserialize<TomlTable>("a = " + literal + "\n")!;
 
-        Assert.IsType<TomlDateTime>(table["a"]);
+        Assert.IsType<TomlDateTime>(table["a"]!.AsValue().Value);
     }
 
     [Theory]
@@ -125,8 +126,8 @@ public sealed class Toml11ScalarTests
     {
         var toml = "a = " + literal + "\n";
 
-        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
     }
 
     [Theory]
@@ -136,7 +137,7 @@ public sealed class Toml11ScalarTests
     [InlineData("0001-02-29")]
     public void Deserialize_InvalidDateTime_IsNotReportedAsUnsupported(string literal)
     {
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>("a = " + literal + "\n"));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>("a = " + literal + "\n"));
 
         Assert.DoesNotContain("cannot be represented", ex.Message, StringComparison.Ordinal);
     }
@@ -150,9 +151,9 @@ public sealed class Toml11ScalarTests
     {
         var toml = "a = " + literal + "\n";
 
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
         Assert.Contains("outside the range of a 64-bit floating-point number", ex.Message, StringComparison.Ordinal);
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
     }
 
     [Theory]
@@ -161,7 +162,7 @@ public sealed class Toml11ScalarTests
     [InlineData("1e-400", 0.0)]
     public void Deserialize_FloatAtTheLimits_IsAccepted(string literal, double expected)
     {
-        var table = TomlSerializer.Deserialize<Model.TomlTable>("a = " + literal + "\n")!;
+        var table = TomlSerializer.Deserialize<TomlTable>("a = " + literal + "\n")!;
 
         Assert.Equal(expected, table["a"]);
     }
@@ -173,13 +174,13 @@ public sealed class Toml11ScalarTests
     [InlineData("00:32:00.99999999999999999999", TomlDateTimeKind.LocalTime, "00:32:00.9999999+00:00")]
     public void Deserialize_TomlDateTime_TruncatesExtraFractionalDigits(string literal, TomlDateTimeKind kind, string expected)
     {
-        var table = TomlSerializer.Deserialize<Model.TomlTable>("a = " + literal + "\n")!;
+        var table = TomlSerializer.Deserialize<TomlTable>("a = " + literal + "\n")!;
 
-        var value = (TomlDateTime)table["a"];
+        var value = (TomlDateTime)table["a"]!;
         Assert.Equal(kind, value.Kind);
         Assert.Equal(7, value.SecondPrecision);
         Assert.Equal(expected, value.DateTime.ToString("HH:mm:ss.fffffffzzz", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.False(Parsing.SyntaxParser.Parse("a = " + literal + "\n").HasErrors);
+        TomlDocument.Parse("a = " + literal + "\n").Dispose();
     }
 
     [Fact]
@@ -199,8 +200,8 @@ public sealed class Toml11ScalarTests
     [InlineData("a = \"\"\"\\\n  x \\\n\n  y\"\"\"\n", "x y")]
     public void Deserialize_LineEndingBackslash_TrimsWhitespace(string toml, string expected)
     {
-        Assert.False(Parsing.SyntaxParser.Parse(toml).HasErrors);
-        Assert.Equal(expected, TomlSerializer.Deserialize<Model.TomlTable>(toml)!["a"]);
+        TomlDocument.Parse(toml).Dispose();
+        Assert.Equal(expected, TomlSerializer.Deserialize<TomlTable>(toml)!["a"]);
     }
 
     [Theory]
@@ -212,7 +213,7 @@ public sealed class Toml11ScalarTests
     [InlineData("a = \"\"\"abc\\\n\rdef\"\"\"\n")]
     public void Deserialize_InvalidLineEndingBackslash_Throws(string toml)
     {
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
-        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
     }
 }

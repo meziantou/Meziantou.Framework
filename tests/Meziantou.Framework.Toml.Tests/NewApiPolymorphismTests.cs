@@ -177,7 +177,7 @@ public class NewApiPolymorphismTests
 
         var result = TomlSerializer.Deserialize<Animal>(toml, options);
         Assert.IsType(expectedType, result);
-        Assert.Equal("dog", ((Model.TomlTable)TomlSerializer.Deserialize<Model.TomlTable>(toml, options)!)["kind"]);
+        Assert.Equal("dog", ((Nodes.TomlTable)TomlSerializer.Deserialize<Nodes.TomlTable>(toml, options)!)["kind"]);
     }
 
     [Fact]

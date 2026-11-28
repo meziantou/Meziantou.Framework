@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using Meziantou.Framework.Toml.Syntax;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Serialization.Internal;
@@ -60,12 +59,13 @@ internal sealed class TomlSerializationOperationState
     public bool CanContinueAfterRecordedValueError(TomlException exception, TomlTokenType valueTokenType, TomlSourceSpan? valueStart)
         => RecoversValueErrors && IsRecordedValueError(exception, valueTokenType, valueStart);
 
-    // A table with errors cannot be used, but it was read completely, so its parent continues with its next value
-    public void ThrowIfDiagnosticsSince(int diagnosticCount, TomlSourceSpan? tableStart)
+    // A table with errors cannot be used, but it was read completely, so its parent continues with its next value. The
+    // location of the table is only computed for the error.
+    public void ThrowIfDiagnosticsSince(int diagnosticCount, TomlReaderState tableStart)
     {
         if (DiagnosticCount > diagnosticCount)
         {
-            throw TomlException.CreateRecordedValueError(Diagnostics!, diagnosticCount, tableStart);
+            throw TomlException.CreateRecordedValueError(Diagnostics!, diagnosticCount, tableStart.Span);
         }
     }
 
@@ -138,7 +138,7 @@ internal sealed class TomlSerializationOperationState
 
         if (exception.Span is { } span)
         {
-            diagnostics.Error(ToLegacySpan(span), exception.Message);
+            diagnostics.Error(span, exception.Message);
         }
     }
 
@@ -163,7 +163,4 @@ internal sealed class TomlSerializationOperationState
         ArgumentNullException.ThrowIfNull(typeInfo);
         _typeInfoCache[type] = typeInfo;
     }
-
-    private static SourceSpan ToLegacySpan(TomlSourceSpan span)
-        => new(span.SourceName, new TextPosition(span.Start.Offset, span.Start.Line, span.Start.Column), new TextPosition(span.End.Offset, span.End.Line, span.End.Column));
 }

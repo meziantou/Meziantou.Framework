@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Syntax;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Serialization.Converters;

@@ -1,3 +1,4 @@
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -25,8 +26,8 @@ public sealed class BomInputTests
     [InlineData("# comment \uFFFD\na = \"x\uFFFDy\"\n")]
     public void ReplacementCharacter_IsValid(string toml)
     {
-        Assert.False(Parsing.SyntaxParser.Parse(toml).HasErrors);
-        var value = (string)TomlSerializer.Deserialize<Model.TomlTable>(toml)!["a"];
+        TomlDocument.Parse(toml).Dispose();
+        var value = TomlSerializer.Deserialize<TomlTable>(toml)!["a"]!.GetValue<string>();
         Assert.Contains('\uFFFD', value);
     }
 
@@ -38,8 +39,8 @@ public sealed class BomInputTests
     public void UnpairedSurrogate_IsInvalid(int surrogate, string suffix)
     {
         var toml = "a = \"x" + (char)surrogate + suffix;
-        Assert.True(Parsing.SyntaxParser.Parse(toml).HasErrors);
-        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
     }
 
     [Theory]
@@ -50,9 +51,11 @@ public sealed class BomInputTests
     {
         var toml = prefix + (char)0xD800 + suffix;
 
-        var doc = Parsing.SyntaxParser.Parse(toml);
+        var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
 
-        var diagnostic = Assert.Single(doc.Diagnostics);
-        Assert.Contains("surrogate", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("surrogate", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(prefix.Length, exception.Offset);
+        Assert.Equal(1, exception.Line);
+        Assert.Equal(prefix.Length + 1, exception.Column);
     }
 }

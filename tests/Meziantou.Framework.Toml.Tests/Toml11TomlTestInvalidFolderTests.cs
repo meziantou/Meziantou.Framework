@@ -1,12 +1,5 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
 using System.Text.Json.Nodes;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
-using Meziantou.Framework.Toml.Syntax;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -14,26 +7,14 @@ public sealed class Toml11TomlTestInvalidFolderTests
 {
     [Theory]
     [MemberData(nameof(ListToml11InvalidFolderExtensions))]
-    public static void Toml11Extensions_SyntaxParser_Roundtrips(string name)
+    public static void Toml11Extensions_Parse_Succeeds(string name)
     {
         var testCase = StandardTests.GetCase(name);
         var (inputName, toml) = (testCase.InputName, testCase.Toml!);
-        var doc = SyntaxParser.Parse(toml, inputName);
-        var roundtrip = doc.ToString();
+        StandardTests.AssertValidDocument(toml, inputName);
 
-        if (doc.HasErrors || toml != roundtrip)
-        {
-            TestContext.Current.TestOutputHelper?.WriteLine($"Testing {inputName}");
-            StandardTests.Dump(toml, doc, roundtrip);
-        }
-
-        Assert.False(doc.HasErrors, message: "TOML 1.1 extension should parse without errors.");
-        Assert.Equal(toml, roundtrip, message: "Syntax roundtrip should preserve input for full fidelity.");
-
-        using var reader = new StringReader(toml);
-        var docFromReader = SyntaxParser.Parse(reader, inputName);
-        Assert.False(docFromReader.HasErrors, message: "TextReader input should parse without errors.");
-        Assert.Equal(roundtrip, docFromReader.ToString(), message: "TextReader and string syntax roundtrips must match.");
+        using var document = TomlDocument.Parse(new MemoryStream(testCase.Bytes));
+        Assert.Equal(TomlValueKind.Table, document.RootElement.ValueKind);
     }
 
     [Theory]
@@ -109,7 +90,7 @@ public sealed class Toml11TomlTestInvalidFolderTests
         Assert.True(model.TryGetValue("abc", out var raw));
         Assert.NotNull(raw);
         var inline = (TomlTable)raw!;
-        Assert.Equal(123L, (long)inline["abc"]);
+        Assert.Equal(123L, (long)inline["abc"]!);
     }
 
     [Fact]
@@ -119,8 +100,8 @@ public sealed class Toml11TomlTestInvalidFolderTests
         Assert.True(model.TryGetValue("t", out var raw));
         Assert.NotNull(raw);
         var inline = (TomlTable)raw!;
-        Assert.Equal(1L, (long)inline["a"]);
-        Assert.Equal(2L, (long)inline["b"]);
+        Assert.Equal(1L, (long)inline["a"]!);
+        Assert.Equal(2L, (long)inline["b"]!);
     }
 
     public static TheoryData<string> ListToml11InvalidFolderExtensions() => StandardTests.ListToml10OnlyInvalidFiles();

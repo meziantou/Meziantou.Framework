@@ -80,8 +80,10 @@ Assert.Null(config);
 - [MaxDepth](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxDepth) limits the nesting of tables and arrays, 64 by default. A document nested deeper than the stack of the
   current thread allows throws a [TomlException](cref:Meziantou.Framework.Toml.TomlException) instead of overflowing the stack.
 - `UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow` rejects keys that your model does not expect.
-- [TomlSerializer](cref:Meziantou.Framework.Toml.TomlSerializer) reads with less memory than the [syntax tree](../08-SyntaxTreeAndParser.md), which keeps every
-  character of the input as an object: read untrusted input with the serializer or with [TomlParser](cref:Meziantou.Framework.Toml.Parsing.TomlParser).
+- [MaxInputLength](cref:Meziantou.Framework.Toml.TomlSerializerOptions.MaxInputLength) limits the length of the input. The
+  serializer reads the document into a [TomlDocument](cref:Meziantou.Framework.Toml.TomlDocument), which uses pooled memory
+  proportional to the input and allocates no object per value: to check untrusted input without deserializing it, use
+  [TomlDocument](../09-ReadOnlyDocument.md) or [Utf8TomlReader](../08-Utf8Reader.md).
 
 ## Errors of the values
 

@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Xunit;
+
+using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -117,7 +119,7 @@ public class TomlDateTimeTest
     [InlineData("value = 2024-01-02\n")]
     public void TestIConvertibleToDateTime_MatchesTheDeserializer(string toml)
     {
-        var tomlDateTime = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>(toml)!["value"];
+        var tomlDateTime = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>(toml)!["value"]!;
         var expected = TomlSerializer.Deserialize<Dictionary<string, DateTime>>(toml)!["value"];
 
         var converted = Convert.ToDateTime(tomlDateTime, CultureInfo.InvariantCulture);
@@ -198,7 +200,7 @@ public class TomlDateTimeTest
     [Fact]
     public void Serialize_TomlTableDateValues_DoNotDependOnTheMachineTimeZone()
     {
-        var table = new Model.TomlTable
+        var table = new Nodes.TomlTable
         {
             ["utc"] = new DateTime(2024, 1, 2, 3, 4, 5, 678, DateTimeKind.Utc),
             ["unspecified"] = DateTime.MinValue,
@@ -257,8 +259,8 @@ public class TomlDateTimeTest
     [InlineData("1979-05-27T07:32:00", "1979-05-27T07:32:00.000")]
     public void Equals_IgnoresTheNumberOfFractionalDigits(string left, string right)
     {
-        var leftValue = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>("a = " + left)!["a"];
-        var rightValue = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>("a = " + right)!["a"];
+        var leftValue = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>("a = " + left)!["a"]!;
+        var rightValue = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>("a = " + right)!["a"]!;
 
         Assert.NotEqual(leftValue.SecondPrecision, rightValue.SecondPrecision);
         Assert.Equal(leftValue, rightValue);
@@ -268,8 +270,8 @@ public class TomlDateTimeTest
     [Fact]
     public void Equals_ComparesTheKind()
     {
-        var utc = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>("a = 1979-05-27T07:32:00Z")!["a"];
-        var zeroOffset = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>("a = 1979-05-27T07:32:00+00:00")!["a"];
+        var utc = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>("a = 1979-05-27T07:32:00Z")!["a"]!;
+        var zeroOffset = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>("a = 1979-05-27T07:32:00+00:00")!["a"]!;
 
         Assert.NotEqual(utc, zeroOffset);
     }
@@ -305,7 +307,7 @@ public class TomlDateTimeTest
     [Fact]
     public void Deserialize_LocalTime_HasTheFirstDate()
     {
-        var value = (TomlDateTime)TomlSerializer.Deserialize<Model.TomlTable>("a = 07:32:00.5")!["a"];
+        var value = (TomlDateTime)TomlSerializer.Deserialize<Nodes.TomlTable>("a = 07:32:00.5")!["a"]!;
 
         Assert.Equal(new DateTimeOffset(1, 1, 1, 7, 32, 0, 500, TimeSpan.Zero), value.DateTime);
         Assert.Equal(Helpers.TomlFormatHelper.ToTomlDateTime(new TimeOnly(7, 32, 0, 500)), value);

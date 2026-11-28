@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
-using Meziantou.Framework.Toml.Syntax;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -25,6 +23,44 @@ primitive_list = [4, 5, 6]
         var tomlOut = TomlSerializer.Serialize(model!);
 
         Assert.Equal(test.ReplaceLineEndings("\n"), tomlOut.ReplaceLineEndings("\n"));
+    }
+
+    // The model is built from the parsed document, or token by token when the metadata store records the comments: both
+    // give the same nodes
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TestModelMembersReadArraysOfTablesAndInlineTables(bool useMetadataStore)
+    {
+        var options = new TomlSerializerOptions { MetadataStore = useMetadataStore ? new TomlMetadataStore() : null };
+        var model = TomlSerializer.Deserialize<Dictionary<string, TomlNode>>("""
+            inline = { a = 1, b.c = [1, { d = 2 }] }
+
+            [[tables]]
+            name = "x"
+
+            [[tables]]
+            name = "y"
+            [tables.sub]
+            e = 3
+            """, options)!;
+
+        var inline = Assert.IsType<TomlTable>(model["inline"]);
+        Assert.True(inline.IsInline);
+        Assert.Equal(1L, (long)inline["a"]!);
+        var values = Assert.IsType<TomlArray>(inline["b"]!["c"]);
+        Assert.True(Assert.IsType<TomlTable>(values[1]).IsInline);
+
+        var tables = Assert.IsType<TomlTableArray>(model["tables"]);
+        Assert.HasCount(2, tables);
+        Assert.Same(tables, tables[1].Parent);
+        Assert.False(tables[1].IsInline);
+        Assert.Equal(3L, (long)tables[1]["sub"]!["e"]!);
+
+        var array = TomlSerializer.Deserialize<Dictionary<string, TomlArray>>("[[tables]]\nname = \"x\"\n[[tables]]\nname = \"y\"", options)!["tables"];
+        Assert.HasCount(2, array);
+        Assert.Same(array, array[1].Parent);
+        Assert.Equal("y", (string?)array[1]["name"]);
     }
 
     [Fact]
@@ -64,7 +100,7 @@ value = true
         var toml = $@"time = {hour:D2}:{minute:D2}:{second:D2}.{millisecond:D3}";
         var model = TomlSerializer.Deserialize<TomlTable>(toml);
         Assert.NotNull(model);
-        var localTime = (TomlDateTime)model!["time"];
+        var localTime = (TomlDateTime)model!["time"]!;
 
         Assert.Equal(hour, localTime.DateTime.Hour);
         Assert.Equal(minute, localTime.DateTime.Minute);
@@ -75,10 +111,16 @@ value = true
     [Fact]
     public void TestEmptyComment()
     {
-        var input = "#\n";
-        var doc = SyntaxParser.Parse(input);
-        var docAsStr = doc.ToString();
-        Assert.Equal(input, docAsStr);
+        var input = "#\n"u8;
+
+        using var document = TomlDocument.Parse(input.ToArray());
+        Assert.Equal(0, document.RootElement.GetPropertyCount());
+
+        var reader = new Utf8TomlReader(input, new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Allow });
+        Assert.True(reader.Read());
+        Assert.Equal(Utf8TomlTokenType.Comment, reader.TokenType);
+        Assert.Equal("#", System.Text.Encoding.UTF8.GetString(reader.TokenSpan));
+        Assert.False(reader.Read());
     }
 
     [Fact]
@@ -87,10 +129,18 @@ value = true
         // TOML requires an error when an integer cannot be represented as a
         // signed 64-bit value; a positive literal in [2^63, 2^64-1] must not
         // silently wrap to a negative long.
-        Assert.False(SyntaxParser.Parse("a = 9223372036854775807").HasErrors);  // long.MaxValue
-        Assert.False(SyntaxParser.Parse("a = -9223372036854775808").HasErrors); // long.MinValue
-        Assert.True(SyntaxParser.Parse("a = 9223372036854775808").HasErrors);   // 2^63
-        Assert.True(SyntaxParser.Parse("a = 18446744073709551615").HasErrors);  // 2^64-1
+        using (var document = TomlDocument.Parse("a = 9223372036854775807")) // long.MaxValue
+        {
+            Assert.Equal(long.MaxValue, document.RootElement.GetProperty("a").GetInt64());
+        }
+
+        using (var document = TomlDocument.Parse("a = -9223372036854775808")) // long.MinValue
+        {
+            Assert.Equal(long.MinValue, document.RootElement.GetProperty("a").GetInt64());
+        }
+
+        Assert.Throws<TomlException>(() => TomlDocument.Parse("a = 9223372036854775808").Dispose());   // 2^63
+        Assert.Throws<TomlException>(() => TomlDocument.Parse("a = 18446744073709551615").Dispose());  // 2^64-1
     }
 
     [Fact]
@@ -107,8 +157,18 @@ Key5 = +inf
 key1 = ""another string""
 key2 = 456
 ";
-        var doc = SyntaxParser.Parse(test);
-        Assert.Equal(test, doc.ToString());
+        using var document = TomlDocument.Parse(test);
+        var table1 = document.RootElement.GetProperty("table-1");
+        Assert.Equal("some string", table1.GetProperty("key1").GetString());
+        Assert.Equal(123, table1.GetProperty("key2").GetInt64());
+        Assert.True(table1.GetProperty("Key3").GetBoolean());
+        Assert.False(table1.GetProperty("Key4").GetBoolean());
+        Assert.Equal(double.PositiveInfinity, table1.GetProperty("Key5").GetDouble());
+        Assert.Equal(["key1", "key2", "Key3", "Key4", "Key5"], table1.EnumerateTable().Select(property => property.Name));
+
+        var table2 = document.RootElement.GetProperty("table-2");
+        Assert.Equal("another string", table2.GetProperty("key1").GetString());
+        Assert.Equal(456, table2.GetProperty("key2").GetInt64());
     }
 
     [Fact]
@@ -355,9 +415,9 @@ key2 = 456
             ports = [8000, 8001]
             """)!;
 
-        var title = (string)table["title"];
-        var database = (TomlTable)table["database"];
-        var firstPort = (long)((TomlArray)database["ports"])[0]!;
+        var title = (string?)table["title"];
+        var database = (TomlTable)table["database"]!;
+        var firstPort = (long)((TomlArray)database["ports"]!)[0];
 
         Assert.Equal("My App", title);
         Assert.Equal(8000L, firstPort);
@@ -421,67 +481,121 @@ key2 = 456
     }
 
     [Fact]
-    public void ReadmeExample_SyntaxTree()
+    public void ReadmeExample_Utf8TomlReader()
     {
-        #region SyntaxParser_Parse
-        var input = "# config\nname = \"Ada\"\n";
-        var document = SyntaxParser.Parse(input, sourceName: "config.toml");
-        Assert.False(document.HasErrors);
+        #region Utf8TomlReader_Read
+        var reader = new Utf8TomlReader("""
+            # config
+            [server]
+            host = "localhost"
+            ports = [8080, 8081]
+            """u8, new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Allow });
 
-        Assert.Equal(input, document.ToString()); // Same text as the input
-
-        var values = new List<string?>();
-        foreach (var node in document.Descendants())
+        var tokens = new List<string>();
+        while (reader.Read())
         {
-            if (node is StringValueSyntax value)
-                values.Add(value.Value);
+            var text = reader.TokenType switch
+            {
+                Utf8TomlTokenType.PropertyName or Utf8TomlTokenType.String or Utf8TomlTokenType.Comment => reader.GetString(),
+                Utf8TomlTokenType.Integer => reader.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => null,
+            };
+
+            tokens.Add(text is null ? reader.TokenType.ToString() : $"{reader.TokenType} {text}");
         }
 
-        Assert.Equal(["Ada"], values);
+        Assert.Equal(
+        [
+            "Comment  config",
+            "TableHeader",
+            "PropertyName server",
+            "PropertyName host",
+            "String localhost",
+            "PropertyName ports",
+            "StartArray",
+            "Integer 8080",
+            "Integer 8081",
+            "EndArray",
+        ], tokens);
         #endregion
     }
 
     [Fact]
-    public void ReadmeExample_LexerAndParser()
+    public void ReadmeExample_TomlDocument()
     {
-        #region TomlLexer_TomlParser
-        var tokens = new List<string>();
-        var lexer = TomlLexer.Create("name = \"Ada\"", sourceName: "config.toml");
-        while (lexer.MoveNext())
+        #region TomlDocument_Parse
+        using var document = TomlDocument.Parse("""
+            title = "My App"
+
+            [server]
+            host = "localhost"
+            port = 8080
+
+            [[products]]
+            name = "Hammer"
+
+            [[products]]
+            name = "Nail"
+            """);
+
+        var root = document.RootElement;
+        Assert.True(root.TryGetProperty("server", out var server));
+        Assert.Equal("localhost", server.GetProperty("host").GetString());
+        Assert.Equal(8080, server.GetProperty("port").GetInt64());
+        Assert.False(server.TryGetProperty("timeout", out _));
+
+        var keys = new List<string>();
+        foreach (var property in root.EnumerateTable())
         {
-            tokens.Add($"{lexer.Current.Kind} {lexer.CurrentSpan}");
+            keys.Add($"{property.Name}: {property.Value.ValueKind}");
         }
 
-        Assert.Equal(
-        [
-            "BasicKey config.toml(1,1)-(1,4)",
-            "Whitespaces config.toml(1,5)-(1,5)",
-            "Equal config.toml(1,6)-(1,6)",
-            "Whitespaces config.toml(1,7)-(1,7)",
-            "String config.toml(1,8)-(1,12)",
-            "Eof config.toml(1,13)-(1,13)",
-        ], tokens);
+        Assert.Equal(["title: String", "server: Table", "products: Array"], keys);
 
-        var events = new List<string>();
-        var parser = TomlParser.Create("[server]\nport = 8080", new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-        while (parser.MoveNext())
+        var products = root.GetProperty("products");
+        Assert.True(products.IsArrayOfTables);
+        var names = new List<string>();
+        foreach (var product in products.EnumerateArray())
         {
-            var kind = parser.Current.Kind;
-            events.Add(kind == TomlParseEventKind.PropertyName ? $"{kind} {parser.GetPropertyName()}" : kind.ToString());
+            names.Add(product.GetProperty("name").GetString());
         }
 
-        Assert.Equal(
-        [
-            "StartDocument",
-            "StartTable",
-            "PropertyName server",
-            "StartTable",
-            "PropertyName port",
-            "Integer",
-            "EndTable",
-            "EndTable",
-            "EndDocument",
-        ], events);
+        Assert.Equal(["Hammer", "Nail"], names);
+        #endregion
+    }
+
+    [Fact]
+    public void ReadmeExample_Utf8TomlWriter()
+    {
+        #region Utf8TomlWriter_Write
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8TomlWriter(buffer))
+        {
+            writer.WritePropertyName("title");
+            writer.WriteStringValue("My App");
+            writer.WriteTableHeader("server");
+            writer.WritePropertyName("host");
+            writer.WriteStringValue("localhost");
+            writer.WritePropertyName("ports");
+            writer.WriteStartArray();
+            writer.WriteIntegerValue(8080);
+            writer.WriteIntegerValue(8081);
+            writer.WriteEndArray();
+            writer.WriteArrayOfTablesHeader("products");
+            writer.WritePropertyName("name");
+            writer.WriteStringValue("Hammer");
+        }
+
+        var toml = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+        Assert.Equal("""
+            title = "My App"
+            [server]
+            host = "localhost"
+            ports = [8080, 8081]
+            [[products]]
+            name = "Hammer"
+
+            """.ReplaceLineEndings("\n"), toml);
         #endregion
     }
 
@@ -578,7 +692,7 @@ key2 = 456
             port = 8080
             """, options)!;
 
-        var server = (TomlTable)document["server"];
+        var server = (TomlTable)document["server"]!;
         server["port"] = 443L;
 
         var toml = TomlSerializer.Serialize(document, options);
@@ -601,11 +715,11 @@ key2 = 456
             updated = 1979-05-27T07:32:00.50-07:00
             """)!;
 
-        var released = (TomlDateTime)table["released"];
+        var released = (TomlDateTime)table["released"]!;
         Assert.Equal(TomlDateTimeKind.LocalDate, released.Kind);
         Assert.Equal("1979-05-27", released.ToString());
 
-        var updated = (TomlDateTime)table["updated"];
+        var updated = (TomlDateTime)table["updated"]!;
         Assert.Equal(TomlDateTimeKind.OffsetDateTimeByNumber, updated.Kind);
         Assert.Equal(TimeSpan.FromHours(-7), updated.DateTime.Offset);
         Assert.Equal("1979-05-27T07:32:00.50-07:00", updated.ToString()); // The precision of the seconds is kept

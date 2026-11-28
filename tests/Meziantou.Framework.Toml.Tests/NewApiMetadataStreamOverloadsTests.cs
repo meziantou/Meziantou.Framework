@@ -1,6 +1,6 @@
 using System.IO;
 using System.Text;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -52,7 +52,7 @@ public sealed class NewApiMetadataStreamOverloadsTests
 
         stream.Position = 0;
         var table = (TomlTable)TomlSerializer.Deserialize(stream, typeInfo!)!;
-        Assert.Equal(1L, (long)table["a"]);
+        Assert.Equal(1L, (long)table["a"]!);
     }
 
     [Fact]
@@ -63,6 +63,6 @@ public sealed class NewApiMetadataStreamOverloadsTests
         Assert.NotNull(typeInfo);
 
         var table = (TomlTable)TomlSerializer.Deserialize("a = 1", typeInfo!)!;
-        Assert.Equal(1L, (long)table["a"]);
+        Assert.Equal(1L, (long)table["a"]!);
     }
 }

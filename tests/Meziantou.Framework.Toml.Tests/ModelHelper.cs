@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -13,6 +13,8 @@ public static class ModelHelper
     {
         switch (obj)
         {
+            case TomlValue tomlValue:
+                return ToJson(tomlValue.Value);
             case TomlArray tomlArray:
             {
                 var value = new JsonArray();

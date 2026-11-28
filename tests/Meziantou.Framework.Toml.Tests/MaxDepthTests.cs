@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
-using Meziantou.Framework.Toml.Syntax;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -51,43 +49,21 @@ public sealed class MaxDepthTests
     }
 
     [Fact]
-    public void TomlParser_MoveNext_RespectsMaxDepth()
+    public void Utf8TomlReader_Read_RespectsMaxDepth()
     {
-        var parser = TomlParser.Create("value = [[1]]", TomlSerializerOptions.Default with { MaxDepth = 2 });
-
-        var ex = Assert.Throws<TomlException>(() =>
-        {
-            while (parser.MoveNext())
-            {
-            }
-        });
+        var ex = Assert.Throws<TomlException>(() => Utf8TomlReaderTests.ReadAll("value = [[1]]"u8.ToArray(), new Utf8TomlReaderOptions { MaxDepth = 2 }));
 
         Assert.Contains("maximum depth of 2", ex!.Message);
     }
 
     [Theory]
+    [InlineData("value = [[1]]")]
     [InlineData("value = [[[1]]]")]
     [InlineData("a.b.c = 1")]
     [InlineData("[a.b.c]")]
-    public void TomlParser_TolerantMode_ReportsMaxDepthWithoutThrowing(string toml)
+    public void TomlDocument_Parse_RespectsMaxDepth(string toml)
     {
-        var parser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant }, TomlSerializerOptions.Default with { MaxDepth = 2 });
-
-        while (parser.MoveNext())
-        {
-        }
-
-        Assert.True(parser.HasErrors);
-        Assert.Contains(parser.Diagnostics, diagnostic => diagnostic.Message.Contains("maximum depth of 2", StringComparison.Ordinal));
-        Assert.False(parser.MoveNext());
-    }
-
-    [Fact]
-    public void SyntaxParser_ParseStrict_RespectsMaxDepth()
-    {
-        var options = TomlSerializerOptions.Default with { MaxDepth = 2 };
-
-        var ex = Assert.Throws<TomlException>(() => SyntaxParser.ParseStrict("value = [[1]]", options));
+        var ex = Assert.Throws<TomlException>(() => ParseDocument(toml, maxDepth: 2));
 
         Assert.Contains("maximum depth of 2", ex!.Message);
     }
@@ -120,15 +96,14 @@ public sealed class MaxDepthTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void SyntaxParser_LongDottedKey_RespectsMaxDepth(bool isTableHeader)
+    public void TomlDocument_LongDottedKey_RespectsMaxDepth(bool isTableHeader)
     {
         var options = TomlSerializerOptions.Default with { MaxDepth = 8 };
         var key = string.Join('.', Enumerable.Repeat("a", isTableHeader ? 8 : 9));
         var toml = isTableHeader ? $"[{key}]\n" : $"{key} = 1\n";
 
-        var doc = SyntaxParser.Parse(toml, options);
-        Assert.Contains(doc.Diagnostics, diagnostic => diagnostic.Message.Contains("maximum depth of 8", StringComparison.Ordinal));
-        Assert.Equal(toml, doc.ToString());
+        var ex = Assert.Throws<TomlException>(() => ParseDocument(toml, maxDepth: 8));
+        Assert.Contains("maximum depth of 8", ex.Message, StringComparison.Ordinal);
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml, options));
     }
 
@@ -136,24 +111,21 @@ public sealed class MaxDepthTests
     [InlineData("value = [[1]]\nother = 2\n")]
     [InlineData("value = {a = {b = 1}}\n[t]\nx = 1\n")]
     [InlineData("value = [{a = [1, 2]}]")]
-    public void SyntaxParser_DeepContainer_ReportsADiagnostic(string toml)
+    public void TomlDocument_DeepContainer_Throws(string toml)
     {
-        var options = TomlSerializerOptions.Default with { MaxDepth = 2 };
+        var ex = Assert.Throws<TomlException>(() => ParseDocument(toml, maxDepth: 2));
 
-        var doc = SyntaxParser.Parse(toml, options);
-
-        Assert.Contains(doc.Diagnostics, diagnostic => diagnostic.Message.Contains("maximum depth of 2", StringComparison.Ordinal));
-        Assert.Equal(toml, doc.ToString());
+        Assert.Contains("maximum depth of 2", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("[a.a.a.a.a.a.a]\n")]
     [InlineData("a.a.a.a.a.a.a.a = 1\n")]
-    public void SyntaxParser_DottedKeyAtMaxDepth_IsAccepted(string toml)
+    public void TomlDocument_DottedKeyAtMaxDepth_IsAccepted(string toml)
     {
         var options = TomlSerializerOptions.Default with { MaxDepth = 8 };
 
-        Assert.False(SyntaxParser.Parse(toml, options).HasErrors);
+        ParseDocument(toml, maxDepth: 8);
         Assert.NotNull(TomlSerializer.Deserialize<TomlTable>(toml, options));
     }
 
@@ -171,7 +143,7 @@ public sealed class MaxDepthTests
     [InlineData("[[a]]\n[x]\n[a.b]\n")]
     [InlineData("[[a]]\n[[a.b]]\n[x]\n[[a.b.c]]\n")]
     [InlineData("[[a]]\n[[a.b]]\n[a.y]\n[[a.b.c]]\n")]
-    public void SyntaxParser_CountsDepthLikeTheDeserializer(string toml)
+    public void TomlDocument_CountsDepthLikeTheDeserializer(string toml)
     {
         for (var maxDepth = 1; maxDepth <= 12; maxDepth++)
         {
@@ -186,8 +158,8 @@ public sealed class MaxDepthTests
                 deserializerFails = true;
             }
 
-            var doc = SyntaxParser.Parse(toml, options);
-            Assert.Equal(deserializerFails, doc.HasErrors, message: $"MaxDepth = {maxDepth}: {doc.Diagnostics}");
+            var exception = Record.Exception(() => ParseDocument(toml, maxDepth));
+            Assert.Equal(deserializerFails, exception is TomlException, message: $"MaxDepth = {maxDepth}: {exception?.Message}");
             if (!deserializerFails)
             {
                 Assert.True(GetModelDepth(TomlSerializer.Deserialize<TomlTable>(toml, options)!) <= maxDepth, $"MaxDepth = {maxDepth}");
@@ -198,15 +170,15 @@ public sealed class MaxDepthTests
     [Theory]
     [InlineData(64)]
     [InlineData(30_000)]
-    public void SyntaxParser_DeepContainer_ReportsOnlyTheDepthError(int depth)
+    public void TomlDocument_DeepContainer_ReportsTheDepthError(int depth)
     {
         foreach (var toml in new[] { CreateNestedArrayToml(depth), $"value = {string.Concat(Enumerable.Repeat("{a = ", depth))}1{new string('}', depth)}" })
         {
-            var doc = SyntaxParser.Parse(toml);
+            var ex = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+            Assert.Contains("maximum depth of 64", ex.Message, StringComparison.Ordinal);
 
-            var diagnostic = Assert.Single(doc.Diagnostics);
-            Assert.Contains("maximum depth of 64", diagnostic.Message);
-            Assert.Equal(toml, doc.ToString());
+            ex = Assert.Throws<TomlException>(() => Utf8TomlReaderTests.ReadAll(System.Text.Encoding.UTF8.GetBytes(toml), default));
+            Assert.Contains("maximum depth of 64", ex.Message, StringComparison.Ordinal);
         }
     }
 
@@ -217,47 +189,47 @@ public sealed class MaxDepthTests
     [InlineData("[[a.b]]\n", 3)]
     [InlineData("[[a]]\n", 2)]
     [InlineData("x = {a.b.c = 1}\n", 3)]
-    public void SyntaxParser_ReportsDepthErrorsWhereTheDeserializerDoes(string toml, int maxDepth)
+    public void TomlDocument_ReportsDepthErrorsWhereTheDeserializerDoes(string toml, int maxDepth)
     {
         var options = TomlSerializerOptions.Default with { MaxDepth = maxDepth };
 
         var exception = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml, options));
-        var diagnostic = Assert.Single(SyntaxParser.Parse(toml, options).Diagnostics);
+        var documentException = Assert.Throws<TomlException>(() => ParseDocument(toml, maxDepth));
 
-        Assert.Equal(exception.Span!.Value.Start.Line, diagnostic.Span.Start.Line);
-        Assert.Equal(exception.Span!.Value.Start.Column, diagnostic.Span.Start.Column);
+        Assert.Equal(exception.Span!.Value.Start.Line, documentException.Span!.Value.Start.Line);
+        Assert.Equal(exception.Span!.Value.Start.Column, documentException.Span!.Value.Start.Column);
     }
 
     // The arrays of tables of an element are not in the next element of its array of tables
     [Theory]
     [InlineData("[[b]]\n[[b.a]]\n[[b]]\n[b.a.x]\n", 5)]
     [InlineData("[[b]]\n[[b.a]]\n[[b]]\n[[b.a]]\n[b.a.x]\n", 6)]
-    public void SyntaxParser_CountsTheDepthOfTheCurrentArrayOfTablesElement(string toml, int maxDepth)
+    public void TomlDocument_CountsTheDepthOfTheCurrentArrayOfTablesElement(string toml, int maxDepth)
     {
         var options = TomlSerializerOptions.Default with { MaxDepth = maxDepth };
 
         Assert.NotNull(TomlSerializer.Deserialize<TomlTable>(toml, options));
-        Assert.Empty(SyntaxParser.Parse(toml, options).Diagnostics);
+        ParseDocument(toml, maxDepth);
     }
 
     [Theory]
     [InlineData(63, true)]
     [InlineData(62, false)]
-    public void SyntaxParser_TableArrayHeaderCountsTheElement(int segments, bool isError)
+    public void TomlDocument_TableArrayHeaderCountsTheElement(int segments, bool isError)
     {
         var toml = $"[[{string.Join('.', Enumerable.Repeat("a", segments))}]]\n";
 
-        Assert.Equal(isError, SyntaxParser.Parse(toml).HasErrors);
+        Assert.Equal(isError, Record.Exception(() => TomlDocument.Parse(toml).Dispose()) is TomlException);
     }
 
     [Fact]
-    public void SyntaxParser_HeadersWithLongSharedPrefix_AreRejectedQuickly()
+    public void TomlDocument_HeadersWithLongSharedPrefix_AreRejectedQuickly()
     {
         var prefix = string.Join('.', Enumerable.Repeat("a", 20_000));
         var toml = $"[{prefix}.b]\n[{prefix}.c]\n";
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.True(SyntaxParser.Parse(toml).HasErrors);
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), $"Parsing took {stopwatch.Elapsed}");
     }
 
@@ -266,7 +238,7 @@ public sealed class MaxDepthTests
     {
         TomlTable table => 1 + table.Select(pair => GetModelDepth(pair.Value)).DefaultIfEmpty(0).Max(),
         TomlTableArray tableArray => 1 + tableArray.Select(GetModelDepth).DefaultIfEmpty(0).Max(),
-        TomlArray array => 1 + array.Select(item => GetModelDepth(item!)).DefaultIfEmpty(0).Max(),
+        TomlArray array => 1 + array.Select(GetModelDepth).DefaultIfEmpty(0).Max(),
         _ => 0,
     };
 
@@ -282,7 +254,12 @@ public sealed class MaxDepthTests
         var toml = builder.ToString();
 
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml, TomlSerializerOptions.Default with { MaxDepth = 32 }));
-        Assert.True(SyntaxParser.Parse(toml, TomlSerializerOptions.Default with { MaxDepth = 32 }).HasErrors);
+        Assert.Throws<TomlException>(() => ParseDocument(toml, maxDepth: 32));
+    }
+
+    private static void ParseDocument(string toml, int maxDepth)
+    {
+        TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = maxDepth }).Dispose();
     }
 
     private static string CreateNestedArrayToml(int arrayDepth)
@@ -314,16 +291,21 @@ public sealed class MaxDepthTests
     }
 
     [Fact]
-    public void SyntaxParser_UnlimitedMaxDepth_ReportsADiagnosticBeforeTheStackOverflows()
+    public void TomlDocument_UnlimitedMaxDepth_ParsesAndWritesWithoutOverflowingTheStack()
     {
-        var options = TomlSerializerOptions.Default with { MaxDepth = int.MaxValue };
         var toml = CreateNestedArrayToml(100_000);
-        DocumentSyntax? doc = null;
 
-        Assert.Null(RunWithSmallStack(() => doc = SyntaxParser.Parse(toml, options)));
+        Assert.Null(RunWithSmallStack(() =>
+        {
+            using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = int.MaxValue });
+            Assert.Equal(100_000, GetElementDepth(document.RootElement.GetProperty("value")));
+        }));
 
-        Assert.Contains(doc!.Diagnostics, diagnostic => diagnostic.Message.Contains("nested too deeply", StringComparison.Ordinal));
-        Assert.Equal(toml, doc.ToString());
+        Assert.Null(RunWithSmallStack(() =>
+        {
+            using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = int.MaxValue });
+            Assert.Equal(toml + "\n", WriteToString(document.RootElement));
+        }));
     }
 
     [Theory]
@@ -333,32 +315,57 @@ public sealed class MaxDepthTests
     [InlineData(30_000, false)]
     [InlineData(1_000, true)]
     [InlineData(10_000, true)]
-    public void SyntaxParser_UnlimitedMaxDepth_ValidatesAndWritesDeepTreesWithoutOverflowing(int depth, bool inlineTables)
+    public void TomlDocument_UnlimitedMaxDepth_ValidatesAndWritesDeepTreesWithoutOverflowing(int depth, bool inlineTables)
     {
-        var options = TomlSerializerOptions.Default with { MaxDepth = int.MaxValue };
         var toml = inlineTables
             ? "a = " + string.Concat(Enumerable.Repeat("{b = ", depth)) + "1" + new string('}', depth)
             : CreateNestedArrayToml(depth);
         string? text = null;
 
-        Assert.Null(RunWithSmallStack(() => text = SyntaxParser.Parse(toml, options).ToString()));
+        Assert.Null(RunWithSmallStack(() =>
+        {
+            using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = int.MaxValue });
+            text = WriteToString(document.RootElement);
+        }));
 
-        Assert.Equal(toml, text);
+        Assert.Equal(toml + "\n", text);
+    }
+
+    private static string WriteToString(TomlElement element)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8TomlWriter(buffer, new Utf8TomlWriterOptions { MaxDepth = int.MaxValue }))
+        {
+            element.WriteTo(writer);
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    // Iterative, so a deep tree does not need a large stack
+    private static int GetElementDepth(TomlElement element)
+    {
+        var depth = 0;
+        while (element.ValueKind == TomlValueKind.Array)
+        {
+            depth++;
+            element = element[0];
+        }
+
+        return depth;
     }
 
     [Fact]
     public void Serialize_UnlimitedMaxDepth_ThrowsBeforeTheStackOverflows()
     {
         var options = TomlSerializerOptions.Default with { MaxDepth = int.MaxValue };
+        // The nodes check that they are not added to one of their descendants, so the tree is built from the innermost array
         var model = new TomlArray();
         var list = new List<object>();
-        var currentModel = model;
         var currentList = list;
         for (var i = 0; i < 100_000; i++)
         {
-            var nextModel = new TomlArray();
-            currentModel.Add(nextModel);
-            currentModel = nextModel;
+            model = new TomlArray(model);
 
             var nextList = new List<object>();
             currentList.Add(nextList);
@@ -375,123 +382,32 @@ public sealed class MaxDepthTests
         Assert.Contains("nested too deeply", tomlException.Message, StringComparison.Ordinal);
     }
 
-    // The default stack of a thread differs between platforms, so the tests choose one
+    // A DOM that contains itself would make the serializer loop forever, so it cannot be built
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SyntaxNode_Descendants_KeepsTheOrderOfARecursiveWalk(bool includeTokens)
+    public void Dom_CannotContainItself(bool isArray)
     {
-        var doc = SyntaxParser.Parse("# c\na = 1 # t\n[t] # h\nb = [1, {c = 2}] \n[[u]]\nd.e = 'x'\n");
-
-        Assert.Equal(RecursiveDescendants(doc, includeTokens), doc.Descendants(includeTokens));
-        Assert.Equal(RecursiveDescendants(doc.Tables.GetChild(0)!, includeTokens), doc.Tables.GetChild(0)!.Descendants(includeTokens));
-        Assert.Equal(RecursiveDescendants(doc.Tables, includeTokens), doc.Tables.Descendants(includeTokens));
-
-        static List<SyntaxNodeBase> RecursiveDescendants(SyntaxNode node, bool include)
-        {
-            var result = new List<SyntaxNodeBase>();
-            Visit(node, isChildList: false);
-            return result;
-
-            void Visit(SyntaxNode current, bool isChildList)
-            {
-                if (!include && current is SyntaxToken)
-                {
-                    return;
-                }
-
-                if (!isChildList && include && current.LeadingTrivia is not null)
-                {
-                    result.AddRange(current.LeadingTrivia);
-                }
-
-                for (var i = 0; i < current.ChildrenCount; i++)
-                {
-                    if (current.GetChild(i) is { } child)
-                    {
-                        Visit(child, child is SyntaxList);
-                    }
-                }
-
-                if (isChildList)
-                {
-                    return;
-                }
-
-                result.Add(current);
-                if (include && current.TrailingTrivia is not null)
-                {
-                    result.AddRange(current.TrailingTrivia);
-                }
-            }
-        }
-    }
-
-    [Fact]
-    public void SyntaxNode_DescendantsAndTokens_OfADeepTree_DoNotOverflowTheStack()
-    {
-        var options = TomlSerializerOptions.Default with { MaxDepth = int.MaxValue };
-        var descendants = 0;
-        var tokens = 0;
-        DocumentSyntax? doc = null;
-
-        // The parser needs a large stack for such a tree, the enumeration does not
-        var parser = new Thread(() => doc = SyntaxParser.Parse(CreateNestedArrayToml(30_000), options), maxStackSize: 256 * 1024 * 1024);
-        parser.Start();
-        parser.Join();
-        Assert.False(doc!.HasErrors, doc.Diagnostics.ToString());
-
-        Assert.Null(RunWithSmallStack(() =>
-        {
-            descendants = doc.Descendants().Count();
-            tokens = doc.Tokens().Count();
-        }));
-
-        Assert.True(descendants > 30_000, $"{descendants} descendants");
-        Assert.True(tokens > 60_000, $"{tokens} tokens");
-    }
-
-    // A regression would loop forever, so the serialization runs on a thread the test does not wait for indefinitely
-    [Theory]
-    [InlineData(0, false)]
-    [InlineData(0, true)]
-    [InlineData(int.MaxValue, false)]
-    public void Serialize_DomThatContainsItself_ThrowsInsteadOfLoopingForever(int maxDepth, bool isArray)
-    {
-        var options = TomlSerializerOptions.Default with { MaxDepth = maxDepth };
         var table = new TomlTable();
         if (isArray)
         {
             var array = new TomlArray();
-            array.Add(array);
             table["a"] = array;
+            Assert.Throws<InvalidOperationException>(() => array.Add(array));
+            Assert.Throws<InvalidOperationException>(() => array.Add(table));
         }
         else
         {
-            table["self"] = table;
+            Assert.Throws<InvalidOperationException>(() => table["self"] = table);
+            var child = new TomlTable();
+            table["child"] = child;
+            Assert.Throws<InvalidOperationException>(() => child["parent"] = table);
         }
 
-        Exception? exception = null;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                TomlSerializer.Serialize(table, options);
-            }
-            catch (Exception ex)
-            {
-                exception = ex;
-            }
-        }, maxStackSize: 512 * 1024)
-        {
-            IsBackground = true,
-        };
-        thread.Start();
-
-        Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "Serialize did not complete");
-        Assert.IsType<TomlException>(exception);
+        Assert.NotNull(TomlSerializer.Serialize(table));
     }
 
+    // The default stack of a thread differs between platforms, so the tests choose one
     private static Exception? RunWithSmallStack(Action action)
     {
         Exception? exception = null;

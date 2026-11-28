@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -621,7 +621,7 @@ public sealed class GeneratedEnumAndObjectPayload
 
 public sealed class GeneratedTomlObjectPayload
 {
-    public TomlObject? Node { get; set; }
+    public TomlNode? Node { get; set; }
 }
 
 public sealed class GeneratedStringEnumPayload

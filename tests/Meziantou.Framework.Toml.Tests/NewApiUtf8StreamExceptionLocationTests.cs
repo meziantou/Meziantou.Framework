@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.IO;
 using System.Text;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -39,7 +39,7 @@ public sealed class NewApiUtf8StreamExceptionLocationTests
         var table = TomlSerializer.Deserialize<TomlTable>(stream);
 
         Assert.NotNull(table);
-        Assert.Equal(1L, (long)table!["a"]);
+        Assert.Equal(1L, (long)table!["a"]!);
     }
 
     [Fact]

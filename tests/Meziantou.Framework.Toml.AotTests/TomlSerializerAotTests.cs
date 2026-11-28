@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Meziantou.Framework.Toml;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.AotTests;

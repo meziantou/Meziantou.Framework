@@ -1146,13 +1146,21 @@ public ref struct Utf8YamlReader
         return true;
     }
 
-    // Like ReadBlockNode for a double-quoted scalar on the line of the indicator, which reports the same errors. A scalar
-    // followed by a ':' is a key, which the general path reads again: the scan only changed the position.
-    private bool TryReadDoubleQuotedScalar(int parentIndent, int start)
+    // Like ReadBlockNode for a quoted scalar on the line of the indicator, which reports the same errors. A scalar followed
+    // by a ':' is a key, which the general path reads again: the scan only changed the position.
+    private bool TryReadQuotedScalar(int parentIndent, int start)
     {
         var indicatorEnd = _pos;
         _pos = start;
-        ScanDoubleQuoted(parentIndent);
+        if (_buffer[start] == '"')
+        {
+            ScanDoubleQuoted(parentIndent);
+        }
+        else
+        {
+            ScanSingleQuoted(parentIndent);
+        }
+
         CheckKeyColon(flow: false);
         if (_scanColon >= 0)
         {
@@ -1162,6 +1170,82 @@ public ref struct Utf8YamlReader
 
         EmitScanned();
         return true;
+    }
+
+    // Like ReadBlockNode for a flow collection on the line of the indicator. A collection followed by a ':' is a key,
+    // which the general path reads.
+    private bool TryStartFlowCollection(int parentIndent, int start)
+    {
+        if (IsFlowCollectionImplicitKey(start))
+            return false;
+
+        _pos = start;
+        PushFlowCollection(_buffer[start], parentIndent);
+        return true;
+    }
+
+    /// <summary>
+    /// Like ReadBlockNode for the value of a key that ends its line, when the next line starts a block sequence, or a block
+    /// mapping whose first key is a plain scalar that starts with a letter or a digit and ends with a ':' on its line.
+    /// </summary>
+    /// <remarks>
+    /// The next line is indented by spaces only, so no tab is checked. An empty line, a comment, or any other node is
+    /// read by the general path.
+    /// </remarks>
+    private bool TryStartBlockCollectionOnNextLine(int parentIndent, int lineBreak)
+    {
+        var buffer = _buffer;
+        var lineStart = SkipLineBreak(buffer, lineBreak);
+        var start = lineStart + CountSpaces(buffer, lineStart);
+        if (start >= buffer.Length)
+            return false;
+
+        var column = start - lineStart;
+        var c = buffer[start];
+        if (c == '-')
+        {
+            // A block sequence can be at the indentation of the mapping of its key; "---" is not followed by a blank
+            if (column < parentIndent || !IsBlankAt(start + 1))
+                return false;
+
+            _pos = start;
+            _lineStart = lineStart;
+            _newLine = false;
+            PushEntry(ContainerState.BlockSequence, column);
+            SetToken(Utf8YamlTokenKind.SequenceStart, Utf8YamlTokenFlags.None, start, 0);
+            return true;
+        }
+
+        if (column <= parentIndent || !char.IsAsciiLetterOrDigit((char)c))
+            return false;
+
+        var p = start + 1;
+        while (true)
+        {
+            var index = buffer[p..].IndexOfAny(BlockPlainScanStops);
+            if (index < 0)
+                return false;
+
+            p += index;
+            c = buffer[p];
+            if (c == ':')
+            {
+                if (p + 1 >= buffer.Length || IsBlankOrBreak(buffer[p + 1]))
+                    break;
+            }
+            else if (c != '#' || buffer[p - 1] is (byte)' ' or (byte)'\t')
+            {
+                return false;
+            }
+
+            p++;
+        }
+
+        if (p - start > 1024)
+            return false;
+
+        _lineStart = lineStart;
+        return TryStartMappingWithSingleLinePlainKey(start, p);
     }
 
     // Like ReadBlockNode for a key on the line of a '-': only spaces come before the key, so no tab is checked
@@ -1211,18 +1295,35 @@ public ref struct Utf8YamlReader
         if (_properties.HasValue || _explicitKeyIndicator >= 0)
             return false;
 
-        // The indicator is followed by spaces, then by a letter or a digit, which starts no other node and needs no validation
+        // The indicator is followed by spaces, then by a letter or a digit, which starts no other node and needs no validation.
+        // The value of a key can also be a quoted scalar, a flow collection, or a block collection on the next lines.
         var buffer = _buffer;
         var start = _pos;
-        if (start >= buffer.Length || buffer[start] != ' ')
-            return false;
-
-        start += 1 + CountSpaces(buffer, start + 1);
         if (start >= buffer.Length)
             return false;
 
-        if (buffer[start] == '"')
-            return TryReadDoubleQuotedScalar(parentIndent, start);
+        if (buffer[start] == ' ')
+        {
+            start += 1 + CountSpaces(buffer, start + 1);
+            if (start >= buffer.Length)
+                return false;
+        }
+        else if (buffer[start] is not ((byte)'\r' or (byte)'\n'))
+        {
+            return false;
+        }
+
+        switch (buffer[start])
+        {
+            case (byte)'\r' or (byte)'\n':
+                return !sequenceEntry && TryStartBlockCollectionOnNextLine(parentIndent, start);
+
+            case (byte)'"' or (byte)'\'':
+                return TryReadQuotedScalar(parentIndent, start);
+
+            case (byte)'[' or (byte)'{':
+                return TryStartFlowCollection(parentIndent, start);
+        }
 
         if (!char.IsAsciiLetterOrDigit((char)buffer[start]))
             return false;

@@ -174,6 +174,12 @@ internal sealed class PngImageDataEncoder : IDisposable
     public long CountedBytes => _chunks?.CountedBytes ?? 0;
 
     /// <summary>
+    /// Gets a lower bound of the <see cref="CountedBytes"/> of the counted datastream in progress: the bytes counted so far
+    /// and the compressed bytes not yet in a chunk. The datastream only grows.
+    /// </summary>
+    public long CountedLowerBound => _chunks is { } chunks ? chunks.CountedBytes + chunks.PendingBytes : 0;
+
+    /// <summary>
     /// Gets the sequence number of the next <c>fdAT</c> chunk: the value given to <see cref="StartFrameData"/>, incremented
     /// for every emitted chunk.
     /// </summary>
@@ -333,6 +339,30 @@ internal sealed class PngImageDataEncoder : IDisposable
         {
             chunks.Output = null;
         }
+    }
+
+    /// <summary>Stops the counted datastream in progress (<see cref="StartSource"/>): nothing more is compressed or counted.</summary>
+    public void AbandonSource()
+    {
+        var chunks = _chunks!;
+        if (!chunks.Counting)
+            throw new InvalidOperationException("Only a counted PNG datastream can be abandoned.");
+
+        // Closing the deflater finishes its stream: the bytes it gives are discarded
+        var zlib = _zlib;
+        _zlib = null;
+        chunks.Discard = true;
+        try
+        {
+            zlib?.Dispose();
+        }
+        finally
+        {
+            chunks.Discard = false;
+        }
+
+        _started = false;
+        _source = null;
     }
 
     public void Dispose()
@@ -523,6 +553,9 @@ internal sealed class PngImageDataEncoder : IDisposable
 
         /// <summary>Gets the bytes of the chunks counted since the datastream started.</summary>
         public long CountedBytes { get; private set; }
+
+        /// <summary>Gets the number of bytes written since the last chunk.</summary>
+        public int PendingBytes => _length;
 
         private bool FrameData { get; set; }
 

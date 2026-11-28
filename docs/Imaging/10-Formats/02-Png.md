@@ -95,7 +95,7 @@ public static void SavePalettePng(string inputPath, string outputPath)
 ## Write the smallest file
 
 `Optimization = PngOptimization.MinimumSize` tries the layouts the pixels need (grayscale, a transparent color key, a
-palette, 8 instead of 16 bits), every filter strategy and several zlib levels, and for an animation the rectangle that
+palette, 8 instead of 16 bits), every filter strategy and, for the smallest one, several zlib levels, and for an animation the rectangle that
 changed in each frame. The pixels, alpha values, frames, durations and metadata stay exact; encoding takes several times
 longer:
 

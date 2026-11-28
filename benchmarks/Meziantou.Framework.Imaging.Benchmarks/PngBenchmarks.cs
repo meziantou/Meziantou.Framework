@@ -104,7 +104,7 @@ public class PngBenchmarks : IDisposable
     public long SaveLarge8Fastest() => ImageWorkloads.Encode(_large8, new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
 
     [Benchmark]
-    [Workload("2048x1536 Rgb24 -> PNG, smallest of every layout, filter and zlib level (PngOptimization.MinimumSize)", ReturnsOutputBytes = true)]
+    [Workload("2048x1536 Rgb24 -> PNG, smallest of every layout and filter, then zlib levels (PngOptimization.MinimumSize)", ReturnsOutputBytes = true)]
     public long SaveLarge8MinimumSize() => ImageWorkloads.Encode(_large8, new PngEncoder { Optimization = PngOptimization.MinimumSize }, _output);
 
     [Benchmark]

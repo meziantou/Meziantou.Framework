@@ -5438,8 +5438,10 @@ included), the frames, their durations, the poster and the metadata stay exact:
   key when every transparent pixel has one color that no opaque pixel has, or a palette. The candidates are compressed
   and the smallest total wins; `PngPixelLayout.Indexed` restricts them to palettes. An ICC profile keeps its color space
   (an RGB profile never gets a grayscale layout).
-- **Filters and zlib.** Every filter strategy (or only the fixed one `Filter` selects) at `SmallestSize`, `Optimal` and
-  `Fastest`; `CompressionLevel` is ignored, `Interlaced` is respected.
+- **Filters and zlib.** Every filter strategy (or only the fixed one `Filter` selects) at `SmallestSize`, then the smallest
+  of them at `Optimal` and `Fastest`; the filter strategy and the level of the default encoder are compared too, so a
+  still image is never larger than the default output. `CompressionLevel` is ignored, `Interlaced` is respected. A
+  candidate is stopped as soon as it has written as many bytes as the smallest one before it.
 - **Animation frames.** Each frame stores the rectangle that differs from the canvas it is drawn on, with `SOURCE` or
   `OVER` blending (only where the result is exact: opaque pixels, or visible pixels on a transparent canvas, the
   unchanged ones transparent) and the disposal of the previous frame (`NONE`, `BACKGROUND` or `PREVIOUS`) that give the

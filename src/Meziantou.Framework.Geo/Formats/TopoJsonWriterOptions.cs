@@ -14,6 +14,8 @@ public sealed class TopoJsonWriterOptions
     /// When it is set, the topology gets a <c>transform</c>: the longitudes and latitudes are rounded to a grid of this many
     /// values over the bounds of the features, and the arcs are delta-encoded, which makes the file much smaller. The
     /// positions read back are then on that grid, and the consecutive positions that round to the same value are merged.
+    /// The positions are written as they are, without a <c>transform</c>, when the bounds do not give a grid: their width
+    /// exceeds <see cref="double.MaxValue"/>, or is so small that the step of the grid is 0.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is less than 2.</exception>
     public int? Quantization

@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Meziantou.Framework.Yaml.Tokens;
 
 namespace Meziantou.Framework.Yaml.Syntax;
 
@@ -38,27 +37,38 @@ public sealed class YamlSyntaxTree
     /// <exception cref="YamlException">The YAML content is invalid.</exception>
     public static YamlSyntaxTree Parse(string yaml, YamlSyntaxOptions? options = null)
     {
+        return Parse(yaml, options, sortsTokens: false);
+    }
+
+    /// <param name="yaml">The YAML text.</param>
+    /// <param name="options">The syntax options.</param>
+    /// <param name="sortsTokens">
+    /// <see langword="true"/> to sort the tokens and to read the trivia from the text that they do not cover, which is
+    /// how tokens that are not in source order are read, to test that it gives the same tree.
+    /// </param>
+    internal static YamlSyntaxTree Parse(string yaml, YamlSyntaxOptions? options, bool sortsTokens)
+    {
         ArgumentNullException.ThrowIfNull(yaml);
         options ??= new YamlSyntaxOptions();
 
-        var scannerTokens = ValidateYaml(yaml);
-
-        var tokens = new List<YamlSyntaxToken>(scannerTokens.Count);
-        AddScannerTokens(yaml, scannerTokens, tokens);
-        if (options.IncludeTrivia)
+        var tokens = YamlSyntaxTokenReader.Read(yaml, options.IncludeTrivia, out var isInSourceOrder);
+        if (!isInSourceOrder || sortsTokens)
         {
-            // Trivia is read from the text the scanner did not claim: a '#' inside a quoted or block scalar is
-            // content, not the start of a comment.
-            var trivia = new List<YamlSyntaxToken>();
-            AddTriviaTokens(yaml, trivia, GetUncoveredRanges(yaml, tokens));
-            tokens = MergeInSourceOrder(tokens, trivia);
-        }
-        else if (!IsInSourceOrder(tokens))
-        {
-            tokens = SortInSourceOrder(tokens);
+            // The trivia is added between the tokens when they are in source order: otherwise the tokens are sorted, and
+            // the trivia is read from the text that no token covers
+            tokens = SortInSourceOrder(tokens.FindAll(token => !IsTrivia(token.Kind)));
+            if (options.IncludeTrivia)
+            {
+                // Trivia is read from the text the tokens do not claim: a '#' inside a quoted or block scalar is content,
+                // not the start of a comment.
+                var trivia = new List<YamlSyntaxToken>();
+                AddTriviaTokens(yaml, trivia, GetUncoveredRanges(yaml, tokens));
+                tokens = MergeInSourceOrder(tokens, trivia);
+            }
         }
 
-        var endMark = CreateMark(yaml, yaml.Length);
+        // The stream ends at the end of the text
+        var endMark = tokens[^1].Kind is YamlSyntaxKind.StreamEnd ? tokens[^1].Span.End : CreateMark(yaml, yaml.Length);
         var fullSpan = new YamlSourceSpan(new Mark(0, 0, 0), endMark);
         var span = BuildNodeSpan(tokens, fullSpan);
         return new YamlSyntaxTree(yaml, new RootSyntaxNode(span, fullSpan), tokens);
@@ -80,22 +90,7 @@ public sealed class YamlSyntaxTree
         writer.Write(Text);
     }
 
-    /// <summary>Parses <paramref name="yaml"/> to check that it is valid, and returns the tokens the scanner produced.</summary>
-    /// <remarks>
-    /// The parser reads every token of a valid stream, in the order a scanner alone produces them, so the tokens do
-    /// not need to be scanned a second time.
-    /// </remarks>
-    private static List<Token> ValidateYaml(string yaml)
-    {
-        var parser = new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml));
-        var tokens = new List<Token>();
-        parser.Scanner.ConsumedTokens = tokens;
-        while (parser.MoveNext())
-        {
-        }
-
-        return tokens;
-    }
+    private static bool IsTrivia(YamlSyntaxKind kind) => kind is YamlSyntaxKind.WhitespaceTrivia or YamlSyntaxKind.NewLineTrivia or YamlSyntaxKind.CommentTrivia;
 
     /// <summary>
     /// Returns the scanner tokens and the trivia tokens ordered by start, then by end. The order is stable, and the
@@ -196,22 +191,6 @@ public sealed class YamlSyntaxTree
         return fallback;
     }
 
-    private static void AddScannerTokens(string yaml, List<Token> scannerTokens, List<YamlSyntaxToken> target)
-    {
-        foreach (var token in scannerTokens)
-        {
-            var start = token.Start;
-            var end = token.End;
-            var safeStart = Clamp(start.Index, 0, yaml.Length);
-            var safeEnd = Clamp(end.Index, safeStart, yaml.Length);
-            var text = safeEnd > safeStart ? yaml.Substring(safeStart, safeEnd - safeStart) : string.Empty;
-            target.Add(new YamlSyntaxToken(
-                MapTokenKind(token),
-                new YamlSourceSpan(start, end),
-                text));
-        }
-    }
-
     private static int Clamp(int value, int min, int max)
     {
         if (value < min) return min;
@@ -269,7 +248,7 @@ public sealed class YamlSyntaxTree
         }
     }
 
-    private static void AddTriviaTokens(string yaml, List<YamlSyntaxToken> target, int rangeStart, int rangeEnd, Mark startMark)
+    internal static void AddTriviaTokens(string yaml, List<YamlSyntaxToken> target, int rangeStart, int rangeEnd, Mark startMark)
     {
         var index = rangeStart;
         var line = startMark.Line;
@@ -318,7 +297,7 @@ public sealed class YamlSyntaxTree
                 target.Add(new YamlSyntaxToken(
                     YamlSyntaxKind.NewLineTrivia,
                     new YamlSourceSpan(start, end),
-                    yaml.Substring(index, cursor - index)));
+                    cursor - index == 2 ? "\r\n" : YamlSyntaxTokenReader.GetText(yaml, index, 1)));
 
                 index = cursor;
                 line++;
@@ -340,7 +319,7 @@ public sealed class YamlSyntaxTree
                 target.Add(new YamlSyntaxToken(
                     YamlSyntaxKind.WhitespaceTrivia,
                     new YamlSourceSpan(start, end),
-                    yaml.Substring(index, cursor - index)));
+                    GetWhitespaceText(yaml, index, cursor - index)));
 
                 index = cursor;
                 column = endColumn;
@@ -350,6 +329,14 @@ public sealed class YamlSyntaxTree
             index++;
             column++;
         }
+    }
+
+    // Most whitespace is a few spaces, whose strings are shared
+    private static readonly string[] Spaces = [.. Enumerable.Range(0, 33).Select(count => new string(' ', count))];
+
+    private static string GetWhitespaceText(string yaml, int start, int length)
+    {
+        return length < Spaces.Length && !yaml.AsSpan(start, length).ContainsAnyExcept(' ') ? Spaces[length] : yaml.Substring(start, length);
     }
 
     private static Mark CreateMark(string yaml, int index)
@@ -386,34 +373,5 @@ public sealed class YamlSyntaxTree
 
             return new Mark(index, _line, _column);
         }
-    }
-
-    private static YamlSyntaxKind MapTokenKind(Token token)
-    {
-        return token switch
-        {
-            StreamStart => YamlSyntaxKind.StreamStart,
-            StreamEnd => YamlSyntaxKind.StreamEnd,
-            DocumentStart => YamlSyntaxKind.DocumentStart,
-            DocumentEnd => YamlSyntaxKind.DocumentEnd,
-            BlockSequenceStart => YamlSyntaxKind.BlockSequenceStart,
-            BlockMappingStart => YamlSyntaxKind.BlockMappingStart,
-            BlockEnd => YamlSyntaxKind.BlockEnd,
-            FlowSequenceStart => YamlSyntaxKind.FlowSequenceStart,
-            FlowSequenceEnd => YamlSyntaxKind.FlowSequenceEnd,
-            FlowMappingStart => YamlSyntaxKind.FlowMappingStart,
-            FlowMappingEnd => YamlSyntaxKind.FlowMappingEnd,
-            FlowEntry => YamlSyntaxKind.FlowEntry,
-            BlockEntry => YamlSyntaxKind.BlockEntry,
-            Key => YamlSyntaxKind.Key,
-            Value => YamlSyntaxKind.Value,
-            Scalar => YamlSyntaxKind.Scalar,
-            Tag => YamlSyntaxKind.Tag,
-            Anchor => YamlSyntaxKind.Anchor,
-            AnchorAlias => YamlSyntaxKind.AnchorAlias,
-            VersionDirective => YamlSyntaxKind.VersionDirective,
-            TagDirective => YamlSyntaxKind.TagDirective,
-            _ => YamlSyntaxKind.Unknown,
-        };
     }
 }

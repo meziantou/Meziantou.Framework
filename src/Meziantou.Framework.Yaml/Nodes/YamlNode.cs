@@ -43,6 +43,7 @@ public abstract class YamlNode : IYamlModelNode
     /// <summary>Records the state of the node before its first change.</summary>
     internal void OnChanging()
     {
+        YamlSourceEditor.OnModelChanging();
         if (IsTracked && Snapshot is null)
         {
             Snapshot = YamlSourceEditor.CaptureCurrent(this);

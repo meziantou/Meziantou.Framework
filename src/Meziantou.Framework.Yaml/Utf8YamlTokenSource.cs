@@ -50,6 +50,11 @@ internal sealed class Utf8YamlTokenSource
     // The pooled buffer was given back: the locations of the input can no longer be computed
     private bool _bufferReturned;
 
+    // The pooled copy of a string is kept once a deferred location of the text was handed out, which can be resolved
+    // after the source is done: like the copy that is not pooled, it is then left to the garbage collector
+    private readonly bool _keepsBufferForLocations;
+    private bool _handedOutLocation;
+
     private byte[] _buffer;
     private int _start;
     private int _length;
@@ -104,12 +109,38 @@ internal sealed class Utf8YamlTokenSource
     private bool _markLineStartsAfterByteOrderMark;
 
     public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName)
+        : this(yaml, maxDepth, sourceName, poolsBuffer: false)
+    {
+    }
+
+    /// <param name="yaml">The YAML text.</param>
+    /// <param name="maxDepth">The maximum nesting depth.</param>
+    /// <param name="sourceName">The name of the source, for the errors.</param>
+    /// <param name="poolsBuffer">
+    /// <see langword="true"/> to encode the text to a pooled buffer, which <see cref="ReturnPooledBuffers"/> gives back, so a
+    /// large text does not allocate its copy on the large object heap. The buffer is not given back once
+    /// <see cref="TokenLocation"/> handed out a deferred location, which can be resolved after the read, like a location of
+    /// a copy that is not pooled.
+    /// </param>
+    public Utf8YamlTokenSource(string yaml, int maxDepth, string? sourceName, bool poolsBuffer)
     {
         SourceName = sourceName;
         _state = new Utf8YamlReaderState(new Utf8YamlReaderOptions { MaxDepth = maxDepth });
         try
         {
-            _buffer = StrictUtf8.GetBytes(yaml);
+            if (poolsBuffer)
+            {
+                var byteCount = StrictUtf8.GetByteCount(yaml);
+                _buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
+                _isPooledBuffer = true;
+                _keepsBufferForLocations = true;
+                _length = StrictUtf8.GetBytes(yaml, _buffer);
+            }
+            else
+            {
+                _buffer = StrictUtf8.GetBytes(yaml);
+                _length = _buffer.Length;
+            }
         }
         catch (EncoderFallbackException)
         {
@@ -133,7 +164,6 @@ internal sealed class Utf8YamlTokenSource
             return;
         }
 
-        _length = _buffer.Length;
         _isFinalBlock = true;
         KeepsWholeInput = true;
         SkipByteOrderMarkColumn();
@@ -282,6 +312,7 @@ internal sealed class Utf8YamlTokenSource
                 start = Math.Min(start, token.Properties.TagStart);
             }
 
+            _handedOutLocation = true;
             return new YamlLocation(this, _tokenBufferOffset + start, _tokenBufferOffset + token.Start + token.Length);
         }
     }
@@ -327,7 +358,7 @@ internal sealed class Utf8YamlTokenSource
             s_cachedBatch = batch;
         }
 
-        if (_isPooledBuffer)
+        if (_isPooledBuffer && !(_keepsBufferForLocations && _handedOutLocation))
         {
             _isPooledBuffer = false;
             _bufferReturned = true;
@@ -482,10 +513,23 @@ internal sealed class Utf8YamlTokenSource
             _tokenBufferIndex = _batchBufferIndex;
             _tokenLineNumber = _batchLineNumber;
             _tokenCharOffset = _batchCharOffset;
+            if (ComputesMarksByBatch)
+            {
+                ComputeBatchMarks();
+            }
         }
 
         _value = null;
-        _marks = MarkKinds.None;
+        if (ComputesMarksByBatch)
+        {
+            _startMark = entry.StartMark;
+            _endMark = entry.EndMark;
+            _marks = MarkKinds.Start | MarkKinds.End;
+        }
+        else
+        {
+            _marks = MarkKinds.None;
+        }
         if (Kind is Utf8YamlTokenKind.MappingEnd or Utf8YamlTokenKind.SequenceEnd)
         {
             _nesting--;
@@ -724,6 +768,91 @@ internal sealed class Utf8YamlTokenSource
             _pendingTags ??= [];
             _pendingTags.Add(new TagDirective(parts[1], Uri.UnescapeDataString(parts[2])));
         }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the start and the end of every token are computed when its batch is read,
+    /// for a reader such as <see cref="IParser"/> that creates an event with the locations of every token.
+    /// </summary>
+    /// <remarks>
+    /// The locations are the ones that <see cref="Start"/> and <see cref="End"/> compute, asked for in the same order: the
+    /// start then the end of each token. The text between two locations that is ASCII without carriage return is read by a
+    /// loop; the other text is read by <see cref="GetMark"/>. The property is set when the source is created, because the
+    /// marks of a batch are computed when its first token is read.
+    /// </remarks>
+    public bool ComputesMarksByBatch { get; init; }
+
+    private void ComputeBatchMarks()
+    {
+        var buffer = TokenBuffer;
+        var bufferOffset = _tokenBufferOffset;
+        var batch = _batch.AsSpan(0, _batchCount);
+        for (var i = 0; i < batch.Length; i++)
+        {
+            ref var entry = ref batch[i];
+            ref var token = ref entry.Token;
+            var start = token.Start;
+            if (token.Properties.AnchorStart >= 0)
+            {
+                start = Math.Min(start, token.Properties.AnchorStart);
+            }
+
+            if (token.Properties.TagStart >= 0)
+            {
+                start = Math.Min(start, token.Properties.TagStart);
+            }
+
+            entry.StartMark = AdvanceMark(buffer, bufferOffset, start);
+            entry.EndMark = AdvanceMark(buffer, bufferOffset, token.Start + token.Length);
+        }
+    }
+
+    // GetMark for a location of the buffer of the current token: the text since the last location is usually a few ASCII
+    // characters, which are read by the loop. A carriage return, a byte of a non-ASCII character, or a location before the
+    // last one is read by GetMark.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Mark AdvanceMark(ReadOnlySpan<byte> buffer, long bufferOffset, int position)
+    {
+        var from = _markOffset - bufferOffset;
+        if (from >= 0 && from <= position)
+        {
+            var lineBreaks = 0;
+            var lastBreak = -1;
+            var bits = 0;
+            for (var i = (int)from; i < position; i++)
+            {
+                var b = buffer[i];
+                bits |= b;
+                if (b == (byte)'\n')
+                {
+                    lineBreaks++;
+                    lastBreak = i;
+                }
+                else if (b == (byte)'\r')
+                {
+                    bits = 0x80;
+                    break;
+                }
+            }
+
+            if (bits < 0x80)
+            {
+                if (lastBreak >= 0)
+                {
+                    // An ASCII line does not start with a byte order mark
+                    _markLine += lineBreaks;
+                    _markLineStartCharIndex = _markCharIndex + (lastBreak + 1 - from);
+                    _markLineStartOffset = bufferOffset + lastBreak + 1;
+                    _markLineStartsAfterByteOrderMark = false;
+                }
+
+                _markCharIndex += position - from;
+                _markOffset = bufferOffset + position;
+                return CurrentMark();
+            }
+        }
+
+        return GetMark(bufferOffset + position);
     }
 
     // Moves the location to an absolute offset. The tokens come in the order of the input, so the location usually moves
@@ -982,6 +1111,10 @@ internal sealed class Utf8YamlTokenSource
         public string? Tag;
         public VersionDirective? Version;
         public TagDirectiveCollection? TagDirectives;
+
+        // The locations of the token, when the source computes them by batch
+        public Mark StartMark;
+        public Mark EndMark;
     }
 
     /// <summary>A read-only stream that returns bytes already read from a stream, then the rest of that stream.</summary>

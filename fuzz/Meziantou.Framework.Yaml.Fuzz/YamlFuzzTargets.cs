@@ -62,11 +62,18 @@ public static class YamlFuzzTargets
     /// every document that parser accepts. Its tokens, indicators and properties cover every byte that is not
     /// whitespace, a line break or a comment. Reading the input in parts gives the same tokens at the same positions,
     /// and <see cref="YamlDocument"/> holds the same nodes. A clone of a node holds the same nodes at the same positions.
+    /// The fast paths of the common nodes read the same tokens, and report the same errors, as the general path.
     /// </summary>
     private static void Utf8Reader(ReadOnlySpan<byte> data)
     {
         var yaml = FuzzText.Decode(data);
         var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var partSize = 1 + (data.Length % 13);
+        foreach (var chunkSize in (int[])[0, partSize])
+        {
+            FuzzAssert.Equal(ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: true), ReadUtf8ReaderTokens(utf8, chunkSize, generalPathOnly: false), $"The fast paths and the general path read different tokens (parts of {chunkSize} bytes)");
+        }
+
         var actual = ReadUtf8ReaderNodes(utf8);
         if (actual.Error is null)
         {
@@ -358,6 +365,39 @@ public static class YamlFuzzTargets
         }
     }
 
+    // Every field of every token, read in one buffer (chunkSize 0) or in parts like a stream, and the error that ends the input
+    private static string ReadUtf8ReaderTokens(byte[] utf8, int chunkSize, bool generalPathOnly)
+    {
+        var tokens = new StringBuilder();
+        try
+        {
+            var state = default(Utf8YamlReaderState);
+            var start = 0;
+            var available = chunkSize == 0 ? utf8.Length : Math.Min(chunkSize, utf8.Length);
+            while (true)
+            {
+                var isFinalBlock = start + available == utf8.Length;
+                var reader = new Utf8YamlReader(utf8.AsSpan(start, available), isFinalBlock, state) { GeneralPathOnly = generalPathOnly };
+                while (reader.Read())
+                {
+                    tokens.Append(CultureInfo.InvariantCulture, $"{reader.TokenKind} {reader.TokenFlags} {reader.BufferOffset + reader.TokenStart}+{reader.TokenLength} i={reader.IndicatorOffset} k={reader.ExplicitKeyIndicatorOffset} a={reader.AnchorStart}+{reader.AnchorLength} t={reader.TagStart}+{reader.TagLength} d={reader.CurrentDepth} {(reader.TokenKind is Utf8YamlTokenKind.Scalar ? reader.GetString() : "")}\n");
+                }
+
+                if (isFinalBlock)
+                    return tokens.ToString();
+
+                var consumed = reader.BytesConsumed;
+                state = reader.CurrentState;
+                start += consumed;
+                available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+            }
+        }
+        catch (YamlException ex)
+        {
+            return tokens.Append("error: ").Append(ex.Message).ToString();
+        }
+    }
+
     // A value on one line, to compare the nodes line by line
     private static string EscapeValue(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal);
 
@@ -546,6 +586,7 @@ public static class YamlFuzzTargets
             }
         }
 
+        ModelPreservingFormattingStructure(yaml);
         if (changed == 0)
             return;
 
@@ -595,6 +636,101 @@ public static class YamlFuzzTargets
             }
 
             return count;
+        }
+    }
+
+    /// <summary>
+    /// Entries are added to the mappings, the entry after a nested collection is removed, and items are added to the
+    /// sequences: the edits of a collection and the ones of its parent can start at the same position of the text. The
+    /// text written after the changes loads to the same nodes.
+    /// </summary>
+    private static void ModelPreservingFormattingStructure(string yaml)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+        var visited = new HashSet<YamlNode>(ReferenceEqualityComparer.Instance);
+        var changed = 0;
+        foreach (var document in stream)
+        {
+            if (document.Contents is not null)
+            {
+                changed += ChangeStructure(document.Contents, visited);
+            }
+        }
+
+        if (changed == 0)
+            return;
+
+        var written = stream.ToStringPreservingFormatting();
+        YamlStream reloaded;
+        try
+        {
+            reloaded = YamlStream.Load(new StringReader(written), LoadOptions);
+        }
+        catch (YamlException ex)
+        {
+            throw new FuzzAssertionException($"The text written after the entries changed cannot be loaded: {FuzzAssert.Format(written)}", ex);
+        }
+
+        FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the entries changed loads to different nodes: {FuzzAssert.Format(written)}");
+
+        // The nested collections are changed first, then the entries of their parent
+        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited)
+        {
+            if (!visited.Add(node))
+                return 0;
+
+            var count = 0;
+            switch (node)
+            {
+                case YamlMapping mapping:
+                    var entries = mapping.ToList();
+                    YamlNode? removed = null;
+                    for (var i = 0; i < entries.Count; i++)
+                    {
+                        if (entries[i].Value is { } value)
+                        {
+                            count += ChangeStructure(value, visited);
+                            if (removed is null && value is YamlContainer && i + 1 < entries.Count)
+                            {
+                                removed = entries[i + 1].Key;
+                            }
+                        }
+                    }
+
+                    if (removed is not null)
+                    {
+                        mapping.Remove(removed);
+                        count++;
+                    }
+
+                    mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
+                    count++;
+                    break;
+
+                case YamlSequence sequence:
+                    foreach (var item in sequence.ToList())
+                    {
+                        count += ChangeStructure(item, visited);
+                    }
+
+                    sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
+                    count++;
+                    break;
+            }
+
+            return count;
+        }
+
+        // A key that no scalar key of the mapping has: a duplicated key would not load back to the same nodes
+        static string CreateAddedKey(YamlMapping mapping, int index)
+        {
+            var key = "added " + index.ToString(CultureInfo.InvariantCulture);
+            while (mapping.Keys.Any(existing => existing is YamlValue value && value.Value == key))
+            {
+                key += "+";
+            }
+
+            return key;
         }
     }
 
@@ -777,7 +913,45 @@ public static class YamlFuzzTargets
             var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
             using var reader = new StreamReader(new TrickleStream(data.ToArray()), encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 16);
             FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(reader)), "The string and StreamReader buffers produce different events");
+
+            // The parser of a stream reads its bytes, whole from a seekable stream or by blocks from another one. Its byte
+            // order mark is not a character, which the parsers above keep, so the positions are compared without one.
+            if (!data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+            {
+                FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(new MemoryStream(data.ToArray()))), "The parser of a seekable stream produces different events");
+                FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(new TrickleStream(data.ToArray()))), "The parser of a stream read by blocks produces different events");
+            }
         }
+
+        // The parser computes the locations of the tokens of a batch together: they are the ones computed for each token
+        FuzzAssert.Equal(ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null)), ReadTokenLocations(new Utf8YamlTokenSource(yaml, maxDepth: 64, sourceName: null, poolsBuffer: true) { ComputesMarksByBatch = true }), "The locations computed by batch are not the locations of each token");
+    }
+
+    // The events of a token source and their locations, and the error that ends the input
+    private static string ReadTokenLocations(Utf8YamlTokenSource source)
+    {
+        var result = new StringBuilder();
+        try
+        {
+            while (source.Read())
+            {
+                var current = source.CreateEvent();
+                result.Append(CultureInfo.InvariantCulture, $"{current} {current.Start.Index}:{current.Start.Line}:{current.Start.Column}..{current.End.Index}:{current.End.Line}:{current.End.Column}\n");
+            }
+
+            var end = source.Start;
+            result.Append(CultureInfo.InvariantCulture, $"end {end.Index}:{end.Line}:{end.Column}\n");
+        }
+        catch (YamlException ex)
+        {
+            result.Append("error: ").Append(ex.Message);
+        }
+        finally
+        {
+            source.ReturnPooledBuffers();
+        }
+
+        return result.ToString();
     }
 
     private static void SyntaxTree(ReadOnlySpan<byte> data)
@@ -792,14 +966,15 @@ public static class YamlFuzzTargets
         }
         catch (YamlException ex)
         {
-            // The scanner of the syntax tree reads repeated byte order marks differently, see HasRepeatedByteOrderMark
-            FuzzAssert.True(parserError is not null || HasRepeatedByteOrderMark(yaml), $"The syntax tree rejects YAML that the parser accepts: {ex.Message}");
+            // The syntax tree and the parser read the text with the same reader
+            FuzzAssert.True(parserError is not null, $"The syntax tree rejects YAML that the parser accepts: {ex.Message}");
             return;
         }
 
         FuzzAssert.True(parserError is null, $"The syntax tree accepts YAML that the parser rejects: {parserError}");
         FuzzAssert.Equal(yaml, tree.ToFullString(), "The syntax tree does not round-trip");
         var previousStart = 0;
+        var covered = new bool[yaml.Length];
         foreach (var token in tree.Tokens)
         {
             var start = token.Span.Start.Index;
@@ -807,8 +982,18 @@ public static class YamlFuzzTargets
             FuzzAssert.True(start >= 0 && start <= end && end <= yaml.Length, $"The span of the token {token} is outside the text ({yaml.Length} characters)");
             FuzzAssert.True(start >= previousStart, $"The token {token} starts before the previous token");
             FuzzAssert.Equal(yaml[start..end], token.Text, $"The text of the token {token} does not match its span");
+            covered.AsSpan(start, end - start).Fill(value: true);
             previousStart = start;
         }
+
+        // The tokens and the trivia cover the text, but the byte order marks
+        for (var i = 0; i < yaml.Length; i++)
+        {
+            FuzzAssert.True(covered[i] || yaml[i] == '\uFEFF', $"The character at {i} is not covered by a token");
+        }
+
+        // Sorting the tokens, and reading the trivia from the text they do not cover, gives the same tree
+        FuzzAssert.Equal(FormatTokens(tree.Tokens), FormatTokens(YamlSyntaxTree.Parse(yaml, options: null, sortsTokens: true).Tokens), "The tokens read in source order and the sorted tokens are different");
 
         var withoutTrivia = YamlSyntaxTree.Parse(yaml, new YamlSyntaxOptions { IncludeTrivia = false });
         FuzzAssert.False(withoutTrivia.Tokens.Any(token => IsTrivia(token.Kind)), "The syntax tree contains trivia although it is excluded");
@@ -837,7 +1022,7 @@ public static class YamlFuzzTargets
 
     private static bool IsTrivia(YamlSyntaxKind kind) => kind is YamlSyntaxKind.WhitespaceTrivia or YamlSyntaxKind.NewLineTrivia or YamlSyntaxKind.CommentTrivia;
 
-    private static string FormatTokens(IEnumerable<YamlSyntaxToken> tokens) => string.Join('\n', tokens.Select(token => $"{token.Kind} {token.Span.Start.Index}..{token.Span.End.Index} {token.Text}"));
+    private static string FormatTokens(IEnumerable<YamlSyntaxToken> tokens) => string.Join('\n', tokens.Select(token => FormattableString.Invariant($"{token.Kind} {token.Span.Start.Index}:{token.Span.Start.Line}:{token.Span.Start.Column}..{token.Span.End.Index}:{token.Span.End.Line}:{token.Span.End.Column} {token.Text}")));
 
     private static void Model(ReadOnlySpan<byte> data)
     {
@@ -1123,6 +1308,13 @@ public static class YamlFuzzTargets
             }
 
             emitted = writer.ToString();
+
+            // The styles of a simple scalar are found without reading its characters one by one: they are the same
+            var analyzer = new Emitter(new StringWriter());
+            foreach (var scalar in events.OfType<Scalar>())
+            {
+                FuzzAssert.Equal(analyzer.AnalyzeScalarForTests(scalar.Value, analyzesEveryCharacter: true), analyzer.AnalyzeScalarForTests(scalar.Value, analyzesEveryCharacter: false), $"The styles of the scalar {FuzzAssert.Format(scalar.Value)} differ from the analysis of its characters");
+            }
         }
 
         List<ParsingEvent> reparsed;
@@ -1274,7 +1466,24 @@ public static class YamlFuzzTargets
         {
             yield return FuzzSeed.FromText(id, yaml);
         }
+
+        foreach (var (id, yaml) in ReaderEdgeCases)
+        {
+            yield return FuzzSeed.FromText(id, yaml);
+        }
     }
+
+    // The keys and the values that Utf8YamlReader reads on their line without its general path, and the cases that it
+    // leaves to the general path: comments, continuation lines, keys after a "-", quoted values followed by a ':'
+    private static readonly (string Id, string Yaml)[] ReaderEdgeCases =
+    [
+        ("single-line-scalars", "a: b\nc:   d  \ne: f # g\nh: http://x:80/y\n- i\n"),
+        ("single-line-scalars-continued", "a: b\n  c\n\n  d\ne: f\n\t\ng: h\n"),
+        ("sequence-entry-keys", "- a: b\n  c: d\n- e:\n-   f: g\n    h: i\n- j: k: l\n"),
+        ("single-quoted-and-flow-values", "a: 'b''c'\nd: 'e': f\ng: [h, i]\nj: {}\n- [k]: l\nm: [n,\n  o]\n"),
+        ("block-collections-on-next-line", "a:\n  b: c\n  d:\n  - e\nf:\n- g\nh:   \n  i: j\nk: # l\n  m: n\no:\n\n  p: q\nr:\n  s\n"),
+        ("double-quoted-values","a: \"b\"\nc: \"d\\\" e\" # f\ng: \"h\n  i\"\n- \"j\": k\nl: \"m\": n\n"),
+    ];
 
     /// <summary>Each case with the default options, and with options that vary from one case to the next.</summary>
     /// <summary>

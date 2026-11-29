@@ -15,7 +15,7 @@ events, use the [UTF-8 writer](12-Utf8Writer.md).
 
 ## Read events
 
-[Parser.CreateParser](cref:Meziantou.Framework.Yaml.Parser.CreateParser) reads a `TextReader`. Wrap the parser in an [EventReader](cref:Meziantou.Framework.Yaml.EventReader) to consume the events with
+[Parser.CreateParser](cref:Meziantou.Framework.Yaml.Parser.CreateParser) reads a `TextReader`, or a `Stream` (see [Read a stream](#read-a-stream)). Wrap the parser in an [EventReader](cref:Meziantou.Framework.Yaml.EventReader) to consume the events with
 expectations. This example lists the keys of the root mapping of each document:
 
 <!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/EventReaderTests.cs;region=EventReader_Usage;format=md-fenced-code-block;dedent=true -->
@@ -58,6 +58,35 @@ Assert.Equal(["name", "items", "name"], keys);
 | [Skip()](cref:Meziantou.Framework.Yaml.EventReader.Skip) | Skips the current event and, for a mapping or a sequence, all its children. |
 
 [CurrentDepth](cref:Meziantou.Framework.Yaml.EventReader.CurrentDepth) gives the nesting depth of the current event, and `Skip(untilDepth)` skips events until that depth.
+
+## Read a stream
+
+[Parser.CreateParser](cref:Meziantou.Framework.Yaml.Parser.CreateParser) also takes a `Stream`, such as a file. It reads the UTF-8 bytes as they are, which is faster than wrapping the
+stream in a `StreamReader`, which decodes the bytes to characters that the parser then encodes back to UTF-8:
+
+<!-- ref:../../tests/Meziantou.Framework.Yaml.Tests/ParserTests.cs;region=Parser_CreateParserFromStream;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var stream = new MemoryStream("name: first\nitems: [1, 2]\n"u8.ToArray());
+
+// The bytes are read as they are, without decoding them to characters first
+var parser = Parser.CreateParser(stream);
+var scalars = new List<string>();
+while (parser.MoveNext())
+{
+    if (parser.Current is Scalar scalar)
+    {
+        scalars.Add(scalar.Value);
+    }
+}
+
+Assert.Equal(["name", "first", "items", "1", "2"], scalars);
+```
+<!-- endref -->
+
+- The stream is UTF-8, or UTF-16 or UTF-32 with a byte order mark. Invalid UTF-8 throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException).
+- The positions of the events are indexes in the text, like the ones of a `TextReader`. A byte order mark is not a
+  character of the text.
+- The parser does not dispose the stream.
 
 To load a part of the stream as a [node](05-DocumentObjectModel.md), call [YamlStreamDocument.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlStreamDocument.Load), [YamlMapping.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping.Load),
 [YamlSequence.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence.Load) or [YamlValue.Load](cref:Meziantou.Framework.Yaml.Nodes.YamlValue.Load) with the [EventReader](cref:Meziantou.Framework.Yaml.EventReader) positioned on it.

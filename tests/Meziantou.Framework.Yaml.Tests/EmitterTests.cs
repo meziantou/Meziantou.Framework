@@ -10,6 +10,46 @@ public class EmitterTests : YamlTest
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
+    // The styles of a scalar of letters, digits, spaces and the punctuation that is no indicator after the first character
+    // are found without reading its characters one by one: they are the ones that the analysis of every character finds
+    [Fact]
+    public void AnalyzeScalar_SimpleScalars_AreAnalyzedLikeEveryCharacter()
+    {
+        var emitter = new Emitter(new StringWriter());
+        const string Alphabet = "a Z9-._/+=~;$()<^\\:#?,[]{}&*!|>'\"%@`\t\n\ré\uFEFF";
+        var values = new List<string>();
+        foreach (var first in Alphabet)
+        {
+            values.Add(first.ToString());
+            foreach (var second in Alphabet)
+            {
+                values.Add(string.Concat(first, second));
+                foreach (var third in Alphabet)
+                {
+                    values.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        values.AddRange(["---", "--- a", "...", ".. .", "-a", "- a", "a -", " a", "a ", "1.5e+3", "C:\\path", "$(VAR)", "a ~ b", "<<"]);
+        foreach (var testCase in YamlTestSuite.All.Where(testCase => !testCase.Error))
+        {
+            var parser = Parser.CreateParser(new StringReader(testCase.Yaml));
+            while (parser.MoveNext())
+            {
+                if (parser.Current is Scalar scalar)
+                {
+                    values.Add(scalar.Value);
+                }
+            }
+        }
+
+        foreach (var value in values)
+        {
+            Assert.Equal(emitter.AnalyzeScalarForTests(value, analyzesEveryCharacter: true), emitter.AnalyzeScalarForTests(value, analyzesEveryCharacter: false), $"The analysis of {System.Text.Json.JsonSerializer.Serialize(value)} differs");
+        }
+    }
+
     [Fact]
     public void EmitExample1()
     {

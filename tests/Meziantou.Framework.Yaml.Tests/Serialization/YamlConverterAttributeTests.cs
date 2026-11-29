@@ -140,6 +140,17 @@ public sealed class YamlConverterAttributeTests
         Assert.Equal((1, 2), (fromString.Start.Line, fromString.Start.Column));
         Assert.Equal((1, 2), (fromString.Location.Start.Line, fromString.Location.Start.Column));
 
+        // The copy of the text is pooled, but kept once a location of it was handed out: the next reads, which rent a
+        // buffer of the same size, do not change it
+        for (var i = 0; i < 3; i++)
+        {
+            _ = YamlSerializer.Deserialize<LocatedValue>("\n\n\n\n  other\n");
+            _ = YamlSerializer.Deserialize<int>("4200000\n");
+        }
+
+        Assert.Equal((1, 2), (fromString.Location.Start.Line, fromString.Location.Start.Column));
+        Assert.Equal((1, 7), (fromString.Location.End.Line, fromString.Location.End.Column));
+
         // The bytes are copied to a pooled buffer, which the serializer gives back when it returns
         var fromBytes = YamlSerializer.Deserialize<LocatedValue>("\n  value\n"u8);
         Assert.Equal((1, 2), (fromBytes.Start.Line, fromBytes.Start.Column));

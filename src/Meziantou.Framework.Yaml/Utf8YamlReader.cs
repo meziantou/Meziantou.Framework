@@ -50,6 +50,9 @@ public ref struct Utf8YamlReader
     private bool _stoppedAtIncompleteToken;
     private int _readCount;
 
+    // Set by the tests, which check that the fast paths of the common nodes read the same tokens as the general path
+    private bool _generalPathOnly;
+
     // Absolute offset of the first byte of the buffer, and number of lines before it
     private readonly long _bufferStart;
     private readonly int _lineNumber;
@@ -466,6 +469,16 @@ public ref struct Utf8YamlReader
     /// the state after the last complete token.
     /// </summary>
     internal readonly bool StoppedAtIncompleteToken => _stoppedAtIncompleteToken;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether every node is read by the general path, without the fast paths of the
+    /// common nodes of block collections, which must read the same tokens and report the same errors.
+    /// </summary>
+    internal bool GeneralPathOnly
+    {
+        readonly get => _generalPathOnly;
+        set => _generalPathOnly = value;
+    }
 
     /// <summary>
     /// Gets the number of calls to <see cref="Read"/> that returned a token, which is exact for a reader created with
@@ -960,6 +973,9 @@ public ref struct Utf8YamlReader
             _pos = pos + 1;
             _consumedEnd = pos + 1;
             _newLine = false;
+            if (TryReadSingleLinePlainScalar(indent, sequenceEntry: true))
+                return true;
+
             return ReadBlockNode(indent, NodeContext.SequenceEntry);
         }
 
@@ -1019,6 +1035,9 @@ public ref struct Utf8YamlReader
             // An empty key with properties
             return EmitEmptyScalar(_consumedEnd);
         }
+
+        if (TryReadSingleLinePlainKey())
+            return true;
 
         switch (c)
         {
@@ -1081,7 +1100,305 @@ public ref struct Utf8YamlReader
         _consumedEnd = pos + 1;
         _newLine = false;
         SetState(ContainerState.BlockMappingKey);
+        if (TryReadSingleLinePlainScalar(indent, sequenceEntry: false))
+            return true;
+
         return ReadBlockNode(indent, NodeContext.MappingValue);
+    }
+
+    /// <summary>
+    /// Reads the most common key of a block mapping: a plain scalar that starts with a letter or a digit and ends with
+    /// a ':' on its line. It reads the same token as the general path of <see cref="ReadBlockMappingKey"/>.
+    /// </summary>
+    /// <returns><see langword="false"/> when the key is not such a scalar, or may not be: the reader is unchanged.</returns>
+    private bool TryReadSingleLinePlainKey()
+    {
+        var buffer = _buffer;
+        var start = _pos;
+        if (_generalPathOnly || _properties.HasValue || !char.IsAsciiLetterOrDigit((char)buffer[start]))
+            return false;
+
+        // A '#' that starts a comment, a line break, a byte to validate and the end of the input are read by the general path
+        var p = start + 1;
+        while (true)
+        {
+            var index = buffer[p..].IndexOfAny(BlockPlainScanStops);
+            if (index < 0)
+                return false;
+
+            p += index;
+            var c = buffer[p];
+            if (c == ':')
+            {
+                if (p + 1 >= buffer.Length || IsBlankOrBreak(buffer[p + 1]))
+                    break;
+            }
+            else if (c != '#' || buffer[p - 1] is (byte)' ' or (byte)'\t')
+            {
+                return false;
+            }
+
+            p++;
+        }
+
+        // An implicit key has at most 1024 characters: a longer one is checked by the general path
+        if (p - start > 1024)
+            return false;
+
+        var end = TrimBlanksEnd(buffer, start, p);
+        _scanKind = Utf8YamlTokenKind.Scalar;
+        _scanFlags = Utf8YamlTokenFlags.Plain | Utf8YamlTokenFlags.RawValue;
+        _scanStart = start;
+        _scanEnd = end;
+        _scanValueStart = start;
+        _scanValueEnd = end;
+        _scanMultiLine = false;
+        _scanColon = p;
+        EmitScanned();
+        _pos = p;
+        return true;
+    }
+
+    // Like ReadBlockNode for a quoted scalar on the line of the indicator, which reports the same errors. A scalar followed
+    // by a ':' is a key, which the general path reads again: the scan only changed the position.
+    private bool TryReadQuotedScalar(int parentIndent, int start)
+    {
+        var indicatorEnd = _pos;
+        _pos = start;
+        if (_buffer[start] == '"')
+        {
+            ScanDoubleQuoted(parentIndent);
+        }
+        else
+        {
+            ScanSingleQuoted(parentIndent);
+        }
+
+        CheckKeyColon(flow: false);
+        if (_scanColon >= 0)
+        {
+            _pos = indicatorEnd;
+            return false;
+        }
+
+        EmitScanned();
+        return true;
+    }
+
+    // Like ReadBlockNode for a flow collection on the line of the indicator. A collection followed by a ':' is a key,
+    // which the general path reads.
+    private bool TryStartFlowCollection(int parentIndent, int start)
+    {
+        if (IsFlowCollectionImplicitKey(start))
+            return false;
+
+        _pos = start;
+        PushFlowCollection(_buffer[start], parentIndent);
+        return true;
+    }
+
+    /// <summary>
+    /// Like ReadBlockNode for the value of a key that ends its line, when the next line starts a block sequence, or a block
+    /// mapping whose first key is a plain scalar that starts with a letter or a digit and ends with a ':' on its line.
+    /// </summary>
+    /// <remarks>
+    /// The next line is indented by spaces only, so no tab is checked. An empty line, a comment, or any other node is
+    /// read by the general path.
+    /// </remarks>
+    private bool TryStartBlockCollectionOnNextLine(int parentIndent, int lineBreak)
+    {
+        var buffer = _buffer;
+        var lineStart = SkipLineBreak(buffer, lineBreak);
+        var start = lineStart + CountSpaces(buffer, lineStart);
+        if (start >= buffer.Length)
+            return false;
+
+        var column = start - lineStart;
+        var c = buffer[start];
+        if (c == '-')
+        {
+            // A block sequence can be at the indentation of the mapping of its key; "---" is not followed by a blank
+            if (column < parentIndent || !IsBlankAt(start + 1))
+                return false;
+
+            _pos = start;
+            _lineStart = lineStart;
+            _newLine = false;
+            PushEntry(ContainerState.BlockSequence, column);
+            SetToken(Utf8YamlTokenKind.SequenceStart, Utf8YamlTokenFlags.None, start, 0);
+            return true;
+        }
+
+        if (column <= parentIndent || !char.IsAsciiLetterOrDigit((char)c))
+            return false;
+
+        var p = start + 1;
+        while (true)
+        {
+            var index = buffer[p..].IndexOfAny(BlockPlainScanStops);
+            if (index < 0)
+                return false;
+
+            p += index;
+            c = buffer[p];
+            if (c == ':')
+            {
+                if (p + 1 >= buffer.Length || IsBlankOrBreak(buffer[p + 1]))
+                    break;
+            }
+            else if (c != '#' || buffer[p - 1] is (byte)' ' or (byte)'\t')
+            {
+                return false;
+            }
+
+            p++;
+        }
+
+        if (p - start > 1024)
+            return false;
+
+        _lineStart = lineStart;
+        return TryStartMappingWithSingleLinePlainKey(start, p);
+    }
+
+    // Like ReadBlockNode for a key on the line of a '-': only spaces come before the key, so no tab is checked
+    private bool TryStartMappingWithSingleLinePlainKey(int start, int colon)
+    {
+        if (colon - start > 1024)
+            return false;
+
+        _scanKind = Utf8YamlTokenKind.Scalar;
+        _scanFlags = Utf8YamlTokenFlags.Plain | Utf8YamlTokenFlags.RawValue;
+        _scanStart = start;
+        _scanEnd = TrimBlanksEnd(_buffer, start, colon);
+        _scanValueStart = start;
+        _scanValueEnd = _scanEnd;
+        _scanMultiLine = false;
+        _scanColon = colon;
+        _newLine = false;
+
+        // The general path is after the key when it checks the depth, which reports the error there
+        _pos = colon;
+        PushEntry(ContainerState.BlockMappingValue, start - _lineStart);
+        return StartBlockMappingWithScannedKey(NodeProperties.None, start);
+    }
+
+    // The end of a scalar without its trailing blanks; the scalar starts with a character that is not a blank
+    private static int TrimBlanksEnd(ReadOnlySpan<byte> buffer, int start, int end)
+    {
+        while (end > start && buffer[end - 1] is (byte)' ' or (byte)'\t')
+        {
+            end--;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// Reads the most common node after a block indicator: a plain scalar on the line of the indicator, which ends with
+    /// the line, and is followed by a line that does not continue it. It reads the same token as
+    /// <see cref="ReadBlockNode"/>, without its general cases.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when the node is not such a scalar, or may not be: the reader is unchanged, and
+    /// <see cref="ReadBlockNode"/> reads it.
+    /// </returns>
+    private bool TryReadSingleLinePlainScalar(int parentIndent, bool sequenceEntry)
+    {
+        if (_generalPathOnly || _properties.HasValue || _explicitKeyIndicator >= 0)
+            return false;
+
+        // The indicator is followed by spaces, then by a letter or a digit, which starts no other node and needs no validation.
+        // The value of a key can also be a quoted scalar, a flow collection, or a block collection on the next lines.
+        var buffer = _buffer;
+        var start = _pos;
+        if (start >= buffer.Length)
+            return false;
+
+        if (buffer[start] == ' ')
+        {
+            start += 1 + CountSpaces(buffer, start + 1);
+            if (start >= buffer.Length)
+                return false;
+        }
+        else if (buffer[start] is not ((byte)'\r' or (byte)'\n'))
+        {
+            return false;
+        }
+
+        switch (buffer[start])
+        {
+            case (byte)'\r' or (byte)'\n':
+                return !sequenceEntry && TryStartBlockCollectionOnNextLine(parentIndent, start);
+
+            case (byte)'"' or (byte)'\'':
+                return TryReadQuotedScalar(parentIndent, start);
+
+            case (byte)'[' or (byte)'{':
+                return TryStartFlowCollection(parentIndent, start);
+        }
+
+        if (!char.IsAsciiLetterOrDigit((char)buffer[start]))
+            return false;
+
+        // The scalar ends at the line break. A ':' or a '#' that ends it, a byte to validate and the end of the input are
+        // read by the general path.
+        var p = start + 1;
+        while (true)
+        {
+            var index = buffer[p..].IndexOfAny(BlockPlainScanStops);
+            if (index < 0)
+                return false;
+
+            p += index;
+            var c = buffer[p];
+            if (c is (byte)'\r' or (byte)'\n')
+                break;
+
+            if (c == ':')
+            {
+                // The scalar is the first key of a mapping, which can start on the line of a '-' (the line of a ':' is
+                // an error, which the general path reports)
+                if (p + 1 >= buffer.Length || IsBlankOrBreak(buffer[p + 1]))
+                    return sequenceEntry && TryStartMappingWithSingleLinePlainKey(start, p);
+            }
+            else if (c != '#' || buffer[p - 1] is (byte)' ' or (byte)'\t')
+            {
+                return false;
+            }
+
+            p++;
+        }
+
+        var end = TrimBlanksEnd(buffer, start, p);
+
+        // The next line does not continue the scalar: the same checks as ScanPlainScalar. An empty line, or a tab after
+        // the indentation, is read by the general path.
+        var lineStart = SkipLineBreak(buffer, p);
+        var q = lineStart + CountSpaces(buffer, lineStart);
+        if (q < buffer.Length)
+        {
+            var next = buffer[q];
+            if (next is (byte)'\t' or (byte)'\r' or (byte)'\n')
+                return false;
+
+            if (q - lineStart > parentIndent && next != '#' && !(next == ':' && IsBlankAt(q + 1)) && !(q == lineStart && IsDocumentMarkerAt(q)))
+                return false;
+        }
+
+        _scanKind = Utf8YamlTokenKind.Scalar;
+        _scanFlags = Utf8YamlTokenFlags.Plain | Utf8YamlTokenFlags.RawValue;
+        _scanStart = start;
+        _scanEnd = end;
+        _scanValueStart = start;
+        _scanValueEnd = end;
+        _scanMultiLine = false;
+        _scanColon = -1;
+        _pos = q;
+        _lineStart = lineStart;
+        _newLine = true;
+        EmitScanned();
+        return true;
     }
 
     private bool ReadBlockMappingExplicitValue(int indent)

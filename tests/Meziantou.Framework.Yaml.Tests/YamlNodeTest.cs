@@ -524,4 +524,117 @@ public class YamlNodeTest
             YamlTestSuite.AssertJsonEqual(expected[0], YamlSerializer.Deserialize<object>(testCase.Yaml, options));
         }
     }
+
+    // A mapping searches the keys of a small mapping and indexes the positions of the keys of a larger one: the entries,
+    // the lookups and the errors are the ones of a list of entries, whatever the size and the changes
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void YamlMapping_Operations_BehaveLikeAListOfEntries(int seed)
+    {
+        var random = new Random(seed);
+        var mapping = new YamlMapping();
+        var expected = new List<KeyValuePair<YamlNode, YamlNode?>>();
+        var nodes = Enumerable.Range(0, 24).Select(i => (YamlNode)new YamlValue("key" + i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        for (var step = 0; step < 2000; step++)
+        {
+            var key = nodes[random.Next(nodes.Length)];
+            var value = new YamlValue("value" + step.ToString(CultureInfo.InvariantCulture));
+            var position = expected.FindIndex(entry => ReferenceEquals(entry.Key, key));
+            switch (random.Next(8))
+            {
+                case 0:
+                    if (position >= 0)
+                    {
+                        Assert.Throws<ArgumentException>(() => mapping.Add(key, value));
+                    }
+                    else
+                    {
+                        mapping.Add(key, value);
+                        expected.Add(new(key, value));
+                    }
+
+                    break;
+
+                case 1:
+                    mapping[key] = value;
+                    if (position >= 0)
+                    {
+                        expected[position] = new(key, value);
+                    }
+                    else
+                    {
+                        expected.Add(new(key, value));
+                    }
+
+                    break;
+
+                case 2:
+                    Assert.Equal(position >= 0, mapping.Remove(key));
+                    if (position >= 0)
+                    {
+                        expected.RemoveAt(position);
+                    }
+
+                    break;
+
+                case 3:
+                    var index = random.Next(expected.Count + 1);
+                    if (position >= 0)
+                    {
+                        Assert.Throws<ArgumentException>(() => mapping.Insert(index, new(key, value)));
+                    }
+                    else
+                    {
+                        mapping.Insert(index, new(key, value));
+                        expected.Insert(index, new(key, value));
+                    }
+
+                    break;
+
+                case 4 when expected.Count > 0:
+                    var replaced = random.Next(expected.Count);
+                    if (position >= 0 && position != replaced)
+                    {
+                        Assert.Throws<ArgumentException>(() => mapping[replaced] = new(key, value));
+                    }
+                    else
+                    {
+                        mapping[replaced] = new(key, value);
+                        expected[replaced] = new(key, value);
+                    }
+
+                    break;
+
+                case 5 when expected.Count > 0:
+                    var removed = random.Next(expected.Count);
+                    mapping.RemoveAt(removed);
+                    expected.RemoveAt(removed);
+                    break;
+
+                case 6 when random.Next(20) == 0:
+                    mapping.Clear();
+                    expected.Clear();
+                    break;
+            }
+
+            Assert.Equal(expected, mapping.ToList());
+            Assert.HasCount(expected.Count, mapping);
+            foreach (var node in nodes)
+            {
+                var expectedIndex = expected.FindIndex(entry => ReferenceEquals(entry.Key, node));
+                Assert.Equal(expectedIndex >= 0, mapping.ContainsKey(node));
+                Assert.Equal(expectedIndex, mapping.IndexOf(new(node, null)));
+                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[node]);
+                Assert.Equal(expectedIndex >= 0, mapping.TryGetValue(node, out var found));
+                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, found);
+                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[((YamlValue)node).Value]);
+            }
+
+            var clone = (YamlMapping)mapping.DeepClone();
+            Assert.Equal(expected.Select(entry => ((YamlValue)entry.Key).Value + "=" + ((YamlValue)entry.Value!).Value), clone.Select(entry => ((YamlValue)entry.Key).Value + "=" + ((YamlValue)entry.Value!).Value));
+        }
+    }
 }

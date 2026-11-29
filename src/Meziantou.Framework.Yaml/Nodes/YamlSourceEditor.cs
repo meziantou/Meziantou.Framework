@@ -13,6 +13,29 @@ internal static class YamlSourceEditor
 {
     private const char ByteOrderMark = '\uFEFF';
 
+    // The version of all the models: a stream whose text was written at the current version has not changed since. A
+    // stream that keeps its text observes the version, which sets its lowest bit. The next change of a node, document or
+    // stream of any model increments an observed version, so that it differs from all the versions that streams keep.
+    // Until the version is observed again, a change reads it only: the changes made on several threads do not contend.
+    private static long s_modelVersion;
+
+    internal static long ObserveModelVersion() => Interlocked.Or(ref s_modelVersion, 1) | 1;
+
+    internal static long ModelVersion => Volatile.Read(ref s_modelVersion);
+
+    internal static void OnModelChanging()
+    {
+        var version = Volatile.Read(ref s_modelVersion);
+        while ((version & 1) != 0)
+        {
+            var current = Interlocked.CompareExchange(ref s_modelVersion, version + 1, version);
+            if (current == version)
+                return;
+
+            version = current;
+        }
+    }
+
     /// <summary>The state of a node, recorded before its first change: its event, its location and its children.</summary>
     public static YamlNodeSnapshot CaptureCurrent(IYamlModelNode node)
     {
@@ -92,13 +115,19 @@ internal static class YamlSourceEditor
         return node.Snapshot ??= CaptureCurrent(node);
     }
 
-    // The nodes of the stream being written, to know whether the node of an anchor is still there
+    // The nodes of the stream being written, to know whether the node of an anchor is still there: collected the first
+    // time an alias needs them, as most streams have no alias
     [ThreadStatic]
     private static HashSet<YamlNode>? s_liveNodes;
+
+    [ThreadStatic]
+    private static YamlStream? s_liveNodesStream;
 
     // The %TAG directives of the document being written, which the text declares: a node written again uses them
     [ThreadStatic]
     private static TagDirectiveCollection? s_documentTags;
+
+    private static bool IsLive(YamlNode node) => s_liveNodesStream is { } stream && (s_liveNodes ??= CollectNodes(stream)).Contains(node);
 
     private static HashSet<YamlNode> CollectNodes(YamlStream stream)
     {
@@ -151,7 +180,8 @@ internal static class YamlSourceEditor
             return EmitStream(stream);
 
         var edits = new List<Edit>();
-        s_liveNodes = CollectNodes(stream);
+        s_liveNodes = null;
+        s_liveNodesStream = stream;
         try
         {
             foreach (var document in stream)
@@ -170,19 +200,28 @@ internal static class YamlSourceEditor
         finally
         {
             s_liveNodes = null;
+            s_liveNodesStream = null;
             s_documentTags = null;
         }
 
         if (edits.Count == 0)
             return source;
 
-        edits.Sort((a, b) => a.Start.CompareTo(b.Start));
+        // The edits are sorted by their start, then by their end: an insertion comes before a replacement at the same
+        // position, such as the entry added at the end of a nested mapping before the removal of the next entry of its
+        // parent. The sort is stable, so the insertions at the same position keep the order of the text.
+        edits = [.. edits.OrderBy(edit => edit.Start).ThenBy(edit => edit.End)];
         var crlf = source.Contains("\r\n", StringComparison.Ordinal);
         var builder = new StringBuilder(source.Length);
         var position = 0;
         for (var i = 0; i < edits.Count; i++)
         {
             var edit = edits[i];
+
+            // Edits that overlap cannot be applied to the text: the stream is written again
+            if (edit.Start < position)
+                return EmitStream(stream);
+
             builder.Append(source, position, edit.Start - position);
             var text = edit.Text;
 
@@ -307,7 +346,7 @@ internal static class YamlSourceEditor
         {
             // A copy of an anchored node: its text is the alias, which stays as long as neither the copy nor the anchored
             // node changed. Otherwise the copy is written in the flow style, which is valid where the alias was.
-            if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || s_liveNodes?.Contains(target) is not true)
+            if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || !IsLive(target))
             {
                 edits.Add(new Edit(aliasStart.Index, node.AliasEnd!.Value.Index, Emit(node, ColumnOf(source, aliasStart), inFlow: true)));
             }
@@ -364,7 +403,7 @@ internal static class YamlSourceEditor
                 }
 
                 var flowSequence = inFlow || sequence.Style is YamlStyle.Flow;
-                if (sequence.Count == snapshot.Items!.Length && sequence.Select((item, i) => ReferenceEquals(item, snapshot.Items[i])).All(same => same))
+                if (SameItems(sequence, snapshot))
                 {
                     foreach (var item in sequence)
                     {
@@ -383,6 +422,21 @@ internal static class YamlSourceEditor
 
                 return;
         }
+    }
+
+    private static bool SameItems(YamlSequence sequence, YamlNodeSnapshot snapshot)
+    {
+        var items = snapshot.Items!;
+        if (sequence.Count != items.Length)
+            return false;
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (!ReferenceEquals(sequence[i], items[i]))
+                return false;
+        }
+
+        return true;
     }
 
     private static bool SameEntries(YamlMapping mapping, YamlNodeSnapshot snapshot)

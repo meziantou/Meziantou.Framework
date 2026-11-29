@@ -138,16 +138,224 @@ public sealed class Utf8YamlReaderTests
     [InlineData("a:\n        b: c   \t\n        d: e\t # comment\n\n          \n        f: g")]
     [InlineData("- a:\n           - b\n           - c\n  d: e\n")]
     [InlineData("a:\n         b:\n\t         c: d\n")]
-    public void Read_DeepIndentation_EventsMatchParser(string yaml)
+    public void Read_DeepIndentation_EventsMatchScannerParser(string yaml)
+    {
+        AssertEventsMatchScannerParser(yaml);
+    }
+
+    // A plain key, and a plain value after "key:" or "-", that end on their line are read by a shorter path, which leaves
+    // the other scalars to the general one
+    [Theory]
+    [InlineData("a: b\nc: d\n")]
+    [InlineData("a: b")]
+    [InlineData("a: b\r\nc: d\r\n")]
+    [InlineData("a: b  \t\nc:   d\n")]
+    [InlineData("a: b # comment\nc: d#e\n")]
+    [InlineData("a: b\n# comment\nc: d\n  # indented comment\n")]
+    [InlineData("a: b\n  c\n  d\ne: f\n")]
+    [InlineData("a: b\n\n  c\ne: f\n")]
+    [InlineData("a: b\n\t\nc: d\n")]
+    [InlineData("a: b\n  \tc\n")]
+    [InlineData("a: http://example.com:80/x\nb:c: d\n")]
+    [InlineData("a: b: c\n")]
+    [InlineData("a: b:\n")]
+    [InlineData("a: café\nb: x\u00a0y\n")]
+    [InlineData("a: b\n---\nc: d\n...\n")]
+    [InlineData("a:\tb\nc: \td\n")]
+    [InlineData("- a\n- b c\n-  d\n- e: f\n  g: h\n- - i\n")]
+    [InlineData("- a\n  b\n- c\n")]
+    [InlineData("a:\n- b\n- c\nd: e\n")]
+    [InlineData("a: b\n  : c\n")]
+    [InlineData("a b: c\n1: 2\nk:\n")]
+    [InlineData("&x a: b\n!t c: d\ne: &y f\ng: !t h\n")]
+    [InlineData("? a\n: b\n")]
+    [InlineData("a: b\n c: d\n")]
+    [InlineData("a: \"b\"\nc: \"d \\\" e\"  # comment\n")]
+    [InlineData("a: \"b\n  c\"\nd: \"e\\\n  f\"\n")]
+    [InlineData("a: \"b\": c\n")]
+    [InlineData("a: \"b\"c\n")]
+    [InlineData("a: \"b\n")]
+    [InlineData("a: \"b\nc\"\n")]
+    [InlineData("- \"a\"\n- \"b\": c\n- \"d\"\n")]
+    [InlineData("- a: b\n  c: d\n- e:\n- f :g\n- h: i: j\n")]
+    [InlineData("- a:b\n- a : b\n- 1: 2\n-   c: d\n    e: f\n")]
+    [InlineData("- a: b\n   c: d\n")]
+    [InlineData("- a: b\n c: d\n")]
+    [InlineData("a: 'b'\nc: 'd''e' # f\ng: 'h\n  i'\n")]
+    [InlineData("a: 'b': c\n")]
+    [InlineData("- 'a'\n- 'b': c\n")]
+    [InlineData("a: [b, c]\nd: {}\ne: []\nf: {g: h}\n- [i]\n- {j: k}\n")]
+    [InlineData("a: [b]: c\n")]
+    [InlineData("- [a]: b\n- {c: d}: e\n")]
+    [InlineData("a: [b,\n  c]\nd: e\n")]
+    [InlineData("a:\n  b: c\n  d:\n    e: f\ng:\n- h\n- i\nj:\n  - k\n")]
+    [InlineData("a:   \n  b: c\nd: # comment\n  e: f\n")]
+    [InlineData("a:\n\n  b: c\n")]
+    [InlineData("a:\n  b\nc:\nd: e\n")]
+    [InlineData("a:\n  \tb: c\n")]
+    [InlineData("a:\n\t- b\n")]
+    [InlineData("a:\n  b:c\n  d: e\n")]
+    [InlineData("a:\r\n  b: c\r\n  d:\r\n  - e\r\n")]
+    [InlineData("a:\r  b: c\r")]
+    [InlineData("a:\n  -b\n  - c\n")]
+    [InlineData("a:\n---\nb:\n...\n")]
+    [InlineData("a:\n-\n- b\n")]
+    [InlineData("a:\n  b: c\n d: e\n")]
+    [InlineData("a:\n  'b': c\n  \"d\": e\n  [f]: g\n")]
+    [InlineData("a:\n  b")]
+    [InlineData("a:\n  -")]
+    public void Read_SingleLinePlainScalars_EventsMatchScannerParser(string yaml)
+    {
+        AssertEventsMatchScannerParser(yaml);
+    }
+
+    [Fact]
+    public void Read_LongImplicitKey_IsRejected()
+    {
+        var yaml = new string('k', 1025) + ": v\n";
+        Assert.Throws<SyntaxErrorException>(() => YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml))));
+        Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+        Assert.Equal(1024, ReadEvents(Encoding.UTF8.GetBytes(new string('k', 1024) + ": v\n")).Split('\n').Single(line => line.StartsWith("=VAL :k", StringComparison.Ordinal)).Length - "=VAL :".Length);
+    }
+
+    public static TheoryData<string> AllYamlTestSuiteCases() => YamlTestSuite.Ids(_ => true);
+
+    // The fast paths of the common nodes read the same tokens as the general path, and report the same errors, also with
+    // other line breaks, another indentation, and a few bytes of the grammar inserted, removed or replaced
+    [Theory]
+    [MemberData(nameof(AllYamlTestSuiteCases))]
+    public void YamlTestSuite_FastPaths_ReadTheSameTokensAsTheGeneralPath(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+        // The mutations are the same from one run to the next: string.GetHashCode is randomized
+        var random = new Random(id.Aggregate(17, (hash, c) => (hash * 31) + c));
+        foreach (var variant in GetVariants(yaml))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 1, 7]);
+            for (var i = 0; i < 20; i++)
+            {
+                AssertFastPathsReadTheSameTokens(Mutate(variant, random), [0, 7]);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CorpusDocuments))]
+    public void Corpus_FastPaths_ReadTheSameTokensAsTheGeneralPath(string name)
+    {
+        foreach (var variant in GetVariants(ReadCorpus(name)))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 7]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TestFiles))]
+    public void TestFiles_FastPaths_ReadTheSameTokensAsTheGeneralPath(string name)
+    {
+        using var reader = new StreamReader(typeof(Utf8YamlReaderTests).Assembly.GetManifestResourceStream("Meziantou.Framework.Yaml.Tests.files." + name)!);
+        foreach (var variant in GetVariants(reader.ReadToEnd()))
+        {
+            AssertFastPathsReadTheSameTokens(variant, [0, 1, 7]);
+        }
+    }
+
+    private static string[] GetVariants(string yaml) =>
+    [
+        yaml,
+        yaml.Replace("\n", "\r\n", StringComparison.Ordinal),
+        yaml.Replace("\n ", "\n         ", StringComparison.Ordinal),
+    ];
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    private static byte[] Mutate(string yaml, Random random)
+    {
+        ReadOnlySpan<byte> alphabet = " \t\n\r:#-?&*!|>'\"%@`,[]{}abc19."u8;
+        var bytes = new List<byte>(Encoding.UTF8.GetBytes(yaml));
+        var count = random.Next(1, 4);
+        for (var i = 0; i < count; i++)
+        {
+            var position = bytes.Count == 0 ? 0 : random.Next(bytes.Count);
+            switch (random.Next(3))
+            {
+                case 0:
+                    bytes.Insert(position, alphabet[random.Next(alphabet.Length)]);
+                    break;
+
+                case 1 when bytes.Count > 0:
+                    bytes.RemoveAt(position);
+                    break;
+
+                case 2 when bytes.Count > 0:
+                    bytes[position] = alphabet[random.Next(alphabet.Length)];
+                    break;
+            }
+        }
+
+        return [.. bytes];
+    }
+
+    private static void AssertFastPathsReadTheSameTokens(string yaml, int[] chunkSizes) => AssertFastPathsReadTheSameTokens(Encoding.UTF8.GetBytes(yaml), chunkSizes);
+
+    private static void AssertFastPathsReadTheSameTokens(byte[] utf8, int[] chunkSizes)
+    {
+        foreach (var chunkSize in chunkSizes)
+        {
+            Assert.Equal(ReadAllTokens(utf8, chunkSize, generalPathOnly: true), ReadAllTokens(utf8, chunkSize, generalPathOnly: false));
+        }
+    }
+
+    // Every field of every token, read in one buffer (chunkSize 0) or in parts like a stream, and the error that ends the input
+    private static string ReadAllTokens(byte[] utf8, int chunkSize, bool generalPathOnly)
+    {
+        var tokens = new StringBuilder();
+        try
+        {
+            var state = default(Utf8YamlReaderState);
+            var start = 0;
+            var available = chunkSize == 0 ? utf8.Length : Math.Min(chunkSize, utf8.Length);
+            while (true)
+            {
+                var isFinalBlock = start + available == utf8.Length;
+                var reader = new Utf8YamlReader(utf8.AsSpan(start, available), isFinalBlock, state) { GeneralPathOnly = generalPathOnly };
+                while (reader.Read())
+                {
+                    tokens.Append(FormattableString.Invariant($"{reader.TokenKind} {reader.TokenFlags} {reader.BufferOffset + reader.TokenStart}+{reader.TokenLength} i={reader.IndicatorOffset} k={reader.ExplicitKeyIndicatorOffset} a={reader.AnchorStart}+{reader.AnchorLength} t={reader.TagStart}+{reader.TagLength} d={reader.CurrentDepth}"));
+                    if (reader.TokenKind is Utf8YamlTokenKind.Scalar)
+                    {
+                        tokens.Append(" raw=").Append(reader.ValueIsRaw).Append(" v=").Append(reader.GetString());
+                    }
+
+                    tokens.Append('\n');
+                }
+
+                if (isFinalBlock)
+                    return tokens.ToString();
+
+                var consumed = reader.BytesConsumed;
+                state = reader.CurrentState;
+                start += consumed;
+                available = Math.Min(available - consumed + chunkSize, utf8.Length - start);
+            }
+        }
+        catch (YamlException ex)
+        {
+            return tokens.Append("error: ").Append(ex.Message).ToString();
+        }
+    }
+
+    private static void AssertEventsMatchScannerParser(string yaml)
     {
         string expected;
         try
         {
-            expected = YamlTestSuite.ReadEvents(Parser.CreateParser(new StringReader(yaml)));
+            expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
         }
         catch (YamlException)
         {
-            Assert.ThrowsAny<YamlException>(() => ReadEvents(Encoding.UTF8.GetBytes(yaml)));
+            var bytes = Encoding.UTF8.GetBytes(yaml);
+            Assert.ThrowsAny<YamlException>(() => ReadEvents(bytes));
+            Assert.ThrowsAny<YamlException>(() => ReadEventsAndPositions(bytes, chunkSize: 3));
             return;
         }
 

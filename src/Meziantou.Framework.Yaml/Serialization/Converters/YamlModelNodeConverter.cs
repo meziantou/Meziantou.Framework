@@ -102,7 +102,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         reader.Read();
 
         var keys = new List<YamlNode>();
-        var contents = new Dictionary<YamlNode, YamlNode?>();
+        var values = new List<YamlNode?>();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
             if (reader.TokenType == YamlTokenType.None)
@@ -119,14 +119,14 @@ internal sealed class YamlModelNodeConverter : YamlConverter
             }
 
             keys.Add(key);
-            contents[key] = value;
+            values.Add(value);
         }
 
         var mappingEnd = reader.CurrentEvent as MappingEnd
             ?? throw new YamlException(reader.SourceName, reader.Start, reader.End, "Expected the end of a YAML mapping.");
         reader.Read();
 
-        var mapping = new YamlMapping(mappingStart, mappingEnd, keys, contents);
+        var mapping = new YamlMapping(mappingStart, mappingEnd, keys, values);
         RegisterAnchor(mapping, context);
         return mapping;
     }

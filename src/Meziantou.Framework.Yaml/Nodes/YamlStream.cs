@@ -53,6 +53,10 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
         var parser = Parser.CreateParser(new StringReader(text), effectiveOptions.EffectiveMaxDepth, effectiveOptions.SourceName);
         var result = Load(new EventReader(parser), effectiveOptions, trackSource: true);
         result.SourceText = text;
+
+        // Written back unchanged, a stream is its text
+        result._preservedText = text;
+        result._preservedTextVersion = YamlSourceEditor.ObserveModelVersion();
         return result;
     }
 
@@ -66,7 +70,8 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// <remarks>
     /// A changed scalar replaces the text of the scalar. An entry added to or removed from a block mapping or sequence
     /// adds or removes its lines. Other changes, such as reordered entries or a changed flow collection, rewrite the
-    /// smallest node that contains them. A stream that was not loaded from a text is written like <see cref="WriteTo(TextWriter, bool)"/>.
+    /// smallest node that contains them. A stream that was not loaded from a text is written like <see cref="WriteTo(TextWriter, bool)"/>,
+    /// without its comments and layout. So is a stream whose changes rewrite ranges of the text that overlap.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
     public void WritePreservingFormatting(TextWriter writer)
@@ -81,8 +86,21 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// </summary>
     public string ToStringPreservingFormatting()
     {
-        return YamlSourceEditor.Render(this);
+        // The text is written again only when a node of a model changed since the last time
+        if (_preservedText is not null && _preservedTextVersion == YamlSourceEditor.ModelVersion)
+            return _preservedText;
+
+        // The version is observed before the text is written: a change made while it is written changes the version
+        var version = YamlSourceEditor.ObserveModelVersion();
+        var text = YamlSourceEditor.Render(this);
+        _preservedText = text;
+        _preservedTextVersion = version;
+        return text;
     }
+
+    // The last text written by ToStringPreservingFormatting, and the version of the models it was written at
+    private string? _preservedText;
+    private long _preservedTextVersion;
 
     /// <summary>Loads data.</summary>
     public static YamlStream Load(EventReader eventReader)
@@ -220,6 +238,7 @@ public class YamlStream : IList<YamlStreamDocument>, IYamlModelNode
     /// <summary>Records the state of the stream before its first change.</summary>
     internal void OnChanging()
     {
+        YamlSourceEditor.OnModelChanging();
         if (IsTracked && Snapshot is null)
         {
             Snapshot = YamlSourceEditor.CaptureCurrent(this);

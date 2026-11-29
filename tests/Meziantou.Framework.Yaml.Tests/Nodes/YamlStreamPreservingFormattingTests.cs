@@ -294,6 +294,154 @@ public sealed class YamlStreamPreservingFormattingTests
         return writer.ToString();
     }
 
+    public static TheoryData<string, string, string> AdjacentEdits()
+    {
+        var result = new TheoryData<string, string, string>();
+        foreach (var nested in (string[])["mapping", "sequence"])
+        {
+            foreach (var nestedEdit in (string[])["none", "add", "remove", "replace"])
+            {
+                foreach (var parentEdit in (string[])["none", "add", "remove next", "replace next", "add before next", "remove nested"])
+                {
+                    result.Add(nested, nestedEdit, parentEdit);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    // The edits of a nested collection and the ones of its parent can start at the same position, such as an entry added
+    // at the end of a nested mapping and the removal of the next entry of the parent: they are applied in the order of
+    // the text, and the result reads as the model
+    [Theory]
+    [MemberData(nameof(AdjacentEdits))]
+    public void ToStringPreservingFormatting_NestedAndParentEdits_ReadAsTheModel(string nested, string nestedEdit, string parentEdit)
+    {
+        var stream = Load("""
+            # header
+            name: web
+            env:
+              LEVEL: info
+              # retries
+              RETRIES: 3
+            ports:
+              - 80
+              - 443
+            flow: {a: 1, b: [x, y]}
+            last: end
+            """);
+        var root = Root(stream);
+        var nestedKey = nested is "mapping" ? "env" : "ports";
+        var nextKey = nested is "mapping" ? "ports" : "flow";
+        switch ((nested, nestedEdit))
+        {
+            case ("mapping", "add"):
+                ((YamlMapping)root["env"]!).Add(new YamlValue("MODE"), new YamlValue("fast"));
+                break;
+            case ("mapping", "remove"):
+                ((YamlMapping)root["env"]!).Remove("RETRIES");
+                break;
+            case ("mapping", "replace"):
+                ((YamlMapping)root["env"]!)["RETRIES"] = new YamlValue("5");
+                break;
+            case ("sequence", "add"):
+                ((YamlSequence)root["ports"]!).Add(new YamlValue("8080"));
+                break;
+            case ("sequence", "remove"):
+                ((YamlSequence)root["ports"]!).RemoveAt(1);
+                break;
+            case ("sequence", "replace"):
+                ((YamlSequence)root["ports"]!)[1] = new YamlValue("8443");
+                break;
+        }
+
+        switch (parentEdit)
+        {
+            case "add":
+                root.Add(new YamlValue("added"), new YamlValue("value"));
+                break;
+            case "remove next":
+                root.Remove(nextKey);
+                break;
+            case "replace next":
+                root[nextKey] = new YamlValue("replaced");
+                break;
+            case "add before next":
+                var entries = root.ToList();
+                var index = entries.FindIndex(entry => entry.Key is YamlValue { Value: var key } && key == nextKey);
+                root.Insert(index, new KeyValuePair<YamlNode, YamlNode?>(new YamlValue("inserted"), new YamlValue("value")));
+                break;
+            case "remove nested":
+                root.Remove(nestedKey);
+                break;
+        }
+
+        var text = stream.ToStringPreservingFormatting();
+        Assert.StartsWith("# header\n", text, StringComparison.Ordinal);
+        Assert.Equal(stream.ToString(), Load(text).ToString());
+    }
+
+    public static TheoryData<string> ValidYamlTestSuiteIds() => YamlTestSuite.Ids(testCase => !testCase.Error);
+
+    // A stream that did not change is its text, which it returns without writing it again
+    [Theory]
+    [MemberData(nameof(ValidYamlTestSuiteIds))]
+    public void YamlTestSuite_UnchangedStream_IsItsText(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+        foreach (var variant in (string[])[yaml, yaml.Replace("\n", "\r\n", StringComparison.Ordinal)])
+        {
+            YamlStream stream;
+            try
+            {
+                stream = Load(variant);
+            }
+            catch (YamlException)
+            {
+                // A case the model does not load, such as one with an alias to an anchor that it does not support
+                continue;
+            }
+
+            Assert.Equal(variant, stream.ToStringPreservingFormatting());
+            Assert.Equal(variant, YamlSourceEditor.Render(stream));
+        }
+    }
+
+    // The text written again is reused until a node of a model changes, in any thread: every change gives the text of the change
+    [Fact]
+    public void ToStringPreservingFormatting_AfterEachChange_WritesTheChange()
+    {
+        var stream = Load(Source);
+        Assert.Equal(Source, stream.ToStringPreservingFormatting());
+
+        var root = Root(stream);
+        var added = new YamlValue("first");
+        var changes = new (string Name, Action Change)[]
+        {
+            ("value", () => ((YamlValue)root["name"]!).Value = "api"),
+            ("anchor", () => ((YamlValue)root["image"]!).Anchor = "img"),
+            ("style", () => ((YamlValue)root["image"]!).Style = ScalarStyle.SingleQuoted),
+            ("indexer", () => root["name"] = new YamlValue("worker")),
+            ("added entry", () => ((YamlMapping)root["env"]!).Add(new YamlValue("MODE"), added)),
+            ("node that was not loaded", () => added.Value = "second"),
+            ("removed entry", () => root.Remove("flow")),
+            ("sequence", () => ((YamlSequence)root["ports"]!).Add(new YamlValue("8080"))),
+            ("container style", () => ((YamlMapping)root["env"]!).Style = YamlStyle.Flow),
+            ("document", () => stream.Add(new YamlStreamDocument { Contents = new YamlValue("next") })),
+        };
+
+        foreach (var (name, change) in changes)
+        {
+            var before = stream.ToStringPreservingFormatting();
+            change();
+            var after = stream.ToStringPreservingFormatting();
+            Assert.NotEqual(before, after);
+            Assert.Equal(YamlSourceEditor.Render(stream), after);
+            Assert.Equal(after, stream.ToStringPreservingFormatting(), $"The text after the change of the {name} changed");
+        }
+    }
+
     private static YamlStream Load(string yaml) => YamlStream.Load(new StringReader(yaml), new YamlSerializerOptions { MaxAliasExpansionNodeCount = 100_000 });
 
     private static YamlMapping Root(YamlStream stream) => (YamlMapping)stream[0].Contents!;

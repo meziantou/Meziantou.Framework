@@ -17,9 +17,21 @@ internal static class YamlModelText
     /// For a node, the directives of the text that it is written in: the emitter writes the tags with them, but does not
     /// write them. <see langword="null"/> writes the directives that the tags of the node need.
     /// </param>
-    internal static void WriteTo(IYamlModelNode node, IEmitter emitter, bool suppressDocumentTags, TagDirectiveCollection? declaredTags)
+    /// <param name="writesEvents">
+    /// Whether the events of the nodes are given to an <see cref="Emitter"/>, which otherwise writes the nodes directly.
+    /// The tests set it, to check that both ways write the same text.
+    /// </param>
+    internal static void WriteTo(IYamlModelNode node, IEmitter emitter, bool suppressDocumentTags, TagDirectiveCollection? declaredTags, bool writesEvents = false)
     {
         ArgumentNullException.ThrowIfNull(emitter);
+
+        // The emitter of the library writes the nodes without their events, which is faster. Another emitter, including a
+        // type derived from it that implements the interface again, gets the events.
+        if (!writesEvents && emitter.GetType() == typeof(Emitter) && emitter is Emitter { HasNoPendingEvent: true } direct)
+        {
+            WriteDirectly(node, direct, suppressDocumentTags, declaredTags);
+            return;
+        }
 
         // The emitter expects a stream, and a node inside a document. A stream provides both, even when it has no
         // document at all, and a document provides the latter.
@@ -52,6 +64,51 @@ internal static class YamlModelText
 
             emitter.Emit(evnt);
         }
+    }
+
+    // The events of the loop above, with the nodes in place of the events of their contents
+    private static void WriteDirectly(IYamlModelNode node, Emitter emitter, bool suppressDocumentTags, TagDirectiveCollection? declaredTags)
+    {
+        switch (node)
+        {
+            case YamlStream stream:
+                emitter.Emit(stream.StreamStart);
+                for (var i = 0; i < stream.Count; i++)
+                {
+                    WriteDocumentDirectly(stream[i], emitter, suppressDocumentTags);
+                }
+
+                emitter.Emit(stream.StreamEnd);
+                break;
+
+            case YamlStreamDocument document:
+                emitter.Emit(new StreamStart());
+                WriteDocumentDirectly(document, emitter, suppressDocumentTags);
+                break;
+
+            case YamlNode contents:
+                emitter.Emit(new StreamStart());
+                emitter.EmitDocumentStartDirect(declaredTags is null
+                    ? new DocumentStart(version: null, GetTagDirectives(contents, declared: null, keepDeclared: false), isImplicit: true)
+                    : new DocumentStart(version: null, declaredTags, isImplicit: true) { WritesTagDirectives = false }, contents);
+                emitter.EmitDocumentContentDirect(contents);
+                break;
+        }
+    }
+
+    private static void WriteDocumentDirectly(YamlStreamDocument document, Emitter emitter, bool suppressDocumentTags)
+    {
+        // The event belongs to the document, so changing its directives would change the model: the emitter gets a copy
+        var documentStart = document.DocumentStart;
+        var tags = GetTagDirectives(document.Contents, documentStart.Tags, keepDeclared: !suppressDocumentTags);
+        if (!ReferenceEquals(tags, documentStart.Tags))
+        {
+            documentStart = new DocumentStart(documentStart.Version, tags, documentStart.IsImplicit, documentStart.Start, documentStart.End);
+        }
+
+        emitter.EmitDocumentStartDirect(documentStart, document.Contents);
+        emitter.EmitDocumentContentDirect(document.Contents);
+        emitter.Emit(document.DocumentEnd);
     }
 
     /// <summary>

@@ -145,7 +145,11 @@ Assert.Equal("""
   invariant culture.
 - [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping) is also a list: [Insert](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping.Insert) adds an entry at a given position.
 - [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo) writes a stream to a `TextWriter`, or to an [emitter](07-ParserAndEmitter.md), and a
-  document and a node have the same methods. `ToString` returns their YAML, trimmed.
+  document and a node have the same methods. `ToString` returns their YAML, trimmed. The emitter of the library writes the
+  nodes directly, which is faster; another implementation of `IEmitter` receives their parsing events. Both write the
+  same text.
+- [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) and [YamlContainer](cref:Meziantou.Framework.Yaml.Nodes.YamlContainer)
+  cannot be derived from outside the library: a node is a mapping, a sequence or a value.
 - [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlNode.WriteTo) writes the nodes again, without the comments and the layout of the text. To keep them, see
   [Keep the formatting](#keep-the-formatting).
 - A tag that is neither a local tag nor a URI, such as the `tag.com,2000:app/foo` of `%TAG !e! tag.com,2000:app/`, has

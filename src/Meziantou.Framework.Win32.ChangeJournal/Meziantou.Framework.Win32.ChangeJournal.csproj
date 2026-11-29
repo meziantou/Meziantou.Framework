@@ -5,7 +5,7 @@
     <IsBrowserCompatible>false</IsBrowserCompatible>
     <IsTrimmable>false</IsTrimmable>
     <RootNamespace>Meziantou.Framework.Win32</RootNamespace>
-    <Version>5.0.9</Version>
+    <Version>5.0.10</Version>
     <Description>Allow to access the Windows Change Journal to quickly detect changed files</Description>
     <PackageTags>windows, win32, change-journal, usn-journal, ntfs, file-system</PackageTags>
   </PropertyGroup>

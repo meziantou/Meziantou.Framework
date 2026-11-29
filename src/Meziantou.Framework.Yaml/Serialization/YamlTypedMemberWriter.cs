@@ -81,6 +81,28 @@ internal sealed class YamlTypedMemberWriter<TValue>(YamlConverter<TValue> conver
     // Most members keep the styles of the writer: their value is written without the scopes that would restore them
     private readonly bool _hasStyles = info.BlockSequenceMappingStyle is not YamlSequenceItemStyle.Default || info.BlockSequenceSequenceStyle is not YamlSequenceItemStyle.Default || info.StringStyle is not ScalarStyle.Any;
 
+    // The name, analyzed once by the writer, like the generated serializers do
+    private readonly YamlEncodedName _name = new(info.Name);
+
+    // The built-in converters of these types write the value with one call of the writer, which writes it with the name
+    private readonly EntryKind _entryKind = converter switch
+    {
+        Converters.YamlStringConverter => EntryKind.String,
+        Converters.YamlInt32Converter => EntryKind.Int32,
+        Converters.YamlInt64Converter => EntryKind.Int64,
+        Converters.YamlBooleanConverter => EntryKind.Boolean,
+        _ => EntryKind.None,
+    };
+
+    private enum EntryKind
+    {
+        None,
+        String,
+        Int32,
+        Int64,
+        Boolean,
+    }
+
     public override void Write(YamlWriter writer, object instance)
     {
         var value = getter(instance);
@@ -99,13 +121,34 @@ internal sealed class YamlTypedMemberWriter<TValue>(YamlConverter<TValue> conver
                 return;
         }
 
-        writer.WritePropertyName(info.Name);
         if (!_hasStyles)
         {
+            // The converter of the kind is the one of TValue: the value has this type, and the JIT removes the box of the cast
+            switch (_entryKind)
+            {
+                case EntryKind.String:
+                    writer.WriteString(_name, (string?)(object?)value);
+                    return;
+
+                case EntryKind.Int32:
+                    writer.WriteScalar(_name, (int)(object)value!);
+                    return;
+
+                case EntryKind.Int64:
+                    writer.WriteScalar(_name, (long)(object)value!);
+                    return;
+
+                case EntryKind.Boolean:
+                    writer.WriteScalar(_name, (bool)(object)value!);
+                    return;
+            }
+
+            writer.WritePropertyName(_name);
             converter.Write(writer, value);
             return;
         }
 
+        writer.WritePropertyName(_name);
         using var styleScope = writer.PushBlockSequenceItemStyle(info.BlockSequenceMappingStyle, info.BlockSequenceSequenceStyle);
         using var stringStyleScope = writer.PushStringStyle(info.StringStyle);
         converter.Write(writer, value);

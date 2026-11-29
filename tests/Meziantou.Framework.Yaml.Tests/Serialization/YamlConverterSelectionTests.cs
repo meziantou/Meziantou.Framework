@@ -119,6 +119,33 @@ public sealed class YamlConverterSelectionTests
         Assert.Equal("HELLO", YamlSerializer.Deserialize<string>("hello", options));
     }
 
+    // The members of the built-in types are written with their name in one call, which a custom converter of their type replaces
+    [Fact]
+    public void Serialize_UsesCustomConvertersForMembers()
+    {
+        var value = new ScalarMembers { Text = "hello", Number = 5, Big = 6, Flag = true };
+        var options = new YamlSerializerOptions();
+        var customOptions = new YamlSerializerOptions { Converters = [new UpperCaseStringConverter(), new Int42FactoryConverter()] };
+
+        // The typed writers of the members are created by the first value, and write the next ones
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal("Text: hello\nNumber: 5\nBig: 6\nFlag: true\n", YamlSerializer.Serialize(value, options));
+            Assert.Equal("Text: HELLO\nNumber: 42\nBig: 6\nFlag: true\n", YamlSerializer.Serialize(value, customOptions));
+        }
+    }
+
+    private sealed class ScalarMembers
+    {
+        public string? Text { get; set; }
+
+        public int Number { get; set; }
+
+        public long Big { get; set; }
+
+        public bool Flag { get; set; }
+    }
+
     private sealed class Int42Converter : YamlConverter<int>
     {
         public override int Read(YamlReader reader)

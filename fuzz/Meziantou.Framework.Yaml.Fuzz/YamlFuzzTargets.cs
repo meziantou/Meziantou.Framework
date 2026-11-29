@@ -1678,7 +1678,29 @@ public static class YamlFuzzTargets
                 }
 
                 FuzzAssert.Equal(WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: true), WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: false), $"The dictionary key {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
+                FuzzAssert.Equal(WriteEncodedName(text, keyOptions, writesInFull: true), WriteEncodedName(text, keyOptions, writesInFull: false), $"The encoded name {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
             }
+        }
+
+        // The text as an encoded name, and as its string value
+        static string WriteEncodedName(string text, YamlSerializerOptions options, bool writesInFull)
+        {
+            var name = new Yaml.Serialization.YamlEncodedName(text);
+            var builder = new StringBuilder();
+            var writer = new Yaml.Serialization.YamlWriter(builder, options) { WritesEveryEncodedNameInFull = writesInFull };
+            writer.UseBufferedOutput();
+            writer.WriteStartSequence();
+            writer.WriteStartMapping();
+            writer.WriteString(name, text);
+            writer.WritePropertyName(name);
+            writer.WriteNullValue();
+            writer.WriteScalar(name, text.Length);
+            writer.WriteScalar(name, -(long)text.Length);
+            writer.WriteScalar(name, text.Length % 2 == 0);
+            writer.WriteEndMapping();
+            writer.WriteEndSequence();
+            writer.CompleteBufferedOutput();
+            return builder.ToString();
         }
 
         static string WriteDictionaryKey(string key, YamlSerializerOptions options, bool writesEveryKeyInFull)

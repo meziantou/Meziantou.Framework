@@ -416,6 +416,87 @@ public sealed class YamlWriter : YamlReaderWriterBase
         CompleteValueAfterContainer();
     }
 
+    /// <summary>Writes a mapping key that was analyzed once, such as the name of a member.</summary>
+    /// <param name="name">The key.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(string)"/> for <see cref="YamlEncodedName.Name"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WritePropertyName(YamlEncodedName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value: null))
+        {
+            WritePropertyNameCore(name.Name, ScalarStyle.Any);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its string value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>
+    /// The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteString(string?)"/>,
+    /// written in one copy for the most common entries: a plain key and a plain value in a block mapping.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteString(YamlEncodedName name, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (value is null || (!TryWriteEncodedBlockEntry(name, value) && !TryWriteEncodedBlockEntryWithAnalysis(name, value)))
+        {
+            WritePropertyName(name);
+            WriteString(value);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its integer value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(int)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, int value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its integer value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(long)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, long value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its boolean value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(bool)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
     /// <summary>Writes a mapping key.</summary>
     /// <param name="name">The key name.</param>
     /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
@@ -444,6 +525,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
             WritePropertyNameCore(name, ScalarStyle.Any);
         }
     }
+
 
     /// <summary>Writes a dictionary key the way the built-in dictionary converters write it.</summary>
     /// <param name="key">The key.</param>
@@ -1696,6 +1778,215 @@ public sealed class YamlWriter : YamlReaderWriterBase
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether every key of a <see cref="YamlEncodedName"/> is written by the general path
+    /// of <see cref="WritePropertyName(string)"/>, even the ones of <see cref="TryWriteEncodedBlockEntry(YamlEncodedName, string?)"/>. The tests set it,
+    /// to check that both ways write the same text.
+    /// </summary>
+    internal bool WritesEveryEncodedNameInFull { get; set; }
+
+    /// <summary>
+    /// Writes a block mapping key of a <see cref="YamlEncodedName"/> that is written plain, as <see cref="TryWriteCachedPlainBlockKey"/>
+    /// does, and its value when it is a string that <see cref="IsUnambiguousPlainString"/> writes plain, after its space, as
+    /// <see cref="WriteString(string?)"/> does: the entry in one copy to the buffer.
+    /// </summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value, or <see langword="null"/> to write the key only.</param>
+    /// <returns><see langword="false"/> when the key or the value is not such a key or value, or not at a key position: nothing is written.</returns>
+    private bool TryWriteEncodedBlockEntry(YamlEncodedName name, string? value)
+    {
+        if (WritesEveryEncodedNameInFull || !name.IsPlainBlockKey || !_preferPlainStyle || _isJsonSchema || _depth == 0 || IsFlow || _pendingTag is not null || _pendingAnchor is not null || _suppressNextNewLine || _chars is not { } chars)
+            return false;
+
+        ref var frame = ref _frames[_depth - 1];
+        if (frame.Kind is not ContainerKind.Mapping || !frame.ExpectingKey)
+            return false;
+
+        // What EnsureContainerStarted, WriteNewLine and WriteIndent write before the key
+        int prefixLength;
+        int indent;
+        switch (frame.PendingStart)
+        {
+            case PendingStartKind.SequenceItemCompact:
+                prefixLength = 1;
+                indent = 0;
+                break;
+
+            case PendingStartKind.None when !frame.HasContent:
+                return false;
+
+            case PendingStartKind.Root:
+                return false;
+
+            default:
+                prefixLength = 1;
+                indent = frame.Indent;
+                break;
+        }
+
+        var keyText = name.Name;
+        var keyLength = prefixLength + indent + keyText.Length + 1;
+        var length = value is null ? keyLength : keyLength + 1 + value.Length;
+        if (length > chars.Length - _charCount || (value is not null && !IsUnambiguousPlainString(value)))
+            return false;
+
+        var destination = chars.AsSpan(_charCount, length);
+        destination[0] = frame.PendingStart is PendingStartKind.SequenceItemCompact ? ' ' : '\n';
+        destination.Slice(prefixLength, indent).Fill(' ');
+        keyText.CopyTo(destination[(prefixLength + indent)..]);
+        destination[keyLength - 1] = ':';
+        if (value is not null)
+        {
+            destination[keyLength] = ' ';
+            value.CopyTo(destination[(keyLength + 1)..]);
+        }
+
+        _charCount += length;
+
+        frame.PendingStart = PendingStartKind.None;
+        frame.HasContent = true;
+
+        // After the value, the mapping expects its next key, as CompleteValueAfterScalar sets
+        frame.ExpectingKey = value is not null;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a block mapping entry of a <see cref="YamlEncodedName"/> as <see cref="TryWriteEncodedBlockEntry(YamlEncodedName, string?)"/>
+    /// does, with a number that <see cref="WriteScalar(long)"/> writes plain as it is
+    /// formatted: the number is formatted to the buffer after the key, and nothing is written when it does not fit.
+    /// </summary>
+    private bool TryWriteEncodedBlockEntry<T>(YamlEncodedName name, T value)
+        where T : ISpanFormattable
+    {
+        if (!TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        if (keyLength + 1 + FormattedScalarLength > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount);
+        if (!value.TryFormat(destination.Slice(keyLength + 1, FormattedScalarLength), out var written, format: default, CultureInfo.InvariantCulture))
+            return false;
+
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        CompleteEncodedBlockEntry(keyLength + 1 + written, hasValue: true);
+        return true;
+    }
+
+    private bool TryWriteEncodedBlockEntry(YamlEncodedName name, bool value)
+    {
+        if (!TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var text = value ? "true" : "false";
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        var length = keyLength + 1 + text.Length;
+        if (length > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount, length);
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        text.CopyTo(destination[(keyLength + 1)..]);
+        CompleteEncodedBlockEntry(length, hasValue: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a block mapping entry of a <see cref="YamlEncodedName"/> and a string that <see cref="IsUnambiguousPlainString"/>
+    /// does not recognize, with the analysis of <see cref="WriteStringCore"/>: a plain string after the key in one copy, and
+    /// a string to quote with the escapes of <see cref="WriteEscaped"/> right after the key.
+    /// </summary>
+    /// <returns><see langword="false"/> when the key or the value is not such a key or value, or not at a key position: nothing is written.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryWriteEncodedBlockEntryWithAnalysis(YamlEncodedName name, string value)
+    {
+        // An empty string and a style other than Any have their own paths, and the quoting of a document marker depends on
+        // the column of the value, which the analysis below does not know
+        if (value.Length == 0 || _stringStyle is not ScalarStyle.Any || StartsWithDocumentMarker(value) || !TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        if (keyLength + 1 > chars.Length - _charCount)
+            return false;
+
+        // The analysis of WriteStringCore after IsUnambiguousPlainString, for a value that follows its key
+        var isPlain = _preferPlainStyle && IsPlainSafe(value, isKey: false, isFlow: false, writer: null) && !ShouldQuoteAmbiguousScalar(value) && IsPlainAllowedBySchema(value);
+        if (isPlain && keyLength + 1 + value.Length > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount);
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        if (isPlain)
+        {
+            value.CopyTo(destination[(keyLength + 1)..]);
+            CompleteEncodedBlockEntry(keyLength + 1 + value.Length, hasValue: true);
+            return true;
+        }
+
+        CompleteEncodedBlockEntry(keyLength + 1, hasValue: true);
+        Write('"');
+        WriteEscaped(value);
+        Write('"');
+        return true;
+    }
+
+    // Whether the next key can be the key of a YamlEncodedName written in one copy, and what EnsureContainerStarted,
+    // WriteNewLine and WriteIndent write before it: a line break or a space, and the indentation
+    private bool TryGetEncodedBlockKeyLayout(YamlEncodedName name, out int prefixLength, out int indent, [NotNullWhen(true)] out char[]? chars)
+    {
+        prefixLength = 0;
+        indent = 0;
+        chars = _chars;
+        if (WritesEveryEncodedNameInFull || !name.IsPlainBlockKey || !_preferPlainStyle || _isJsonSchema || _depth == 0 || IsFlow || _pendingTag is not null || _pendingAnchor is not null || _suppressNextNewLine || chars is null)
+            return false;
+
+        ref var frame = ref _frames[_depth - 1];
+        if (frame.Kind is not ContainerKind.Mapping || !frame.ExpectingKey)
+            return false;
+
+        switch (frame.PendingStart)
+        {
+            case PendingStartKind.SequenceItemCompact:
+                prefixLength = 1;
+                return true;
+
+            case PendingStartKind.None when !frame.HasContent:
+                return false;
+
+            case PendingStartKind.Root:
+                return false;
+
+            default:
+                prefixLength = 1;
+                indent = frame.Indent;
+                return true;
+        }
+    }
+
+    private void WriteEncodedBlockKey(Span<char> destination, YamlEncodedName name, int prefixLength, int indent)
+    {
+        destination[0] = _frames[_depth - 1].PendingStart is PendingStartKind.SequenceItemCompact ? ' ' : '\n';
+        destination.Slice(prefixLength, indent).Fill(' ');
+        name.Name.CopyTo(destination[(prefixLength + indent)..]);
+        destination[prefixLength + indent + name.Name.Length] = ':';
+    }
+
+    private void CompleteEncodedBlockEntry(int length, bool hasValue)
+    {
+        _charCount += length;
+        ref var frame = ref _frames[_depth - 1];
+        frame.PendingStart = PendingStartKind.None;
+        frame.HasContent = true;
+
+        // After the value, the mapping expects its next key, as CompleteValueAfterScalar sets
+        frame.ExpectingKey = hasValue;
+    }
+
+    /// <summary>
     /// Gets or sets a value indicating whether every dictionary key is written by the general path of
     /// <see cref="WritePropertyName(string)"/>, even the ones of <see cref="TryWriteUnambiguousPlainBlockKey"/>. The tests set it,
     /// to check that both ways write the same text.
@@ -2182,15 +2473,15 @@ public sealed class YamlWriter : YamlReaderWriterBase
         if (value.Length == 0 || !char.IsAsciiLetter(value[^1]))
             return false;
 
-        // .NET reads "NaN" and "Infinity" in any casing, with white space around them and a sign: the parser is not run
-        // for a word of another length, such as "oscar" or "TCP"
+        // .NET reads "NaN" and "Infinity" in any casing, with white space around them and a sign: the words
+        // are compared instead of running the parser, which costs more than the rest of the analysis for a word such as "TCP"
         var word = value.Trim();
         if (word.Length > 0 && word[0] is '+' or '-')
         {
             word = word[1..];
         }
 
-        return word.Length is 3 or 8 && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        return word.Equals("NaN", StringComparison.OrdinalIgnoreCase) || word.Equals("Infinity", StringComparison.OrdinalIgnoreCase);
     }
 
     // The characters of the numbers that YamlScalar and .NET read: digits, signs, '.', underscores, the exponent, the prefixes
@@ -2262,6 +2553,17 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// <see cref="GetKeyStyle"/>, for the most common keys: the checks of <see cref="IsUnambiguousPlainString"/>, which
     /// exclude the null, the merge key and the document markers, and a length that keeps the key implicit.
     /// </summary>
+    /// <summary>
+    /// The checks of <see cref="IsUnambiguousPlainKey"/> that do not depend on the options, for a key of a block mapping:
+    /// the options that the writer checks for a <see cref="YamlEncodedName"/> are the plain style and the schema.
+    /// </summary>
+    internal static bool IsUnambiguousPlainBlockKeyText(string name)
+    {
+        // GetKeyStyle for the style Any, without a tag, when the options prefer the plain style and the schema allows it: a
+        // plain key that is not a null and stays implicit, checked as if it was at the first column for the document markers
+        return name.Length <= 1024 && IsPlainSafe(name, isKey: true, isFlow: false, writer: null) && !YamlScalar.IsNull(name);
+    }
+
     internal bool IsUnambiguousPlainKey(string name)
     {
         return _preferPlainStyle &&
@@ -2277,7 +2579,11 @@ public sealed class YamlWriter : YamlReaderWriterBase
     // indicators that only start a node, and the flow indicators. '#' and ':' depend on the characters around them.
     private static readonly SearchValues<char> BlockPlainSafeCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_./+=~;$()<^\\&*!|>'\"%@`?{}[],");
 
-    private bool IsPlainSafe(ReadOnlySpan<char> value, bool isKey)
+    private bool IsPlainSafe(ReadOnlySpan<char> value, bool isKey) => IsPlainSafe(value, isKey, IsFlow, this);
+
+    // The writer gives the position of the scalar, which only matters for a document marker; without it, the scalar is
+    // checked as if it was at the first column of a line
+    private static bool IsPlainSafe(ReadOnlySpan<char> value, bool isKey, bool isFlow, YamlWriter? writer)
     {
         // Keep it conservative: if in doubt, quote.
         if (value.Length == 0)
@@ -2295,8 +2601,6 @@ public sealed class YamlWriter : YamlReaderWriterBase
         {
             return false;
         }
-
-        var isFlow = IsFlow;
 
         // The characters of PlainSafeCharacters pass every check of the loop wherever they appear, so the loop starts
         // at the first other character.
@@ -2372,7 +2676,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         // At the first column of a line, "---" and "..." end the current document, so a value starting with one
         // of them has to be quoted. Elsewhere they are ordinary characters.
-        if (IsAtLineStart && StartsWithDocumentMarker(value))
+        if ((writer is null || writer.IsAtLineStart) && StartsWithDocumentMarker(value))
         {
             return false;
         }

@@ -994,6 +994,7 @@ public sealed class YamlWriterTests
             "\t2\n", ".inf", "-.INF", ".NaN", "NaN", "nan", "-NaN", "+Infinity", "-infinity", " Infinity ", "INFINITY", "Inf", "-Inf", "~",
             "true", " true", "FALSE ", "yes", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
             "12:30", "1,000", "0.5%", "oscar", "TCP", "tango", "name", "a b", "1 2", "<<", "<", "1e", "e1", "0x", "-", "∞", "-∞",
+            "\u00a0NaN", "NaN\u00a0", "\u2003Infinity", "\u000BNaN\u000C", "+nan", "- NaN", "NaN NaN", "Infinityx",
         };
 
         // Every text of up to three characters that starts like a number, from the characters of the numbers and others
@@ -1134,6 +1135,118 @@ public sealed class YamlWriterTests
         }
 
         Assert.True(count > 10000, $"Only {count} texts were compared");
+    }
+
+    // The name of a YamlEncodedName is plain whatever its position in a block mapping when the analysis of the key says so
+    [Fact]
+    public void YamlEncodedName_IsPlainBlockKey_MatchesTheKeyStyle()
+    {
+        foreach (var key in GetTestKeys())
+        {
+            var name = new YamlEncodedName(key);
+            if (name.IsPlainBlockKey)
+            {
+                foreach (var schema in new[] { YamlSchemaKind.Core, YamlSchemaKind.Extended, YamlSchemaKind.Failsafe })
+                {
+                    var writer = CreateWriter(new YamlSerializerOptions { Schema = schema }, out _);
+                    Assert.True(writer.GetKeyStyle(key, ScalarStyle.Any) is ScalarStyle.Plain, $"{schema} '{key}'");
+                }
+            }
+        }
+
+        Assert.True(new YamlEncodedName("name").IsPlainBlockKey);
+        Assert.True(new YamlEncodedName("true").IsPlainBlockKey);
+        Assert.False(new YamlEncodedName("null").IsPlainBlockKey);
+        Assert.False(new YamlEncodedName("--- a").IsPlainBlockKey);
+    }
+
+    // WritePropertyName(YamlEncodedName) and WriteString(YamlEncodedName, string) write the text of WritePropertyName(string)
+    // and WriteString(string), in every position of a mapping, for every name and value of up to three characters
+    [Fact]
+    public void YamlEncodedName_WritesTheTextOfWritePropertyName()
+    {
+        var keys = GetTestKeys();
+        var values = new[] { "v", "true", "1", "a b", "a: b", "-", "", "line\nbreak", "---", "\u00e9", "oscar", "no", "0", "30", "25%", "--port=8080", "/healthz", "http://+:8080", "\"q\"", "--- a", "... b", "C# 14", " lead", "trail ", "NaN", "\u00a0NaN", "<<", "~", "\ud800" };
+        var scenarios = new Action<YamlWriter, YamlEncodedName, string?>[]
+        {
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WriteString(name, value); writer.WritePropertyName(name); writer.WriteString(value); writer.WriteEndMapping(); },
+            (writer, name, value) => { writer.WriteStartSequence(); writer.WriteStartMapping(); writer.WriteString(name, value); writer.WriteString(name, null); writer.WriteEndMapping(); writer.WriteEndSequence(); },
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WritePropertyName("a"); writer.WriteStartMapping(); writer.WriteString(name, value); writer.WriteEndMapping(); writer.WriteString(name, value); writer.WriteEndMapping(); },
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WriteTag("!t"); writer.WriteString(name, value); writer.WriteAnchor("a"); writer.WritePropertyName(name); writer.WriteNullValue(); writer.WriteEndMapping(); },
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WritePropertyName(name); writer.WriteString(name, value); writer.WriteEndMapping(); },
+            (writer, name, value) => { writer.WriteStartSequence(); writer.WriteStartMapping(); writer.WriteScalar(name, 12); writer.WriteScalar(name, long.MinValue); writer.WriteScalar(name, value is null); writer.WriteEndMapping(); writer.WriteEndSequence(); },
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WriteScalar(name, -1); writer.WriteAnchor("a"); writer.WriteScalar(name, 1L); writer.WritePropertyName(name); writer.WriteScalar(name, true); writer.WriteEndMapping(); },
+        };
+
+        var optionsList = new[]
+        {
+            new YamlSerializerOptions(),
+            new YamlSerializerOptions { WriteIndented = false },
+            new YamlSerializerOptions { IndentSize = 4, IndentBlockSequences = false },
+            new YamlSerializerOptions { Schema = YamlSchemaKind.Json },
+            new YamlSerializerOptions { ScalarStylePreferences = new YamlScalarStylePreferences { PreferPlainStyle = false } },
+            StringStyleOptions(ScalarStyle.SingleQuoted),
+        };
+
+        var count = 0;
+        foreach (var key in keys)
+        {
+            var name = new YamlEncodedName(key);
+            foreach (var options in optionsList)
+            {
+                foreach (var scenario in scenarios)
+                {
+                    foreach (var value in values)
+                    {
+                        Assert.Equal(Write(writesInFull: true), Write(writesInFull: false));
+                        count++;
+
+                        string Write(bool writesInFull)
+                        {
+                            var builder = new StringBuilder();
+                            var writer = new YamlWriter(builder, options) { WritesEveryEncodedNameInFull = writesInFull };
+                            writer.UseBufferedOutput();
+                            try
+                            {
+                                scenario(writer, name, value);
+                                writer.CompleteBufferedOutput();
+                            }
+                            catch (Exception exception) when (exception is InvalidOperationException or YamlException)
+                            {
+                                writer.CompleteBufferedOutput();
+                                return builder + "<" + exception.Message + ">";
+                            }
+
+                            return builder.ToString();
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 100_000, $"Only {count} texts were compared");
+    }
+
+    private static List<string> GetTestKeys()
+    {
+        var keys = new List<string> { "name", "app.kubernetes.io/name", "MyKey", "---", "...", "--- a", "<<", "null", "true", "123", "k" + new string('x', 1023), "k" + new string('x', 1024) };
+        foreach (var first in KeyStarts)
+        {
+            keys.Add(first.ToString());
+            foreach (var second in KeyCharacters)
+            {
+                keys.Add(string.Concat(first, second));
+            }
+        }
+
+        foreach (var first in "-.<#:? ")
+        {
+            keys.Add(first.ToString());
+            keys.Add(string.Concat(first, 'a'));
+            keys.Add(string.Concat(first, ' '));
+        }
+
+        return keys;
     }
 
     // The keys of the tests of the key shortcuts: the letters that start the other values, and the indicators, separators and

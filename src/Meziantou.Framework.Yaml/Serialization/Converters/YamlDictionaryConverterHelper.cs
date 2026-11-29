@@ -386,6 +386,7 @@ internal static class YamlDictionaryConverterHelper
         string containerKind,
         TDictionary? dictionary = null)
         where TDictionary : class, IDictionary<TKey, TValue>
+        where TKey : notnull
     {
         if (reader.TryReadAlias(out var rootAliasValue))
         {
@@ -424,6 +425,15 @@ internal static class YamlDictionaryConverterHelper
 
         dictionary ??= createDictionary();
         var options = reader.Options;
+        var mergeEnabled = YamlMergeKey.IsEnabled(options);
+        var checksDuplicates = options.DuplicateKeyHandling != YamlDuplicateKeyHandling.LastWins;
+
+        // The keys of the mapping, for its duplicates and its merge keys. Until a merge key adds other keys, the keys of a
+        // dictionary that starts empty are the keys of the mapping, so they are not hashed into a set too. The entries a
+        // populated dictionary already has are not keys of the mapping, so its keys get a set of their own.
+        var keysAreDictionaryKeys = dictionary.Count == 0;
+        HashSet<TKey>? seenKeys = !keysAreDictionaryKeys && (mergeEnabled || checksDuplicates) ? new HashSet<TKey>(GetKeyComparer<TDictionary, TKey, TValue>(dictionary)) : null;
+        HashSet<TKey>? explicitKeys = null;
         if (reader.ReferenceReader is not null && reader.Anchor is not null)
         {
             reader.ReferenceReader.Register(reader.Anchor, dictionary);
@@ -437,6 +447,22 @@ internal static class YamlDictionaryConverterHelper
                 throw YamlThrowHelper.ThrowExpectedScalarKey(reader);
             }
 
+            if (YamlMergeKey.IsMergeKey(reader))
+            {
+                reader.Read();
+                if (keysAreDictionaryKeys)
+                {
+                    seenKeys = new HashSet<TKey>(dictionary.Keys, GetKeyComparer<TDictionary, TKey, TValue>(dictionary));
+                    keysAreDictionaryKeys = false;
+                }
+
+                Debug.Assert(seenKeys is not null);
+                explicitKeys ??= new HashSet<TKey>(seenKeys, seenKeys.Comparer);
+                ReadAndApplyMerge<TDictionary, TKey, TValue>(reader, ref keyConverter, ref valueConverter, dictionary, explicitKeys, createDictionary, containerKind);
+                continue;
+            }
+
+            Debug.Assert(keyConverter is not null && valueConverter is not null);
             var keyLocation = reader.CurrentLocation;
             object? rawKey;
             try
@@ -457,6 +483,24 @@ internal static class YamlDictionaryConverterHelper
                 throw new YamlException(reader.SourceName, keyLocation.Start, keyLocation.End, "Dictionary key cannot be null.");
             }
 
+            var key = (TKey)rawKey;
+            explicitKeys?.Add(key);
+
+            // A duplicate is found before its value is read, so a value that is discarded is not deserialized
+            var wasSeen = keysAreDictionaryKeys
+                ? checksDuplicates && dictionary.ContainsKey(key)
+                : seenKeys is not null && !seenKeys.Add(key);
+            if (wasSeen && options.DuplicateKeyHandling == YamlDuplicateKeyHandling.Error)
+            {
+                throw YamlThrowHelper.ThrowDuplicateMappingKey(reader, key.ToString() ?? string.Empty);
+            }
+
+            if (wasSeen && options.DuplicateKeyHandling == YamlDuplicateKeyHandling.FirstWins)
+            {
+                reader.Skip();
+                continue;
+            }
+
             object? rawValue;
             try
             {
@@ -471,28 +515,96 @@ internal static class YamlDictionaryConverterHelper
                 throw new YamlException(reader.SourceName, keyLocation.Start, keyLocation.End, exception.Message, exception);
             }
 
-            var key = (TKey)rawKey;
-            if (dictionary.ContainsKey(key))
-            {
-                switch (options.DuplicateKeyHandling)
-                {
-                    case YamlDuplicateKeyHandling.Error:
-                        throw YamlThrowHelper.ThrowDuplicateMappingKey(reader, key.ToString() ?? string.Empty);
-                    case YamlDuplicateKeyHandling.FirstWins:
-                        break;
-                    case YamlDuplicateKeyHandling.LastWins:
-                        dictionary[key] = (TValue)rawValue!;
-                        break;
-                }
-            }
-            else
-            {
-                dictionary[key] = (TValue)rawValue!;
-            }
+            dictionary[key] = (TValue)rawValue!;
         }
 
         reader.Read();
         return dictionary;
+    }
+
+    // The keys of the dictionaries of the BCL are compared with the comparer they report, the others with the default one
+    private static IEqualityComparer<TKey> GetKeyComparer<TDictionary, TKey, TValue>(TDictionary dictionary)
+        where TDictionary : class, IDictionary<TKey, TValue>
+        where TKey : notnull
+    {
+        return dictionary switch
+        {
+            Dictionary<TKey, TValue> value => value.Comparer,
+            OrderedDictionary<TKey, TValue> value => value.Comparer,
+            _ => EqualityComparer<TKey>.Default,
+        };
+    }
+
+    private static void ReadAndApplyMerge<TDictionary, TKey, TValue>(
+        YamlReader reader,
+        ref YamlConverter? keyConverter,
+        ref YamlConverter? valueConverter,
+        TDictionary dictionary,
+        HashSet<TKey> explicitKeys,
+        Func<TDictionary> createDictionary,
+        string containerKind)
+        where TDictionary : class, IDictionary<TKey, TValue>
+        where TKey : notnull
+    {
+        if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
+        {
+            reader.Read();
+            return;
+        }
+
+        YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
+        if (reader.TokenType == YamlTokenType.StartMapping || reader.TokenType == YamlTokenType.Alias)
+        {
+            var merged = ReadDictionary<TDictionary, TKey, TValue>(reader, ref keyConverter, ref valueConverter, createDictionary, containerKind);
+            if (merged is not null)
+            {
+                ApplyMergeDictionary(dictionary, merged, explicitKeys);
+            }
+
+            return;
+        }
+
+        if (reader.TokenType == YamlTokenType.StartSequence)
+        {
+            reader.Read();
+            while (reader.TokenType != YamlTokenType.EndSequence)
+            {
+                YamlMergeKey.ReplayAlias(reader, typeof(TDictionary));
+                if (reader.TokenType != YamlTokenType.StartMapping && reader.TokenType != YamlTokenType.Alias)
+                {
+                    throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
+                }
+
+                var merged = ReadDictionary<TDictionary, TKey, TValue>(reader, ref keyConverter, ref valueConverter, createDictionary, containerKind);
+                if (merged is not null)
+                {
+                    ApplyMergeDictionary(dictionary, merged, explicitKeys);
+                }
+            }
+
+            reader.Read();
+            return;
+        }
+
+        throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
+    }
+
+    /// <remarks>
+    /// A key an earlier mapping of the merge already provided keeps its value, so the merged key is recorded
+    /// alongside the explicitly declared ones.
+    /// </remarks>
+    private static void ApplyMergeDictionary<TKey, TValue>(
+        IDictionary<TKey, TValue> target,
+        IEnumerable<KeyValuePair<TKey, TValue>> merged,
+        HashSet<TKey> explicitKeys)
+    {
+        foreach (var pair in merged)
+        {
+            if (explicitKeys.Add(pair.Key))
+            {
+                target[pair.Key] = pair.Value;
+            }
+        }
     }
 
     private static void ReadAndApplyMerge<TDictionary, TValue>(

@@ -67,6 +67,39 @@ public sealed class YamlUntypedObjectTests
         Assert.Equal(expected, dict["key"]);
     }
 
+    // An integer beyond the range of ulong is not rounded to a double: it keeps its exact value, and two distinct keys stay
+    // distinct
+    [Theory]
+    [InlineData("18446744073709551616", "18446744073709551616", false)]
+    [InlineData("18446744073709551617", "18446744073709551617", false)]
+    [InlineData("-9223372036854775809", "-9223372036854775809", false)]
+    [InlineData("1_8446_7440_7370_9551_617", "18446744073709551617", false)]
+    [InlineData("0x10000000000000001", "18446744073709551617", false)]
+    [InlineData("-0x10000000000000000", "-18446744073709551616", false)]
+    [InlineData("0o2000000000000000000001", "18446744073709551617", false)]
+    [InlineData("0b10000000000000000000000000000000000000000000000000000000000000001", "18446744073709551617", false)]
+    [InlineData("18446744073709551617", "18446744073709551617", true)]
+    [InlineData("123456789012345678901234567890123456789012345678901234567890", "123456789012345678901234567890123456789012345678901234567890", true)]
+    public void DeserializeObject_IntegerBeyondUInt64_IsABigInteger(string yaml, string expected, bool useSchema)
+    {
+        var options = new YamlSerializerOptions { UseSchema = useSchema };
+        var value = Assert.IsType<System.Numerics.BigInteger>(YamlSerializer.Deserialize<object>(yaml, options));
+        Assert.Equal(System.Numerics.BigInteger.Parse(expected, CultureInfo.InvariantCulture), value);
+        Assert.Equal(expected, YamlSerializer.Serialize<object>(value).TrimEnd());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeserializeObject_IntegerKeysBeyondUInt64_AreDistinct(bool useSchema)
+    {
+        var options = new YamlSerializerOptions { UseSchema = useSchema };
+        var mapping = Assert.IsType<Dictionary<object, object?>>(YamlSerializer.Deserialize<object>("{18446744073709551616: a, 18446744073709551617: b}", options));
+
+        Assert.HasCount(2, mapping);
+        Assert.Equal("b", mapping[System.Numerics.BigInteger.Parse("18446744073709551617", CultureInfo.InvariantCulture)]);
+    }
+
     [Theory]
     [InlineData("null")]
     [InlineData("Null")]

@@ -63,7 +63,7 @@ private static Product? LoadProduct(string path)
 | `string` | `string` (the return value) |
 | `ReadOnlySpan<byte>` holding UTF-8 text, read as is | `byte[]` holding UTF-8 text (the return value of [SerializeToUtf8Bytes](cref:Meziantou.Framework.Yaml.YamlSerializer.SerializeToUtf8Bytes)) |
 | `TextReader`, read as the parser needs it (a `StreamReader` by blocks of characters) | `TextWriter` |
-| `Stream`: UTF-8 as is, in one read for a seekable stream up to 1 MB and by blocks otherwise; UTF-16 or UTF-32 when it starts with their byte order mark | `Stream`, written as UTF-8 |
+| `Stream`: UTF-8 as is, in one read for a seekable stream up to 1 MB and by blocks otherwise; UTF-16 or UTF-32 when it starts with their byte order mark, where an invalid sequence, such as an unpaired surrogate, throws a [SyntaxErrorException](cref:Meziantou.Framework.Yaml.SyntaxErrorException) like invalid UTF-8 | `Stream`, written as UTF-8 |
 | | `IBufferWriter<char>` |
 
 The parser reads UTF-8: a string or a `TextReader` is converted to UTF-8 as it is read, while UTF-8 bytes and a UTF-8

@@ -274,6 +274,59 @@ public sealed class YamlDuplicateKeyHandlingTests
         Assert.Equal("b", Deserialize<DuplicateKeyConstructorConverterModel>("name: b\n", options with { PropertyNameCaseInsensitive = true }, useSourceGeneration)!.Name);
     }
 
+    // A dictionary of keys that are not strings applies the merge keys like a dictionary of string keys: the explicit keys
+    // and the earlier mappings of a merge sequence keep their values
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonStringKeyDictionary_MergeKeys_AreApplied(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions();
+        Assert.Equal([new(1, 2)], Deserialize<Dictionary<int, int>>("<<: {1: 2}\n", options, useSourceGeneration)!);
+        Assert.Equal([new(1, 1), new(2, 2), new(3, 30)], Deserialize<Dictionary<int, int>>("1: 1\n<<: {1: 10, 2: 20, 3: 30}\n2: 2\n", options, useSourceGeneration)!.OrderBy(pair => pair.Key));
+        Assert.Equal([new(1, 10), new(2, 20), new(3, 300)], Deserialize<Dictionary<int, int>>("<<: [{1: 10}, {1: 100, 2: 20}, {3: 300}]\n", options, useSourceGeneration)!.OrderBy(pair => pair.Key));
+        Assert.Equal([new(1, 10), new(2, 2)], Deserialize<Dictionary<string, Dictionary<int, int>>>("base: &b {1: 10, 2: 20}\nvalue: {<<: *b, 2: 2}\n", options with { ReferenceHandling = YamlReferenceHandling.Preserve }, useSourceGeneration)!["value"].OrderBy(pair => pair.Key));
+        Assert.Throws<YamlException>(() => Deserialize<Dictionary<int, int>>("1: 1\n<<: {2: 20}\n1: 2\n", options, useSourceGeneration));
+        Assert.Throws<YamlException>(() => Deserialize<Dictionary<int, int>>("<<: 1\n", options, useSourceGeneration));
+
+        // The quoted spelling is an ordinary key, and the failsafe schema has no merge key
+        Assert.Throws<YamlException>(() => Deserialize<Dictionary<int, int>>("'<<': {1: 2}\n", options, useSourceGeneration));
+        Assert.Throws<YamlException>(() => Deserialize<Dictionary<int, int>>("<<: {1: 2}\n", options with { Schema = YamlSchemaKind.Failsafe }, useSourceGeneration));
+    }
+
+    // The value of a duplicate key that is discarded is not read: it may not even be valid for the value type
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonStringKeyDictionary_DuplicateKey_ValueIsNotRead(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { DuplicateKeyHandling = YamlDuplicateKeyHandling.FirstWins };
+        Assert.Equal([new(1, 1)], Deserialize<Dictionary<int, int>>("{1: 1, 1: nope}", options, useSourceGeneration)!);
+
+        var exception = Assert.Throws<YamlException>(() => Deserialize<Dictionary<int, int>>("{1: 1, 1: nope}", options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.Error }, useSourceGeneration));
+        Assert.Contains("Duplicate mapping key '1'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(10, exception.Start.Column);
+        Assert.Equal([new(1, 2)], Deserialize<Dictionary<int, int>>("{1: 1, 1: 2}", options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins }, useSourceGeneration)!);
+    }
+
+    // A key of a dictionary of keys that are not strings that a member already holds is replaced, it is not a duplicate
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NonStringKeyDictionary_PopulatedDictionary_KeysItAlreadyHoldsAreNotDuplicates(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions();
+        var result = Deserialize<DuplicateKeyPopulatedIntDictionaryModel>("Values: {1: 2}\n", options, useSourceGeneration)!;
+        Assert.Equal([new(1, 2), new(26, 26)], result.Values.OrderBy(pair => pair.Key));
+
+        Assert.Throws<YamlException>(() => Deserialize<DuplicateKeyPopulatedIntDictionaryModel>("Values: {1: 2, 1: 3}\n", options, useSourceGeneration));
+        Assert.Equal(2, Deserialize<DuplicateKeyPopulatedIntDictionaryModel>("Values: {1: 2, 1: 3}\n", options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.FirstWins }, useSourceGeneration)!.Values[1]);
+
+        // A merge replaces the keys the dictionary already holds, but not the explicit keys of the mapping
+        result = Deserialize<DuplicateKeyPopulatedIntDictionaryModel>("Values: {2: 2, <<: {1: 10, 2: 20, 26: 260}}\n", options, useSourceGeneration)!;
+        Assert.Equal([new(1, 10), new(2, 2), new(26, 260)], result.Values.OrderBy(pair => pair.Key));
+    }
+
     private static void AssertDuplicateKeysAroundMergeKeys<T>(YamlSerializerOptions options, bool useSourceGeneration)
         where T : IDictionary<string, int>
     {
@@ -331,6 +384,12 @@ internal sealed class DuplicateKeyPopulatedDictionaryModel
 {
     [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
     public Dictionary<string, int> Values { get; set; } = new(StringComparer.Ordinal) { ["a"] = 0, ["z"] = 26 };
+}
+
+internal sealed class DuplicateKeyPopulatedIntDictionaryModel
+{
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public Dictionary<int, int> Values { get; set; } = new() { [1] = 9, [26] = 26 };
 }
 
 internal sealed class DuplicateKeyThrowingSetterModel
@@ -557,6 +616,9 @@ internal sealed class DuplicateKeyLargeModel
 [YamlSerializable(typeof(SortedDictionary<string, int>))]
 [YamlSerializable(typeof(DuplicateKeyDictionaryKindsModel))]
 [YamlSerializable(typeof(DuplicateKeyPopulatedDictionaryModel))]
+[YamlSerializable(typeof(DuplicateKeyPopulatedIntDictionaryModel))]
+[YamlSerializable(typeof(Dictionary<int, int>))]
+[YamlSerializable(typeof(Dictionary<string, Dictionary<int, int>>))]
 [YamlSerializable(typeof(DuplicateKeyThrowingSetterModel))]
 [YamlSerializable(typeof(DuplicateKeyInvalidPopulateModel))]
 [YamlSerializable(typeof(DuplicateKeyConstructorConverterModel))]

@@ -127,3 +127,5 @@ Assert.Equal(2, config["prod"]["retries"]);
   into.
 - Merge keys belong to the [Core](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Core) and [Extended](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Extended) [schemas](11-Schemas.md); with the [Json](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Json) and [Failsafe](cref:Meziantou.Framework.Yaml.YamlSchemaKind.Failsafe) schemas, `<<`
   is an ordinary key.
+- Merge keys apply to objects and to dictionaries, whatever the type of their keys: the keys of a merged mapping are
+  read like the other keys of the dictionary, such as `<<: {1: 2}` for a `Dictionary<int, int>`.

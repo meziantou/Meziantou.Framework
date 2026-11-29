@@ -231,6 +231,45 @@ public sealed class YamlDocumentTests
         Assert.Throws<InvalidOperationException>(() => document.GetDocumentRoot(1).ResolveAlias());
     }
 
+    // An alias resolves to the last node before it with its anchor, in its document, however many aliases are resolved
+    [Fact]
+    public void ResolveAlias_ResolvesEveryAliasToTheLastPrecedingAnchor()
+    {
+        var yaml = new StringBuilder("base: &x 1\nlist:\n");
+        for (var i = 0; i < 20_000; i++)
+        {
+            yaml.Append("  - *x\n");
+        }
+
+        yaml.Append("other: &x 2\nlast: *x\nrecursive: &r [*r]\n---\n&x 3\n---\n[*x, &x 4, *x]\n");
+        using var document = YamlDocument.Parse(yaml.ToString());
+
+        var root = document.Root;
+        foreach (var alias in root["list"].EnumerateSequence())
+        {
+            Assert.Equal("1", alias.ResolveAlias().GetString());
+        }
+
+        Assert.Equal("2", root["last"].ResolveAlias().GetString());
+        Assert.Equal(root["recursive"].Start, root["recursive"][0].ResolveAlias().Start);
+        Assert.Equal(YamlElementKind.Sequence, root["recursive"].Clone()[0].ResolveAlias().Kind);
+        Assert.Throws<InvalidOperationException>(() => document.GetDocumentRoot(2)[0].ResolveAlias());
+        Assert.Equal("4", document.GetDocumentRoot(2)[2].ResolveAlias().GetString());
+    }
+
+    // The rows are not sized from the length of the input: a long scalar has a single node
+    [Fact]
+    public void Parse_LongScalar_DoesNotAllocateRowsForEveryByte()
+    {
+        var bytes = Encoding.UTF8.GetBytes(new string('a', 8_000_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var document = YamlDocument.Parse(bytes);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(new string('a', 8_000_000), document.Root.GetString());
+        Assert.True(allocated < 4_000_000, $"Allocated {allocated} bytes");
+    }
+
     [Fact]
     public void Parse_StringWithALoneSurrogate_Throws()
     {

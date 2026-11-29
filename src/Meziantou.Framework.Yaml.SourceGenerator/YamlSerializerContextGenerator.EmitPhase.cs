@@ -756,6 +756,34 @@ public sealed partial class YamlSerializerContextGenerator
         builder.AppendLine("    }");
     }
 
+    /// <summary>
+    /// Emits the locals a generated reader of a dictionary whose keys are not strings uses for the merge keys. The keys
+    /// of the <c>dictionary</c> local, which starts empty, are the keys of the mapping until a merge key adds others: the
+    /// set of the keys of the mapping is only created then.
+    /// </summary>
+    private static void EmitNonStringKeyMergeDeclarations(StringBuilder builder, string keyTypeName, string mergeEnabledExpression, string mergeEnabledVariable, string seenKeysVariable, string explicitKeysVariable, string indent)
+    {
+        builder.Append(indent).Append("var ").Append(mergeEnabledVariable).Append(" = ").Append(mergeEnabledExpression).AppendLine(";");
+        builder.Append(indent).Append("global::System.Collections.Generic.HashSet<").Append(keyTypeName).Append(">? ").Append(seenKeysVariable).AppendLine(" = null;");
+        builder.Append(indent).Append("global::System.Collections.Generic.HashSet<").Append(keyTypeName).Append(">? ").Append(explicitKeysVariable).AppendLine(" = null;");
+    }
+
+    /// <summary>
+    /// Emits the handling of a merge key of a dictionary whose keys are not strings, like the reflection-based converter:
+    /// the explicit keys of the mapping, and the earlier mappings of a merge sequence, keep their values.
+    /// </summary>
+    private static void EmitNonStringKeyMergeKey(StringBuilder builder, string keyTypeName, string valueTypeName, string targetTypeName, string mergeEnabledVariable, string seenKeysVariable, string explicitKeysVariable, string indent)
+    {
+        builder.Append(indent).Append("if (").Append(mergeEnabledVariable).AppendLine(" && global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.IsMergeKeyScalar(reader))");
+        builder.Append(indent).AppendLine("{");
+        builder.Append(indent).AppendLine("    reader.Read();");
+        builder.Append(indent).Append("    ").Append(seenKeysVariable).Append(" ??= new global::System.Collections.Generic.HashSet<").Append(keyTypeName).AppendLine(">(dictionary.Keys);");
+        builder.Append(indent).Append("    ").Append(explicitKeysVariable).Append(" ??= new global::System.Collections.Generic.HashSet<").Append(keyTypeName).Append(">(").Append(seenKeysVariable).AppendLine(");");
+        builder.Append(indent).Append("    global::Meziantou.Framework.Yaml.Serialization.Converters.YamlMergeKey.ApplyMerge<").Append(keyTypeName).Append(", ").Append(valueTypeName).Append(">(reader, dictionary, ").Append(explicitKeysVariable).Append(", typeof(").Append(targetTypeName).AppendLine("));");
+        builder.Append(indent).AppendLine("    continue;");
+        builder.Append(indent).AppendLine("}");
+    }
+
     /// <summary>Emits the check rejecting a null key of a reference type (Uri, CultureInfo), like the reflection-based serializer.</summary>
     private static void EmitThrowIfNullDictionaryKey(StringBuilder builder, ITypeSymbol keyType, string indent)
     {
@@ -3960,9 +3988,8 @@ public sealed partial class YamlSerializerContextGenerator
             var duplicateKeyHandling = GetDuplicateKeyHandling(sourceGenerationOptions);
             var dictionaryKeyIsString = dictionaryKeyType.SpecialType == SpecialType.System_String;
             var dictionaryHasKeysOfMapping = HasKeysOfMapping(typeSymbol);
-            if ((dictionaryKeyIsString &&
-                 (dictPropertyNameComparerExpression.Contains("options.", StringComparison.Ordinal) ||
-                  dictMergeEnabledExpression.Contains("options.", StringComparison.Ordinal))) ||
+            if ((dictionaryKeyIsString && dictPropertyNameComparerExpression.Contains("options.", StringComparison.Ordinal)) ||
+                dictMergeEnabledExpression.Contains("options.", StringComparison.Ordinal) ||
                 duplicateKeyHandling is null)
             {
                 builder.AppendLine("        var options = reader.Options;");
@@ -3986,6 +4013,7 @@ public sealed partial class YamlSerializerContextGenerator
             else
             {
                 builder.Append("        ").Append(GetDictionaryVariableDeclaration(typeSymbol, keyTypeName, valueTypeName, comparerExpression: string.Empty)).AppendLine(";");
+                EmitNonStringKeyMergeDeclarations(builder, keyTypeName, dictMergeEnabledExpression, "mergeEnabled", "seenKeys", "explicitKeys", "        ");
             }
 
             builder.AppendLine("        if (rootAnchor is not null) { reader.RegisterAnchor(rootAnchor, dictionary); }");
@@ -4003,6 +4031,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
             else
             {
+                EmitNonStringKeyMergeKey(builder, keyTypeName, valueTypeName, typeSymbol.ToDisplayString(FullyQualifiedTypeFormat), "mergeEnabled", "seenKeys", "explicitKeys", "            ");
                 builder.Append("            var key = default(").Append(keyTypeName).AppendLine(");");
                 builder.AppendLine("            {");
                 EmitThrowIfNullDictionaryKey(builder, dictionaryKeyType, "                ");
@@ -4100,7 +4129,8 @@ public sealed partial class YamlSerializerContextGenerator
             }
             else
             {
-                builder.AppendLine("            if (dictionary.ContainsKey(key))");
+                builder.AppendLine("            explicitKeys?.Add(key);");
+                builder.AppendLine("            if (seenKeys is null ? dictionary.ContainsKey(key) : !seenKeys.Add(key))");
                 builder.AppendLine("            {");
                 EmitDuplicateKeyHandlingBeforeValue(builder, duplicateKeyHandling, "key.ToString() ?? string.Empty", "                ");
                 builder.AppendLine("            }");
@@ -5646,6 +5676,7 @@ public sealed partial class YamlSerializerContextGenerator
             else
             {
                 builder.Append("                    ").Append(GetDictionaryVariableDeclaration(member.Type, keyTypeName, valueTypeName, comparerExpression: string.Empty)).AppendLine(";");
+                EmitNonStringKeyMergeDeclarations(builder, keyTypeName, memberMergeEnabledExpression, "dictionaryMergeEnabled", "dictionarySeenKeys", "dictionaryExplicitKeys", "                    ");
             }
 
             builder.AppendLine("                    if (memberAnchor is not null) { reader.RegisterAnchor(memberAnchor, dictionary); }");
@@ -5663,6 +5694,7 @@ public sealed partial class YamlSerializerContextGenerator
             }
             else
             {
+                EmitNonStringKeyMergeKey(builder, keyTypeName, valueTypeName, member.Type.ToDisplayString(FullyQualifiedTypeFormat), "dictionaryMergeEnabled", "dictionarySeenKeys", "dictionaryExplicitKeys", "                        ");
                 builder.Append("                        var entryKey = default(").Append(keyTypeName).AppendLine(");");
                 builder.AppendLine("                        {");
                 EmitThrowIfNullDictionaryKey(builder, dictionaryKeyType, "                            ");
@@ -5762,7 +5794,8 @@ public sealed partial class YamlSerializerContextGenerator
             }
             else
             {
-                builder.AppendLine("                        if (dictionary.ContainsKey(entryKey))");
+                builder.AppendLine("                        dictionaryExplicitKeys?.Add(entryKey);");
+                builder.AppendLine("                        if (dictionarySeenKeys is null ? dictionary.ContainsKey(entryKey) : !dictionarySeenKeys.Add(entryKey))");
                 builder.AppendLine("                        {");
                 EmitDuplicateKeyHandlingBeforeValue(builder, duplicateKeyHandling, "entryKey.ToString() ?? string.Empty", "                            ");
                 builder.AppendLine("                        }");

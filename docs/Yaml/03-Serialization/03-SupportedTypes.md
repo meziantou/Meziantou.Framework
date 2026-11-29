@@ -61,7 +61,8 @@ time.
 
 ## Untyped values
 
-Reading into `object` creates `null`, `bool`, `long` (or `ulong` for larger values), `double`, `string`,
+Reading into `object` creates `null`, `bool`, `long` (or `ulong` for larger values, and `BigInteger` beyond the range of
+`ulong`, so that a large integer keeps its exact value), `double`, `string`,
 `List<object?>` for a sequence, and `Dictionary<object, object?>` for a mapping:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializer_Untyped;format=md-fenced-code-block;dedent=true -->

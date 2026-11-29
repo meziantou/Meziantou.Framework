@@ -1265,7 +1265,7 @@ public sealed class Yaml12CoreTests
 
         Assert.True(schema.TryParse(new Scalar("79228162514264337593543950335"), true, out var tag, out var value));
         Assert.Equal(JsonSchema.IntShortTag, tag);
-        Assert.Equal(79228162514264337593543950335d, value);
+        Assert.Equal(System.Numerics.BigInteger.Parse("79228162514264337593543950335", CultureInfo.InvariantCulture), value);
     }
 
     [Theory]

@@ -23,8 +23,13 @@ internal static class SchemaScalarDecoder
             return unsigned;
         }
 
-        // No fixed-size integer type can hold the value. A double keeps its magnitude and matches what the
-        // parser used when the schema is disabled returns for the same text.
+        // No fixed-size integer type can hold the value. A big integer keeps its exact value, like the parser used when
+        // the schema is disabled returns for the same text: a double would round it.
+        if (YamlScalar.TryParseBigInteger(text.AsSpan(), out var bigInteger))
+        {
+            return bigInteger;
+        }
+
         if (YamlScalar.TryParseDouble(text.AsSpan(), out var approximation))
         {
             return approximation;

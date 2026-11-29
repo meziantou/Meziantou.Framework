@@ -63,6 +63,20 @@ public sealed class YamlSerializerStreamTests
         Assert.False(YamlSerializer.TryDeserialize(new MemoryStream(payload), typeof(Dictionary<string, string>), out _));
     }
 
+    // A UTF-16 or UTF-32 stream is decoded strictly, like a UTF-8 stream: an unpaired surrogate is not replaced with U+FFFD
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x61, 0, 0x3A, 0, 0x20, 0, 0, 0xD8, 0x0A, 0 })]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0, 0x61, 0, 0x3A, 0, 0x20, 0xDC, 0, 0, 0x0A })]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x61, 0, 0x3A, 0, 0x20, 0, 0x61 })]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0, 0x3A, 0, 0, 0, 0x20, 0, 0, 0, 0, 0xD8, 0, 0, 0x0A, 0, 0, 0 })]
+    [InlineData(new byte[] { 0, 0, 0xFE, 0xFF, 0, 0, 0, 0x61, 0, 0, 0, 0x3A, 0, 0, 0, 0x20, 0, 0x11, 0, 0, 0, 0, 0, 0x0A })]
+    public void Deserialize_StreamWithInvalidUtf16OrUtf32_ThrowsYamlException(byte[] payload)
+    {
+        Assert.Throws<SyntaxErrorException>(() => YamlSerializer.Deserialize<Dictionary<string, string>>(new MemoryStream(payload)));
+        Assert.Throws<SyntaxErrorException>(() => YamlSerializer.Deserialize<Dictionary<string, string>>(new ParserTests.TrickleStream(payload)));
+        Assert.False(YamlSerializer.TryDeserialize<Dictionary<string, string>>(new MemoryStream(payload), out _));
+    }
+
     [Theory]
     [InlineData("utf-8")]
     [InlineData("utf-8-bom")]

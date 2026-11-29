@@ -25,6 +25,9 @@ public sealed class YamlDocument : IDisposable
     private readonly Utf8YamlReader.TagDirective[]?[] _documentTagDirectives;
     private LineIndex? _lineIndex;
 
+    // The row of the anchored node of each alias row, or -1, computed when an alias is first resolved
+    private Dictionary<int, int>? _aliasTargets;
+
     // A clone owns its arrays, which are not pooled. Its text is made of segments of the input: the offset of each one in
     // the text of the clone and in the input give the positions of its nodes in the input.
     private readonly bool _isClone;
@@ -155,7 +158,9 @@ public sealed class YamlDocument : IDisposable
 
     private static YamlDocument Parse(ReadOnlyMemory<byte> utf8, byte[]? ownedBuffer, Utf8YamlReaderOptions options)
     {
-        var rows = ArrayPool<Row>.Shared.Rent(Math.Max(16, utf8.Length / 8));
+        // The array grows with the nodes: an estimate from the length of the input is capped, as a long scalar or comment
+        // would otherwise rent an array much larger than the nodes need, kept while the document is used
+        var rows = ArrayPool<Row>.Shared.Rent(Math.Clamp(utf8.Length / 8, 16, 1024));
         var rowCount = 0;
         var roots = new List<int>();
         var rootTagDirectives = new List<Utf8YamlReader.TagDirective[]?>();
@@ -415,6 +420,7 @@ public sealed class YamlDocument : IDisposable
         _rowCount = 0;
         _utf8 = default;
         _lineIndex = null;
+        _aliasTargets = null;
         ArrayPool<Row>.Shared.Return(rows);
         if (_ownedBuffer is not null)
         {
@@ -667,30 +673,46 @@ public sealed class YamlDocument : IDisposable
         return new LineIndex([.. starts], [.. charStarts], [.. lineNumbers]);
     }
 
-    // The last node before the alias that has its anchor, in the same document: an anchor is not defined in the others
+    // The last node before the alias that has its anchor, in the same document: an anchor is not defined in the others.
+    // The nodes of all the aliases are found in one pass over the rows, the first time one is asked for, so resolving
+    // every alias of a document does not scan its rows again for each one.
     internal int FindAnchor(int aliasIndex)
     {
-        var rows = _rows!;
+        ObjectDisposedException.ThrowIf(_rows is null, this);
+        var aliasTargets = _aliasTargets ??= CreateAliasTargets(_rows);
+        return aliasTargets.TryGetValue(aliasIndex, out var target) ? target : -1;
+    }
+
+    private Dictionary<int, int> CreateAliasTargets(Row[] rows)
+    {
         var buffer = Utf8Span;
-        ref readonly var alias = ref rows[aliasIndex];
-        var name = buffer.Slice(alias.Token.Start + 1, alias.Token.Length - 1);
-        var documentRoot = 0;
-        foreach (var root in _documentRoots)
+        var aliasTargets = new Dictionary<int, int>();
+        var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nextDocument = 1;
+        for (var i = 0; i < _rowCount; i++)
         {
-            if (root > aliasIndex)
-                break;
+            // The anchors of a document are not defined in the next ones
+            if (nextDocument < _documentRoots.Length && i == _documentRoots[nextDocument])
+            {
+                anchors.Clear();
+                nextDocument++;
+            }
 
-            documentRoot = root;
-        }
-
-        for (var i = aliasIndex - 1; i >= documentRoot; i--)
-        {
             ref readonly var row = ref rows[i];
-            if (row.Token.Properties.AnchorStart >= 0 && buffer.Slice(row.Token.Properties.AnchorStart + 1, row.Token.Properties.AnchorLength - 1).SequenceEqual(name))
-                return i;
+            if (row.Token.Kind is Utf8YamlTokenKind.Alias)
+            {
+                var name = Encoding.UTF8.GetString(buffer.Slice(row.Token.Start + 1, row.Token.Length - 1));
+                aliasTargets[i] = anchors.TryGetValue(name, out var target) ? target : -1;
+            }
+            else if (row.Token.Properties.AnchorStart >= 0)
+            {
+                // A later node with the same anchor replaces the earlier one for the aliases that follow it
+                var name = Encoding.UTF8.GetString(buffer.Slice(row.Token.Properties.AnchorStart + 1, row.Token.Properties.AnchorLength - 1));
+                anchors[name] = i;
+            }
         }
 
-        return -1;
+        return aliasTargets;
     }
 
     // The byte offset and the UTF-16 index of the start of every line. A line ends at a line feed, or at a carriage

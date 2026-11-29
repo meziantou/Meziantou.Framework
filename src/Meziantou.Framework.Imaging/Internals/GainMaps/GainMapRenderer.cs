@@ -51,6 +51,8 @@ internal static class GainMapRenderer
             alternateOffsets[c] = channel.AlternateOffset;
         }
 
+        // A grayscale gain map with one set of parameters gives the three channels the same gain
+        var sharedGain = channels.Count is not 3 && PixelFormats.IsGrayscale(gainMap.PixelFormat);
         var width = baseImage.Width;
         var height = baseImage.Height;
         var gainWidth = gainMap.Width;
@@ -67,6 +69,7 @@ internal static class GainMapRenderer
 
             var baseRow = new Rgba64[width];
             var gainRows = new[] { new Rgba64[gainWidth], new Rgba64[gainWidth] };
+            var gainSamples = new[] { new double[3 * gainWidth], new double[3 * gainWidth] };
             var gainRowIndexes = new[] { -1, -1 };
 
             // The samples of the gain map cover the base image: their centers are aligned, and a sample is interpolated
@@ -87,8 +90,8 @@ internal static class GainMapRenderer
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 GetNeighbors((y + 0.5) * rowScale - 0.5, gainHeight, out var top, out var bottom, out var rowWeight);
-                var topRow = GetGainRow(gainFrame, gainStorage, gainRows, gainRowIndexes, top);
-                var bottomRow = GetGainRow(gainFrame, gainStorage, gainRows, gainRowIndexes, bottom);
+                var topRow = GetGainRow(gainFrame, gainStorage, gainRows, gainSamples, gainRowIndexes, top);
+                var bottomRow = GetGainRow(gainFrame, gainStorage, gainRows, gainSamples, gainRowIndexes, bottom);
                 baseFrame.ReadConvertedRgba64(baseStorage, y, 0, baseRow);
                 var output = resultLease.GetRow<RgbaFloat>(y);
                 for (var x = 0; x < width; x++)
@@ -102,13 +105,26 @@ internal static class GainMapRenderer
                     }
 
                     var columnWeight = columnWeights[x];
-                    var topLeft = topRow[left[x]];
-                    var topRight = topRow[right[x]];
-                    var bottomLeft = bottomRow[left[x]];
-                    var bottomRight = bottomRow[right[x]];
+                    var leftOffset = 3 * left[x];
+                    var rightOffset = 3 * right[x];
+                    if (sharedGain)
+                    {
+                        // The three channels have the same samples and parameters: the same factor
+                        var sample = Interpolate(topRow[leftOffset], topRow[rightOffset], bottomRow[leftOffset], bottomRow[rightOffset], columnWeight, rowWeight);
+                        var recovery = inverseGammas[0] is 1 ? sample : Math.Pow(sample, inverseGammas[0]);
+                        var factor = double.Exp2((minimums[0] + (ranges[0] * recovery)) * weight);
+                        for (var c = 0; c < 3; c++)
+                        {
+                            linear[c] = ((linear[c] + baseOffsets[c]) * factor) - alternateOffsets[c];
+                        }
+
+                        output[x] = new RgbaFloat((float)linear[0], (float)linear[1], (float)linear[2], pixel.A / 65535f);
+                        continue;
+                    }
+
                     for (var c = 0; c < 3; c++)
                     {
-                        var sample = Interpolate(GetChannel(topLeft, c), GetChannel(topRight, c), GetChannel(bottomLeft, c), GetChannel(bottomRight, c), columnWeight, rowWeight);
+                        var sample = Interpolate(topRow[leftOffset + c], topRow[rightOffset + c], bottomRow[leftOffset + c], bottomRow[rightOffset + c], columnWeight, rowWeight);
                         var recovery = inverseGammas[c] is 1 ? sample : Math.Pow(sample, inverseGammas[c]);
                         var gain = minimums[c] + (ranges[c] * recovery);
                         linear[c] = ((linear[c] + baseOffsets[c]) * double.Exp2(gain * weight)) - alternateOffsets[c];
@@ -152,19 +168,31 @@ internal static class GainMapRenderer
         _ => sample.B / 65535.0,
     };
 
-    private static Rgba64[] GetGainRow(ImageFrame frame, PixelStorage storage, Rgba64[][] rows, int[] indexes, int y)
+    /// <summary>Gets the samples of a row of the gain map (<see cref="GetChannel"/>, 3 per sample), from the two rows read last or read now.</summary>
+    private static double[] GetGainRow(ImageFrame frame, PixelStorage storage, Rgba64[][] rows, double[][] samples, int[] indexes, int y)
     {
         if (indexes[0] == y)
-            return rows[0];
+            return samples[0];
 
         if (indexes[1] == y)
-            return rows[1];
+            return samples[1];
 
-        // Rows are read top to bottom: the older of the two cached rows is replaced
+        // Rows are read top to bottom: the older of the two cached rows is replaced. Its samples are divided once, instead
+        // of once for each pixel of the base image that interpolates them
         var slot = indexes[0] < indexes[1] ? 0 : 1;
-        frame.ReadConvertedRgba64(storage, y, 0, rows[slot]);
+        var row = rows[slot];
+        frame.ReadConvertedRgba64(storage, y, 0, row);
+        var values = samples[slot];
+        for (var x = 0; x < row.Length; x++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                values[(3 * x) + c] = GetChannel(row[x], c);
+            }
+        }
+
         indexes[slot] = y;
-        return rows[slot];
+        return values;
     }
 
     private static void GetNeighbors(double position, int count, out int first, out int second, out double weight)

@@ -35,6 +35,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.FullPath\Meziantou.Framework.FullPath.csproj" />
+    <!-- The memory dump of WptShutdownWatchdog -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Diagnostics.MemoryDump\Meziantou.Framework.Diagnostics.MemoryDump.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.JavaScript\Meziantou.Framework.WebPlatform.JavaScript.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Wasm\Meziantou.Framework.WebPlatform.Wasm.csproj" />
@@ -55,6 +57,13 @@
   <Target Name="CopyWebPlatformIdlMetadataAssembly" AfterTargets="CopyFilesToOutputDirectory">
     <Copy SourceFiles="@(WebPlatformIdlMetadataAssembly)" DestinationFolder="$(OutDir)idl-metadata" SkipUnchangedFiles="true" />
   </Target>
+  <ItemGroup>
+    <!--
+      xunit kills a process that is still running 10 seconds after the end of the run (a foreground thread, a blocked exit):
+      the longer wait leaves WptShutdownWatchdog the time to write a memory dump of the process
+    -->
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

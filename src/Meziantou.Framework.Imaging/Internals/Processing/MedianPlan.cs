@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -52,9 +53,12 @@ internal sealed class MedianPlan : IDisposable
         UsesSortingNetwork = (radius == 1 || (radius == 2 && Rank == 12) || (KeyBits == 8 && radius <= MaxBitSelectionRadius)) && !Resampler.TestForceScalar;
     }
 
-    // The largest radius whose 8-bit keys are selected a bit at a time (MedianFilter.SelectBits): beyond, the histograms
-    // are faster
-    private const int MaxBitSelectionRadius = 10;
+    /// <summary>
+    /// Gets the largest radius whose 8-bit keys are selected a bit at a time (<see cref="MedianFilter.SelectBits"/>): beyond,
+    /// the histograms are faster. With vectors of 256 bits or more, the largest radius the sums of 8 bits allow (a diameter
+    /// of 31).
+    /// </summary>
+    private static int MaxBitSelectionRadius => Vector256.IsHardwareAccelerated ? 15 : 10;
 
     /// <summary>Gets a value indicating whether the median of windows of 25 keys is selected by a network (<see cref="MedianFilter.SelectMedian25"/>).</summary>
     internal bool UsesMedian25 => UsesSortingNetwork && Radius == 2 && Rank == 12;

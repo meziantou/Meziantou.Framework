@@ -4918,10 +4918,10 @@ public sealed class VectorizedKernelTests
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void MedianBitSelectionSelectsTheKeysOfTheSortedWindows()
     {
-        // Windows of 25 to 441 keys (sums of 8 bits and of 16 bits), the extreme and middle ranks, rows of every length up to
+        // Windows of 25 to 961 keys (sums of 8 bits and of 16 bits), the extreme and middle ranks, rows of every length up to
         // two 512-bit vectors and beyond, every number of channels, keys from a small set (ties) and from the whole range
         var random = new Random(19);
-        foreach (var diameter in new[] { 5, 7, 15, 17, 21 })
+        foreach (var diameter in new[] { 5, 7, 15, 17, 21, 31 })
         {
             var count = diameter * diameter;
             foreach (var channels in new[] { 1, 3, 4 })
@@ -5024,9 +5024,10 @@ public sealed class VectorizedKernelTests
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void MedianNetworkFiltersAsTheHistograms(PixelFormat format)
     {
-        // Radius 1 (every rank) and the median of radius 2 select with networks, and the other ranks of 8-bit samples up to a
-        // radius of 10 a bit at a time (in 16-bit sums beyond 255 keys), which the scalar loops replace by the histograms:
-        // images narrower and wider than the vectors, every edge mode, the median and other percentiles
+        // Radius 1 (every rank) and the median of radius 2 select with networks, and the other ranks of 8-bit samples
+        // up to a radius of 10 (15 with 256-bit vectors) a bit at a time (in 16-bit sums beyond 255 keys), which the
+        // scalar loops replace by the histograms: images narrower and wider than the vectors, every edge mode, the
+        // median and other percentiles
         var random = new Random((int)format + 2);
         (int Width, int Height)[] cases = [(1, 1), (1, 7), (7, 1), (2, 3), (37, 23), (101, 9)];
         foreach (var (width, height) in cases)
@@ -5035,7 +5036,7 @@ public sealed class VectorizedKernelTests
             random.NextBytes(bytes);
             foreach (var mode in Enum.GetValues<ConvolutionEdgeMode>())
             {
-                foreach (var (radius, percentile) in new (int, double)[] { (1, 0), (1, 30), (1, 50), (1, 80), (1, 100), (2, 50), (2, 30), (3, 50), (3, 0), (4, 100), (7, 70), (8, 50), (10, 20), (11, 50) })
+                foreach (var (radius, percentile) in new (int, double)[] { (1, 0), (1, 30), (1, 50), (1, 80), (1, 100), (2, 50), (2, 30), (3, 50), (3, 0), (4, 100), (7, 70), (8, 50), (10, 20), (11, 50), (15, 50), (16, 40) })
                 {
                     Assert.Equal(Filter(bytes, forceScalar: true), Filter(bytes, forceScalar: false));
 

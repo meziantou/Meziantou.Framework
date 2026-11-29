@@ -48,10 +48,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// that read them. A network only selects one of the keys, so it gives the key the histograms give.
 /// </para>
 /// <para>
-/// The other windows of 8-bit keys up to a radius of 10 are selected a bit at a time, from the highest one, for many samples
-/// at a time in vectors of bytes (<see cref="SelectBits"/>): a bit of the key of rank <c>r</c> is set when at most <c>r</c>
-/// keys of the window are below the bits selected so far with that bit set. That compares every key of the window 8 times,
-/// which costs the square of the radius, but 16 to 64 samples at a time and without any memory but the rows.
+/// The other windows of 8-bit keys up to a radius of 10 (15 with vectors of 256 bits or more) are selected a bit at a
+/// time, from the highest one, for many samples at a time in vectors of bytes (<see cref="SelectBits"/>): a bit of the
+/// key of rank <c>r</c> is set when at most <c>r</c> keys of the window are below the bits selected so far with that
+/// bit set. That compares every key of the window 8 times, which costs the square of the radius, but 16 to 64 samples
+/// at a time and without any memory but the rows.
 /// </para>
 /// <para>
 /// The frame is rewritten in place, band by band, with the ring and the halos of the convolution

@@ -100,6 +100,9 @@ Assert.Equal(["80", "443"], ((YamlSequence)ports).Select(port => ((YamlValue)por
 ```
 <!-- endref -->
 
+A `string` key finds the first scalar key with this text. The keys are nodes, compared by reference: a mapping can
+have two keys with the same text, such as `a` and `!!str a`, and a [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) key finds each of them.
+
 A [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) holds the text of the scalar: `80` is the string `"80"`. To get a typed value, convert the node with
 [`ToObject<T>`](#convert-between-nodes-and-objects). [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping) and [YamlSequence](cref:Meziantou.Framework.Yaml.Nodes.YamlSequence) have a `Style`, [Block](cref:Meziantou.Framework.Yaml.YamlStyle.Block) or [Flow](cref:Meziantou.Framework.Yaml.YamlStyle.Flow),
 and [YamlValue](cref:Meziantou.Framework.Yaml.Nodes.YamlValue) has a `Style` among the scalar styles (plain, quoted, literal, folded).

@@ -353,6 +353,28 @@ public sealed class PixelMask
     /// <summary>Adds a pixel to the mask, by its index in row order (internal callers validate it).</summary>
     internal void Set(int index) => _bits[index >> 6] |= 1UL << (index & 63);
 
+    /// <summary>Gets the index of the first pixel of the mask in a range of indices in row order, or the end of the range without any.</summary>
+    internal int IndexOfSet(int start, int end) => IndexOf(start, end, invert: 0);
+
+    /// <summary>Gets the index of the first pixel out of the mask in a range of indices in row order, or the end of the range without any.</summary>
+    internal int IndexOfClear(int start, int end) => IndexOf(start, end, invert: ulong.MaxValue);
+
+    private int IndexOf(int start, int end, ulong invert)
+    {
+        var index = start;
+        while (index < end)
+        {
+            // The bits shifted in from the top are 0: the search goes on with the next word
+            var word = (_bits[index >> 6] ^ invert) >> (index & 63);
+            if (word != 0)
+                return Math.Min(index + BitOperations.TrailingZeroCount(word), end);
+
+            index = (index | 63) + 1;
+        }
+
+        return end;
+    }
+
     private ulong[] GetBitsOfSameSize(PixelMask other)
     {
         ArgumentNullException.ThrowIfNull(other);

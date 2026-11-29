@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -140,10 +141,18 @@ internal static class CornerDetector
         return largest;
     }
 
-    /// <summary>Smooths a plane with separable weights, rows then columns, the pixels beyond the edges being the edge pixels.</summary>
-    private static void Smooth(Span<double> plane, Span<double> temporary, int width, int height, double[] weights, CancellationToken cancellationToken)
+    /// <summary>
+    /// Smooths a plane with separable weights, rows then columns, the pixels beyond the edges being the edge pixels. Every
+    /// output row is accumulated from 0 by the weighted rows of the taps, in their order: the sum of each pixel is the one
+    /// of the scalar loop, computed for the pixels of a row at once.
+    /// </summary>
+    internal static void Smooth(Span<double> plane, Span<double> temporary, int width, int height, double[] weights, CancellationToken cancellationToken)
     {
         var radius = weights.Length / 2;
+
+        // The pixels whose taps are all inside the row; the others clamp the taps to the edges
+        var interiorStart = Math.Min(radius, width);
+        var interiorEnd = Math.Max(width - radius, interiorStart);
         for (var y = 0; y < height; y++)
         {
             if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
@@ -151,16 +160,26 @@ internal static class CornerDetector
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var row = y * width;
-            for (var x = 0; x < width; x++)
+            var source = plane.Slice(y * width, width);
+            var target = temporary.Slice(y * width, width);
+            for (var x = 0; x < interiorStart; x++)
             {
-                var sum = 0.0;
-                for (var k = 0; k < weights.Length; k++)
-                {
-                    sum += weights[k] * plane[row + Math.Clamp(x + k - radius, 0, width - 1)];
-                }
+                target[x] = SmoothClamped(source, x, weights, radius);
+            }
 
-                temporary[row + x] = sum;
+            for (var x = interiorEnd; x < width; x++)
+            {
+                target[x] = SmoothClamped(source, x, weights, radius);
+            }
+
+            if (interiorEnd == interiorStart)
+                continue;
+
+            var interior = target[interiorStart..interiorEnd];
+            interior.Clear();
+            for (var k = 0; k < weights.Length; k++)
+            {
+                AddWeighted(interior, source.Slice(interiorStart + k - radius, interior.Length), weights[k]);
             }
         }
 
@@ -171,16 +190,44 @@ internal static class CornerDetector
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            for (var x = 0; x < width; x++)
+            var target = plane.Slice(y * width, width);
+            target.Clear();
+            for (var k = 0; k < weights.Length; k++)
             {
-                var sum = 0.0;
-                for (var k = 0; k < weights.Length; k++)
-                {
-                    sum += weights[k] * temporary[(Math.Clamp(y + k - radius, 0, height - 1) * width) + x];
-                }
-
-                plane[(y * width) + x] = sum;
+                AddWeighted(target, temporary.Slice(Math.Clamp(y + k - radius, 0, height - 1) * width, width), weights[k]);
             }
+        }
+    }
+
+    /// <summary>The smoothed value of a pixel of a row whose taps beyond the edges read the edge pixels.</summary>
+    private static double SmoothClamped(ReadOnlySpan<double> row, int x, double[] weights, int radius)
+    {
+        var sum = 0.0;
+        for (var k = 0; k < weights.Length; k++)
+        {
+            sum += weights[k] * row[Math.Clamp(x + k - radius, 0, row.Length - 1)];
+        }
+
+        return sum;
+    }
+
+    /// <summary>Adds <c>weight * source[i]</c> to every <c>target[i]</c>: a multiplication then an addition, as the scalar sums.</summary>
+    private static void AddWeighted(Span<double> target, ReadOnlySpan<double> source, double weight)
+    {
+        var i = 0;
+        if (Vector.IsHardwareAccelerated && target.Length >= Vector<double>.Count)
+        {
+            var weights = new Vector<double>(weight);
+            for (; i <= target.Length - Vector<double>.Count; i += Vector<double>.Count)
+            {
+                var sum = new Vector<double>(target[i..]) + (weights * new Vector<double>(source[i..]));
+                sum.CopyTo(target[i..]);
+            }
+        }
+
+        for (; i < target.Length; i++)
+        {
+            target[i] += weight * source[i];
         }
     }
 
@@ -196,9 +243,24 @@ internal static class CornerDetector
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
+            var row = y * width;
             for (var x = 3; x < width - 3; x++)
             {
-                var center = luma[(y * width) + x];
+                var center = luma[row + x];
+
+                // 9 contiguous pixels of the circle hold 2 of the 4 at its compass points (0, 4, 8 and 12): without 2 brighter
+                // or 2 darker ones there, the pixel is not a corner
+                var north = luma[row - (3 * width) + x];
+                var east = luma[row + x + 3];
+                var south = luma[row + (3 * width) + x];
+                var west = luma[row + x - 3];
+                var high = center + threshold;
+                var low = center - threshold;
+                var brighterPoints = (north > high ? 1 : 0) + (east > high ? 1 : 0) + (south > high ? 1 : 0) + (west > high ? 1 : 0);
+                var darkerPoints = (north < low ? 1 : 0) + (east < low ? 1 : 0) + (south < low ? 1 : 0) + (west < low ? 1 : 0);
+                if (brighterPoints < 2 && darkerPoints < 2)
+                    continue;
+
                 var brighter = 0.0;
                 var darker = 0.0;
                 for (var i = 0; i < 16; i++)

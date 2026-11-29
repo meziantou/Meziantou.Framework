@@ -26,7 +26,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// Pixels of 4 working samples are summed in the lanes of a vector of 4 doubles (two vectors of 2 doubles without 256-bit
-/// vectors), each lane in the order of the scalar sums.
+/// vectors), and those of 3 (opaque colors) in two vectors of 2 doubles, the last lane unused: each lane in the order of
+/// the scalar sums.
 /// </para>
 /// </remarks>
 internal static class RadialBlurrer
@@ -62,7 +63,7 @@ internal static class RadialBlurrer
         var centerX = options.Center.X;
         var centerY = options.Center.Y;
         var maxSampleCount = options.MaxSampleCount;
-        var vector = channels == 4 && Vector128.IsHardwareAccelerated && !Resampler.TestForceScalar;
+        var vector = channels is 3 or 4 && Vector128.IsHardwareAccelerated && !Resampler.TestForceScalar;
 
         // By sample count n, at offset n (n - 1) / 2: the cosines and sines of the n angles of a spin, or the n scales of a zoom
         var rotations = spin ? CreateRotations(amount, wholeCircle, maxSampleCount) : null;
@@ -93,13 +94,17 @@ internal static class RadialBlurrer
 
                 if (vector)
                 {
-                    if (Vector256.IsHardwareAccelerated)
+                    if (channels == 3)
+                    {
+                        BlurPixelVector128<ThreeChannels>(copy, rotations, scales, count, centerX, centerY, dx, dy, pixel);
+                    }
+                    else if (Vector256.IsHardwareAccelerated)
                     {
                         BlurPixelVector256(copy, rotations, scales, count, centerX, centerY, dx, dy, pixel);
                     }
                     else
                     {
-                        BlurPixelVector128(copy, rotations, scales, count, centerX, centerY, dx, dy, pixel);
+                        BlurPixelVector128<FourChannels>(copy, rotations, scales, count, centerX, centerY, dx, dy, pixel);
                     }
 
                     continue;
@@ -210,8 +215,12 @@ internal static class RadialBlurrer
         }
     }
 
-    /// <summary>Sets a pixel of 4 working samples to the mean of its samples (<paramref name="rotations"/> of a spin, or <paramref name="scales"/> of a zoom), summed in two vectors of 2 lanes.</summary>
-    private static void BlurPixelVector128(WorkingFrameCopy copy, (double Cos, double Sin)[]? rotations, double[]? scales, int count, double centerX, double centerY, double dx, double dy, Span<double> pixel)
+    /// <summary>
+    /// Sets a pixel of 4 (or 3) working samples to the mean of its samples (<paramref name="rotations"/> of a spin, or
+    /// <paramref name="scales"/> of a zoom), summed in two vectors of 2 lanes (the last lane unused for 3 samples).
+    /// </summary>
+    private static void BlurPixelVector128<TChannels>(WorkingFrameCopy copy, (double Cos, double Sin)[]? rotations, double[]? scales, int count, double centerX, double centerY, double dx, double dy, Span<double> pixel)
+        where TChannels : struct
     {
         var sums = default(VectorSums);
         var offset = count * (count - 1) / 2;
@@ -220,7 +229,7 @@ internal static class RadialBlurrer
             for (var i = 0; i < count; i++)
             {
                 var (cos, sin) = rotations[offset + i];
-                sums = AddBilinearSample(copy, centerX + (dx * cos) - (dy * sin), centerY + (dx * sin) + (dy * cos), sums);
+                sums = AddBilinearSample<TChannels>(copy, centerX + (dx * cos) - (dy * sin), centerY + (dx * sin) + (dy * cos), sums);
             }
         }
         else
@@ -228,11 +237,18 @@ internal static class RadialBlurrer
             for (var i = 0; i < count; i++)
             {
                 var scale = scales![offset + i];
-                sums = AddBilinearSample(copy, centerX + (dx * scale), centerY + (dy * scale), sums);
+                sums = AddBilinearSample<TChannels>(copy, centerX + (dx * scale), centerY + (dy * scale), sums);
             }
         }
 
         var divisor = Vector128.Create((double)count);
+        if (typeof(TChannels) == typeof(ThreeChannels))
+        {
+            unsafe { Vector128.StoreUnsafe(sums.Low / divisor, ref MemoryMarshal.GetReference(pixel)); }
+            pixel[2] = sums.High.ToScalar() / count;
+            return;
+        }
+
         unsafe
         {
             ref var first = ref MemoryMarshal.GetReference(pixel);
@@ -291,7 +307,7 @@ internal static class RadialBlurrer
             return AddPixel(bottom, offset + 4, fx * fy, sums);
         }
 
-        var pair = AddOutsideSample(copy, row, column, fx, fy, new VectorSums { Low = sums.GetLower(), High = sums.GetUpper() });
+        var pair = AddOutsideSample(copy, row, column, fx, fy, new VectorSums { Low = sums.GetLower(), High = sums.GetUpper() }, channels: 4);
         return Vector256.Create(pair.Low, pair.High);
     }
 
@@ -305,9 +321,10 @@ internal static class RadialBlurrer
         return sums + (Vector256.Create(weight) * Avx.ConvertToVector256Double(pixel));
     }
 
-    /// <summary>Adds the bilinear interpolation of the 4 working samples at a point to <paramref name="sums"/>.</summary>
+    /// <summary>Adds the bilinear interpolation of the 4 (or 3) working samples at a point to <paramref name="sums"/>.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static VectorSums AddBilinearSample(WorkingFrameCopy copy, double x, double y, VectorSums sums)
+    private static VectorSums AddBilinearSample<TChannels>(WorkingFrameCopy copy, double x, double y, VectorSums sums)
+        where TChannels : struct
     {
         const double Bound = 1 << 30;
         var u = Math.Clamp(x - 0.5, -Bound, Bound);
@@ -323,40 +340,56 @@ internal static class RadialBlurrer
         {
             var top = copy.GetRow(row);
             var bottom = copy.GetRow(row + 1);
-            var offset = column * 4;
-            sums = AddPixel(top, offset, (1 - fx) * (1 - fy), sums);
-            sums = AddPixel(top, offset + 4, fx * (1 - fy), sums);
-            sums = AddPixel(bottom, offset, (1 - fx) * fy, sums);
-            return AddPixel(bottom, offset + 4, fx * fy, sums);
+            var channels = typeof(TChannels) == typeof(ThreeChannels) ? 3 : 4;
+            var offset = column * channels;
+            sums = AddPixel<TChannels>(top, offset, (1 - fx) * (1 - fy), sums);
+            sums = AddPixel<TChannels>(top, offset + channels, fx * (1 - fy), sums);
+            sums = AddPixel<TChannels>(bottom, offset, (1 - fx) * fy, sums);
+            return AddPixel<TChannels>(bottom, offset + channels, fx * fy, sums);
         }
 
-        return AddOutsideSample(copy, row, column, fx, fy, sums);
+        return AddOutsideSample(copy, row, column, fx, fy, sums, typeof(TChannels) == typeof(ThreeChannels) ? 3 : 4);
     }
 
     /// <summary>Adds a sample that reads pixels beyond the edges with the scalar sums, which hold the sums of the lanes in the meantime.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static VectorSums AddOutsideSample(WorkingFrameCopy copy, int row, int column, double fx, double fy, VectorSums vectorSums)
+    private static VectorSums AddOutsideSample(WorkingFrameCopy copy, int row, int column, double fx, double fy, VectorSums vectorSums, int channels)
     {
         var sums = new Sums { S0 = vectorSums.Low.GetElement(0), S1 = vectorSums.Low.GetElement(1), S2 = vectorSums.High.GetElement(0), S3 = vectorSums.High.GetElement(1) };
-        AddRow(copy, row, column, fx, 1 - fy, channels: 4, ref sums);
+        AddRow(copy, row, column, fx, 1 - fy, channels, ref sums);
         if (fy != 0)
         {
-            AddRow(copy, row + 1, column, fx, fy, channels: 4, ref sums);
+            AddRow(copy, row + 1, column, fx, fy, channels, ref sums);
         }
 
         return new VectorSums { Low = Vector128.Create(sums.S0, sums.S1), High = Vector128.Create(sums.S2, sums.S3) };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static VectorSums AddPixel(ReadOnlySpan<float> samples, int offset, double weight, VectorSums sums)
+    private static VectorSums AddPixel<TChannels>(ReadOnlySpan<float> samples, int offset, double weight, VectorSums sums)
+        where TChannels : struct
     {
         if (weight == 0)
             return sums;
 
-        var pixel = unsafe(Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(samples.Slice(offset, 4))));
         var factor = Vector128.Create(weight);
+        if (typeof(TChannels) == typeof(ThreeChannels))
+        {
+            // Samples 0 and 1 in the lanes of the low vector, sample 2 in the first lane of the high one (the other stays 0)
+            var pair = samples.Slice(offset, 3);
+            var low = Vector128.Create((double)pair[0], pair[1]);
+            return new VectorSums { Low = sums.Low + (factor * low), High = sums.High + (factor * Vector128.CreateScalar((double)pair[2])) };
+        }
+
+        var pixel = unsafe(Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(samples.Slice(offset, 4))));
         return new VectorSums { Low = sums.Low + (factor * Vector128.WidenLower(pixel)), High = sums.High + (factor * Vector128.WidenUpper(pixel)) };
     }
+
+    /// <summary>Selects the pixels of 3 working samples (opaque colors).</summary>
+    private struct ThreeChannels;
+
+    /// <summary>Selects the pixels of 4 working samples.</summary>
+    private struct FourChannels;
 
     private static void AddRow(WorkingFrameCopy copy, int row, int column, double fx, double rowWeight, int channels, ref Sums sums)
     {

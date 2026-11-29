@@ -16,11 +16,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// below +0, with every number that is not a number above the positive infinity. The keys are 8, 16 or 32 bits wide.
 /// </para>
 /// <para>
-/// A rectangle is filtered in two passes with the algorithm of van Herk (1992) and Gil and Werman (1993): the samples of
-/// a row are split into blocks as long as the window, the running extrema of every block are computed forward and
-/// backward, and every window, which spans at most two blocks, is the extremum of a backward value and a forward value:
-/// three comparisons per sample, whatever the size of the window. The rows are filtered first, then the columns, by
-/// blocks of filtered rows. An ellipse is the union of one row segment per row of its height: every output row is the
+/// A rectangle is filtered in two passes, the rows first, then the columns, by blocks of filtered rows. A row is filtered
+/// by doubling: the extrema of the windows of 2, 4, 8... pixels are each the extremum of two windows of half the width,
+/// and the window is the extremum of the two widest ones that it covers, which overlap: <c>log2(width) + 1</c> comparisons
+/// per sample, a vector of samples at a time. The columns use the algorithm of van Herk (1992) and Gil and Werman (1993),
+/// on whole rows: the rows are split into blocks as long as the window, the running extrema of every block are computed
+/// forward and backward, and every window, which spans at most two blocks, is the extremum of a backward row and a forward
+/// row: three comparisons per sample, whatever the height of the window. An ellipse is the union of one row segment per row of its height: every output row is the
 /// extremum of the rows around it, each filtered with the half-width of its segment in the same way. Every row is
 /// filtered once by each distinct half-width, so the time per sample grows with the number of distinct half-widths and
 /// with the height of the ellipse (one comparison per row), not with its area.
@@ -451,65 +453,63 @@ internal static class MorphologyFilter
             return;
         }
 
+        // The extremum of windows of 2, 4, 8... pixels, each from two windows of half the width, until the next would be wider
+        // than the window: the window is then the extremum of two of them that overlap. The extrema are exact, so this is the
+        // extremum of the samples of the window, a vector of samples at a time
         var window = (2 * halfWidth) + 1;
-        var pixels = source.Length / channels;
-        var f = forward[..source.Length];
-        var b = backward[..source.Length];
-        for (var p = 0; p < pixels; p++)
+        var target = forward[..source.Length];
+        var spare = backward[..source.Length];
+        ReadOnlySpan<TKey> current = source;
+        var length = source.Length;
+        var width = 1;
+        while (width * 2 <= window)
         {
-            var offset = p * channels;
-            if (p % window == 0)
-            {
-                source.Slice(offset, channels).CopyTo(f.Slice(offset, channels));
-            }
-            else
-            {
-                for (var c = 0; c < channels; c++)
-                {
-                    f[offset + c] = TOperator.Combine(f[offset - channels + c], source[offset + c]);
-                }
-            }
-        }
-
-        for (var p = pixels - 1; p >= 0; p--)
-        {
-            var offset = p * channels;
-            if (p == pixels - 1 || (p + 1) % window == 0)
-            {
-                source.Slice(offset, channels).CopyTo(b.Slice(offset, channels));
-            }
-            else
-            {
-                for (var c = 0; c < channels; c++)
-                {
-                    b[offset + c] = TOperator.Combine(b[offset + channels + c], source[offset + c]);
-                }
-            }
+            var shift = width * channels;
+            length -= shift;
+            var next = target[..length];
+            CombineShifted<TKey, TOperator>(current, shift, next);
+            current = next;
+            var swap = target;
+            target = spare;
+            spare = swap;
+            width *= 2;
         }
 
         // The window of output pixel x covers the source pixels x to x + window - 1
-        var last = (window - 1) * channels;
+        var rest = (window - width) * channels;
         if (combine)
         {
-            for (var i = 0; i < row; i++)
-            {
-                output[i] = TOperator.Combine(output[i], TOperator.Combine(b[i], f[i + last]));
-            }
+            CombineShifted<TKey, TOperator>(current, rest, target[..row]);
+            CombineRows<TKey, TOperator>(output, target[..row]);
         }
         else
         {
-            for (var i = 0; i < row; i++)
-            {
-                output[i] = TOperator.Combine(b[i], f[i + last]);
-            }
+            CombineShifted<TKey, TOperator>(current, rest, output);
         }
+    }
+
+    /// <summary>Sets every key of <paramref name="destination"/> to the extremum of the key of <paramref name="source"/> at the same index and of the one <paramref name="shift"/> keys after it, a vector at a time.</summary>
+    private static void CombineShifted<TKey, TOperator>(ReadOnlySpan<TKey> source, int shift, Span<TKey> destination)
+        where TKey : unmanaged, IBinaryInteger<TKey>
+        where TOperator : struct, IExtremum<TKey>
+    {
+        Combine<TKey, TOperator>(source[..destination.Length], source.Slice(shift, destination.Length), destination);
     }
 
     private static void Combine<TKey, TOperator>(ReadOnlySpan<TKey> a, ReadOnlySpan<TKey> b, Span<TKey> destination)
         where TKey : unmanaged, IBinaryInteger<TKey>
         where TOperator : struct, IExtremum<TKey>
     {
-        for (var i = 0; i < destination.Length; i++)
+        var i = 0;
+        if (Vector.IsHardwareAccelerated && Vector<TKey>.IsSupported)
+        {
+            for (; i <= destination.Length - Vector<TKey>.Count; i += Vector<TKey>.Count)
+            {
+                TOperator.Combine(new Vector<TKey>(a[i..]), new Vector<TKey>(b[i..])).CopyTo(destination[i..]);
+            }
+        }
+
+        for (; i < destination.Length; i++)
         {
             destination[i] = TOperator.Combine(a[i], b[i]);
         }

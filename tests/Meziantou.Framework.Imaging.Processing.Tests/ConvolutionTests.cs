@@ -3019,6 +3019,61 @@ public sealed class ConvolutionTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheSmoothingOfTheStructureTensorMatchesTheScalarSums()
+    {
+        // Rows are smoothed by vectors of pixels, the edge pixels by clamped taps: every sum must be the one of the scalar
+        // loop, bit for bit, for sizes on both sides of the kernel and of the vector width, with signed zeros and NaN
+        var random = new Random(11);
+        foreach (var sigma in new[] { 0.5, 1.5, 3.0 })
+        {
+            var weights = GaussianKernel.Create(sigma);
+            foreach (var (width, height) in new[] { (1, 1), (2, 7), (5, 3), (weights.Length - 1, 4), (weights.Length, 2), (weights.Length + 1, weights.Length + 3), (37, 19) })
+            {
+                var plane = new double[width * height];
+                for (var i = 0; i < plane.Length; i++)
+                {
+                    plane[i] = (i % 13) switch { 0 => 0.0, 1 => -0.0, 2 when i == 15 => double.NaN, _ => (random.NextDouble() - 0.5) * 1e-3 };
+                }
+
+                var expected = (double[])plane.Clone();
+                var rows = new double[plane.Length];
+                var radius = weights.Length / 2;
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * expected[(y * width) + Math.Clamp(x + k - radius, 0, width - 1)];
+                        }
+
+                        rows[(y * width) + x] = sum;
+                    }
+                }
+
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * rows[(Math.Clamp(y + k - radius, 0, height - 1) * width) + x];
+                        }
+
+                        expected[(y * width) + x] = sum;
+                    }
+                }
+
+                CornerDetector.Smooth(plane, new double[plane.Length], width, height, weights, Ct);
+                Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits).ToArray(), plane.Select(BitConverter.DoubleToInt64Bits).ToArray());
+            }
+        }
+    }
+
+    [Fact]
     public void DetectCornersValidatesItsArguments()
     {
         Assert.Throws<ArgumentNullException>(() => ((ImageFrame)null!).DetectCorners());
@@ -3405,6 +3460,53 @@ public sealed class ConvolutionTests
 
             Assert.Equal(re, output[2 * k], 1e-9 * length);
             Assert.Equal(im, output[(2 * k) + 1], 1e-9 * length);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void FourierTransformButterfliesMatchTheGenericButterfly(int radix)
+    {
+        // The unrolled butterflies make the multiplications and the additions of the generic one, in the same order: the
+        // same bits, signed zeros included
+        var random = new Random(radix);
+        foreach (var (stride, m) in new[] { (1, 1), (1, 4), (2, 3), (4, 16), (3, 5), (8, 9) })
+        {
+            var length = radix * m * stride;
+            var twiddles = new double[2 * length];
+            for (var k = 0; k < length; k++)
+            {
+                var angle = -2 * Math.PI * k / length;
+                twiddles[2 * k] = Math.Cos(angle);
+                twiddles[(2 * k) + 1] = Math.Sin(angle);
+            }
+
+            var block = new double[2 * radix * m];
+            for (var i = 0; i < block.Length; i++)
+            {
+                block[i] = random.Next(8) switch
+                {
+                    0 => 0d,
+                    1 => -0d,
+                    _ => (random.NextDouble() * 2) - 1,
+                };
+            }
+
+            var expected = block.ToArray();
+            FourierTransform.ButterflyGeneric(expected, twiddles, length, stride, m, radix);
+            var actual = block.ToArray();
+            if (radix == 3)
+            {
+                FourierTransform.Butterfly3(actual, twiddles, length, stride, m);
+            }
+            else
+            {
+                FourierTransform.Butterfly5(actual, twiddles, length, stride, m);
+            }
+
+            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), actual.Select(BitConverter.DoubleToInt64Bits));
         }
     }
 

@@ -420,6 +420,7 @@ internal sealed partial class TextLayoutEngine
         // cluster is upright.
         var upright = _isVertical ? new bool[content.Length] : [];
         var fonts = new Font[content.Length];
+        var spanHint = -1;
         for (var i = 0; i < content.Length;)
         {
             if (combined.Length != 0 && combined[i] != 0)
@@ -447,7 +448,7 @@ internal sealed partial class TextLayoutEngine
 
             // A cluster that two spans share is cut where the span changes: each span has its own fonts.
             var length = Math.Max(Unicode.GetGraphemeClusterLength(content[i..]), 1);
-            var span = _spans[FindSpan(paragraph.Start + i)];
+            var span = _spans[FindSpan(paragraph.Start + i, ref spanHint)];
             length = Math.Min(length, span.Start + span.Length - (paragraph.Start + i));
             fonts.AsSpan(i, length).Fill(SelectFont(span.Style, content.Slice(i, length)));
             if (_isVertical && !span.IsPlaceholder && IsUpright(fonts[i], content.Slice(i, length), UsesRotatedForms(span.Style)))
@@ -1956,6 +1957,7 @@ internal sealed partial class TextLayoutEngine
         }
 
         line.Glyphs.Capacity = glyphCount;
+        var spanHint = -1;
         var classifies = _options.Alignment == TextAlignment.Justify && _options.Justification != TextJustification.InterWord;
         for (var i = 0; i < items.Count; i++)
         {
@@ -2015,7 +2017,7 @@ internal sealed partial class TextLayoutEngine
                     Advance = glyph.Advance,
                     Font = font,
                     Size = GetSize(item.Style),
-                    Span = FindSpan(Math.Min(glyph.Cluster, Math.Max(_text.Length - 1, 0))),
+                    Span = FindSpan(Math.Min(glyph.Cluster, Math.Max(_text.Length - 1, 0)), ref spanHint),
                     IsInvisible = glyph.IsInvisible,
                     IsExpandable = !isHanging && !item.IsCombined && character is ' ' or '\u00A0',
                     IsHanging = isHanging,
@@ -2394,6 +2396,27 @@ internal sealed partial class TextLayoutEngine
         return low;
     }
 
+    /// <summary>
+    /// Finds the span of a character, starting with <paramref name="hint"/>: the span of the previous character of a
+    /// loop, which contains the next one most of the time. A character in a span that is not empty is in no other span
+    /// (they follow each other), so the hint gives the same span as the search.
+    /// </summary>
+    private int FindSpan(int position, ref int hint)
+    {
+        // The search gives the only span of a text in one style whatever the position
+        if (_spans.Length == 1)
+            return 0;
+
+        if ((uint)hint < (uint)_spans.Length)
+        {
+            ref readonly var span = ref _spans[hint];
+            if (position >= span.Start && position < span.Start + span.Length)
+                return hint;
+        }
+
+        return hint = FindSpan(position);
+    }
+
     /// <summary>Finds the span of a character.</summary>
     private int FindSpan(int position)
     {
@@ -2450,9 +2473,9 @@ internal sealed partial class TextLayoutEngine
         // Most lists have about one entry per glyph of the lines: they are given that capacity, so that filling them
         // does not grow them again and again (the limit on the glyphs is checked below).
         var glyphCapacity = (int)Math.Min(_glyphCount, _limits.MaxTextGlyphs + 1L);
-        var glyphs = new List<int>(glyphCapacity);
-        var positions = new List<double>(glyphCapacity * 2);
-        var anchors = new List<double>(glyphCapacity);
+        var glyphs = new LayoutArrayBuilder<int>(glyphCapacity);
+        var positions = new LayoutArrayBuilder<double>(glyphCapacity * 2);
+        var anchors = new LayoutArrayBuilder<double>(glyphCapacity);
         var runs = new List<GlyphRun>();
         var brushes = new List<Brush?>();
         var decorations = new List<DecorationRectangle>();
@@ -2466,9 +2489,10 @@ internal sealed partial class TextLayoutEngine
 
         // The rectangle of each placeholder, in the order of the text; empty for one the layout does not hold
         var placeholders = placeholderCount == 0 ? [] : new RectangleD[placeholderCount];
-        var hitBoxes = new List<TextHitBox>(glyphCapacity);
+        var hitBoxes = new LayoutArrayBuilder<TextHitBox>(glyphCapacity);
         var hitBoxStarts = new int[_lines.Count + 1];
-        var boundaries = new List<int>(_text.Length + _lines.Count);
+        // The boundaries of the characters of the clusters of several characters: few of them in most texts
+        var boundaries = new List<int>();
         var clusters = new List<int>();
         var textLines = new TextLine[_lines.Count];
 
@@ -2704,9 +2728,9 @@ internal sealed partial class TextLayoutEngine
             SubpixelRendering = _options.SubpixelRendering,
             Brushes = [.. brushes],
             Runs = [.. runs],
-            Glyphs = [.. glyphs],
-            Positions = [.. positions],
-            Anchors = [.. anchors],
+            Glyphs = glyphs.ToArray(),
+            Positions = positions.ToArray(),
+            Anchors = anchors.ToArray(),
             Decorations = [.. decorations],
             Backgrounds = [.. backgrounds],
             Outlines = [.. outlines],
@@ -2728,7 +2752,7 @@ internal sealed partial class TextLayoutEngine
             IsTruncated = _isTruncated,
             HasMissingGlyphs = _hasMissingGlyphs,
             TextLength = _text.Length,
-            HitBoxes = [.. hitBoxes],
+            HitBoxes = hitBoxes.ToArray(),
             HitBoxStarts = hitBoxStarts,
             CharacterBoundaries = [.. boundaries],
         };
@@ -2858,7 +2882,7 @@ internal sealed partial class TextLayoutEngine
     /// of the text, or to the end of the line. What a line adds to its text (a hyphen, an ellipsis) has no character,
     /// and is not a place of the text.
     /// </remarks>
-    private void AddHitBoxes(Line line, ReadOnlySpan<PlacedGlyph> placed, double x, List<TextHitBox> hitBoxes, List<int> boundaries, List<int> clusters)
+    private void AddHitBoxes(Line line, ReadOnlySpan<PlacedGlyph> placed, double x, LayoutArrayBuilder<TextHitBox> hitBoxes, List<int> boundaries, List<int> clusters)
     {
         // The first characters of the clusters, in the order of the text
         clusters.Clear();
@@ -2883,7 +2907,7 @@ internal sealed partial class TextLayoutEngine
             first = last;
 
             // The first cluster that starts after this one, or the end of the line
-            var index = clusters.BinarySearch(glyph.Cluster + 1);
+            var index = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(clusters).BinarySearch(glyph.Cluster + 1);
             index = index < 0 ? ~index : index;
             while (index > 0 && index < clusters.Count && clusters[index - 1] > glyph.Cluster)
             {

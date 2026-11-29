@@ -309,6 +309,12 @@ public partial class Emitter : IEmitter
     private bool _analyzesEveryCharacter;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the plain scalars are written a character at a time, even
+    /// when they could be written as they are. The tests set it, to check that both ways write the same text.
+    /// </summary>
+    internal bool WritesEveryCharacter { get; set; }
+
+    /// <summary>
     /// Analyzes a scalar of <see cref="SimpleScalarCharacters"/>, such as most names and numbers, as the loop of
     /// <see cref="AnalyzeScalar"/> does: these printable ASCII characters have no line break, no special character, and
     /// no indicator but the ones at the start, so only the spaces at the ends and the start of the scalar matter.
@@ -404,117 +410,236 @@ public partial class Emitter : IEmitter
             }
         }
 
-        bool isFirst = true;
-        while (!_buffer.EndOfInput)
+        if (!_analyzesEveryCharacter)
         {
-            if (isFirst)
+            // The checks of the loop below, on the characters of the span instead of the look-ahead buffer
+            var characters = value.AsSpan();
+            var followedByWhitespace = characters.Length <= 1 || IsBlankOrBreakOrZero(characters[1]);
+            var preceededByWhitespace = true;
+            for (var i = 0; i < characters.Length; i++)
             {
-                if (_buffer.Check(@"#,[]{}&*!|>\'""%@`"))
+                var character = characters[i];
+                if (i == 0)
                 {
-                    flow_indicators = true;
-                    block_indicators = true;
-                }
-
-                if (_buffer.Check("?:"))
-                {
-                    flow_indicators = true;
-                    if (followed_by_whitespace)
+                    if (character is '#' or ',' or '[' or ']' or '{' or '}' or '&' or '*' or '!' or '|' or '>' or '\\' or '\'' or '"' or '%' or '@' or '`')
                     {
+                        flow_indicators = true;
+                        block_indicators = true;
+                    }
+
+                    if (character is '?' or ':')
+                    {
+                        flow_indicators = true;
+                        if (followedByWhitespace)
+                        {
+                            block_indicators = true;
+                        }
+                    }
+
+                    if (character == '-' && followedByWhitespace)
+                    {
+                        flow_indicators = true;
+                        block_indicators = true;
+                    }
+                }
+                else
+                {
+                    if (character is ',' or '?' or '[' or ']' or '{' or '}')
+                    {
+                        flow_indicators = true;
+                    }
+
+                    if (character == ':')
+                    {
+                        flow_indicators = true;
+                        if (followedByWhitespace)
+                        {
+                            block_indicators = true;
+                        }
+                    }
+
+                    if (character == '#' && preceededByWhitespace)
+                    {
+                        flow_indicators = true;
                         block_indicators = true;
                     }
                 }
 
-                if (_buffer.Check('-') && followed_by_whitespace)
+                if (!special_characters && ((!IsPrintable(character) && character != '\n') || character == '\uFEFF'))
                 {
-                    flow_indicators = true;
-                    block_indicators = true;
-                }
-            }
-            else
-            {
-                if (_buffer.Check(",?[]{}"))
-                {
-                    flow_indicators = true;
+                    special_characters = true;
                 }
 
-                if (_buffer.Check(':'))
+                var isBreak = IsBreak(character);
+                if (isBreak)
                 {
-                    flow_indicators = true;
-                    if (followed_by_whitespace)
+                    line_breaks = true;
+                }
+
+                if (character == ' ')
+                {
+                    if (i == 0)
                     {
+                        leading_space = true;
+                    }
+
+                    if (i >= characters.Length - 1)
+                    {
+                        trailing_space = true;
+                    }
+
+                    if (previous_break)
+                    {
+                        break_space = true;
+                    }
+
+                    previous_space = true;
+                    previous_break = false;
+                }
+                else if (isBreak)
+                {
+                    if (i == 0)
+                    {
+                        leading_break = true;
+                    }
+
+                    if (i >= characters.Length - 1)
+                    {
+                        trailing_break = true;
+                    }
+
+                    if (previous_space)
+                    {
+                        space_break = true;
+                    }
+
+                    previous_space = false;
+                    previous_break = true;
+                }
+                else
+                {
+                    previous_space = false;
+                    previous_break = false;
+                }
+
+                preceededByWhitespace = IsBlankOrBreakOrZero(character);
+                followedByWhitespace = i + 2 >= characters.Length || IsBlankOrBreakOrZero(characters[i + 2]);
+            }
+        }
+        else
+        {
+            bool isFirst = true;
+            while (!_buffer.EndOfInput)
+            {
+                if (isFirst)
+                {
+                    if (_buffer.Check(@"#,[]{}&*!|>\'""%@`"))
+                    {
+                        flow_indicators = true;
+                        block_indicators = true;
+                    }
+
+                    if (_buffer.Check("?:"))
+                    {
+                        flow_indicators = true;
+                        if (followed_by_whitespace)
+                        {
+                            block_indicators = true;
+                        }
+                    }
+
+                    if (_buffer.Check('-') && followed_by_whitespace)
+                    {
+                        flow_indicators = true;
+                        block_indicators = true;
+                    }
+                }
+                else
+                {
+                    if (_buffer.Check(",?[]{}"))
+                    {
+                        flow_indicators = true;
+                    }
+
+                    if (_buffer.Check(':'))
+                    {
+                        flow_indicators = true;
+                        if (followed_by_whitespace)
+                        {
+                            block_indicators = true;
+                        }
+                    }
+
+                    if (_buffer.Check('#') && preceeded_by_whitespace)
+                    {
+                        flow_indicators = true;
                         block_indicators = true;
                     }
                 }
 
-                if (_buffer.Check('#') && preceeded_by_whitespace)
+                // Line feeds are represented by block scalar line breaks. Other non-printable characters,
+                // carriage returns (which would be normalized), and content BOMs require a quoted escape.
+                if (!special_characters && ((!_buffer.IsPrintable() && !_buffer.Check('\n')) || _buffer.Check('\uFEFF')))
                 {
-                    flow_indicators = true;
-                    block_indicators = true;
-                }
-            }
-
-            // Line feeds are represented by block scalar line breaks. Other non-printable characters,
-            // carriage returns (which would be normalized), and content BOMs require a quoted escape.
-            if (!special_characters && ((!_buffer.IsPrintable() && !_buffer.Check('\n')) || _buffer.Check('\uFEFF')))
-            {
-                special_characters = true;
-            }
-
-            if (_buffer.IsBreak())
-            {
-                line_breaks = true;
-            }
-
-            if (_buffer.IsSpace())
-            {
-                if (isFirst)
-                {
-                    leading_space = true;
-                }
-                if (_buffer.Position >= _buffer.Length - 1)
-                {
-                    trailing_space = true;
-                }
-                if (previous_break)
-                {
-                    break_space = true;
+                    special_characters = true;
                 }
 
-                previous_space = true;
-                previous_break = false;
-            }
-
-            else if (_buffer.IsBreak())
-            {
-                if (isFirst)
+                if (_buffer.IsBreak())
                 {
-                    leading_break = true;
-                }
-                if (_buffer.Position >= _buffer.Length - 1)
-                {
-                    trailing_break = true;
+                    line_breaks = true;
                 }
 
-                if (previous_space)
+                if (_buffer.IsSpace())
                 {
-                    space_break = true;
-                }
-                previous_space = false;
-                previous_break = true;
-            }
-            else
-            {
-                previous_space = false;
-                previous_break = false;
-            }
+                    if (isFirst)
+                    {
+                        leading_space = true;
+                    }
+                    if (_buffer.Position >= _buffer.Length - 1)
+                    {
+                        trailing_space = true;
+                    }
+                    if (previous_break)
+                    {
+                        break_space = true;
+                    }
 
-            preceeded_by_whitespace = _buffer.IsBlankOrBreakOrZero();
-            _buffer.Skip(1);
-            if (!_buffer.EndOfInput)
-            {
-                followed_by_whitespace = _buffer.IsOutside(_buffer.Position + 1) || _buffer.IsBlankOrBreakOrZero(1);
+                    previous_space = true;
+                    previous_break = false;
+                }
+
+                else if (_buffer.IsBreak())
+                {
+                    if (isFirst)
+                    {
+                        leading_break = true;
+                    }
+                    if (_buffer.Position >= _buffer.Length - 1)
+                    {
+                        trailing_break = true;
+                    }
+
+                    if (previous_space)
+                    {
+                        space_break = true;
+                    }
+                    previous_space = false;
+                    previous_break = true;
+                }
+                else
+                {
+                    previous_space = false;
+                    previous_break = false;
+                }
+
+                preceeded_by_whitespace = _buffer.IsBlankOrBreakOrZero();
+                _buffer.Skip(1);
+                if (!_buffer.EndOfInput)
+                {
+                    followed_by_whitespace = _buffer.IsOutside(_buffer.Position + 1) || _buffer.IsBlankOrBreakOrZero(1);
+                }
+                isFirst = false;
             }
-            isFirst = false;
         }
 
         _scalarData.IsMultiline = line_breaks;
@@ -955,6 +1080,8 @@ public partial class Emitter : IEmitter
         _isOpenEnded = false;
     }
 
+    private const string Spaces = "                                                                ";
+
     private void WriteIndent()
     {
         int currentIndent = Math.Max(_indent, 0);
@@ -966,7 +1093,9 @@ public partial class Emitter : IEmitter
 
         while (_column < currentIndent)
         {
-            Write(' ');
+            var count = Math.Min(currentIndent - _column, Spaces.Length);
+            _output.Write(Spaces.AsSpan(0, count));
+            _column += count;
         }
 
         _isWhitespace = true;
@@ -1148,6 +1277,8 @@ public partial class Emitter : IEmitter
     {
         return character == '\r' || character == '\n';
     }
+
+    private static bool IsBlankOrBreakOrZero(char character) => character is ' ' or '\t' or '\r' or '\n' or '\0';
 
     private static bool IsBlank(char character)
     {
@@ -1464,6 +1595,20 @@ public partial class Emitter : IEmitter
         if (!_isWhitespace)
         {
             Write(' ');
+        }
+
+        // Without a space or a line break, which the loop folds or indents, the characters are written as they are
+        if (!WritesEveryCharacter && value.Length > 0 && !value.AsSpan().ContainsAny(' ', '\r', '\n'))
+        {
+            Write(value);
+            _isWhitespace = false;
+            _isIndentation = false;
+            if (_isRootContext)
+            {
+                _isOpenEnded = true;
+            }
+
+            return;
         }
 
         bool previous_space = false;

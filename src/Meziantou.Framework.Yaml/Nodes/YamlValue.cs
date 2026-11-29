@@ -9,9 +9,10 @@ public class YamlValue : YamlNode
 {
     private Scalar _scalar;
 
+    // A new node is not a change of a model: the setter, which records the changes, is not used
     internal YamlValue(Scalar scalar)
     {
-        Scalar = scalar ?? throw new ArgumentNullException(nameof(scalar));
+        _scalar = scalar ?? throw new ArgumentNullException(nameof(scalar));
     }
 
     /// <summary>Initializes a new instance of this type.</summary>

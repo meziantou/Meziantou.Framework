@@ -399,6 +399,20 @@ public class YamlNodeTest
         Assert.StartsWith("3.14", serialized.ToString());
     }
 
+    // A load that fails in a collection leaves nothing of it to the next load on the thread
+    [Fact]
+    public void Load_AfterAFailedLoad_ReadsTheNewNodesOnly()
+    {
+        Assert.Throws<SyntaxErrorException>(() => YamlStream.Load(new StringReader("a:\n  b: [1, 2\nc: 3\n")));
+        Assert.Throws<SyntaxErrorException>(() => YamlStream.Load(new StringReader("- x\n- [y\n")));
+
+        var mapping = (YamlMapping)YamlStream.Load(new StringReader("d: {e: 4}\nf: [5]\n"))[0].Contents!;
+
+        Assert.Equal(["d", "f"], mapping.Keys.Select(key => ((YamlValue)key).Value));
+        Assert.Equal("4", ((YamlValue)((YamlMapping)mapping["d"]!)["e"]!).Value);
+        Assert.Equal(["5"], ((YamlSequence)mapping["f"]!).Select(item => ((YamlValue)item).Value));
+    }
+
     // Two keys with the same text are different nodes: a lookup by text finds the first one
     [Theory]
     [InlineData(1)]

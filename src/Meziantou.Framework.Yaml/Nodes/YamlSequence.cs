@@ -19,8 +19,9 @@ public class YamlSequence : YamlContainer, IList<YamlNode>
 
     internal YamlSequence(SequenceStart sequenceStart, SequenceEnd sequenceEnd, List<YamlNode> contents)
     {
+        // A new node is not a change of a model: the setter, which records the changes, is not used
         _contents = contents;
-        SequenceStart = sequenceStart;
+        _sequenceStart = sequenceStart;
         SequenceEnd = sequenceEnd;
     }
 
@@ -111,17 +112,30 @@ public class YamlSequence : YamlContainer, IList<YamlNode>
     {
         var sequenceStart = eventReader.Expect<SequenceStart>();
 
-        var contents = new List<YamlNode>();
-        while (!eventReader.Accept<SequenceEnd>())
+        var children = RentLoadedChildren();
+        var first = children.Count;
+        try
         {
-            var item = ReadElement(eventReader, context);
-            if (item != null)
-                contents.Add(item);
+            while (!eventReader.Accept<SequenceEnd>())
+            {
+                var item = ReadElement(eventReader, context);
+                if (item != null)
+                    children.Add(item);
+            }
+
+            var sequenceEnd = eventReader.Expect<SequenceEnd>();
+            var contents = new List<YamlNode>(children.Count - first);
+            for (var i = first; i < children.Count; i++)
+            {
+                contents.Add(children[i]!);
+            }
+
+            return new YamlSequence(sequenceStart, sequenceEnd, contents);
         }
-
-        var sequenceEnd = eventReader.Expect<SequenceEnd>();
-
-        return new YamlSequence(sequenceStart, sequenceEnd, contents);
+        finally
+        {
+            ReturnLoadedChildren(children, first);
+        }
     }
 
     IEnumerator IEnumerable.GetEnumerator()

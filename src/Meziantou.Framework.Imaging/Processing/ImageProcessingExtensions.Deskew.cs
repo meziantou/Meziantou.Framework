@@ -23,7 +23,7 @@ public static partial class ImageProcessingExtensions
     /// It needs lines of text, or other parallel rows of ink; a frame without contrast gives 0. The scores are integers and
     /// the sines and cosines do not depend on the platform, so neither does the result: among equal scores, the angle nearest
     /// to 0 wins. The time is the number of ink pixels times the number of angles; the levels (1 byte per pixel) and the ink
-    /// positions (8 bytes per ink pixel) are charged to the image.
+    /// positions (4 bytes per ink pixel and per row, and 8 bytes per column) are charged to the image.
     /// </para>
     /// </remarks>
     /// <param name="frame">The frame.</param>

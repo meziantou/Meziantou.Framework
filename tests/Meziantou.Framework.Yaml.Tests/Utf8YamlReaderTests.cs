@@ -561,6 +561,17 @@ public sealed class Utf8YamlReaderTests
         Assert.Null(CheckTokenCoverage(utf8));
     }
 
+    // Found by fuzzing: the escapes of a tag longer than 256 bytes were decoded into a buffer of 256 bytes
+    [Fact]
+    public void Read_TagWithEscapesLongerThan256Bytes_DecodesTheTag()
+    {
+        var yaml = "{ !<!" + string.Concat(Enumerable.Repeat("%5D", 100)) + "> a : b }\n";
+        var utf8 = Encoding.UTF8.GetBytes(yaml);
+        var expected = YamlTestSuite.ReadEvents(new Parser<StringLookAheadBuffer>(new StringLookAheadBuffer(yaml)));
+        Assert.Equal(expected, ReadEvents(utf8));
+        Assert.Contains("=VAL <!" + new string(']', 100) + "> :a", expected, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("\uFEFF--- |1+")]
     [InlineData("\uFEFF--- |1-")]

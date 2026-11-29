@@ -4915,51 +4915,59 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void MedianBitSelectionSelectsTheKeysOfTheSortedWindows()
     {
-        // Windows of 25 to 961 keys (sums of 8 bits and of 16 bits), the extreme and middle ranks, rows of every length up to
-        // two 512-bit vectors and beyond, every number of channels, keys from a small set (ties) and from the whole range
-        var random = new Random(19);
-        foreach (var diameter in new[] { 5, 7, 15, 17, 21, 31 })
+        CheckBitSelection<byte>(19, 256);
+        CheckBitSelection<ushort>(20, 65536);
+
+        // Windows of 25 to 961 keys (for 8-bit keys, sums of 8 bits and of 16 bits), the extreme and middle ranks, rows of
+        // every length up to two 512-bit vectors and beyond, every number of channels, keys from a small set (ties) and from
+        // the whole range
+        [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+        static void CheckBitSelection<TKey>(int seed, int range)
+            where TKey : unmanaged, IBinaryInteger<TKey>, IUnsignedNumber<TKey>
         {
-            var count = diameter * diameter;
-            foreach (var channels in new[] { 1, 3, 4 })
+            var random = new Random(seed);
+            foreach (var diameter in new[] { 5, 7, 15, 17, 21, 31 })
             {
-                foreach (var length in new[] { 1, 15, 16, 17, 33, 64, 65, 129, 300 })
+                var count = diameter * diameter;
+                foreach (var channels in new[] { 1, 3, 4 })
                 {
-                    foreach (var alphabet in new[] { 2, 256 })
+                    foreach (var length in new[] { 1, 7, 8, 9, 15, 16, 17, 33, 64, 65, 129, 300 })
                     {
-                        var paddedLength = length + ((diameter - 1) * channels);
-                        var keys = new byte[diameter * paddedLength];
-                        for (var i = 0; i < keys.Length; i++)
+                        foreach (var alphabet in new[] { 2, range })
                         {
-                            keys[i] = (byte)random.Next(alphabet);
-                        }
-
-                        // The rows of the window in the order of a ring: any order of the rows selects the same keys
-                        var rows = Enumerable.Range(0, diameter).Select(j => ((j * 3) % diameter) * paddedLength).ToArray();
-                        foreach (var rank in new[] { 0, 1, count / 2, count - 2, count - 1, random.Next(count) })
-                        {
-                            var expected = new byte[length];
-                            var window = new byte[count];
-                            for (var i = 0; i < length; i++)
+                            var paddedLength = length + ((diameter - 1) * channels);
+                            var keys = new TKey[diameter * paddedLength];
+                            for (var i = 0; i < keys.Length; i++)
                             {
-                                for (var j = 0; j < diameter; j++)
-                                {
-                                    for (var k = 0; k < diameter; k++)
-                                    {
-                                        window[(j * diameter) + k] = keys[rows[j] + i + (k * channels)];
-                                    }
-                                }
-
-                                Array.Sort(window);
-                                expected[i] = window[rank];
+                                keys[i] = TKey.CreateTruncating(alphabet == range && random.Next(8) == 0 ? (random.Next(2) == 0 ? 0 : range - 1) : random.Next(alphabet));
                             }
 
-                            var actual = new byte[length];
-                            MedianFilter.SelectBits(keys, rows, diameter, channels, rank, actual);
-                            Assert.Equal(expected, actual);
+                            // The rows of the window in the order of a ring: any order of the rows selects the same keys
+                            var rows = Enumerable.Range(0, diameter).Select(j => ((j * 3) % diameter) * paddedLength).ToArray();
+                            foreach (var rank in new[] { 0, 1, count / 2, count - 2, count - 1, random.Next(count) })
+                            {
+                                var expected = new TKey[length];
+                                var window = new TKey[count];
+                                for (var i = 0; i < length; i++)
+                                {
+                                    for (var j = 0; j < diameter; j++)
+                                    {
+                                        for (var k = 0; k < diameter; k++)
+                                        {
+                                            window[(j * diameter) + k] = keys[rows[j] + i + (k * channels)];
+                                        }
+                                    }
+
+                                    Array.Sort(window);
+                                    expected[i] = window[rank];
+                                }
+
+                                var actual = new TKey[length];
+                                MedianFilter.SelectBits<TKey>(keys, rows, diameter, channels, rank, actual);
+                                Assert.Equal(expected, actual);
+                            }
                         }
                     }
                 }
@@ -5025,9 +5033,9 @@ public sealed class VectorizedKernelTests
     public void MedianNetworkFiltersAsTheHistograms(PixelFormat format)
     {
         // Radius 1 (every rank) and the median of radius 2 select with networks, and the other ranks of 8-bit samples
-        // up to a radius of 10 (15 with 256-bit vectors) a bit at a time (in 16-bit sums beyond 255 keys), which the
-        // scalar loops replace by the histograms: images narrower and wider than the vectors, every edge mode, the
-        // median and other percentiles
+        // up to a radius of 10 (15 with 256-bit vectors) and of 16-bit samples up to a radius of 4 to 10 a bit at a
+        // time (for 8-bit samples, in 16-bit sums beyond 255 keys), which the scalar loops replace by the histograms:
+        // images narrower and wider than the vectors, every edge mode, the median and other percentiles
         var random = new Random((int)format + 2);
         (int Width, int Height)[] cases = [(1, 1), (1, 7), (7, 1), (2, 3), (37, 23), (101, 9)];
         foreach (var (width, height) in cases)
@@ -5036,7 +5044,7 @@ public sealed class VectorizedKernelTests
             random.NextBytes(bytes);
             foreach (var mode in Enum.GetValues<ConvolutionEdgeMode>())
             {
-                foreach (var (radius, percentile) in new (int, double)[] { (1, 0), (1, 30), (1, 50), (1, 80), (1, 100), (2, 50), (2, 30), (3, 50), (3, 0), (4, 100), (7, 70), (8, 50), (10, 20), (11, 50), (15, 50), (16, 40) })
+                foreach (var (radius, percentile) in new (int, double)[] { (1, 0), (1, 30), (1, 50), (1, 80), (1, 100), (2, 50), (2, 30), (3, 50), (3, 0), (4, 100), (7, 70), (5, 60), (6, 50), (8, 50), (10, 20), (11, 50), (15, 50), (16, 40) })
                 {
                     Assert.Equal(Filter(bytes, forceScalar: true), Filter(bytes, forceScalar: false));
 

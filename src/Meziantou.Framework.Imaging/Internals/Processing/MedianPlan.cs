@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -50,7 +51,7 @@ internal sealed class MedianPlan : IDisposable
         Channels = PixelFormats.GetComponentCount(format);
         KeyBits = format == PixelFormat.RgbaFloat ? 32 : PixelFormats.GetBitsPerComponent(format);
         Workers = RowBands.GetWorkerCount(size, maxDegreeOfParallelism);
-        UsesSortingNetwork = (radius == 1 || (radius == 2 && Rank == 12) || (KeyBits == 8 && radius <= MaxBitSelectionRadius)) && !Resampler.TestForceScalar;
+        UsesSortingNetwork = (radius == 1 || (radius == 2 && Rank == 12) || (KeyBits == 8 && radius <= MaxBitSelectionRadius) || (KeyBits == 16 && radius <= MaxWideBitSelectionRadius)) && !Resampler.TestForceScalar;
     }
 
     /// <summary>
@@ -59,6 +60,14 @@ internal sealed class MedianPlan : IDisposable
     /// of 31).
     /// </summary>
     private static int MaxBitSelectionRadius => Vector256.IsHardwareAccelerated ? 15 : 10;
+
+
+    /// <summary>
+    /// Gets the largest radius whose 16-bit keys are selected a bit at a time (<see cref="MedianFilter.SelectBits"/>): twice
+    /// the bits and half the keys per vector of 8-bit keys, so the histograms are faster from a smaller radius, which grows
+    /// with the width of the vectors (measured on Arm64 and x64).
+    /// </summary>
+    private static int MaxWideBitSelectionRadius => Vector512.IsHardwareAccelerated ? 10 : Vector256.IsHardwareAccelerated ? 7 : AdvSimd.IsSupported ? 5 : 4;
 
     /// <summary>Gets a value indicating whether the median of windows of 25 keys is selected by a network (<see cref="MedianFilter.SelectMedian25"/>).</summary>
     internal bool UsesMedian25 => UsesSortingNetwork && Radius == 2 && Rank == 12;
@@ -86,8 +95,8 @@ internal sealed class MedianPlan : IDisposable
     /// <summary>
     /// Gets a value indicating whether the key of every window is selected without histograms, many windows at a time in
     /// vectors: by a network of minimums and maximums for any rank of windows of 9 keys and the median of windows of 25 keys,
-    /// and a bit at a time for the other ranks of 8-bit keys up to a radius of <see cref="MaxBitSelectionRadius"/>
-    /// (<see cref="MedianFilter.SelectBits"/>). <see cref="Resampler.TestForceScalar"/> keeps the histograms, which tests
+    /// and a bit at a time for the other ranks of 8-bit keys up to a radius of <see cref="MaxBitSelectionRadius"/> and of
+    /// 16-bit keys up to a radius of <see cref="MaxWideBitSelectionRadius"/> (<see cref="MedianFilter.SelectBits"/>). <see cref="Resampler.TestForceScalar"/> keeps the histograms, which tests
     /// compare the networks with.
     /// </summary>
     public bool UsesSortingNetwork { get; }

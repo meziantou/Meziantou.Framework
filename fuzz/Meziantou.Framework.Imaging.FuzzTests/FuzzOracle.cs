@@ -859,20 +859,22 @@ internal static class FuzzOracle
         if (filtered.Size != resized)
             return $"linear-light-filters: the {size} {filtered.PixelFormat} image became {filtered.Size} instead of {resized} (variant {variant})";
 
-        // The medians of single-precision samples converted from 16-bit ones, counted by their ranks among the distinct
-        // samples of the frame, are the converted medians of the 16-bit samples (a conversion keeps the order of the samples)
-        var radius = 3 + (variant & 1);
+        // The percentiles of single-precision samples converted from 16-bit ones, counted by their ranks among the distinct
+        // samples of the frame, are the converted percentiles of the 16-bit samples, selected a bit at a time up to a radius
+        // of 4 to 10 (a conversion keeps the order of the samples)
+        var radius = 3 + ((variant >> 7) % 9);
+        var floatPercentile = (variant & 1) == 0 ? 50 : (variant >> 3) % 101;
         using var median16 = described.Clone();
-        median16.MedianBlur(radius, mode);
+        median16.PercentileFilter(radius, floatPercentile, mode);
         using var expectedMedian = median16.CloneAs<RgbaFloat>();
         using var medianFloat = described.CloneAs<RgbaFloat>();
-        medianFloat.MedianBlur(radius, mode);
+        medianFloat.PercentileFilter(radius, floatPercentile, mode);
         var expectedBytes = new byte[size.Width * size.Height * 16];
         var actualBytes = new byte[expectedBytes.Length];
         expectedMedian.Frames[0].CopyPixelBytesTo(expectedBytes);
         medianFloat.Frames[0].CopyPixelBytesTo(actualBytes);
         if (!expectedBytes.AsSpan().SequenceEqual(actualBytes))
-            return $"float-median: the median of radius {radius} ({mode}) of the {size} single-precision samples differs from the converted median of the 16-bit samples (variant {variant})";
+            return $"float-percentile: the percentile {floatPercentile} of radius {radius} ({mode}) of the {size} single-precision samples differs from the converted one of the 16-bit samples (variant {variant})";
 
         // The percentiles of 8-bit samples, selected a bit at a time up to a radius of 10 (15 with 256-bit vectors), are those
         // of the same samples widened to 16 bits, counted in histograms (widening keeps the order of the samples)

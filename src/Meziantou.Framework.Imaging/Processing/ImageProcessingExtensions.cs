@@ -1670,14 +1670,15 @@ public static partial class ImageProcessingExtensions
     /// Nothing is computed or rounded, so 16-bit samples keep their precision, and there is no working space: a transfer
     /// function keeps the order of the samples, so their median in linear light is the same sample. Floating-point samples
     /// are ordered as numbers, -0 below +0, and every sample that is not a number above the positive infinity (it comes
-    /// back with a positive sign). Samples of up to 16 bits (the integer formats and <see cref="RgbaHalf"/>) are counted in
-    /// histograms, and the time per pixel grows with the radius. So are the samples of <see cref="RgbaFloat"/> when a frame
-    /// has at most 65,536 distinct ones (samples converted from 8-bit, 16-bit or half-precision ones), with up to 1 MB more
-    /// scratch; otherwise they are counted in two histograms of 16 bits, slower, and the time grows with the square of the
-    /// radius when the median moves often between ranges of samples. Up to a radius of 10 (15 on x64 processors with AVX2),
-    /// 8-bit samples are selected in vectors without histograms, several times faster for small radii, with a time per
-    /// pixel that grows with the square of the radius. The result does not depend on the number of workers. With a radius
-    /// of 0, nothing changes.
+    /// back with a positive sign). Samples of up to 16 bits (the integer formats and <see cref="RgbaHalf"/>) are
+    /// counted in histograms, and the time per pixel grows with the radius. So are the samples of
+    /// <see cref="RgbaFloat"/> when a frame has at most 65,536 distinct ones (samples converted from 8-bit, 16-bit or
+    /// half-precision ones), with up to 1 MB more scratch; otherwise they are counted in two histograms of 16 bits,
+    /// slower, and the time grows with the square of the radius when the median moves often between ranges of samples.
+    /// Up to a radius of 10 (15 on x64 processors with AVX2), 8-bit samples are selected in vectors without histograms,
+    /// several times faster for small radii, with a time per pixel that grows with the square of the radius. So are
+    /// 16-bit and half-precision samples up to a radius of 4 to 10, depending on the width of the vectors of the
+    /// processor. The result does not depend on the number of workers. With a radius of 0, nothing changes.
     /// </para>
     /// </remarks>
     /// <param name="image">The image to modify.</param>

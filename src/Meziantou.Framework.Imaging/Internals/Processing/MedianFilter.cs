@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -45,6 +46,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// of a sample are at the same index of the 3 rows, shifted by 0, 1 and 2 pixels. The median of a window of 25 keys (a
 /// radius of 2) is selected the same way (<see cref="SelectMedian25"/>), its columns being sorted once for the 5 windows
 /// that read them. A network only selects one of the keys, so it gives the key the histograms give.
+/// </para>
+/// <para>
+/// The other windows of 8-bit keys up to a radius of 10 are selected a bit at a time, from the highest one, for many samples
+/// at a time in vectors of bytes (<see cref="SelectBits"/>): a bit of the key of rank <c>r</c> is set when at most <c>r</c>
+/// keys of the window are below the bits selected so far with that bit set. That compares every key of the window 8 times,
+/// which costs the square of the radius, but 16 to 64 samples at a time and without any memory but the rows.
 /// </para>
 /// <para>
 /// The frame is rewritten in place, band by band, with the ring and the halos of the convolution
@@ -752,7 +759,7 @@ internal static class MedianFilter
         Span<int> rows = stackalloc int[diameter];
 
         // The sorted columns of 5x5 windows, after the ring and the halos
-        var sorted = radius == 2 ? keys.Slice((diameter + (2 * radius)) * paddedLength, 5 * paddedLength) : [];
+        var sorted = plan.UsesMedian25 ? keys.Slice((diameter + (2 * radius)) * paddedLength, 5 * paddedLength) : [];
 
         // The rows of the band in the window of its first row
         for (var y = start; y <= start + radius && y < end; y++)
@@ -779,9 +786,13 @@ internal static class MedianFilter
             {
                 SelectRow<TKey>(keys.Slice(rows[0], paddedLength), keys.Slice(rows[1], paddedLength), keys.Slice(rows[2], paddedLength), output, plan.Channels, plan.Rank);
             }
-            else
+            else if (plan.UsesMedian25)
             {
                 SelectMedian25<TKey>(keys, rows, paddedLength, sorted, output, plan.Channels);
+            }
+            else
+            {
+                SelectBits(unsafe(MemoryMarshal.Cast<TKey, byte>(keys)), rows, diameter, plan.Channels, plan.Rank, unsafe(MemoryMarshal.Cast<TKey, byte>(output)));
             }
 
             ConvertKeys<TSample, TKey>(output, toKeys: false);
@@ -989,6 +1000,273 @@ internal static class MedianFilter
             window.Sort();
             output[i] = window[rank];
         }
+    }
+
+    /// <summary>
+    /// Sets every 8-bit key of <paramref name="output"/> to the key of rank <paramref name="rank"/> of its window of
+    /// <paramref name="diameter"/> rows (at <paramref name="rows"/> in <paramref name="keys"/>) of <paramref name="diameter"/>
+    /// pixels, a bit at a time from the highest one, many windows at a time in vectors: the key of rank <c>r</c> is the
+    /// largest key <c>k</c> such that at most <c>r</c> keys of the window are below <c>k</c>, so a bit is set when at most
+    /// <c>r</c> keys are below the bits selected so far with that bit set.
+    /// </summary>
+    internal static void SelectBits(ReadOnlySpan<byte> keys, ReadOnlySpan<int> rows, int diameter, int channels, int rank, Span<byte> output)
+    {
+        Debug.Assert(diameter <= 31);
+        var done = 0;
+        if (Vector128.IsHardwareAccelerated && output.Length >= Vector128<byte>.Count)
+        {
+            done = Vector512.IsHardwareAccelerated && output.Length >= Vector512<byte>.Count ? SelectBitsVectors<ByteLanes512>(keys, rows, diameter, channels, rank, output)
+                : Vector256.IsHardwareAccelerated && output.Length >= Vector256<byte>.Count ? SelectBitsVectors<ByteLanes256>(keys, rows, diameter, channels, rank, output)
+                : SelectBitsVectors<ByteLanes128>(keys, rows, diameter, channels, rank, output);
+        }
+
+        for (var i = done; i < output.Length; i++)
+        {
+            var prefix = 0;
+            for (var bit = 0x80; bit != 0; bit >>= 1)
+            {
+                var candidate = prefix | bit;
+                var below = 0;
+                for (var j = 0; j < diameter; j++)
+                {
+                    var row = rows[j] + i;
+                    for (var k = 0; k < diameter; k++)
+                    {
+                        below += keys[row + (k * channels)] < candidate ? 1 : 0;
+                    }
+                }
+
+                if (below <= rank)
+                {
+                    prefix = candidate;
+                }
+            }
+
+            output[i] = (byte)prefix;
+        }
+    }
+
+    /// <summary>The vectors of <see cref="SelectBits"/>: the last vector overlaps the previous one; returns the keys selected, all of them.</summary>
+    private static int SelectBitsVectors<TLanes>(ReadOnlySpan<byte> keys, ReadOnlySpan<int> rows, int diameter, int channels, int rank, Span<byte> output)
+        where TLanes : struct, IByteLanes<TLanes>
+    {
+        ref var source = ref unsafe(MemoryMarshal.GetReference(keys));
+        ref var destination = ref unsafe(MemoryMarshal.GetReference(output));
+        var wide = diameter * diameter > byte.MaxValue;
+        var length = output.Length;
+        for (var i = 0; ; i += TLanes.Count)
+        {
+            if (i > length - TLanes.Count)
+            {
+                if (i == length)
+                    break;
+
+                i = length - TLanes.Count;
+            }
+
+            var prefix = TLanes.Create(0);
+            for (var bit = 0x80; bit != 0; bit >>= 1)
+            {
+                var candidate = prefix | TLanes.Create((byte)bit);
+                // A key below the candidate is all ones: subtracting it counts it. The keys are counted in 4 independent
+                // sums (the diameter is odd: rows and columns go by pairs, then the last one)
+                var below0 = TLanes.Create(0);
+                var below1 = TLanes.Create(0);
+                var below2 = TLanes.Create(0);
+                var below3 = TLanes.Create(0);
+                var last = diameter - 1;
+                var columns = (nuint)(last * channels);
+                for (var j = 0; j < last; j += 2)
+                {
+                    var top = (nuint)(rows[j] + i);
+                    var bottom = (nuint)(rows[j + 1] + i);
+                    nuint offset = 0;
+                    for (; offset < columns; offset += (nuint)(2 * channels))
+                    {
+                        below0 -= TLanes.LessThan(TLanes.Load(ref source, top + offset), candidate);
+                        below1 -= TLanes.LessThan(TLanes.Load(ref source, top + offset + (nuint)channels), candidate);
+                        below2 -= TLanes.LessThan(TLanes.Load(ref source, bottom + offset), candidate);
+                        below3 -= TLanes.LessThan(TLanes.Load(ref source, bottom + offset + (nuint)channels), candidate);
+                    }
+
+                    below0 -= TLanes.LessThan(TLanes.Load(ref source, top + offset), candidate);
+                    below2 -= TLanes.LessThan(TLanes.Load(ref source, bottom + offset), candidate);
+                }
+
+                var lastRow = (nuint)(rows[last] + i);
+                nuint column = 0;
+                for (; column < columns; column += (nuint)(2 * channels))
+                {
+                    below1 -= TLanes.LessThan(TLanes.Load(ref source, lastRow + column), candidate);
+                    below3 -= TLanes.LessThan(TLanes.Load(ref source, lastRow + column + (nuint)channels), candidate);
+                }
+
+                below1 -= TLanes.LessThan(TLanes.Load(ref source, lastRow + column), candidate);
+                prefix = TLanes.Select(TLanes.AtMost(below0, below1, below2, below3, rank, wide), candidate, prefix);
+            }
+
+            TLanes.Store(prefix, ref destination, (nuint)i);
+        }
+
+        return length;
+    }
+
+    private interface IByteLanes<TSelf>
+        where TSelf : struct, IByteLanes<TSelf>
+    {
+        static abstract int Count { get; }
+
+        static abstract TSelf Create(byte value);
+
+        static abstract TSelf Load(ref byte source, nuint index);
+
+        static abstract void Store(TSelf value, ref byte destination, nuint index);
+
+        static abstract TSelf LessThan(TSelf left, TSelf right);
+
+        /// <summary>
+        /// Gets the mask of the lanes whose sum of 4 counts is at most <paramref name="rank"/>: in 16-bit lanes when the sum
+        /// can exceed 255 (<paramref name="wide"/>; each count is at most 255).
+        /// </summary>
+        static abstract TSelf AtMost(TSelf count0, TSelf count1, TSelf count2, TSelf count3, int rank, bool wide);
+
+        static abstract TSelf Select(TSelf mask, TSelf left, TSelf right);
+
+        static abstract TSelf operator |(TSelf left, TSelf right);
+
+        static abstract TSelf operator -(TSelf left, TSelf right);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct ByteLanes128(Vector128<byte> value) : IByteLanes<ByteLanes128>
+    {
+        private readonly Vector128<byte> _value = value;
+
+        public static int Count => Vector128<byte>.Count;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 Create(byte value) => new(Vector128.Create(value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 Load(ref byte source, nuint index) => new(unsafe(Vector128.LoadUnsafe(ref source, index)));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void Store(ByteLanes128 value, ref byte destination, nuint index)
+        {
+            unsafe { value._value.StoreUnsafe(ref destination, index); }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 LessThan(ByteLanes128 left, ByteLanes128 right) => new(Vector128.LessThan(left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 AtMost(ByteLanes128 count0, ByteLanes128 count1, ByteLanes128 count2, ByteLanes128 count3, int rank, bool wide)
+        {
+            if (!wide)
+                return new(Vector128.LessThanOrEqual((count0._value + count1._value) + (count2._value + count3._value), Vector128.Create((byte)rank)));
+
+            var lower = (Vector128.WidenLower(count0._value) + Vector128.WidenLower(count1._value)) + (Vector128.WidenLower(count2._value) + Vector128.WidenLower(count3._value));
+            var upper = (Vector128.WidenUpper(count0._value) + Vector128.WidenUpper(count1._value)) + (Vector128.WidenUpper(count2._value) + Vector128.WidenUpper(count3._value));
+            var ranks = Vector128.Create((ushort)rank);
+            return new(Vector128.Narrow(Vector128.LessThanOrEqual(lower, ranks), Vector128.LessThanOrEqual(upper, ranks)));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 Select(ByteLanes128 mask, ByteLanes128 left, ByteLanes128 right) => new(Vector128.ConditionalSelect(mask._value, left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 operator |(ByteLanes128 left, ByteLanes128 right) => new(left._value | right._value);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes128 operator -(ByteLanes128 left, ByteLanes128 right) => new(left._value - right._value);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct ByteLanes256(Vector256<byte> value) : IByteLanes<ByteLanes256>
+    {
+        private readonly Vector256<byte> _value = value;
+
+        public static int Count => Vector256<byte>.Count;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 Create(byte value) => new(Vector256.Create(value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 Load(ref byte source, nuint index) => new(unsafe(Vector256.LoadUnsafe(ref source, index)));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void Store(ByteLanes256 value, ref byte destination, nuint index)
+        {
+            unsafe { value._value.StoreUnsafe(ref destination, index); }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 LessThan(ByteLanes256 left, ByteLanes256 right) => new(Vector256.LessThan(left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 AtMost(ByteLanes256 count0, ByteLanes256 count1, ByteLanes256 count2, ByteLanes256 count3, int rank, bool wide)
+        {
+            if (!wide)
+                return new(Vector256.LessThanOrEqual((count0._value + count1._value) + (count2._value + count3._value), Vector256.Create((byte)rank)));
+
+            var lower = (Vector256.WidenLower(count0._value) + Vector256.WidenLower(count1._value)) + (Vector256.WidenLower(count2._value) + Vector256.WidenLower(count3._value));
+            var upper = (Vector256.WidenUpper(count0._value) + Vector256.WidenUpper(count1._value)) + (Vector256.WidenUpper(count2._value) + Vector256.WidenUpper(count3._value));
+            var ranks = Vector256.Create((ushort)rank);
+            return new(Vector256.Narrow(Vector256.LessThanOrEqual(lower, ranks), Vector256.LessThanOrEqual(upper, ranks)));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 Select(ByteLanes256 mask, ByteLanes256 left, ByteLanes256 right) => new(Vector256.ConditionalSelect(mask._value, left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 operator |(ByteLanes256 left, ByteLanes256 right) => new(left._value | right._value);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes256 operator -(ByteLanes256 left, ByteLanes256 right) => new(left._value - right._value);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct ByteLanes512(Vector512<byte> value) : IByteLanes<ByteLanes512>
+    {
+        private readonly Vector512<byte> _value = value;
+
+        public static int Count => Vector512<byte>.Count;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 Create(byte value) => new(Vector512.Create(value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 Load(ref byte source, nuint index) => new(unsafe(Vector512.LoadUnsafe(ref source, index)));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void Store(ByteLanes512 value, ref byte destination, nuint index)
+        {
+            unsafe { value._value.StoreUnsafe(ref destination, index); }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 LessThan(ByteLanes512 left, ByteLanes512 right) => new(Vector512.LessThan(left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 AtMost(ByteLanes512 count0, ByteLanes512 count1, ByteLanes512 count2, ByteLanes512 count3, int rank, bool wide)
+        {
+            if (!wide)
+                return new(Vector512.LessThanOrEqual((count0._value + count1._value) + (count2._value + count3._value), Vector512.Create((byte)rank)));
+
+            var lower = (Vector512.WidenLower(count0._value) + Vector512.WidenLower(count1._value)) + (Vector512.WidenLower(count2._value) + Vector512.WidenLower(count3._value));
+            var upper = (Vector512.WidenUpper(count0._value) + Vector512.WidenUpper(count1._value)) + (Vector512.WidenUpper(count2._value) + Vector512.WidenUpper(count3._value));
+            var ranks = Vector512.Create((ushort)rank);
+            return new(Vector512.Narrow(Vector512.LessThanOrEqual(lower, ranks), Vector512.LessThanOrEqual(upper, ranks)));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 Select(ByteLanes512 mask, ByteLanes512 left, ByteLanes512 right) => new(Vector512.ConditionalSelect(mask._value, left._value, right._value));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 operator |(ByteLanes512 left, ByteLanes512 right) => new(left._value | right._value);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static ByteLanes512 operator -(ByteLanes512 left, ByteLanes512 right) => new(left._value - right._value);
     }
 
     /// <summary>

@@ -49,8 +49,15 @@ internal sealed class MedianPlan : IDisposable
         Channels = PixelFormats.GetComponentCount(format);
         KeyBits = format == PixelFormat.RgbaFloat ? 32 : PixelFormats.GetBitsPerComponent(format);
         Workers = RowBands.GetWorkerCount(size, maxDegreeOfParallelism);
-        UsesSortingNetwork = (radius == 1 || (radius == 2 && Rank == 12)) && !Resampler.TestForceScalar;
+        UsesSortingNetwork = (radius == 1 || (radius == 2 && Rank == 12) || (KeyBits == 8 && radius <= MaxBitSelectionRadius)) && !Resampler.TestForceScalar;
     }
+
+    // The largest radius whose 8-bit keys are selected a bit at a time (MedianFilter.SelectBits): beyond, the histograms
+    // are faster
+    private const int MaxBitSelectionRadius = 10;
+
+    /// <summary>Gets a value indicating whether the median of windows of 25 keys is selected by a network (<see cref="MedianFilter.SelectMedian25"/>).</summary>
+    internal bool UsesMedian25 => UsesSortingNetwork && Radius == 2 && Rank == 12;
 
     /// <summary>Gets the number of pixels on each side of a pixel.</summary>
     public int Radius { get; }
@@ -73,9 +80,11 @@ internal sealed class MedianPlan : IDisposable
     public int KeyBits { get; }
 
     /// <summary>
-    /// Gets a value indicating whether the key of every window is selected by a network of minimums and maximums rather than
-    /// in histograms, many windows at a time in vectors: any rank of windows of 9 keys, and the median of windows of 25 keys.
-    /// <see cref="Resampler.TestForceScalar"/> keeps the histograms, which tests compare the networks with.
+    /// Gets a value indicating whether the key of every window is selected without histograms, many windows at a time in
+    /// vectors: by a network of minimums and maximums for any rank of windows of 9 keys and the median of windows of 25 keys,
+    /// and a bit at a time for the other ranks of 8-bit keys up to a radius of <see cref="MaxBitSelectionRadius"/>
+    /// (<see cref="MedianFilter.SelectBits"/>). <see cref="Resampler.TestForceScalar"/> keeps the histograms, which tests
+    /// compare the networks with.
     /// </summary>
     public bool UsesSortingNetwork { get; }
 
@@ -108,7 +117,7 @@ internal sealed class MedianPlan : IDisposable
 
         // The ring and the two halos, then the output row; the network of 5x5 windows keeps 5 rows of sorted columns instead
         // of the output row
-        var rowCount = (long)Diameter + (2L * Radius) + (UsesSortingNetwork && Radius == 2 ? 5 : 0);
+        var rowCount = (long)Diameter + (2L * Radius) + (UsesMedian25 ? 5 : 0);
         if (!CheckedSizes.TryMultiply(paddedLength, rowCount, out var rows) || !CheckedSizes.TryAdd(rows, (long)Size.Width * Channels, out var keys))
             throw CheckedSizes.CreateOverflowException(scope.Limits);
 

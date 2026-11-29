@@ -1674,8 +1674,9 @@ public static partial class ImageProcessingExtensions
     /// histograms, and the time per pixel grows with the radius. So are the samples of <see cref="RgbaFloat"/> when a frame
     /// has at most 65,536 distinct ones (samples converted from 8-bit, 16-bit or half-precision ones), with up to 1 MB more
     /// scratch; otherwise they are counted in two histograms of 16 bits, slower, and the time grows with the square of the
-    /// radius when the median moves often between ranges of samples. The result does not depend on the number of workers.
-    /// With a radius of 0, nothing changes.
+    /// radius when the median moves often between ranges of samples. Up to a radius of 10, 8-bit samples are selected in
+    /// vectors without histograms, several times faster for small radii, with a time per pixel that grows with the square
+    /// of the radius. The result does not depend on the number of workers. With a radius of 0, nothing changes.
     /// </para>
     /// </remarks>
     /// <param name="image">The image to modify.</param>

@@ -20,7 +20,9 @@ public partial class Emitter : IEmitter
     private readonly Stack<EmitterState> _states = new Stack<EmitterState>();
     private readonly Queue<ParsingEvent> _events = new Queue<ParsingEvent>();
     private readonly Stack<int> _indents = new Stack<int>();
-    private readonly TagDirectiveCollection _tagDirectives = new TagDirectiveCollection();
+    // The directives of the document, in their order, then the default ones: a list, without the dictionary of a
+    // TagDirectiveCollection, which a document of a few directives does not need
+    private readonly List<TagDirective> _tagDirectives = [];
     private int _indent;
     private int _flowLevel;
     private bool _isMappingContext;
@@ -896,7 +898,19 @@ public partial class Emitter : IEmitter
 
 
             // The default directives are always in effect, so only the other ones need to be written.
-            var explicitTags = !documentStart.WritesTagDirectives ? null : documentStart.Tags?.Where(tag => !Constants.DefaultTagDirectives.Contains(tag)).ToList();
+            List<TagDirective>? explicitTags = null;
+            if (documentStart.WritesTagDirectives && documentStart.Tags is { Count: > 0 } tags)
+            {
+                // An index loop: the enumerator of a Collection<T> is an interface, which is allocated
+                for (var i = 0; i < tags.Count; i++)
+                {
+                    var tag = tags[i];
+                    if (!IsDefaultTagDirective(tag))
+                    {
+                        (explicitTags ??= []).Add(tag);
+                    }
+                }
+            }
             var hasDirectives = documentStart.Version != null || explicitTags is { Count: > 0 };
 
             // A directive is only recognized after a document is explicitly ended.
@@ -916,11 +930,11 @@ public partial class Emitter : IEmitter
                 WriteIndent();
             }
 
-            if (documentStart.Tags != null)
+            if (documentStart.Tags is { } documentTags)
             {
-                foreach (var tagDirective in documentStart.Tags)
+                for (var i = 0; i < documentTags.Count; i++)
                 {
-                    AppendTagDirective(tagDirective, false);
+                    AppendTagDirective(documentTags[i], false);
                 }
             }
 
@@ -1045,7 +1059,7 @@ public partial class Emitter : IEmitter
     /// <summary>Append a directive to the directives stack.</summary>
     private void AppendTagDirective(TagDirective value, bool allowDuplicates)
     {
-        if (_tagDirectives.Contains(value))
+        if (HasTagDirective(value.Handle))
         {
             if (allowDuplicates)
             {
@@ -1060,6 +1074,29 @@ public partial class Emitter : IEmitter
         {
             _tagDirectives.Add(value);
         }
+    }
+
+    // One of Constants.DefaultTagDirectives, with the equality of TagDirective
+    private static bool IsDefaultTagDirective(TagDirective directive)
+    {
+        foreach (var defaultDirective in Constants.DefaultTagDirectives)
+        {
+            if (string.Equals(directive.Handle, defaultDirective.Handle, StringComparison.Ordinal) && string.Equals(directive.Prefix, defaultDirective.Prefix, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasTagDirective(string handle)
+    {
+        foreach (var directive in _tagDirectives)
+        {
+            if (string.Equals(directive.Handle, handle, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Check if a %YAML directive is valid.</summary>
@@ -1392,9 +1429,23 @@ public partial class Emitter : IEmitter
         }
     }
 
+    // The printable ASCII characters that a double-quoted scalar contains as they are: all but the quote and the backslash
+    private static readonly SearchValues<char> DoubleQuotedSafeCharacters = SearchValues.Create(" !#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}~");
+
     private void WriteDoubleQuotedScalar(string value, bool allowBreaks)
     {
         WriteIndicator("\"", true, false, false);
+
+        // Without a character to escape, and without a space that the loop folds, which it only does after the column of
+        // the best width, the characters are written as they are
+        if (!WritesEveryCharacter && !value.AsSpan().ContainsAnyExcept(DoubleQuotedSafeCharacters) && ((long)_column + value.Length <= _bestWidth || !value.Contains(' ', StringComparison.Ordinal)))
+        {
+            Write(value);
+            WriteIndicator("\"", false, false, false);
+            _isWhitespace = false;
+            _isIndentation = false;
+            return;
+        }
 
         bool previous_space = false;
         for (int index = 0; index < value.Length; ++index)
@@ -1595,8 +1646,17 @@ public partial class Emitter : IEmitter
         _isIndentation = false;
     }
 
-    // Without a space or a line break, which the loop of WritePlainScalar folds or indents, the characters are written as they are
-    private bool IsWrittenAsIs(string value) => !WritesEveryCharacter && value.Length > 0 && !value.AsSpan().ContainsAny(' ', '\r', '\n');
+    // Without a line break, which the loop of WritePlainScalar indents, and without a space that it can fold, the characters
+    // are written as they are. The loop folds a space only after the column of the best width, which a scalar that fits
+    // before it, after the space that separates it, never reaches: with the default width, it fits on every line.
+    private bool IsWrittenAsIs(string value)
+    {
+        if (WritesEveryCharacter || value.Length == 0 || value.AsSpan().ContainsAny('\r', '\n'))
+            return false;
+
+        var column = (long)_column + (_isWhitespace ? 0 : 1);
+        return column + value.Length <= _bestWidth || !value.Contains(' ', StringComparison.Ordinal);
+    }
 
     private void WritePlainScalarAsIs(string value)
     {

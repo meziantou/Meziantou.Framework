@@ -77,22 +77,22 @@ internal static class YamlModelText
         switch (node)
         {
             case YamlStream stream:
-                emitter.Emit(stream.StreamStart);
+                emitter.EmitWithoutLookAhead(stream.StreamStart);
                 for (var i = 0; i < stream.Count; i++)
                 {
                     WriteDocumentDirectly(stream[i], emitter, suppressDocumentTags);
                 }
 
-                emitter.Emit(stream.StreamEnd);
+                emitter.EmitWithoutLookAhead(stream.StreamEnd);
                 break;
 
             case YamlStreamDocument document:
-                emitter.Emit(new StreamStart());
+                emitter.EmitWithoutLookAhead(new StreamStart());
                 WriteDocumentDirectly(document, emitter, suppressDocumentTags);
                 break;
 
             case YamlNode contents:
-                emitter.Emit(new StreamStart());
+                emitter.EmitWithoutLookAhead(new StreamStart());
                 int depth;
                 DocumentStart documentStart;
                 if (declaredTags is null)
@@ -152,7 +152,7 @@ internal static class YamlModelText
 
         emitter.EmitDocumentStartDirect(documentStart, document.Contents);
         emitter.EmitDocumentContentDirect(document.Contents);
-        emitter.Emit(document.DocumentEnd);
+        emitter.EmitWithoutLookAhead(document.DocumentEnd);
     }
 
     /// <summary>

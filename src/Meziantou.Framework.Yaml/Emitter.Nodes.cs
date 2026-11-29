@@ -21,6 +21,18 @@ public partial class Emitter
     /// <summary>Gets a value indicating whether the emitter has no event waiting for the next ones, so it can write nodes directly.</summary>
     internal bool HasNoPendingEvent => _events.Count == 0;
 
+    /// <summary>
+    /// Writes an event that the emitter writes without waiting for the next ones, such as the start and the end of the
+    /// stream and the end of a document, as <see cref="Emit"/> does, without going through the queue.
+    /// </summary>
+    internal void EmitWithoutLookAhead(ParsingEvent evt)
+    {
+        Debug.Assert(HasNoPendingEvent);
+        Debug.Assert(evt is StreamStart or StreamEnd or DocumentEnd);
+        AnalyzeEvent(evt);
+        StateMachine(evt);
+    }
+
     /// <summary>Writes the start of a document as <see cref="Emit"/> does once the first event of its contents is known.</summary>
     /// <param name="documentStart">The start of the document.</param>
     /// <param name="contents">The contents of the document: <see langword="null"/> for an empty document.</param>

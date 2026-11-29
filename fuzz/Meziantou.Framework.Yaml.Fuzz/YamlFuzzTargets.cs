@@ -175,10 +175,18 @@ public static class YamlFuzzTargets
             }
         }
 
+        // The scalars that the writer writes in one copy are the bytes of its general path
         static byte[] WriteYaml(Action<Utf8YamlWriter> write)
         {
+            var output = Write(write, writesEveryScalarInFull: false);
+            FuzzAssert.Equal(Encoding.UTF8.GetString(Write(write, writesEveryScalarInFull: true)), Encoding.UTF8.GetString(output), "The scalars written in one copy are not the bytes of the general path");
+            return output;
+        }
+
+        static byte[] Write(Action<Utf8YamlWriter> write, bool writesEveryScalarInFull)
+        {
             var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8YamlWriter(buffer))
+            using (var writer = new Utf8YamlWriter(buffer) { WritesEveryScalarInFull = writesEveryScalarInFull })
             {
                 write(writer);
             }

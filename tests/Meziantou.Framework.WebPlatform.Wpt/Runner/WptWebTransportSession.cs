@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Threading.Tasks.Sources;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -549,12 +550,32 @@ internal sealed class WptWebTransportSession
         }
     }
 
-    public async ValueTask WriteAsync(WptWebTransportStream stream, ReadOnlyMemory<byte> buffer, bool endOfStream, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes data of the browser. The server receives it once the browser waits for the write (see
+    /// <see cref="PendingWrite"/>).
+    /// </summary>
+    public ValueTask WriteAsync(WptWebTransportStream stream, ReadOnlyMemory<byte> buffer, bool endOfStream, CancellationToken cancellationToken)
+    {
+        TaskCompletionSource completion;
+        try
+        {
+            completion = StartWrite(stream, buffer.Length, endOfStream);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or WebTransportStreamAbortedException)
+        {
+            return ValueTask.FromException(ex);
+        }
+
+        var data = buffer.ToArray();
+        var write = new PendingWrite(WaitAsync(completion, cancellationToken), () => _server.Post(() => DeliverStreamData(stream, data, endOfStream, completion)));
+        return new ValueTask(write, token: 0);
+    }
+
+    private TaskCompletionSource StartWrite(WptWebTransportStream stream, int length, bool endOfStream)
     {
         if (!stream.CanWrite)
             throw new InvalidOperationException("The stream cannot be written.");
 
-        TaskCompletionSource completion;
         lock (_lock)
         {
             if (stream.StopSendingReceived)
@@ -565,15 +586,12 @@ internal sealed class WptWebTransportSession
                 throw new InvalidOperationException("The writing side of the stream is closed.");
 
             stream.FinWritten = endOfStream;
-            completion = new TaskCompletionSource();
+            var completion = new TaskCompletionSource();
             stream.PendingWrite = completion;
-            _bytesSent += buffer.Length;
-            _packetsSent += GetPacketCount(buffer.Length);
+            _bytesSent += length;
+            _packetsSent += GetPacketCount(length);
+            return completion;
         }
-
-        var data = buffer.ToArray();
-        _server.Post(() => DeliverStreamData(stream, data, endOfStream, completion));
-        await WaitAsync(completion, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Delivers the data of a write of the browser to the handler (<c>stream_data_received</c>).</summary>
@@ -844,6 +862,50 @@ internal sealed class WptWebTransportSession
 
         using var registration = cancellationToken.Register(() => waiter.TrySetCanceled(cancellationToken));
         await waiter.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A write of the browser, whose data is posted to the server when the browser starts to wait for it. The write is
+    /// completed by a task of the event loop of the test page, which must resume the browser synchronously, before the
+    /// task of the effects of the handler (e.g. the end of a connection the handler closes when it receives the data). The
+    /// browser may run on another thread (a worker): when the server got the data before the browser waits for the
+    /// write, both tasks could run before the browser waits, and the browser would see the end of the connection first.
+    /// </summary>
+    private sealed class PendingWrite(Task task, Action deliver) : IValueTaskSource
+    {
+        private Action? _deliver = deliver;
+
+        public ValueTaskSourceStatus GetStatus(short token) => task.Status switch
+        {
+            TaskStatus.RanToCompletion => ValueTaskSourceStatus.Succeeded,
+            TaskStatus.Faulted => ValueTaskSourceStatus.Faulted,
+            TaskStatus.Canceled => ValueTaskSourceStatus.Canceled,
+            _ => ValueTaskSourceStatus.Pending,
+        };
+
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            var awaiter = task.ConfigureAwait(flags.HasFlag(ValueTaskSourceOnCompletedFlags.UseSchedulingContext)).GetAwaiter();
+            if (flags.HasFlag(ValueTaskSourceOnCompletedFlags.FlowExecutionContext))
+            {
+                awaiter.OnCompleted(() => continuation(state));
+            }
+            else
+            {
+                awaiter.UnsafeOnCompleted(() => continuation(state));
+            }
+
+            Deliver();
+        }
+
+        // A caller that blocks on the write without waiting for it first
+        public void GetResult(short token)
+        {
+            Deliver();
+            task.GetAwaiter().GetResult();
+        }
+
+        private void Deliver() => Interlocked.Exchange(ref _deliver, null)?.Invoke();
     }
 
     public static void ObserveException(Task task) => _ = task.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);

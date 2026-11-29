@@ -1058,7 +1058,53 @@ internal static class Resampler
         var vectorized = IsFmaAccelerated;
         if (vectorized && Vector512.IsHardwareAccelerated)
         {
-            // Blocks of 32 samples; the remaining ones go through the 256-bit loop below
+            // Blocks of 64 samples (8 independent chains of fused multiply-adds), then of 32; the remaining ones go through
+            // the 256-bit loops below
+            for (; i + 64 <= length; i += 64)
+            {
+                ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));
+                var sum0 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target)) : Vector512<double>.Zero;
+                var sum1 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 8)) : Vector512<double>.Zero;
+                var sum2 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 16)) : Vector512<double>.Zero;
+                var sum3 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 24)) : Vector512<double>.Zero;
+                var sum4 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 32)) : Vector512<double>.Zero;
+                var sum5 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 40)) : Vector512<double>.Zero;
+                var sum6 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 48)) : Vector512<double>.Zero;
+                var sum7 = accumulate ? unsafe(Vector512.LoadUnsafe(ref target, 56)) : Vector512<double>.Zero;
+                var w = Vector512.Create(weights[0]);
+                ref var row = ref unsafe(Unsafe.Add(ref start, offsets[0] + i));
+                sum0 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row)), sum0);
+                sum1 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 8)), sum1);
+                sum2 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 16)), sum2);
+                sum3 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 24)), sum3);
+                sum4 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 32)), sum4);
+                sum5 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 40)), sum5);
+                sum6 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 48)), sum6);
+                sum7 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 56)), sum7);
+                for (var t = 1; t < offsets.Length; t++)
+                {
+                    w = Vector512.Create(weights[t]);
+                    row = ref unsafe(Unsafe.Add(ref start, offsets[t] + i));
+                    sum0 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row)), sum0);
+                    sum1 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 8)), sum1);
+                    sum2 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 16)), sum2);
+                    sum3 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 24)), sum3);
+                    sum4 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 32)), sum4);
+                    sum5 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 40)), sum5);
+                    sum6 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 48)), sum6);
+                    sum7 = Vector512.FusedMultiplyAdd(w, unsafe(Vector512.LoadUnsafe(ref row, 56)), sum7);
+                }
+
+                unsafe { sum0.StoreUnsafe(ref target); }
+                unsafe { sum1.StoreUnsafe(ref target, 8); }
+                unsafe { sum2.StoreUnsafe(ref target, 16); }
+                unsafe { sum3.StoreUnsafe(ref target, 24); }
+                unsafe { sum4.StoreUnsafe(ref target, 32); }
+                unsafe { sum5.StoreUnsafe(ref target, 40); }
+                unsafe { sum6.StoreUnsafe(ref target, 48); }
+                unsafe { sum7.StoreUnsafe(ref target, 56); }
+            }
+
             for (; i + 32 <= length; i += 32)
             {
                 ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));
@@ -1091,6 +1137,52 @@ internal static class Resampler
 
         if (vectorized && Vector256.IsHardwareAccelerated)
         {
+            // Blocks of 32 samples (8 independent chains of fused multiply-adds), then of 16
+            for (; i + 32 <= length; i += 32)
+            {
+                ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));
+                var sum0 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target)) : Vector256<double>.Zero;
+                var sum1 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 4)) : Vector256<double>.Zero;
+                var sum2 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 8)) : Vector256<double>.Zero;
+                var sum3 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 12)) : Vector256<double>.Zero;
+                var sum4 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 16)) : Vector256<double>.Zero;
+                var sum5 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 20)) : Vector256<double>.Zero;
+                var sum6 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 24)) : Vector256<double>.Zero;
+                var sum7 = accumulate ? unsafe(Vector256.LoadUnsafe(ref target, 28)) : Vector256<double>.Zero;
+                var w = Vector256.Create(weights[0]);
+                ref var row = ref unsafe(Unsafe.Add(ref start, offsets[0] + i));
+                sum0 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row)), sum0);
+                sum1 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 4)), sum1);
+                sum2 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 8)), sum2);
+                sum3 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 12)), sum3);
+                sum4 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 16)), sum4);
+                sum5 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 20)), sum5);
+                sum6 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 24)), sum6);
+                sum7 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 28)), sum7);
+                for (var t = 1; t < offsets.Length; t++)
+                {
+                    w = Vector256.Create(weights[t]);
+                    row = ref unsafe(Unsafe.Add(ref start, offsets[t] + i));
+                    sum0 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row)), sum0);
+                    sum1 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 4)), sum1);
+                    sum2 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 8)), sum2);
+                    sum3 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 12)), sum3);
+                    sum4 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 16)), sum4);
+                    sum5 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 20)), sum5);
+                    sum6 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 24)), sum6);
+                    sum7 = Vector256.FusedMultiplyAdd(w, unsafe(Vector256.LoadUnsafe(ref row, 28)), sum7);
+                }
+
+                unsafe { sum0.StoreUnsafe(ref target); }
+                unsafe { sum1.StoreUnsafe(ref target, 4); }
+                unsafe { sum2.StoreUnsafe(ref target, 8); }
+                unsafe { sum3.StoreUnsafe(ref target, 12); }
+                unsafe { sum4.StoreUnsafe(ref target, 16); }
+                unsafe { sum5.StoreUnsafe(ref target, 20); }
+                unsafe { sum6.StoreUnsafe(ref target, 24); }
+                unsafe { sum7.StoreUnsafe(ref target, 28); }
+            }
+
             for (; i + 16 <= length; i += 16)
             {
                 ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));
@@ -1122,6 +1214,53 @@ internal static class Resampler
         }
         else if (vectorized && Vector128.IsHardwareAccelerated)
         {
+            // Blocks of 16 samples first: 8 independent chains of fused multiply-adds hide their latency (Arm64 has 32
+            // vector registers); the remaining ones go through blocks of 8
+            for (; i + 16 <= length; i += 16)
+            {
+                ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));
+                var sum0 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target)) : Vector128<double>.Zero;
+                var sum1 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 2)) : Vector128<double>.Zero;
+                var sum2 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 4)) : Vector128<double>.Zero;
+                var sum3 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 6)) : Vector128<double>.Zero;
+                var sum4 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 8)) : Vector128<double>.Zero;
+                var sum5 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 10)) : Vector128<double>.Zero;
+                var sum6 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 12)) : Vector128<double>.Zero;
+                var sum7 = accumulate ? unsafe(Vector128.LoadUnsafe(ref target, 14)) : Vector128<double>.Zero;
+                var w = Vector128.Create(weights[0]);
+                ref var row = ref unsafe(Unsafe.Add(ref start, offsets[0] + i));
+                sum0 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row)), sum0);
+                sum1 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 2)), sum1);
+                sum2 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 4)), sum2);
+                sum3 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 6)), sum3);
+                sum4 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 8)), sum4);
+                sum5 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 10)), sum5);
+                sum6 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 12)), sum6);
+                sum7 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 14)), sum7);
+                for (var t = 1; t < offsets.Length; t++)
+                {
+                    w = Vector128.Create(weights[t]);
+                    row = ref unsafe(Unsafe.Add(ref start, offsets[t] + i));
+                    sum0 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row)), sum0);
+                    sum1 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 2)), sum1);
+                    sum2 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 4)), sum2);
+                    sum3 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 6)), sum3);
+                    sum4 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 8)), sum4);
+                    sum5 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 10)), sum5);
+                    sum6 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 12)), sum6);
+                    sum7 = Vector128.FusedMultiplyAdd(w, unsafe(Vector128.LoadUnsafe(ref row, 14)), sum7);
+                }
+
+                unsafe { sum0.StoreUnsafe(ref target); }
+                unsafe { sum1.StoreUnsafe(ref target, 2); }
+                unsafe { sum2.StoreUnsafe(ref target, 4); }
+                unsafe { sum3.StoreUnsafe(ref target, 6); }
+                unsafe { sum4.StoreUnsafe(ref target, 8); }
+                unsafe { sum5.StoreUnsafe(ref target, 10); }
+                unsafe { sum6.StoreUnsafe(ref target, 12); }
+                unsafe { sum7.StoreUnsafe(ref target, 14); }
+            }
+
             for (; i + 8 <= length; i += 8)
             {
                 ref var target = ref unsafe(Unsafe.Add(ref start, accumulatorOffset + i));

@@ -399,6 +399,35 @@ public class YamlNodeTest
         Assert.StartsWith("3.14", serialized.ToString());
     }
 
+    // A load that fails in a collection leaves nothing of it to the next load on the thread
+    [Fact]
+    public void Load_AfterAFailedLoad_ReadsTheNewNodesOnly()
+    {
+        Assert.Throws<SyntaxErrorException>(() => YamlStream.Load(new StringReader("a:\n  b: [1, 2\nc: 3\n")));
+        Assert.Throws<SyntaxErrorException>(() => YamlStream.Load(new StringReader("- x\n- [y\n")));
+
+        var mapping = (YamlMapping)YamlStream.Load(new StringReader("d: {e: 4}\nf: [5]\n"))[0].Contents!;
+
+        Assert.Equal(["d", "f"], mapping.Keys.Select(key => ((YamlValue)key).Value));
+        Assert.Equal("4", ((YamlValue)((YamlMapping)mapping["d"]!)["e"]!).Value);
+        Assert.Equal(["5"], ((YamlSequence)mapping["f"]!).Select(item => ((YamlValue)item).Value));
+    }
+
+    // Two keys with the same text are different nodes: a lookup by text finds the first one
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void Mapping_StringLookup_FindsTheFirstKeyWithTheText(int otherKeyCount)
+    {
+        var yaml = string.Concat(Enumerable.Range(0, otherKeyCount).Select(i => "other" + i.ToString(CultureInfo.InvariantCulture) + ": x\n")) + "a: 1\n!!str a: 2\n";
+        var mapping = (YamlMapping)YamlStream.Load(new StringReader(yaml))[0].Contents!;
+
+        Assert.Equal("1", ((YamlValue)mapping["a"]!).Value);
+        Assert.True(mapping.ContainsKey("a"));
+        Assert.True(mapping.Remove("a"));
+        Assert.Equal("2", ((YamlValue)mapping["a"]!).Value);
+    }
+
     [Fact]
     public void Mapping_ReplacingKeyByIndex_RemovesPreviousKeyFromStringLookup()
     {
@@ -438,7 +467,26 @@ public class YamlNodeTest
 
         Assert.True(mapping.Keys.IsReadOnly);
         Assert.Throws<NotSupportedException>(() => mapping.Keys.Clear());
+        Assert.True(mapping.Values.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => mapping.Values.Clear());
         Assert.HasCount(1, mapping);
+    }
+
+    // The keys and the values are views of the mapping, which show its changes
+    [Fact]
+    public void Mapping_KeysAndValues_ShowTheChanges()
+    {
+        var mapping = new YamlMapping();
+        var keys = mapping.Keys;
+        var values = mapping.Values;
+
+        mapping["a"] = new YamlValue("1");
+        mapping["b"] = new YamlValue("2");
+        mapping["a"] = new YamlValue("3");
+
+        Assert.Equal(new[] { "a", "b" }, keys.Select(key => ((YamlValue)key).Value).ToArray());
+        Assert.Equal(new[] { "3", "2" }, values.Select(value => ((YamlValue)value!).Value).ToArray());
+        Assert.Same(values, mapping.Values);
     }
 
     [Fact]
@@ -526,7 +574,9 @@ public class YamlNodeTest
     }
 
     // A mapping searches the keys of a small mapping and indexes the positions of the keys of a larger one: the entries,
-    // the lookups and the errors are the ones of a list of entries, whatever the size and the changes
+    // the lookups and the errors are the ones of a list of entries, whatever the size and the changes. A lookup by text
+    // finds the first key with this text, also when keys share a text. A larger mapping indexes the texts of its keys
+    // too, so a key changes its text only in a small mapping.
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -537,7 +587,8 @@ public class YamlNodeTest
         var random = new Random(seed);
         var mapping = new YamlMapping();
         var expected = new List<KeyValuePair<YamlNode, YamlNode?>>();
-        var nodes = Enumerable.Range(0, 24).Select(i => (YamlNode)new YamlValue("key" + i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var nodes = Enumerable.Range(0, 30).Select(i => (YamlNode)new YamlValue("key" + (i % 24).ToString(CultureInfo.InvariantCulture))).ToArray();
+        int IndexOfText(string text) => expected.FindIndex(entry => ((YamlValue)entry.Key).Value == text);
         for (var step = 0; step < 2000; step++)
         {
             var key = nodes[random.Next(nodes.Length)];
@@ -618,6 +669,44 @@ public class YamlNodeTest
                     mapping.Clear();
                     expected.Clear();
                     break;
+
+                case 7:
+                    var text = "key" + random.Next(26).ToString(CultureInfo.InvariantCulture);
+                    var textPosition = IndexOfText(text);
+                    switch (random.Next(3))
+                    {
+                        case 0:
+                            mapping[text] = value;
+                            if (textPosition >= 0)
+                            {
+                                expected[textPosition] = new(expected[textPosition].Key, value);
+                            }
+                            else
+                            {
+                                expected.Add(new(mapping[expected.Count].Key, value));
+                            }
+
+                            break;
+
+                        case 1:
+                            Assert.Equal(textPosition >= 0, mapping.Remove(text));
+                            if (textPosition >= 0)
+                            {
+                                expected.RemoveAt(textPosition);
+                            }
+
+                            break;
+
+                        default:
+                            if (expected.Count <= 8)
+                            {
+                                ((YamlValue)key).Value = text;
+                            }
+
+                            break;
+                    }
+
+                    break;
             }
 
             Assert.Equal(expected, mapping.ToList());
@@ -630,7 +719,16 @@ public class YamlNodeTest
                 Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[node]);
                 Assert.Equal(expectedIndex >= 0, mapping.TryGetValue(node, out var found));
                 Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, found);
-                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[((YamlValue)node).Value]);
+            }
+
+            for (var i = 0; i < 26; i++)
+            {
+                var text = "key" + i.ToString(CultureInfo.InvariantCulture);
+                var expectedIndex = IndexOfText(text);
+                Assert.Equal(expectedIndex >= 0, mapping.ContainsKey(text));
+                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[text]);
+                Assert.Equal(expectedIndex >= 0, mapping.TryGetValue(text, out var found));
+                Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, found);
             }
 
             var clone = (YamlMapping)mapping.DeepClone();

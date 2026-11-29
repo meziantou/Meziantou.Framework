@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Meziantou.Framework.Yaml.Syntax;
@@ -79,21 +80,31 @@ internal ref struct YamlSyntaxTokenReader
     /// <exception cref="YamlException">The text is not valid YAML.</exception>
     public static List<YamlSyntaxToken> Read(string text, bool includeTrivia, out bool isInSourceOrder)
     {
-        byte[] utf8;
+        // The tokens hold positions in the text, not in its UTF-8 copy: the copy is a pooled buffer, given back at the end
+        int byteCount;
         try
         {
-            utf8 = StrictUtf8.GetBytes(text);
+            byteCount = StrictUtf8.GetByteCount(text);
         }
         catch (EncoderFallbackException ex)
         {
             throw new SyntaxErrorException("The input contains an invalid UTF-16 sequence.", ex);
         }
 
-        var tokens = new List<YamlSyntaxToken>(Math.Max(16, text.Length / (includeTrivia ? 2 : 4)));
-        var reader = new YamlSyntaxTokenReader(text, utf8, tokens, includeTrivia);
-        reader.ReadAll();
-        isInSourceOrder = !reader._isOutOfOrder;
-        return tokens;
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(byteCount, 1));
+        try
+        {
+            var utf8 = buffer.AsSpan(0, StrictUtf8.GetBytes(text, buffer));
+            var tokens = new List<YamlSyntaxToken>(Math.Max(16, text.Length / (includeTrivia ? 2 : 4)));
+            var reader = new YamlSyntaxTokenReader(text, utf8, tokens, includeTrivia);
+            reader.ReadAll();
+            isInSourceOrder = !reader._isOutOfOrder;
+            return tokens;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private void ReadAll()

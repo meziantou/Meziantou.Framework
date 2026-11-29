@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -385,6 +386,7 @@ internal static class BilateralFilterer
     /// <returns>The number of pixels before <paramref name="end"/> left to the scalar loop.</returns>
     private static int AccumulateVector256(ReadOnlySpan<double> center, ReadOnlySpan<double> neighbors, Span<double> sums, Span<double> weightSums, ReadOnlySpan<double> weights, ReadOnlySpan<double> factors, int width, int channels, int start, int end)
     {
+        Debug.Assert(channels is >= 1 and <= 4);
         var halfWidth = weights.Length / 2;
         ref var centerStart = ref unsafe(MemoryMarshal.GetReference(center));
         ref var neighborStart = ref unsafe(MemoryMarshal.GetReference(neighbors));
@@ -400,6 +402,13 @@ internal static class BilateralFilterer
                 for (; x + Vector256<double>.Count <= end; x += Vector256<double>.Count)
                 {
                     var weightSum = Vector256<double>.Zero;
+
+                    // The sums of the samples stay in registers over the row of the disk: the additions of the terms, in the same
+                    // order, without a load and a store each
+                    var sum0 = Vector256.LoadUnsafe(ref sumStart, (nuint)((0 * width) + x));
+                    var sum1 = channels > 1 ? Vector256.LoadUnsafe(ref sumStart, (nuint)((1 * width) + x)) : default;
+                    var sum2 = channels > 2 ? Vector256.LoadUnsafe(ref sumStart, (nuint)((2 * width) + x)) : default;
+                    var sum3 = channels > 3 ? Vector256.LoadUnsafe(ref sumStart, (nuint)((3 * width) + x)) : default;
                     for (var dx = -halfWidth; dx <= halfWidth; dx++)
                     {
                         var t = Vector256<double>.Zero;
@@ -421,12 +430,32 @@ internal static class BilateralFilterer
                         var weight = Vector256.Create(weights[dx + halfWidth]) * range;
                         var kept = ~Vector256.Equals(weight, Vector256<double>.Zero);
                         weightSum += weight;
-                        for (var c = 0; c < channels; c++)
+                        sum0 += (weight * Vector256.LoadUnsafe(ref neighborStart, (nuint)((nint)((0 * width) + x) + dx))) & kept;
+                        if (channels > 1)
                         {
-                            var offset = (nuint)((c * width) + x);
-                            var neighbor = Vector256.LoadUnsafe(ref neighborStart, (nuint)((nint)offset + dx));
-                            ref var sum = ref Unsafe.Add(ref sumStart, offset);
-                            Vector256.StoreUnsafe(Vector256.LoadUnsafe(ref sum) + ((weight * neighbor) & kept), ref sum);
+                            sum1 += (weight * Vector256.LoadUnsafe(ref neighborStart, (nuint)((nint)((1 * width) + x) + dx))) & kept;
+                            if (channels > 2)
+                            {
+                                sum2 += (weight * Vector256.LoadUnsafe(ref neighborStart, (nuint)((nint)((2 * width) + x) + dx))) & kept;
+                                if (channels > 3)
+                                {
+                                    sum3 += (weight * Vector256.LoadUnsafe(ref neighborStart, (nuint)((nint)((3 * width) + x) + dx))) & kept;
+                                }
+                            }
+                        }
+                    }
+
+                    Vector256.StoreUnsafe(sum0, ref sumStart, (nuint)((0 * width) + x));
+                    if (channels > 1)
+                    {
+                        Vector256.StoreUnsafe(sum1, ref sumStart, (nuint)((1 * width) + x));
+                        if (channels > 2)
+                        {
+                            Vector256.StoreUnsafe(sum2, ref sumStart, (nuint)((2 * width) + x));
+                            if (channels > 3)
+                            {
+                                Vector256.StoreUnsafe(sum3, ref sumStart, (nuint)((3 * width) + x));
+                            }
                         }
                     }
 
@@ -443,6 +472,7 @@ internal static class BilateralFilterer
     /// <returns>The number of pixels before <paramref name="end"/> left to the scalar loop.</returns>
     private static int AccumulateVector128(ReadOnlySpan<double> center, ReadOnlySpan<double> neighbors, Span<double> sums, Span<double> weightSums, ReadOnlySpan<double> weights, ReadOnlySpan<double> factors, int width, int channels, int start, int end)
     {
+        Debug.Assert(channels is >= 1 and <= 4);
         var halfWidth = weights.Length / 2;
         ref var centerStart = ref unsafe(MemoryMarshal.GetReference(center));
         ref var neighborStart = ref unsafe(MemoryMarshal.GetReference(neighbors));
@@ -452,6 +482,13 @@ internal static class BilateralFilterer
         for (; x + Vector128<double>.Count <= end; x += Vector128<double>.Count)
         {
             var weightSum = Vector128<double>.Zero;
+
+            // The sums of the samples stay in registers over the row of the disk: the additions of the terms, in the same
+            // order, without a load and a store each
+            var sum0 = unsafe(Vector128.LoadUnsafe(ref sumStart, (nuint)((0 * width) + x)));
+            var sum1 = channels > 1 ? unsafe(Vector128.LoadUnsafe(ref sumStart, (nuint)((1 * width) + x))) : default;
+            var sum2 = channels > 2 ? unsafe(Vector128.LoadUnsafe(ref sumStart, (nuint)((2 * width) + x))) : default;
+            var sum3 = channels > 3 ? unsafe(Vector128.LoadUnsafe(ref sumStart, (nuint)((3 * width) + x))) : default;
             for (var dx = -halfWidth; dx <= halfWidth; dx++)
             {
                 var t = Vector128<double>.Zero;
@@ -465,12 +502,32 @@ internal static class BilateralFilterer
                 var weight = Vector128.Create(weights[dx + halfWidth]) * Vector128.Create(GetRangeWeight(t.GetElement(0)), GetRangeWeight(t.GetElement(1)));
                 var kept = ~Vector128.Equals(weight, Vector128<double>.Zero);
                 weightSum += weight;
-                for (var c = 0; c < channels; c++)
+                sum0 += (weight * unsafe(Vector128.LoadUnsafe(ref neighborStart, (nuint)((nint)((0 * width) + x) + dx)))) & kept;
+                if (channels > 1)
                 {
-                    var offset = (nuint)((c * width) + x);
-                    var neighbor = unsafe(Vector128.LoadUnsafe(ref neighborStart, (nuint)((nint)offset + dx)));
-                    ref var sum = ref unsafe(Unsafe.Add(ref sumStart, offset));
-                    unsafe { Vector128.StoreUnsafe(Vector128.LoadUnsafe(ref sum) + ((weight * neighbor) & kept), ref sum); }
+                    sum1 += (weight * unsafe(Vector128.LoadUnsafe(ref neighborStart, (nuint)((nint)((1 * width) + x) + dx)))) & kept;
+                    if (channels > 2)
+                    {
+                        sum2 += (weight * unsafe(Vector128.LoadUnsafe(ref neighborStart, (nuint)((nint)((2 * width) + x) + dx)))) & kept;
+                        if (channels > 3)
+                        {
+                            sum3 += (weight * unsafe(Vector128.LoadUnsafe(ref neighborStart, (nuint)((nint)((3 * width) + x) + dx)))) & kept;
+                        }
+                    }
+                }
+            }
+
+            unsafe { Vector128.StoreUnsafe(sum0, ref sumStart, (nuint)((0 * width) + x)); }
+            if (channels > 1)
+            {
+                unsafe { Vector128.StoreUnsafe(sum1, ref sumStart, (nuint)((1 * width) + x)); }
+                if (channels > 2)
+                {
+                    unsafe { Vector128.StoreUnsafe(sum2, ref sumStart, (nuint)((2 * width) + x)); }
+                    if (channels > 3)
+                    {
+                        unsafe { Vector128.StoreUnsafe(sum3, ref sumStart, (nuint)((3 * width) + x)); }
+                    }
                 }
             }
 

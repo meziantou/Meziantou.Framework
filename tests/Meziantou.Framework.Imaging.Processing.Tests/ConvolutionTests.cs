@@ -1457,23 +1457,28 @@ public sealed class ConvolutionTests
     }
 
     /// <summary>
-    /// The medians of 32-bit floating-point samples are counted in two trees (the high 16 bits of every sample, then the
-    /// low 16 bits of the group of the median), and a radius of 1 sorts its windows: both give the sample of the middle
-    /// rank of a sorted window, for samples spread over every value, in a single group, along a gradient that changes
-    /// groups every few pixels, or among a few groups.
+    /// The medians of 32-bit floating-point samples are counted in the trees of their ranks when a frame has at most 65,536
+    /// distinct samples (2 levels for at most 256), in two trees otherwise (the high 16 bits of every sample, then the low
+    /// 16 bits of the group of the median), and radii of 1 and 2 sort their windows: all give the sample of the middle rank
+    /// of a sorted window, for samples spread over every value, in a single group, along a gradient that changes groups
+    /// every few pixels, among a few groups, or among 256 levels; the large frames have more than 65,536 distinct samples.
     /// </summary>
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(0, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
-    public void AFloatingPointMedianIsTheSampleOfTheMiddleRankOfItsWindow(int distribution)
+    public void AFloatingPointMedianIsTheSampleOfTheMiddleRankOfItsWindow(int distribution, bool large)
     {
-        const int Width = 37;
-        const int Height = 23;
+        var width = large ? 200 : 37;
+        var height = large ? 120 : 23;
         var random = new Random(3754 + distribution);
-        var source = new RgbaFloat[Width * Height];
+        var source = new RgbaFloat[width * height];
         float[] groups = [-2.5f, 0.1f, 0.75f, 1e30f];
         for (var i = 0; i < source.Length; i++)
         {
@@ -1489,31 +1494,37 @@ public sealed class ConvolutionTests
                     1 => BitConverter.UInt32BitsToSingle(0x3F00_0000u + (uint)random.Next(65536)),
 
                     // A gradient with a little noise
-                    2 => ((float)(i % Width) / Width) + (float)(random.NextDouble() * 0.01),
+                    2 => ((float)(i % width) / width) + (float)(random.NextDouble() * 0.01),
 
                     // A few groups, with any low bits
-                    _ => BitConverter.UInt32BitsToSingle((BitConverter.SingleToUInt32Bits(groups[random.Next(groups.Length)]) & 0xFFFF_0000u) | (uint)random.Next(65536)),
+                    3 => BitConverter.UInt32BitsToSingle((BitConverter.SingleToUInt32Bits(groups[random.Next(groups.Length)]) & 0xFFFF_0000u) | (uint)random.Next(65536)),
+
+                    // The levels of 8-bit samples
+                    _ => random.Next(256) / 255f,
                 };
             }
 
             source[i] = new RgbaFloat(samples[0], samples[1], samples[2], samples[3]);
         }
 
-        foreach (var radius in new[] { 1, 2, 3, 6 })
+        var distinct = source.SelectMany(pixel => new[] { pixel.R, pixel.G, pixel.B, pixel.A }).Select(BitConverter.SingleToUInt32Bits).Distinct().Count();
+        Assert.Equal(large, distinct > 65536);
+
+        foreach (var radius in large ? new[] { 3, 6 } : [1, 2, 3, 6])
         {
             foreach (var mode in Enum.GetValues<ConvolutionEdgeMode>())
             {
-                using var image = Image.ImportPixelData<RgbaFloat>(source, Width, Height);
+                using var image = Image.ImportPixelData<RgbaFloat>(source, width, height);
                 image.MedianBlur(radius, mode, Ct);
                 var actual = CopyAll(image.Frames[0]);
-                for (var y = 0; y < Height; y++)
+                for (var y = 0; y < height; y++)
                 {
-                    for (var x = 0; x < Width; x++)
+                    for (var x = 0; x < width; x++)
                     {
                         for (var c = 0; c < 4; c++)
                         {
-                            var expected = ReferenceFloatMedian(source, Width, Height, x, y, c, radius, mode);
-                            Assert.Equal(expected, BitConverter.SingleToUInt32Bits(GetSample(actual[(y * Width) + x], c)), string.Create(CultureInfo.InvariantCulture, $"radius {radius}, {mode}, pixel ({x}, {y}), sample {c}"));
+                            var expected = ReferenceFloatMedian(source, width, height, x, y, c, radius, mode);
+                            Assert.Equal(expected, BitConverter.SingleToUInt32Bits(GetSample(actual[(y * width) + x], c)), string.Create(CultureInfo.InvariantCulture, $"radius {radius}, {mode}, pixel ({x}, {y}), sample {c}"));
                         }
                     }
                 }
@@ -3019,6 +3030,61 @@ public sealed class ConvolutionTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheSmoothingOfTheStructureTensorMatchesTheScalarSums()
+    {
+        // Rows are smoothed by vectors of pixels, the edge pixels by clamped taps: every sum must be the one of the scalar
+        // loop, bit for bit, for sizes on both sides of the kernel and of the vector width, with signed zeros and NaN
+        var random = new Random(11);
+        foreach (var sigma in new[] { 0.5, 1.5, 3.0 })
+        {
+            var weights = GaussianKernel.Create(sigma);
+            foreach (var (width, height) in new[] { (1, 1), (2, 7), (5, 3), (weights.Length - 1, 4), (weights.Length, 2), (weights.Length + 1, weights.Length + 3), (37, 19) })
+            {
+                var plane = new double[width * height];
+                for (var i = 0; i < plane.Length; i++)
+                {
+                    plane[i] = (i % 13) switch { 0 => 0.0, 1 => -0.0, 2 when i == 15 => double.NaN, _ => (random.NextDouble() - 0.5) * 1e-3 };
+                }
+
+                var expected = (double[])plane.Clone();
+                var rows = new double[plane.Length];
+                var radius = weights.Length / 2;
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * expected[(y * width) + Math.Clamp(x + k - radius, 0, width - 1)];
+                        }
+
+                        rows[(y * width) + x] = sum;
+                    }
+                }
+
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * rows[(Math.Clamp(y + k - radius, 0, height - 1) * width) + x];
+                        }
+
+                        expected[(y * width) + x] = sum;
+                    }
+                }
+
+                CornerDetector.Smooth(plane, new double[plane.Length], width, height, weights, Ct);
+                Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits).ToArray(), plane.Select(BitConverter.DoubleToInt64Bits).ToArray());
+            }
+        }
+    }
+
+    [Fact]
     public void DetectCornersValidatesItsArguments()
     {
         Assert.Throws<ArgumentNullException>(() => ((ImageFrame)null!).DetectCorners());
@@ -3405,6 +3471,53 @@ public sealed class ConvolutionTests
 
             Assert.Equal(re, output[2 * k], 1e-9 * length);
             Assert.Equal(im, output[(2 * k) + 1], 1e-9 * length);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void FourierTransformButterfliesMatchTheGenericButterfly(int radix)
+    {
+        // The unrolled butterflies make the multiplications and the additions of the generic one, in the same order: the
+        // same bits, signed zeros included
+        var random = new Random(radix);
+        foreach (var (stride, m) in new[] { (1, 1), (1, 4), (2, 3), (4, 16), (3, 5), (8, 9) })
+        {
+            var length = radix * m * stride;
+            var twiddles = new double[2 * length];
+            for (var k = 0; k < length; k++)
+            {
+                var angle = -2 * Math.PI * k / length;
+                twiddles[2 * k] = Math.Cos(angle);
+                twiddles[(2 * k) + 1] = Math.Sin(angle);
+            }
+
+            var block = new double[2 * radix * m];
+            for (var i = 0; i < block.Length; i++)
+            {
+                block[i] = random.Next(8) switch
+                {
+                    0 => 0d,
+                    1 => -0d,
+                    _ => (random.NextDouble() * 2) - 1,
+                };
+            }
+
+            var expected = block.ToArray();
+            FourierTransform.ButterflyGeneric(expected, twiddles, length, stride, m, radix);
+            var actual = block.ToArray();
+            if (radix == 3)
+            {
+                FourierTransform.Butterfly3(actual, twiddles, length, stride, m);
+            }
+            else
+            {
+                FourierTransform.Butterfly5(actual, twiddles, length, stride, m);
+            }
+
+            Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits), actual.Select(BitConverter.DoubleToInt64Bits));
         }
     }
 

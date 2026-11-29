@@ -209,11 +209,16 @@ internal static class CropSuggester
 
             LoadOklab(frame, reader, Math.Min(y + 2, height - 1), line);
             BlurRow(line, ring.Slice((y + 4) % 5 * rowLength, rowLength), width);
+            var row0 = ring.Slice(y % 5 * rowLength, rowLength);
+            var row1 = ring.Slice((y + 1) % 5 * rowLength, rowLength);
+            var row2 = ring.Slice((y + 2) % 5 * rowLength, rowLength);
+            var row3 = ring.Slice((y + 3) % 5 * rowLength, rowLength);
+            var row4 = ring.Slice((y + 4) % 5 * rowLength, rowLength);
             for (var x = 0; x < width; x++)
             {
-                var l = Blur(ring, y, width, x, 0);
-                var a = Blur(ring, y, width, x, 1);
-                var b = Blur(ring, y, width, x, 2);
+                var l = Blur(row0, row1, row2, row3, row4, x * 3);
+                var a = Blur(row0, row1, row2, row3, row4, (x * 3) + 1);
+                var b = Blur(row0, row1, row2, row3, row4, (x * 3) + 2);
                 var distance = Math.Sqrt(((l - meanL) * (l - meanL)) + ((a - meanA) * (a - meanA)) + ((b - meanB) * (b - meanB)));
                 energies[x] = (long)Math.Round(distance * 65536, MidpointRounding.ToEven);
             }
@@ -222,29 +227,50 @@ internal static class CropSuggester
         }
     }
 
-    /// <summary>Gets the vertical binomial blur at output row <paramref name="y"/> of a value of the rows of the ring (row <c>t</c> in slot <c>(t + 2) mod 5</c>).</summary>
-    private static double Blur(ReadOnlySpan<double> ring, int y, int width, int x, int channel)
-    {
-        var index = (x * 3) + channel;
-        var rowLength = 3 * width;
-        return (ring[(y % 5 * rowLength) + index] + (4 * ring[((y + 1) % 5 * rowLength) + index]) + (6 * ring[((y + 2) % 5 * rowLength) + index]) + (4 * ring[((y + 3) % 5 * rowLength) + index]) + ring[((y + 4) % 5 * rowLength) + index]) / 16;
-    }
+    /// <summary>Gets the vertical binomial blur of a value of the five rows of the ring around the output row, from the top.</summary>
+    private static double Blur(ReadOnlySpan<double> row0, ReadOnlySpan<double> row1, ReadOnlySpan<double> row2, ReadOnlySpan<double> row3, ReadOnlySpan<double> row4, int index)
+        => (row0[index] + (4 * row1[index]) + (6 * row2[index]) + (4 * row3[index]) + row4[index]) / 16;
 
     private static void BlurRow(ReadOnlySpan<double> line, Span<double> destination, int width)
     {
-        for (var x = 0; x < width; x++)
+        // The pixels 2 or more from the edges read their taps directly; the others clamp them to the edges
+        var start = Math.Min(2, width);
+        var end = Math.Max(width - 2, start);
+        for (var x = 0; x < start; x++)
         {
-            for (var c = 0; c < 3; c++)
-            {
-                var sum = 0d;
-                for (var k = -2; k <= 2; k++)
-                {
-                    var weight = k is 0 ? 6 : k is -1 or 1 ? 4 : 1;
-                    sum += weight * line[(Math.Clamp(x + k, 0, width - 1) * 3) + c];
-                }
+            BlurClamped(line, destination, width, x);
+        }
 
-                destination[(x * 3) + c] = sum / 16;
+        for (var i = start * 3; i < end * 3; i++)
+        {
+            // The sum of the clamped loop: 0, then the weighted taps from the left
+            var sum = 0d;
+            sum += 1 * line[i - 6];
+            sum += 4 * line[i - 3];
+            sum += 6 * line[i];
+            sum += 4 * line[i + 3];
+            sum += 1 * line[i + 6];
+            destination[i] = sum / 16;
+        }
+
+        for (var x = end; x < width; x++)
+        {
+            BlurClamped(line, destination, width, x);
+        }
+    }
+
+    private static void BlurClamped(ReadOnlySpan<double> line, Span<double> destination, int width, int x)
+    {
+        for (var c = 0; c < 3; c++)
+        {
+            var sum = 0d;
+            for (var k = -2; k <= 2; k++)
+            {
+                var weight = k is 0 ? 6 : k is -1 or 1 ? 4 : 1;
+                sum += weight * line[(Math.Clamp(x + k, 0, width - 1) * 3) + c];
             }
+
+            destination[(x * 3) + c] = sum / 16;
         }
     }
 
@@ -252,18 +278,30 @@ internal static class CropSuggester
     private static void LoadOklab(PixelStorage frame, WideRowReader reader, int y, Span<double> destination)
     {
         var row = reader.GetRow(frame, y);
+        var decode16 = SrgbTransfer.Decode16;
         for (var x = 0; x < frame.Width; x++)
         {
             var alpha = Math.Clamp(row[(x * 4) + 3], 0, 1);
-            var r = SrgbTransfer.Decode(Math.Clamp(row[x * 4], 0, 1)) * alpha;
-            var g = SrgbTransfer.Decode(Math.Clamp(row[(x * 4) + 1], 0, 1)) * alpha;
-            var b = SrgbTransfer.Decode(Math.Clamp(row[(x * 4) + 2], 0, 1)) * alpha;
+            var r = Decode(decode16, row[x * 4]) * alpha;
+            var g = Decode(decode16, row[(x * 4) + 1]) * alpha;
+            var b = Decode(decode16, row[(x * 4) + 2]) * alpha;
             var (cx, cy, cz) = ColorValueMath.LinearSrgbToXyzD65.Transform(r, g, b);
             var (l, a, bb) = ColorValueMath.XyzD65ToOklab(cx, cy, cz);
             destination[x * 3] = l;
             destination[(x * 3) + 1] = a;
             destination[(x * 3) + 2] = bb;
         }
+    }
+
+    /// <summary>
+    /// Decodes an sRGB sample clamped to [0, 1]: a 16-bit fraction (every sample of an integer format, <c>v / 65535</c>) is
+    /// the decoded value of the table, the same number; any other sample is decoded.
+    /// </summary>
+    private static double Decode(ReadOnlySpan<double> decode16, double value)
+    {
+        value = Math.Clamp(value, 0, 1);
+        var level = (int)Math.Round(value * ushort.MaxValue, MidpointRounding.ToEven);
+        return (double)level / ushort.MaxValue == value ? decode16[level] : SrgbTransfer.Decode(value);
     }
 
     /// <summary>

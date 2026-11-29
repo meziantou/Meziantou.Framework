@@ -125,6 +125,13 @@ internal static class YamlModelText
         return new TagDirectiveCollection([.. kept ?? [], .. added ?? []]);
     }
 
+    /// <summary>
+    /// Determines whether a node with this tag makes <see cref="GetTagDirectives"/> add a directive to <paramref name="declared"/>:
+    /// the tag has no verbatim form and no declared directive starts it.
+    /// </summary>
+    internal static bool NeedsNewTagDirective(string tag, TagDirectiveCollection? declared)
+        => !Emitter.HasVerbatimForm(tag) && FindTagDirective(declared, tag) is null && CreateTagDirective(tag, declared, added: null) is not null;
+
     // The emitter writes a tag with the handle of a directive whose prefix starts it, followed by a non-empty suffix
     private static TagDirective? FindTagDirective(IEnumerable<TagDirective>? directives, string tag)
     {

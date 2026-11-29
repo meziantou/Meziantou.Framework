@@ -35,11 +35,11 @@ internal static class ComponentDecoder
         while (!reader.AtEnd)
         {
             var id = reader.ReadByte();
-            var size = (int)reader.ReadU32();
-            if (size > reader.End - reader.Position)
+            var size = reader.ReadU32();
+            if (size > (uint)(reader.End - reader.Position))
                 throw new WasmDecodeException("section size mismatch");
 
-            var end = reader.Position + size;
+            var end = reader.Position + (int)size;
             var section = new WasmReader(reader.Bytes, reader.Position, end);
             DecodeSection(ref section, id, component, depth);
             if (section.Position != end)

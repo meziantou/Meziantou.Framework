@@ -73,6 +73,10 @@ public class GeometryBenchmarks
     public int ExtendCanvas() => Apply(_rgba32, image => image.ExtendCanvas(new Size(1920, 1920)));
 
     [Benchmark]
+    [Workload("1920x1080 Rgba32 seam carving to 1880x1080 (40 vertical seams)")]
+    public int SeamCarve() => Apply(_rgba32, image => image.SeamCarve(1880, 1080));
+
+    [Benchmark]
     [Workload("1920x1080 Rgba32 EXIF orientation 6 (quarter turn) applied")]
     public int AutoOrientRotate() => Apply(_rotatedPhoto, image => image.AutoOrient());
 

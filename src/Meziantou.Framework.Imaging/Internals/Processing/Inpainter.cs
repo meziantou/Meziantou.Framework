@@ -130,14 +130,13 @@ internal sealed class Inpainter : IDisposable
         {
             var row = destination.GetRowSpan(y);
             source.GetRow(y).CopyTo(row);
-            for (var x = 0; x < _width; x++)
+            var rowStart = y * _width;
+            var rowEnd = rowStart + _width;
+            for (var pixel = _mask.IndexOfSet(rowStart, rowEnd); pixel < rowEnd; pixel = _mask.IndexOfSet(pixel + 1, rowEnd))
             {
-                if (!_mask.Get((y * _width) + x))
-                    continue;
-
-                var index = 4 * ((y * _width) + x);
+                var index = 4 * pixel;
                 var alpha = pixels[index + 3];
-                row[x] = alpha == 0
+                row[pixel - rowStart] = alpha == 0
                     ? new RgbaFloat(0, 0, 0, 0)
                     : new RgbaFloat((float)(pixels[index] / alpha), (float)(pixels[index + 1] / alpha), (float)(pixels[index + 2] / alpha), (float)alpha);
             }
@@ -151,27 +150,30 @@ internal sealed class Inpainter : IDisposable
         var distances = Distances;
         var positions = Positions;
         _heapCount = 0;
-        for (var index = 0; index < Count; index++)
+        positions.Fill(-1);
+        flags.Clear(); // Known
+        distances.Clear();
+        var start = _mask.IndexOfSet(0, Count);
+        while (start < Count)
         {
-            positions[index] = -1;
-            if (_mask.Get(index))
-            {
-                flags[index] = Inside;
-                distances[index] = Unknown;
-            }
-            else
-            {
-                flags[index] = Known;
-                distances[index] = 0;
-            }
+            var end = _mask.IndexOfClear(start, Count);
+            flags[start..end].Fill(Inside);
+            distances[start..end].Fill(Unknown);
+            start = _mask.IndexOfSet(end, Count);
         }
 
         for (var y = 0; y < _height; y++)
         {
+            // A row is in the band only next to a pixel of the mask: in it, or in the rows above and below
+            var rowStart = (y * _width) - (y > 0 ? _width : 0);
+            var rowEnd = Math.Min((y + 2) * _width, Count);
+            if (_mask.IndexOfSet(rowStart, rowEnd) == rowEnd)
+                continue;
+
             for (var x = 0; x < _width; x++)
             {
                 var index = (y * _width) + x;
-                if (flags[index] == Known && (IsInside(x - 1, y) || IsInside(x + 1, y) || IsInside(x, y - 1) || IsInside(x, y + 1)))
+                if (flags[index] == Known && (IsInside(flags, x - 1, y) || IsInside(flags, x + 1, y) || IsInside(flags, x, y - 1) || IsInside(flags, x, y + 1)))
                 {
                     flags[index] = Band;
                     Push(index);
@@ -180,12 +182,13 @@ internal sealed class Inpainter : IDisposable
         }
     }
 
-    private bool IsInside(int x, int y) => (uint)x < (uint)_width && (uint)y < (uint)_height && Flags[(y * _width) + x] == Inside;
+    private bool IsInside(ReadOnlySpan<byte> flags, int x, int y) => (uint)x < (uint)_width && (uint)y < (uint)_height && flags[(y * _width) + x] == Inside;
 
     private void March(CancellationToken cancellationToken)
     {
         var flags = Flags;
         var distances = Distances;
+        var pixels = Pixels;
         var accepted = 0;
         while (_heapCount > 0)
         {
@@ -209,12 +212,16 @@ internal sealed class Inpainter : IDisposable
                 if (flags[neighbor] == Known)
                     continue;
 
-                var distance = Math.Min(Math.Min(Solve(nx - 1, ny, nx, ny - 1), Solve(nx + 1, ny, nx, ny - 1)), Math.Min(Solve(nx - 1, ny, nx, ny + 1), Solve(nx + 1, ny, nx, ny + 1)));
+                var left = GetAcceptedDistance(flags, distances, nx - 1, ny);
+                var right = GetAcceptedDistance(flags, distances, nx + 1, ny);
+                var up = GetAcceptedDistance(flags, distances, nx, ny - 1);
+                var down = GetAcceptedDistance(flags, distances, nx, ny + 1);
+                var distance = Math.Min(Math.Min(Solve(left, up), Solve(right, up)), Math.Min(Solve(left, down), Solve(right, down)));
                 if (flags[neighbor] == Inside)
                 {
                     // The pixel has no color until it is filled: its neighbors do not read it
                     distances[neighbor] = distance;
-                    Fill(nx, ny);
+                    Fill(flags, distances, pixels, nx, ny);
                     flags[neighbor] = Band;
                     Push(neighbor);
                 }
@@ -228,10 +235,8 @@ internal sealed class Inpainter : IDisposable
     }
 
     /// <summary>Solves the eikonal equation at a pixel from a horizontal and a vertical neighbor, from the accepted ones only.</summary>
-    private double Solve(int x1, int y1, int x2, int y2)
+    private static double Solve(double a, double b)
     {
-        var a = GetAcceptedDistance(x1, y1);
-        var b = GetAcceptedDistance(x2, y2);
         if (a >= Unknown && b >= Unknown)
             return Unknown;
 
@@ -242,29 +247,27 @@ internal sealed class Inpainter : IDisposable
         return (a + b + Math.Sqrt(2 - (difference * difference))) / 2;
     }
 
-    private double GetAcceptedDistance(int x, int y)
+    private double GetAcceptedDistance(ReadOnlySpan<byte> flags, ReadOnlySpan<double> distances, int x, int y)
     {
         if ((uint)x >= (uint)_width || (uint)y >= (uint)_height)
             return Unknown;
 
         var index = (y * _width) + x;
-        return Flags[index] == Known ? Distances[index] : Unknown;
+        return flags[index] == Known ? distances[index] : Unknown;
     }
 
     /// <summary>Gets whether a pixel has a color: known, or already filled (in the band).</summary>
-    private bool HasColor(int x, int y) => (uint)x < (uint)_width && (uint)y < (uint)_height && Flags[(y * _width) + x] != Inside;
+    private bool HasColor(ReadOnlySpan<byte> flags, int x, int y) => (uint)x < (uint)_width && (uint)y < (uint)_height && flags[(y * _width) + x] != Inside;
 
     /// <summary>Fills a pixel from the pixels with a color within the radius.</summary>
-    private void Fill(int x, int y)
+    private void Fill(ReadOnlySpan<byte> flags, ReadOnlySpan<double> distances, Span<double> pixels, int x, int y)
     {
-        var distances = Distances;
-        var pixels = Pixels;
         var index = (y * _width) + x;
         var distance = distances[index];
 
         // The gradient of the distance at the pixel, from the neighbors that have one
-        var gradientX = GetDistanceDerivative(x, y, 1, 0);
-        var gradientY = GetDistanceDerivative(x, y, 0, 1);
+        var gradientX = GetDistanceDerivative(flags, distances, x, y, 1, 0);
+        var gradientY = GetDistanceDerivative(flags, distances, x, y, 0, 1);
         Span<double> sums = stackalloc double[4];
         Span<double> minimums = stackalloc double[4];
         Span<double> maximums = stackalloc double[4];
@@ -280,16 +283,24 @@ internal sealed class Inpainter : IDisposable
                 var dx = x - qx;
                 var dy = y - qy;
                 var lengthSquared = (dx * dx) + (dy * dy);
-                if (lengthSquared == 0 || lengthSquared > radiusSquared || !HasColor(qx, qy))
+                if (lengthSquared == 0 || lengthSquared > radiusSquared || !HasColor(flags, qx, qy))
                     continue;
 
                 var q = (qy * _width) + qx;
                 var direction = Math.Abs((dx * gradientX) + (dy * gradientY)) / Math.Sqrt(lengthSquared);
                 var weight = Math.Max(direction, 1e-6) / lengthSquared / (1 + Math.Abs(distances[q] - distance));
+
+                // The neighbors of q with a color, the same for the 4 channels
+                var hasLeft = HasColor(flags, qx - 1, qy);
+                var hasRight = HasColor(flags, qx + 1, qy);
+                var hasUp = HasColor(flags, qx, qy - 1);
+                var hasDown = HasColor(flags, qx, qy + 1);
                 for (var c = 0; c < 4; c++)
                 {
                     var value = pixels[(4 * q) + c];
-                    var estimate = value + (GetColorDerivative(qx, qy, c, 1, 0) * dx) + (GetColorDerivative(qx, qy, c, 0, 1) * dy);
+                    var derivativeX = GetColorDerivative(pixels, value, hasLeft, hasRight, (4 * (q - 1)) + c, (4 * (q + 1)) + c);
+                    var derivativeY = GetColorDerivative(pixels, value, hasUp, hasDown, (4 * (q - _width)) + c, (4 * (q + _width)) + c);
+                    var estimate = value + (derivativeX * dx) + (derivativeY * dy);
                     if (!double.IsFinite(estimate))
                         ThrowNotFinite(qx, qy);
 
@@ -317,26 +328,21 @@ internal sealed class Inpainter : IDisposable
             "Inpainting from samples that are not finite");
 
     /// <summary>Gets the derivative of the distance along an axis: central when both neighbors have one, one-sided otherwise, 0 without any.</summary>
-    private double GetDistanceDerivative(int x, int y, int stepX, int stepY)
+    private double GetDistanceDerivative(ReadOnlySpan<byte> flags, ReadOnlySpan<double> distances, int x, int y, int stepX, int stepY)
     {
-        var distances = Distances;
         var center = distances[(y * _width) + x];
-        var hasBefore = HasColor(x - stepX, y - stepY);
-        var hasAfter = HasColor(x + stepX, y + stepY);
+        var hasBefore = HasColor(flags, x - stepX, y - stepY);
+        var hasAfter = HasColor(flags, x + stepX, y + stepY);
         var before = hasBefore ? distances[((y - stepY) * _width) + x - stepX] : 0;
         var after = hasAfter ? distances[((y + stepY) * _width) + x + stepX] : 0;
         return hasBefore && hasAfter ? (after - before) / 2 : hasAfter ? after - center : hasBefore ? center - before : 0;
     }
 
-    /// <summary>Gets the derivative of a channel along an axis at a pixel with a color, from its neighbors with a color.</summary>
-    private double GetColorDerivative(int x, int y, int channel, int stepX, int stepY)
+    /// <summary>Gets the derivative of a channel along an axis at a pixel with a color, from its neighbors with a color (the sample indices are read only when the neighbor has one).</summary>
+    private static double GetColorDerivative(ReadOnlySpan<double> pixels, double center, bool hasBefore, bool hasAfter, int beforeIndex, int afterIndex)
     {
-        var pixels = Pixels;
-        var center = pixels[(4 * ((y * _width) + x)) + channel];
-        var hasBefore = HasColor(x - stepX, y - stepY);
-        var hasAfter = HasColor(x + stepX, y + stepY);
-        var before = hasBefore ? pixels[(4 * (((y - stepY) * _width) + x - stepX)) + channel] : 0;
-        var after = hasAfter ? pixels[(4 * (((y + stepY) * _width) + x + stepX)) + channel] : 0;
+        var before = hasBefore ? pixels[beforeIndex] : 0;
+        var after = hasAfter ? pixels[afterIndex] : 0;
         return hasBefore && hasAfter ? (after - before) / 2 : hasAfter ? after - center : hasBefore ? center - before : 0;
     }
 

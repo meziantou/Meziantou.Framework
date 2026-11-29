@@ -24,11 +24,12 @@ public enum PngOptimization
     /// </description></item>
     /// <item><description>
     /// <b>Filters and compression.</b> Every image is compressed with each filter strategy (<see cref="PngFilter"/>,
-    /// or only the fixed filter that <see cref="PngEncoder.Filter"/> selects) at the zlib levels
-    /// <see cref="System.IO.Compression.CompressionLevel.SmallestSize"/>, <see cref="System.IO.Compression.CompressionLevel.Optimal"/>
-    /// and <see cref="System.IO.Compression.CompressionLevel.Fastest"/> (a lower level sometimes finds smaller data), and the
-    /// smallest is written: <see cref="PngEncoder.CompressionLevel"/> is ignored. <see cref="PngEncoder.Interlaced"/> is
-    /// respected.
+    /// or only the fixed filter that <see cref="PngEncoder.Filter"/> selects) at the zlib level
+    /// <see cref="System.IO.Compression.CompressionLevel.SmallestSize"/>, then the smallest strategy at
+    /// <see cref="System.IO.Compression.CompressionLevel.Optimal"/> and <see cref="System.IO.Compression.CompressionLevel.Fastest"/>
+    /// (a lower level sometimes finds smaller data), and the smallest is written; a still image is never larger than with
+    /// the filter strategy and the level of the default encoder, which are compared too. <see cref="PngEncoder.CompressionLevel"/>
+    /// is ignored. <see cref="PngEncoder.Interlaced"/> is respected.
     /// </description></item>
     /// <item><description>
     /// <b>Animation frames.</b> Each frame stores the rectangle that differs from the canvas it is drawn on, with the

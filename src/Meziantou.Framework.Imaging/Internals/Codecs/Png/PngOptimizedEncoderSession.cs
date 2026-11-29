@@ -62,6 +62,9 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private readonly PngFilter[] _filters;
     private readonly PngMetadataWriter _metadata;
     private readonly List<Trial> _trials = [];
+
+    // The SOURCE layout trials of the chosen layout, whose sizes the trials of the plan that follows reuse
+    private readonly List<Trial> _layoutTrials = [];
     private readonly Diff[] _diffs = new Diff[3];
     private PngLayoutAnalysis? _analysis;
     private PngIndexedRows? _palette;
@@ -74,6 +77,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private PngCanvas? _canvas;
     private PngOptimizedLayout? _layout;
     private List<PngOptimizedLayout>? _candidates;
+    private PngOptimizedLayout? _unoptimizedLayout;
     private ImageFrame? _plannedPoster;
     private IReadOnlyList<ImageFrame>? _plannedFrames;
 
@@ -89,6 +93,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private uint _sequenceNumber;
     private int _trialIndex;
     private bool _trialStarted;
+    private bool _levelTrialsPending;
     private int _diffCount;
     private int _row;
     private bool _writeStarted;
@@ -316,7 +321,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
                 return false;
 
             case Step.FilterTrials:
-                if (!RunTrials())
+                if (!RunTrials() || (_levelTrialsPending && StartLevelTrials()))
                     return false;
 
                 EndPlan();
@@ -420,6 +425,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             // The layout of the pixel format, which the encoder writes without optimization: with the filter strategy and
             // the level of the default encoder among the trials, a still image is never larger than that output
             var unoptimized = PngOptimizedLayout.ForPixelFormat(Options.PixelFormat);
+            _unoptimizedLayout = unoptimized;
             if (!paletteOnly && !_layoutOnly && !_candidates.Exists(candidate => candidate.IsSameAs(unoptimized)))
             {
                 _candidates.Add(unoptimized);
@@ -472,6 +478,14 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
 
         _layout = _candidates[best];
+        foreach (var trial in _trials)
+        {
+            if (trial.Tag == best && trial.Over is null && trial.PreviousImage is null)
+            {
+                _layoutTrials.Add(trial);
+            }
+        }
+
         _palette = _analysis!.TakePalette(_layout.Palette);
         _candidates = null;
         _plannedPoster = null;
@@ -537,11 +551,17 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
     }
 
-    /// <summary>Adds a layout trial at SmallestSize, and again at Optimal, the level of the default encoder.</summary>
+    /// <summary>
+    /// Adds a layout trial at SmallestSize, and again at Optimal, the level of the default encoder, for the layout of the
+    /// pixel format, which the default encoder writes: the layout chosen is never larger than its output.
+    /// </summary>
     private void AddLevels(Trial trial)
     {
         _trials.Add(trial);
-        _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, CompressionLevel.Optimal) { Group = trial.Group, PreviousImage = trial.PreviousImage });
+        if (_unoptimizedLayout is { } unoptimized && trial.Layout.IsSameAs(unoptimized))
+        {
+            _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, CompressionLevel.Optimal) { Group = trial.Group, PreviousImage = trial.PreviousImage });
+        }
     }
 
     /// <summary>Starts the choice of the encoding of the image of the operation.</summary>
@@ -660,6 +680,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
 
         _trialIndex = 0;
+        ReuseLayoutTrials();
         if (_trials.Count == 1)
         {
             var only = _trials[0];
@@ -688,32 +709,91 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             _plan = new FramePlan(best.Region, best.Over, best.Filter, _diffs[best.Tag].DisposeOp, PreviousRegion, HasSize: true, best.Size);
         }
 
+        // The filter strategies at the smallest level first, then the other levels with the strategy that is the smallest
+        // there (StartLevelTrials): the strategy matters more than the level, which seldom changes which one is the smallest
         _trials.Clear();
         foreach (var filter in _filters)
         {
-            foreach (var level in Levels)
+            AddFilterTrial(filter, Levels[0]);
+        }
+
+        // The filter strategy and the level of the default encoder, which a still image is never larger than, then the layout
+        // trials of the image, at no cost (ReuseLayoutTrials)
+        AddFilterTrial(GetNaturalFilter(_layout!, _filters), CompressionLevel.Optimal);
+        foreach (var known in _layoutTrials)
+        {
+            if (!known.IsAbandoned && known.Layout == _layout && known.Image == _frame && known.Region == _plan.Region && _plan.Over is null && known.Level != Levels[0])
             {
-                if (!_plan.HasSize || filter != _plan.Filter || level != _plan.Level)
-                {
-                    _trials.Add(new Trial(_layout!, _frame!, _plan.Region, _plan.Over, filter, tag: 0, level));
-                }
+                AddFilterTrial(known.Filter, known.Level);
             }
         }
 
         _trialIndex = 0;
-        if (_trials.Count <= 1 && !_plan.HasSize)
+        _levelTrialsPending = true;
+        ReuseLayoutTrials();
+        _step = Step.FilterTrials;
+    }
+
+    /// <summary>Adds the trials of the other levels of the filter strategy that is the smallest at the smallest level.</summary>
+    /// <returns><see langword="true"/> when trials were added.</returns>
+    private bool StartLevelTrials()
+    {
+        _levelTrialsPending = false;
+        var filter = _plan.Filter;
+        var size = _plan.HasSize ? _plan.Size : long.MaxValue;
+        foreach (var trial in _trials)
         {
-            // A single candidate: nothing to compare
-            _trials.Clear();
-            EndPlan();
-            return;
+            if (trial.Size < size)
+            {
+                (filter, size) = (trial.Filter, trial.Size);
+            }
         }
 
-        _step = Step.FilterTrials;
+        var count = _trials.Count;
+        foreach (var level in Levels.AsSpan(1))
+        {
+            AddFilterTrial(filter, level);
+        }
+
+        ReuseLayoutTrials();
+        return _trials.Count > count;
+    }
+
+    private void AddFilterTrial(PngFilter filter, CompressionLevel level)
+    {
+        if ((!_plan.HasSize || filter != _plan.Filter || level != _plan.Level) && !_trials.Exists(trial => trial.Filter == filter && trial.Level == level))
+        {
+            _trials.Add(new Trial(_layout!, _frame!, _plan.Region, _plan.Over, filter, tag: 0, level));
+        }
+    }
+
+    /// <summary>
+    /// Gives the trials that compress the same scanlines as a layout trial of this operation its size: the same image and
+    /// region with SOURCE, the same filter strategy and level.
+    /// </summary>
+    private void ReuseLayoutTrials()
+    {
+        foreach (var trial in _trials)
+        {
+            if (trial.Over is not null || trial.PreviousImage is not null)
+                continue;
+
+            foreach (var known in _layoutTrials)
+            {
+                if (!known.IsAbandoned && known.Layout == trial.Layout && known.Image == trial.Image && known.Region == trial.Region && known.Filter == trial.Filter && known.Level == trial.Level)
+                {
+                    trial.Size = known.Size;
+                    trial.IsCounted = true;
+                    break;
+                }
+            }
+        }
     }
 
     private void EndPlan()
     {
+        // The layout trials measured the images of the operation that chose the layout
+        _layoutTrials.Clear();
         foreach (var trial in _trials)
         {
             if (!_plan.HasSize || trial.Size < _plan.Size)
@@ -735,6 +815,21 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         if (_trialIndex >= _trials.Count)
             return true;
 
+        if (!_trialStarted && _trials[_trialIndex].IsCounted)
+        {
+            // Measured by a layout trial: the rows of the image of the operation are read next when it is the last one
+            while (_trialIndex < _trials.Count && _trials[_trialIndex].IsCounted)
+            {
+                _trialIndex++;
+            }
+
+            if (_trialIndex == _trials.Count)
+            {
+                _rows!.SetFrame(_frame);
+                return true;
+            }
+        }
+
         var trial = _trials[_trialIndex];
         var data = _data!;
         if (!_trialStarted)
@@ -753,9 +848,21 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
 
         if (!data.EncodeSource(output: null))
-            return false;
+        {
+            // A trial that already counts as many bytes as the one it must beat is not chosen whatever its end: a trial is
+            // chosen only when it is strictly smaller than the trials before it
+            if (data.CountedLowerBound < GetTrialBound(_trialIndex))
+                return false;
 
-        trial.Size = data.CountedBytes;
+            data.AbandonSource();
+            trial.IsAbandoned = true;
+            trial.Size = long.MaxValue;
+        }
+        else
+        {
+            trial.Size = data.CountedBytes;
+        }
+
         _trialStarted = false;
         _trialIndex++;
         if (_trialIndex == _trials.Count)
@@ -765,6 +872,27 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         }
 
         return _trialIndex == _trials.Count;
+    }
+
+    /// <summary>
+    /// Gets the size a trial must be smaller than to be chosen: the smallest of the trials of its image and candidate layout
+    /// before it (a layout counts the smallest trial of each image), or the smallest of the trials before it and of the plan
+    /// (the filter strategies of an image).
+    /// </summary>
+    private long GetTrialBound(int index)
+    {
+        var trial = _trials[index];
+        var bound = _step == Step.FilterTrials && _plan.HasSize ? _plan.Size : long.MaxValue;
+        for (var i = 0; i < index; i++)
+        {
+            var other = _trials[i];
+            if (_step == Step.LayoutTrial && (other.Tag != trial.Tag || other.Group != trial.Group))
+                continue;
+
+            bound = Math.Min(bound, other.Size);
+        }
+
+        return bound;
     }
 
     /// <summary>Writes the deferred frame: its <c>fcTL</c> with the disposal chosen for this frame, then its data.</summary>
@@ -948,6 +1076,12 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         public int Tag { get; } = tag;
 
         public long Size { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether <see cref="Size"/> is known without compressing the trial.</summary>
+        public bool IsCounted { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the trial was stopped: it is larger than another one (<see cref="Size"/> is the largest value).</summary>
+        public bool IsAbandoned { get; set; }
     }
 
     /// <summary>The encoding chosen for the image of the operation.</summary>

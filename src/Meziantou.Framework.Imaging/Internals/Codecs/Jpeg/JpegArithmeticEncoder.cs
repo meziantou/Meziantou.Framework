@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -72,8 +74,7 @@ internal sealed class JpegArithmeticEncoder
                 _interval = estimate;
             }
 
-            var next = JpegArithmeticDecoder.SwitchesSense(state) ? mps ^ 1 : mps;
-            bin = (byte)(JpegArithmeticDecoder.NextAfterLps[state] | (next << 7));
+            bin = (byte)(JpegArithmeticDecoder.LpsTransitions[state] ^ (mps << 7));
         }
         else
         {
@@ -182,11 +183,16 @@ internal sealed class JpegArithmeticEncoder
     /// <summary>Renormalization and output (T.81 section D.1.6): a byte is ready every eight shifts.</summary>
     private void Renormalize()
     {
+        // The interval is below 0x8000: it is shifted until its bit 15 is set, as far as the next byte at a time
+        var remaining = BitOperations.LeadingZeroCount((uint)_interval) - 16;
         do
         {
-            _interval <<= 1;
-            _code <<= 1;
-            if (--_shifts == 0)
+            var shift = Math.Min(remaining, _shifts);
+            _interval <<= shift;
+            _code <<= shift;
+            _shifts -= shift;
+            remaining -= shift;
+            if (_shifts == 0)
             {
                 var value = _code >> 19;
                 if (value > 0xFF)
@@ -230,7 +236,7 @@ internal sealed class JpegArithmeticEncoder
                 _shifts += 8;
             }
         }
-        while (_interval < 0x8000);
+        while (remaining > 0);
     }
 
     private void WriteStackedFF()

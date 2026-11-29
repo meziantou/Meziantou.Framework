@@ -113,6 +113,9 @@ internal sealed class ImageWriterCore : IDisposable, IAsyncDisposable
     /// <summary>Gets the writer allocation scope (session state and output buffer; tests only).</summary>
     internal AllocationScope Scope { get; }
 
+    /// <summary>Gets whether a failure after an operation started faulted the writer; a cancellation before it starts leaves the writer usable (tests only).</summary>
+    internal bool IsFaulted => _state == WriterState.Faulted;
+
     /// <summary>Gets the temporary file path of a path writer (tests only).</summary>
     internal string? TemporaryPath => _file?.TemporaryPath;
 

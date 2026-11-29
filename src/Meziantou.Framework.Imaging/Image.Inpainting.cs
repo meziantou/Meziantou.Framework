@@ -30,19 +30,21 @@ public abstract partial class Image
         public void Process(int frameIndex, PixelRowSource<RgbaFloat> source, PixelAccessor<RgbaFloat> destination, CancellationToken cancellationToken)
             => inpainter.Apply(source, destination, cancellationToken);
 
-        // The pixels outside the mask keep their stored bytes
+        // The pixels outside the mask keep their stored bytes, copied by runs
         public void CopyNativePixels(scoped in PixelLease source, scoped in PixelLease destination, int bytesPerPixel)
         {
             for (var y = 0; y < source.Height; y++)
             {
                 var from = source.GetRowBytes(y);
                 var to = destination.GetRowBytes(y);
-                for (var x = 0; x < source.Width; x++)
+                var rowStart = y * source.Width;
+                var rowEnd = rowStart + source.Width;
+                var start = mask.IndexOfClear(rowStart, rowEnd);
+                while (start < rowEnd)
                 {
-                    if (!mask.Get((y * source.Width) + x))
-                    {
-                        from.Slice(x * bytesPerPixel, bytesPerPixel).CopyTo(to[(x * bytesPerPixel)..]);
-                    }
+                    var end = mask.IndexOfSet(start, rowEnd);
+                    from[((start - rowStart) * bytesPerPixel)..((end - rowStart) * bytesPerPixel)].CopyTo(to[((start - rowStart) * bytesPerPixel)..]);
+                    start = mask.IndexOfClear(end, rowEnd);
                 }
             }
         }

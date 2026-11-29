@@ -190,11 +190,13 @@ public sealed class MorphologyTests
     {
         var random = new Random(3767);
         ConvolutionEdgeMode[] modes = [ConvolutionEdgeMode.Clamp, ConvolutionEdgeMode.Mirror, ConvolutionEdgeMode.Wrap, ConvolutionEdgeMode.Zero];
-        for (var iteration = 0; iteration < 160; iteration++)
+        // The last iterations have rows of several vectors and windows of several doubling steps
+        for (var iteration = 0; iteration < 220; iteration++)
         {
-            var width = random.Next(1, 20);
+            var large = iteration >= 160;
+            var width = random.Next(1, large ? 80 : 20);
             var height = random.Next(1, 20);
-            var rx = random.Next(0, 7);
+            var rx = random.Next(0, large ? 13 : 7);
             var ry = random.Next(0, 7);
             var element = random.Next(2) == 0 ? StructuringElement.CreateRectangle(rx, ry) : StructuringElement.CreateEllipse(rx, ry);
             var mode = modes[random.Next(modes.Length)];

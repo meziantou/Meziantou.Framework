@@ -59,6 +59,8 @@ Assert.Equal(["France", "Spain"], copy.Select(country => country.Properties["nam
 - The writer finds the borders that regions share, as `topojson-server` does, and writes each of them once.
 - Without [Quantization](cref:Meziantou.Framework.Geo.TopoJsonWriterOptions.Quantization), the positions are written
   as they are, and read back identical. With it, they are rounded to a grid of that many values along each axis,
-  which makes the file smaller: 10,000 is precise enough for a world map drawn on a screen.
+  which makes the file smaller: 10,000 is precise enough for a world map drawn on a screen. When the bounds do not
+  give a grid (their width exceeds `double.MaxValue`, or is so small that the step of the grid is 0), the positions are
+  written as they are.
 - The altitudes are written as a third value of the positions. The specification allows it, but GDAL does not read
   them.

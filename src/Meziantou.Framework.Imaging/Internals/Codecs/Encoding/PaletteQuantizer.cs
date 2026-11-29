@@ -98,6 +98,17 @@ internal sealed class PaletteQuantizer : IDisposable
     // padded with a coordinate whose distance is larger than any distance between colors (and still finite)
     private const int PremultipliedPlaneLength = 256;
     private const double FarCoordinate = 1e9;
+    private const int SortedPlaneCount = 5;
+
+    // Below, the entries are few enough to be compared all at once faster than they are searched by axis
+    private const int SortedSearchMinimumEntries = 128;
+
+    // The searches of one palette after which the next ones sort its entries (FindNearestPremultipliedAny)
+    private const int SortedSearchMinimumLookups = 1024;
+
+    // A plane of FindNearestPremultipliedSorted: every entry and 2 padding entries, so that a pair starting at the last
+    // entry stays in its plane
+    private const int SortedPlaneLength = PremultipliedPlaneLength + 2;
 
     // The colors mapped last (key and palette index, at the slot of the key): it takes the memory of the histogram sums once
     // the palette is built. An empty slot reads as the key 0xFFFFFF, which is never taken from the cache
@@ -129,6 +140,9 @@ internal sealed class PaletteQuantizer : IDisposable
     private readonly int _colorsOffset;
     private readonly int _sortKeysOffset;
     private readonly int _sumsOffset;
+
+    // The lower bound of the distance of each item of the k-means refinement to the entries other than its own (AssignItemsVector)
+    private readonly int _lowerBoundsOffset;
     private readonly int _translucentSumsOffset;
     private readonly int _exactOffset;
     private readonly int _exactCountsOffset;
@@ -152,6 +166,15 @@ internal sealed class PaletteQuantizer : IDisposable
     private readonly bool _translucent;
     private int[]? _rgbaCacheKeys;
     private int _premultipliedPlanesVersion = -1;
+
+    // The planes of FindNearestPremultipliedSorted (GetSortedPlanes): red, green, blue, alpha and index, by the axis
+    private double[]? _sortedPlanes;
+    private int _sortedPlanesVersion = -1;
+    private int _sortedAxis;
+
+    // The searches of FindNearestPremultipliedAny with the palette of version _lookupsVersion
+    private int _lookupsVersion = -1;
+    private int _lookups;
     private byte[]? _rgbaCacheIndexes;
 
     // For each red sample, the index of the first palette entry whose red sample is at least that value (the palette is sorted)
@@ -193,7 +216,8 @@ internal sealed class PaletteQuantizer : IDisposable
         // Only a quantizer of translucent colors searches them often enough for the planes of the vector search: an opaque
         // one searches its few translucent colors with the scalar reference
         _buildScratchOffset = _premultipliedPlanesOffset + (translucent ? 4 * PremultipliedPlaneLength * sizeof(double) : 0);
-        _stateLength = _buildScratchOffset + BuildScratchLength;
+        _lowerBoundsOffset = _buildScratchOffset + BuildScratchLength;
+        _stateLength = _lowerBoundsOffset + (_bucketCount * sizeof(float));
         _state = scope.Rent(_stateLength, AllocationKind.Temporary, clear: false);
     }
 
@@ -303,14 +327,8 @@ internal sealed class PaletteQuantizer : IDisposable
         _opaqueCount = 0;
         _transparentIndex = -1;
         _pixelCount = 0;
+        // The buckets are only read once the exact set overflows: they are cleared and filled from it then (StartBuckets)
         var state = GetState();
-        state.Slice(CountsOffset, _bucketCount * sizeof(int)).Clear();
-        state.Slice(_sumsOffset, Buckets * 3 * sizeof(long)).Clear();
-        if (_translucent)
-        {
-            state.Slice(_translucentSumsOffset, Buckets * 4 * sizeof(long)).Clear();
-        }
-
         _hasHistogram = true;
         unsafe { MemoryMarshal.Cast<byte, int>(state.Slice(_exactOffset, ExactSlots * sizeof(int))).Fill(TransparentKey); }
         state.Slice(_exactCountsOffset, ExactSlots * sizeof(int)).Clear();
@@ -332,16 +350,51 @@ internal sealed class PaletteQuantizer : IDisposable
         var translucentSums = TranslucentSums;
         var exact = unsafe(MemoryMarshal.Cast<byte, int>(state.Slice(_exactOffset, ExactSlots * sizeof(int))));
         var exactCounts = unsafe(MemoryMarshal.Cast<byte, int>(state.Slice(_exactCountsOffset, ExactSlots * sizeof(int))));
-        // A run of equal keys is counted at once: every count and sum it changes grows by the length of the run
-        for (var i = 0; i < keys.Length;)
+        // A run of equal keys is counted at once: every count and sum it changes grows by the length of the run. The colors
+        // are counted exactly until there are too many of them, then by bucket
+        var i = 0;
+        while (!_exactOverflow && i < keys.Length)
         {
             var key = keys[i];
-            var run = 1;
-            while (i + run < keys.Length && keys[i + run] == key)
+            var run = GetRunLength(keys, i);
+            i += run;
+            if (key == TransparentKey)
             {
-                run++;
+                _hasTransparency = true;
+                continue;
             }
 
+            if ((key >>> 24) != 0 && !_translucent)
+                throw new ArgumentException("The quantizer was not created for translucent colors.", nameof(keys));
+
+            var slot = HashExact(key);
+            while (exact[slot] != TransparentKey && exact[slot] != key)
+            {
+                slot = (slot + 1) & (ExactSlots - 1);
+            }
+
+            if (exact[slot] != key)
+            {
+                if (_exactCount == _limit)
+                {
+                    // One color too many: the colors counted so far become the buckets, which count the pixels from now on
+                    _exactOverflow = true;
+                    StartBuckets(exact, exactCounts, counts, sums, translucentSums);
+                    AddToBucket(key, run, counts, sums, translucentSums);
+                    break;
+                }
+
+                exact[slot] = key;
+                _exactCount++;
+            }
+
+            exactCounts[slot] += run;
+        }
+
+        while (i < keys.Length)
+        {
+            var key = keys[i];
+            var run = GetRunLength(keys, i);
             i += run;
             if (key == TransparentKey)
             {
@@ -370,29 +423,58 @@ internal sealed class PaletteQuantizer : IDisposable
                 sums[(3 * bucket) + 1] += ((key >> 8) & 0xFF) * run;
                 sums[(3 * bucket) + 2] += (key & 0xFF) * run;
             }
+        }
+    }
 
-            if (_exactOverflow)
-                continue;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetRunLength(ReadOnlySpan<int> keys, int start)
+    {
+        var key = keys[start];
+        var run = 1;
+        while (start + run < keys.Length && keys[start + run] == key)
+        {
+            run++;
+        }
 
-            var slot = HashExact(key);
-            while (exact[slot] != TransparentKey && exact[slot] != key)
+        return run;
+    }
+
+    /// <summary>Fills the buckets with the colors of the exact set and their pixel counts.</summary>
+    private static void StartBuckets(ReadOnlySpan<int> exact, ReadOnlySpan<int> exactCounts, Span<int> counts, Span<long> sums, Span<long> translucentSums)
+    {
+        counts.Clear();
+        sums.Clear();
+        translucentSums.Clear();
+        for (var slot = 0; slot < ExactSlots; slot++)
+        {
+            if (exact[slot] != TransparentKey)
             {
-                slot = (slot + 1) & (ExactSlots - 1);
+                AddToBucket(exact[slot], exactCounts[slot], counts, sums, translucentSums);
             }
+        }
+    }
 
-            if (exact[slot] != key)
-            {
-                if (_exactCount == _limit)
-                {
-                    _exactOverflow = true;
-                    continue;
-                }
-
-                exact[slot] = key;
-                _exactCount++;
-            }
-
-            exactCounts[slot] += run;
+    // The sums of a bucket are integers: the order of the additions does not change them
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddToBucket(int key, int run, Span<int> counts, Span<long> sums, Span<long> translucentSums)
+    {
+        if ((key >>> 24) != 0)
+        {
+            long alpha = key >>> 24;
+            var translucent = GetTranslucentBucket(key);
+            counts[Buckets + translucent] += run;
+            translucentSums[4 * translucent] += ((key >> 16) & 0xFF) * alpha * run;
+            translucentSums[(4 * translucent) + 1] += ((key >> 8) & 0xFF) * alpha * run;
+            translucentSums[(4 * translucent) + 2] += (key & 0xFF) * alpha * run;
+            translucentSums[(4 * translucent) + 3] += alpha * run;
+        }
+        else
+        {
+            var bucket = GetBucket(key);
+            counts[bucket] += run;
+            sums[3 * bucket] += (long)((key >> 16) & 0xFF) * run;
+            sums[(3 * bucket) + 1] += (long)((key >> 8) & 0xFF) * run;
+            sums[(3 * bucket) + 2] += (long)(key & 0xFF) * run;
         }
     }
 
@@ -587,12 +669,21 @@ internal sealed class PaletteQuantizer : IDisposable
         ComputeEntries(boxes, itemCount, counts, items, owners, sums, translucentSums, exact, coordinates, entryTranslucent);
         if (boxes > 1 && colorCount > 1)
         {
+            // The vector assignment keeps a lower bound of the distance of each item to the other entries, which the moves of
+            // the entries lower (Hamerly): an item whose entry is nearer than the bound stays without a search. With 256-bit
+            // vectors and wider, the search of an item costs less than keeping its bound: every item is searched
+            var bounds = Vector256.IsHardwareAccelerated ? default : new RefinementBounds(unsafe(MemoryMarshal.Cast<byte, float>(state.Slice(_lowerBoundsOffset, itemCount * sizeof(float)))));
+            Span<int> previousCoordinates = stackalloc int[4 * 256];
+            Span<bool> previousTranslucent = stackalloc bool[256];
             for (var pass = 0; pass < RefinementPasses; pass++)
             {
-                if (!AssignItems(boxes, itemCount, items, colors, exact, owners, coordinates, entryTranslucent))
+                if (!AssignItems(boxes, itemCount, items, colors, exact, owners, coordinates, entryTranslucent, ref bounds))
                     break;
 
+                coordinates[..(4 * boxes)].CopyTo(previousCoordinates);
+                entryTranslucent[..boxes].CopyTo(previousTranslucent);
                 ComputeEntries(boxes, itemCount, counts, items, owners, sums, translucentSums, exact, coordinates, entryTranslucent);
+                bounds.Move(previousCoordinates[..(4 * boxes)], coordinates[..(4 * boxes)], previousTranslucent[..boxes].SequenceEqual(entryTranslucent[..boxes]));
             }
         }
 
@@ -1166,7 +1257,7 @@ internal sealed class PaletteQuantizer : IDisposable
             red = green = blue = 0;
         }
 
-        var best = UseRgbaVectors && _translucent && _paletteCount > 0 ? FindNearestPremultipliedVector(red, green, blue, alpha) : FindNearestPremultipliedScalar(red, green, blue, alpha);
+        var best = UseRgbaVectors && _translucent && _paletteCount > 0 ? FindNearestPremultipliedAny(red, green, blue, alpha) : FindNearestPremultipliedScalar(red, green, blue, alpha);
         cacheKeys[slot] = key;
         cacheIndexes[slot] = (byte)best;
         return best;
@@ -1295,6 +1386,177 @@ internal sealed class PaletteQuantizer : IDisposable
     /// are a region of the working memory of their own, charged to the scope with the rest of it, that only a quantizer of
     /// translucent colors has.
     /// </summary>
+    /// <summary>
+    /// Gets the entry nearest to premultiplied coordinates with <see cref="FindNearestPremultipliedSorted"/> once a palette of
+    /// at least <see cref="SortedSearchMinimumEntries"/> entries served <see cref="SortedSearchMinimumLookups"/> searches (the
+    /// sort is then amortized: a palette being built changes after a few) and the processor has no 512-bit vectors, with
+    /// <see cref="FindNearestPremultipliedVector"/> otherwise. Both give the entry of <see cref="FindNearestPremultipliedScalar"/>.
+    /// </summary>
+    private int FindNearestPremultipliedAny(int red, int green, int blue, int alpha)
+    {
+        if (_lookupsVersion != PaletteVersion)
+        {
+            _lookupsVersion = PaletteVersion;
+            _lookups = 0;
+        }
+
+        // With 512-bit vectors, comparing every entry is faster than the search by axis on colors spread over the palette
+        if (!Vector512.IsHardwareAccelerated && _paletteCount >= SortedSearchMinimumEntries && ++_lookups > SortedSearchMinimumLookups)
+            return FindNearestPremultipliedSorted(red, green, blue, alpha);
+
+        return FindNearestPremultipliedVector(red, green, blue, alpha);
+    }
+
+    /// <summary>
+    /// Gets the entry nearest to premultiplied coordinates as <see cref="FindNearestPremultipliedScalar"/>, among the entries
+    /// sorted by the coordinate of the axis they spread the most along (<see cref="GetSortedPlanes"/>): from the entries
+    /// nearest on that axis outward, 2 at a time in each direction, as long as the square of the difference on the axis,
+    /// which is at most the distance, is at most the smallest distance found: the entries beyond are farther, and cannot tie
+    /// with a lower index. The keys are those of <see cref="FindNearestPremultipliedVector"/>, with the index of the entry.
+    /// </summary>
+    /// <returns>The palette index.</returns>
+    internal int FindNearestPremultipliedSorted(int red, int green, int blue, int alpha)
+    {
+        var planes = GetSortedPlanes(out var axis);
+        var count = _paletteCount;
+        Debug.Assert(count is > 0 and <= 256 && planes.Length == SortedPlaneCount * SortedPlaneLength);
+        ref var reds = ref unsafe(MemoryMarshal.GetArrayDataReference(planes));
+        var axisPlane = planes.AsSpan(axis * SortedPlaneLength, count);
+        double query = axis switch
+        {
+            0 => red,
+            1 => green,
+            2 => blue,
+            _ => alpha,
+        };
+
+        // The first entry at or above the query on the axis
+        var low = 0;
+        var high = count;
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            if (axisPlane[middle] < query)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var r = Vector128.Create((double)red);
+        var g = Vector128.Create((double)green);
+        var b = Vector128.Create((double)blue);
+        var a = Vector128.Create((double)alpha);
+        var smallest = double.MaxValue;
+        var bound = double.MaxValue;
+        var up = low;
+        var down = low;
+        while (true)
+        {
+            var upward = up < count && Square(axisPlane[up] - query) <= bound;
+            var downward = down > 0 && Square(query - axisPlane[down - 1]) <= bound;
+            if (!upward && !downward)
+                break;
+
+            if (upward)
+            {
+                // The entries up and up + 1 (the padding entries are farther than any color)
+                smallest = Math.Min(smallest, GetSortedKeys(ref reds, up, r, g, b, a));
+                up += 2;
+            }
+
+            if (downward)
+            {
+                // The entries down - 2 and down - 1; at the start of the planes, 0 and 1 (1 may be computed twice)
+                var first = Math.Max(down - 2, 0);
+                smallest = Math.Min(smallest, GetSortedKeys(ref reds, first, r, g, b, a));
+                down = first;
+            }
+
+            bound = Math.Floor(smallest / 256);
+        }
+
+        return (int)((long)smallest & 0xFF);
+
+        static double Square(double value) => value * value;
+    }
+
+    /// <summary>Gets the smallest key of the sorted entries <paramref name="i"/> and <paramref name="i"/> + 1 (<see cref="FindNearestPremultipliedSorted"/>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetSortedKeys(ref double reds, int i, Vector128<double> r, Vector128<double> g, Vector128<double> b, Vector128<double> a)
+    {
+        var dr = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)i)) - r;
+        var dg = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)(SortedPlaneLength + i))) - g;
+        var db = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((2 * SortedPlaneLength) + i))) - b;
+        var da = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((3 * SortedPlaneLength) + i))) - a;
+        var keys = ((((dr * dr) + (dg * dg)) + ((db * db) + (da * da))) * Vector128.Create(256d)) + unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((4 * SortedPlaneLength) + i)));
+        return Math.Min(keys[0], keys[1]);
+    }
+
+    /// <summary>
+    /// Gets the planes of <see cref="GetPremultipliedPlanes"/> with the entries sorted by the coordinate of one axis (the one
+    /// whose coordinates spread the most), then a plane of their indexes; refreshed when the palette changes.
+    /// </summary>
+    private double[] GetSortedPlanes(out int axis)
+    {
+        var planes = _sortedPlanes ??= new double[SortedPlaneCount * SortedPlaneLength];
+        if (_sortedPlanesVersion != PaletteVersion)
+        {
+            var count = _paletteCount;
+            var widest = 0;
+            var widestSpread = -1;
+            for (var plane = 0; plane < 4; plane++)
+            {
+                int min = int.MaxValue, max = int.MinValue;
+                for (var i = 0; i < count; i++)
+                {
+                    min = Math.Min(min, _premultiplied[(4 * i) + plane]);
+                    max = Math.Max(max, _premultiplied[(4 * i) + plane]);
+                }
+
+                if (max - min > widestSpread)
+                {
+                    widestSpread = max - min;
+                    widest = plane;
+                }
+            }
+
+            Span<long> order = stackalloc long[256];
+            for (var i = 0; i < count; i++)
+            {
+                order[i] = ((long)_premultiplied[(4 * i) + widest] << 8) | (long)i;
+            }
+
+            order[..count].Sort();
+            for (var plane = 0; plane < 4; plane++)
+            {
+                var samples = planes.AsSpan(plane * SortedPlaneLength, SortedPlaneLength);
+                for (var i = 0; i < count; i++)
+                {
+                    samples[i] = _premultiplied[(4 * (int)(order[i] & 0xFF)) + plane];
+                }
+
+                samples[count..].Fill(FarCoordinate);
+            }
+
+            var indexes = planes.AsSpan(4 * SortedPlaneLength, SortedPlaneLength);
+            for (var i = 0; i < count; i++)
+            {
+                indexes[i] = order[i] & 0xFF;
+            }
+
+            indexes[count..].Clear();
+            _sortedAxis = widest;
+            _sortedPlanesVersion = PaletteVersion;
+        }
+
+        axis = _sortedAxis;
+        return planes;
+    }
+
     private Span<double> GetPremultipliedPlanes()
     {
         Debug.Assert(_translucent);
@@ -1413,10 +1675,17 @@ internal sealed class PaletteQuantizer : IDisposable
     /// of the coordinates, ties to the current entry, then to the lowest index.
     /// </summary>
     /// <returns><see langword="true"/> when an item moved.</returns>
-    private bool AssignItems(int entries, int itemCount, ReadOnlySpan<int> items, ReadOnlySpan<int> colors, ReadOnlySpan<int> exact, Span<int> owners, ReadOnlySpan<int> coordinates, ReadOnlySpan<bool> entryTranslucent)
+    private bool AssignItems(int entries, int itemCount, scoped ReadOnlySpan<int> items, scoped ReadOnlySpan<int> colors, scoped ReadOnlySpan<int> exact, scoped Span<int> owners, scoped ReadOnlySpan<int> coordinates, scoped ReadOnlySpan<bool> entryTranslucent, ref RefinementBounds bounds)
         => Vector128.IsHardwareAccelerated
-            ? AssignItemsVector(entries, itemCount, items, colors, exact, owners, coordinates, entryTranslucent)
+            ? AssignItemsBounded(entries, itemCount, items, colors, exact, owners, coordinates, entryTranslucent, ref bounds)
             : AssignItemsScalar(entries, itemCount, items, colors, exact, owners, coordinates, entryTranslucent);
+
+    /// <summary>The assignment of <see cref="AssignItemsBounded"/> without bounds: every item is searched.</summary>
+    internal bool AssignItemsVector(int entries, int itemCount, ReadOnlySpan<int> items, ReadOnlySpan<int> colors, ReadOnlySpan<int> exact, Span<int> owners, ReadOnlySpan<int> coordinates, ReadOnlySpan<bool> entryTranslucent)
+    {
+        var bounds = default(RefinementBounds);
+        return AssignItemsBounded(entries, itemCount, items, colors, exact, owners, coordinates, entryTranslucent, ref bounds);
+    }
 
     /// <summary>
     /// The vector version of <see cref="AssignItemsScalar"/>: the distances of an item to every entry are computed a vector
@@ -1425,7 +1694,7 @@ internal sealed class PaletteQuantizer : IDisposable
     /// <see cref="int.MaxValue"/>. The item stays with its entry unless the nearest one is strictly nearer, as in the scalar loop.
     /// </summary>
     /// <returns><see langword="true"/> when an item moved.</returns>
-    internal bool AssignItemsVector(int entries, int itemCount, ReadOnlySpan<int> items, ReadOnlySpan<int> colors, ReadOnlySpan<int> exact, Span<int> owners, ReadOnlySpan<int> coordinates, ReadOnlySpan<bool> entryTranslucent)
+    internal bool AssignItemsBounded(int entries, int itemCount, scoped ReadOnlySpan<int> items, scoped ReadOnlySpan<int> colors, scoped ReadOnlySpan<int> exact, scoped Span<int> owners, scoped ReadOnlySpan<int> coordinates, scoped ReadOnlySpan<bool> entryTranslucent, ref RefinementBounds bounds)
     {
         // The coordinates as planes of whole blocks of 16 entries, then the entry numbers of each class (int.MaxValue for
         // the entries of the other class and the padding)
@@ -1475,24 +1744,39 @@ internal sealed class PaletteQuantizer : IDisposable
             var owner = owners[i];
             var ownerDistance = GetDistance(coordinates.Slice(owner * 4, 4), r, g, b, a);
             if (ownerDistance == 0)
+            {
+                bounds.Forget(i);
+                continue;
+            }
+
+            // Every other entry is at least as far as the bound: none is strictly nearer, and the item stays
+            if (bounds.IsNearer(i, ownerDistance))
                 continue;
 
             int nearest;
-            if (IsTranslucentItem(item, exact))
+            var second = int.MaxValue;
+            var isTranslucent = IsTranslucentItem(item, exact);
+            var withoutAlpha = !isTranslucent && opaqueAlphas && a == byte.MaxValue;
+            var entryNumbers = isTranslucent ? translucentEntries : opaqueEntries;
+            if (!bounds.IsTracking)
             {
-                nearest = FindNearestEntryKey<WithAlpha>(planes, length, translucentEntries, r, g, b, a);
+                nearest = withoutAlpha ? FindNearestEntryKey<WithoutAlpha>(planes, length, entryNumbers, r, g, b, a) : FindNearestEntryKey<WithAlpha>(planes, length, entryNumbers, r, g, b, a);
             }
             else
             {
-                nearest = opaqueAlphas && a == byte.MaxValue ? FindNearestEntryKey<WithoutAlpha>(planes, length, opaqueEntries, r, g, b, a) : FindNearestEntryKey<WithAlpha>(planes, length, opaqueEntries, r, g, b, a);
+                nearest = withoutAlpha ? FindNearestEntryKeys<WithoutAlpha>(planes, length, entryNumbers, r, g, b, a, out second) : FindNearestEntryKeys<WithAlpha>(planes, length, entryNumbers, r, g, b, a, out second);
             }
 
             // No entry of the class gives int.MaxValue, whose distance (2^23 - 1) is larger than any distance
             if ((nearest >> 8) < ownerDistance)
             {
-                owners[i] = nearest & 0xFF;
+                owner = nearest & 0xFF;
+                owners[i] = owner;
                 moved = true;
             }
+
+            // The nearest of the entries other than the one the item has: the second one when the nearest is its entry
+            bounds.Set(i, (nearest & 0xFF) == owner && nearest != int.MaxValue ? second : nearest);
         }
 
         return moved;
@@ -1585,6 +1869,209 @@ internal sealed class PaletteQuantizer : IDisposable
         smallest = Vector128.Min(smallest, Vector128.Shuffle(smallest, Vector128.Create(2, 3, 0, 1)));
         smallest = Vector128.Min(smallest, Vector128.Shuffle(smallest, Vector128.Create(1, 0, 3, 2)));
         return smallest.ToScalar();
+    }
+
+    /// <summary>
+    /// Gets the two smallest keys of <see cref="FindNearestEntryKey{TAlpha}"/>: the nearest entry and, in
+    /// <paramref name="second"/>, the nearest of the others (<see cref="int.MaxValue"/> when there is none). Each lane keeps
+    /// its two smallest keys; the keys of the entries are distinct, so the second key is the smallest one but the first.
+    /// </summary>
+    private static int FindNearestEntryKeys<TAlpha>(ReadOnlySpan<int> planes, int length, ReadOnlySpan<int> entryNumbers, int r, int g, int b, int a, out int second)
+        where TAlpha : struct
+    {
+        Debug.Assert(length % 16 == 0 && length <= AssignPlaneLength && entryNumbers.Length >= length);
+        ref var reds = ref unsafe(MemoryMarshal.GetReference(planes));
+        ref var greens = ref unsafe(Unsafe.Add(ref reds, AssignPlaneLength));
+        ref var blues = ref unsafe(Unsafe.Add(ref reds, 2 * AssignPlaneLength));
+        ref var alphas = ref unsafe(Unsafe.Add(ref reds, 3 * AssignPlaneLength));
+        ref var numbers = ref unsafe(MemoryMarshal.GetReference(entryNumbers));
+        Vector128<int> first128, next128;
+        if (Vector512.IsHardwareAccelerated)
+        {
+            var red = Vector512.Create(r);
+            var green = Vector512.Create(g);
+            var blue = Vector512.Create(b);
+            var alpha = Vector512.Create(a);
+            var first = Vector512.Create(int.MaxValue);
+            var next = first;
+            for (var block = 0; block < length; block += Vector512<int>.Count)
+            {
+                var dr = unsafe(Vector512.LoadUnsafe(ref reds, (nuint)block)) - red;
+                var dg = unsafe(Vector512.LoadUnsafe(ref greens, (nuint)block)) - green;
+                var db = unsafe(Vector512.LoadUnsafe(ref blues, (nuint)block)) - blue;
+                var distance = (dr * dr) + (dg * dg) + (db * db);
+                if (typeof(TAlpha) == typeof(WithAlpha))
+                {
+                    var da = unsafe(Vector512.LoadUnsafe(ref alphas, (nuint)block)) - alpha;
+                    distance += da * da;
+                }
+
+                var key = Vector512.ShiftLeft(distance, 8) | unsafe(Vector512.LoadUnsafe(ref numbers, (nuint)block));
+                next = Vector512.Min(next, Vector512.Max(first, key));
+                first = Vector512.Min(first, key);
+            }
+
+            // The other keys of the lane of the smallest key are its second key: the smallest key is replaced by it
+            var smallest = Vector512.Create(MinAcross(Vector128.Min(Vector256.Min(first.GetLower(), first.GetUpper()).GetLower(), Vector256.Min(first.GetLower(), first.GetUpper()).GetUpper())));
+            var others = Vector512.ConditionalSelect(Vector512.Equals(first, smallest), next, first);
+            var rest = Vector512.Min(others, next);
+            var half = Vector256.Min(rest.GetLower(), rest.GetUpper());
+            first128 = Vector128.Create(smallest.ToScalar());
+            next128 = Vector128.Min(half.GetLower(), half.GetUpper());
+        }
+        else if (Vector256.IsHardwareAccelerated)
+        {
+            var red = Vector256.Create(r);
+            var green = Vector256.Create(g);
+            var blue = Vector256.Create(b);
+            var alpha = Vector256.Create(a);
+            var first = Vector256.Create(int.MaxValue);
+            var next = first;
+            for (var block = 0; block < length; block += Vector256<int>.Count)
+            {
+                var dr = unsafe(Vector256.LoadUnsafe(ref reds, (nuint)block)) - red;
+                var dg = unsafe(Vector256.LoadUnsafe(ref greens, (nuint)block)) - green;
+                var db = unsafe(Vector256.LoadUnsafe(ref blues, (nuint)block)) - blue;
+                var distance = (dr * dr) + (dg * dg) + (db * db);
+                if (typeof(TAlpha) == typeof(WithAlpha))
+                {
+                    var da = unsafe(Vector256.LoadUnsafe(ref alphas, (nuint)block)) - alpha;
+                    distance += da * da;
+                }
+
+                var key = Vector256.ShiftLeft(distance, 8) | unsafe(Vector256.LoadUnsafe(ref numbers, (nuint)block));
+                next = Vector256.Min(next, Vector256.Max(first, key));
+                first = Vector256.Min(first, key);
+            }
+
+            var smallest = Vector256.Create(MinAcross(Vector128.Min(first.GetLower(), first.GetUpper())));
+            var others = Vector256.ConditionalSelect(Vector256.Equals(first, smallest), next, first);
+            var rest = Vector256.Min(others, next);
+            first128 = Vector128.Create(smallest.ToScalar());
+            next128 = Vector128.Min(rest.GetLower(), rest.GetUpper());
+        }
+        else
+        {
+            var red = Vector128.Create(r);
+            var green = Vector128.Create(g);
+            var blue = Vector128.Create(b);
+            var alpha = Vector128.Create(a);
+            var first = Vector128.Create(int.MaxValue);
+            var next = first;
+            for (var block = 0; block < length; block += Vector128<int>.Count)
+            {
+                var dr = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)block)) - red;
+                var dg = unsafe(Vector128.LoadUnsafe(ref greens, (nuint)block)) - green;
+                var db = unsafe(Vector128.LoadUnsafe(ref blues, (nuint)block)) - blue;
+                var distance = (dr * dr) + (dg * dg) + (db * db);
+                if (typeof(TAlpha) == typeof(WithAlpha))
+                {
+                    var da = unsafe(Vector128.LoadUnsafe(ref alphas, (nuint)block)) - alpha;
+                    distance += da * da;
+                }
+
+                var key = Vector128.ShiftLeft(distance, 8) | unsafe(Vector128.LoadUnsafe(ref numbers, (nuint)block));
+                next = Vector128.Min(next, Vector128.Max(first, key));
+                first = Vector128.Min(first, key);
+            }
+
+            var smallest = Vector128.Create(MinAcross(first));
+            var others = Vector128.ConditionalSelect(Vector128.Equals(first, smallest), next, first);
+            first128 = smallest;
+            next128 = Vector128.Min(others, next);
+        }
+
+        second = MinAcross(next128);
+        return first128.ToScalar();
+
+        static int MinAcross(Vector128<int> keys)
+        {
+            keys = Vector128.Min(keys, Vector128.Shuffle(keys, Vector128.Create(2, 3, 0, 1)));
+            keys = Vector128.Min(keys, Vector128.Shuffle(keys, Vector128.Create(1, 0, 3, 2)));
+            return keys.ToScalar();
+        }
+    }
+
+    /// <summary>
+    /// The lower bounds of the k-means refinement (Hamerly): for each item, a distance (not squared) that no entry of its
+    /// class but its own is nearer than, recorded with the moves of the entries up to then. The moves of the entries since
+    /// lower it: an entry that moves by d is at most d nearer. The floating-point values are rounded toward a smaller bound.
+    /// </summary>
+    internal ref struct RefinementBounds
+    {
+        // Larger than the rounding of the bounds (stored as floats) and of the moves: a larger margin only searches more items
+        private const double Margin = 1.0 / 256;
+
+        private readonly Span<float> _bounds;
+        private double _moved;
+        private bool _isValid;
+
+        public RefinementBounds(Span<float> bounds)
+        {
+            _bounds = bounds;
+        }
+
+        /// <summary>Gets a value indicating whether the bounds are recorded (otherwise every item is searched).</summary>
+        public readonly bool IsTracking => !_bounds.IsEmpty;
+
+        /// <summary>Gets a value indicating whether the entry of an item is nearer than every other entry of its class, or as near.</summary>
+        public readonly bool IsNearer(int item, int squaredDistance)
+        {
+            if (!_isValid)
+                return false;
+
+            // sqrt(d) + margin <= bound, squared (the bound may be negative or infinite)
+            var room = _bounds[item] - _moved - Margin;
+            return room >= 0 && squaredDistance <= room * room;
+        }
+
+        /// <summary>Records the squared key distance (<c>key &gt;&gt; 8</c>) of the nearest other entry of an item.</summary>
+        public readonly void Set(int item, int key)
+        {
+            if (!_bounds.IsEmpty)
+            {
+                _bounds[item] = key == int.MaxValue ? float.PositiveInfinity : (float)(Math.Sqrt(key >> 8) - Margin + _moved);
+            }
+        }
+
+        /// <summary>Records that an item has no bound.</summary>
+        public readonly void Forget(int item)
+        {
+            if (!_bounds.IsEmpty)
+            {
+                _bounds[item] = float.NegativeInfinity;
+            }
+        }
+
+        /// <summary>Lowers the bounds by the largest move of an entry, or forgets them when an entry changed class.</summary>
+        public void Move(scoped ReadOnlySpan<int> previous, scoped ReadOnlySpan<int> current, bool sameClasses)
+        {
+            if (_bounds.IsEmpty)
+                return;
+
+            if (!sameClasses)
+            {
+                // The bounds were set by the searches of the pass that just ended, among the entries of the classes it had
+                _isValid = false;
+                return;
+            }
+
+            long largest = 0;
+            for (var i = 0; i < previous.Length; i += 4)
+            {
+                long distance = 0;
+                for (var c = 0; c < 4; c++)
+                {
+                    long delta = current[i + c] - previous[i + c];
+                    distance += delta * delta;
+                }
+
+                largest = Math.Max(largest, distance);
+            }
+
+            _moved += Math.Sqrt(largest) + Margin;
+            _isValid = true;
+        }
     }
 
     /// <summary>The scalar reference of <see cref="AssignItemsVector"/>.</summary>

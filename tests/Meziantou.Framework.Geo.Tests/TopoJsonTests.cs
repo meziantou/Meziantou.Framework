@@ -215,6 +215,19 @@ public sealed class TopoJsonTests
         AssertSameFeatures(features, TopoJson.Parse(TopoJson.Format(features, new TopoJsonWriterOptions { Quantization = 3 })), tolerance: 0);
     }
 
+    [Theory]
+    [InlineData(-1e308, 1e308)]
+    [InlineData(0, double.Epsilon)]
+    public void Format_Quantization_BoundsWithoutGrid(double south, double north)
+    {
+        GeoFeatureCollection features = [new GeoFeature(new GeoLineString([new(0, south), new(1, north)]))];
+
+        // The grid step is not finite or is 0, so the positions are written without a transform
+        var json = TopoJson.Format(features, new TopoJsonWriterOptions { Quantization = 10_000 });
+        Assert.Equal(TopoJson.Format(features), json);
+        AssertSameFeatures(features, TopoJson.Parse(json), tolerance: 0);
+    }
+
     [Fact]
     public void Format_RoundTrips()
     {

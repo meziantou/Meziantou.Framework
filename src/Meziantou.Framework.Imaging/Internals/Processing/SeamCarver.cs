@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -545,55 +546,68 @@ internal sealed class SeamCarver : IDisposable
         /// <summary>Finds the seam of least cost: <paramref name="path"/> receives its position in every line.</summary>
         private void FindSeam(DynamicProgram dynamic, Span<int> path)
         {
+            // The features of a still image are two channels: the differences are computed without the loop over them
+            if (Channels == 2)
+            {
+                FindSeam<TwoChannels>(dynamic, path);
+            }
+            else
+            {
+                FindSeam<AnyChannels>(dynamic, path);
+            }
+        }
+
+        /// <summary>Gets <see cref="Difference(ReadOnlySpan{int}, int, int)"/>, for two channels when <typeparamref name="TChannels"/> is <see cref="TwoChannels"/>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private long Difference<TChannels>(ReadOnlySpan<int> features, int first, int second)
+            where TChannels : struct
+        {
+            if (typeof(TChannels) == typeof(TwoChannels))
+            {
+                var a = first * 2;
+                var b = second * 2;
+                return Math.Abs((long)features[a] - features[b]) + Math.Abs((long)features[a + 1] - features[b + 1]);
+            }
+
+            return Difference(features, first, second);
+        }
+
+        private void FindSeam<TChannels>(DynamicProgram dynamic, Span<int> path)
+            where TChannels : struct
+        {
             var features = Features;
             var scores = Scores;
             var length = Length;
             var costs = dynamic.Costs;
             var counts = dynamic.Counts;
             var moves = dynamic.Moves;
-            for (var line = 0; line < LineCount; line++)
+            // The pixels the removal makes neighbors: left and right, and the pixel above with either of them. The edge pixels
+            // are repeated beyond the line, so that removing an edge pixel costs its difference with its neighbor. The first
+            // line, and the first and last cells of the other lines, are apart from the cells that have both neighbors
+            for (var position = 0; position < length; position++)
+            {
+                var leftCell = position > 0 ? position - 1 : position;
+                var rightCell = position + 1 < length ? position + 1 : position;
+                costs[position] = Difference<TChannels>(features, leftCell, rightCell);
+                counts[position] = scores[position];
+                moves[position] = 0;
+            }
+
+            for (var line = 1; line < LineCount; line++)
             {
                 var row = line * Capacity;
                 var previous = (line - 1) * Capacity;
-                for (var position = 0; position < length; position++)
+                var index = line * length;
+                var above = (line - 1) * length;
+                Relax<TChannels>(features, scores, costs, counts, moves, row, previous, index, above, 0, length);
+                for (var position = 1; position + 1 < length; position++)
                 {
-                    var cell = row + position;
+                    RelaxInterior<TChannels>(features, scores, costs, counts, moves, row + position, previous + position, index + position, above + position);
+                }
 
-                    // The pixels the removal makes neighbors: left and right, and the pixel above with either of them. The
-                    // edge pixels are repeated beyond the line, so that removing an edge pixel costs its difference with
-                    // its neighbor
-                    var leftCell = position > 0 ? cell - 1 : cell;
-                    var rightCell = position + 1 < length ? cell + 1 : cell;
-                    var up = Difference(features, leftCell, rightCell);
-                    var score = (int)scores[cell];
-                    var index = (line * length) + position;
-                    if (line == 0)
-                    {
-                        costs[index] = up;
-                        counts[index] = score;
-                        moves[index] = 0;
-                        continue;
-                    }
-
-                    var above = ((line - 1) * length) + position;
-                    var bestCount = counts[above];
-                    var bestCost = costs[above] + up;
-                    var move = (sbyte)0;
-                    if (position > 0)
-                    {
-                        var left = Difference(features, previous + position, leftCell);
-                        Consider(counts[above - 1], costs[above - 1] + up + left, -1, ref bestCount, ref bestCost, ref move);
-                    }
-
-                    if (position + 1 < length)
-                    {
-                        var right = Difference(features, previous + position, rightCell);
-                        Consider(counts[above + 1], costs[above + 1] + up + right, 1, ref bestCount, ref bestCost, ref move);
-                    }
-
-                    costs[index] = bestCost;
-                    counts[index] = bestCount + score;
-                    moves[index] = move;
+                if (length > 1)
+                {
+                    Relax<TChannels>(features, scores, costs, counts, moves, row, previous, index, above, length - 1, length);
                 }
             }
 
@@ -615,6 +629,51 @@ internal sealed class SeamCarver : IDisposable
             }
         }
 
+        /// <summary>The best path to a cell of a line after the first, at an edge of the line or not.</summary>
+        private void Relax<TChannels>(ReadOnlySpan<int> features, ReadOnlySpan<sbyte> scores, Span<long> costs, Span<int> counts, Span<sbyte> moves, int row, int previous, int index, int above, int position, int length)
+            where TChannels : struct
+        {
+            var cell = row + position;
+            var leftCell = position > 0 ? cell - 1 : cell;
+            var rightCell = position + 1 < length ? cell + 1 : cell;
+            var up = Difference<TChannels>(features, leftCell, rightCell);
+            var bestCount = counts[above + position];
+            var bestCost = costs[above + position] + up;
+            var move = (sbyte)0;
+            if (position > 0)
+            {
+                var left = Difference<TChannels>(features, previous + position, leftCell);
+                Consider(counts[above + position - 1], costs[above + position - 1] + up + left, -1, ref bestCount, ref bestCost, ref move);
+            }
+
+            if (position + 1 < length)
+            {
+                var right = Difference<TChannels>(features, previous + position, rightCell);
+                Consider(counts[above + position + 1], costs[above + position + 1] + up + right, 1, ref bestCount, ref bestCost, ref move);
+            }
+
+            costs[index + position] = bestCost;
+            counts[index + position] = bestCount + scores[cell];
+            moves[index + position] = move;
+        }
+
+        /// <summary>The best path to a cell that has both neighbors (<see cref="Relax{TChannels}"/> without the edges).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void RelaxInterior<TChannels>(ReadOnlySpan<int> features, ReadOnlySpan<sbyte> scores, Span<long> costs, Span<int> counts, Span<sbyte> moves, int cell, int abovePixel, int index, int above)
+            where TChannels : struct
+        {
+            var up = Difference<TChannels>(features, cell - 1, cell + 1);
+            var bestCount = counts[above];
+            var bestCost = costs[above] + up;
+            var move = (sbyte)0;
+            Consider(counts[above - 1], costs[above - 1] + up + Difference<TChannels>(features, abovePixel, cell - 1), -1, ref bestCount, ref bestCost, ref move);
+            Consider(counts[above + 1], costs[above + 1] + up + Difference<TChannels>(features, abovePixel, cell + 1), 1, ref bestCount, ref bestCost, ref move);
+            costs[index] = bestCost;
+            counts[index] = bestCount + scores[cell];
+            moves[index] = move;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Consider(int count, long cost, sbyte direction, ref int bestCount, ref long bestCost, ref sbyte move)
         {
             if (count < bestCount || (count == bestCount && cost < bestCost))
@@ -812,4 +871,10 @@ internal sealed class SeamCarver : IDisposable
                 (float)alpha);
         }
     }
+
+    /// <summary>The features of the cells have two channels.</summary>
+    private readonly struct TwoChannels;
+
+    /// <summary>The features of the cells have any number of channels.</summary>
+    private readonly struct AnyChannels;
 }

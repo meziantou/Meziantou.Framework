@@ -920,6 +920,48 @@ public sealed class SmoothingTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void PixelMaskSearchesMatchAScanOfThePixels()
+    {
+        // The inpainting reads the mask by runs: the searches skip whole words of bits, so ranges start and end on both
+        // sides of word boundaries, in sparse and dense masks
+        var random = new Random(7);
+        foreach (var (width, height) in new[] { (1, 1), (63, 1), (64, 2), (65, 3), (130, 5), (17, 29) })
+        {
+            foreach (var density in new[] { 0.0, 0.02, 0.5, 0.98, 1.0 })
+            {
+                var mask = new PixelMask(width, height);
+                for (var index = 0; index < width * height; index++)
+                {
+                    if (random.NextDouble() < density)
+                    {
+                        mask.Set(index);
+                    }
+                }
+
+                for (var start = 0; start <= width * height; start++)
+                {
+                    var end = random.Next(start, (width * height) + 1);
+                    var expectedSet = start;
+                    while (expectedSet < end && !mask.Get(expectedSet))
+                    {
+                        expectedSet++;
+                    }
+
+                    var expectedClear = start;
+                    while (expectedClear < end && mask.Get(expectedClear))
+                    {
+                        expectedClear++;
+                    }
+
+                    Assert.Equal(expectedSet, mask.IndexOfSet(start, end));
+                    Assert.Equal(expectedClear, mask.IndexOfClear(start, end));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void InpaintingRejectsSamplesThatAreNotFinite()
     {
         // A not-a-number pixel next to the mask would spread into it: the operation fails and the image is unchanged

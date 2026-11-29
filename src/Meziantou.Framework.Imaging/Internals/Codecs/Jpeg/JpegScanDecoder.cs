@@ -109,8 +109,9 @@ internal abstract class JpegScanDecoder
         var precision = components[0].Component.Precision;
         _safeBytes = GetRequiredBufferCapacity(blocksPerMcu, precision, arithmetic, lossless);
 
-        // A Huffman-coded MCU decoded from buffered bytes reads at most its own bytes and 16 more (UncheckedCursor)
-        _uncheckedBytes = arithmetic || lossless ? int.MaxValue : _safeBytes - 8;
+        // A Huffman-coded MCU decoded from buffered bytes reads at most its own bytes and 16 more (UncheckedCursor), a block
+        // or the samples of a lossless MCU
+        _uncheckedBytes = arithmetic ? int.MaxValue : _safeBytes - 8;
         MaxDcCategory = precision > 8 ? 15 : 11;
         MaxAcCategory = precision > 8 ? 14 : 10;
         _restartInterval = restartInterval;

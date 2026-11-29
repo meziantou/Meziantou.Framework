@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -63,6 +65,12 @@ internal sealed class JpegArithmeticDecoder
         111,
     ];
 
+    /// <summary>
+    /// The bin after a less probable symbol in each state, for a more probable symbol of 0: the next state, with bit 7 set
+    /// when the sense of the more probable symbol switches (an exclusive or with the sense gives the new bin).
+    /// </summary>
+    internal static readonly byte[] LpsTransitions = CreateLpsTransitions();
+
     private readonly JpegEntropyReader _reader;
 
     // The code register: Cx in the 16 high bits, the bits not yet compared below
@@ -94,10 +102,20 @@ internal sealed class JpegArithmeticDecoder
                 return mps;
 
             default:
-                var next = SwitchesSense(state) ? mps ^ 1 : mps;
-                bin = (byte)(NextAfterLps[state] | (next << 7));
+                bin = (byte)(LpsTransitions[state] ^ (mps << 7));
                 return mps ^ 1;
         }
+    }
+
+    private static byte[] CreateLpsTransitions()
+    {
+        var transitions = new byte[128];
+        for (var state = 0; state < NextAfterLps.Length; state++)
+        {
+            transitions[state] = (byte)(NextAfterLps[state] | (SwitchesSense(state) ? 0x80 : 0));
+        }
+
+        return transitions;
     }
 
     /// <summary>Gets a value indicating whether a less probable symbol in a state of table D.3 exchanges the sense of the more probable one.</summary>
@@ -132,7 +150,9 @@ internal sealed class JpegArithmeticDecoder
             _interval = estimate;
         }
 
-        // Renormalization (figure D.13): a byte is read every eight shifts
+        // Renormalization (figure D.13): a byte is read every eight shifts; the interval, below 0x8000, is shifted until its
+        // bit 15 is set, as far as the next byte at a time
+        var remaining = BitOperations.LeadingZeroCount((uint)_interval) - 16;
         do
         {
             if (_bitsLeft == 0)
@@ -141,11 +161,13 @@ internal sealed class JpegArithmeticDecoder
                 _bitsLeft = 8;
             }
 
-            _interval <<= 1;
-            _code <<= 1;
-            _bitsLeft--;
+            var shift = Math.Min(remaining, _bitsLeft);
+            _interval <<= shift;
+            _code <<= shift;
+            _bitsLeft -= shift;
+            remaining -= shift;
         }
-        while (_interval < 0x8000);
+        while (remaining > 0);
 
         return symbol;
     }

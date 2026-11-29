@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.Yaml.Schemas;
 using ScalarEvent = Meziantou.Framework.Yaml.Events.Scalar;
 
@@ -10,6 +11,9 @@ public static class YamlScalar
 {
     private static readonly ExtendedSchema ExtendedSchema = new();
     private static readonly FailsafeSchema FailsafeSchema = new();
+
+    // The characters of '~' and of the numbers of the core and JSON schemas, ".inf" and ".nan" included
+    private static readonly SearchValues<char> CoreNumberCharacters = SearchValues.Create("0123456789+-.~xoabcdefABCDEFinIN");
     private static readonly JsonSchema JsonSchema = new();
 
     /// <summary>
@@ -1011,6 +1015,14 @@ public static class YamlScalar
         // The non-string values of the core and JSON schemas, numbers, booleans and null, contain no whitespace: the rules
         // are not evaluated for a sentence or an address that starts with a digit
         if (schemaKind is YamlSchemaKind.Core or YamlSchemaKind.Json && value.ContainsAny(' ', '\t', '\n'))
+        {
+            return false;
+        }
+
+        // The non-string values of the core and JSON schemas that do not start with a letter are '~' and the numbers, made of
+        // digits, signs, '.', the exponent, the prefixes and digits of the bases, and the letters of ".inf" and ".nan": the
+        // rules are not evaluated for a text with another character, such as "250m" or "--port=8080"
+        if (schemaKind is YamlSchemaKind.Core or YamlSchemaKind.Json && value.Length > 0 && !char.IsAsciiLetter(value[0]) && value.ContainsAnyExcept(CoreNumberCharacters))
         {
             return false;
         }

@@ -177,6 +177,12 @@ public partial class Emitter : IEmitter
         _column += value.Length;
     }
 
+    private void Write(ReadOnlySpan<char> value)
+    {
+        _output.Write(value);
+        _column += value.Length;
+    }
+
     private void WriteBreak()
     {
         _output.WriteLine();
@@ -1408,6 +1414,39 @@ public partial class Emitter : IEmitter
         _isIndentation = true;
         _isWhitespace = true;
 
+        if (!WritesEveryCharacter)
+        {
+            // The loop below, a line at a time: the characters between two line breaks follow the indentation
+            var remaining = value.AsSpan();
+            while (!remaining.IsEmpty)
+            {
+                var lineLength = remaining.IndexOfAny('\r', '\n');
+                if (lineLength != 0)
+                {
+                    var line = lineLength < 0 ? remaining : remaining[..lineLength];
+                    if (previous_break)
+                    {
+                        WriteIndent();
+                    }
+
+                    // A line is followed by a line break or by the end of the value
+                    Write(line);
+                    _isIndentation = false;
+                    if (lineLength < 0)
+                        break;
+
+                    remaining = remaining[lineLength..];
+                }
+
+                WriteBreak();
+                _isIndentation = true;
+                previous_break = true;
+                remaining = remaining[1..];
+            }
+
+            return;
+        }
+
         foreach (var character in value)
         {
             if (IsBreak(character))
@@ -1586,6 +1625,29 @@ public partial class Emitter : IEmitter
     private void WriteSingleQuotedScalar(string value, bool allowBreaks)
     {
         WriteIndicator("'", true, false, false);
+
+        // Without a line break, and without a space that the loop folds after the column of the best width, the characters
+        // are written as they are, with their quotes doubled
+        if (!WritesEveryCharacter && !value.AsSpan().ContainsAny('\r', '\n'))
+        {
+            var quoteCount = value.AsSpan().Count('\'');
+            if ((long)_column + value.Length + quoteCount <= _bestWidth || !value.Contains(' ', StringComparison.Ordinal))
+            {
+                var remaining = value.AsSpan();
+                while (remaining.IndexOf('\'') is var quote and >= 0)
+                {
+                    Write(remaining[..(quote + 1)]);
+                    Write('\'');
+                    remaining = remaining[(quote + 1)..];
+                }
+
+                Write(remaining);
+                WriteIndicator("'", false, false, false);
+                _isWhitespace = false;
+                _isIndentation = false;
+                return;
+            }
+        }
 
         bool previous_space = false;
         bool previous_break = false;

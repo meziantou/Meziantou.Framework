@@ -84,7 +84,7 @@ public class EmitterTests : YamlTest
 
         foreach (var bestWidth in new[] { int.MaxValue, 12, 40 })
         {
-            foreach (var style in new[] { ScalarStyle.Plain, ScalarStyle.DoubleQuoted })
+            foreach (var style in new[] { ScalarStyle.Plain, ScalarStyle.DoubleQuoted, ScalarStyle.SingleQuoted, ScalarStyle.Literal })
             {
                 foreach (var value in values)
                 {

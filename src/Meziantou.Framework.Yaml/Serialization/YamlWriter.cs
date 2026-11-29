@@ -442,7 +442,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
     public void WriteString(YamlEncodedName name, string? value)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (value is null || !TryWriteEncodedBlockEntry(name, value))
+        if (value is null || (!TryWriteEncodedBlockEntry(name, value) && !TryWriteEncodedBlockEntryWithAnalysis(name, value)))
         {
             WritePropertyName(name);
             WriteString(value);
@@ -1894,6 +1894,46 @@ public sealed class YamlWriter : YamlReaderWriterBase
         return true;
     }
 
+    /// <summary>
+    /// Writes a block mapping entry of a <see cref="YamlEncodedName"/> and a string that <see cref="IsUnambiguousPlainString"/>
+    /// does not recognize, with the analysis of <see cref="WriteStringCore"/>: a plain string after the key in one copy, and
+    /// a string to quote with the escapes of <see cref="WriteEscaped"/> right after the key.
+    /// </summary>
+    /// <returns><see langword="false"/> when the key or the value is not such a key or value, or not at a key position: nothing is written.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryWriteEncodedBlockEntryWithAnalysis(YamlEncodedName name, string value)
+    {
+        // An empty string and a style other than Any have their own paths, and the quoting of a document marker depends on
+        // the column of the value, which the analysis below does not know
+        if (value.Length == 0 || _stringStyle is not ScalarStyle.Any || StartsWithDocumentMarker(value) || !TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        if (keyLength + 1 > chars.Length - _charCount)
+            return false;
+
+        // The analysis of WriteStringCore after IsUnambiguousPlainString, for a value that follows its key
+        var isPlain = _preferPlainStyle && IsPlainSafe(value, isKey: false, isFlow: false, writer: null) && !ShouldQuoteAmbiguousScalar(value) && IsPlainAllowedBySchema(value);
+        if (isPlain && keyLength + 1 + value.Length > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount);
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        if (isPlain)
+        {
+            value.CopyTo(destination[(keyLength + 1)..]);
+            CompleteEncodedBlockEntry(keyLength + 1 + value.Length, hasValue: true);
+            return true;
+        }
+
+        CompleteEncodedBlockEntry(keyLength + 1, hasValue: true);
+        Write('"');
+        WriteEscaped(value);
+        Write('"');
+        return true;
+    }
+
     // Whether the next key can be the key of a YamlEncodedName written in one copy, and what EnsureContainerStarted,
     // WriteNewLine and WriteIndent write before it: a line break or a space, and the indentation
     private bool TryGetEncodedBlockKeyLayout(YamlEncodedName name, out int prefixLength, out int indent, [NotNullWhen(true)] out char[]? chars)
@@ -2433,15 +2473,15 @@ public sealed class YamlWriter : YamlReaderWriterBase
         if (value.Length == 0 || !char.IsAsciiLetter(value[^1]))
             return false;
 
-        // .NET reads "NaN" and "Infinity" in any casing, with white space around them and a sign: the parser is not run
-        // for a word of another length, such as "oscar" or "TCP"
+        // .NET reads "NaN" and "Infinity" in any casing, with white space around them and a sign: the words
+        // are compared instead of running the parser, which costs more than the rest of the analysis for a word such as "TCP"
         var word = value.Trim();
         if (word.Length > 0 && word[0] is '+' or '-')
         {
             word = word[1..];
         }
 
-        return word.Length is 3 or 8 && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        return word.Equals("NaN", StringComparison.OrdinalIgnoreCase) || word.Equals("Infinity", StringComparison.OrdinalIgnoreCase);
     }
 
     // The characters of the numbers that YamlScalar and .NET read: digits, signs, '.', underscores, the exponent, the prefixes

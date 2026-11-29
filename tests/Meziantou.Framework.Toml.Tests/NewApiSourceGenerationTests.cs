@@ -4756,6 +4756,19 @@ public class NewApiSourceGenerationTests
             Assert.Contains("Failed to create an instance", exception.Message);
             Assert.Equal(1, Assert.Single(exception.Diagnostics).Span.Start.Line);
         }
+
+        // The exception of the constructor is the inner exception, not a TargetInvocationException
+        foreach (var exception in new[] { reflection, generated })
+        {
+            var inner = exception.InnerException;
+            while (inner is not null and not ArgumentOutOfRangeException)
+            {
+                Assert.IsNotAssignableTo<System.Reflection.TargetInvocationException>(inner);
+                inner = inner.InnerException;
+            }
+
+            Assert.IsType<ArgumentOutOfRangeException>(inner);
+        }
     }
 
     // Like an interface without metadata, an abstract type without polymorphism is an error of the model

@@ -193,6 +193,17 @@ internal static class TomlModelTextWriter
 
         private void WriteKeyValuePair(TomlTable table, string key, TomlNode value, int depth)
         {
+            // Without metadata, a key has no comments and no display kind
+            if (table.PropertiesMetadata is null)
+            {
+                WriteIndent();
+                WriteKey(key);
+                _output.Write(" = "u8);
+                WriteValue(value, TomlPropertyDisplayKind.Default, depth, propertyMetadata: null);
+                WriteNewLine();
+                return;
+            }
+
             WriteLeadingTrivia(table.PropertiesMetadata, key);
 
             WriteIndent();

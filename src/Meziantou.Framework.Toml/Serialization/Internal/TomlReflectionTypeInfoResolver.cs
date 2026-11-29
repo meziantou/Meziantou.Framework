@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -839,6 +840,7 @@ internal static class TomlReflectionTypeInfoResolver
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _indexByNameLookup;
         private TomlTypeInfo?[]? _memberTypeInfos;
         private readonly ConstructorInfo? _constructor;
+        private ConstructorInvoker? _constructorInvoker;
         private readonly string? _constructorError;
         private readonly ParameterBinding[] _parameters;
 
@@ -1671,7 +1673,9 @@ internal static class TomlReflectionTypeInfoResolver
                 propertiesMetadata = new TomlPropertiesMetadata();
             }
 
-            var ctorArgs = new object?[_parameters.Length];
+            // The arguments are in a pooled array: the constructor invoker takes a span of them
+            var ctorArgs = ArrayPool<object?>.Shared.Rent(_parameters.Length);
+            Array.Clear(ctorArgs, 0, _parameters.Length);
             var ctorSeen = new SeenFlags(_parameters.Length);
 
             // The values of the members that are not bound to a parameter, set once the instance is created: a record has none
@@ -1928,11 +1932,18 @@ internal static class TomlReflectionTypeInfoResolver
             object instance;
             try
             {
-                instance = _constructor!.Invoke(BindingFlags.DoNotWrapExceptions, binder: null, ctorArgs, culture: null)!;
+                // Like ConstructorInfo.Invoke with DoNotWrapExceptions, the invoker does not wrap the exceptions of the constructor
+                var invoker = _constructorInvoker ??= ConstructorInvoker.Create(_constructor!);
+                instance = invoker.Invoke(ctorArgs.AsSpan(0, _parameters.Length));
             }
             catch (Exception ex)
             {
                 throw CreateInstanceException(tableStart.Span ?? tableEnd.Span, ex);
+            }
+            finally
+            {
+                Array.Clear(ctorArgs, 0, _parameters.Length);
+                ArrayPool<object?>.Shared.Return(ctorArgs);
             }
 
             if (_invokeOnDeserializing)

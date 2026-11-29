@@ -7,6 +7,25 @@ namespace Meziantou.Framework.Toml.Serialization;
 /// </summary>
 public abstract class TomlConverter
 {
+    // 0: not computed, 1: a converter of this assembly, 2: another converter. A race computes the same value twice.
+    private int _origin;
+
+    // The errors of the converters of this assembly already describe the TOML value
+    internal bool IsBuiltIn
+    {
+        get
+        {
+            var origin = _origin;
+            if (origin == 0)
+            {
+                origin = GetType().Assembly == typeof(TomlConverter).Assembly ? 1 : 2;
+                _origin = origin;
+            }
+
+            return origin == 1;
+        }
+    }
+
     /// <summary>
     /// Determines whether this converter can handle <paramref name="typeToConvert"/>.
     /// </summary>

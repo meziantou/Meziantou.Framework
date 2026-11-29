@@ -50,6 +50,77 @@ public class EmitterTests : YamlTest
         }
     }
 
+    // The plain scalars without a space or a line break are written as they are: the text is the one that writing every
+    // character gives, whatever the style and the line width
+    [Fact]
+    public void WriteScalar_WritesTheTextOfEveryCharacter()
+    {
+        const string Alphabet = "a Z9-\"\\:#é\t\n\u0085\uFEFF";
+        var values = new List<string> { "", "a b c d e f g h i j k l m n o p", "word  two spaces", "trailing ", " leading", "a\"b\\c", "Reykjavík city" };
+        foreach (var first in Alphabet)
+        {
+            values.Add(first.ToString());
+            foreach (var second in Alphabet)
+            {
+                values.Add(string.Concat(first, second));
+                foreach (var third in Alphabet)
+                {
+                    values.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        foreach (var testCase in YamlTestSuite.All.Where(testCase => !testCase.Error))
+        {
+            var parser = Parser.CreateParser(new StringReader(testCase.Yaml));
+            while (parser.MoveNext())
+            {
+                if (parser.Current is Scalar scalar)
+                {
+                    values.Add(scalar.Value);
+                }
+            }
+        }
+
+        foreach (var bestWidth in new[] { int.MaxValue, 12, 40 })
+        {
+            foreach (var style in new[] { ScalarStyle.Plain, ScalarStyle.DoubleQuoted })
+            {
+                foreach (var value in values)
+                {
+                    Assert.Equal(Emit(value, style, bestWidth, writesEveryCharacter: true), Emit(value, style, bestWidth, writesEveryCharacter: false), $"{style}, width {bestWidth}: {System.Text.Json.JsonSerializer.Serialize(value)}");
+                }
+            }
+        }
+
+        static string Emit(string value, ScalarStyle style, int bestWidth, bool writesEveryCharacter)
+        {
+            using var writer = new StringWriter { NewLine = "\n" };
+            var emitter = new Emitter(writer, bestIndent: 2, bestWidth: bestWidth) { WritesEveryCharacter = writesEveryCharacter };
+            try
+            {
+                emitter.Emit(new StreamStart());
+                emitter.Emit(new DocumentStart());
+                emitter.Emit(new MappingStart());
+                emitter.Emit(new Scalar("key"));
+                emitter.Emit(new Scalar(anchor: null, tag: null, value, style, isPlainImplicit: true, isQuotedImplicit: true));
+                emitter.Emit(new Scalar(anchor: null, tag: null, value, style, isPlainImplicit: true, isQuotedImplicit: true));
+                emitter.Emit(new SequenceStart(anchor: null, tag: null, isImplicit: true, YamlStyle.Block));
+                emitter.Emit(new Scalar(anchor: null, tag: null, value, style, isPlainImplicit: true, isQuotedImplicit: true));
+                emitter.Emit(new SequenceEnd());
+                emitter.Emit(new MappingEnd());
+                emitter.Emit(new DocumentEnd(isImplicit: true));
+                emitter.Emit(new StreamEnd());
+            }
+            catch (YamlException ex)
+            {
+                return "error: " + ex.Message;
+            }
+
+            return writer.ToString();
+        }
+    }
+
     [Fact]
     public void EmitExample1()
     {

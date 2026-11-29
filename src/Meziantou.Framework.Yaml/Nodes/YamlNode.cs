@@ -32,13 +32,44 @@ public abstract class YamlNode : IYamlModelNode
 
     YamlNodeSnapshot? IYamlModelNode.Snapshot { get => Snapshot; set => Snapshot = value; }
 
-    /// <summary>Gets or sets the location of the alias this node was copied from when it was loaded.</summary>
-    internal Mark? AliasStart { get; set; }
+    // The alias that a node was copied from when it was loaded: few nodes are, so the other nodes keep a single reference
+    private AliasSource? _alias;
 
-    internal Mark? AliasEnd { get; set; }
+    /// <summary>Gets the location of the alias this node was copied from when it was loaded.</summary>
+    internal Mark? AliasStart => _alias?.Start;
 
-    /// <summary>Gets or sets the anchored node this node was copied from when it was loaded.</summary>
-    internal YamlNode? AliasTarget { get; set; }
+    internal Mark? AliasEnd => _alias?.End;
+
+    /// <summary>Gets the anchored node this node was copied from when it was loaded.</summary>
+    internal YamlNode? AliasTarget => _alias?.Target;
+
+    /// <summary>Records that the node is the copy of the anchored node <paramref name="target"/> made for the alias at this location.</summary>
+    internal void SetAliasSource(Mark start, Mark end, YamlNode target) => _alias = new AliasSource(start, end, target);
+
+    /// <summary>Forgets the alias the node was copied from: the node is written as a node of its own.</summary>
+    internal void ClearAliasSource() => _alias = null;
+
+    private sealed record AliasSource(Mark Start, Mark End, YamlNode Target);
+
+    // The children of the collections being loaded on the thread: a collection adds its children after the ones of its
+    // parents, then creates its lists at their size, instead of lists that grow while they are read
+    [ThreadStatic]
+    private static List<YamlNode?>? s_loadedChildren;
+
+    // A larger list is not kept after the load of a large collection
+    private const int MaxKeptLoadedChildrenCapacity = 1024;
+
+    internal static List<YamlNode?> RentLoadedChildren() => s_loadedChildren ??= [];
+
+    /// <summary>Removes the children that a collection added from <paramref name="first"/>, which the list no longer references.</summary>
+    internal static void ReturnLoadedChildren(List<YamlNode?> children, int first)
+    {
+        children.RemoveRange(first, children.Count - first);
+        if (first == 0 && children.Capacity > MaxKeptLoadedChildrenCapacity)
+        {
+            s_loadedChildren = null;
+        }
+    }
 
     /// <summary>Records the state of the node before its first change.</summary>
     internal void OnChanging()
@@ -99,9 +130,7 @@ public abstract class YamlNode : IYamlModelNode
 
             var clone = anchored.DeepClone();
             clone.Anchor = null;
-            clone.AliasStart = alias.Start;
-            clone.AliasEnd = alias.End;
-            clone.AliasTarget = anchored;
+            clone.SetAliasSource(alias.Start, alias.End, anchored);
             if (context.TrackSource)
             {
                 YamlSourceEditor.Track(clone);

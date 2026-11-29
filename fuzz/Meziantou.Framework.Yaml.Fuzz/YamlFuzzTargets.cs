@@ -1349,6 +1349,18 @@ public static class YamlFuzzTargets
 
             emitted = writer.ToString();
 
+            // The scalars written as they are have the text of the scalars written a character at a time
+            using (var everyCharacterWriter = new StringWriter { NewLine = "\n" })
+            {
+                var everyCharacterEmitter = new Emitter(everyCharacterWriter, bestIndent, bestWidth, isCanonical, forceIndentLess, emitKeyQuoted) { WritesEveryCharacter = true };
+                foreach (var @event in events)
+                {
+                    everyCharacterEmitter.Emit(@event);
+                }
+
+                FuzzAssert.Equal(everyCharacterWriter.ToString(), emitted, "The scalars written as they are differ from the scalars written a character at a time");
+            }
+
             // The styles of a simple scalar are found without reading its characters one by one: they are the same
             var analyzer = new Emitter(new StringWriter());
             foreach (var scalar in events.OfType<Scalar>())

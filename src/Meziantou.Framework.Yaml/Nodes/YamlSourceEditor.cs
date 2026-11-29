@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Yaml.Events;
@@ -127,6 +128,48 @@ internal static class YamlSourceEditor
     [ThreadStatic]
     private static TagDirectiveCollection? s_documentTags;
 
+    // A node of the document being written has a tag that needs a directive the document does not declare
+    [ThreadStatic]
+    private static bool s_needsTagDirective;
+
+    private static void CheckTag(YamlNode node)
+    {
+        if (!s_needsTagDirective && node.Tag is { } tag && YamlModelText.NeedsNewTagDirective(tag, s_documentTags))
+        {
+            s_needsTagDirective = true;
+        }
+    }
+
+    // The nodes that the edits write, which AddNodeEdits does not visit
+    private static void CheckTags(YamlNode node)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        CheckTag(node);
+        switch (node)
+        {
+            case YamlMapping mapping:
+                for (var i = 0; i < mapping.Count; i++)
+                {
+                    var (key, value) = mapping[i];
+                    CheckTags(key);
+                    if (value is not null)
+                    {
+                        CheckTags(value);
+                    }
+                }
+
+                break;
+
+            case YamlSequence sequence:
+                for (var i = 0; i < sequence.Count; i++)
+                {
+                    CheckTags(sequence[i]);
+                }
+
+                break;
+        }
+    }
+
     private static bool IsLive(YamlNode node) => s_liveNodesStream is { } stream && (s_liveNodes ??= CollectNodes(stream)).Contains(node);
 
     private static HashSet<YamlNode> CollectNodes(YamlStream stream)
@@ -187,13 +230,10 @@ internal static class YamlSourceEditor
             foreach (var document in stream)
             {
                 // A tag that only a directive can write needs one that the document declares: a new directive is
-                // written by writing the stream again
-                var tags = document.DocumentStart.Tags ?? [];
-                if (!ReferenceEquals(YamlModelText.GetTagDirectives(document.Contents, tags, keepDeclared: true), tags))
-                    return EmitStream(stream);
-
-                s_documentTags = tags;
-                if (!AddDocumentEdits(document, source, edits))
+                // written by writing the stream again. The tags are checked on the nodes that the edits visit or write.
+                s_documentTags = document.DocumentStart.Tags ?? [];
+                s_needsTagDirective = false;
+                if (!AddDocumentEdits(document, source, edits) || s_needsTagDirective)
                     return EmitStream(stream);
             }
         }
@@ -212,7 +252,10 @@ internal static class YamlSourceEditor
         // parent. The sort is stable, so the insertions at the same position keep the order of the text.
         edits = [.. edits.OrderBy(edit => edit.Start).ThenBy(edit => edit.End)];
         var crlf = source.Contains("\r\n", StringComparison.Ordinal);
-        var builder = new StringBuilder(source.Length);
+
+        // The text is copied to a pooled buffer, then to the string: a StringBuilder of its length would be a second copy of
+        // the text, on the large object heap for most files
+        using var builder = new TextBuilder(source.Length);
         var position = 0;
         for (var i = 0; i < edits.Count; i++)
         {
@@ -249,7 +292,7 @@ internal static class YamlSourceEditor
         // Appends the lines of spaces and the comments that follow an edit, and returns the start of the first other line.
         // A line of spaces keeps only its line break, and a comment is moved left to the column of the next line with
         // content, or of the edited node when no such line follows: no block scalar of the edit is that far left.
-        static int AppendLinesAfterEdit(StringBuilder builder, string source, int position, int limit, int column)
+        static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column)
         {
             var lines = new List<(int Start, int Content, int End)>();
             var target = column;
@@ -314,6 +357,33 @@ internal static class YamlSourceEditor
         static bool EndsLine(ReadOnlySpan<char> text) => text.TrimEnd(" \t") is [.., '\n' or '\r'];
     }
 
+    // Appends text to a pooled buffer
+    private sealed class TextBuilder(int capacity) : IDisposable
+    {
+        private char[] _chars = ArrayPool<char>.Shared.Rent(Math.Max(capacity, 16));
+        private int _length;
+
+        public void Append(string value, int start, int count) => Append(value.AsSpan(start, count));
+
+        public void Append(ReadOnlySpan<char> value)
+        {
+            if (value.Length > _chars.Length - _length)
+            {
+                var chars = ArrayPool<char>.Shared.Rent(Math.Max(_chars.Length * 2, _length + value.Length));
+                _chars.AsSpan(0, _length).CopyTo(chars);
+                ArrayPool<char>.Shared.Return(_chars);
+                _chars = chars;
+            }
+
+            value.CopyTo(_chars.AsSpan(_length));
+            _length += value.Length;
+        }
+
+        public override string ToString() => new(_chars, 0, _length);
+
+        public void Dispose() => ArrayPool<char>.Shared.Return(_chars);
+    }
+
     private static bool AddDocumentEdits(YamlStreamDocument document, string source, List<Edit> edits)
     {
         var snapshot = SnapshotOf(document);
@@ -342,8 +412,11 @@ internal static class YamlSourceEditor
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var snapshot = SnapshotOf(node)!;
+        CheckTag(node);
         if (node.AliasStart is { } aliasStart)
         {
+            CheckTags(node);
+
             // A copy of an anchored node: its text is the alias, which stays as long as neither the copy nor the anchored
             // node changed. Otherwise the copy is written in the flow style, which is valid where the alias was.
             if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || !IsLive(target))
@@ -374,12 +447,13 @@ internal static class YamlSourceEditor
                 var flow = inFlow || mapping.Style is YamlStyle.Flow;
                 if (SameEntries(mapping, snapshot))
                 {
-                    foreach (var entry in mapping)
+                    for (var i = 0; i < mapping.Count; i++)
                     {
-                        AddNodeEdits(entry.Key, source, flow, edits);
-                        if (entry.Value is not null)
+                        var (key, value) = mapping[i];
+                        AddNodeEdits(key, source, flow, edits);
+                        if (value is not null)
                         {
-                            AddNodeEdits(entry.Value, source, flow, edits);
+                            AddNodeEdits(value, source, flow, edits);
                         }
                     }
 
@@ -405,9 +479,9 @@ internal static class YamlSourceEditor
                 var flowSequence = inFlow || sequence.Style is YamlStyle.Flow;
                 if (SameItems(sequence, snapshot))
                 {
-                    foreach (var item in sequence)
+                    for (var i = 0; i < sequence.Count; i++)
                     {
-                        AddNodeEdits(item, source, flowSequence, edits);
+                        AddNodeEdits(sequence[i], source, flowSequence, edits);
                     }
 
                     return;
@@ -444,13 +518,11 @@ internal static class YamlSourceEditor
         if (mapping.Count != snapshot.Keys!.Length)
             return false;
 
-        var index = 0;
-        foreach (var entry in mapping)
+        for (var i = 0; i < snapshot.Keys.Length; i++)
         {
-            if (!ReferenceEquals(entry.Key, snapshot.Keys[index]) || !ReferenceEquals(entry.Value, snapshot.Values![index]))
+            var (key, value) = mapping[i];
+            if (!ReferenceEquals(key, snapshot.Keys[i]) || !ReferenceEquals(value, snapshot.Values![i]))
                 return false;
-
-            index++;
         }
 
         return true;
@@ -824,8 +896,14 @@ internal static class YamlSourceEditor
     // Writes a node with the emitter, with the lines after the first one indented to the column of the node
     private static string Emit(YamlNode node, int column, bool inFlow)
     {
+        // A tag that needs a new directive makes the stream written again, with the directive: the text of the node, which
+        // the emitter cannot write without the directive, is not used
+        CheckTags(node);
+        if (s_needsTagDirective)
+            return string.Empty;
+
         var element = node.DeepCloneElement();
-        element.AliasStart = null;
+        element.ClearAliasSource();
         if (inFlow)
         {
             SetFlowStyle(element);

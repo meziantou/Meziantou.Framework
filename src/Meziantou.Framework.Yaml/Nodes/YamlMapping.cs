@@ -36,9 +36,10 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     internal YamlMapping(MappingStart mappingStart, MappingEnd mappingEnd, List<YamlNode> keys, List<YamlNode?> values)
     {
+        // A new node is not a change of a model: the setter, which records the changes, is not used
         _keys = keys;
         _values = values;
-        MappingStart = mappingStart;
+        _mappingStart = mappingStart;
         MappingEnd = mappingEnd;
     }
 
@@ -129,26 +130,43 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     {
         var mappingStart = eventReader.Expect<MappingStart>();
 
-        var keys = new List<YamlNode>();
-        var values = new List<YamlNode?>();
-        while (!eventReader.Accept<MappingEnd>())
+        // The keys and the values alternate in the list of the children
+        var children = RentLoadedChildren();
+        var first = children.Count;
+        try
         {
-            var key = ReadElement(eventReader, context);
-            var value = ReadElement(eventReader, context);
-
-            if (key is null || value is null)
+            while (!eventReader.Accept<MappingEnd>())
             {
-                throw new YamlException("Unexpected end of mapping while loading YAML model.");
+                var key = ReadElement(eventReader, context);
+                var value = ReadElement(eventReader, context);
+
+                if (key is null || value is null)
+                {
+                    throw new YamlException("Unexpected end of mapping while loading YAML model.");
+                }
+
+                children.Add(key);
+                children.Add(value);
             }
 
+            var mappingEnd = eventReader.Expect<MappingEnd>();
+
             // Every node read is a new instance, so no key is already in the mapping
-            keys.Add(key);
-            values.Add(value);
+            var count = (children.Count - first) / 2;
+            var keys = new List<YamlNode>(count);
+            var values = new List<YamlNode?>(count);
+            for (var i = first; i < children.Count; i += 2)
+            {
+                keys.Add(children[i]!);
+                values.Add(children[i + 1]);
+            }
+
+            return new YamlMapping(mappingStart, mappingEnd, keys, values);
         }
-
-        var mappingEnd = eventReader.Expect<MappingEnd>();
-
-        return new YamlMapping(mappingStart, mappingEnd, keys, values);
+        finally
+        {
+            ReturnLoadedChildren(children, first);
+        }
     }
 
     IEnumerator IEnumerable.GetEnumerator()

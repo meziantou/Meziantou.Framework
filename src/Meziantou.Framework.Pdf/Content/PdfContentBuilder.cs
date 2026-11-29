@@ -1093,7 +1093,6 @@ public sealed class PdfContentBuilder
         var pendingAdjustment = 0d;
         var needsActualText = false;
         var shapedTexts = new List<ShapedText>();
-        var text = new System.Text.StringBuilder();
         foreach (var segment in segments)
         {
             if (segment.Text is null)
@@ -1104,8 +1103,8 @@ public sealed class PdfContentBuilder
 
             var shaped = font.Shape(segment.Text);
             shapedTexts.Add(shaped);
-            text.Append(segment.Text);
             needsActualText |= shaped.NeedsActualText;
+            glyphs.EnsureCapacity(glyphs.Count + shaped.Glyphs.Length);
             foreach (var glyph in shaped.Glyphs)
             {
                 glyphs.Add(glyph with { Adjustment = glyph.Adjustment + pendingAdjustment });
@@ -1121,7 +1120,20 @@ public sealed class PdfContentBuilder
             needsActualText |= !usage.Record(shaped);
         }
 
-        return WriteGlyphs(glyphs, pendingAdjustment, needsActualText ? text.ToString() : null, nextLine);
+        // The replacement text is the texts of the segments, made when the glyphs cannot give it back
+        string? actualText = null;
+        if (needsActualText)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var segment in segments)
+            {
+                text.Append(segment.Text);
+            }
+
+            actualText = text.ToString();
+        }
+
+        return WriteGlyphs(glyphs, pendingAdjustment, actualText, nextLine);
     }
 
     /// <summary>
@@ -1130,6 +1142,8 @@ public sealed class PdfContentBuilder
     /// </summary>
     private PdfContentBuilder WriteGlyphs(List<ShapedGlyph> glyphs, double pendingAdjustment, string? actualText, bool nextLine)
     {
+        // The identifiers of the glyphs are formatted in place: a string for each glyph was most of what the text of a page allocated
+        Span<char> hex = stackalloc char[8];
         var needsActualText = actualText is not null;
         if (needsActualText)
         {
@@ -1183,7 +1197,8 @@ public sealed class PdfContentBuilder
                     inString = true;
                 }
 
-                _buffer.WriteAscii(glyph.Glyph.ToString("X4", CultureInfo.InvariantCulture));
+                glyph.Glyph.TryFormat(hex, out var hexLength, "X4", CultureInfo.InvariantCulture);
+                _buffer.WriteAscii(hex[..hexLength]);
             }
 
             if (inString)

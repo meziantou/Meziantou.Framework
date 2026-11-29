@@ -2,6 +2,7 @@
 // Target Frameworks: net10.0, net11.0
 // Assembly References:
 //   Meziantou.Framework.Fonts
+//   Meziantou.Framework.Hashing
 //   Meziantou.Framework.Imaging
 //   Meziantou.Framework.Unicode
 //   System.Formats.Asn1 (net10.0)

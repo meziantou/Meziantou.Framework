@@ -792,22 +792,32 @@ internal sealed partial class SecurityHandler
             return k;
 
         using var aes = Aes.Create();
+
+        // The buffers of the rounds, which are at least 64: K has 32, 48 or 64 bytes, and K1 and E are 64 blocks of the
+        // password, K and the user data
+        var key = new byte[64];
+        k.CopyTo(key, 0);
+        var keyLength = k.Length;
+        var k1Buffer = new byte[(password.Length + key.Length + userData.Length) * 64];
+        var eBuffer = new byte[k1Buffer.Length];
         var round = 0;
         while (true)
         {
             // K1: the password, K and the user data, repeated 64 times, encrypted with the first half of K
-            var blockLength = password.Length + k.Length + userData.Length;
-            var k1 = new byte[blockLength * 64];
+            var current = key.AsSpan(0, keyLength);
+            var blockLength = password.Length + keyLength + userData.Length;
+            var k1 = k1Buffer.AsSpan(0, blockLength * 64);
             for (var i = 0; i < 64; i++)
             {
-                var block = k1.AsSpan(i * blockLength, blockLength);
+                var block = k1.Slice(i * blockLength, blockLength);
                 password.CopyTo(block);
-                k.CopyTo(block[password.Length..]);
-                userData.CopyTo(block[(password.Length + k.Length)..]);
+                current.CopyTo(block[password.Length..]);
+                userData.CopyTo(block[(password.Length + keyLength)..]);
             }
 
-            aes.Key = k[..16];
-            var e = aes.EncryptCbc(k1, k.AsSpan(16, 16), PaddingMode.None);
+            aes.SetKey(current[..16]);
+            var e = eBuffer.AsSpan(0, k1.Length);
+            aes.EncryptCbc(k1, current.Slice(16, 16), e, PaddingMode.None);
 
             // The first 16 bytes of E, as a number, modulo 3: as 256 is 1 modulo 3, the sum of the bytes
             var sum = 0;
@@ -816,17 +826,17 @@ internal sealed partial class SecurityHandler
                 sum += e[i];
             }
 
-            k = (sum % 3) switch
+            keyLength = (sum % 3) switch
             {
-                0 => SHA256.HashData(e),
-                1 => SHA384.HashData(e),
-                _ => SHA512.HashData(e),
+                0 => SHA256.HashData(e, key),
+                1 => SHA384.HashData(e, key),
+                _ => SHA512.HashData(e, key),
             };
             round++;
             if (round >= 64 && e[^1] <= round - 32)
                 break;
         }
 
-        return k[..32];
+        return key[..32];
     }
 }

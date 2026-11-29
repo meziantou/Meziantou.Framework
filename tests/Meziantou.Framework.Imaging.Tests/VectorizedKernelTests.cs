@@ -6258,6 +6258,61 @@ public sealed class VectorizedKernelTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DrawingPaintsBehindThePixelsMatchTheFormulas()
+    {
+        // A paint put behind 8-bit pixels with alpha (the paper behind a page): opaque, transparent and translucent pixels
+        // in runs and alone, every coverage, opaque paints and others, in both orders of the colors and in linear light
+        var random = new Random(20261129);
+        for (var iteration = 0; iteration < 400; iteration++)
+        {
+            var length = random.Next(1, 700);
+            var pixels = new byte[length * 4];
+            var coverage = new uint[length];
+            random.NextBytes(pixels);
+            var alpha = (byte)0;
+            var full = true;
+            for (var i = 0; i < length; i++)
+            {
+                // Runs of one alpha and of one coverage, as in a row of a page
+                if (random.Next(6) == 0)
+                {
+                    alpha = (byte)(random.Next(3) switch
+                    {
+                        0 => 0,
+                        1 => byte.MaxValue,
+                        _ => random.Next(256),
+                    });
+                }
+
+                if (random.Next(8) == 0)
+                {
+                    full = !full;
+                }
+
+                pixels[(i * 4) + 3] = random.Next(10) == 0 ? (byte)random.Next(256) : alpha;
+                coverage[i] = full ? CoverageRasterizer.FullCoverage : random.Next(3) switch
+                {
+                    0 => 0,
+                    1 => (uint)random.Next(1, 256),
+                    _ => (uint)random.Next((int)CoverageRasterizer.FullCoverage + 1),
+                };
+            }
+
+            var paintAlpha = random.Next(4) == 0 ? (ushort)random.Next(256) : byte.MaxValue;
+            var paint = new DrawingColor((ushort)random.Next(256), (ushort)random.Next(256), (ushort)random.Next(256), paintAlpha);
+            var transfer = random.Next(8) == 0 ? CicpTransfer.Srgb : (byte)0;
+            var source = new DrawingSource(paint, CompositeMode.DestinationOver, BlendMode.Normal, transfer);
+            var isBlueFirst = random.Next(2) == 0;
+            var expected = (byte[])pixels.Clone();
+            DrawingKernels.CompositeWithFormulas<byte>(expected, 4, coverage, source, isBlueFirst);
+            var actual = (byte[])pixels.Clone();
+            DrawingKernels.Composite<byte>(actual, 4, coverage, source, isBlueFirst);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void DrawingBlendedPaintsMatchTheScalarReference()
     {
         // Every blend mode with every operator, on 8-bit and 16-bit color pixels, with a paint per pixel or a single paint:

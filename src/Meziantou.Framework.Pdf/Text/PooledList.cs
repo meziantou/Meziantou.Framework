@@ -20,7 +20,7 @@ internal sealed class PooledList<T> : IDisposable
 
     public ReadOnlySpan<T> AsSpan() => _items.AsSpan(0, Count);
 
-    public void Add(T item)
+    public void Add(in T item)
     {
         if (Count == _items.Length)
         {

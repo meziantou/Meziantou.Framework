@@ -68,7 +68,7 @@ internal static class FlateFilter
         {
             // The checksum is tried at the end of the data, then before each byte of white space at the end: the bytes of
             // a checksum can be those of white space
-            var checksum = Adler32(result);
+            var checksum = Meziantou.Framework.Hashing.Adler32.Compute(result);
             var end = span.Length;
             isDamaged = true;
             while (end >= 6)
@@ -87,30 +87,6 @@ internal static class FlateFilter
         }
 
         return result;
-    }
-
-    /// <summary>Computes the Adler-32 checksum of data (RFC 1950, 8.2).</summary>
-    private static uint Adler32(ReadOnlySpan<byte> data)
-    {
-        const uint Modulus = 65521;
-        uint a = 1;
-        uint b = 0;
-        while (!data.IsEmpty)
-        {
-            // 5552 bytes keep the sums below 2^32 before the modulo
-            var chunk = data[..Math.Min(data.Length, 5552)];
-            foreach (var value in chunk)
-            {
-                a += value;
-                b += a;
-            }
-
-            a %= Modulus;
-            b %= Modulus;
-            data = data[chunk.Length..];
-        }
-
-        return (b << 16) | a;
     }
 
     public static byte[] Encode(ReadOnlySpan<byte> input, CompressionLevel level = CompressionLevel.Optimal)

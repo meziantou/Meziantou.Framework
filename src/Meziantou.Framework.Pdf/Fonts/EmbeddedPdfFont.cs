@@ -131,6 +131,16 @@ internal sealed class EmbeddedPdfFont : PdfFont
         return [.. result];
     }
 
+    // The checks of Encode, without its bytes
+    internal override void ValidateText(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Face.MapCodePoint(rune.Value) == 0 && !IsInvisible(rune))
+                throw CreateMissingGlyphException(rune, nameof(text));
+        }
+    }
+
     internal override PdfReference GetReference(PdfDocument document) => GetUsage(document).Reference;
 
     /// <summary>Gets what a document uses of the font, creating the font dictionary on first use.</summary>

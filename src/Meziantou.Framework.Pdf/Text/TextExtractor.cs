@@ -52,6 +52,17 @@ internal sealed partial class TextExtractor : IDisposable
     // The items of the line being built, reused from a line to the next
     private readonly List<(int Index, string Text)> _lineItems = [];
 
+    // The glyphs and the words of the line AppendLine makes, and the glyphs of its current word
+    private readonly List<PdfTextGlyph> _lineGlyphs = [];
+    private readonly List<PdfTextWord> _lineWords = [];
+    private readonly List<PdfTextGlyph> _wordGlyphs = [];
+
+    // The cosine and sine of the angle of the last glyph GetOffset measured from
+    private bool _hasDirection;
+    private long _directionAngleBits;
+    private double _directionCos;
+    private double _directionSin;
+
     private TextExtractor(TextDecoderCache decoders, PdfTextExtractionOptions options, bool withBounds)
     {
         _decoders = decoders;
@@ -521,7 +532,7 @@ internal sealed partial class TextExtractor : IDisposable
         return builder.ToString();
     }
 
-    private void AddGlyph(TextGlyph glyph, PdfRectangle bounds)
+    private void AddGlyph(in TextGlyph glyph, PdfRectangle bounds)
     {
         if (_glyphs.Count >= MaxGlyphs)
             throw new PdfResourceLimitException($"The content of the page shows more than {MaxGlyphs} glyphs");
@@ -574,16 +585,20 @@ internal sealed partial class TextExtractor : IDisposable
         var lines = layout ? new List<PdfTextLine>() : null;
         var line = new List<int>();
         var lineIsRightToLeft = false;
-        TextGlyph? previous = null;
-        for (var i = 0; i < _glyphs.Count; i++)
+
+        // The glyphs are read in place: a glyph is a large structure, and the lines are built from all of them
+        var glyphs = _glyphs.AsSpan();
+        var previous = -1;
+        for (var i = 0; i < glyphs.Length; i++)
         {
-            var glyph = _glyphs[i];
+            ref readonly var glyph = ref glyphs[i];
             if (glyph.Text is null)
                 continue;
 
             var rightToLeft = ContainsRightToLeft(glyph.Text);
-            if (previous is { } last)
+            if (previous >= 0)
             {
+                ref readonly var last = ref glyphs[previous];
                 var (along, across) = GetOffset(last, glyph);
                 var size = Math.Max(Math.Max(last.Size, glyph.Size), 0.001);
                 // In the reading order of the layout, a wide gap also ends the line: it can be the gutter between two
@@ -600,7 +615,7 @@ internal sealed partial class TextExtractor : IDisposable
 
             line.Add(i);
             lineIsRightToLeft |= rightToLeft;
-            previous = glyph;
+            previous = i;
         }
 
         AppendLine(builder, lines, line, lineIsRightToLeft);
@@ -608,10 +623,21 @@ internal sealed partial class TextExtractor : IDisposable
     }
 
     /// <summary>Gets the position of a glyph relative to the end of the previous one, along and across the baseline of the previous one.</summary>
-    private static (double Along, double Across) GetOffset(TextGlyph last, TextGlyph glyph)
+    private (double Along, double Across) GetOffset(in TextGlyph last, in TextGlyph glyph)
     {
-        var cos = Math.Cos(last.Angle);
-        var sin = Math.Sin(last.Angle);
+        // The glyphs of a line share their angle: its cosine and sine are computed once for consecutive glyphs (the angle
+        // is compared bit for bit, so that -0 and NaN give what they gave)
+        var angleBits = BitConverter.DoubleToInt64Bits(last.Angle);
+        if (!_hasDirection || angleBits != _directionAngleBits)
+        {
+            _directionAngleBits = angleBits;
+            _directionCos = Math.Cos(last.Angle);
+            _directionSin = Math.Sin(last.Angle);
+            _hasDirection = true;
+        }
+
+        var cos = _directionCos;
+        var sin = _directionSin;
         var dx = glyph.X - last.EndX;
         var dy = glyph.Y - last.EndY;
         return ((dx * cos) + (dy * sin), (-dx * sin) + (dy * cos));
@@ -636,15 +662,23 @@ internal sealed partial class TextExtractor : IDisposable
             return;
         }
 
-        var lineGlyphs = new List<PdfTextGlyph>();
-        var words = new List<PdfTextWord>();
-        var wordGlyphs = new List<PdfTextGlyph>();
+        // The lists are those of every line: the line and its words get copies
+        var lineGlyphs = _lineGlyphs;
+        var words = _lineWords;
+        var wordGlyphs = _wordGlyphs;
+        var glyphs = _glyphs.AsSpan();
+        lineGlyphs.Clear();
+        words.Clear();
+        wordGlyphs.Clear();
 
+        // The texts of the glyphs of a word are appended one after the other: the text of the word is that part of the line
+        var wordStart = 0;
+        var wordEnd = 0;
         void EndWord()
         {
             if (wordGlyphs.Count > 0)
             {
-                words.Add(new PdfTextWord(string.Concat(wordGlyphs.Select(glyph => glyph.Text)), [.. wordGlyphs]));
+                words.Add(new PdfTextWord(builder.ToString(wordStart, wordEnd - wordStart), [.. wordGlyphs]));
                 wordGlyphs.Clear();
             }
         }
@@ -658,7 +692,7 @@ internal sealed partial class TextExtractor : IDisposable
                 continue;
             }
 
-            var glyph = _glyphs[index];
+            ref readonly var glyph = ref glyphs[index];
             var item = new PdfTextGlyph(text, new PdfPoint(glyph.X, glyph.Y), new PdfPoint(glyph.EndX, glyph.EndY), _bounds![index], glyph.Size, glyph.Font?.FontName, glyph.Angle * 180 / Math.PI, glyph.Font?.IsVertical ?? false) { OperationIndex = glyph.Operation };
             lineGlyphs.Add(item);
             if (string.IsNullOrWhiteSpace(text))
@@ -667,7 +701,13 @@ internal sealed partial class TextExtractor : IDisposable
             }
             else
             {
+                if (wordGlyphs.Count == 0)
+                {
+                    wordStart = builder.Length - text.Length;
+                }
+
                 wordGlyphs.Add(item);
+                wordEnd = builder.Length;
             }
         }
 
@@ -680,12 +720,13 @@ internal sealed partial class TextExtractor : IDisposable
     {
         var result = _lineItems;
         result.Clear();
+        var glyphs = _glyphs.AsSpan();
         for (var i = 0; i < line.Count; i++)
         {
-            var glyph = _glyphs[line[i]];
+            ref readonly var glyph = ref glyphs[line[i]];
             if (i > 0)
             {
-                var last = _glyphs[line[i - 1]];
+                ref readonly var last = ref glyphs[line[i - 1]];
                 var (along, _) = GetOffset(last, glyph);
                 var size = Math.Max(Math.Max(last.Size, glyph.Size), 0.001);
                 if (along > size * 0.15 && !EndsWithSpace(result[^1].Text) && glyph.Text is not [' ', ..])
@@ -783,6 +824,11 @@ internal sealed partial class TextExtractor : IDisposable
     /// <summary>Indicates whether a text has a strong right-to-left character (bidirectional class R or AL).</summary>
     private static bool ContainsRightToLeft(string text)
     {
+        // The strong right-to-left characters start at U+0590 (Hebrew): most texts have no character from there, and the
+        // surrogates of the supplementary planes are beyond it
+        if (!text.AsSpan().ContainsAnyInRange((char)0x590, char.MaxValue))
+            return false;
+
         foreach (var rune in text.EnumerateRunes())
         {
             if (rune.Value >= 0x590 && UnicodeProperties.GetBidiClass(rune.Value) is UnicodeBidirectionalCategory.RightToLeft or UnicodeBidirectionalCategory.RightToLeftArabic)

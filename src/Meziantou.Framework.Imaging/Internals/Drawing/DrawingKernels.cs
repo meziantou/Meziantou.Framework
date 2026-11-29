@@ -940,10 +940,72 @@ internal static class DrawingKernels
     internal static void Composite<TSample>(Span<TSample> samples, int channels, ReadOnlySpan<uint> coverage, scoped in DrawingSource source, bool isBlueFirst = false)
         where TSample : unmanaged, IBinaryInteger<TSample>, IMinMaxValue<TSample>
     {
+        if (typeof(TSample) == typeof(byte) && channels == 4 && TryCompositeOpaqueBehind(unsafe(MemoryMarshal.Cast<TSample, byte>(samples)), coverage, source))
+            return;
+
         if (typeof(TSample) == typeof(byte) && source.Colors.IsEmpty && SampleTable.IsSeparable(source) && TryCompositeWithTable(unsafe(MemoryMarshal.Cast<TSample, byte>(samples)), channels, coverage, source, isBlueFirst))
             return;
 
         CompositeWithFormulas(samples, channels, coverage, source, isBlueFirst);
+    }
+
+    /// <summary>
+    /// Puts a single opaque paint behind 8-bit pixels with alpha (<see cref="CompositeMode.DestinationOver"/>, as the paper
+    /// behind a page): a pixel covered entirely keeps its samples when it is opaque and gets the paint when it is
+    /// transparent, which is what the formulas give; the other pixels go through <see cref="CompositeWithOperator"/>.
+    /// </summary>
+    /// <remarks>
+    /// The pixels of a page are mostly opaque or transparent, and the alpha changes every few pixels where there is text:
+    /// the table of <see cref="TryCompositeWithTable"/> serves one alpha, and the formulas of the opaque pixels, which leave
+    /// them as they are, were 9 % of the rendering of a page of PDF text.
+    /// </remarks>
+    /// <returns><see langword="false"/> for another paint: several colors, another operator or blend mode, linear light, or a paint that is not opaque.</returns>
+    internal static bool TryCompositeOpaqueBehind(Span<byte> samples, ReadOnlySpan<uint> coverage, scoped in DrawingSource source)
+    {
+        const uint Full = CoverageRasterizer.FullCoverage;
+        var color = source.Color;
+        if (source.Mode != CompositeMode.DestinationOver || source.Blend != BlendMode.Normal || source.IsLinearLight || !source.Colors.IsEmpty || !source.FloatColors.IsEmpty || color.Alpha != byte.MaxValue)
+            return false;
+
+        // A pixel read as one little-endian integer: the alpha is its high byte
+        var pixels = unsafe(MemoryMarshal.Cast<byte, uint>(samples));
+        var paint = (byte)color.C0 | ((uint)(byte)color.C1 << 8) | ((uint)(byte)color.C2 << 16) | 0xFF000000;
+        var start = -1;
+        for (var i = 0; i < coverage.Length; i++)
+        {
+            var q = coverage[i];
+            if (q == Full)
+            {
+                var alpha = pixels[i] >> 24;
+                if (alpha == byte.MaxValue || alpha == 0)
+                {
+                    if (start >= 0)
+                    {
+                        CompositeWithOperator(samples[(start * 4)..(i * 4)], 4, coverage[start..i], source);
+                        start = -1;
+                    }
+
+                    if (alpha == 0)
+                    {
+                        pixels[i] = paint;
+                    }
+
+                    continue;
+                }
+            }
+
+            if (start < 0)
+            {
+                start = i;
+            }
+        }
+
+        if (start >= 0)
+        {
+            CompositeWithOperator(samples[(start * 4)..(coverage.Length * 4)], 4, coverage[start..], source);
+        }
+
+        return true;
     }
 
     /// <summary>

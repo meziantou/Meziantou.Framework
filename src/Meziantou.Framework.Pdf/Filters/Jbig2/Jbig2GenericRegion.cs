@@ -138,6 +138,34 @@ internal static class Jbig2GenericRegion
         // The adaptive pixels at their default positions are in the windows; the others are replaced
         var fixedMask = isDefault ? -1 : ~GetAdaptiveMask(template);
         var current = 0;
+        if (isDefault && skip is null)
+        {
+            // Every pixel is coded and the context is the windows only, which read the rows above: the pixels of the row
+            // are gathered by bytes, written once their eight bits are decoded (most of a scanned page)
+            var pixels = 0;
+            for (var x = 0; x < width; x++)
+            {
+                var value = decoder.Decode(contexts, current | (window1 << shift1) | (window2 << shift2));
+                pixels = (pixels << 1) | value;
+                if ((x & 7) == 7)
+                {
+                    data[row + (x >> 3)] |= (byte)pixels;
+                    pixels = 0;
+                }
+
+                current = ((current << 1) | value) & maskCurrent;
+                window1 = ((window1 << 1) | Bit(data, row1, x + 1 + right1, width)) & mask1;
+                window2 = ((window2 << 1) | Bit(data, row2, x + 1 + right2, width)) & mask2;
+            }
+
+            if ((width & 7) != 0)
+            {
+                data[row + (width >> 3)] |= (byte)(pixels << (8 - (width & 7)));
+            }
+
+            return;
+        }
+
         for (var x = 0; x < width; x++)
         {
             var value = 0;

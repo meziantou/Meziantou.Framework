@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Security;
@@ -8,6 +9,9 @@ namespace Meziantou.Framework.Pdf.Writing;
 internal static class PdfObjectSerializer
 {
     private const int MaxDepth = 1000;
+
+    // The bytes of a literal string that are escaped: the parentheses, the backslash, and the bytes that are not printable
+    private static readonly SearchValues<byte> EscapedStringBytes = SearchValues.Create([.. Enumerable.Range(0, 256).Where(b => b is < 0x20 or > 0x7E or '(' or ')' or '\\').Select(b => (byte)b)]);
 
     /// <summary>Gets the text of an object for <see cref="object.ToString"/>: a stream is its dictionary followed by <c>stream</c>.</summary>
     public static string ToDisplayString(PdfObject value)
@@ -54,7 +58,8 @@ internal static class PdfObjectSerializer
 
     public static void WriteString(PdfByteWriter writer, ReadOnlySpan<byte> bytes, bool hexadecimal)
     {
-        if (!hexadecimal)
+        // Most strings are printable ASCII: they are checked as a whole before the bytes that are not printable are counted
+        if (!hexadecimal && bytes.ContainsAnyExceptInRange((byte)0x20, (byte)0x7E))
         {
             var nonPrintable = 0;
             foreach (var b in bytes)
@@ -83,8 +88,21 @@ internal static class PdfObjectSerializer
         }
 
         writer.WriteByte((byte)'(');
-        foreach (var b in bytes)
+
+        // The bytes between those that are escaped are written as they are, as a block
+        var remaining = bytes;
+        while (!remaining.IsEmpty)
         {
+            var index = remaining.IndexOfAny(EscapedStringBytes);
+            if (index < 0)
+            {
+                writer.Write(remaining);
+                break;
+            }
+
+            writer.Write(remaining[..index]);
+            var b = remaining[index];
+            remaining = remaining[(index + 1)..];
             switch (b)
             {
                 case (byte)'(':

@@ -151,7 +151,7 @@ internal sealed partial class ContentRenderer
         var toUser = rendering;
         if (mode is 0 or 2 or 4 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser * _state.Ctm, out var toDevice) && TransformPath(glyph, toDevice) is { } devicePath)
         {
-            Paint(canvas, stroke: false, (target, brush) => target.Fill(brush, devicePath, FillRule.NonZero), devicePath.Bounds);
+            Paint(canvas, stroke: false, devicePath, static (target, brush, path) => target.Fill(brush, path, FillRule.NonZero), devicePath.Bounds);
         }
 
         if (mode is 1 or 2 or 5 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser, out var toUserTransform) && TransformPath(glyph, toUserTransform) is { } userPath)

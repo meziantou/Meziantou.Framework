@@ -196,7 +196,12 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
 
     public void WriteByte(byte value)
     {
-        EnsureCapacity(1);
+        // Checked here, so that the loops that write bytes one by one do not call EnsureCapacity for each
+        if ((uint)_length >= (uint)_buffer.Length)
+        {
+            EnsureCapacity(1);
+        }
+
         _buffer[_length++] = value;
     }
 

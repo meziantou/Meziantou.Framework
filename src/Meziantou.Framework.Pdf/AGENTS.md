@@ -150,6 +150,32 @@ of `Meziantou.Framework.Fonts`; the errors of the font programs it parses itself
   by more than 5% of their pixels are recorded in `expectations/rendering.txt`; run the test on Windows with
   `PDF_UPDATE_EXPECTATIONS=1` (one target framework) to record them.
 
+## Performance notes
+
+Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an output identical to the code before it.
+
+- The paint pipeline (`ContentRenderer.Painting.cs`) passes a state to static lambdas (`Paint<TState>`,
+  `PaintWithState<TState>`): a glyph or a path painted without a layer allocates its brush only. The closures are made
+  in the methods of the layers (`PaintWithLayers`, `PaintKnockoutElement`, `ApplyClipPath`): a lambda that captures a
+  parameter makes the compiler allocate its closure when the method starts, even on the paths that do not use it.
+- The lexer (`PdfLexer.NextCore`) reads the bytes of a token with a local position and span, and stores the position
+  once per token. The literal strings of a CMap stay tokens until the block that uses them ends (`CMap.ParseInto`): a
+  CMap of a large character collection would otherwise be tens of thousands of string objects alive at once.
+- The text extraction reads the glyphs in place (`ref readonly`, `in`: a glyph is a 72-byte structure), computes the
+  cosine and sine of the angle of a line once (`GetOffset`), takes the text of a word from the line it was appended to,
+  and reuses the lists of `AppendLine` for every line.
+- JBIG2 (`Jbig2GenericRegion.DecodeRow`): without a skip bitmap and with the adaptive pixels at their default positions,
+  the context is the sliding windows only, and the pixels of a row are gathered by bytes (1.8 times faster on a scanned
+  page). The other cases read the pixels of the bitmap as before.
+- The writer checks the capacity of its buffer in `PdfByteWriter.WriteByte` itself, and writes the runs of a literal
+  string that need no escape as blocks. The content builder formats the glyph identifiers of the `TJ` arrays in place;
+  `EmbeddedFontUsage` records the glyphs in a bit set before its sorted set.
+- The Adler-32 of `FlateDecode` is `Meziantou.Framework.Hashing.Adler32` (vectorized); the password hash of revision 6
+  (`SecurityHandler.HashAes256`) reuses its buffers across its rounds.
+- Not done, because the output would change: filling the glyphs through the transformation of the canvas, or from
+  cached glyph masks, instead of transforming each outline (the curves would be flattened in another space); a file
+  identifier hashed from less than the whole file (`Save` spends a fifth of its time in MD5).
+
 ## Signatures (`Signing/`, namespace `Meziantou.Framework.Pdf.Signing`)
 
 Signs and verifies the signatures of documents, with `System.Security.Cryptography.Pkcs`.

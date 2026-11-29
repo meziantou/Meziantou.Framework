@@ -344,12 +344,22 @@ internal sealed class CMap
     {
         var lexer = new PdfLexer(data);
         var parser = new PdfObjectParser(lexer, objects: null, maxDepth: 32);
-        var operands = new List<PdfObject>();
+
+        // The strings are kept as their tokens, and decoded when the block that uses them ends: a CMap of a large
+        // character collection has tens of thousands of codes, which would be as many string objects
+        var operands = new List<Operand>();
+        byte[]? buffer = null;
         while (true)
         {
             var token = lexer.Next();
             if (token.Kind == PdfTokenKind.EndOfInput)
                 break;
+
+            if (token.Kind is PdfTokenKind.HexString or PdfTokenKind.LiteralString)
+            {
+                operands.Add(new Operand(token, Value: null));
+                continue;
+            }
 
             if (token.Kind != PdfTokenKind.Keyword)
             {
@@ -357,7 +367,7 @@ internal sealed class CMap
                 {
                     if (parser.ParseValue(token, depth: 0) is { } value)
                     {
-                        operands.Add(value);
+                        operands.Add(new Operand(token, value));
                     }
                 }
                 catch (InvalidPdfContentException)
@@ -381,9 +391,14 @@ internal sealed class CMap
                 case "endcodespacerange":
                     for (var i = 0; i + 1 < operands.Count; i += 2)
                     {
-                        if (operands[i] is PdfString low && operands[i + 1] is PdfString high && low.Span.Length is >= 1 and <= 4 && _codeSpaces.Count < MaxCodeSpaceRanges && TryCharge())
+                        if (operands[i].IsString && operands[i + 1].IsString)
                         {
-                            _codeSpaces.Add((low.Span.Length, ToCode(low.Span), ToCode(high.Span)));
+                            var low = GetString(lexer, operands[i], ref buffer);
+                            if (low.Length is >= 1 and <= 4 && _codeSpaces.Count < MaxCodeSpaceRanges && TryCharge())
+                            {
+                                var (length, lowCode) = (low.Length, ToCode(low));
+                                _codeSpaces.Add((length, lowCode, ToCode(GetString(lexer, operands[i + 1], ref buffer))));
+                            }
                         }
                     }
 
@@ -392,18 +407,20 @@ internal sealed class CMap
                 case "endbfchar":
                     for (var i = 0; i + 1 < operands.Count && TryCharge(); i += 2)
                     {
-                        if (operands[i] is PdfString code && code.Span.Length is >= 1 and <= 4)
+                        if (operands[i].IsString)
                         {
-                            var text = operands[i + 1] switch
+                            var code = GetString(lexer, operands[i], ref buffer);
+                            if (code.Length is >= 1 and <= 4)
                             {
-                                PdfString destination => DecodeUtf16(destination.Span),
-                                PdfName name => AdobeGlyphList.ToUnicode(name.Value),
-                                _ => null,
-                            };
-                            if (text is not null)
-                            {
-                                var value = ToCode(code.Span);
-                                _unicode.Add(code.Span.Length, value, value, text, _order++);
+                                var (length, value) = (code.Length, ToCode(code));
+                                var destination = operands[i + 1];
+                                var text = destination.IsString
+                                    ? DecodeUtf16(GetString(lexer, destination, ref buffer))
+                                    : destination.Value is PdfName name ? AdobeGlyphList.ToUnicode(name.Value) : null;
+                                if (text is not null)
+                                {
+                                    _unicode.Add(length, value, value, text, _order++);
+                                }
                             }
                         }
                     }
@@ -413,30 +430,33 @@ internal sealed class CMap
                 case "endbfrange":
                     for (var i = 0; i + 2 < operands.Count && TryCharge(); i += 3)
                     {
-                        if (operands[i] is not PdfString lowString || operands[i + 1] is not PdfString highString || lowString.Span.Length is < 1 or > 4)
+                        if (!operands[i].IsString || !operands[i + 1].IsString)
                             continue;
 
-                        var length = lowString.Span.Length;
-                        var low = ToCode(lowString.Span);
-                        var high = ToCode(highString.Span);
+                        var lowString = GetString(lexer, operands[i], ref buffer);
+                        if (lowString.Length is < 1 or > 4)
+                            continue;
+
+                        var length = lowString.Length;
+                        var low = ToCode(lowString);
+                        var high = ToCode(GetString(lexer, operands[i + 1], ref buffer));
                         if (high < low)
                             continue;
 
-                        switch (operands[i + 2])
+                        var start = operands[i + 2];
+                        if (start.IsString)
                         {
-                            case PdfString start:
-                                _unicode.Add(length, low, high, DecodeUtf16(start.Span), _order++);
-                                break;
-                            case PdfArray array:
-                                for (var j = 0; j < array.Count && low + (uint)j <= high && TryCharge(); j++)
+                            _unicode.Add(length, low, high, DecodeUtf16(GetString(lexer, start, ref buffer)), _order++);
+                        }
+                        else if (start.Value is PdfArray array)
+                        {
+                            for (var j = 0; j < array.Count && low + (uint)j <= high && TryCharge(); j++)
+                            {
+                                if (array[j] is PdfString item)
                                 {
-                                    if (array[j] is PdfString item)
-                                    {
-                                        _unicode.Add(length, low + (uint)j, low + (uint)j, DecodeUtf16(item.Span), _order++);
-                                    }
+                                    _unicode.Add(length, low + (uint)j, low + (uint)j, DecodeUtf16(item.Span), _order++);
                                 }
-
-                                break;
+                            }
                         }
                     }
 
@@ -445,10 +465,14 @@ internal sealed class CMap
                 case "endcidchar":
                     for (var i = 0; i + 1 < operands.Count && TryCharge(); i += 2)
                     {
-                        if (operands[i] is PdfString code && code.Span.Length is >= 1 and <= 4 && operands[i + 1] is PdfInteger cid)
+                        if (operands[i].IsString && operands[i + 1].Value is PdfInteger cid)
                         {
-                            var value = ToCode(code.Span);
-                            _cids.Add(code.Span.Length, value, value, (int)Math.Clamp(cid.Value, 0, ushort.MaxValue), _order++);
+                            var code = GetString(lexer, operands[i], ref buffer);
+                            if (code.Length is >= 1 and <= 4)
+                            {
+                                var value = ToCode(code);
+                                _cids.Add(code.Length, value, value, (int)Math.Clamp(cid.Value, 0, ushort.MaxValue), _order++);
+                            }
                         }
                     }
 
@@ -457,13 +481,17 @@ internal sealed class CMap
                 case "endcidrange":
                     for (var i = 0; i + 2 < operands.Count && TryCharge(); i += 3)
                     {
-                        if (operands[i] is PdfString low && low.Span.Length is >= 1 and <= 4 && operands[i + 1] is PdfString high && operands[i + 2] is PdfInteger start)
+                        if (operands[i].IsString && operands[i + 1].IsString && operands[i + 2].Value is PdfInteger start)
                         {
-                            var lowCode = ToCode(low.Span);
-                            var highCode = ToCode(high.Span);
-                            if (highCode >= lowCode)
+                            var low = GetString(lexer, operands[i], ref buffer);
+                            if (low.Length is >= 1 and <= 4)
                             {
-                                _cids.Add(low.Span.Length, lowCode, highCode, (int)Math.Clamp(start.Value, 0, ushort.MaxValue), _order++);
+                                var (length, lowCode) = (low.Length, ToCode(low));
+                                var highCode = ToCode(GetString(lexer, operands[i + 1], ref buffer));
+                                if (highCode >= lowCode)
+                                {
+                                    _cids.Add(length, lowCode, highCode, (int)Math.Clamp(start.Value, 0, ushort.MaxValue), _order++);
+                                }
                             }
                         }
                     }
@@ -471,7 +499,7 @@ internal sealed class CMap
                     operands.Clear();
                     break;
                 case "usecmap":
-                    if (operands.Count > 0 && operands[^1] is PdfName parentName && depth < MaxUseCMapDepth && TryGetPredefined(parentName.Value) is { } predefined)
+                    if (operands.Count > 0 && operands[^1].Value is PdfName parentName && depth < MaxUseCMapDepth && TryGetPredefined(parentName.Value) is { } predefined)
                     {
                         Merge(predefined);
                     }
@@ -483,6 +511,16 @@ internal sealed class CMap
                     break;
             }
         }
+    }
+
+    /// <summary>Gets the bytes of a string operand, as the parser decodes them; valid until <paramref name="buffer"/> is used again.</summary>
+    private static ReadOnlySpan<byte> GetString(PdfLexer lexer, Operand operand, ref byte[]? buffer)
+        => operand.Token.Kind == PdfTokenKind.HexString ? lexer.DecodeHexString(operand.Token, ref buffer) : lexer.DecodeLiteralString(operand.Token, ref buffer);
+
+    /// <summary>An operand of a CMap: a string token, or the object of another token.</summary>
+    private readonly record struct Operand(PdfToken Token, PdfObject? Value)
+    {
+        public bool IsString => Value is null;
     }
 
     private static uint ToCode(ReadOnlySpan<byte> bytes)

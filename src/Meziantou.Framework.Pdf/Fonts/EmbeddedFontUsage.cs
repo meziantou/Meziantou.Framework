@@ -17,7 +17,13 @@ internal sealed class EmbeddedFontUsage
     private const int MaxEntriesPerSection = 100;
 
     private readonly EmbeddedPdfFont _font;
+    // The glyph identifiers of a font are below 65536 (the glyph count of the maxp table is 16-bit)
+    private const int MaxRecordedGlyph = 65536;
+
     private readonly SortedSet<int> _glyphs = [];
+
+    // A bit per glyph of _glyphs
+    private readonly ulong[] _recorded = new ulong[MaxRecordedGlyph / 64];
     private readonly Dictionary<int, string> _texts = [];
     private PdfReference? _cidFont;
     private PdfReference? _descriptor;
@@ -62,7 +68,19 @@ internal sealed class EmbeddedFontUsage
     {
         foreach (var glyph in text.Glyphs)
         {
-            if (_glyphs.Add(glyph.Glyph))
+            // Most glyphs of a text were shown before: a bit says so without the search of the sorted set
+            var id = glyph.Glyph;
+            if ((uint)id < MaxRecordedGlyph)
+            {
+                ref var word = ref _recorded[id >> 6];
+                var bit = 1UL << (id & 63);
+                if ((word & bit) != 0)
+                    continue;
+
+                word |= bit;
+            }
+
+            if (_glyphs.Add(id))
             {
                 _version++;
             }

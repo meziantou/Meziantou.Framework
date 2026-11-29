@@ -1,10 +1,3 @@
-#if NET11_0_OR_GREATER
-using System.Buffers;
-#else
-using System.Buffers.Binary;
-using System.Runtime.CompilerServices;
-#endif
-using System.IO.Compression;
 using Meziantou.Framework.Hashing;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -16,34 +9,49 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// <para>
 /// Push-model use: <see cref="Push"/> copies a piece of compressed data, then <see cref="Inflate"/> decompresses until it
-/// returns 0 (more data is needed, or the datastream ended); a piece is pushed only once the previous one was read
+/// returns no byte (more data is needed, or the datastream ended); a piece is pushed only once the previous one was read
 /// (<see cref="Available"/> is 0). Once the datastream ended, its bytes after the end stay available, which the decoder
 /// reports as extra data, and <see cref="Complete"/> checks that it did end.
 /// </para>
 /// <para>
-/// On .NET 11, a raw <c>DeflateDecoder</c> inflates the deflate data; the zlib header (compression method 8, a
-/// window of at most 32 KiB, no preset dictionary, check bits) and the Adler-32 trailer are read here. The decoder reports
-/// where the deflate data ends, so the trailer is the 4 bytes that follow it, and the checksum is computed once, with the
-/// vectorized <see cref="Adler32"/> (the BCL zlib computes it with scalar code on Arm64).
-/// </para>
-/// <para>
-/// On .NET 10, a raw <see cref="DeflateStream"/> reads an <see cref="InflateFeedStream"/>; the zlib header and the Adler-32
-/// trailer are read here too (a <see cref="ZLibStream"/> would compute the checksum a second time, with scalar code on
-/// Arm64). The inflater reads ahead and reports neither where the deflate data ends nor a truncated datastream, so the
-/// last bytes pushed are held back and given to it one at a time once it needs them: it never reads past the end of the
-/// deflate data, and the first of them it does not read follows the end. When none is left, one more byte is read only
-/// by an inflater that did not reach the end of the deflate data.
+/// The managed <see cref="DeflateInflater"/> decodes the deflate data into a window of the last 32 KiB and the bytes
+/// decoded after them, and <see cref="Inflate"/> returns them where they are. A step of the data (a block header, a code
+/// and its extra bits) that a piece holds only in part is decoded once the next piece completes it: its bytes are kept and
+/// copied before the next piece, and they are not <see cref="Available"/>. The zlib header (compression method 8, a
+/// window of at most 32 KiB, no preset dictionary, check bits) and the Adler-32 trailer are read here; the decoder reports
+/// where the deflate data ends, so the trailer is the 4 bytes that follow it, and the checksum is computed with the
+/// vectorized <see cref="Adler32"/>.
 /// </para>
 /// </remarks>
 internal sealed class PngZlibInflater : IDisposable
 {
-    private readonly bool _rawDeflate;
+    /// <summary>The longest distance of a match: the bytes of history kept when the window slides.</summary>
+    private const int HistoryLength = 32 * 1024;
 
-#if NET11_0_OR_GREATER
+    /// <summary>
+    /// The smallest storage of a pushed piece: it holds the bytes kept from the previous piece, up to the length of a
+    /// dynamic block header (563 bytes), and the next bytes.
+    /// </summary>
+    public const int MinimumBufferLength = 1024;
+
+    /// <summary>The most bytes decoded ahead of those returned (errors are reported that far ahead at most).</summary>
+    private const int ReadAhead = 32 * 1024;
+
+    private readonly bool _rawDeflate;
     private readonly byte[] _buffer;
-    private DeflateDecoder? _decoder = new();
+    private readonly byte[] _window;
+    private readonly long _outputLimit;
+    private DeflateInflater? _inflater = DeflateInflater.Rent();
+    private long _decoded;
+
+    // The pushed bytes not read yet: [_offset, _length); the bytes of a step that needs more data are kept (_kept)
     private int _offset;
     private int _length;
+    private bool _kept;
+
+    // The decoded bytes not returned yet: [_pending, _windowPosition)
+    private int _pending;
+    private int _windowPosition;
     private Stage _stage;
 
     // The bytes of the zlib header or of the Adler-32 trailer read so far
@@ -51,14 +59,29 @@ internal sealed class PngZlibInflater : IDisposable
     private uint _field;
     private uint _adler = Adler32.Compute([]);
 
-    /// <param name="buffer">The storage of one pushed piece (its capacity bounds each push).</param>
+    /// <param name="buffer">The storage of one pushed piece (its capacity bounds each push), of <see cref="MinimumBufferLength"/> bytes at least.</param>
+    /// <param name="window">
+    /// The storage of the decoded bytes: at least <see cref="GetWindowLength"/> bytes for the length of the data of the
+    /// image (a longer window slides less often).
+    /// </param>
+    /// <param name="outputLimit">
+    /// The most bytes to decode: the data of the image, and one byte more that shows that the data is longer (none when the
+    /// data after it is not decoded, as for the first passes of a reduced Adam7 image).
+    /// </param>
     /// <param name="rawDeflate">Whether the datastream is raw deflate data (Apple CgBI) instead of a zlib datastream.</param>
-    public PngZlibInflater(byte[] buffer, bool rawDeflate)
+    public PngZlibInflater(byte[] buffer, byte[] window, long outputLimit, bool rawDeflate)
     {
         ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentOutOfRangeException.ThrowIfNegative(outputLimit);
+        ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, MinimumBufferLength, nameof(buffer));
+        ArgumentOutOfRangeException.ThrowIfLessThan(window.Length, GetWindowLength(outputLimit), nameof(window));
         _buffer = buffer;
+        _window = window;
+        _outputLimit = outputLimit;
         _rawDeflate = rawDeflate;
         _stage = rawDeflate ? Stage.Deflate : Stage.Header;
+        _inflater.Reset();
     }
 
     private enum Stage
@@ -67,71 +90,129 @@ internal sealed class PngZlibInflater : IDisposable
         Deflate,
         Trailer,
         End,
+
+        /// <summary>The output limit was reached: nothing more is decoded.</summary>
+        Limit,
     }
 
     /// <summary>Gets the number of pushed bytes not read yet (after the end of the datastream: the bytes that follow it).</summary>
-    public int Available => _length - _offset;
+    public int Available => _kept ? 0 : _length - _offset;
+
+    /// <summary>Gets the length of the window of decoded bytes for an output limit.</summary>
+    /// <param name="dataLength">The output limit (the length of the decompressed data of the image, and one byte).</param>
+    /// <remarks>
+    /// The window holds the data and 1 KiB more, or 32 KiB of history and 64 KiB of decoded bytes: a window that holds
+    /// the data never slides, the bytes the decoder does not take before more data are decoded show that the data is
+    /// longer than the image, and the decoder always has 258 bytes (a match) of room once the window returned its bytes.
+    /// </remarks>
+    public static int GetWindowLength(long dataLength) => (int)Math.Min(HistoryLength + (64 * 1024), dataLength + 1024);
 
     /// <summary>Copies the next piece of compressed data; the previous piece must have been read completely.</summary>
-    /// <returns>The number of bytes copied (at most the buffer capacity).</returns>
+    /// <returns>The number of bytes copied (at most the buffer capacity, less the bytes kept from the previous piece).</returns>
     public int Push(ReadOnlySpan<byte> compressed)
     {
+        ObjectDisposedException.ThrowIf(_inflater is null, this);
         if (Available != 0)
             throw new InvalidOperationException("The previous compressed piece was not consumed by the inflater.");
 
-        var count = Math.Min(compressed.Length, _buffer.Length);
-        compressed[..count].CopyTo(_buffer);
+        // The bytes of a step that the previous piece holds only in part come first
+        var kept = _length - _offset;
+        _buffer.AsSpan(_offset, kept).CopyTo(_buffer);
+        var count = Math.Min(compressed.Length, _buffer.Length - kept);
+        compressed[..count].CopyTo(_buffer.AsSpan(kept));
         _offset = 0;
-        _length = count;
+        _length = kept + count;
+        _kept = false;
         return count;
     }
 
     /// <summary>Decompresses the next bytes of the datastream.</summary>
-    /// <returns>The number of bytes written; 0 when more compressed data is needed or the datastream ended.</returns>
+    /// <param name="maximum">The largest number of bytes to return.</param>
+    /// <returns>
+    /// The decompressed bytes, valid until the next call; none when more compressed data is needed or the datastream
+    /// ended.
+    /// </returns>
     /// <exception cref="InvalidImageContentException">The datastream is invalid (header, deflate data or checksum).</exception>
-    public int Inflate(Span<byte> destination)
+    public ReadOnlySpan<byte> Inflate(int maximum)
     {
-        var decoder = _decoder ?? throw new ObjectDisposedException(nameof(PngZlibInflater));
-        var written = 0;
+        var inflater = _inflater ?? throw new ObjectDisposedException(nameof(PngZlibInflater));
         while (true)
         {
+            if (_pending < _windowPosition)
+            {
+                var count = Math.Min(maximum, _windowPosition - _pending);
+                var start = _pending;
+                _pending += count;
+                return _window.AsSpan(start, count);
+            }
+
             switch (_stage)
             {
                 case Stage.Header:
                     if (!TryReadField(2))
-                        return written;
+                        return [];
 
-                    ValidateHeader(_field);
+                    if (!DeflateInflater.IsValidZlibHeader((ushort)_field))
+                        throw Invalid("The zlib header of the PNG image data is invalid.");
+
                     (_field, _fieldLength) = (0, 0);
                     _stage = Stage.Deflate;
                     break;
 
                 case Stage.Deflate:
                 {
-                    var target = destination[written..];
-                    if (target.IsEmpty)
-                        return written;
+                    if (_kept)
+                        return [];
 
-                    var status = decoder.Decompress(_buffer.AsSpan(_offset, _length - _offset), target, out var consumed, out var produced);
-                    _offset += consumed;
-                    written += produced;
+                    // The output ends at the limit (a match may then be copied in part, nothing is decoded after it), else
+                    // where a step that does not fit is decoded after a slide
+                    var start = _windowPosition;
+                    var end = (int)Math.Min(Math.Min(_window.Length, start + ReadAhead), start + (_outputLimit - _decoded));
+                    var atLimit = start + (_outputLimit - _decoded) == end;
+                    var status = inflater.Decode(_buffer.AsSpan(0, _length), ref _offset, _window.AsSpan(0, end), ref _windowPosition, partialMatches: atLimit);
+                    _decoded += _windowPosition - start;
                     if (!_rawDeflate)
                     {
-                        _adler = Adler32.Append(_adler, target[..produced]);
+                        _adler = Adler32.Append(_adler, _window.AsSpan(start, _windowPosition - start));
                     }
 
                     switch (status)
                     {
-                        case OperationStatus.Done:
+                        case InflateStatus.Done:
                             _stage = _rawDeflate ? Stage.End : Stage.Trailer;
                             break;
 
-                        case OperationStatus.InvalidData:
+                        case InflateStatus.InvalidData:
                             throw Invalid(_rawDeflate ? "The deflate datastream of the Apple CgBI image data is invalid." : "The zlib datastream of the PNG image data is invalid.");
 
+                        case InflateStatus.NeedMoreData:
+                            // The bytes left are the start of a step: they wait for the next piece
+                            _kept = true;
+                            break;
+
+                        case InflateStatus.DestinationTooSmall when atLimit:
+                            _stage = Stage.Limit;
+                            break;
+
+                        case InflateStatus.DestinationTooSmall when end < _window.Length:
+                            // The bytes decoded ahead are returned first
+                            break;
+
                         default:
-                            // NeedMoreData (every pushed byte was read) or DestinationTooSmall
-                            return written;
+                            // The window is full and every byte of it was returned: the last 32 KiB stay, the history of
+                            // the next matches. A window that holds the data of the image has room until the data is
+                            // longer than the image, which the bytes not returned yet show
+                            if (start == _windowPosition)
+                            {
+                                if (_windowPosition < HistoryLength)
+                                    throw Invalid("The PNG image data decompresses to more bytes than the image needs.");
+
+                                _window.AsSpan(_windowPosition - HistoryLength, HistoryLength).CopyTo(_window);
+                                _windowPosition = HistoryLength;
+                                _pending = HistoryLength;
+                            }
+
+                            break;
                     }
 
                     break;
@@ -139,7 +220,7 @@ internal sealed class PngZlibInflater : IDisposable
 
                 case Stage.Trailer:
                     if (!TryReadField(4))
-                        return written;
+                        return [];
 
                     if (_field != _adler)
                         throw Invalid("The Adler-32 checksum of the zlib datastream of the PNG image data does not match its decompressed bytes.");
@@ -148,7 +229,7 @@ internal sealed class PngZlibInflater : IDisposable
                     break;
 
                 default:
-                    return written;
+                    return [];
             }
         }
     }
@@ -157,7 +238,7 @@ internal sealed class PngZlibInflater : IDisposable
     /// <exception cref="InvalidImageContentException">The datastream does not end (truncated).</exception>
     public void Complete()
     {
-        ObjectDisposedException.ThrowIf(_decoder is null, this);
+        ObjectDisposedException.ThrowIf(_inflater is null, this);
         if (_stage != Stage.End)
         {
             throw Invalid(_rawDeflate
@@ -168,9 +249,14 @@ internal sealed class PngZlibInflater : IDisposable
 
     public void Dispose()
     {
-        _decoder?.Dispose();
-        _decoder = null;
+        if (_inflater is { } inflater)
+        {
+            _inflater = null;
+            DeflateInflater.Return(inflater);
+        }
     }
+
+    private static InvalidImageContentException Invalid(string message) => new(message, ImageFormat.Png);
 
     /// <summary>Reads the bytes of the header or the trailer (big-endian) until it has <paramref name="length"/> of them.</summary>
     /// <returns><see langword="false"/> when every pushed byte was read before.</returns>
@@ -187,191 +273,4 @@ internal sealed class PngZlibInflater : IDisposable
 
         return true;
     }
-#else
-    // The bytes after the end of the deflate data: the Adler-32 trailer of a zlib datastream, none for raw deflate data
-    private readonly int _trailerLength;
-
-    // The last pushed bytes, not given to the inflater yet: those that may follow the end of the deflate data
-    private HeldBytes _held;
-    private int _heldLength;
-
-    // Whether the inflater reached the end of the deflate data: it does not read the bytes that follow
-    private bool _ended;
-    private InflateFeedStream? _feed;
-    private DeflateStream? _deflate;
-    private int _headerLength;
-    private uint _header;
-    private uint _adler = Adler32.Compute([]);
-
-    /// <param name="buffer">The storage of one pushed piece (its capacity bounds each push).</param>
-    /// <param name="rawDeflate">Whether the datastream is raw deflate data (Apple CgBI) instead of a zlib datastream.</param>
-    public PngZlibInflater(byte[] buffer, bool rawDeflate)
-    {
-        ArgumentNullException.ThrowIfNull(buffer);
-        _rawDeflate = rawDeflate;
-        _trailerLength = rawDeflate ? 0 : 4;
-        _headerLength = rawDeflate ? -1 : 0;
-        _feed = new InflateFeedStream(buffer);
-        _deflate = new DeflateStream(_feed, CompressionMode.Decompress, leaveOpen: true);
-    }
-
-    /// <summary>Gets the number of pushed bytes not read by the inflater yet (a finished inflater stops reading).</summary>
-    public int Available => _feed?.Available ?? 0;
-
-    /// <summary>Copies the next piece of compressed data; the previous piece must have been read completely.</summary>
-    /// <returns>The number of bytes copied (at most the buffer capacity).</returns>
-    public int Push(ReadOnlySpan<byte> compressed)
-    {
-        var feed = _feed ?? throw new ObjectDisposedException(nameof(PngZlibInflater));
-        var header = 0;
-        while (_headerLength is >= 0 and < 2 && header < compressed.Length)
-        {
-            _header = (_header << 8) | compressed[header++];
-            _headerLength++;
-        }
-
-        // The bytes held back from the previous piece come first, and the last bytes of the result are held back in turn
-        Span<byte> held = _held;
-        var count = feed.Push(held[.._heldLength], compressed[header..]);
-        _heldLength = feed.Withhold(held[..(_trailerLength + 1)]);
-        return header + count;
-    }
-
-    /// <summary>Decompresses the next bytes of the datastream.</summary>
-    /// <returns>The number of bytes written; 0 when more compressed data is needed or the datastream ended.</returns>
-    /// <exception cref="InvalidImageContentException">The datastream is invalid (header or deflate data).</exception>
-    public int Inflate(Span<byte> destination)
-    {
-        var feed = _feed ?? throw new ObjectDisposedException(nameof(PngZlibInflater));
-        if (_headerLength >= 0)
-        {
-            if (_headerLength < 2)
-                return 0;
-
-            ValidateHeader(_header);
-            _headerLength = -1;
-        }
-
-        var read = Read(destination);
-
-        // The inflater reads ahead and a finished inflater ignores the bytes it read after the end of the deflate data. It
-        // starves before the bytes held back: they are given one at a time, so that it reads none after the end. Every
-        // byte is deflate data until one is not read: the inflater ended, and that byte is held back again (the start of
-        // the trailer, or extra data). So the rows of a datastream that is not complete yet are all decoded
-        while (read == 0 && !destination.IsEmpty && !_ended && feed.Available == 0 && _heldLength > 0)
-        {
-            Span<byte> held = _held;
-            feed.Push(held[..1]);
-            read = Read(destination);
-            if (read == 0 && feed.Available == 1)
-            {
-                feed.Withhold(held[..1]);
-                _ended = true;
-                break;
-            }
-
-            held[1.._heldLength].CopyTo(held);
-            _heldLength--;
-        }
-
-        if (!_rawDeflate)
-        {
-            _adler = Adler32.Append(_adler, destination[..read]);
-        }
-
-        return read;
-    }
-
-    /// <summary>Validates that the datastream ended, once all its compressed data was pushed and inflated.</summary>
-    /// <exception cref="InvalidImageContentException">The datastream does not end (truncated) or is followed by extra data.</exception>
-    public void Complete()
-    {
-        var feed = _feed;
-        ObjectDisposedException.ThrowIf(feed is null, this);
-        Span<byte> probe = stackalloc byte[1];
-        if (!_ended && _heldLength > 0 && feed.Available == 0 && _headerLength < 0)
-        {
-            // The bytes held back are given to the inflater until it ends (it produces no byte: the image is complete)
-            Inflate(probe);
-        }
-
-        if (feed.Available != 0 || _heldLength > _trailerLength)
-        {
-            throw Invalid(_rawDeflate
-                ? "The Apple CgBI image data has extra bytes after the end of its deflate datastream."
-                : "The PNG image data has extra bytes after the end of its zlib datastream.");
-        }
-
-        // Every pushed byte was read: one more byte is read only by an inflater that did not reach the end of the deflate
-        // data
-        if (!_ended && _heldLength == 0 && _headerLength < 0)
-        {
-            feed.Push([0]);
-            try
-            {
-                _ended = _deflate!.Read(probe) == 0 && feed.Available == 1;
-            }
-            catch (Exception exception) when (exception is InvalidDataException or IOException)
-            {
-                // Inflating the probe failed: the deflate data goes on
-            }
-        }
-
-        if (!_ended || _heldLength < _trailerLength)
-        {
-            throw Invalid(_rawDeflate
-                ? "The deflate datastream of the Apple CgBI image data does not end with its final block (truncated datastream)."
-                : "The PNG image data does not end with the Adler-32 checksum of its zlib datastream (truncated datastream).");
-        }
-
-        if (!_rawDeflate && BinaryPrimitives.ReadUInt32BigEndian(_held) != _adler)
-            throw Invalid("The Adler-32 checksum of the zlib datastream of the PNG image data does not match its decompressed bytes.");
-    }
-
-    public void Dispose()
-    {
-        _deflate?.Dispose();
-        _deflate = null;
-        _feed?.Dispose();
-        _feed = null;
-    }
-
-    private int Read(Span<byte> destination)
-    {
-        try
-        {
-            return _deflate!.Read(destination);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw Invalid(_rawDeflate ? "The deflate datastream of the Apple CgBI image data is invalid." : "The zlib datastream of the PNG image data is invalid.", exception);
-        }
-        catch (IOException exception)
-        {
-            // The feed is in memory and never fails: an IOException is the BCL's (internal) ZLibException for zlib error
-            // codes that are not data errors
-            throw Invalid(_rawDeflate ? "The deflate datastream of the Apple CgBI image data is invalid." : "The zlib datastream of the PNG image data is invalid.", exception);
-        }
-    }
-
-    // The Adler-32 trailer and one byte, inline, so that they need no buffer of the allocation scope
-    [InlineArray(5)]
-    private struct HeldBytes
-    {
-        private byte _element;
-    }
-#endif
-
-    /// <summary>
-    /// Validates a zlib header (RFC 1950, section 2.2) as zlib does for a 32 KiB window: compression method 8, a window of
-    /// at most 32 KiB, check bits, and no preset dictionary, which PNG forbids.
-    /// </summary>
-    private static void ValidateHeader(uint header)
-    {
-        var method = header >> 8;
-        if ((method & 0x0F) != 8 || (method >> 4) > 7 || header % 31 != 0 || (header & 0x20) != 0)
-            throw Invalid("The zlib header of the PNG image data is invalid.");
-    }
-
-    private static InvalidImageContentException Invalid(string message, Exception? innerException = null) => new(message, ImageFormat.Png, innerException);
 }

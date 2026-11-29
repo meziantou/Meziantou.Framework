@@ -383,6 +383,329 @@ public sealed class InputLayerTests
     }
 
     [Theory]
+    [InlineData("stored", "010300fcff616263", "616263")]
+    [InlineData("stored-empty", "010000ffff", "")]
+    [InlineData("fixed-empty", "0300", "")]
+    [InlineData("fixed-distance-1", "4b1c0549600800", null)]
+    [InlineData("fixed-length-284-with-31-extra", "ab18f90000", null)]
+    [InlineData("dynamic-single-distance-code", "05c0010900000080a0adf67f44ca", "616261")]
+    [InlineData("dynamic-match", "0dc0010900000080a0adf57f44890b", "6162626262")]
+    [InlineData("dynamic-no-distance-code", "0dc0010900000080a0adf57f4441", "61")]
+    public void DeflateInflaterDecodesEachBlockType(string name, string hex, string? expectedHex)
+    {
+        var data = Convert.FromHexString(hex);
+        var output = InflateRaw(data, out var status, out var consumed);
+        Assert.Equal(InflateStatus.Done, status, name);
+        Assert.Equal(data.Length, consumed, name);
+        if (expectedHex is not null)
+        {
+            Assert.Equal(Convert.FromHexString(expectedHex), output, name);
+        }
+
+        Assert.Equal(InflateWithDeflateStream(data), output, name);
+        for (var pieceSize = 1; pieceSize <= data.Length; pieceSize++)
+        {
+            Assert.Equal(output, InflateRawInPieces(data, pieceSize, out status), name);
+            Assert.Equal(InflateStatus.Done, status, name);
+        }
+
+        for (var length = 0; length < data.Length; length++)
+        {
+            InflateRaw(data.AsSpan(0, length).ToArray(), out status, out _);
+            Assert.Equal(InflateStatus.NeedMoreData, status, name);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeflateInflaterCopiesOverlappingMatchesAndTheLongestLengths()
+    {
+        // 'a', then 258 bytes at distance 1, 'b', 5 bytes at distance 2; 'x' then 258 bytes as length symbol 284 and 31 extra bits
+        Assert.Equal([(byte)'a', .. Enumerable.Repeat((byte)'a', 258), (byte)'b', (byte)'a', (byte)'b', (byte)'a', (byte)'b', (byte)'a'], InflateRaw(Convert.FromHexString("4b1c0549600800"), out _, out _));
+        Assert.Equal(Enumerable.Repeat((byte)'x', 259).ToArray(), InflateRaw(Convert.FromHexString("ab18f90000"), out _, out _));
+
+        // Every distance from 1 to 40 and every length from 3 to 258: the 16-byte copies and the patterns of the short distances
+        var data = new byte[200_000];
+        var random = new Random(42);
+        var position = 0;
+        while (position < data.Length)
+        {
+            var distance = Math.Min(position, 1 + random.Next(40));
+            var length = Math.Min(data.Length - position, 3 + random.Next(256));
+            for (var i = 0; i < length; i++)
+            {
+                data[position + i] = distance == 0 ? (byte)random.Next(256) : data[position + i - distance];
+            }
+
+            position += length;
+            data[position - 1] = (byte)random.Next(256);
+        }
+
+        foreach (var level in (int[])[1, 6, 9])
+        {
+            var compressed = DeflateWithZLibStream(data, level, ZLibCompressionStrategy.Default)[2..^4];
+            Assert.Equal(data, InflateRaw(compressed, out var status, out _));
+            Assert.Equal(InflateStatus.Done, status);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeflateInflaterCopiesMatchesAtTheFullWindowDistance()
+    {
+        // A stored block of 32768 bytes, then a fixed block: 258 then 3 bytes at distance 32768
+        var block = new byte[32768];
+        new Random(5).NextBytes(block);
+        byte[] data = [0x00, 0x00, 0x80, 0xFF, 0x7F, .. block, .. Convert.FromHexString("1bbdff1f78ff3f00")];
+        byte[] expected = [.. block, .. block.AsSpan(0, 258), .. block.AsSpan(258, 3)];
+        Assert.Equal(expected, InflateRaw(data, out var status, out _));
+        Assert.Equal(InflateStatus.Done, status);
+        Assert.Equal(expected, InflateWithDeflateStream(data));
+
+        // In a window that slides: the 32 KiB of history are kept
+        Assert.Equal(expected, InflateRawInPieces(data, 1000, out status));
+        Assert.Equal(InflateStatus.Done, status);
+    }
+
+    [Theory]
+    [InlineData("stored-bad-length", "010300fdff616263")]
+    [InlineData("block-type-3", "0700")]
+    [InlineData("fixed-distance-too-far", "4b044200")]
+    [InlineData("fixed-literal-length-286", "1b03")]
+    [InlineData("fixed-distance-30", "4b043e00")]
+    [InlineData("dynamic-match-without-distance-code", "0dc0010900000080a0adf57f44c120")]
+    [InlineData("dynamic-missing-end-of-block", "05c0010900000080a0adfaff84")]
+    [InlineData("dynamic-over-subscribed", "05c0010900000080a0adfa7f8402")]
+    [InlineData("dynamic-incomplete", "05c0010900000080a0adf57f4402")]
+    [InlineData("dynamic-too-many-distance-codes", "0dde01090000008020")]
+    [InlineData("dynamic-repeat-first", "0d8005090000008002")]
+    [InlineData("dynamic-repeat-beyond", "0dc0010900000080a0adf57f44fd07")]
+    [InlineData("dynamic-precode-over-subscribed", "0dc081040000004010")]
+    [InlineData("dynamic-precode-incomplete", "0dc001080000008020")]
+    [InlineData("dynamic-all-zero-precode", "0d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")]
+    public void DeflateInflaterRejectsWhatZlibRejects(string name, string hex)
+    {
+        var data = Convert.FromHexString(hex);
+        InflateRaw(data, out var status, out _);
+        Assert.Equal(InflateStatus.InvalidData, status, name);
+        Assert.Throws<InvalidDataException>(() => InflateWithDeflateStream(data));
+        InflateRawInPieces(data, 1, out status);
+        Assert.Equal(InflateStatus.InvalidData, status, name);
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DeflateInflaterAgreesWithZLibStream()
+    {
+        // Random, repetitive, skewed (long codes, subtables) and image data, with every level and strategy of zlib
+        var random = new Random(1234);
+        var noise = new byte[70_000];
+        random.NextBytes(noise);
+        var skewed = new byte[100_000];
+        for (var i = 0; i < skewed.Length; i++)
+        {
+            skewed[i] = (byte)Math.Min(255, (int)(-Math.Log(1 - random.NextDouble()) * 3));
+        }
+
+        var image = Codecs.SyntheticImages.Zlib([.. Enumerable.Range(0, 120_000).Select(value => (byte)((value * value) >> 9))]);
+        byte[][] inputs = [[], [42], noise, skewed, image, [.. Enumerable.Repeat((byte)7, 100_000)], [.. "Meziantou.Framework.Imaging deflate data "u8.ToArray().SelectMany(b => new[] { b, b })]];
+        var inflater = new DeflateInflater();
+        foreach (var data in inputs)
+        {
+            foreach (var strategy in (ZLibCompressionStrategy[])[ZLibCompressionStrategy.Default, ZLibCompressionStrategy.Filtered, ZLibCompressionStrategy.HuffmanOnly, ZLibCompressionStrategy.RunLengthEncoding, ZLibCompressionStrategy.Fixed])
+            {
+                for (var level = 0; level <= 9; level++)
+                {
+                    // A stream without data writes nothing on .NET 10, which is not a zlib datastream
+                    var compressed = DeflateWithZLibStream(data, level, strategy);
+                    if (compressed.Length == 0)
+                        continue;
+
+                    var output = new byte[data.Length];
+                    Assert.Equal(InflateStatus.Done, inflater.DecompressZlib(compressed, output, out var consumed, out var written));
+                    Assert.Equal(compressed.Length, consumed);
+                    Assert.Equal(data.Length, written);
+                    Assert.Equal(data, output);
+                    Assert.Equal(data, InflateRawInPieces(compressed[2..^4], 4096, out _));
+
+                    // A wrong checksum, a truncated datastream, and the bytes after it
+                    compressed[^1] ^= 1;
+                    Assert.Equal(InflateStatus.InvalidData, inflater.DecompressZlib(compressed, output, out _, out _));
+                    compressed[^1] ^= 1;
+                    Assert.Equal(InflateStatus.NeedMoreData, inflater.DecompressZlib(compressed.AsSpan(0, compressed.Length - 1), output, out _, out _));
+                    Assert.Equal(InflateStatus.Done, inflater.DecompressZlib([.. compressed, 1, 2, 3], output, out consumed, out _));
+                    Assert.Equal(compressed.Length, consumed);
+                }
+            }
+        }
+
+        // Corrupted datastreams: the same result as zlib-ng, and the same bytes when both decompress them
+        var reference = new byte[1 << 20];
+        var actual = new byte[1 << 20];
+        for (var i = 0; i < 3000; i++)
+        {
+            var data = inputs[2 + (i % 5)];
+            var compressed = DeflateWithZLibStream(data.AsSpan(0, Math.Min(data.Length, 5000)).ToArray(), i % 10, ZLibCompressionStrategy.Default);
+            for (var flips = random.Next(1, 4); flips > 0; flips--)
+            {
+                compressed[random.Next(2, compressed.Length)] ^= (byte)(1 << random.Next(8));
+            }
+
+            var status = inflater.DecompressZlib(compressed, actual, out _, out var written);
+            var expected = InflateWithZLibStream(compressed, reference, out var expectedWritten);
+            Assert.Equal(expected, status == InflateStatus.Done);
+            if (expected)
+            {
+                Assert.Equal(reference.AsSpan(0, expectedWritten).ToArray(), actual.AsSpan(0, written).ToArray());
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void PngZlibInflaterKeepsThePiecesOfAStepAndSlidesItsWindow()
+    {
+        // Image data larger than the window (it slides), pushed in pieces of 1 to 300 bytes
+        var data = new byte[300_000];
+        new Random(3).NextBytes(data.AsSpan(0, 1000));
+        for (var i = 1000; i < data.Length; i++)
+        {
+            data[i] = (byte)(data[i - 997] + (i % 3));
+        }
+
+        var compressed = DeflateWithZLibStream(data, 9, ZLibCompressionStrategy.Default);
+        foreach (var pieceSize in (int[])[1, 7, 300])
+        {
+            using var inflater = new PngZlibInflater(new byte[PngZlibInflater.MinimumBufferLength], new byte[PngZlibInflater.GetWindowLength(data.Length + 1)], data.Length + 1, rawDeflate: false);
+            var output = new List<byte>(data.Length);
+            var pushed = 0;
+            while (true)
+            {
+                ReadOnlySpan<byte> inflated;
+                while (!(inflated = inflater.Inflate(5000)).IsEmpty)
+                {
+                    output.AddRange(inflated);
+                }
+
+                if (pushed == compressed.Length)
+                    break;
+
+                Assert.Equal(0, inflater.Available);
+                pushed += inflater.Push(compressed.AsSpan(pushed, Math.Min(pieceSize, compressed.Length - pushed)));
+            }
+
+            inflater.Complete();
+            Assert.Equal(0, inflater.Available);
+            Assert.Equal(data, output.ToArray());
+        }
+    }
+
+    private static byte[] DeflateWithZLibStream(byte[] data, int level, ZLibCompressionStrategy strategy)
+    {
+        using var output = new MemoryStream();
+        using (var zlib = new ZLibStream(output, new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = strategy }, leaveOpen: true))
+        {
+            zlib.Write(data);
+        }
+
+        return output.ToArray();
+    }
+
+    private static byte[] InflateWithDeflateStream(byte[] data)
+    {
+        using var deflate = new DeflateStream(new MemoryStream(data), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        deflate.CopyTo(output);
+        return output.ToArray();
+    }
+
+    /// <summary>Decompresses a zlib datastream with the decoder of the base class library.</summary>
+    /// <returns>Whether the datastream is complete and valid.</returns>
+    private static bool InflateWithZLibStream(byte[] data, byte[] output, out int written)
+    {
+        written = 0;
+        try
+        {
+            using var zlib = new ZLibStream(new MemoryStream(data), CompressionMode.Decompress);
+            int read;
+            while ((read = zlib.Read(output, written, output.Length - written)) > 0)
+            {
+                written += read;
+            }
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException)
+        {
+            return false;
+        }
+
+        // ZLibStream reports a truncated datastream as a clean end: a complete one ends with the checksum of its bytes
+        return data.Length >= 6 && BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(data.Length - 4)) == Adler32.Compute(output.AsSpan(0, written)) && IsCompleteZlibDatastream(data);
+    }
+
+    private static bool IsCompleteZlibDatastream(byte[] data)
+    {
+        var inflater = new DeflateInflater();
+        inflater.Reset();
+        var position = 2;
+        var written = 0;
+        return inflater.Decode(data, ref position, new byte[1 << 20], ref written, partialMatches: true) == InflateStatus.Done && position == data.Length - 4;
+    }
+
+    private static byte[] InflateRaw(byte[] data, out InflateStatus status, out int consumed)
+    {
+        var inflater = new DeflateInflater();
+        inflater.Reset();
+        var output = new byte[1 << 20];
+        consumed = 0;
+        var written = 0;
+        status = inflater.Decode(data, ref consumed, output, ref written, partialMatches: true);
+        return output.AsSpan(0, written).ToArray();
+    }
+
+    /// <summary>Decodes raw deflate data pushed in pieces into a window that slides, as the PNG decoder does.</summary>
+    private static byte[] InflateRawInPieces(byte[] data, int pieceSize, out InflateStatus status)
+    {
+        var inflater = new DeflateInflater();
+        inflater.Reset();
+        var window = new byte[32768 + 1024];
+        var input = new byte[pieceSize + 1024];
+        var inputLength = 0;
+        var pushed = 0;
+        var windowPosition = 0;
+        var flushed = 0;
+        var result = new List<byte>();
+        while (true)
+        {
+            var inputPosition = 0;
+            status = inflater.Decode(input.AsSpan(0, inputLength), ref inputPosition, window, ref windowPosition, partialMatches: false);
+            result.AddRange(window.AsSpan(flushed, windowPosition - flushed));
+            flushed = windowPosition;
+            if (status is InflateStatus.Done or InflateStatus.InvalidData)
+                return [.. result];
+
+            if (status == InflateStatus.DestinationTooSmall)
+            {
+                window.AsSpan(windowPosition - 32768, 32768).CopyTo(window);
+                windowPosition = 32768;
+                flushed = 32768;
+            }
+
+            input.AsSpan(inputPosition, inputLength - inputPosition).CopyTo(input);
+            inputLength -= inputPosition;
+            if (status == InflateStatus.NeedMoreData)
+            {
+                if (pushed == data.Length)
+                    return [.. result];
+
+                var count = Math.Min(pieceSize, data.Length - pushed);
+                data.AsSpan(pushed, count).CopyTo(input.AsSpan(inputLength));
+                inputLength += count;
+                pushed += count;
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(4)]
     [InlineData(5)]

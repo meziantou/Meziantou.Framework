@@ -175,6 +175,45 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## libdeflate
+
+- Project: libdeflate, a library for DEFLATE, zlib and gzip compression and decompression
+- Source: <https://github.com/ebiggers/libdeflate>
+- License: <https://github.com/ebiggers/libdeflate/blob/v1.26/COPYING>
+- Version: 1.26 (commit 92e6a0db9fa848d742f9eb286c92afc60f2c3dda)
+- Used for: the design of the DEFLATE decoder (`Internals/Compression/DeflateInflater.cs`), after
+  `lib/deflate_decompress.c` and `lib/decompress_template.h`: decoding tables of 11, 8 and 7 bits whose entries hold the
+  decoded value with the numbers of bits of the code and of its extra bits, subtables for the longer codes, the sizes of
+  the tables (`LITLEN_ENOUGH`, `OFFSET_ENOUGH`, `PRECODE_ENOUGH`), and a fast loop that refills a 64-bit bit buffer
+  without a branch, decodes several literals per refill and copies matches by whole words. The code was written for
+  the library (the rules of zlib for the codes it accepts, the resumable decoding of streamed input, the vectorized
+  copies of the matches).
+
+```
+Copyright 2016 Eric Biggers
+Copyright 2024 Google LLC
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## ImageProcessor
 
 - Project: ImageProcessor, an image processing library for .NET

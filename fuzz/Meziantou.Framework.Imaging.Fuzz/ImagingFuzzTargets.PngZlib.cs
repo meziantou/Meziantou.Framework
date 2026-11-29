@@ -47,16 +47,17 @@ public static partial class ImagingFuzzTargets
         if (zlib.Length == 0)
             return;
 
-        using var inflater = new PngZlibInflater(new byte[pieceSize], rawDeflate: false);
+        using var inflater = new PngZlibInflater(new byte[PngZlibInflater.MinimumBufferLength], new byte[PngZlibInflater.GetWindowLength(data.Length + 1)], data.Length + 1, rawDeflate: false);
         var output = new byte[data.Length + 1];
         var written = 0;
         var pushed = 0;
         while (true)
         {
-            int read;
-            while ((read = inflater.Inflate(output.AsSpan(written))) > 0)
+            ReadOnlySpan<byte> read;
+            while (!(read = inflater.Inflate(output.Length - written)).IsEmpty)
             {
-                written += read;
+                read.CopyTo(output.AsSpan(written));
+                written += read.Length;
             }
 
             if (pushed == zlib.Length)

@@ -27,6 +27,12 @@ public class ExrBenchmarks : IDisposable
     private byte[] _piz = null!;
     private byte[] _zipRgb = null!;
 
+    /// <summary>Gets the file of the ZIP compression (after <see cref="Setup"/>).</summary>
+    internal byte[] ZipFile => _zip;
+
+    /// <summary>Gets the file of the ZIPS compression (after <see cref="Setup"/>).</summary>
+    internal byte[] ZipsFile => _zips;
+
     /// <summary>Gets or sets <see cref="ImageConfiguration.MaxDegreeOfParallelism"/> (1 is the default configuration).</summary>
     [Params(1, 8)]
     public int Workers { get; set; } = 1;

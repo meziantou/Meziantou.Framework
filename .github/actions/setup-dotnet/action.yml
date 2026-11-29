@@ -8,5 +8,4 @@ runs:
       with:
         global-json-file: global.json
         dotnet-version: |
-          9.0.x
-          8.0.x
+          10.0.x

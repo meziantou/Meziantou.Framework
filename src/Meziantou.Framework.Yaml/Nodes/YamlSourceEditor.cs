@@ -472,25 +472,28 @@ internal static class YamlSourceEditor
                 return false;
         }
 
-        var current = mapping.ToList();
-        var originalIndexes = new int[current.Count];
+        var originalIndexes = new int[mapping.Count];
+        var isKept = new bool[keys.Length];
+        Dictionary<YamlNode, int>? positions = null;
         var lastOriginal = -1;
-        for (var i = 0; i < current.Count; i++)
+        for (var i = 0; i < mapping.Count; i++)
         {
-            originalIndexes[i] = Array.FindIndex(keys, key => ReferenceEquals(key, current[i].Key));
-            if (originalIndexes[i] >= 0)
+            var k = IndexOfOriginal(mapping[i].Key, keys, lastOriginal, ref positions);
+            originalIndexes[i] = k;
+            if (k >= 0)
             {
-                if (originalIndexes[i] <= lastOriginal)
+                if (k <= lastOriginal)
                     return false;
 
-                lastOriginal = originalIndexes[i];
+                lastOriginal = k;
+                isKept[k] = true;
             }
         }
 
         // Removed entries
         for (var k = 0; k < keys.Length; k++)
         {
-            if (Array.IndexOf(originalIndexes, k) < 0)
+            if (!isKept[k])
             {
                 edits.Add(new Edit(LineStart(source, StartOf(keys[k]).Index), EntryEnd(source, keys, values, k), ""));
             }
@@ -498,9 +501,9 @@ internal static class YamlSourceEditor
 
         // Kept and added entries
         var pending = new StringBuilder();
-        for (var i = 0; i < current.Count; i++)
+        for (var i = 0; i < mapping.Count; i++)
         {
-            var (key, value) = current[i];
+            var (key, value) = mapping[i];
             var k = originalIndexes[i];
             if (k < 0)
             {
@@ -545,6 +548,29 @@ internal static class YamlSourceEditor
         return true;
     }
 
+    // The position of a node among the original ones, or -1 for a new node. The kept nodes are usually in their order: the
+    // original after the last one found is tried first, then the others, by their positions in a larger collection.
+    private static int IndexOfOriginal(YamlNode node, YamlNode[] originals, int lastOriginal, ref Dictionary<YamlNode, int>? positions)
+    {
+        var next = lastOriginal + 1;
+        if (next < originals.Length && ReferenceEquals(originals[next], node))
+            return next;
+
+        if (originals.Length <= 8)
+            return Array.IndexOf(originals, node);
+
+        if (positions is null)
+        {
+            positions = new Dictionary<YamlNode, int>(originals.Length, ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < originals.Length; i++)
+            {
+                positions.TryAdd(originals[i], i);
+            }
+        }
+
+        return positions.TryGetValue(node, out var index) ? index : -1;
+    }
+
     private static bool TryAddSequenceItemEdits(YamlSequence sequence, YamlNodeSnapshot snapshot, string source, List<Edit> edits)
     {
         var items = snapshot.Items!;
@@ -565,16 +591,15 @@ internal static class YamlSourceEditor
             column = dash;
         }
 
-        var current = sequence.ToList();
-        if (current.Count == items.Length)
+        if (sequence.Count == items.Length)
         {
             for (var i = 0; i < items.Length; i++)
             {
-                if (ReferenceEquals(current[i], items[i]))
+                if (ReferenceEquals(sequence[i], items[i]))
                 {
-                    AddNodeEdits(current[i], source, inFlow: false, edits);
+                    AddNodeEdits(sequence[i], source, inFlow: false, edits);
                 }
-                else if (!TryReplaceValue(items[i], current[i], column, keyEnd: -1, source, edits))
+                else if (!TryReplaceValue(items[i], sequence[i], column, keyEnd: -1, source, edits))
                 {
                     return false;
                 }
@@ -583,35 +608,39 @@ internal static class YamlSourceEditor
             return true;
         }
 
-        var originalIndexes = new int[current.Count];
+        var originalIndexes = new int[sequence.Count];
+        var isKept = new bool[items.Length];
+        Dictionary<YamlNode, int>? positions = null;
         var lastOriginal = -1;
-        for (var i = 0; i < current.Count; i++)
+        for (var i = 0; i < sequence.Count; i++)
         {
-            originalIndexes[i] = Array.FindIndex(items, item => ReferenceEquals(item, current[i]));
-            if (originalIndexes[i] >= 0)
+            var k = IndexOfOriginal(sequence[i], items, lastOriginal, ref positions);
+            originalIndexes[i] = k;
+            if (k >= 0)
             {
-                if (originalIndexes[i] <= lastOriginal)
+                if (k <= lastOriginal)
                     return false;
 
-                lastOriginal = originalIndexes[i];
+                lastOriginal = k;
+                isKept[k] = true;
             }
         }
 
         for (var k = 0; k < items.Length; k++)
         {
-            if (Array.IndexOf(originalIndexes, k) < 0)
+            if (!isKept[k])
             {
                 edits.Add(new Edit(LineStart(source, StartOf(items[k]).Index), NextLineStart(source, EndOf(items[k]).Index), ""));
             }
         }
 
         var pending = new StringBuilder();
-        for (var i = 0; i < current.Count; i++)
+        for (var i = 0; i < sequence.Count; i++)
         {
             var k = originalIndexes[i];
             if (k < 0)
             {
-                pending.Append(' ', column).Append("- ").Append(Emit(current[i], column + 2, inFlow: false)).Append('\n');
+                pending.Append(' ', column).Append("- ").Append(Emit(sequence[i], column + 2, inFlow: false)).Append('\n');
                 continue;
             }
 
@@ -622,7 +651,7 @@ internal static class YamlSourceEditor
                 pending.Clear();
             }
 
-            AddNodeEdits(current[i], source, inFlow: false, edits);
+            AddNodeEdits(sequence[i], source, inFlow: false, edits);
         }
 
         if (pending.Length > 0)

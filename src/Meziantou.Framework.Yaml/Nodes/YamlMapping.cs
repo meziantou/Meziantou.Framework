@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.ObjectModel;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Nodes;
@@ -17,7 +18,12 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     private readonly List<YamlNode?> _values;
     private Dictionary<YamlNode, int>? _positions;
 
-    private Dictionary<string, YamlValue>? _stringKeys;
+    // The positions of the scalar keys by their text, the first one for a text, built like _positions
+    private Dictionary<string, int>? _stringPositions;
+
+    // The read-only views of the keys and of the values, created on first use
+    private ReadOnlyCollection<YamlNode>? _keysView;
+    private ReadOnlyCollection<YamlNode?>? _valuesView;
 
     /// <summary>Initializes a new instance of this type.</summary>
     public YamlMapping()
@@ -192,9 +198,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         OnChanging();
         _keys.Clear();
         _values.Clear();
-        _positions = null;
-
-        _stringKeys = null;
+        ClearPositions();
     }
 
     bool ICollection<KeyValuePair<YamlNode, YamlNode?>>.Contains(KeyValuePair<YamlNode, YamlNode?> item)
@@ -238,11 +242,6 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             throw new ArgumentException("An item with the same key has already been added.", nameof(key));
 
         AddEntry(key, value);
-
-        if (_stringKeys != null && key is YamlValue value1)
-        {
-            _stringKeys[value1.Value] = value1;
-        }
     }
 
     /// <summary>Determines whether key.</summary>
@@ -254,10 +253,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Determines whether key.</summary>
     public bool ContainsKey(string key)
     {
-        if (_stringKeys == null)
-            _stringKeys = Keys.OfType<YamlValue>().ToDictionary(k => k.Value, k => k, StringComparer.Ordinal);
-
-        return _stringKeys.ContainsKey(key);
+        return IndexOfStringKey(key) >= 0;
     }
 
     // The position of a key, found like the keys of a dictionary that uses the default comparer of the nodes
@@ -290,10 +286,71 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         return _positions.TryGetValue(key, out var index) ? index : -1;
     }
 
+    // The position of the first scalar key whose text is key
+    private int IndexOfStringKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (_stringPositions is null)
+        {
+            if (_keys.Count <= SearchedKeyCount)
+                return SearchStringKey(key);
+
+            _stringPositions = CreateStringPositions();
+        }
+
+        if (!_stringPositions.TryGetValue(key, out var index))
+            return -1;
+
+        // The text of a key can change after the positions are built: a key that no longer has this text is not returned.
+        // A key whose text changed to this one is not found until the positions are built again.
+        if (_keys[index] is YamlValue value && string.Equals(value.Value, key, StringComparison.Ordinal))
+            return index;
+
+        _stringPositions = CreateStringPositions();
+        return _stringPositions.TryGetValue(key, out index) ? index : -1;
+    }
+
+    private int SearchStringKey(string key)
+    {
+        for (var i = 0; i < _keys.Count; i++)
+        {
+            if (_keys[i] is YamlValue value && string.Equals(value.Value, key, StringComparison.Ordinal))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private Dictionary<string, int> CreateStringPositions()
+    {
+        var positions = new Dictionary<string, int>(_keys.Count, StringComparer.Ordinal);
+        for (var i = 0; i < _keys.Count; i++)
+        {
+            if (_keys[i] is YamlValue value)
+            {
+                positions.TryAdd(value.Value, i);
+            }
+        }
+
+        return positions;
+    }
+
+    // The positions are built again when a key is looked up
+    private void ClearPositions()
+    {
+        _positions = null;
+        _stringPositions = null;
+    }
+
     // Appends an entry whose key is not in the mapping
     private void AddEntry(YamlNode key, YamlNode? value)
     {
         _positions?.Add(key, _keys.Count);
+        if (_stringPositions is not null && key is YamlValue stringKey)
+        {
+            _stringPositions.TryAdd(stringKey.Value, _keys.Count);
+        }
+
         _keys.Add(key);
         _values.Add(value);
     }
@@ -317,19 +374,12 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     public bool Remove(string key)
     {
         OnChanging();
-        if (_stringKeys == null)
-            _stringKeys = Keys.OfType<YamlValue>().ToDictionary(k => k.Value, k => k, StringComparer.Ordinal);
-
-        if (!_stringKeys.TryGetValue(key, out var yaml))
+        var index = IndexOfStringKey(key);
+        if (index < 0)
             return false;
 
-        if (Remove(yaml))
-        {
-            _stringKeys.Remove(key);
-            return true;
-        }
-
-        return false;
+        RemoveAt(index);
+        return true;
     }
 
     /// <summary>Tries to get Value.</summary>
@@ -349,16 +399,15 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// <summary>Tries to get Value.</summary>
     public bool TryGetValue(string key, [MaybeNullWhen(false)] out YamlNode value)
     {
-        if (_stringKeys == null)
-            _stringKeys = Keys.OfType<YamlValue>().ToDictionary(k => k.Value, k => k, StringComparer.Ordinal);
-
-        if (!_stringKeys.TryGetValue(key, out var yamlKey))
+        var index = IndexOfStringKey(key);
+        if (index < 0)
         {
             value = null;
             return false;
         }
 
-        return TryGetValue(yamlKey, out value);
+        value = _values[index]!;
+        return true;
     }
 
     /// <summary>Gets or sets an element at the specified index.</summary>
@@ -380,10 +429,6 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             }
 
             AddEntry(key, value);
-            if (_stringKeys != null && key is YamlValue yamlValue)
-            {
-                _stringKeys[yamlValue.Value] = yamlValue;
-            }
         }
     }
 
@@ -392,39 +437,33 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     {
         get
         {
-            if (_stringKeys == null)
-                _stringKeys = Keys.OfType<YamlValue>().ToDictionary(k => k.Value, k => k, StringComparer.Ordinal);
-
-            if (!_stringKeys.TryGetValue(key, out var stringKey))
-                return null;
-
-            return this[stringKey];
+            var index = IndexOfStringKey(key);
+            return index >= 0 ? _values[index] : null;
         }
         set
         {
-            if (_stringKeys == null)
-                _stringKeys = Keys.OfType<YamlValue>().ToDictionary(k => k.Value, k => k, StringComparer.Ordinal);
+            OnChanging();
+            var index = IndexOfStringKey(key);
+            if (index >= 0)
+            {
+                _values[index] = value;
+                return;
+            }
 
-            if (!_stringKeys.ContainsKey(key))
-                _stringKeys[key] = new YamlValue(key);
-
-            this[_stringKeys[key]] = value;
+            AddEntry(new YamlValue(key), value);
         }
     }
 
     /// <summary>Gets keys.</summary>
     /// <remarks>The collection is read-only; use the mapping members to add or remove entries.</remarks>
-    public ICollection<YamlNode> Keys { get { return _keys.AsReadOnly(); } }
+    public ICollection<YamlNode> Keys => _keysView ??= _keys.AsReadOnly();
 
     /// <summary>Gets values.</summary>
-    /// <remarks>The values are listed in the same order as <see cref="Keys"/>.</remarks>
-    public ICollection<YamlNode?> Values
-    {
-        get
-        {
-            return Array.AsReadOnly(_values.ToArray());
-        }
-    }
+    /// <remarks>
+    /// The values are listed in the same order as <see cref="Keys"/>. Like <see cref="Keys"/>, the collection is a read-only
+    /// view of the mapping: it shows its changes, and its enumerator throws when the mapping changes.
+    /// </remarks>
+    public ICollection<YamlNode?> Values => _valuesView ??= _values.AsReadOnly();
 
     /// <summary>Gets the zero-based index of the specified item.</summary>
     public int IndexOf(KeyValuePair<YamlNode, YamlNode?> item)
@@ -441,37 +480,16 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
         _keys.Insert(index, item.Key);
         _values.Insert(index, item.Value);
-        _positions = null;
-
-        if (_stringKeys != null && item.Key is YamlValue yamlValue)
-        {
-            _stringKeys[yamlValue.Value] = yamlValue;
-        }
+        ClearPositions();
     }
 
     /// <summary>Removes at.</summary>
     public void RemoveAt(int index)
     {
         OnChanging();
-        var key = _keys[index];
-
         _keys.RemoveAt(index);
         _values.RemoveAt(index);
-        _positions = null;
-
-        if (key is YamlValue value1)
-        {
-            RemoveStringKey(value1);
-        }
-    }
-
-    /// <summary>Removes the string lookup entry of <paramref name="key"/>, unless it designates another key with the same text.</summary>
-    private void RemoveStringKey(YamlValue key)
-    {
-        if (_stringKeys is not null && _stringKeys.TryGetValue(key.Value, out var current) && ReferenceEquals(current, key))
-        {
-            _stringKeys.Remove(key.Value);
-        }
+        ClearPositions();
     }
 
     /// <summary>Gets or sets an element at the specified index.</summary>
@@ -484,25 +502,9 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
             if (_keys[index] != value.Key && IndexOfKey(value.Key) >= 0)
                 throw new ArgumentException("Key already present at a different index.", nameof(value));
 
-            var oldKey = _keys[index];
-
-            if (oldKey != value.Key)
-            {
-                // The replaced key is no longer part of the mapping, so it must not be found by its text anymore.
-                if (oldKey is YamlValue yamlValue)
-                {
-                    RemoveStringKey(yamlValue);
-                }
-            }
-
-            if (_stringKeys != null && value.Key is YamlValue key)
-            {
-                _stringKeys[key.Value] = key;
-            }
-
             _keys[index] = value.Key;
             _values[index] = value.Value;
-            _positions = null;
+            ClearPositions();
         }
     }
 

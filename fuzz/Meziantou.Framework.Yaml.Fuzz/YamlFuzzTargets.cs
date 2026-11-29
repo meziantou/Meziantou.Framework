@@ -1037,6 +1037,11 @@ public static class YamlFuzzTargets
             return;
         }
 
+        foreach (var document in stream)
+        {
+            AssertStringLookups(document.Contents, new HashSet<YamlNode>(ReferenceEqualityComparer.Instance));
+        }
+
         var saved = Save(stream);
         YamlStream reloaded;
         try
@@ -1049,6 +1054,41 @@ public static class YamlFuzzTargets
         }
 
         FuzzAssert.Equal(saved, Save(reloaded), "Saving the reloaded stream gives a different text");
+    }
+
+    // A lookup by text finds the value of the first scalar key with this text, whatever the size of the mapping
+    private static void AssertStringLookups(YamlNode? node, HashSet<YamlNode> visited)
+    {
+        if (node is null || !visited.Add(node))
+            return;
+
+        switch (node)
+        {
+            case YamlMapping mapping:
+                var entries = mapping.ToList();
+                foreach (var entry in entries)
+                {
+                    if (entry.Key is YamlValue key)
+                    {
+                        var expected = entries.First(other => other.Key is YamlValue otherKey && otherKey.Value == key.Value).Value;
+                        FuzzAssert.True(mapping.ContainsKey(key.Value), $"The key {FuzzAssert.Format(key.Value)} is not found by its text");
+                        FuzzAssert.True(ReferenceEquals(expected, mapping[key.Value]), $"The key {FuzzAssert.Format(key.Value)} does not find the value of the first key with its text");
+                    }
+
+                    AssertStringLookups(entry.Key, visited);
+                    AssertStringLookups(entry.Value, visited);
+                }
+
+                break;
+
+            case YamlSequence sequence:
+                foreach (var item in sequence)
+                {
+                    AssertStringLookups(item, visited);
+                }
+
+                break;
+        }
     }
 
     private static void Deserialize(ReadOnlySpan<byte> data)

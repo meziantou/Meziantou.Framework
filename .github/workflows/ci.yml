@@ -848,7 +848,9 @@ jobs:
 
       - name: Cleanup test results
         if: steps.build-project.outputs.has-project == 'true'
-        run: Get-ChildItem -Recurse "${{ env.TestResultsDirectory }}/" -Filter "*.dmp" | Remove-Item -Force -ErrorAction SilentlyContinue
+        # The dumps of a process that was slow to exit (*_shutdown.dmp, see WptShutdownWatchdog) are kept: the tests passed,
+        # but the dump is the only trace of what blocked the exit
+        run: Get-ChildItem -Recurse "${{ env.TestResultsDirectory }}/" -Filter "*.dmp" | Where-Object { $_.Name -notlike "*_shutdown.dmp" } | Remove-Item -Force -ErrorAction SilentlyContinue
 
       - parallel:
           - uses: actions/upload-artifact@v7.0.2

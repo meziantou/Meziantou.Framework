@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Security.Cryptography;
+using System.IO.Hashing;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -214,7 +214,7 @@ internal sealed partial class PdfFileWriter
 
         var documentEnd = firstPagePart[0].Start;
         var firstPageEnd = main.Count > 0 ? main[0].Start : body.Position;
-        var id = ComputeId(MD5.HashData(body.WrittenSpan), isUpdate: false);
+        var id = ComputeId(XxHash128.Hash(body.WrittenSpan), isUpdate: false);
 
         // The fixed-width parts before the objects: the numbers that depend on the layout are padded
         var version = GetVersion(useObjectStreams: false);

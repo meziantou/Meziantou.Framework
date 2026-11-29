@@ -3129,6 +3129,15 @@ public sealed class PdfDocumentTests
             var big = Assert.IsType<PdfStream>(read.Catalog.GetResolved(PdfName.Create("Big")));
             Assert.Equal(items, Encoding.ASCII.GetString(big.GetDecodedData()));
         }
+
+        // The asynchronous save keeps the data as a range and hashes it in chunks, the synchronous save copies it: both
+        // give the same file identifier (an encrypted document has a random one)
+        if (!encrypt)
+        {
+            using var synchronous = new MemoryStream();
+            document.Save(synchronous);
+            Assert.Equal(output.ToArray(), synchronous.ToArray());
+        }
     }
 
     [Fact]

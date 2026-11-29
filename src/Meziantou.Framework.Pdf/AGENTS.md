@@ -109,7 +109,7 @@ the XML documentation and `readme.md` consistent in the same change.
   write the dictionaries directly; the outline is the exception (`PdfOutlineCollection` is a model written back by
   `PdfDocument.PrepareForSave`, which only rewrites what changed).
 - **Deterministic output.** A save depends only on the document and the options: objects are numbered in the order
-  they are reached from the trailer, dictionaries keep the order of their entries, the file identifier is an MD5 of the
+  they are reached from the trailer, dictionaries keep the order of their entries, the file identifier is a hash of the
   content, numbers are written without exponent with at most six decimals. Never write a date, a random value or the
   version of the library implicitly.
 - A full save writes the objects reachable from `/Root`, `/Info` and the private entries of the trailer, with the
@@ -118,7 +118,7 @@ the XML documentation and `readme.md` consistent in the same change.
   removed objects as free entries, writes the original file alone when nothing changed, and refuses a repaired file.
   A reference to an object of another document is an error in both.
 - **Bounded output buffers.** A save streams the file through `PdfByteWriter` with a `PdfOutputSink`: a stream for the
-  synchronous saves, blocks of memory for `SaveAsync` and `ToByteArray`. The file identifier is an incremental MD5 of
+  synchronous saves, blocks of memory for `SaveAsync` and `ToByteArray`. The file identifier is an incremental hash of
   what is written, so nothing reads the output back; the original file of an incremental save is passed as one block.
   The data of the file a seekable stream is read from (`PdfStream.PendingRange`, the original file of an incremental
   save) is copied from the input in chunks (`PdfByteWriter.Write(PdfInput, ...)`), or kept as a range by the segments
@@ -180,8 +180,10 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
   300 dpi). A mask costs about what the fill of the outline costs: all the gain comes from reusing them, so a finer
   position in a pixel (1/16) gains nothing at the resolutions of print. The strokes, the clips of the text rendering
   modes and the glyphs of Type 3 fonts are not cached.
-- Not done, because the output would change: a file identifier hashed from less than the whole file (`Save` spends a
-  fifth of its time in MD5).
+- The file identifier is the 128-bit XXH3 of the content written (`System.IO.Hashing.XxHash128`), not MD5: the
+  identifier only tells files apart (ISO 32000-2, 14.4 suggests MD5 but requires no algorithm), and MD5 took a fifth of
+  `Save` for a document of text and nine tenths for a document with large streams of data, which a save only copies.
+  Keep hashing the whole content: a hash of less would give two files the same identifier.
 
 ## Signatures (`Signing/`, namespace `Meziantou.Framework.Pdf.Signing`)
 

@@ -27,6 +27,9 @@ public sealed partial class TomlDocument : IDisposable
 {
     internal const int RootRow = 0;
 
+    // The most rows and hash buckets a document is created with, about 6 MB: a larger document grows them
+    private const int MaxEstimatedRowCount = 64 * 1024;
+
     private readonly ReadOnlyMemory<byte> _utf8;
     private readonly bool _isPooled;
     private readonly string _sourceName;
@@ -46,9 +49,11 @@ public sealed partial class TomlDocument : IDisposable
         _sourceName = sourceName ?? string.Empty;
         _byteOrderMarkLength = utf8.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? 3 : 0;
         // A row takes 16 to 50 bytes of a usual document. The hash table is sized for it, so it is rarely rebuilt: growing it
-        // rehashes every row.
-        _rows = ArrayPool<Row>.Shared.Rent(Math.Max(16, utf8.Length / 16));
-        var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(utf8.Length / 16, 16, 1 << 24));
+        // rehashes every row. The estimate is capped: a large document can be mostly a long string, with few rows, and the
+        // arrays grow when needed.
+        var estimatedRowCount = Math.Clamp(utf8.Length / 16, 16, MaxEstimatedRowCount);
+        _rows = ArrayPool<Row>.Shared.Rent(estimatedRowCount);
+        var bucketCount = (int)BitOperations.RoundUpToPowerOf2((uint)estimatedRowCount);
         _buckets = ArrayPool<int>.Shared.Rent(bucketCount);
         _bucketMask = bucketCount - 1;
         _buckets.AsSpan(0, bucketCount).Clear();

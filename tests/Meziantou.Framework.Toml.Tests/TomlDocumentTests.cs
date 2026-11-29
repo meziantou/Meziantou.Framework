@@ -34,6 +34,32 @@ public sealed class TomlDocumentTests
         Assert.Throws<TomlException>(() => TomlDocument.Parse(testCase.Bytes).Dispose());
     }
 
+    // The arrays of the document are created for a part of a large document, and grow while it is read
+    [Fact]
+    public void Parse_LargeDocument_FindsEveryKey()
+    {
+        const int KeyCount = 70_000;
+        var builder = new StringBuilder();
+        for (var i = 0; i < KeyCount; i++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"k{i} = {i}\n");
+        }
+
+        builder.Append("[table]\nlast = 'x'\n");
+        using var document = TomlDocument.Parse(builder.ToString());
+
+        Assert.Equal(KeyCount + 1, document.RootElement.GetPropertyCount());
+        for (var i = 0; i < KeyCount; i += 997)
+        {
+            Assert.Equal(i, document.RootElement.GetProperty(FormattableString.Invariant($"k{i}")).GetInt64());
+        }
+
+        Assert.Equal(KeyCount - 1, document.RootElement.GetProperty(FormattableString.Invariant($"k{KeyCount - 1}")).GetInt64());
+        Assert.Equal("x", document.RootElement.GetProperty("table").GetProperty("last").GetString());
+        // A duplicate key is found among the keys of the grown arrays
+        Assert.Throws<TomlException>(() => TomlDocument.Parse("k69999 = 0\n" + builder));
+    }
+
     [Fact]
     public void TablesDefinedInParts_AreMerged()
     {

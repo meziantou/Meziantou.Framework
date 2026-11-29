@@ -453,7 +453,26 @@ public class YamlNodeTest
 
         Assert.True(mapping.Keys.IsReadOnly);
         Assert.Throws<NotSupportedException>(() => mapping.Keys.Clear());
+        Assert.True(mapping.Values.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => mapping.Values.Clear());
         Assert.HasCount(1, mapping);
+    }
+
+    // The keys and the values are views of the mapping, which show its changes
+    [Fact]
+    public void Mapping_KeysAndValues_ShowTheChanges()
+    {
+        var mapping = new YamlMapping();
+        var keys = mapping.Keys;
+        var values = mapping.Values;
+
+        mapping["a"] = new YamlValue("1");
+        mapping["b"] = new YamlValue("2");
+        mapping["a"] = new YamlValue("3");
+
+        Assert.Equal(new[] { "a", "b" }, keys.Select(key => ((YamlValue)key).Value).ToArray());
+        Assert.Equal(new[] { "3", "2" }, values.Select(value => ((YamlValue)value!).Value).ToArray());
+        Assert.Same(values, mapping.Values);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.ObjectModel;
 using Meziantou.Framework.Yaml.Events;
 
 namespace Meziantou.Framework.Yaml.Nodes;
@@ -19,6 +20,10 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     // The positions of the scalar keys by their text, the first one for a text, built like _positions
     private Dictionary<string, int>? _stringPositions;
+
+    // The read-only views of the keys and of the values, created on first use
+    private ReadOnlyCollection<YamlNode>? _keysView;
+    private ReadOnlyCollection<YamlNode?>? _valuesView;
 
     /// <summary>Initializes a new instance of this type.</summary>
     public YamlMapping()
@@ -451,17 +456,14 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     /// <summary>Gets keys.</summary>
     /// <remarks>The collection is read-only; use the mapping members to add or remove entries.</remarks>
-    public ICollection<YamlNode> Keys { get { return _keys.AsReadOnly(); } }
+    public ICollection<YamlNode> Keys => _keysView ??= _keys.AsReadOnly();
 
     /// <summary>Gets values.</summary>
-    /// <remarks>The values are listed in the same order as <see cref="Keys"/>.</remarks>
-    public ICollection<YamlNode?> Values
-    {
-        get
-        {
-            return Array.AsReadOnly(_values.ToArray());
-        }
-    }
+    /// <remarks>
+    /// The values are listed in the same order as <see cref="Keys"/>. Like <see cref="Keys"/>, the collection is a read-only
+    /// view of the mapping: it shows its changes, and its enumerator throws when the mapping changes.
+    /// </remarks>
+    public ICollection<YamlNode?> Values => _valuesView ??= _values.AsReadOnly();
 
     /// <summary>Gets the zero-based index of the specified item.</summary>
     public int IndexOf(KeyValuePair<YamlNode, YamlNode?> item)

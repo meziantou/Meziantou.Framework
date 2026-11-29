@@ -206,9 +206,11 @@ internal static class ParquetCompression
                             throw InvalidData();
                     }
 
-                    literalLength++;
-                    if (literalLength > input.Length - position || literalLength > output.Length - written)
+                    // The length is stored minus 1: compared before the increment, a length of int.MaxValue does not overflow
+                    if (literalLength >= input.Length - position || literalLength >= output.Length - written)
                         throw InvalidData();
+
+                    literalLength++;
 
                     input.Slice(position, literalLength).CopyTo(output[written..]);
                     position += literalLength;

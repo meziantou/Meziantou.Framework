@@ -147,14 +147,22 @@ internal static class ParquetColumnChunkReader
 
     private static object?[] DecodePlain(ReadOnlySpan<byte> data, ParquetColumn column, int count)
     {
+        // The count of a dictionary page comes from the file only, so it is checked against the data before the allocation
+        var minimumLength = column.PhysicalType switch
+        {
+            ParquetColumn.Boolean => (count + 7L) / 8,
+            ParquetColumn.ByteArray => count * 4L,
+            _ => (long)count * GetWidth(column),
+        };
+
+        if (minimumLength > data.Length)
+            throw Truncated(column);
+
         var result = new object?[count];
         var position = 0;
         switch (column.PhysicalType)
         {
             case ParquetColumn.Boolean:
-                if ((count + 7) / 8 > data.Length)
-                    throw Truncated(column);
-
                 for (var i = 0; i < count; i++)
                 {
                     result[i] = ParquetColumn.FromBoolean(((data[i >> 3] >> (i & 7)) & 1) is 1);
@@ -181,9 +189,6 @@ internal static class ParquetColumnChunkReader
 
             default:
                 var width = GetWidth(column);
-                if ((long)count * width > data.Length)
-                    throw Truncated(column);
-
                 for (var i = 0; i < count; i++)
                 {
                     result[i] = FromFixedWidth(column, data.Slice(i * width, width));

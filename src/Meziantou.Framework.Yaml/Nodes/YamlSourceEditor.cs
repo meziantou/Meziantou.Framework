@@ -13,13 +13,28 @@ internal static class YamlSourceEditor
 {
     private const char ByteOrderMark = '\uFEFF';
 
-    // Incremented before every change of a node, document or stream of any model: a stream whose text was written at the
-    // current version has not changed since
+    // The version of all the models: a stream whose text was written at the current version has not changed since. A
+    // stream that keeps its text observes the version, which sets its lowest bit. The next change of a node, document or
+    // stream of any model increments an observed version, so that it differs from all the versions that streams keep.
+    // Until the version is observed again, a change reads it only: the changes made on several threads do not contend.
     private static long s_modelVersion;
+
+    internal static long ObserveModelVersion() => Interlocked.Or(ref s_modelVersion, 1) | 1;
 
     internal static long ModelVersion => Volatile.Read(ref s_modelVersion);
 
-    internal static void OnModelChanging() => Interlocked.Increment(ref s_modelVersion);
+    internal static void OnModelChanging()
+    {
+        var version = Volatile.Read(ref s_modelVersion);
+        while ((version & 1) != 0)
+        {
+            var current = Interlocked.CompareExchange(ref s_modelVersion, version + 1, version);
+            if (current == version)
+                return;
+
+            version = current;
+        }
+    }
 
     /// <summary>The state of a node, recorded before its first change: its event, its location and its children.</summary>
     public static YamlNodeSnapshot CaptureCurrent(IYamlModelNode node)

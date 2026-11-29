@@ -192,7 +192,8 @@ Assert.Equal("""
 - The model copies the node of an anchor for each of its aliases. When a copy or the anchored node changes, the alias
   is replaced by the content of the copy.
 - A stream that was not loaded from a text, or whose list of documents changed, is written like
-  [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
+  [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo), without its comments and layout. So is a stream
+  whose changes would rewrite ranges of the text that overlap, which the editor cannot apply one after the other.
 
 The [syntax tree](06-SyntaxTree.md#edit-a-file-without-changing-its-layout) is the other way to edit a file without
 changing its layout: it gives the tokens and the trivia, and you replace text yourself.

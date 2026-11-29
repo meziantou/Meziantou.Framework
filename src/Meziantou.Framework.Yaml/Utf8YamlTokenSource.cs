@@ -777,9 +777,10 @@ internal sealed class Utf8YamlTokenSource
     /// <remarks>
     /// The locations are the ones that <see cref="Start"/> and <see cref="End"/> compute, asked for in the same order: the
     /// start then the end of each token. The text between two locations that is ASCII without carriage return is read by a
-    /// loop; the other text is read by <see cref="GetMark"/>.
+    /// loop; the other text is read by <see cref="GetMark"/>. The property is set when the source is created, because the
+    /// marks of a batch are computed when its first token is read.
     /// </remarks>
-    public bool ComputesMarksByBatch { get; set; }
+    public bool ComputesMarksByBatch { get; init; }
 
     private void ComputeBatchMarks()
     {

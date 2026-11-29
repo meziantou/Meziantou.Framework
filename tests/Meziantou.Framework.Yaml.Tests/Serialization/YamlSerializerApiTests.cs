@@ -42,10 +42,16 @@ public class YamlSerializerApiTests
         var yaml = string.Concat(Enumerable.Repeat("# a comment line that the reader skips\n", 5000)) + "42\n";
         Assert.Equal(42, YamlSerializer.Deserialize<int>(yaml));
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(42, YamlSerializer.Deserialize<int>(yaml));
-        Assert.Equal(42, YamlSerializer.Deserialize(yaml, typeof(int)));
-        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        // The pool can drop its buffers on a garbage collection, which allocates a new one: the smallest of a few calls
+        // is measured
+        var allocated = long.MaxValue;
+        for (var i = 0; i < 3; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Equal(42, YamlSerializer.Deserialize<int>(yaml));
+            Assert.Equal(42, YamlSerializer.Deserialize(yaml, typeof(int)));
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
         Assert.True(allocated < yaml.Length / 4, $"Allocated {allocated} bytes for a text of {yaml.Length} characters");
     }

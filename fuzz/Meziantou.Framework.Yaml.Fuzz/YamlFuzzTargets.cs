@@ -703,7 +703,7 @@ public static class YamlFuzzTargets
                         count++;
                     }
 
-                    mapping.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)), new YamlValue("value"));
+                    mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
                     count++;
                     break;
 
@@ -719,6 +719,18 @@ public static class YamlFuzzTargets
             }
 
             return count;
+        }
+
+        // A key that no scalar key of the mapping has: a duplicated key would not load back to the same nodes
+        static string CreateAddedKey(YamlMapping mapping, int index)
+        {
+            var key = "added " + index.ToString(CultureInfo.InvariantCulture);
+            while (mapping.Keys.Any(existing => existing is YamlValue value && value.Value == key))
+            {
+                key += "+";
+            }
+
+            return key;
         }
     }
 

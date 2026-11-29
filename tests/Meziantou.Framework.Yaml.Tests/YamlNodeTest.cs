@@ -547,6 +547,98 @@ public class YamlNodeTest
         }
     }
 
+    // The scan of the nodes, which skips the walk of a document without a tag that needs a directive, gives the directives
+    // of the walk, for every document of the YAML test suite and for built nodes with tags
+    [Fact]
+    public void GetTagDirectives_ScanGivesTheDirectivesOfTheWalk()
+    {
+        var documents = new List<YamlStreamDocument>();
+        foreach (var testCase in YamlTestSuite.All.Where(testCase => !testCase.Error))
+        {
+            try
+            {
+                documents.AddRange(YamlStream.Load(new StringReader(testCase.Yaml)));
+            }
+            catch (YamlException)
+            {
+            }
+        }
+
+        foreach (var tag in new[] { "tag.com,2000:app/foo", "example.com/x", "example.com/a#b", "tag:example.com,2000:app/x", "!local", "http://example.com/x", "x" })
+        {
+            var tagged = new YamlValue("v") { Tag = tag };
+            var nested = new YamlMapping();
+            nested.Add(new YamlValue("k"), new YamlSequence { new YamlValue("a"), tagged });
+            documents.Add(new YamlStreamDocument { Contents = nested });
+            documents.Add(new YamlStreamDocument { Contents = new YamlValue("root") { Tag = tag } });
+        }
+
+        var count = 0;
+        foreach (var document in documents)
+        {
+            foreach (var keepDeclared in new[] { false, true })
+            {
+                var declared = document.DocumentStart.Tags;
+                var expected = YamlModelText.GetTagDirectives(document.Contents, declared, keepDeclared, out _, scansNodesFirst: false);
+                var actual = YamlModelText.GetTagDirectives(document.Contents, declared, keepDeclared, out _);
+                Assert.Equal(Format(expected), Format(actual));
+                Assert.Equal(ReferenceEquals(expected, declared), ReferenceEquals(actual, declared));
+                count++;
+            }
+        }
+
+        Assert.True(count > 500, $"Only {count} documents were compared");
+
+        static string? Format(TagDirectiveCollection? tags) => tags is null ? null : string.Join(' ', tags.Select(tag => tag.Handle + "=" + tag.Prefix));
+    }
+
+    // A tree deeper than what the emitter writes directly, which only code can build, gets its events: it is written whatever
+    // its depth, as the stream, a document or a node, with the text of the events
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(20_000)]
+    public void WriteTo_DeepTree_WritesTheTextOfTheEvents(int depth)
+    {
+        YamlNode node = new YamlValue("leaf");
+        for (var i = 0; i < depth - 1; i++)
+        {
+            if (i % 2 == 0)
+            {
+                var sequence = new YamlSequence();
+                sequence.Add(node);
+                node = sequence;
+            }
+            else
+            {
+                var mapping = new YamlMapping();
+                mapping.Add(new YamlValue("k"), node);
+                node = mapping;
+            }
+        }
+
+        var document = new YamlStreamDocument { Contents = node };
+        var stream = new YamlStream();
+        stream.Add(document);
+        foreach (var model in new IYamlModelNode[] { stream, document, node })
+        {
+            foreach (var declaredTags in model is YamlNode ? new TagDirectiveCollection?[] { null, [] } : [null])
+            {
+                Assert.Equal(Write(model, declaredTags, writesEvents: true), Write(model, declaredTags, writesEvents: false));
+            }
+        }
+
+        Assert.Contains("leaf", node.ToString(), StringComparison.Ordinal);
+
+        static string Write(IYamlModelNode model, TagDirectiveCollection? declaredTags, bool writesEvents)
+        {
+            var writer = new StringWriter();
+            YamlModelText.WriteTo(model, new Emitter(writer), suppressDocumentTags: false, declaredTags, writesEvents);
+            return writer.ToString();
+        }
+    }
+
     // Two keys with the same text are different nodes: a lookup by text finds the first one
     [Theory]
     [InlineData(1)]

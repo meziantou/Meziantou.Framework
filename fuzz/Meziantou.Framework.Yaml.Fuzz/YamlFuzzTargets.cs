@@ -1083,6 +1083,20 @@ public static class YamlFuzzTargets
                 FuzzAssert.Equal(WriteModel(model, bestWidth, writesEvents: true), WriteModel(model, bestWidth, writesEvents: false), "Writing the nodes directly gives another text than writing their events");
             }
         }
+
+        // The scan of the nodes, which skips the walk of a document without a tag that needs a directive, gives the
+        // directives of the walk
+        foreach (var document in stream)
+        {
+            foreach (var keepDeclared in (bool[])[false, true])
+            {
+                var expected = YamlModelText.GetTagDirectives(document.Contents, document.DocumentStart.Tags, keepDeclared, out _, scansNodesFirst: false);
+                var actual = YamlModelText.GetTagDirectives(document.Contents, document.DocumentStart.Tags, keepDeclared, out _);
+                FuzzAssert.Equal(FormatTagDirectives(expected), FormatTagDirectives(actual), "The scan of the nodes gives other directives than the walk");
+            }
+        }
+
+        static string? FormatTagDirectives(TagDirectiveCollection? tags) => tags is null ? null : string.Join(' ', tags.Select(tag => tag.Handle + "=" + tag.Prefix));
     }
 
     private static string WriteModel(IYamlModelNode model, int bestWidth, bool writesEvents)

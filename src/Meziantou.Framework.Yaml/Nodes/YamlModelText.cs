@@ -66,6 +66,11 @@ internal static class YamlModelText
         }
     }
 
+    // The deepest nodes that the emitter writes directly, with a recursion over the nodes: a deeper document, which can only
+    // be built in code since the default MaxDepth of a load is 64, gets its events, which the emitter writes without
+    // recursion whatever the depth
+    private const int MaxDirectDepth = 256;
+
     // The events of the loop above, with the nodes in place of the events of their contents
     private static void WriteDirectly(IYamlModelNode node, Emitter emitter, bool suppressDocumentTags, TagDirectiveCollection? declaredTags)
     {
@@ -88,9 +93,30 @@ internal static class YamlModelText
 
             case YamlNode contents:
                 emitter.Emit(new StreamStart());
-                emitter.EmitDocumentStartDirect(declaredTags is null
-                    ? new DocumentStart(version: null, GetTagDirectives(contents, declared: null, keepDeclared: false), isImplicit: true)
-                    : new DocumentStart(version: null, declaredTags, isImplicit: true) { WritesTagDirectives = false }, contents);
+                int depth;
+                DocumentStart documentStart;
+                if (declaredTags is null)
+                {
+                    documentStart = new DocumentStart(version: null, GetTagDirectives(contents, declared: null, keepDeclared: false, out depth), isImplicit: true);
+                }
+                else
+                {
+                    documentStart = new DocumentStart(version: null, declaredTags, isImplicit: true) { WritesTagDirectives = false };
+                    ScanNodes(contents, out depth);
+                }
+
+                if (depth > MaxDirectDepth)
+                {
+                    emitter.Emit(documentStart);
+                    foreach (var evnt in new YamlNodeEventEnumerator(contents))
+                    {
+                        emitter.Emit(evnt);
+                    }
+
+                    break;
+                }
+
+                emitter.EmitDocumentStartDirect(documentStart, contents);
                 emitter.EmitDocumentContentDirect(contents);
                 break;
         }
@@ -100,15 +126,96 @@ internal static class YamlModelText
     {
         // The event belongs to the document, so changing its directives would change the model: the emitter gets a copy
         var documentStart = document.DocumentStart;
-        var tags = GetTagDirectives(document.Contents, documentStart.Tags, keepDeclared: !suppressDocumentTags);
+        var tags = GetTagDirectives(document.Contents, documentStart.Tags, keepDeclared: !suppressDocumentTags, out var depth);
         if (!ReferenceEquals(tags, documentStart.Tags))
         {
             documentStart = new DocumentStart(documentStart.Version, tags, documentStart.IsImplicit, documentStart.Start, documentStart.End);
         }
 
+        if (depth > MaxDirectDepth)
+        {
+            // The events of the document after its start, which is the copy
+            emitter.Emit(documentStart);
+            var isStart = true;
+            foreach (var evnt in new YamlNodeEventEnumerator(document))
+            {
+                if (!isStart)
+                {
+                    emitter.Emit(evnt);
+                }
+
+                isStart = false;
+            }
+
+            return;
+        }
+
         emitter.EmitDocumentStartDirect(documentStart, document.Contents);
         emitter.EmitDocumentContentDirect(document.Contents);
         emitter.Emit(document.DocumentEnd);
+    }
+
+    /// <summary>
+    /// Visits the nodes in any order, without the stack of the values: whether a tag has no verbatim form, which makes
+    /// <see cref="GetTagDirectives(YamlNode?, TagDirectiveCollection?, bool)"/> look for its directive, and the number of
+    /// nested nodes of the deepest branch, 1 for a value.
+    /// </summary>
+    private static bool ScanNodes(YamlNode root, out int depth)
+    {
+        var hasTag = NeedsTagDirective(root);
+        depth = 1;
+        if (root is YamlValue)
+            return hasTag;
+
+        var maxDepth = 1;
+
+        var pending = new Stack<(YamlNode Node, int Depth)>();
+        pending.Push((root, 1));
+        while (pending.TryPop(out var current))
+        {
+            maxDepth = Math.Max(maxDepth, current.Depth);
+            var childDepth = current.Depth + 1;
+            switch (current.Node)
+            {
+                case YamlMapping mapping:
+                    for (var i = 0; i < mapping.Count; i++)
+                    {
+                        Visit(mapping.GetKey(i));
+                        if (mapping.GetValue(i) is { } value)
+                        {
+                            Visit(value);
+                        }
+                    }
+
+                    break;
+
+                case YamlSequence sequence:
+                    for (var i = 0; i < sequence.Count; i++)
+                    {
+                        Visit(sequence[i]);
+                    }
+
+                    break;
+            }
+
+            void Visit(YamlNode child)
+            {
+                hasTag |= NeedsTagDirective(child);
+                if (child is YamlValue)
+                {
+                    maxDepth = Math.Max(maxDepth, childDepth);
+                }
+                else
+                {
+                    pending.Push((child, childDepth));
+                }
+            }
+        }
+
+        depth = maxDepth;
+        return hasTag;
+
+        static bool NeedsTagDirective(YamlNode node) => node.Tag is { } tag && !Emitter.HasVerbatimForm(tag);
     }
 
     /// <summary>
@@ -120,56 +227,65 @@ internal static class YamlModelText
     /// <param name="declared">The directives of the document.</param>
     /// <param name="keepDeclared">Whether every directive of the document is written, rather than only the ones a tag needs.</param>
     /// <returns><paramref name="declared"/> when <paramref name="keepDeclared"/> is <see langword="true"/> and no directive is added.</returns>
-    public static TagDirectiveCollection? GetTagDirectives(YamlNode? contents, TagDirectiveCollection? declared, bool keepDeclared)
+    public static TagDirectiveCollection? GetTagDirectives(YamlNode? contents, TagDirectiveCollection? declared, bool keepDeclared) => GetTagDirectives(contents, declared, keepDeclared, out _);
+
+    /// <inheritdoc cref="GetTagDirectives(YamlNode?, TagDirectiveCollection?, bool)"/>
+    /// <param name="contents">The root node of the document.</param>
+    /// <param name="declared">The directives of the document.</param>
+    /// <param name="keepDeclared">Whether every directive of the document is written, rather than only the ones a tag needs.</param>
+    /// <param name="depth">The number of nested nodes of the deepest branch of <paramref name="contents"/>: 0 without contents, and 0 when <paramref name="scansNodesFirst"/> is <see langword="false"/>.</param>
+    /// <param name="scansNodesFirst">Whether the nodes are scanned for the tags that need a directive first. The tests clear it, to check that both ways give the same directives.</param>
+    internal static TagDirectiveCollection? GetTagDirectives(YamlNode? contents, TagDirectiveCollection? declared, bool keepDeclared, out int depth, bool scansNodesFirst = true)
     {
+        // Most documents have no tag without a verbatim form: their directives are the declared ones, or none
+        depth = 0;
+        if (contents is null || (scansNodesFirst && !ScanNodes(contents, out depth)))
+            return keepDeclared ? declared : null;
+
         List<TagDirective>? kept = null;
         List<TagDirective>? added = null;
-        if (contents is not null)
+        var pending = new Stack<YamlNode>();
+        pending.Push(contents);
+        while (pending.TryPop(out var node))
         {
-            var pending = new Stack<YamlNode>();
-            pending.Push(contents);
-            while (pending.TryPop(out var node))
+            if (node.Tag is { } tag && !Emitter.HasVerbatimForm(tag) && FindTagDirective(added, tag) is null)
             {
-                if (node.Tag is { } tag && !Emitter.HasVerbatimForm(tag) && FindTagDirective(added, tag) is null)
+                if (FindTagDirective(declared, tag) is { } directive)
                 {
-                    if (FindTagDirective(declared, tag) is { } directive)
+                    if (!keepDeclared && (kept is null || !kept.Contains(directive)))
                     {
-                        if (!keepDeclared && (kept is null || !kept.Contains(directive)))
-                        {
-                            (kept ??= []).Add(directive);
-                        }
-                    }
-                    else if (CreateTagDirective(tag, declared, added) is { } created)
-                    {
-                        (added ??= []).Add(created);
+                        (kept ??= []).Add(directive);
                     }
                 }
-
-                // The children in reverse order, so that they are visited in the order of the text
-                switch (node)
+                else if (CreateTagDirective(tag, declared, added) is { } created)
                 {
-                    case YamlMapping mapping:
-                        for (var i = mapping.Count - 1; i >= 0; i--)
-                        {
-                            var entry = mapping[i];
-                            if (entry.Value is not null)
-                            {
-                                pending.Push(entry.Value);
-                            }
-
-                            pending.Push(entry.Key);
-                        }
-
-                        break;
-
-                    case YamlSequence sequence:
-                        for (var i = sequence.Count - 1; i >= 0; i--)
-                        {
-                            pending.Push(sequence[i]);
-                        }
-
-                        break;
+                    (added ??= []).Add(created);
                 }
+            }
+
+            // The children in reverse order, so that they are visited in the order of the text
+            switch (node)
+            {
+                case YamlMapping mapping:
+                    for (var i = mapping.Count - 1; i >= 0; i--)
+                    {
+                        if (mapping.GetValue(i) is { } value)
+                        {
+                            pending.Push(value);
+                        }
+
+                        pending.Push(mapping.GetKey(i));
+                    }
+
+                    break;
+
+                case YamlSequence sequence:
+                    for (var i = sequence.Count - 1; i >= 0; i--)
+                    {
+                        pending.Push(sequence[i]);
+                    }
+
+                    break;
             }
         }
 
@@ -183,7 +299,7 @@ internal static class YamlModelText
     }
 
     /// <summary>
-    /// Determines whether a node with this tag makes <see cref="GetTagDirectives"/> add a directive to <paramref name="declared"/>:
+    /// Determines whether a node with this tag makes <see cref="GetTagDirectives(YamlNode?, TagDirectiveCollection?, bool)"/> add a directive to <paramref name="declared"/>:
     /// the tag has no verbatim form and no declared directive starts it.
     /// </summary>
     internal static bool NeedsNewTagDirective(string tag, TagDirectiveCollection? declared)

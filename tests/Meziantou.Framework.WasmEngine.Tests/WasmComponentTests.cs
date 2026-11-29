@@ -332,6 +332,13 @@ public sealed class WasmComponentTests
     }
 
     [Fact]
+    public void InvalidComponent_SectionSizeLargerThanInt32()
+    {
+        using var runtime = new WasmRuntime();
+        Assert.Throws<WasmCompileException>(() => runtime.CompileComponent([0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x09, 0x00]));
+    }
+
+    [Fact]
     public void Validation()
     {
         #region Component_Validation

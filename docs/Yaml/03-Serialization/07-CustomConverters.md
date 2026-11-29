@@ -68,7 +68,7 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
   keys that are other strings each time.
 - A converter that writes the same keys again and again creates a [YamlEncodedName](cref:Meziantou.Framework.Yaml.Serialization.YamlEncodedName) for each of them once,
   like `JsonEncodedText` in System.Text.Json, and writes it with [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName),
-  or with its string value with [WriteString](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteString): the writer does not analyze the key again,
+  or with its value with [WriteString](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteString) or [WriteScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteScalar) (an `int`, a `long` or a `bool`): the writer does not analyze the key again,
   and writes a plain key and a plain value in one copy. The generated serializers write the names of the members this way.
 
 The static class [YamlScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar) exposes the parsers of the built-in converters, such as [TryParseInt64](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64),

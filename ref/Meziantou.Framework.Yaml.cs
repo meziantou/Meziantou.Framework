@@ -1444,6 +1444,9 @@ namespace Meziantou.Framework.Yaml.Serialization
         public void WriteScalar(uint value) { }
         public void WriteScalar(ulong value) { }
         public void WriteScalar(ushort value) { }
+        public void WriteScalar(Meziantou.Framework.Yaml.Serialization.YamlEncodedName name, bool value) { }
+        public void WriteScalar(Meziantou.Framework.Yaml.Serialization.YamlEncodedName name, int value) { }
+        public void WriteScalar(Meziantou.Framework.Yaml.Serialization.YamlEncodedName name, long value) { }
         public void WriteScalar<T>(T value) where T : System.IFormattable { }
         public void WriteStartMapping() { }
         public void WriteStartSequence() { }

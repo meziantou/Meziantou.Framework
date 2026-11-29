@@ -1173,6 +1173,8 @@ public sealed class YamlWriterTests
             (writer, name, value) => { writer.WriteStartMapping(); writer.WritePropertyName("a"); writer.WriteStartMapping(); writer.WriteString(name, value); writer.WriteEndMapping(); writer.WriteString(name, value); writer.WriteEndMapping(); },
             (writer, name, value) => { writer.WriteStartMapping(); writer.WriteTag("!t"); writer.WriteString(name, value); writer.WriteAnchor("a"); writer.WritePropertyName(name); writer.WriteNullValue(); writer.WriteEndMapping(); },
             (writer, name, value) => { writer.WriteStartMapping(); writer.WritePropertyName(name); writer.WriteString(name, value); writer.WriteEndMapping(); },
+            (writer, name, value) => { writer.WriteStartSequence(); writer.WriteStartMapping(); writer.WriteScalar(name, 12); writer.WriteScalar(name, long.MinValue); writer.WriteScalar(name, value is null); writer.WriteEndMapping(); writer.WriteEndSequence(); },
+            (writer, name, value) => { writer.WriteStartMapping(); writer.WriteScalar(name, -1); writer.WriteAnchor("a"); writer.WriteScalar(name, 1L); writer.WritePropertyName(name); writer.WriteScalar(name, true); writer.WriteEndMapping(); },
         };
 
         var optionsList = new[]

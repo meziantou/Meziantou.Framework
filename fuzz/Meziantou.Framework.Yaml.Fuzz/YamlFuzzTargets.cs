@@ -1694,6 +1694,9 @@ public static class YamlFuzzTargets
             writer.WriteString(name, text);
             writer.WritePropertyName(name);
             writer.WriteNullValue();
+            writer.WriteScalar(name, text.Length);
+            writer.WriteScalar(name, -(long)text.Length);
+            writer.WriteScalar(name, text.Length % 2 == 0);
             writer.WriteEndMapping();
             writer.WriteEndSequence();
             writer.CompleteBufferedOutput();

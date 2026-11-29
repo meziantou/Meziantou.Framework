@@ -449,6 +449,54 @@ public sealed class YamlWriter : YamlReaderWriterBase
         }
     }
 
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its integer value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(int)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, int value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its integer value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(long)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, long value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
+    /// <summary>Writes a mapping entry: a key that was analyzed once, such as the name of a member, and its boolean value.</summary>
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <remarks>The text is the one of <see cref="WritePropertyName(YamlEncodedName)"/> followed by <see cref="WriteScalar(bool)"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteScalar(YamlEncodedName name, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!TryWriteEncodedBlockEntry(name, value))
+        {
+            WritePropertyName(name);
+            WriteScalar(value);
+        }
+    }
+
     /// <summary>Writes a mapping key.</summary>
     /// <param name="name">The key name.</param>
     /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
@@ -477,6 +525,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
             WritePropertyNameCore(name, ScalarStyle.Any);
         }
     }
+
 
     /// <summary>Writes a dictionary key the way the built-in dictionary converters write it.</summary>
     /// <param name="key">The key.</param>
@@ -1730,7 +1779,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
     /// <summary>
     /// Gets or sets a value indicating whether every key of a <see cref="YamlEncodedName"/> is written by the general path
-    /// of <see cref="WritePropertyName(string)"/>, even the ones of <see cref="TryWriteEncodedBlockEntry"/>. The tests set it,
+    /// of <see cref="WritePropertyName(string)"/>, even the ones of <see cref="TryWriteEncodedBlockEntry(YamlEncodedName, string?)"/>. The tests set it,
     /// to check that both ways write the same text.
     /// </summary>
     internal bool WritesEveryEncodedNameInFull { get; set; }
@@ -1799,6 +1848,102 @@ public sealed class YamlWriter : YamlReaderWriterBase
         // After the value, the mapping expects its next key, as CompleteValueAfterScalar sets
         frame.ExpectingKey = value is not null;
         return true;
+    }
+
+    /// <summary>
+    /// Writes a block mapping entry of a <see cref="YamlEncodedName"/> as <see cref="TryWriteEncodedBlockEntry(YamlEncodedName, string?)"/>
+    /// does, with a number that <see cref="WriteScalar(long)"/> writes plain as it is
+    /// formatted: the number is formatted to the buffer after the key, and nothing is written when it does not fit.
+    /// </summary>
+    private bool TryWriteEncodedBlockEntry<T>(YamlEncodedName name, T value)
+        where T : ISpanFormattable
+    {
+        if (!TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        if (keyLength + 1 + FormattedScalarLength > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount);
+        if (!value.TryFormat(destination.Slice(keyLength + 1, FormattedScalarLength), out var written, format: default, CultureInfo.InvariantCulture))
+            return false;
+
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        CompleteEncodedBlockEntry(keyLength + 1 + written, hasValue: true);
+        return true;
+    }
+
+    private bool TryWriteEncodedBlockEntry(YamlEncodedName name, bool value)
+    {
+        if (!TryGetEncodedBlockKeyLayout(name, out var prefixLength, out var indent, out var chars))
+            return false;
+
+        var text = value ? "true" : "false";
+        var keyLength = prefixLength + indent + name.Name.Length + 1;
+        var length = keyLength + 1 + text.Length;
+        if (length > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount, length);
+        WriteEncodedBlockKey(destination, name, prefixLength, indent);
+        destination[keyLength] = ' ';
+        text.CopyTo(destination[(keyLength + 1)..]);
+        CompleteEncodedBlockEntry(length, hasValue: true);
+        return true;
+    }
+
+    // Whether the next key can be the key of a YamlEncodedName written in one copy, and what EnsureContainerStarted,
+    // WriteNewLine and WriteIndent write before it: a line break or a space, and the indentation
+    private bool TryGetEncodedBlockKeyLayout(YamlEncodedName name, out int prefixLength, out int indent, [NotNullWhen(true)] out char[]? chars)
+    {
+        prefixLength = 0;
+        indent = 0;
+        chars = _chars;
+        if (WritesEveryEncodedNameInFull || !name.IsPlainBlockKey || !_preferPlainStyle || _isJsonSchema || _depth == 0 || IsFlow || _pendingTag is not null || _pendingAnchor is not null || _suppressNextNewLine || chars is null)
+            return false;
+
+        ref var frame = ref _frames[_depth - 1];
+        if (frame.Kind is not ContainerKind.Mapping || !frame.ExpectingKey)
+            return false;
+
+        switch (frame.PendingStart)
+        {
+            case PendingStartKind.SequenceItemCompact:
+                prefixLength = 1;
+                return true;
+
+            case PendingStartKind.None when !frame.HasContent:
+                return false;
+
+            case PendingStartKind.Root:
+                return false;
+
+            default:
+                prefixLength = 1;
+                indent = frame.Indent;
+                return true;
+        }
+    }
+
+    private void WriteEncodedBlockKey(Span<char> destination, YamlEncodedName name, int prefixLength, int indent)
+    {
+        destination[0] = _frames[_depth - 1].PendingStart is PendingStartKind.SequenceItemCompact ? ' ' : '\n';
+        destination.Slice(prefixLength, indent).Fill(' ');
+        name.Name.CopyTo(destination[(prefixLength + indent)..]);
+        destination[prefixLength + indent + name.Name.Length] = ':';
+    }
+
+    private void CompleteEncodedBlockEntry(int length, bool hasValue)
+    {
+        _charCount += length;
+        ref var frame = ref _frames[_depth - 1];
+        frame.PendingStart = PendingStartKind.None;
+        frame.HasContent = true;
+
+        // After the value, the mapping expects its next key, as CompleteValueAfterScalar sets
+        frame.ExpectingKey = hasValue;
     }
 
     /// <summary>

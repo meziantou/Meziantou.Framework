@@ -1948,9 +1948,9 @@ public sealed partial class YamlSerializerContextGenerator
         builder.Append(indent).Append("var ").Append(nameVar).Append(" = ").Append(member.SerializedNameExpressionForWrite).AppendLine(";");
         builder.Append(indent).Append("if (discriminatorPropertyName is null || !global::System.String.Equals(").Append(nameVar).AppendLine(", discriminatorPropertyName, global::System.StringComparison.Ordinal))");
         builder.Append(indent).AppendLine("{");
-        if (IsWrittenAsPlainString(member, sourceGenerationOptions))
+        if (GetEncodedNameWriteMethod(member, sourceGenerationOptions) is { } writeMethod)
         {
-            // The name and the string in one call, which writes the most common entries in one copy
+            // The name and the value in one call, which writes the most common entries in one copy
             var memberTypeName = member.Type.ToDisplayString(FullyQualifiedTypeFormat);
             var runtimeConverterName = "runtimeConverter" + GetStableIdentifierSuffix(member.Symbol.Name + ":" + memberTypeName);
             builder.Append(indent).Append("    if (runtimeConverters.TryGetConverter(typeof(").Append(memberTypeName).Append("), out var ").Append(runtimeConverterName).AppendLine("))");
@@ -1960,7 +1960,7 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append(indent).AppendLine("    }");
             builder.Append(indent).AppendLine("    else");
             builder.Append(indent).AppendLine("    {");
-            builder.Append(indent).Append("        writer.WriteString(").Append(encodedNameField).Append(", ").Append(memberValueVar).AppendLine(");");
+            builder.Append(indent).Append("        writer.").Append(writeMethod).Append('(').Append(encodedNameField).Append(", ").Append(memberValueVar).AppendLine(");");
             builder.Append(indent).AppendLine("    }");
         }
         else
@@ -1974,17 +1974,27 @@ public sealed partial class YamlSerializerContextGenerator
 
     private static string GetEncodedNameField(int index, MemberModel member) => "__encodedName" + index.ToString(CultureInfo.InvariantCulture) + "_" + GetIdentifierSuffix(member.Symbol.Name);
 
-    // A string member that EmitWriteMemberValueWithCustomConverter writes with writer.WriteString when no runtime converter
-    // handles it: no attribute converter, no number handling, no style scope, and no converter of the options of the context
-    private static bool IsWrittenAsPlainString(MemberModel member, SourceGenerationOptionsModel sourceGenerationOptions)
+    // The method of the writer that writes the name and the value of a member that EmitWriteMemberValueWithCustomConverter
+    // writes with writer.WriteString or writer.WriteScalar when no runtime converter handles it: a string, an int, a long or a
+    // bool, without attribute converter, number handling, style scope, or converter of the options of the context
+    private static string? GetEncodedNameWriteMethod(MemberModel member, SourceGenerationOptionsModel sourceGenerationOptions)
     {
-        return member.Type.SpecialType == SpecialType.System_String &&
-            member.AttributeConverterTypeName is null &&
-            member.NumberHandling is null &&
-            member.BlockSequenceMappingStyle is null &&
-            member.BlockSequenceSequenceStyle is null &&
-            member.StringStyle is null &&
-            !TryGetStaticOptionsConverterType(sourceGenerationOptions, member.Type, out _);
+        if (member.AttributeConverterTypeName is not null ||
+            member.NumberHandling is not null ||
+            member.BlockSequenceMappingStyle is not null ||
+            member.BlockSequenceSequenceStyle is not null ||
+            member.StringStyle is not null ||
+            TryGetStaticOptionsConverterType(sourceGenerationOptions, member.Type, out _))
+        {
+            return null;
+        }
+
+        return member.Type.SpecialType switch
+        {
+            SpecialType.System_String => "WriteString",
+            SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Boolean => "WriteScalar",
+            _ => null,
+        };
     }
 
     private static string GetShouldSerializeMemberExpression(MemberModel member, SourceGenerationOptionsModel sourceGenerationOptions)

@@ -1093,6 +1093,13 @@ namespace Meziantou.Framework.Yaml.Serialization
         public YamlDerivedTypeMappingAttribute(System.Type baseType, System.Type derivedType, string discriminator) { }
     }
 
+    public sealed class YamlEncodedName
+    {
+        public string Name { get => throw null; }
+        public YamlEncodedName(string name) { }
+        public override string ToString() => throw null;
+    }
+
     [System.AttributeUsage(System.AttributeTargets.Field, AllowMultiple = false)]
     public sealed class YamlEnumMemberNameAttribute : Meziantou.Framework.Yaml.Serialization.YamlAttribute
     {
@@ -1403,6 +1410,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public void WriteEndMapping() { }
         public void WriteEndSequence() { }
         public void WriteNullValue() { }
+        public void WritePropertyName(Meziantou.Framework.Yaml.Serialization.YamlEncodedName name) { }
         public void WritePropertyName(string name) { }
         public void WriteScalar(System.DateOnly value) { }
         public void WriteScalar(System.DateTime value) { }
@@ -1440,6 +1448,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public void WriteStartMapping() { }
         public void WriteStartSequence() { }
         public void WriteString(string? value) { }
+        public void WriteString(Meziantou.Framework.Yaml.Serialization.YamlEncodedName name, string? value) { }
         public void WriteTag(string tag) { }
         public readonly struct BlockSequenceItemStyleScope : System.IDisposable
         {

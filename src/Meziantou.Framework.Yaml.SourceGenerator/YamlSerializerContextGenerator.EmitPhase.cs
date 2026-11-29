@@ -1623,6 +1623,14 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine();
         }
 
+        // The names of the members, analyzed once by the writer
+        foreach (var member in declarationOrderedMembers)
+        {
+            builder.Append("    private static readonly global::Meziantou.Framework.Yaml.Serialization.YamlEncodedName ")
+                .Append(GetEncodedNameField(index, member)).Append(" = new(").Append(member.SerializedNameExpressionForWrite).AppendLine(");");
+        }
+
+        builder.AppendLine();
         builder.Append("    private static void WriteMembers").Append(index)
             .Append("(global::Meziantou.Framework.Yaml.Serialization.YamlWriter writer, ").Append(typeName)
             .AppendLine(" value, string? discriminatorPropertyName, RuntimeCustomConverterCache runtimeConverters)");
@@ -1935,12 +1943,48 @@ public sealed partial class YamlSerializerContextGenerator
 
     private static void EmitWriteMemberProperty(StringBuilder builder, MemberModel member, Dictionary<ITypeSymbol, int> indexByType, string memberValueVar, string nameVar, string indent, SourceGenerationOptionsModel sourceGenerationOptions)
     {
+        // The field of the name, which EmitWriteMembersMethod declares: "__name1_Name" is written with "__encodedName1_Name"
+        var encodedNameField = "__encodedName" + nameVar.Remove(0, "__name".Length);
         builder.Append(indent).Append("var ").Append(nameVar).Append(" = ").Append(member.SerializedNameExpressionForWrite).AppendLine(";");
         builder.Append(indent).Append("if (discriminatorPropertyName is null || !global::System.String.Equals(").Append(nameVar).AppendLine(", discriminatorPropertyName, global::System.StringComparison.Ordinal))");
         builder.Append(indent).AppendLine("{");
-        builder.Append(indent).Append("    writer.WritePropertyName(").Append(nameVar).AppendLine(");");
-        EmitWriteMemberValueWithCustomConverter(builder, member, indexByType, valueExpression: memberValueVar, indent: indent + "    ", sourceGenerationOptions: sourceGenerationOptions);
+        if (IsWrittenAsPlainString(member, sourceGenerationOptions))
+        {
+            // The name and the string in one call, which writes the most common entries in one copy
+            var memberTypeName = member.Type.ToDisplayString(FullyQualifiedTypeFormat);
+            var runtimeConverterName = "runtimeConverter" + GetStableIdentifierSuffix(member.Symbol.Name + ":" + memberTypeName);
+            builder.Append(indent).Append("    if (runtimeConverters.TryGetConverter(typeof(").Append(memberTypeName).Append("), out var ").Append(runtimeConverterName).AppendLine("))");
+            builder.Append(indent).AppendLine("    {");
+            builder.Append(indent).Append("        writer.WritePropertyName(").Append(encodedNameField).AppendLine(");");
+            builder.Append(indent).Append("        ").Append(runtimeConverterName).Append("!.Write(writer, ").Append(memberValueVar).AppendLine(");");
+            builder.Append(indent).AppendLine("    }");
+            builder.Append(indent).AppendLine("    else");
+            builder.Append(indent).AppendLine("    {");
+            builder.Append(indent).Append("        writer.WriteString(").Append(encodedNameField).Append(", ").Append(memberValueVar).AppendLine(");");
+            builder.Append(indent).AppendLine("    }");
+        }
+        else
+        {
+            builder.Append(indent).Append("    writer.WritePropertyName(").Append(encodedNameField).AppendLine(");");
+            EmitWriteMemberValueWithCustomConverter(builder, member, indexByType, valueExpression: memberValueVar, indent: indent + "    ", sourceGenerationOptions: sourceGenerationOptions);
+        }
+
         builder.Append(indent).AppendLine("}");
+    }
+
+    private static string GetEncodedNameField(int index, MemberModel member) => "__encodedName" + index.ToString(CultureInfo.InvariantCulture) + "_" + GetIdentifierSuffix(member.Symbol.Name);
+
+    // A string member that EmitWriteMemberValueWithCustomConverter writes with writer.WriteString when no runtime converter
+    // handles it: no attribute converter, no number handling, no style scope, and no converter of the options of the context
+    private static bool IsWrittenAsPlainString(MemberModel member, SourceGenerationOptionsModel sourceGenerationOptions)
+    {
+        return member.Type.SpecialType == SpecialType.System_String &&
+            member.AttributeConverterTypeName is null &&
+            member.NumberHandling is null &&
+            member.BlockSequenceMappingStyle is null &&
+            member.BlockSequenceSequenceStyle is null &&
+            member.StringStyle is null &&
+            !TryGetStaticOptionsConverterType(sourceGenerationOptions, member.Type, out _);
     }
 
     private static string GetShouldSerializeMemberExpression(MemberModel member, SourceGenerationOptionsModel sourceGenerationOptions)

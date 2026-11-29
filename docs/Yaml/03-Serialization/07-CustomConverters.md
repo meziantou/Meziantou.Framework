@@ -66,6 +66,10 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
 - A converter of a dictionary writes its string keys with [WriteDictionaryPropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteDictionaryPropertyName), like the built-in
   converters: it applies [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy) and writes the key as [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName) does, faster for
   keys that are other strings each time.
+- A converter that writes the same keys again and again creates a [YamlEncodedName](cref:Meziantou.Framework.Yaml.Serialization.YamlEncodedName) for each of them once,
+  like `JsonEncodedText` in System.Text.Json, and writes it with [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName),
+  or with its string value with [WriteString](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteString): the writer does not analyze the key again,
+  and writes a plain key and a plain value in one copy. The generated serializers write the names of the members this way.
 
 The static class [YamlScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar) exposes the parsers of the built-in converters, such as [TryParseInt64](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64),
 [TryParseDouble](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble) and [IsNull](cref:Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNull), to read scalars the same way.

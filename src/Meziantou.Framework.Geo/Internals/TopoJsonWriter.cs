@@ -31,9 +31,18 @@ internal sealed class TopoJsonWriter
         _bounds = GeoPositionSpans.GetBounds(objects.SelectMany(item => item.Value));
         if (quantization is { } n && _bounds is { } bounds)
         {
-            _quantized = true;
-            _scaleX = bounds.East > bounds.West ? (bounds.East - bounds.West) / (n - 1) : 1;
-            _scaleY = bounds.North > bounds.South ? (bounds.North - bounds.South) / (n - 1) : 1;
+            var scaleX = bounds.East > bounds.West ? (bounds.East - bounds.West) / (n - 1) : 1;
+            var scaleY = bounds.North > bounds.South ? (bounds.North - bounds.South) / (n - 1) : 1;
+
+            // A grid needs a finite and positive step: the width of the bounds overflows when it exceeds double.MaxValue,
+            // and the step underflows to 0 when the width is only a few subnormal values. The positions are then written
+            // as they are.
+            if (double.IsFinite(scaleX) && double.IsFinite(scaleY) && scaleX > 0 && scaleY > 0)
+            {
+                _quantized = true;
+                _scaleX = scaleX;
+                _scaleY = scaleY;
+            }
         }
 
         foreach (var (_, features) in objects)

@@ -79,6 +79,41 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void PagesAreAddedToATreeWhoseRootIsAReferenceToAReference()
+    {
+        // The /Pages of the catalog is a reference to an object that is a reference to the root (7.3.10)
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "6 0 R")
+            .Add(3, "<< /Type /Page /Parent 6 0 R /MediaBox [0 0 100 100] >>")
+            .Add(6, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        document.Pages.Duplicate(0);
+        document.Pages.Add(new PdfSize(300, 300));
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal([100d, 100d, 300d], read.Pages.Select(page => page.MediaBox.Width));
+    }
+
+    [Fact]
+    public void PageListedInTheAnnotationsWithAnotherGenerationIsNotAnAnnotation()
+    {
+        // In a repaired file that defines one generation of an object, a reference with another generation points to it too
+        var file = new HandWrittenPdf { WriteXref = false }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Annots [4 1 R 5 0 R] >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Add(5, "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        Assert.True(document.IsRepaired);
+        Assert.Single(document.Pages[0].Annotations);
+        Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[0].Annotations);
+    }
+
+    [Fact]
     public void PagesAreAddedNextToAPageOfANodeThatIsADirectObject()
     {
         // The second page is in a node held by a direct object, which cannot be its /Parent: the node is made indirect

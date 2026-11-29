@@ -154,7 +154,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         var page = _pages[index];
         Detach(page);
         _pages.RemoveAt(index);
-        _pagesByReference.Remove(page.Reference);
+        _pagesByReference.Remove(GetKey(page.Reference));
         PdfPageReferenceRemover.Remove(_document, page);
     }
 
@@ -164,7 +164,13 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     public int IndexOf(PdfPage page) => _pages.IndexOf(page);
 
     /// <summary>Finds the page of a page object.</summary>
-    internal PdfPage? Find(PdfReference reference) => _pagesByReference.GetValueOrDefault(reference);
+    internal PdfPage? Find(PdfReference reference) => _pagesByReference.GetValueOrDefault(GetKey(reference));
+
+    /// <summary>
+    /// Gets the reference the pages are indexed by: the reference of the object. In a repaired file, a reference with
+    /// another generation can point to the object too (7.3.10): both find the same page.
+    /// </summary>
+    private PdfReference GetKey(PdfReference reference) => _document.Objects.GetEntry(reference)?.Reference ?? reference;
 
     /// <summary>Returns an enumerator over the pages.</summary>
     /// <returns>The enumerator.</returns>
@@ -186,7 +192,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         Attach(dictionary, reference, parentReference, parent, position);
         var page = new PdfPage(_document, reference, dictionary);
         _pages.Insert(index, page);
-        _pagesByReference[reference] = page;
+        _pagesByReference[GetKey(reference)] = page;
         return page;
     }
 
@@ -197,15 +203,16 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         {
             var next = _pages[index];
             var parentReference = next.Dictionary[PdfNames.Parent] as PdfReference ?? throw new InvalidOperationException("The page has no parent node");
-            var parent = (PdfDictionary)parentReference.Resolve();
+            // The parent can be a reference to a reference (7.3.10): the chain is followed, as when the tree is read
+            var parent = PdfReference.ResolveIfReference(parentReference) as PdfDictionary ?? throw new InvalidOperationException("The parent node of the page is not a dictionary");
             return (parentReference, parent, Kids(parent).IndexOf(next.Reference));
         }
 
-        if (_pages.Count > 0 && _pages[^1].Dictionary[PdfNames.Parent] is PdfReference lastParent && lastParent.Resolve() is PdfDictionary lastParentDictionary)
+        if (_pages.Count > 0 && _pages[^1].Dictionary[PdfNames.Parent] is PdfReference lastParent && PdfReference.ResolveIfReference(lastParent) is PdfDictionary lastParentDictionary)
             return (lastParent, lastParentDictionary, Kids(lastParentDictionary).IndexOf(_pages[^1].Reference) + 1);
 
         var root = GetOrCreateRoot();
-        var rootDictionary = (PdfDictionary)root.Resolve();
+        var rootDictionary = (PdfDictionary)PdfReference.ResolveIfReference(root);
         return (root, rootDictionary, Kids(rootDictionary).Count);
     }
 
@@ -445,11 +452,11 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
 
         // A leaf: a page, even without /Type (some producers omit it). A page must be an indirect object.
-        if (reference is not null && (node.IsType(PdfNames.Page) || !node.IsType(PdfNames.Pages)) && !_pagesByReference.ContainsKey(reference))
+        if (reference is not null && (node.IsType(PdfNames.Page) || !node.IsType(PdfNames.Pages)) && !_pagesByReference.ContainsKey(GetKey(reference)))
         {
             var page = new PdfPage(_document, reference, node);
             _pages.Add(page);
-            _pagesByReference[reference] = page;
+            _pagesByReference[GetKey(reference)] = page;
 
             // A node held by a direct object cannot be the /Parent of its pages until the repair makes it indirect
             if (depth == 0 || directParent is not null || (parent is not null && !parent.Equals(node[PdfNames.Parent] as PdfReference)))
@@ -495,7 +502,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
         foreach (var (page, pageParent, directParent) in _misplacedPages ?? [])
         {
-            if (!_pagesByReference.ContainsKey(page.Reference))
+            if (!_pagesByReference.ContainsKey(GetKey(page.Reference)))
                 continue;
 
             var parent = pageParent ?? GetDirectReference(directParent);
@@ -530,7 +537,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
     private PdfReference GetOrCreateRoot()
     {
-        if (_document.Catalog[PdfNames.Pages] is PdfReference existing && existing.Resolve() is PdfDictionary)
+        if (_document.Catalog[PdfNames.Pages] is PdfReference existing && PdfReference.ResolveIfReference(existing) is PdfDictionary)
             return existing;
 
         var root = new PdfDictionary

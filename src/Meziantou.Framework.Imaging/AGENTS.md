@@ -1187,7 +1187,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     (not in the specification) is `UnsupportedImageFeatureException`.
 - `ZLibStream` reports truncation as a clean end: check that the expected number of bytes was produced.
 - The PNG, OpenEXR (ZIP, ZIPS, PXR24, DWA) and TIFF (Deflate) decoders inflate with the managed `DeflateInflater`
-  (see "Performance work"), except TIFF on x86 and x64, where zlib-ng is as fast; the other zlib data (PNG metadata chunks, KTX 2.0, the encoders) still goes through
+  (see "Performance work"); the other zlib data (PNG metadata chunks, KTX 2.0, the encoders) still goes through
   `System.IO.Compression`.
 
 ## Color management
@@ -1883,9 +1883,8 @@ thin public types over its `FontFace`.
   change. The PNG decoder streams its pieces through `PngZlibInflater`, which keeps the bytes of a step a piece holds
   in part (`DeflateInflater.Decode` restores the bit position and asks for more data), decodes at most 32 KiB ahead
   and never past the image data (and nothing after the passes of a reduced Adam7 image). Its tables (12 KiB) are cached
-  per thread (`DeflateInflater.Rent`). On x64 the managed decoder is 9% to 28% faster end to end for PNG and OpenEXR
-  ZIP/ZIPS, but zlib-ng's x64 loop ties it on the TIFF strips (mostly literals) and beats it on a palette PNG with many
-  short matches (+7% to +17%), so TIFF keeps zlib-ng on x86 and x64 (`TiffBlockReader.UseManagedInflate`).
+  per thread (`DeflateInflater.Rent`). It is faster than zlib-ng on Arm64 and x64 alike; time it with a duration
+  (`profile <method> 3`): with `<n>x` and short operations the loop runs before tier 1 and looks up to 17% slower on x64.
 - Scalar kernels are the numerical reference. A vectorized kernel keeps its scalar version (`...Scalar`) and needs a
   test proving identical results (`VectorizedKernelTests`). No fused multiply-add in the DCTs. The resampler and the
   convolver add every tap with a fused multiply-add in the scalar loops (`Math.FusedMultiplyAdd`) and the vector loops

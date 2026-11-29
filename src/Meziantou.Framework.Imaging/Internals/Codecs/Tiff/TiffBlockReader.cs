@@ -43,12 +43,6 @@ internal sealed class TiffBlockReader : IDisposable
     private const int InflateStreamPiece = 8192;
 #endif
 
-    /// <summary>
-    /// Whether the managed <see cref="DeflateInflater"/> decodes the Deflate blocks first: zlib-ng is as fast on x86 and
-    /// x64 (its loop for these CPUs ties or beats it on TIFF strips), the managed decoder is faster on the others.
-    /// </summary>
-    private static readonly bool UseManagedInflate = RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.X86);
-
     private static readonly byte[] ReversedBits = CreateReversedBits();
 
     private readonly RandomAccessSource _source;
@@ -521,7 +515,7 @@ internal sealed class TiffBlockReader : IDisposable
     {
         // The managed decoder takes a complete datastream that fills the block exactly, which zlib accepts too with the
         // same bytes; zlib decodes the other blocks (longer data, malformed or truncated data), as it did before
-        if (UseManagedInflate && workspace.GetInflater().DecompressZlib(compressed, destination, out _, out var written) == InflateStatus.Done && written == destination.Length)
+        if (workspace.GetInflater().DecompressZlib(compressed, destination, out _, out var written) == InflateStatus.Done && written == destination.Length)
             return;
 
 #if NET11_0_OR_GREATER
@@ -1057,7 +1051,7 @@ internal sealed class TiffBlockReader : IDisposable
                 _ = GetLzw();
             }
 
-            if (page.IsDeflate && UseManagedInflate)
+            if (page.IsDeflate)
             {
                 _ = GetInflater();
             }

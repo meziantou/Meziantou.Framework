@@ -367,12 +367,37 @@ internal static class Warper
         first = (int)start;
         count = (int)(stop - start + 1);
 
-        // Every weight is added in increasing order, those inside the source to their own sum too: when every pixel read is
-        // inside, both sums are the same number and nothing is read from the background
+        // The kernels of the default filters are inlined in their own loop; the weights are the same
+        switch (filter)
+        {
+            case ResamplingFilter.Bicubic:
+                AddWeights<CatmullRomKernel>(filter, center, scale, low, high, start, stop, weights, ref total, ref inside);
+                break;
+            case ResamplingFilter.Bilinear:
+                AddWeights<TriangleKernel>(filter, center, scale, low, high, start, stop, weights, ref total, ref inside);
+                break;
+            default:
+                AddWeights<AnyKernel>(filter, center, scale, low, high, start, stop, weights, ref total, ref inside);
+                break;
+        }
+
+        return true;
+    }
+
+    // Every weight is added in increasing order, those inside the source to their own sum too: when every pixel read is
+    // inside, both sums are the same number and nothing is read from the background
+    private static void AddWeights<TKernel>(ResamplingFilter filter, double center, double scale, long low, long high, long start, long stop, Span<double> weights, ref double total, ref double inside)
+        where TKernel : struct
+    {
+        // A division by 1 is exact: the common unscaled kernels skip it
+        var unscaled = scale == 1;
         for (var i = low; i <= high; i++)
         {
             // Every pixel of the footprint of a box counts the same: rounding must not move its boundaries
-            var weight = filter is ResamplingFilter.Box ? 1 : ResamplingKernels.Evaluate(filter, (i - center) / scale);
+            var x = unscaled ? i - center : (i - center) / scale;
+            var weight = typeof(TKernel) == typeof(CatmullRomKernel) ? ResamplingKernels.CatmullRom(x)
+                : typeof(TKernel) == typeof(TriangleKernel) ? ResamplingKernels.Triangle(x)
+                : filter is ResamplingFilter.Box ? 1 : ResamplingKernels.Evaluate(filter, x);
             total += weight;
             if (i >= start && i <= stop)
             {
@@ -380,9 +405,13 @@ internal static class Warper
                 inside += weight;
             }
         }
-
-        return true;
     }
+
+    private struct CatmullRomKernel;
+
+    private struct TriangleKernel;
+
+    private struct AnyKernel;
 
     /// <summary>The background of one frame, shared by the workers (read-only).</summary>
     private sealed class WarpContext<TPixel>(double[] background, TPixel storedBackground)

@@ -1886,13 +1886,24 @@ public sealed class PngEncoderTests
     public async Task CancellationDuringTheSearchFaultsTheWriter()
     {
         using var image = (Image<Rgba64>)CreateMinimumSizeContent("photo", PixelFormat.Rgba64, 600, 400, seed: 2);
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
-        using var stream = new TestOutputStream();
-        await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(600, 400) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize }, ExpectedFrameCount = 1 });
-        source.CancelAfter(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteFrameAsync(image.Frames[0], source.Token).AsTask());
-        Assert.Equal(0, writer.Core.Scope.LiveBytes);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => writer.CompleteAsync(XunitCancellationToken).AsTask());
+        for (var attempt = 1; ; attempt++)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+            using var stream = new TestOutputStream();
+            await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(600, 400) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize }, ExpectedFrameCount = 1 });
+            source.CancelAfter(TimeSpan.FromMilliseconds(50));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteFrameAsync(image.Frames[0], source.Token).AsTask());
+
+            // A runner that stalls for the whole delay before the write starts cancels it before the encoding, which leaves
+            // the writer usable: the search was not reached, try again
+            if (!writer.Core.IsFaulted && attempt < 10)
+                continue;
+
+            Assert.True(writer.Core.IsFaulted);
+            Assert.Equal(0, writer.Core.Scope.LiveBytes);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => writer.CompleteAsync(XunitCancellationToken).AsTask());
+            return;
+        }
     }
 
     /// <summary>

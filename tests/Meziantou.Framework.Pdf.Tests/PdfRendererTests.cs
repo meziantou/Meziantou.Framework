@@ -1812,6 +1812,101 @@ public sealed class PdfRendererTests
         Assert.True(IsBlended(Pixel(hardText, 50, 25)));
     }
 
+    [Fact]
+    public void CachedGlyphsAreTheExactGlyphsMovedByUpToAnEighthOfAPixel()
+    {
+        // Glyphs at fractional positions and sizes, filled, filled and stroked, and turned
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(300, 200)).CreateContentBuilder()
+            .SetFillRgb(0.1, 0.2, 0.6)
+            .BeginText().SetFont(font, 11.3).MoveTextPosition(10.37, 170.61).ShowText("Hamburgefonstiv quickly").EndText()
+            .BeginText().SetFont(font, 9).MoveTextPosition(12.2, 150.15).ShowText("The same glyphs, again and again: aaaa eeee").EndText()
+            .SetStrokeRgb(1, 0, 0).SetLineWidth(0.3)
+            .BeginText().SetFont(font, 14).SetTextRenderingMode(PdfTextRenderingMode.FillStroke).MoveTextPosition(20.4, 120.7).ShowText("Filled and stroked").EndText()
+            .SaveGraphicsState().Transform(new PdfMatrix(0.8, 0.6, -0.6, 0.8, 150, 40)).BeginText().SetFont(font, 12).SetTextRenderingMode(PdfTextRenderingMode.Fill).ShowText("Turned text").EndText().RestoreGraphicsState();
+
+        var exactOptions = new PdfRenderOptions { Dpi = 96, UseSystemFonts = false };
+        var cachedOptions = new PdfRenderOptions { Dpi = 96, UseSystemFonts = false, GlyphRendering = PdfGlyphRendering.Cached };
+        Assert.Equal(PdfGlyphRendering.Exact, PdfRenderOptions.Default.GlyphRendering);
+        using var exact = PdfRenderer.RenderPage(document.Pages[0], exactOptions);
+        using var cached = PdfRenderer.RenderPage(document.Pages[0], cachedOptions);
+        Assert.Equal((exact.Width, exact.Height), (cached.Width, cached.Height));
+
+        // An edge moved by an eighth of a pixel changes its pixels by a fraction of the contrast, and nothing else
+        var largest = 0;
+        var differing = 0;
+        var inked = 0;
+        for (var y = 0; y < exact.Height; y++)
+        {
+            for (var x = 0; x < exact.Width; x++)
+            {
+                var (a, b) = (exact.Frames[0][x, y], cached.Frames[0][x, y]);
+                var difference = Math.Max(Math.Max(Math.Abs(a.R - b.R), Math.Abs(a.G - b.G)), Math.Abs(a.B - b.B));
+                largest = Math.Max(largest, difference);
+                differing += difference > 0 ? 1 : 0;
+                inked += a.R < 250 ? 1 : 0;
+            }
+        }
+
+        Assert.True(inked > 1000, $"{inked} inked pixels");
+        Assert.True(differing > 0, "The glyphs are moved");
+        Assert.True(largest <= 96, $"The pixels differ by up to {largest}");
+
+        // The same pixels from one rendering to the next, in a session that keeps the masks from one page to the next
+        using (var session = new PdfRenderSession(document, cachedOptions))
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                using var again = session.RenderPage(document.Pages[0]);
+                for (var y = 0; y < exact.Height; y++)
+                {
+                    for (var x = 0; x < exact.Width; x++)
+                    {
+                        Assert.Equal(cached.Frames[0][x, y], again.Frames[0][x, y]);
+                    }
+                }
+            }
+        }
+
+        // Without antialiasing, the two lines of filled glyphs at the top have the color of the ink or of the page, nothing between
+        using var hard = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { Dpi = 96, UseSystemFonts = false, GlyphRendering = PdfGlyphRendering.Cached, TextAntialiasing = false });
+        var colors = new HashSet<Rgba32>();
+        for (var y = 0; y < 75; y++)
+        {
+            for (var x = 0; x < hard.Width; x++)
+            {
+                colors.Add(hard.Frames[0][x, y]);
+            }
+        }
+
+        Assert.HasCount(2, colors);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfRenderOptions { GlyphRendering = (PdfGlyphRendering)2 });
+    }
+
+    [Fact]
+    public void Example_CachedGlyphs()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var document = new PdfDocument();
+        for (var i = 0; i < 3; i++)
+        {
+            document.Pages.Add(new PdfSize(200, 100)).CreateContentBuilder().DrawText("Page " + (i + 1).ToString(CultureInfo.InvariantCulture), font, 12, 10, 80);
+        }
+
+        #region PdfRendering_CachedGlyphs
+        // Thumbnails of many pages: the glyphs are copied from masks the session keeps from one page to the next
+        var options = new PdfRenderOptions { Dpi = 36, GlyphRendering = PdfGlyphRendering.Cached };
+        using var session = new PdfRenderSession(document, options);
+        foreach (var page in document.Pages)
+        {
+            using var thumbnail = session.RenderPage(page);
+            Assert.Equal(100, thumbnail.Width);
+        }
+        #endregion
+    }
+
     [Theory]
     [InlineData(null, PdfRenderIntent.View, null, true, false, true)]
     [InlineData("Alternate", PdfRenderIntent.View, null, false, true, true)]

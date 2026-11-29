@@ -104,6 +104,29 @@ public sealed class PdfRenderOptions
     public bool TextAntialiasing { get; init; } = true;
 
     /// <summary>
+    /// Gets or initializes how the glyphs are filled: <see cref="PdfGlyphRendering.Exact"/> (the default) fills each glyph
+    /// where it is, <see cref="PdfGlyphRendering.Cached"/> copies it from a coverage mask, much faster for a page of
+    /// text, with glyphs moved by up to an eighth of a pixel (half a pixel without <see cref="TextAntialiasing"/>).
+    /// </summary>
+    /// <remarks>
+    /// The masks are kept for the pages of a <see cref="PdfRenderSession"/>, up to 16 MiB, and for the page of
+    /// <see cref="PdfRenderer.RenderPage(PdfPage, PdfRenderOptions?)"/>. The glyphs of Type 3 fonts and the strokes and
+    /// clips of the text rendering modes are drawn as with <see cref="PdfGlyphRendering.Exact"/>: a glyph filled then
+    /// stroked may be offset from its stroke by up to an eighth of a pixel.
+    /// </remarks>
+    public PdfGlyphRendering GlyphRendering
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The glyph rendering is not defined");
+
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// Gets or initializes the region of the page rendered, in the default user space of the page (the coordinates of its
     /// boxes); <see langword="null"/> for the crop box. The region is intersected with the media box, and the image is
     /// turned by the <c>/Rotate</c> of the page as the whole page would be.

@@ -145,6 +145,66 @@ internal sealed class GlyphMaskRenderer : IDisposable
             return true;
         }
 
+        SweepInto(isAliased, cancellationToken);
+        return true;
+    }
+
+    /// <summary>Computes the mask of an outline given as a path, filled with the nonzero rule.</summary>
+    /// <param name="outline">The outline.</param>
+    /// <param name="linear">The linear part of the transformation from the units of the outline to pixels (its translation is ignored).</param>
+    /// <param name="fractionX">The position of the origin in its pixel, along x.</param>
+    /// <param name="fractionY">The position of the origin in its pixel, along y.</param>
+    /// <param name="tolerance">The largest distance between a curve and its chords, in pixels.</param>
+    /// <param name="isAliased">Whether the coverage is the one of the centers of the pixels.</param>
+    /// <param name="cancellationToken">The token checked by the sweep.</param>
+    /// <returns><see langword="false"/> when the outline is too large for a mask.</returns>
+    /// <remarks>The path is placed, then flattened as a fill of the canvas flattens it: the curves are cut at the same tolerance, in pixels.</remarks>
+    public bool Render(VectorPath outline, in Affine2D linear, double fractionX, double fractionY, double tolerance, bool isAliased, CancellationToken cancellationToken)
+    {
+        Left = Top = Width = Height = 0;
+        if (outline.IsEmpty)
+            return true;
+
+        // The box of the path (its control points included), placed, with a pixel around it
+        var bounds = outline.Bounds;
+        var minX = double.PositiveInfinity;
+        var minY = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        var maxY = double.NegativeInfinity;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var x = (corner & 1) == 0 ? bounds.Left : bounds.Right;
+            var y = (corner & 2) == 0 ? bounds.Top : bounds.Bottom;
+            var px = (linear.A * x) + (linear.C * y) + fractionX;
+            var py = (linear.B * x) + (linear.D * y) + fractionY;
+            minX = Math.Min(minX, px);
+            minY = Math.Min(minY, py);
+            maxX = Math.Max(maxX, px);
+            maxY = Math.Max(maxY, py);
+        }
+
+        var left = Math.Floor(minX - 1);
+        var top = Math.Floor(minY - 1);
+        var width = Math.Ceiling(maxX + 1) - left;
+        var height = Math.Ceiling(maxY + 1) - top;
+        if (!(width <= MaxSide && height <= MaxSide && width * height <= MaxPixels))
+            return false;
+
+        Left = (int)left;
+        Top = (int)top;
+        Width = (int)width;
+        Height = (int)height;
+        var placed = outline.Transform(new AffineTransform(linear.A, linear.B, linear.C, linear.D, fractionX - left, fractionY - top));
+        _edges.Reset();
+        _fill.Tolerance = tolerance;
+        PathFlattener.Flatten(placed, _fill);
+        SweepInto(isAliased, cancellationToken);
+        return true;
+    }
+
+    /// <summary>Sweeps the edges that were built into the coverages of the mask.</summary>
+    private void SweepInto(bool isAliased, CancellationToken cancellationToken)
+    {
         var coverage = unsafe(MemoryMarshal.Cast<byte, uint>(_coverage.Span))[..(Width * Height)];
         coverage.Clear();
         if (_rasterizer.Begin(_edges, FillRule.NonZero, isAliased, cancellationToken))
@@ -164,8 +224,6 @@ internal sealed class GlyphMaskRenderer : IDisposable
                 }
             }
         }
-
-        return true;
     }
 
     /// <summary>Sends the outline measured last to the glyph sink: replayed, or decoded again when it was too large to be recorded.</summary>

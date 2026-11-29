@@ -364,3 +364,46 @@ public static void DrawTimingTable(Font font, string outputPath)
   shape, as outside the callback.
 - Prefer the default fill for a few large titles: one short line gains little from masks, unless the cache already holds
   its glyphs.
+
+## Draw an outline many times
+
+When you have the outlines yourself (glyphs you lay out from another source, the markers of a chart),
+[FillGlyphOutline](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillGlyphOutline) fills a path placed by a
+transformation from its coverage mask, kept in a [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache):
+
+<!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/TextExamples.cs;region=Imaging_DrawMarkersFromOutlineMasks;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A mask is found again for the same VectorPath object: build the outline once, and keep it with the cache
+private static readonly VectorPath Diamond = new VectorPathBuilder().MoveTo(0, -1).LineTo(1, 0).LineTo(0, 1).LineTo(-1, 0).Close().Build();
+private static readonly GlyphCache MarkerMasks = new(maxBytes: 1024 * 1024);
+
+public static void DrawScatterPlot(IReadOnlyList<PointD> points, string outputPath)
+{
+    var ink = new SolidBrush(new Rgba32(30, 90, 200));
+    using var image = new Image<Rgba32>(320, 200, new Rgba32(255, 255, 255));
+    image.Draw(canvas =>
+    {
+        foreach (var point in points)
+        {
+            // A diamond 8 pixels wide centered on the point: its origin moves to the nearest quarter of a pixel,
+            // and its coverage is computed once for each position in a pixel, then copied
+            canvas.FillGlyphOutline(ink, Diamond, new AffineTransform(4, 0, 0, 4, point.X, point.Y), MarkerMasks);
+        }
+    });
+    image.Save(outputPath);
+}
+```
+<!-- endref -->
+
+![About a hundred and forty small blue diamonds along a wave on white](images/DrawScatterPlot.png)
+
+- The origin of the outline (the translation of the transformation, on the canvas) moves to the nearest quarter of a
+  pixel along each axis, or to the nearest pixel without antialiasing. The pixels are those of
+  [Fill](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.Fill) at the moved origin, so the outline is up to an
+  eighth of a pixel from where an exact fill would draw it.
+- A mask is found again for the same [VectorPath](cref:Meziantou.Framework.Imaging.Drawing.VectorPath) object, scale,
+  rotation and skew, position in a pixel and antialiasing: keep the path you draw again. A path with the same points
+  but built again is another outline.
+- The outline is filled with the nonzero rule. An outline with an ellipse or an arc, an outline whose mask would be more
+  than 128 by 128 pixels, and an outline drawn under a projective transformation are filled as a shape, where they are.
+- The entries of the cache hold their outline: its coordinates count in the bytes of the entry.

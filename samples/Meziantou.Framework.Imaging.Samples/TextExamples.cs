@@ -206,6 +206,29 @@ internal static class TextExamples
     }
     #endregion
 
+    /// <summary>A marker drawn at each point of a chart, from the masks of its outline.</summary>
+    #region Imaging_DrawMarkersFromOutlineMasks
+    // A mask is found again for the same VectorPath object: build the outline once, and keep it with the cache
+    private static readonly VectorPath Diamond = new VectorPathBuilder().MoveTo(0, -1).LineTo(1, 0).LineTo(0, 1).LineTo(-1, 0).Close().Build();
+    private static readonly GlyphCache MarkerMasks = new(maxBytes: 1024 * 1024);
+
+    public static void DrawScatterPlot(IReadOnlyList<PointD> points, string outputPath)
+    {
+        var ink = new SolidBrush(new Rgba32(30, 90, 200));
+        using var image = new Image<Rgba32>(320, 200, new Rgba32(255, 255, 255));
+        image.Draw(canvas =>
+        {
+            foreach (var point in points)
+            {
+                // A diamond 8 pixels wide centered on the point: its origin moves to the nearest quarter of a pixel,
+                // and its coverage is computed once for each position in a pixel, then copied
+                canvas.FillGlyphOutline(ink, Diamond, new AffineTransform(4, 0, 0, 4, point.X, point.Y), MarkerMasks);
+            }
+        });
+        image.Save(outputPath);
+    }
+    #endregion
+
     /// <summary>Ruby: the reading of Japanese words in kana beside them, in a horizontal and a vertical layout.</summary>
     #region Imaging_DrawRuby
     public static void DrawRuby(string fontPath, string outputPath)

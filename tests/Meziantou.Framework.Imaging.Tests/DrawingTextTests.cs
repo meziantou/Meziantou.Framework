@@ -1575,6 +1575,116 @@ public sealed class DrawingTextTests
     }
 
     [Fact]
+    public void FillGlyphOutlineFillsTheOutlineWithItsOriginOnAQuarterOfAPixel()
+    {
+        var font = Font.Load(FixtureRoot.GetDirectory() / "fonts" / "noto-sans" / "NotoSans-Regular.subset.ttf");
+        var outline = TextLayout.Create("g&", font, 1).ToPath(new PointD(0, 0));
+        var brush = new SolidBrush(new Rgba32(250, 120, 10, 150));
+        var cache = new GlyphCache(1 << 22);
+
+        // A transformation that scales, one that turns a quarter, one that skews and mirrors: the origin moves to the
+        // nearest quarter of a pixel, and the pixels are those of the fill of the outline transformed there
+        (AffineTransform Transform, AffineTransform Snapped)[] cases =
+        [
+            (new(24, 0, 0, 24, 10.3, 40.6), new(24, 0, 0, 24, 10.25, 40.5)),
+            (new(0, 24, -24, 0, 50.13, 10.88), new(0, 24, -24, 0, 50.25, 11)),
+            (new(20, 0, 6, -22, 30.6, 45.37), new(20, 0, 6, -22, 30.5, 45.25)),
+        ];
+        foreach (var (transform, snapped) in cases)
+        {
+            foreach (var format in (PixelFormat[])[PixelFormat.Rgba32, PixelFormat.Rgba64])
+            {
+                var expected = Render(format, 80, 60, canvas => canvas.Fill(brush, outline.Transform(snapped)));
+                Assert.Contains(expected, sample => sample != 0);
+                var masked = Render(format, 80, 60, canvas => canvas.FillGlyphOutline(brush, outline, transform, cache));
+                Assert.Equal(expected, masked);
+
+                // The mask the cache keeps gives the same pixels
+                Assert.Equal(masked, Render(format, 80, 60, canvas => canvas.FillGlyphOutline(brush, outline, transform, cache)));
+            }
+        }
+
+        // Without antialiasing, the origin moves to the nearest pixel
+        Assert.Equal(
+            Render(PixelFormat.Rgba32, 80, 60, canvas => canvas.Antialiasing(enabled: false, hard => hard.Fill(brush, outline.Transform(new AffineTransform(24, 0, 0, 24, 10, 41))))),
+            Render(PixelFormat.Rgba32, 80, 60, canvas => canvas.Antialiasing(enabled: false, hard => hard.FillGlyphOutline(brush, outline, new AffineTransform(24, 0, 0, 24, 10.3, 40.6), cache))));
+
+        // Under a transformation of the canvas, the origin moves on the pixels of the canvas: 2 * 10.3 + 0.1 = 20.7 to 20.75
+        Assert.Equal(
+            Render(PixelFormat.Rgba32, 80, 100, canvas => canvas.Fill(brush, outline.Transform(new AffineTransform(48, 0, 0, 48, 20.75, 81.25)))),
+            Render(PixelFormat.Rgba32, 80, 100, canvas => canvas.Transform(new AffineTransform(2, 0, 0, 2, 0.1, 0.1), scaled => scaled.FillGlyphOutline(brush, outline, new AffineTransform(24, 0, 0, 24, 10.3, 40.6), cache))));
+
+        // In a clip and a layer
+        var clip = new RectangleD(12, 20, 20, 30);
+        Assert.Equal(
+            Render(PixelFormat.Rgba32, 80, 60, canvas => canvas.Clip(clip, clipped => clipped.Layer(0.5, layer => layer.Fill(brush, outline.Transform(cases[0].Snapped))))),
+            Render(PixelFormat.Rgba32, 80, 60, canvas => canvas.Clip(clip, clipped => clipped.Layer(0.5, layer => layer.FillGlyphOutline(brush, outline, cases[0].Transform, cache)))));
+    }
+
+    [Fact]
+    public void FillGlyphOutlineKeepsAMaskForEachOutlineAndPositionInAPixel()
+    {
+        var outline = new VectorPathBuilder().MoveTo(0, -1).CubicBezierTo(0.6, -1, 1, -0.6, 1, 0).LineTo(0, 1).LineTo(-1, 0).Close().Build();
+        var brush = new SolidBrush(new Rgba32(30, 90, 200));
+        var cache = new GlyphCache(1 << 20);
+
+        // 10.3 and 30.3 are both a quarter past a pixel, 40.6 and 20.6 both a half: one mask
+        Render(PixelFormat.Rgba32, 60, 60, canvas =>
+        {
+            canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 10.3, 40.6), cache);
+            canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 30.3, 20.6), cache);
+        });
+        Assert.Equal(1, cache.Count);
+        Assert.True(cache.Bytes > 0);
+
+        // Another position in a pixel, another size, another path object with the same points: other masks
+        Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 10.6, 40.6), cache));
+        Assert.Equal(2, cache.Count);
+        Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, outline, new AffineTransform(9, 0, 0, 9, 10.3, 40.6), cache));
+        Assert.Equal(3, cache.Count);
+        var copy = outline.Transform(new AffineTransform(1, 0, 0, 1, 0, 0.5)).Transform(new AffineTransform(1, 0, 0, 1, 0, -0.5));
+        Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, copy, new AffineTransform(8, 0, 0, 8, 10.3, 40.6), cache));
+        Assert.Equal(4, cache.Count);
+
+        // The pixels are the same whatever the cache holds
+        var fromEmpty = Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 10.3, 40.6), new GlyphCache(1 << 20)));
+        Assert.Equal(fromEmpty, Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 10.3, 40.6), cache)));
+
+        // A cache too small for the mask keeps nothing, and draws the same pixels
+        var tiny = new GlyphCache(16);
+        Assert.Equal(fromEmpty, Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, outline, new AffineTransform(8, 0, 0, 8, 10.3, 40.6), tiny)));
+        Assert.Equal(0, tiny.Count);
+    }
+
+    [Fact]
+    public void FillGlyphOutlineFillsAsAShapeWhatAMaskCannotHold()
+    {
+        var brush = new SolidBrush(new Rgba32(30, 90, 200, 200));
+        var cache = new GlyphCache(1 << 22);
+
+        // An outline whose mask would exceed 128 by 128 pixels, and an outline with an ellipse: filled where they are
+        var large = new VectorPathBuilder().MoveTo(0, 0).CubicBezierTo(0.5, -0.2, 1, 0.3, 1, 1).LineTo(0, 1).Close().Build();
+        var largeTransform = new AffineTransform(150, 0, 0, 150, 10.3, 20.6);
+        Assert.Equal(
+            Render(PixelFormat.Rgba32, 200, 200, canvas => canvas.Fill(brush, large.Transform(largeTransform))),
+            Render(PixelFormat.Rgba32, 200, 200, canvas => canvas.FillGlyphOutline(brush, large, largeTransform, cache)));
+        var ellipse = new VectorPathBuilder().AddEllipse(new PointD(0, 0), 1, 0.5).Build();
+        var ellipseTransform = new AffineTransform(10, 3, -2, 12, 30.3, 30.6);
+        Assert.Equal(
+            Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.Fill(brush, ellipse.Transform(ellipseTransform))),
+            Render(PixelFormat.Rgba32, 60, 60, canvas => canvas.FillGlyphOutline(brush, ellipse, ellipseTransform, cache)));
+
+        // An empty outline paints nothing
+        Assert.DoesNotContain(Render(PixelFormat.Rgba32, 8, 8, canvas => canvas.FillGlyphOutline(brush, new VectorPathBuilder().Build(), new AffineTransform(2, 0, 0, 2, 1, 1), cache)), sample => sample != 0);
+
+        using var image = new Image<Rgba32>(4, 4);
+        Assert.Throws<ArgumentNullException>(() => image.Draw(canvas => canvas.FillGlyphOutline(null!, large, largeTransform, cache), Ct));
+        Assert.Throws<ArgumentNullException>(() => image.Draw(canvas => canvas.FillGlyphOutline(brush, null!, largeTransform, cache), Ct));
+        Assert.Throws<ArgumentNullException>(() => image.Draw(canvas => canvas.FillGlyphOutline(brush, large, largeTransform, null!), Ct));
+        Assert.Throws<ArgumentOutOfRangeException>(() => image.Draw(canvas => canvas.FillGlyphOutline(brush, large, new AffineTransform(1, 0, 0, 1, 2e7, 0), cache), Ct));
+    }
+
+    [Fact]
     public void GlyphMasksDrawTheRestOfATextAsOutsideTheScope()
     {
         // The glyphs of the boxes font on whole pixels are the same masks or shapes: with an opaque paint, the backgrounds, the

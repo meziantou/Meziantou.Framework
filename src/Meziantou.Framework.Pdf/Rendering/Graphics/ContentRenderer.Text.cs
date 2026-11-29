@@ -149,9 +149,17 @@ internal sealed partial class ContentRenderer
     private void DrawGlyph(DrawingCanvas canvas, VectorPath glyph, PdfMatrix rendering, int mode)
     {
         var toUser = rendering;
-        if (mode is 0 or 2 or 4 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser * _state.Ctm, out var toDevice) && TransformPath(glyph, toDevice) is { } devicePath)
+        if (mode is 0 or 2 or 4 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser * _state.Ctm, out var toDevice))
         {
-            Paint(canvas, stroke: false, devicePath, static (target, brush, path) => target.Fill(brush, path, FillRule.NonZero), devicePath.Bounds);
+            // PdfGlyphRendering.Cached: the glyph is copied from a mask, its origin moved to the nearest quarter of a pixel
+            if (_cache.GlyphMasks is { } masks && TryGetMaskBounds(glyph, toDevice, out var maskBounds))
+            {
+                Paint(canvas, stroke: false, (Outline: glyph, Transform: toDevice, Cache: masks), static (target, brush, fill) => target.FillGlyphOutline(brush, fill.Outline, fill.Transform, fill.Cache), maskBounds, margin: 1);
+            }
+            else if (TransformPath(glyph, toDevice) is { } devicePath)
+            {
+                Paint(canvas, stroke: false, devicePath, static (target, brush, path) => target.Fill(brush, path, FillRule.NonZero), devicePath.Bounds);
+            }
         }
 
         if (mode is 1 or 2 or 5 or 6 && _optionalContent.IsVisible && TryGetDeviceTransform(toUser, out var toUserTransform) && TransformPath(glyph, toUserTransform) is { } userPath)
@@ -163,6 +171,40 @@ internal sealed partial class ContentRenderer
         {
             (_textClip ??= []).Add(clipPath);
         }
+    }
+
+    /// <summary>
+    /// Gets the box of a glyph on the device from the corners of its box, which contains its points once transformed.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when a corner is beyond the coordinates a path can have: the glyph is then transformed as a
+    /// path, which checks its points.
+    /// </returns>
+    private static bool TryGetMaskBounds(VectorPath glyph, AffineTransform transform, out RectangleD bounds)
+    {
+        var box = glyph.Bounds;
+        var minX = double.PositiveInfinity;
+        var minY = double.PositiveInfinity;
+        var maxX = double.NegativeInfinity;
+        var maxY = double.NegativeInfinity;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var x = (corner & 1) == 0 ? box.Left : box.Right;
+            var y = (corner & 2) == 0 ? box.Top : box.Bottom;
+            var px = (transform.M11 * x) + (transform.M21 * y) + transform.OffsetX;
+            var py = (transform.M12 * x) + (transform.M22 * y) + transform.OffsetY;
+            minX = Math.Min(minX, px);
+            minY = Math.Min(minY, py);
+            maxX = Math.Max(maxX, px);
+            maxY = Math.Max(maxY, py);
+        }
+
+        bounds = default;
+        if (!(Math.Abs(minX) <= MaxCoordinate && Math.Abs(maxX) <= MaxCoordinate && Math.Abs(minY) <= MaxCoordinate && Math.Abs(maxY) <= MaxCoordinate))
+            return false;
+
+        bounds = RectangleD.FromLTRB(minX, minY, maxX, maxY);
+        return true;
     }
 
     /// <summary>

@@ -174,6 +174,14 @@ public sealed class DocumentationImageTests : IDisposable
     public void DrawTimingTable() => AssertImage(Text, nameof(TextExamples.DrawTimingTable), output => TextExamples.DrawTimingTable(Font.Load(RegularFont), output));
 
     [Fact]
+    public void DrawScatterPlot()
+    {
+        // Points along a wave, with some noise of their own
+        var points = Enumerable.Range(0, 140).Select(i => new PointD(12 + (i * 2.13), 100 + (55 * Math.Sin(i / 14.0)) + ((i * 37 % 23) - 11))).ToArray();
+        AssertImage(Text, nameof(TextExamples.DrawScatterPlot), output => TextExamples.DrawScatterPlot(points, output));
+    }
+
+    [Fact]
     public void DrawTextOnPath() => AssertImage(Text, nameof(Examples.DrawTextOnPath), output => Examples.DrawTextOnPath(RegularFont, output));
 
     [Fact]

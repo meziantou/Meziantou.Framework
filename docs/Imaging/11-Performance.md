@@ -229,7 +229,10 @@ glyphs of a text as one shape, which costs the most for long texts and many labe
 [GlyphMasks](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.GlyphMasks), each glyph is copied from a mask
 computed once for each position in a pixel, and a [GlyphCache](cref:Meziantou.Framework.Imaging.Typography.GlyphCache)
 you keep reuses the masks from one drawing to the next. The glyphs are snapped to a quarter of a pixel: see
-[Draw many labels quickly](08-Text/03-DrawingText.md#draw-many-labels-quickly).
+[Draw many labels quickly](08-Text/03-DrawingText.md#draw-many-labels-quickly). An outline you draw many times yourself,
+such as a marker or a glyph of your own layout, gets the same treatment from
+[FillGlyphOutline](cref:Meziantou.Framework.Imaging.Drawing.DrawingCanvas.FillGlyphOutline): see
+[Draw an outline many times](08-Text/03-DrawingText.md#draw-an-outline-many-times).
 
 ## Choose encoder settings
 

@@ -172,9 +172,16 @@ Measured with `benchmarks/Meziantou.Framework.Pdf.Benchmarks`; each kept an outp
   `EmbeddedFontUsage` records the glyphs in a bit set before its sorted set.
 - The Adler-32 of `FlateDecode` is `Meziantou.Framework.Hashing.Adler32` (vectorized); the password hash of revision 6
   (`SecurityHandler.HashAes256`) reuses its buffers across its rounds.
-- Not done, because the output would change: filling the glyphs through the transformation of the canvas, or from
-  cached glyph masks, instead of transforming each outline (the curves would be flattened in another space); a file
-  identifier hashed from less than the whole file (`Save` spends a fifth of its time in MD5).
+- `PdfRenderOptions.GlyphRendering = PdfGlyphRendering.Cached` fills the glyphs with `DrawingCanvas.FillGlyphOutline`:
+  a mask for each outline of `RenderFont` (found by reference), linear part of the device transformation and quarter of
+  a pixel, kept in `RenderCache.GlyphMasks` (16 MiB, emptied with the cached objects, which hold the fonts). It is
+  opt-in because the glyphs move by up to an eighth of a pixel; the default (`Exact`) keeps the pixels of the fill of
+  each transformed outline. With masks, a page of text of the benchmark document renders 2-2.7 times faster (72 to
+  300 dpi). A mask costs about what the fill of the outline costs: all the gain comes from reusing them, so a finer
+  position in a pixel (1/16) gains nothing at the resolutions of print. The strokes, the clips of the text rendering
+  modes and the glyphs of Type 3 fonts are not cached.
+- Not done, because the output would change: a file identifier hashed from less than the whole file (`Save` spends a
+  fifth of its time in MD5).
 
 ## Signatures (`Signing/`, namespace `Meziantou.Framework.Pdf.Signing`)
 

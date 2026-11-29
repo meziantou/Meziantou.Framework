@@ -4315,6 +4315,13 @@ bytes, keeps the coverage of a glyph for each font object, size, transformation,
 bold, and the display lists of the glyphs of colors and of images: the pixels are the same with or without it, and a
 run whose glyphs are in the cache allocates nothing. `canvas.StrokeGlyphs(pen, font, size, glyphs, options)` strokes
 the outlines of a run as one shape, as `StrokeText` does. A variable font draws the glyphs of its instance.
+A caller that has the outlines themselves (the glyphs of the fonts of another format, the markers of a chart) fills
+them with `canvas.FillGlyphOutline(brush, outline, transform, cache)`: the `VectorPath` is placed by the
+transformation, its origin on the canvas moved to the nearest quarter of a pixel along each axis (to the nearest pixel
+without antialiasing), and painted from its coverage, which the `GlyphCache` keeps for each path object, linear part
+of the transformation, position in a pixel and antialiasing. The pixels are those of `Fill` at the moved origin. An
+outline with an ellipse or an arc, one larger than 128 by 128 pixels, and one drawn under a projective transformation
+are filled as a shape where they are.
 
 What text layout does not do yet: letter spacing is added between the letters of
 every script, including those that join. Justification does not lengthen Arabic words (kashida). The advances of a

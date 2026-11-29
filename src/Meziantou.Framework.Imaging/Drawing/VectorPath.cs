@@ -191,6 +191,35 @@ public sealed class VectorPath
         }
     }
 
+    /// <summary>Gets an estimate of the bytes the path holds: its coordinates and its commands.</summary>
+    internal long EstimatedBytes => 64 + (8L * _points.Length) + _commands.Length;
+
+    /// <summary>
+    /// Checks that the points of a path of segments and Bézier curves stay within the coordinate limits once
+    /// transformed, as <see cref="Transform"/> checks them, without building the result.
+    /// </summary>
+    /// <returns><see langword="false"/> when the path has an ellipse or an arc: <see cref="Transform"/> checks it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The magnitude of a coordinate of the transformed path exceeds 16777216.</exception>
+    internal bool TryValidateTransform(AffineTransform transform)
+    {
+        foreach (var command in _commands)
+        {
+            if (command >= PathCommand.Ellipse)
+                return false;
+        }
+
+        var source = _points;
+        for (var i = 0; i + 1 < source.Length; i += 2)
+        {
+            var x = transform.TransformX(source[i], source[i + 1]);
+            var y = transform.TransformY(source[i], source[i + 1]);
+            if (!(Math.Abs(x) <= DrawingGuard.MaxCoordinate) || !(Math.Abs(y) <= DrawingGuard.MaxCoordinate))
+                throw new ArgumentOutOfRangeException(nameof(transform), "The magnitude of a coordinate of the transformed path exceeds 16777216.");
+        }
+
+        return true;
+    }
+
     /// <summary>Gets a value indicating whether a point is inside the path: whether a fill of the path paints it.</summary>
     /// <remarks>
     /// The path is the one that is drawn: its curves are their chords, within 1/16 of a pixel of the curve, and an open

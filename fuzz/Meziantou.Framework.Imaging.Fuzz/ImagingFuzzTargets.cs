@@ -65,6 +65,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-skew", SkewTarget) { Seeds = GetSkewSeeds, Dictionary = Tokens },
         new("imaging-stroke", StrokeTarget) { Seeds = GetStrokeSeeds, Dictionary = StrokeTokens },
         new("imaging-path-transform", PathTransformTarget) { Seeds = GetPathTransformSeeds, Dictionary = PathTransformTokens },
+        new("imaging-glyph-outline", GlyphOutlineTarget) { Seeds = GetGlyphOutlineSeeds, Dictionary = PathTransformTokens },
         new("imaging-sweep-pieces", SweepPiecesTarget) { Seeds = GetSweepPiecesSeeds, Dictionary = SweepPiecesTokens },
         new("imaging-resize", ResizeTarget) { Seeds = GetResizeSeeds, Dictionary = Tokens },
         new("imaging-icc-named-colors", IccNamedColorsTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens },

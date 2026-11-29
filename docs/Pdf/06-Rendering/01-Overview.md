@@ -76,6 +76,36 @@ dispose of it once the pages are rendered. A session renders one page at a time,
 objects by the objects of the document, so a change made to the document after a page is rendered may not be seen by
 the next pages: create a new session after changing the document.
 
+## Render text faster
+
+By default, each glyph is filled where it is, as a shape. For thumbnails, previews and the pages of many documents, set
+[GlyphRendering](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.GlyphRendering) to
+[PdfGlyphRendering.Cached](cref:Meziantou.Framework.Pdf.Rendering.PdfGlyphRendering.Cached): each glyph is copied from a
+coverage mask computed once for each glyph, size, rotation and position in a pixel, which draws the pages of text much
+faster.
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfRendererTests.cs;region=PdfRendering_CachedGlyphs;format=md-fenced-code-block;dedent=true -->
+```csharp
+// Thumbnails of many pages: the glyphs are copied from masks the session keeps from one page to the next
+var options = new PdfRenderOptions { Dpi = 36, GlyphRendering = PdfGlyphRendering.Cached };
+using var session = new PdfRenderSession(document, options);
+foreach (var page in document.Pages)
+{
+    using var thumbnail = session.RenderPage(page);
+    Assert.Equal(100, thumbnail.Width);
+}
+```
+<!-- endref -->
+
+- The origin of each glyph moves to the nearest quarter of a pixel (the nearest pixel without
+  [TextAntialiasing](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.TextAntialiasing)): the glyphs are up to
+  an eighth of a pixel from where the default draws them, and the pixels of their edges differ. Keep the default when
+  you compare the images with images you recorded.
+- A [PdfRenderSession](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderSession) keeps the masks from one page to the
+  next, up to 16 MiB: the pages that repeat a font and a size reuse them.
+- The fill of the glyphs is cached. The glyphs of Type 3 fonts, the strokes of the text rendering modes and the text
+  used as a clip are drawn as by default, so a glyph filled then stroked can be an eighth of a pixel from its stroke.
+
 ## Options
 
 | Option | Default | Effect |
@@ -88,6 +118,7 @@ the next pages: create a new session after changing the document.
 | [Intent](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.Intent) | View | Viewing, printing or exporting: selects the annotations and the layers drawn (see [Layers, annotations and printing](04-LayersAndAnnotations.md)) |
 | [OptionalContentConfiguration](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.OptionalContentConfiguration), [OptionalContentGroupStates](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.OptionalContentGroupStates) | `null` | The configuration of the layers, and the layers turned on or off |
 | [PathAntialiasing](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.PathAntialiasing), [TextAntialiasing](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.TextAntialiasing) | `true` | Antialiased edges, or hard edges |
+| [GlyphRendering](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.GlyphRendering) | Exact | Fills each glyph where it is, or copies it from a cached mask, faster: see above |
 | [UseHalftones](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.UseHalftones) | `false` | Applies the halftones of the document, as a printer would: see [Halftones](05-Halftones.md) |
 | [FontResolver](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.FontResolver), [UseSystemFonts](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.UseSystemFonts) | none, `true` | The fonts that replace the fonts the document does not embed: see [Fonts that are not embedded](02-FontsThatAreNotEmbedded.md) |
 | [MaxOperations](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.MaxOperations) | 50,000,000 | The work a page may do: see below |

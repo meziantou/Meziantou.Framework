@@ -56,7 +56,9 @@ public sealed class WptShutdownWatchdog : IDisposable
         {
             Directory.CreateDirectory(directory);
             MemoryDump.Write(path, MemoryDumpType.WithHeap);
-            Console.Error.WriteLine($"Memory dump written to '{path}'");
+            // The run may still pass if the process exits before xunit kills it: the annotation shows that the artifact has a dump
+            var prefix = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") is "true" ? "::warning::" : "";
+            Console.Error.WriteLine($"{prefix}The test process was still running {DumpDelay.TotalSeconds} seconds after its last test. Memory dump written to '{path}'");
         }
         catch (Exception ex)
         {

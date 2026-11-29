@@ -25,6 +25,10 @@ public static class YamlFuzzTargets
         "\t", "\n", "\r\n", "\r", "\u0085", "\u2028", "\uFEFF", "  ", "null", "~", "true", "false", "yes", ".inf", "-.inf", ".nan", "0x1F", "0o17", "1e3", "2001-12-14t21:59:43.10-05:00",
     ];
 
+    private static readonly UnicodeEncoding Utf16Strict = new(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true);
+    private static readonly UnicodeEncoding Utf16BigEndianStrict = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+    private static readonly UTF32Encoding Utf32Strict = new(bigEndian: false, byteOrderMark: false, throwOnInvalidCharacters: true);
+
     private static readonly TagDirective[] DefaultTagDirectives = [new("!", "!"), new("!!", "tag:yaml.org,2002:")];
 
     private static readonly YamlSerializerOptions LoadOptions =new() { MaxDepth = 64, MaxAliasExpansionNodeCount = 10_000 };
@@ -103,6 +107,7 @@ public static class YamlFuzzTargets
             var readerNodes = actual.Events.Split('\n').Where(line => line.Length > 0 && !line.StartsWith("+DOC", StringComparison.Ordinal) && !line.StartsWith("-DOC", StringComparison.Ordinal));
             FuzzAssert.Equal(string.Join('\n', readerNodes), string.Join('\n', documentNodes), "The read-only document and the reader read different nodes");
             CheckClones(document, data.Length);
+            CheckAliases(document);
         }
 
         // The parser reads repeated byte order marks differently, see HasRepeatedByteOrderMark
@@ -473,6 +478,57 @@ public static class YamlFuzzTargets
 
     // A clone of a node holds the same nodes, with the same text and positions, and its aliases resolve to the same nodes.
     // Every node is cloned in a small document, and a sample of them in a larger one.
+    // An alias resolves to the last node before it that has its anchor, in its document, as a scan of the nodes finds it
+    private static void CheckAliases(YamlDocument document)
+    {
+        for (var i = 0; i < document.DocumentCount; i++)
+        {
+            var anchors = new Dictionary<string, int>(StringComparer.Ordinal);
+            Check(document.GetDocumentRoot(i), anchors);
+        }
+
+        static void Check(YamlElement node, Dictionary<string, int> anchors)
+        {
+            if (node.Kind is YamlElementKind.Alias)
+            {
+                var expected = anchors.TryGetValue(node.Anchor!, out var offset) ? offset : -1;
+                int actual;
+                try
+                {
+                    actual = node.ResolveAlias().Utf8Offset;
+                }
+                catch (InvalidOperationException)
+                {
+                    actual = -1;
+                }
+
+                FuzzAssert.Equal(expected, actual, $"The alias '{node.Anchor}' at {node.Start} resolves to another node");
+                return;
+            }
+
+            if (node.Anchor is { } anchor)
+            {
+                anchors[anchor] = node.Utf8Offset;
+            }
+
+            if (node.Kind is YamlElementKind.Sequence)
+            {
+                foreach (var item in node.EnumerateSequence())
+                {
+                    Check(item, anchors);
+                }
+            }
+            else if (node.Kind is YamlElementKind.Mapping)
+            {
+                foreach (var entry in node.EnumerateMapping())
+                {
+                    Check(entry.Key, anchors);
+                    Check(entry.Value, anchors);
+                }
+            }
+        }
+    }
+
     private static void CheckClones(YamlDocument document, int seed)
     {
         var nodes = new List<YamlElement>();
@@ -1180,10 +1236,26 @@ public static class YamlFuzzTargets
                 var expected = yaml is ['\uFEFF', ..] ? Capture(() => YamlSerializer.Deserialize<object>(yaml[1..], options)) : fromString;
                 AssertSameResult(expected, fromStream, "The string and Stream overloads disagree");
                 AssertSameResult(fromString, Capture(() => YamlSerializer.Deserialize<object>(bytes.AsSpan(), options)), "The string and UTF-8 bytes overloads disagree");
+
+                // The same text in UTF-16 reads like in UTF-8, the characters cut between the reads of the stream included
+                if (yaml is not ['\uFEFF', ..])
+                {
+                    byte[] utf16 = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(yaml)];
+                    AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(utf16), options)), "The UTF-8 and UTF-16 streams disagree");
+                }
             }
 
             // A stream that returns a few bytes per read makes the reader continue in a new buffer at every position
             AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(bytes), options)), "A stream read by a few bytes gives another result");
+
+            // The bytes after a UTF-16 or UTF-32 byte order mark are decoded strictly: an invalid sequence, such as an
+            // unpaired surrogate, is reported instead of being replaced with U+FFFD
+            foreach (var (preamble, encoding) in (ReadOnlySpan<(byte[], Encoding)>)[([0xFF, 0xFE], Utf16Strict), ([0xFE, 0xFF], Utf16BigEndianStrict), ([0xFF, 0xFE, 0, 0], Utf32Strict)])
+            {
+                var encoded = Capture(() => YamlSerializer.Deserialize<object>(new MemoryStream([.. preamble, .. bytes]), options));
+                if (encoded.Error is null && !IsValidEncoding(encoding, bytes))
+                    throw new FuzzAssertionException($"An invalid {encoding.WebName} sequence is not reported");
+            }
         }
 
         _ = YamlSerializer.TryDeserialize<Dictionary<string, object?>>(yaml, out _, options);
@@ -1278,6 +1350,20 @@ public static class YamlFuzzTargets
                 StringStyle = (ScalarStyle)(((write >> 4) & 0b111) % 6),
             },
         };
+    }
+
+    // Whether the bytes are a complete sequence of the encoding, without an unpaired surrogate nor a truncated code unit
+    private static bool IsValidEncoding(Encoding encoding, byte[] bytes)
+    {
+        try
+        {
+            _ = encoding.GetCharCount(bytes);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
     }
 
     private static DeserializeResult Capture(Func<object?> deserialize)
@@ -1815,6 +1901,8 @@ public static class YamlFuzzTargets
     [
         ("plain-scalars", "- 0\n- -5\n- +7\n- 007\n- 1234567890123456789\n- 18446744073709551615\n- 1_000\n- _12\n- +_1\n- _x\n- 0x1F\n- .5\n- -.inf\n- true\n- FALSE\n- tru\n- nullx\n- +foo\n- ~x\n- ~\n- Null\n- Infinity\n- 12 monkeys\n- café\n"),
         ("plain-keys", "0: a\n_12: b\ntrue: c\nnullx: d\n+foo: e\n1_000: f\n"),
+        ("big-integers", "- 18446744073709551616\n- -9223372036854775809\n- 0x10000000000000001\n- -0x10000000000000000\n- 0o2000000000000000000001\n- 0b10000000000000000000000000000000000000000000000000000000000000001\n- 1_8446_7440_7370_9551_617\n- {18446744073709551616: a, 18446744073709551617: b}\n"),
+        ("aliases", "base: &x 1\nlist: [*x, *x]\nother: &x 2\nlast: *x\n---\n[&x 3, *x]\n"),
         ("merge-and-duplicate-keys", "a: 1\n<<: {a: 2, b: 3}\nb: 4\n"),
         ("duplicate-keys-around-merge", "a: 1\na: 2\n<<: {a: 9, c: 3}\na: 5\n"),
         ("deep-indentation-and-repeated-keys", "list:\n- name: a\n  child:\n           name: b\n           items:\n                    - name: c\n                      other: d\n- name: e\n  child:\n           name: f\n           items: []\n"),

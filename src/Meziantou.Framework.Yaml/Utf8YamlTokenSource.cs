@@ -213,15 +213,25 @@ internal sealed class Utf8YamlTokenSource
         }
 
         var prefix = _buffer.AsSpan(0, _length);
-        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) || prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || prefix.StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0xFE, 0xFF]))
+        if (GetUnicodeEncoding(prefix) is { } encoding)
         {
-            // UTF-16 or UTF-32: the stream reader decodes it, from the bytes already read
-            _textReader = new StreamReader(new PrefixedStream(prefix.ToArray(), stream), StrictUtf8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+            // UTF-16 or UTF-32: the bytes after the byte order mark are decoded, from the bytes already read. The invalid
+            // sequences, such as an unpaired surrogate, are reported, like for UTF-8, instead of being replaced with U+FFFD.
+            _textReader = new StrictStreamDecoder(prefix[encoding.Preamble.Length..].ToArray(), stream, encoding);
             _encoder = StrictUtf8.GetEncoder();
             _chars = new char[BlockSize];
             _buffer = new byte[StrictUtf8.GetMaxByteCount(BlockSize) * 2];
             _length = 0;
-            Fill();
+            try
+            {
+                Fill();
+            }
+            catch (SyntaxErrorException error)
+            {
+                // Reported by the first read, like other errors
+                _pendingError = error;
+            }
+
             SkipByteOrderMarkColumn();
             return;
         }
@@ -267,6 +277,24 @@ internal sealed class Utf8YamlTokenSource
         _start = byteOrderMarkLength;
         _length -= byteOrderMarkLength;
         Fill();
+    }
+
+    /// <summary>Gets the strict UTF-16 or UTF-32 encoding of the byte order mark <paramref name="prefix"/> starts with, like the stream reader detects it, or <see langword="null"/>.</summary>
+    private static Encoding? GetUnicodeEncoding(ReadOnlySpan<byte> prefix)
+    {
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE, 0x00, 0x00]))
+            return new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true);
+
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]))
+            return new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true);
+
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
+            return new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true);
+
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0xFE, 0xFF]))
+            return new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true);
+
+        return null;
     }
 
     public string? SourceName { get; }
@@ -1059,10 +1087,17 @@ internal sealed class Utf8YamlTokenSource
         }
 
         int charCount;
-        if (_textReader is StreamReader)
+        if (_textReader is StreamReader or StrictStreamDecoder)
         {
-            // A StreamReader returns what one read of the stream gives, without waiting for the whole block
-            charCount = _textReader.Read(_chars!, 0, _chars!.Length);
+            // A StreamReader, like the decoder of a stream, returns what one read gives, without waiting for the whole block
+            try
+            {
+                charCount = _textReader.Read(_chars!, 0, _chars!.Length);
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new SyntaxErrorException("The input contains an invalid UTF-16 or UTF-32 sequence.", ex);
+            }
         }
         else
         {
@@ -1117,48 +1152,52 @@ internal sealed class Utf8YamlTokenSource
         public Mark EndMark;
     }
 
-    /// <summary>A read-only stream that returns bytes already read from a stream, then the rest of that stream.</summary>
-    private sealed class PrefixedStream(byte[] prefix, Stream stream) : Stream
+    /// <summary>
+    /// A reader that decodes the bytes already read from a stream, then the rest of that stream, and reports an invalid
+    /// sequence, an incomplete one at the end of the stream included, which a stream reader silently drops.
+    /// </summary>
+    private sealed class StrictStreamDecoder(byte[] prefix, Stream stream, Encoding encoding) : TextReader
     {
+        private readonly Decoder _decoder = encoding.GetDecoder();
+        private byte[] _bytes = [];
         private int _prefixPosition;
+        private bool _isEndOfStream;
 
-        public override bool CanRead => true;
+        public override int Read() => throw new NotSupportedException();
 
-        public override bool CanSeek => false;
+        public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
 
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
+        public override int Read(Span<char> buffer)
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
-
-        public override int Read(Span<byte> buffer)
-        {
-            if (_prefixPosition < prefix.Length)
+            // UTF-16 and UTF-32 decode at most a character per two bytes, plus the characters of a sequence that the previous
+            // block cut: the characters of half as many bytes as the buffer holds always fit
+            var byteCount = Math.Max(1, (buffer.Length / 2) - 2);
+            if (_bytes.Length < byteCount)
             {
-                var count = Math.Min(buffer.Length, prefix.Length - _prefixPosition);
-                prefix.AsSpan(_prefixPosition, count).CopyTo(buffer);
-                _prefixPosition += count;
-                return count;
+                _bytes = new byte[byteCount];
             }
 
-            return stream.Read(buffer);
+            while (!_isEndOfStream)
+            {
+                int read;
+                if (_prefixPosition < prefix.Length)
+                {
+                    read = Math.Min(byteCount, prefix.Length - _prefixPosition);
+                    prefix.AsSpan(_prefixPosition, read).CopyTo(_bytes);
+                    _prefixPosition += read;
+                }
+                else
+                {
+                    read = stream.Read(_bytes, 0, byteCount);
+                }
+
+                _isEndOfStream = read == 0;
+                var charCount = _decoder.GetChars(_bytes.AsSpan(0, read), buffer, flush: _isEndOfStream);
+                if (charCount > 0)
+                    return charCount;
+            }
+
+            return 0;
         }
-
-        public override void Flush()
-        {
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

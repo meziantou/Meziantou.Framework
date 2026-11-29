@@ -947,6 +947,13 @@ public static class YamlScalar
             return unsignedInteger;
         }
 
+        // An integer beyond the range of ulong keeps its exact value: a double would round it, and two distinct keys
+        // could then be equal
+        if (TryParseBigInteger(text, out var bigInteger))
+        {
+            return bigInteger;
+        }
+
         if (TryParseDouble(text, out var floating))
         {
             return floating;
@@ -1245,6 +1252,9 @@ public static class YamlScalar
             case decimal decimalValue:
                 result = (double)decimalValue;
                 return true;
+            case System.Numerics.BigInteger bigInteger:
+                result = (double)bigInteger;
+                return true;
             default:
                 result = default;
                 return false;
@@ -1272,6 +1282,10 @@ public static class YamlScalar
                 return true;
             case decimal decimalValue:
                 result = decimalValue;
+                return true;
+            case System.Numerics.BigInteger bigInteger:
+                // Like a double beyond the range of decimal, a big integer beyond it throws an OverflowException
+                result = (decimal)bigInteger;
                 return true;
             default:
                 result = default;
@@ -1339,6 +1353,76 @@ public static class YamlScalar
         }
 
         result = -(long)magnitude;
+        return true;
+    }
+
+    /// <summary>
+    /// Parses a YAML integer scalar of any magnitude, with the forms that <see cref="TryParseInt64(ReadOnlySpan{char}, out long)"/>
+    /// accepts: a sign, the base prefixes (<c>0x</c>, <c>0o</c>, <c>0b</c>) and underscores.
+    /// </summary>
+    internal static bool TryParseBigInteger(ReadOnlySpan<char> value, out System.Numerics.BigInteger result)
+    {
+        result = default;
+        value = Trim(value);
+        if (ContainsChar(value, '_'))
+        {
+            value = value.ToString().Replace("_", "", StringComparison.Ordinal).AsSpan();
+        }
+
+        var negative = false;
+        if (value.Length > 0 && value[0] is '+' or '-')
+        {
+            negative = value[0] == '-';
+            value = value[1..];
+        }
+
+        if (value.Length == 0)
+            return false;
+
+        var numberBase = 10;
+        if (value.Length >= 2 && value[0] == '0' && value[1] is 'x' or 'o' or 'b')
+        {
+            numberBase = value[1] switch
+            {
+                'x' => 16,
+                'o' => 8,
+                _ => 2,
+            };
+
+            value = value[2..];
+            if (value.Length == 0)
+                return false;
+        }
+
+        System.Numerics.BigInteger magnitude = 0;
+        if (numberBase == 10)
+        {
+            if (!System.Numerics.BigInteger.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out magnitude))
+                return false;
+        }
+        else
+        {
+            // The digits are accumulated by chunks that fit in a ulong, so a long scalar takes few big integer operations
+            var bitsPerDigit = numberBase switch
+            {
+                16 => 4,
+                8 => 3,
+                _ => 1,
+            };
+
+            var digitsPerChunk = 63 / bitsPerDigit;
+            while (value.Length > 0)
+            {
+                var length = Math.Min(digitsPerChunk, value.Length);
+                if (!TryParseUInt64Base(value[..length], numberBase, out var chunk))
+                    return false;
+
+                magnitude = (magnitude << (length * bitsPerDigit)) | chunk;
+                value = value[length..];
+            }
+        }
+
+        result = negative ? -magnitude : magnitude;
         return true;
     }
 

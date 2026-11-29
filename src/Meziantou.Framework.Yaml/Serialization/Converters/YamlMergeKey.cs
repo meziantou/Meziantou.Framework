@@ -66,4 +66,73 @@ internal static class YamlMergeKey
             throw YamlThrowHelper.ThrowAliasNotSupported(reader, targetType);
         }
     }
+
+    /// <summary>Reads the value of a merge key and adds its entries to a dictionary whose keys are not strings.</summary>
+    /// <param name="reader">The reader positioned on the value of the merge key.</param>
+    /// <param name="dictionary">The dictionary the entries are added to.</param>
+    /// <param name="explicitKeys">
+    /// The keys whose value the merge must not replace: the explicit keys of the mapping, and the keys an earlier mapping
+    /// of the merge provided, which are added to the set.
+    /// </param>
+    /// <param name="targetType">The type the merge applies to, which is reported when aliases are not supported.</param>
+    /// <remarks>The value is null, a mapping, or a sequence of mappings, each read as a <see cref="global::System.Collections.Generic.Dictionary{TKey, TValue}"/>.</remarks>
+    public static void ApplyMerge<TKey, TValue>(
+        YamlReader reader,
+        global::System.Collections.Generic.IDictionary<TKey, TValue> dictionary,
+        global::System.Collections.Generic.HashSet<TKey> explicitKeys,
+        global::System.Type targetType)
+        where TKey : notnull
+    {
+        if (reader.TokenType == YamlTokenType.Scalar && YamlScalar.IsNull(reader))
+        {
+            reader.Read();
+            return;
+        }
+
+        ReplayAlias(reader, targetType);
+        if (reader.TokenType == YamlTokenType.StartMapping)
+        {
+            ApplyMergedMapping(reader, dictionary, explicitKeys);
+            return;
+        }
+
+        if (reader.TokenType == YamlTokenType.StartSequence)
+        {
+            reader.Read();
+            while (reader.TokenType != YamlTokenType.EndSequence)
+            {
+                ReplayAlias(reader, targetType);
+                if (reader.TokenType != YamlTokenType.StartMapping)
+                {
+                    throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge sequence entries must be mappings.");
+                }
+
+                ApplyMergedMapping(reader, dictionary, explicitKeys);
+            }
+
+            reader.Read();
+            return;
+        }
+
+        throw new YamlException(reader.SourceName, reader.Start, reader.End, "Merge key value must be a mapping or a sequence of mappings.");
+    }
+
+    private static void ApplyMergedMapping<TKey, TValue>(
+        YamlReader reader,
+        global::System.Collections.Generic.IDictionary<TKey, TValue> dictionary,
+        global::System.Collections.Generic.HashSet<TKey> explicitKeys)
+        where TKey : notnull
+    {
+        var mergedType = typeof(global::System.Collections.Generic.Dictionary<TKey, TValue>);
+        if (reader.GetConverter(mergedType).Read(reader, mergedType) is global::System.Collections.Generic.IEnumerable<global::System.Collections.Generic.KeyValuePair<TKey, TValue>> merged)
+        {
+            foreach (var pair in merged)
+            {
+                if (explicitKeys.Add(pair.Key))
+                {
+                    dictionary[pair.Key] = pair.Value;
+                }
+            }
+        }
+    }
 }

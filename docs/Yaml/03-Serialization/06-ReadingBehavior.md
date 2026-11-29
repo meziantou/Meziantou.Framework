@@ -40,6 +40,9 @@ constructors and for how `null` values are handled.
 
 A mapping that contains the same key twice throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) to
 [YamlDuplicateKeyHandling.LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins) or [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins) to accept it and keep one of the values.
+With [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins), the value of a duplicate key is skipped without being read, so it does not have to be valid for
+the type of the value. When a dictionary is [filled](#fill-existing-collections), the keys it already holds are not
+duplicates: their values are replaced.
 
 ## Numbers in strings
 

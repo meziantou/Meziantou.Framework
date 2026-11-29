@@ -17,7 +17,7 @@ internal static class YamlTypedFuzzTarget
     public static readonly string[] Tokens =
     [
         "Name", "Count", "Total", "Price", "Ratio", "Enabled", "CreatedAt", "Optional", "Child", "Tags", "Children", "Metadata", "Sku", "Quantity", "UnitPrice",
-        "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
+        "Scores", "Levels", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
         "2024-01-01T00:00:00.0000000Z", "2024-01-01T00:00:00.0000000", "2024-01-01T00:00:00.0000000+02:00", "2024-01-01", "9223372036854775808", "\"", "'", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ",
     ];
 
@@ -143,6 +143,10 @@ internal static class YamlTypedFuzzTarget
             "Children: [{Sku: a, Sku: b}]\n",
             "{Name: flow, Count: 3, Child: {Quantity: 4}}\n",
             "Name: |\n  block\n  text\nCount: 1\n",
+            "Scores: {1: 1, <<: {1: 10, 2: 20}, 2: 2}\nLevels: {1: 2, 3: 4}\n",
+            "Scores: {<<: [{1: 1}, {1: 2, 3: 3}], 4: 4}\n",
+            "Scores: {1: 1, 1: nope}\nLevels: {1: 2, 1: 3}\n",
+            "base: &b {1: 10}\nScores: {<<: *b}\nLevels: {<<: {1: 5}, 1: 6}\n",
             "",
         ];
 
@@ -185,6 +189,11 @@ internal static class YamlTypedFuzzTarget
         public Dictionary<string, string>? Metadata { get; set; }
 
         public TypedRecord? Record { get; set; }
+
+        public Dictionary<int, int>? Scores { get; set; }
+
+        [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+        public Dictionary<int, int> Levels { get; set; } = new() { [1] = 9 };
     }
 
     // Created by its constructor

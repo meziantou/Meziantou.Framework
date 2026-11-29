@@ -1028,6 +1028,119 @@ public sealed class YamlWriterTests
         }
     }
 
+    // The shortcut of the writer for keys, which skips the analysis of most keys, gives the style of the analysis
+    [Fact]
+    public void IsUnambiguousPlainKey_MatchesTheKeyStyle()
+    {
+        var keys = new List<string> { "name", "app.kubernetes.io/name", "a: b", "a #b", "a#b", "a:b", "a ", "a\t", "abc\n", "k" + new string('x', 1023), "k" + new string('x', 1024) };
+        foreach (var first in KeyStarts)
+        {
+            keys.Add(first.ToString());
+            foreach (var second in KeyCharacters)
+            {
+                keys.Add(string.Concat(first, second));
+                foreach (var third in KeyCharacters)
+                {
+                    keys.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        foreach (var schema in new[] { YamlSchemaKind.Core, YamlSchemaKind.Json, YamlSchemaKind.Extended, YamlSchemaKind.Failsafe })
+        {
+            foreach (var writeIndented in new[] { true, false })
+            {
+                var writer = CreateWriter(new YamlSerializerOptions { Schema = schema, WriteIndented = writeIndented }, out _);
+                foreach (var key in keys)
+                {
+                    if (writer.IsUnambiguousPlainKey(key))
+                    {
+                        Assert.True(writer.GetKeyStyle(key, ScalarStyle.Any) is ScalarStyle.Plain, $"{schema} indented={writeIndented} '{key}'");
+                    }
+                }
+            }
+        }
+
+        Assert.True(CreateWriter(new YamlSerializerOptions(), out _).IsUnambiguousPlainKey("app.kubernetes.io/name"));
+    }
+
+    // WriteDictionaryPropertyName writes the text of WritePropertyName(ConvertDictionaryKey(key)), in every position of a
+    // mapping, for every key of up to three characters
+    [Fact]
+    public void WriteDictionaryPropertyName_WritesTheTextOfWritePropertyName()
+    {
+        var keys = new List<string> { "name", "app.kubernetes.io/name", "MyKey", "---", "...", "<<", "null", "k" + new string('x', 1024) };
+        foreach (var first in KeyStarts)
+        {
+            keys.Add(first.ToString());
+            foreach (var second in KeyCharacters)
+            {
+                keys.Add(string.Concat(first, second));
+                foreach (var third in KeyCharacters)
+                {
+                    keys.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        var scenarios = new Action<YamlWriter, Action<YamlWriter>>[]
+        {
+            (writer, key) => { writer.WriteStartMapping(); key(writer); writer.WriteString("v"); key(writer); writer.WriteScalar(1); writer.WriteEndMapping(); },
+            (writer, key) => { writer.WriteStartSequence(); writer.WriteStartMapping(); key(writer); writer.WriteString("v"); key(writer); writer.WriteString("w"); writer.WriteEndMapping(); writer.WriteEndSequence(); },
+            (writer, key) => { writer.WriteStartMapping(); writer.WritePropertyName("a"); writer.WriteStartMapping(); key(writer); writer.WriteNullValue(); writer.WriteEndMapping(); key(writer); writer.WriteString("v"); writer.WriteEndMapping(); },
+            (writer, key) => { writer.WriteStartMapping(); writer.WriteTag("!t"); key(writer); writer.WriteString("v"); writer.WriteAnchor("a"); key(writer); writer.WriteString("w"); writer.WriteEndMapping(); },
+            (writer, key) => { writer.WriteStartSequence(); writer.WriteStartSequence(); writer.WriteStartMapping(); key(writer); writer.WriteString("v"); writer.WriteEndMapping(); writer.WriteEndSequence(); writer.WriteEndSequence(); },
+            (writer, key) => { writer.WriteStartMapping(); key(writer); key(writer); writer.WriteEndMapping(); },
+        };
+
+        var optionsList = new[]
+        {
+            new YamlSerializerOptions(),
+            new YamlSerializerOptions { WriteIndented = false },
+            new YamlSerializerOptions { DictionaryKeyPolicy = YamlNamingPolicy.CamelCase, IndentSize = 4, IndentBlockSequences = false },
+            new YamlSerializerOptions { Schema = YamlSchemaKind.Json },
+        };
+
+        var count = 0;
+        foreach (var options in optionsList)
+        {
+            foreach (var scenario in scenarios)
+            {
+                foreach (var key in keys)
+                {
+                    Assert.Equal(Write(writesEveryKeyInFull: true), Write(writesEveryKeyInFull: false));
+                    count++;
+
+                    string Write(bool writesEveryKeyInFull)
+                    {
+                        var builder = new StringBuilder();
+                        var writer = new YamlWriter(builder, options) { WritesEveryDictionaryKeyInFull = writesEveryKeyInFull };
+                        writer.UseBufferedOutput();
+                        try
+                        {
+                            scenario(writer, w => w.WriteDictionaryPropertyName(key));
+                            writer.CompleteBufferedOutput();
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            writer.CompleteBufferedOutput();
+                            return builder + "<" + exception.Message + ">";
+                        }
+
+                        return builder.ToString();
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 10000, $"Only {count} texts were compared");
+    }
+
+    // The keys of the tests of the key shortcuts: the letters that start the other values, and the indicators, separators and
+    // other characters that can follow
+    private const string KeyStarts = "aAzZnNtTfFyYoOiIeE";
+    private const string KeyCharacters = "az09 \t\n:#-?,[]{}&*!|>'\"%@`<~._/\\\u0085\u00e9\ufeff";
+
     private static YamlSerializerOptions StringStyleOptions(ScalarStyle style)
         => new() { ScalarStylePreferences = new YamlScalarStylePreferences { StringStyle = style } };
 

@@ -113,6 +113,15 @@ public partial class Emitter
                 SelectScalarStyle(evt);
                 ProcessAnchor();
                 ProcessTag();
+
+                // WritePlainScalar writes a scalar without a space or a line break as it is: the indentation of the
+                // scalar, which IncreaseIndent sets for the lines of the others, is not used
+                if (_scalarData.Style is ScalarStyle.Plain && IsWrittenAsIs(_scalarData.Value))
+                {
+                    WritePlainScalarAsIs(_scalarData.Value);
+                    break;
+                }
+
                 IncreaseIndent(true, false);
                 ProcessScalar();
                 _indent = _indents.Pop();

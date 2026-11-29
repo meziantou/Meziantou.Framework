@@ -425,6 +425,26 @@ public sealed class YamlWriter : YamlReaderWriterBase
         WritePropertyNameCore(name, ScalarStyle.Any);
     }
 
+    /// <summary>
+    /// Writes the string key of a dictionary entry, converted with <see cref="YamlSerializerOptions.DictionaryKeyPolicy"/>:
+    /// <c>WritePropertyName(ConvertDictionaryKey(key))</c>, faster for the keys of a dictionary.
+    /// </summary>
+    /// <param name="key">The key, before its conversion.</param>
+    /// <remarks>
+    /// The keys of a dictionary are other strings each time: the writer recognizes most of them as plain keys without the
+    /// cache of the names of the members, which <see cref="WritePropertyName(string)"/> uses.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    public void WriteDictionaryPropertyName(string key)
+    {
+        var name = ConvertDictionaryKey(key);
+        if (!TryWriteUnambiguousPlainBlockKey(name))
+        {
+            WritePropertyNameCore(name, ScalarStyle.Any);
+        }
+    }
+
     /// <summary>Writes a dictionary key the way the built-in dictionary converters write it.</summary>
     /// <param name="key">The key.</param>
     /// <remarks>
@@ -1675,6 +1695,66 @@ public sealed class YamlWriter : YamlReaderWriterBase
         return true;
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether every dictionary key is written by the general path of
+    /// <see cref="WritePropertyName(string)"/>, even the ones of <see cref="TryWriteUnambiguousPlainBlockKey"/>. The tests set it,
+    /// to check that both ways write the same text.
+    /// </summary>
+    internal bool WritesEveryDictionaryKeyInFull { get; set; }
+
+    /// <summary>
+    /// Writes a block mapping key as <see cref="TryWriteCachedPlainBlockKey"/> does, for a key that is not in the key style
+    /// cache but that <see cref="IsUnambiguousPlainKey"/> recognizes as plain.
+    /// </summary>
+    /// <returns><see langword="false"/> when the key is not such a key, or not at a key position: nothing is written.</returns>
+    private bool TryWriteUnambiguousPlainBlockKey(string name)
+    {
+        if (WritesEveryDictionaryKeyInFull || _depth == 0 || IsFlow || _pendingTag is not null || _pendingAnchor is not null || _suppressNextNewLine || _chars is not { } chars)
+            return false;
+
+        ref var frame = ref _frames[_depth - 1];
+        if (frame.Kind is not ContainerKind.Mapping || !frame.ExpectingKey)
+            return false;
+
+        // What EnsureContainerStarted, WriteNewLine and WriteIndent write before the key
+        int prefixLength;
+        int indent;
+        switch (frame.PendingStart)
+        {
+            case PendingStartKind.SequenceItemCompact:
+                prefixLength = 1;
+                indent = 0;
+                break;
+
+            case PendingStartKind.None when !frame.HasContent:
+                return false;
+
+            case PendingStartKind.Root:
+                return false;
+
+            default:
+                prefixLength = 1;
+                indent = frame.Indent;
+                break;
+        }
+
+        var length = prefixLength + indent + name.Length + 1;
+        if (length > chars.Length - _charCount || !IsUnambiguousPlainKey(name))
+            return false;
+
+        var destination = chars.AsSpan(_charCount, length);
+        destination[0] = frame.PendingStart is PendingStartKind.SequenceItemCompact ? ' ' : '\n';
+        destination.Slice(prefixLength, indent).Fill(' ');
+        name.CopyTo(destination[(prefixLength + indent)..]);
+        destination[^1] = ':';
+        _charCount += length;
+
+        frame.PendingStart = PendingStartKind.None;
+        frame.HasContent = true;
+        frame.ExpectingKey = false;
+        return true;
+    }
+
     // The style of a key that is written again and again, such as the name of a member: it only depends on the text and
     // on whether the key is in a flow collection, except for a text that starts with "---" or "...", which is a document
     // marker at the first column
@@ -1716,7 +1796,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// <param name="style">The requested style, or <see cref="ScalarStyle.Any"/> to let the writer choose.</param>
     /// <returns><see cref="ScalarStyle.Plain"/>, <see cref="ScalarStyle.SingleQuoted"/>, or <see cref="ScalarStyle.DoubleQuoted"/>.</returns>
     /// <remarks>An explicit tag decides how the key resolves, so only an untagged key is checked against the schema.</remarks>
-    private ScalarStyle GetKeyStyle(ReadOnlySpan<char> value, ScalarStyle style)
+    internal ScalarStyle GetKeyStyle(ReadOnlySpan<char> value, ScalarStyle style)
     {
         // An empty key has no plain form that reads back as a key, so it is always written as ''.
         if (value.Length == 0)
@@ -2175,6 +2255,22 @@ public sealed class YamlWriter : YamlReaderWriterBase
             !NonStringScalarStarts.Contains(value[0]) &&
             value[^1] != ' ' &&
             !value[1..].ContainsAnyExcept(IsFlow ? PlainSafeCharacters : BlockPlainSafeCharacters);
+    }
+
+    /// <summary>
+    /// Determines whether an untagged key that the writer picks the style of is written plain, with the checks of
+    /// <see cref="GetKeyStyle"/>, for the most common keys: the checks of <see cref="IsUnambiguousPlainString"/>, which
+    /// exclude the null, the merge key and the document markers, and a length that keeps the key implicit.
+    /// </summary>
+    internal bool IsUnambiguousPlainKey(string name)
+    {
+        return _preferPlainStyle &&
+            !_isJsonSchema &&
+            name.Length is > 0 and <= 1024 &&
+            char.IsAsciiLetter(name[0]) &&
+            !NonStringScalarStarts.Contains(name[0]) &&
+            name[^1] != ' ' &&
+            !name.AsSpan(1).ContainsAnyExcept(IsFlow ? PlainSafeCharacters : BlockPlainSafeCharacters);
     }
 
     // The characters that have no meaning after the first character of a plain scalar in a block collection: the

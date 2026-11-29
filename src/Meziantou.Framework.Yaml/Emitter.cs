@@ -1595,25 +1595,36 @@ public partial class Emitter : IEmitter
         _isIndentation = false;
     }
 
-    private void WritePlainScalar(string value, bool allowBreaks)
+    // Without a space or a line break, which the loop of WritePlainScalar folds or indents, the characters are written as they are
+    private bool IsWrittenAsIs(string value) => !WritesEveryCharacter && value.Length > 0 && !value.AsSpan().ContainsAny(' ', '\r', '\n');
+
+    private void WritePlainScalarAsIs(string value)
     {
         if (!_isWhitespace)
         {
             Write(' ');
         }
 
-        // Without a space or a line break, which the loop folds or indents, the characters are written as they are
-        if (!WritesEveryCharacter && value.Length > 0 && !value.AsSpan().ContainsAny(' ', '\r', '\n'))
+        Write(value);
+        _isWhitespace = false;
+        _isIndentation = false;
+        if (_isRootContext)
         {
-            Write(value);
-            _isWhitespace = false;
-            _isIndentation = false;
-            if (_isRootContext)
-            {
-                _isOpenEnded = true;
-            }
+            _isOpenEnded = true;
+        }
+    }
 
+    private void WritePlainScalar(string value, bool allowBreaks)
+    {
+        if (IsWrittenAsIs(value))
+        {
+            WritePlainScalarAsIs(value);
             return;
+        }
+
+        if (!_isWhitespace)
+        {
+            Write(' ');
         }
 
         bool previous_space = false;

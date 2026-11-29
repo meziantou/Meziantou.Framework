@@ -288,7 +288,7 @@ internal static class LinearDecoder
 
         var groups = GroupNearby(rows, item => item.Row.Signature, item => item.Line, item => item.Start, item => item.End);
         var budget = DataBarExpandedDecoder.MaximumAssemblySteps;
-        var groupRows = groups.Select(group => group[0].Row with { FirstLine = group.Min(item => item.Line), LastLine = group.Max(item => item.Line) }).ToList();
+        var groupRows = groups.Select(group => group[0].Row with { FirstLine = group.Min(item => item.Line), LastLine = group.Max(item => item.Line), Left = group.Min(item => item.Start), Right = group.Max(item => item.End) }).ToList();
         var used = new bool[groups.Count];
         for (var i = 0; i < groups.Count; i++)
         {

@@ -30,6 +30,12 @@ internal static class DataBarExpandedDecoder
         /// <summary>Gets whether the row is read from the right of the scan lines, when the caller knows it.</summary>
         public bool IsReversed { get; init; }
 
+        /// <summary>Gets the position of the left edge of the row, from the left of the scan lines, when the caller knows it.</summary>
+        public long Left { get; init; }
+
+        /// <summary>Gets the position of the right edge of the row, from the left of the scan lines, when the caller knows it.</summary>
+        public long Right { get; init; }
+
         public string Signature => string.Join(";", Pairs.Select(pair => FormattableString.Invariant($"{pair.Finder},{pair.IsOddPair},{pair.LeftValue},{pair.RightValue}"))) + (IsReversed ? ";R" : "");
     }
 
@@ -220,6 +226,15 @@ internal static class DataBarExpandedDecoder
             var isLastRow = offset + row.Pairs.Length == sequence.Length;
             var isOtherDirection = ordered.Count % 2 is 1 && pairsPerRow % 2 is 0 && !(isLastRow && row.Pairs.Length % 2 is 1);
             if (row.IsReversed != (ordered[0].IsReversed ^ isOtherDirection))
+                return null;
+
+            // ISO/IEC 24724, 7.2.8: the rows start at the left of the symbol, where the first row starts in its reading
+            // direction (a last row read from the left, one module to the right). The separator pattern between two rows is
+            // the complement of a row: its characters and finder patterns read as a row that starts inside the symbol, and
+            // whose check character passes once in 211 symbols.
+            var first = ordered[0];
+            var startOffset = first.IsReversed ? first.Right - row.Right : row.Left - first.Left;
+            if (Math.Abs(startOffset) > 4 * first.ModuleWidth)
                 return null;
         }
 

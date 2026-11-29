@@ -29,6 +29,14 @@ public static class YamlFuzzTargets
 
     private static readonly YamlSerializerOptions LoadOptions =new() { MaxDepth = 64, MaxAliasExpansionNodeCount = 10_000 };
 
+    private static readonly Yaml.Schemas.SchemaBase[] ResolutionSchemas = [new Yaml.Schemas.JsonSchema(), new Yaml.Schemas.CoreSchema(), new Yaml.Schemas.ExtendedSchema()];
+
+    private static readonly string[] ScalarResolutionTokens =
+    [
+        "0x", "0o", "0b", ".inf", ".Inf", ".INF", ".nan", ".NaN", ".NAN", "e+", "E-", "_", "~", "null", "true", "false", "yes", "off",
+        "2001-12-14", "t21:59:43.10-05:00", ":", "-", "+", ".",
+    ];
+
     private static readonly string[] NumericsTokens =
     [
         "Real", "Imaginary", "real", "imaginary", "Magnitude", "Phase", "Complex", "Optional", "Values", "Ratio", "BFloat16",
@@ -51,6 +59,7 @@ public static class YamlFuzzTargets
         new("yaml-deserialize", Deserialize) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
         new("yaml-emitter", EmitterRoundTrip) { Seeds = GetEmitterSeeds, Dictionary = Tokens },
         new("yaml-numerics", Numerics) { Seeds = GetNumericsSeeds, Dictionary = [.. Tokens, .. NumericsTokens] },
+        new("yaml-scalar-resolution", ScalarResolution) { Seeds = GetScalarResolutionSeeds, Dictionary = ScalarResolutionTokens },
         new("yaml-utf8-reader", Utf8Reader) { Seeds = GetSeeds, Dictionary = Tokens },
         new("yaml-model-preserving-formatting", ModelPreservingFormatting) { Seeds = GetSeeds, Dictionary = Tokens },
         new("yaml-utf8-writer", Utf8Writer) { Seeds = GetSeeds, Dictionary = Tokens },
@@ -1561,6 +1570,48 @@ public static class YamlFuzzTargets
         }
 
         FuzzAssert.Equal(written, YamlSerializer.Serialize(roundTrip, options), "The written values do not read back to the same values");
+    }
+
+    /// <summary>
+    /// The shortcuts of <see cref="Yaml.Serialization.YamlScalar.ResolvesToNonString"/>, which skip the rules of a schema for
+    /// most texts, give the result of the rules for every text: the text is a value of another type than a string when a
+    /// rule of the schema reads it as such. The shortcuts of the writer, which quotes a string that reads as a boolean, a
+    /// number or another value, give the result of the parsers.
+    /// </summary>
+    private static void ScalarResolution(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var kinds = (YamlSchemaKind[])[YamlSchemaKind.Json, YamlSchemaKind.Core, YamlSchemaKind.Extended];
+        for (var i = 0; i < kinds.Length; i++)
+        {
+            var expected = ResolutionSchemas[i].TryParse(new Scalar(anchor: null, tag: null, text, ScalarStyle.Plain, isPlainImplicit: true, isQuotedImplicit: false), decodeValue: false, out var tag, out _) &&
+                !string.Equals(tag, Yaml.Schemas.SchemaBase.StrShortTag, StringComparison.Ordinal);
+            FuzzAssert.Equal(expected, Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kinds[i]), $"The {kinds[i]} schema reads {FuzzAssert.Format(text)} as {tag}");
+
+            var writer = new Yaml.Serialization.YamlWriter(new StringBuilder(), new YamlSerializerOptions { Schema = kinds[i] });
+            var readsAsOtherValue = text.Length > 0 && !Yaml.Serialization.YamlScalar.IsNull(text) &&
+                (Yaml.Serialization.YamlScalar.TryParseBool(text, out _) ||
+                 Yaml.Serialization.YamlScalar.TryParseInt64(text, out _) ||
+                 Yaml.Serialization.YamlScalar.TryParseDouble(text, out _) ||
+                 Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kinds[i]) ||
+                 (char.IsAsciiLetter(text[^1]) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _)));
+            FuzzAssert.Equal(readsAsOtherValue, writer.ReadsAsBooleanOrNumber(text), $"The writer and the parsers disagree on {FuzzAssert.Format(text)} with the {kinds[i]} schema");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetScalarResolutionSeeds()
+    {
+        string[] texts =
+        [
+            "0", "-1", "+1", "007", "1.5", ".5", "1e5", "1E+5", "-.5e3", "0x1F", "0o17", "0b101", "0xZZ", ".inf", "-.INF", ".NaN", "~", "",
+            "null", "True", "yes", "off", "1_000", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
+            "12:30", "1,000", "0.5%", "name", "a b",
+        ];
+
+        for (var i = 0; i < texts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("scalar-" + i.ToString(CultureInfo.InvariantCulture), texts[i]);
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetNumericsSeeds()

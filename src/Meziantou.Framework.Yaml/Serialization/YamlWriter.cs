@@ -2079,6 +2079,13 @@ public sealed class YamlWriter : YamlReaderWriterBase
         if (hasNoSurroundingWhiteSpace && value.Contains(' ') && !value.Contains('_'))
             return YamlScalar.ResolvesToNonString(value, Options.Schema);
 
+        // Without white space before it, a text that does not start with a letter is not a boolean, and is a number or a value
+        // of the core or JSON schema only when it is made of the characters of the numbers that the parsers and .NET read:
+        // the parsers are not run for a text such as "250m" or "--port=8080". The extended schema has other values, such as
+        // timestamps.
+        if (!char.IsWhiteSpace(value[0]) && Options.Schema is not YamlSchemaKind.Extended && value.ContainsAnyExcept(NumberCharacters))
+            return false;
+
         return YamlScalar.TryParseBool(value, out _) ||
                YamlScalar.TryParseInt64(value, out _) ||
                YamlScalar.TryParseDouble(value, out _) ||
@@ -2092,8 +2099,23 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// </remarks>
     private static bool IsNamedFloatingPointLiteral(ReadOnlySpan<char> value)
     {
-        return value.Length > 0 && char.IsAsciiLetter(value[^1]) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+        if (value.Length == 0 || !char.IsAsciiLetter(value[^1]))
+            return false;
+
+        // .NET reads "NaN" and "Infinity" in any casing, with white space around them and a sign: the parser is not run
+        // for a word of another length, such as "oscar" or "TCP"
+        var word = value.Trim();
+        if (word.Length > 0 && word[0] is '+' or '-')
+        {
+            word = word[1..];
+        }
+
+        return word.Length is 3 or 8 && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
     }
+
+    // The characters of the numbers that YamlScalar and .NET read: digits, signs, '.', underscores, the exponent, the prefixes
+    // and digits of the bases, the letters of "Infinity" and "NaN", and the white space that the parsers ignore
+    private static readonly SearchValues<char> NumberCharacters = SearchValues.Create("0123456789+-._~<xXoObBabcdefABCDEFinftyINFTYa \t\n\v\f\r");
 
     private static bool RequiresExplicitKey(ReadOnlySpan<char> value, ScalarStyle style)
     {

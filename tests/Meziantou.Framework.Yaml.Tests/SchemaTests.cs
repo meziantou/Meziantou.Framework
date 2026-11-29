@@ -370,6 +370,44 @@ public class SchemaTests
         }
     }
 
+    [Fact]
+    public void ResolvesToNonString_NumberStartMatchesSchemaRules()
+    {
+        // The numbers of the rules, and texts that start like a number but contain another character
+        var texts = new List<string>
+        {
+            "0", "-1", "+1", "007", "1.5", ".5", "1.", "1e5", "1E+5", "1e-5", "-.5e3", "0x1F", "0xab", "0o17", "0o8", "0b101", "0xZZ",
+            ".inf", "+.Inf", "-.INF", ".nan", ".NaN", ".NAN", ".info", "~", "~~", "1_000", "250m", "768Mi", "--port=8080", "3.18.7",
+            "2001-12-14", "2001-12-14t21:59:43.10-05:00", "12:30", "1,000", "0.5%", "+inf", "1e", "e1", "0x", "-",
+        };
+
+        // Every text of up to three characters that starts like a number, from characters of the numbers and others
+        const string Starts = "019+-.~";
+        const string Characters = "019+-.~xoabefEinINm_:%";
+        foreach (var first in Starts)
+        {
+            texts.Add(first.ToString());
+            foreach (var second in Characters)
+            {
+                texts.Add(string.Concat(first, second));
+                foreach (var third in Characters)
+                {
+                    texts.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        var schemas = new (YamlSchemaKind Kind, SchemaBase Schema)[] { (YamlSchemaKind.Json, new JsonSchema()), (YamlSchemaKind.Core, new CoreSchema()), (YamlSchemaKind.Extended, new ExtendedSchema()) };
+        foreach (var (kind, schema) in schemas)
+        {
+            foreach (var text in texts)
+            {
+                var expected = schema.TryParse(new Scalar(null, null, text, ScalarStyle.Plain, true, false), decodeValue: false, out var tag, out _) && tag != SchemaBase.StrShortTag;
+                Assert.Equal(expected, Meziantou.Framework.Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kind), $"{kind} {text}");
+            }
+        }
+    }
+
     private static void TestCoreSchemaCommon(CoreSchema schema)
     {
         TestJsonSchemaCommon(schema);

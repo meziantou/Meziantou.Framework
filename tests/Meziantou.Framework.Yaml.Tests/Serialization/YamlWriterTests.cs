@@ -983,6 +983,51 @@ public sealed class YamlWriterTests
         Assert.Equal("myKey: 1\n\"123\": 2\n123: 3\n.inf: 4\nMonday: 5", buffer.ToString());
     }
 
+    // The shortcuts of the writer, which skip the parsers for most texts, give the result of the parsers: a text is quoted
+    // when it reads as a boolean, a number, a value of the schema, or a name of .NET for a floating-point value
+    [Fact]
+    public void ReadsAsBooleanOrNumber_MatchesTheParsers()
+    {
+        var texts = new List<string>
+        {
+            "0", "-1", "+1", "007", "1.5", ".5", "1e5", "1E+5", "-.5e3", "0x1F", "0o17", "0b101", "0xZZ", "1_000", "_1", "1 _", " 1", "1 ",
+            "\t2\n", ".inf", "-.INF", ".NaN", "NaN", "nan", "-NaN", "+Infinity", "-infinity", " Infinity ", "INFINITY", "Inf", "-Inf", "~",
+            "true", " true", "FALSE ", "yes", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
+            "12:30", "1,000", "0.5%", "oscar", "TCP", "tango", "name", "a b", "1 2", "<<", "<", "1e", "e1", "0x", "-", "∞", "-∞",
+        };
+
+        // Every text of up to three characters that starts like a number, from the characters of the numbers and others
+        const string Starts = "019+-._~ ";
+        const string Characters = "019+-._eExobfinyaINTm:% ";
+        foreach (var first in Starts)
+        {
+            texts.Add(first.ToString());
+            foreach (var second in Characters)
+            {
+                texts.Add(string.Concat(first, second));
+                foreach (var third in Characters)
+                {
+                    texts.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        foreach (var schema in new[] { YamlSchemaKind.Core, YamlSchemaKind.Json, YamlSchemaKind.Extended, YamlSchemaKind.Failsafe })
+        {
+            var writer = CreateWriter(new YamlSerializerOptions { Schema = schema }, out _);
+            foreach (var text in texts)
+            {
+                var expected = !YamlScalar.IsNull(text) &&
+                    (YamlScalar.TryParseBool(text, out _) ||
+                     YamlScalar.TryParseInt64(text, out _) ||
+                     YamlScalar.TryParseDouble(text, out _) ||
+                     YamlScalar.ResolvesToNonString(text, schema) ||
+                     (char.IsAsciiLetter(text[^1]) && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)));
+                Assert.Equal(expected, writer.ReadsAsBooleanOrNumber(text), $"{schema} '{text}'");
+            }
+        }
+    }
+
     private static YamlSerializerOptions StringStyleOptions(ScalarStyle style)
         => new() { ScalarStylePreferences = new YamlScalarStylePreferences { StringStyle = style } };
 

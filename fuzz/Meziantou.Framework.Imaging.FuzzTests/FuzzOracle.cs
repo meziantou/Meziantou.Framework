@@ -874,6 +874,22 @@ internal static class FuzzOracle
         if (!expectedBytes.AsSpan().SequenceEqual(actualBytes))
             return $"float-median: the median of radius {radius} ({mode}) of the {size} single-precision samples differs from the converted median of the 16-bit samples (variant {variant})";
 
+        // The percentiles of 8-bit samples, selected a bit at a time up to a radius of 10 (15 with 256-bit vectors), are those
+        // of the same samples widened to 16 bits, counted in histograms (widening keeps the order of the samples)
+        var narrowRadius = 2 + ((variant >> 2) % 14);
+        var percentile = (variant >> 4) % 101;
+        using var narrow = described.CloneAs<Rgba32>();
+        using var widened = narrow.CloneAs<Rgba64>();
+        narrow.PercentileFilter(narrowRadius, percentile, mode);
+        widened.PercentileFilter(narrowRadius, percentile, mode);
+        using var expectedNarrow = widened.CloneAs<Rgba32>();
+        var expectedNarrowBytes = new byte[size.Width * size.Height * 4];
+        var actualNarrowBytes = new byte[expectedNarrowBytes.Length];
+        expectedNarrow.Frames[0].CopyPixelBytesTo(expectedNarrowBytes);
+        narrow.Frames[0].CopyPixelBytesTo(actualNarrowBytes);
+        if (!expectedNarrowBytes.AsSpan().SequenceEqual(actualNarrowBytes))
+            return $"narrow-percentile: the percentile {percentile} of radius {narrowRadius} ({mode}) of the {size} 8-bit samples differs from the one of the samples widened to 16 bits (variant {variant})";
+
         return string.Empty;
     }
 

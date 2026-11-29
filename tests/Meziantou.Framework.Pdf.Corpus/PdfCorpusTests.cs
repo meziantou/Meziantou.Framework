@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -21,6 +20,8 @@ public sealed class PdfCorpusTests
 {
     private const int MaxPages = 50;
     private const int MaxRoundTripLength = 8 * 1024 * 1024;
+
+    // The processor time of the thread of a test, not the elapsed time: the tests run in parallel, and wait for the processors
     private static readonly TimeSpan MaxDuration = TimeSpan.FromSeconds(60);
 
     // The pages are compared with PDFium at half the resolution of a point: one pixel per two points
@@ -206,7 +207,7 @@ public sealed class PdfCorpusTests
     {
         var data = CorpusFiles.Read(id);
         var expectationId = "rendering/" + id + "#" + page.ToString(CultureInfo.InvariantCulture);
-        var stopwatch = Stopwatch.StartNew();
+        var start = ThreadCpuTime.GetCurrent();
         Image<Rgba32>? image = null;
         string? outcome = null;
         string? details = null;
@@ -229,7 +230,8 @@ public sealed class PdfCorpusTests
             details = ex.ToString();
         }
 
-        Assert.True(stopwatch.Elapsed < MaxDuration, $"Rendering the page took {stopwatch.Elapsed}");
+        var duration = ThreadCpuTime.GetCurrent() - start;
+        Assert.True(duration < MaxDuration, $"Rendering the page took {duration} of processor time");
         using (image)
         {
             var difference = image is not null && OperatingSystem.IsWindows() ? await CompareWithPdfiumAsync(data, page, password, image) : null;
@@ -372,7 +374,7 @@ public sealed class PdfCorpusTests
     private static void Run(string id)
     {
         var data = CorpusFiles.Read(id);
-        var stopwatch = Stopwatch.StartNew();
+        var start = ThreadCpuTime.GetCurrent();
         string? outcome = null;
         string? details = null;
         try
@@ -385,7 +387,8 @@ public sealed class PdfCorpusTests
             details = ex.ToString();
         }
 
-        Assert.True(stopwatch.Elapsed < MaxDuration, $"Reading the file took {stopwatch.Elapsed}");
+        var duration = ThreadCpuTime.GetCurrent() - start;
+        Assert.True(duration < MaxDuration, $"Reading the file took {duration} of processor time");
         CorpusExpectations.Check(id, outcome, details);
     }
 

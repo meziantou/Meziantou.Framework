@@ -1,7 +1,7 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
-    <!-- The encryption (MD5, AES), the file identifiers (MD5) and the signatures (CMS) use cryptography that the browser does not support -->
+    <!-- The encryption (MD5, AES) and the signatures (CMS) use cryptography that the browser does not support -->
     <IsBrowserCompatible>false</IsBrowserCompatible>
     <RootNamespace>Meziantou.Framework.Pdf</RootNamespace>
     <Version>1.0.15</Version>
@@ -29,6 +29,8 @@
   <ItemGroup>
     <!-- The CMS signed data of the signatures and the RFC 3161 time stamps (Signing) -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <!-- The 128-bit XXH3 hash of the file identifiers -->
+    <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

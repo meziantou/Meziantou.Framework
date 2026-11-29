@@ -745,7 +745,7 @@ internal sealed partial class PdfFileWriter : IDisposable
     public static bool IsCrossReferenceKey(PdfName key) => key == PdfNames.Prev || key == PdfNames.XRefStm || key == PdfNames.Type || key == PdfNames.W || key == PdfNames.Index || key == PdfNames.Length || key == PdfNames.Filter || key == PdfNames.DecodeParms || key == PdfNames.F || key == PdfNames.FFilter || key == PdfNames.FDecodeParms || key == PdfNames.DL;
 
     /// <summary>The file identifier (14.4): the first part is kept from the original file, the second part changes with each save.</summary>
-    /// <param name="contentHash">The MD5 hash of the content written: the whole file, or the update.</param>
+    /// <param name="contentHash">The hash of the content written (XXH3, 128 bits): the whole file, or the update.</param>
     /// <param name="isUpdate"><see langword="true"/> for an incremental update.</param>
     private PdfArray ComputeId(byte[] contentHash, bool isUpdate)
     {

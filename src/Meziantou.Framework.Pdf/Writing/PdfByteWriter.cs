@@ -1,6 +1,6 @@
 using System.Buffers;
 using System.Globalization;
-using System.Security.Cryptography;
+using System.IO.Hashing;
 using System.Text;
 using Meziantou.Framework.Pdf.Parsing;
 
@@ -21,7 +21,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
     private long _flushed;
 
     // The hash of the bytes written since BeginHash: the bytes of the buffer from _hashStart are not hashed yet
-    private IncrementalHash? _hash;
+    private XxHash128? _hash;
     private int _hashStart;
 
     public PdfByteWriter(int capacity = 4096)
@@ -53,11 +53,13 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         _hashStart = 0;
     }
 
-    /// <summary>Starts the MD5 hash of the bytes written from now on (the file identifier, 14.4).</summary>
+    /// <summary>
+    /// Starts the hash of the bytes written from now on (the file identifier, 14.4): the 128 bits of XXH3, which tell
+    /// files apart as well as MD5 does, many times faster (the identifier is not a security value).
+    /// </summary>
     public void BeginHash()
     {
-        _hash?.Dispose();
-        _hash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        _hash = new XxHash128();
         _hashStart = _length;
     }
 
@@ -65,13 +67,10 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
     public byte[] EndHash()
     {
         var hash = _hash ?? throw new InvalidOperationException("BeginHash was not called");
-        hash.AppendData(_buffer, _hashStart, _length - _hashStart);
+        hash.Append(_buffer.AsSpan(_hashStart, _length - _hashStart));
         _hash = null;
         _hashStart = 0;
-        using (hash)
-        {
-            return hash.GetHashAndReset();
-        }
+        return hash.GetHashAndReset();
     }
 
     /// <summary>Passes the bytes of the buffer to the sink.</summary>
@@ -80,7 +79,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         if (_sink is null || _length == 0)
             return;
 
-        _hash?.AppendData(_buffer, _hashStart, _length - _hashStart);
+        _hash?.Append(_buffer.AsSpan(_hashStart, _length - _hashStart));
         _hashStart = 0;
         _flushed += _length;
         var count = _length;
@@ -101,7 +100,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         }
 
         Flush();
-        _hash?.AppendData(data.Span);
+        _hash?.Append(data.Span);
         _flushed += data.Length;
         _sink.Write(data, isImmutable: true);
     }
@@ -124,7 +123,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
             Flush();
             if (_hash is { } hash)
             {
-                ForEachChunk(input, offset, length, hash.AppendData);
+                ForEachChunk(input, offset, length, (chunk, start, count) => hash.Append(chunk.AsSpan(start, count)));
             }
 
             _flushed += length;
@@ -210,7 +209,7 @@ internal sealed class PdfByteWriter : IBufferWriter<byte>
         if (_sink is not null && data.Length >= _buffer.Length / 4)
         {
             Flush();
-            _hash?.AppendData(data);
+            _hash?.Append(data);
             _flushed += data.Length;
             _sink.Write(data);
             return;

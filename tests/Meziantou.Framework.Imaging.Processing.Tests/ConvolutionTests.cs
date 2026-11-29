@@ -3019,6 +3019,61 @@ public sealed class ConvolutionTests
     }
 
     [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheSmoothingOfTheStructureTensorMatchesTheScalarSums()
+    {
+        // Rows are smoothed by vectors of pixels, the edge pixels by clamped taps: every sum must be the one of the scalar
+        // loop, bit for bit, for sizes on both sides of the kernel and of the vector width, with signed zeros and NaN
+        var random = new Random(11);
+        foreach (var sigma in new[] { 0.5, 1.5, 3.0 })
+        {
+            var weights = GaussianKernel.Create(sigma);
+            foreach (var (width, height) in new[] { (1, 1), (2, 7), (5, 3), (weights.Length - 1, 4), (weights.Length, 2), (weights.Length + 1, weights.Length + 3), (37, 19) })
+            {
+                var plane = new double[width * height];
+                for (var i = 0; i < plane.Length; i++)
+                {
+                    plane[i] = (i % 13) switch { 0 => 0.0, 1 => -0.0, 2 when i == 15 => double.NaN, _ => (random.NextDouble() - 0.5) * 1e-3 };
+                }
+
+                var expected = (double[])plane.Clone();
+                var rows = new double[plane.Length];
+                var radius = weights.Length / 2;
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * expected[(y * width) + Math.Clamp(x + k - radius, 0, width - 1)];
+                        }
+
+                        rows[(y * width) + x] = sum;
+                    }
+                }
+
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sum = 0.0;
+                        for (var k = 0; k < weights.Length; k++)
+                        {
+                            sum += weights[k] * rows[(Math.Clamp(y + k - radius, 0, height - 1) * width) + x];
+                        }
+
+                        expected[(y * width) + x] = sum;
+                    }
+                }
+
+                CornerDetector.Smooth(plane, new double[plane.Length], width, height, weights, Ct);
+                Assert.Equal(expected.Select(BitConverter.DoubleToInt64Bits).ToArray(), plane.Select(BitConverter.DoubleToInt64Bits).ToArray());
+            }
+        }
+    }
+
+    [Fact]
     public void DetectCornersValidatesItsArguments()
     {
         Assert.Throws<ArgumentNullException>(() => ((ImageFrame)null!).DetectCorners());

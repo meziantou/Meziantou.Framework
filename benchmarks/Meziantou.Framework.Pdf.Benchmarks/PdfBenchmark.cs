@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Meziantou.Framework.Pdf.Rendering;
 
 namespace Meziantou.Framework.Pdf.Benchmarks;
 
@@ -63,6 +64,21 @@ public class PdfBenchmark
         }
 
         return count;
+    }
+
+    [Benchmark]
+    public int Render()
+    {
+        // The rectangles and the glyphs of each page are paths transformed to device space
+        var size = 0;
+        using var session = new PdfRenderSession(_document, new PdfRenderOptions { Dpi = 72 });
+        foreach (var page in _document.Pages)
+        {
+            using var image = session.RenderPage(page);
+            size += image.Width;
+        }
+
+        return size;
     }
 
     [Benchmark]

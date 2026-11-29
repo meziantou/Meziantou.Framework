@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// operations that read pixels or points
 /// they do not control: custom processors, seam carving, inpainting, color selections and their masks, Wiener filtering and deconvolution, line and corner detection, skew estimation,
 /// homography estimation, resizing, binarization and the opacity check; the conversions between the pixel formats (and from CMYK inks with the device
-/// formulas, with the clones and vertical flips of the inks); the merging of the pieces of strokes;
+/// formulas, with the clones and vertical flips of the inks); the merging of the pieces of strokes; the transformations of paths;
 /// the optimal line breaking of text layouts; the texts drawn from glyph masks; the text watermarks; the ICC profiles that the color conversions read (named colors, the
 /// processing elements of iccMAX profiles); the options of the WebP encoder that change its pixels or its output
 /// (bit-depth dithering, sharp YUV, non-seekable animations); and the layers of JPEG XL images and the regions of its
@@ -64,6 +64,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-homography", HomographyTarget) { Seeds = GetHomographySeeds, Dictionary = Tokens },
         new("imaging-skew", SkewTarget) { Seeds = GetSkewSeeds, Dictionary = Tokens },
         new("imaging-stroke", StrokeTarget) { Seeds = GetStrokeSeeds, Dictionary = StrokeTokens },
+        new("imaging-path-transform", PathTransformTarget) { Seeds = GetPathTransformSeeds, Dictionary = PathTransformTokens },
         new("imaging-sweep-pieces", SweepPiecesTarget) { Seeds = GetSweepPiecesSeeds, Dictionary = SweepPiecesTokens },
         new("imaging-resize", ResizeTarget) { Seeds = GetResizeSeeds, Dictionary = Tokens },
         new("imaging-icc-named-colors", IccNamedColorsTarget) { Seeds = GetIccSeeds, Dictionary = IccTokens },

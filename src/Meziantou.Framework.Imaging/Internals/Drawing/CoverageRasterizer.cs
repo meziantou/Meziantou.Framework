@@ -71,6 +71,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>The number of positions on each side of <see cref="SweepSpans.PositionHint"/> where <see cref="FindPosition"/> looks for a slot before it searches the sweep line.</summary>
     private const int PositionHintWindow = 32;
 
+    /// <summary>The number of positions up to which the sweep line is shifted by a loop rather than by a copy (see <see cref="ShiftRight"/>).</summary>
+    private const int MaxLoopShiftLength = 16;
+
     /// <summary>The number of events of a row up to which they are sorted by insertion.</summary>
     private const int MaxInsertionSortLength = 16;
 
@@ -1386,7 +1389,7 @@ internal sealed class CoverageRasterizer : IDisposable
             }
         }
 
-        line.Slice(low, _lineCount - low).CopyTo(line[(low + 1)..]);
+        ShiftRight(line, low, _lineCount);
         line[low] = slot;
         _lineCount++;
         s.PositionHint[slot] = low;
@@ -1411,6 +1414,44 @@ internal sealed class CoverageRasterizer : IDisposable
         CountEvent();
     }
 
+    /// <summary>Moves the positions from <paramref name="start"/> to <paramref name="count"/> one position to the right.</summary>
+    /// <remarks>
+    /// The sweep line of a glyph or of a simple shape has a few edges: a loop is faster there than the copy of overlapping
+    /// spans, which the runtime passes to the native memmove.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ShiftRight(Span<int> line, int start, int count)
+    {
+        if (count - start <= MaxLoopShiftLength)
+        {
+            for (var i = count; i > start; i--)
+            {
+                line[i] = line[i - 1];
+            }
+        }
+        else
+        {
+            line[start..count].CopyTo(line[(start + 1)..]);
+        }
+    }
+
+    /// <summary>Moves the positions after <paramref name="start"/> up to <paramref name="count"/> one position to the left.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ShiftLeft(Span<int> line, int start, int count)
+    {
+        if (count - start <= MaxLoopShiftLength)
+        {
+            for (var i = start + 1; i < count; i++)
+            {
+                line[i - 1] = line[i];
+            }
+        }
+        else
+        {
+            line[(start + 1)..count].CopyTo(line[start..]);
+        }
+    }
+
     /// <summary>Takes an edge that ends at the current height out of the sweep line.</summary>
     private void Remove(ref SweepSpans s, int slot)
     {
@@ -1418,7 +1459,7 @@ internal sealed class CoverageRasterizer : IDisposable
         RecordBoundary(ref s, slot, end);
         var position = FindPosition(ref s, slot, end);
         var line = s.Line;
-        line.Slice(position + 1, _lineCount - position - 1).CopyTo(line[position..]);
+        ShiftLeft(line, position, _lineCount);
         _lineCount--;
         if (s.HeapPosition[slot] >= 0)
         {

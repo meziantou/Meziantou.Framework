@@ -1368,7 +1368,9 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
     other comparison (0.92 ms of a 6.2 ms paragraph, 0.27 ms with the network; the rows of more than 256 events
     were a third of it). The binary search of `Insert` stays
     branchy: a branchless one with the same probes was slower, the probes are bound by their latency. The window of
-    `PositionHint` is not what `Remove` costs (a window of 128 positions changed nothing).
+    `PositionHint` is not what `Remove` costs (a window of 128 positions changed nothing). `Insert` and `Remove` shift
+    the sweep line by a loop up to 16 positions (`ShiftRight`, `ShiftLeft`): a copy of overlapping spans goes to the
+    native memmove, ~6 ns a call whatever its length (-3.4 % on a page of PDF text at 72 dpi).
   - The sweep carries its state (the order of the sweep line, the slots, the pending crossings, which crossings were
     found late) from one row to the next: a band of rows cannot be swept apart and give the same sums. What a row
     gives is the ordered list of the pieces of boundary that `AddBoundary` accumulates, a pure function of the piece and
@@ -1436,6 +1438,9 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
 - A path is transformed exactly (`VectorPath.Transform`): the control points of its curves, and an ellipse as its
   center and two conjugate half-diameters (`PathCommand.EllipseAxes`), flattened like the circle it is the image of.
   Never replace an ellipse by Bézier curves. `AffineTransform` gets its sines and cosines from `DeterministicAngle`.
+  The renderers transform every path they paint: the result shares the commands of the path (paths are immutable)
+  unless an ellipse changes its form, and the coordinates are written to an array of their final length (a rectangle:
+  94 ns to 45 ns). The `imaging-path-transform` target checks each element and point against the matrix.
 - An arc is stored as pieces of at most a quarter turn (`ArcPiece`, `ArcGeometry`): the ellipse, the unit vectors of
   both ends and the exact end point. Only the ends of the pieces come from angles (`DeterministicAngle`); the points
   inside a piece come from bisection, as for round joins. The end point is given, never computed: a shape made of arcs

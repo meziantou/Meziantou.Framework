@@ -175,10 +175,18 @@ public static class YamlFuzzTargets
             }
         }
 
+        // The scalars that the writer writes in one copy are the bytes of its general path
         static byte[] WriteYaml(Action<Utf8YamlWriter> write)
         {
+            var output = Write(write, writesEveryScalarInFull: false);
+            FuzzAssert.Equal(Encoding.UTF8.GetString(Write(write, writesEveryScalarInFull: true)), Encoding.UTF8.GetString(output), "The scalars written in one copy are not the bytes of the general path");
+            return output;
+        }
+
+        static byte[] Write(Action<Utf8YamlWriter> write, bool writesEveryScalarInFull)
+        {
             var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8YamlWriter(buffer))
+            using (var writer = new Utf8YamlWriter(buffer) { WritesEveryScalarInFull = writesEveryScalarInFull })
             {
                 write(writer);
             }
@@ -1063,6 +1071,55 @@ public static class YamlFuzzTargets
         }
 
         FuzzAssert.Equal(saved, Save(reloaded), "Saving the reloaded stream gives a different text");
+
+        // The emitter writes the nodes directly: the text is the one of their events, for the stream, its documents and their
+        // root nodes, with the default settings and with a narrow width that breaks the lines
+        var models = new List<IYamlModelNode> { stream };
+        foreach (var document in stream)
+        {
+            models.Add(document);
+            if (document.Contents is not null)
+            {
+                models.Add(document.Contents);
+            }
+        }
+
+        foreach (var model in models)
+        {
+            foreach (var bestWidth in (int[])[int.MaxValue, 12])
+            {
+                FuzzAssert.Equal(WriteModel(model, bestWidth, writesEvents: true), WriteModel(model, bestWidth, writesEvents: false), "Writing the nodes directly gives another text than writing their events");
+            }
+        }
+
+        // The scan of the nodes, which skips the walk of a document without a tag that needs a directive, gives the
+        // directives of the walk
+        foreach (var document in stream)
+        {
+            foreach (var keepDeclared in (bool[])[false, true])
+            {
+                var expected = YamlModelText.GetTagDirectives(document.Contents, document.DocumentStart.Tags, keepDeclared, out _, scansNodesFirst: false);
+                var actual = YamlModelText.GetTagDirectives(document.Contents, document.DocumentStart.Tags, keepDeclared, out _);
+                FuzzAssert.Equal(FormatTagDirectives(expected), FormatTagDirectives(actual), "The scan of the nodes gives other directives than the walk");
+            }
+        }
+
+        static string? FormatTagDirectives(TagDirectiveCollection? tags) => tags is null ? null : string.Join(' ', tags.Select(tag => tag.Handle + "=" + tag.Prefix));
+    }
+
+    private static string WriteModel(IYamlModelNode model, int bestWidth, bool writesEvents)
+    {
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        try
+        {
+            YamlModelText.WriteTo(model, new Emitter(writer, bestWidth: bestWidth), suppressDocumentTags: false, declaredTags: null, writesEvents);
+        }
+        catch (YamlException ex)
+        {
+            return writer + "<" + ex.GetType().Name + ": " + ex.Message + ">";
+        }
+
+        return writer.ToString();
     }
 
     // A lookup by text finds the value of the first scalar key with this text, whatever the size of the mapping
@@ -1608,6 +1665,37 @@ public static class YamlFuzzTargets
                  Yaml.Serialization.YamlScalar.ResolvesToNonString(text, kinds[i]) ||
                  (char.IsAsciiLetter(text[^1]) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _)));
             FuzzAssert.Equal(readsAsOtherValue, writer.ReadsAsBooleanOrNumber(text), $"The writer and the parsers disagree on {FuzzAssert.Format(text)} with the {kinds[i]} schema");
+
+            // The shortcut of the writer for keys gives the style of the analysis, and a dictionary key is written as
+            // WritePropertyName writes it
+            foreach (var writeIndented in (bool[])[true, false])
+            {
+                var keyOptions = new YamlSerializerOptions { Schema = kinds[i], WriteIndented = writeIndented };
+                var keyWriter = new Yaml.Serialization.YamlWriter(new StringBuilder(), keyOptions);
+                if (keyWriter.IsUnambiguousPlainKey(text))
+                {
+                    FuzzAssert.Equal(ScalarStyle.Plain, keyWriter.GetKeyStyle(text, ScalarStyle.Any), $"The key {FuzzAssert.Format(text)} is not plain with the {kinds[i]} schema");
+                }
+
+                FuzzAssert.Equal(WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: true), WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: false), $"The dictionary key {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
+            }
+        }
+
+        static string WriteDictionaryKey(string key, YamlSerializerOptions options, bool writesEveryKeyInFull)
+        {
+            var builder = new StringBuilder();
+            var writer = new Yaml.Serialization.YamlWriter(builder, options) { WritesEveryDictionaryKeyInFull = writesEveryKeyInFull };
+            writer.UseBufferedOutput();
+            writer.WriteStartSequence();
+            writer.WriteStartMapping();
+            writer.WriteDictionaryPropertyName(key);
+            writer.WriteString("v");
+            writer.WriteDictionaryPropertyName(key);
+            writer.WriteNullValue();
+            writer.WriteEndMapping();
+            writer.WriteEndSequence();
+            writer.CompleteBufferedOutput();
+            return builder.ToString();
         }
     }
 
@@ -1617,7 +1705,7 @@ public static class YamlFuzzTargets
         [
             "0", "-1", "+1", "007", "1.5", ".5", "1e5", "1E+5", "-.5e3", "0x1F", "0o17", "0b101", "0xZZ", ".inf", "-.INF", ".NaN", "~", "",
             "null", "True", "yes", "off", "1_000", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
-            "12:30", "1,000", "0.5%", "name", "a b",
+            "12:30", "1,000", "0.5%", "name", "a b", "app.kubernetes.io/name", "a: b", "a #b", "a:b", "tier", "a ", "a\tb",
         ];
 
         for (var i = 0; i < texts.Length; i++)

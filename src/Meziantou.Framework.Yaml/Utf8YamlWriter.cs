@@ -262,6 +262,14 @@ public sealed class Utf8YamlWriter : IDisposable
     /// <exception cref="InvalidOperationException">A node cannot be written here.</exception>
     public void WriteStringValue(ReadOnlySpan<char> value, ScalarStyle style = ScalarStyle.Any)
     {
+        if (style is ScalarStyle.Any && TryWriteBlockMappingPlainScalar(value))
+            return;
+
+        WriteStringValueCore(value, style);
+    }
+
+    private void WriteStringValueCore(ReadOnlySpan<char> value, ScalarStyle style)
+    {
         Span<byte> stackBuffer = stackalloc byte[256];
         var utf8 = ToUtf8(value, stackBuffer, out var rented, nameof(value));
         try
@@ -284,7 +292,10 @@ public sealed class Utf8YamlWriter : IDisposable
         if (!Utf8.IsValid(utf8Value))
             throw new ArgumentException("The value is not valid UTF-8.", nameof(utf8Value));
 
-        WriteScalar(utf8Value, style, verbatim: false);
+        if (style is not ScalarStyle.Any || !TryWriteBlockMappingPlainScalar(utf8Value))
+        {
+            WriteScalar(utf8Value, style, verbatim: false);
+        }
     }
 
     /// <summary>Writes an integer as a plain scalar.</summary>
@@ -826,6 +837,9 @@ public sealed class Utf8YamlWriter : IDisposable
 
     private void WriteScalar(ReadOnlySpan<byte> value, ScalarStyle requested, bool verbatim)
     {
+        if (verbatim && TryWriteBlockMappingPlainScalar(value, verbatim: true))
+            return;
+
         EnsureNotDisposed();
         var isKey = IsKeyPosition;
         var inFlow = InFlow;
@@ -923,6 +937,146 @@ public sealed class Utf8YamlWriter : IDisposable
         }
 
         CompleteNode();
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether every scalar is written by the general path of <see cref="WriteScalar"/>,
+    /// even the ones of the common case of <see cref="TryWriteBlockMappingPlainScalar(ReadOnlySpan{byte}, bool)"/>. The tests set it, to check that
+    /// both ways write the same text.
+    /// </summary>
+    internal bool WritesEveryScalarInFull { get; set; }
+
+    // The scalars that TryWriteBlockMappingPlainScalar writes, converted from UTF-16 directly to the buffer: a key is at
+    // most MaxImplicitKeyLength bytes, which is also the limit of the values it writes
+    private const int MaxFastPathChars = MaxImplicitKeyLength / 3;
+
+    /// <summary>
+    /// Writes the most common scalar the way <see cref="WriteScalar"/> does for the style <see cref="ScalarStyle.Any"/>,
+    /// in one copy to the buffer: the plain key or value of a block mapping, without anchor or tag, that is not a document
+    /// marker and whose key is implicit.
+    /// </summary>
+    /// <returns><see langword="false"/> when the scalar is not such a scalar: nothing is written.</returns>
+    /// <param name="value">The scalar.</param>
+    /// <param name="verbatim">Whether the scalar is written plain as it is, such as a number, without the checks of its style.</param>
+    private bool TryWriteBlockMappingPlainScalar(ReadOnlySpan<byte> value, bool verbatim = false)
+    {
+        if (!TryGetBlockMappingPrefixLength(value.Length, out var isKey, out var prefixLength) || !IsBlockMappingPlainScalar(value, isKey, verbatim))
+            return false;
+
+        var destination = GetSpan(prefixLength + value.Length);
+        value.CopyTo(destination[prefixLength..]);
+        CompleteBlockMappingPlainScalar(destination, isKey, prefixLength, value.Length);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a scalar of UTF-16 text as <see cref="TryWriteBlockMappingPlainScalar(ReadOnlySpan{byte}, bool)"/> does: the text
+    /// is converted to the buffer, after the room of the prefix, and the bytes are written only when it is such a scalar.
+    /// </summary>
+    private bool TryWriteBlockMappingPlainScalar(ReadOnlySpan<char> value)
+    {
+        if (value.Length > MaxFastPathChars || !TryGetBlockMappingPrefixLength(value.Length, out var isKey, out var prefixLength))
+            return false;
+
+        // An invalid UTF-16 sequence is reported by the general path
+        var destination = GetSpan(prefixLength + (value.Length * 3));
+        if (Utf8.FromUtf16(value, destination[prefixLength..], out _, out var length, replaceInvalidSequences: false) is not OperationStatus.Done ||
+            !IsBlockMappingPlainScalar(destination.Slice(prefixLength, length), isKey, verbatim: false))
+        {
+            return false;
+        }
+
+        CompleteBlockMappingPlainScalar(destination, isKey, prefixLength, length);
+        return true;
+    }
+
+    // Whether the next node can be a scalar of TryWriteBlockMappingPlainScalar, and the length of what comes before it: the
+    // line break and the indentation of a key, or the value indicator and the space of a value
+    private bool TryGetBlockMappingPrefixLength(int valueLength, out bool isKey, out int prefixLength)
+    {
+        isKey = false;
+        prefixLength = 0;
+        if (WritesEveryScalarInFull || _disposed || _depth == 0 || _propertiesLength != 0 || valueLength == 0 || valueLength > MaxImplicitKeyLength)
+            return false;
+
+        ref var frame = ref _frames[_depth - 1];
+        if (frame.Kind is not FrameKind.BlockMapping)
+            return false;
+
+        isKey = (frame.Count & 1) == 0;
+        if (isKey)
+        {
+            // StartBlockEntry: after the indicator of the parent on the same line, or on a new line at the indentation of
+            // the mapping
+            prefixLength = frame.Count == 0 && frame.FirstEntryInline ? 1 : (_atLineStart ? 0 : 1) + frame.Indent;
+            return true;
+        }
+
+        if (frame.ExplicitKey)
+            return false;
+
+        prefixLength = frame.KeyNeedsSpace ? 3 : 2;
+        return true;
+    }
+
+    // The checks of WriteScalar that select the plain style, and keep the key implicit and off the document markers
+    private bool IsBlockMappingPlainScalar(ReadOnlySpan<byte> value, bool isKey, bool verbatim)
+    {
+        if (value.IsEmpty || value.Length > MaxImplicitKeyLength)
+            return false;
+
+        if (!verbatim && !IsSelectedAsPlain(value, isKey))
+            return false;
+
+        // A key at the first column must not be a document marker
+        ref var frame = ref _frames[_depth - 1];
+        return !isKey || (frame.Count == 0 && frame.FirstEntryInline) || frame.Indent != 0 || !StartsWithDocumentMarker(value);
+    }
+
+    // ResolveStyle of a block collection selects the plain style for the style Any, without a tag
+    private static bool IsSelectedAsPlain(ReadOnlySpan<byte> value, bool isKey)
+    {
+        return IsPlainSafe(value, inFlow: false, out var hasOnlySafeBytes) &&
+            (hasOnlySafeBytes ? !isKey || !value.SequenceEqual("<<"u8) : IsUnambiguousPlain(value, inFlow: false, isKey)) &&
+            !ResolvesToNonString(value);
+    }
+
+    // Writes the prefix before the scalar, whose bytes are already in the buffer after it
+    private void CompleteBlockMappingPlainScalar(Span<byte> destination, bool isKey, int prefixLength, int valueLength)
+    {
+        ref var frame = ref _frames[_depth - 1];
+        if (isKey)
+        {
+            if (frame.Count == 0 && frame.FirstEntryInline)
+            {
+                destination[0] = (byte)' ';
+            }
+            else
+            {
+                var indentStart = 0;
+                if (!_atLineStart)
+                {
+                    destination[0] = (byte)'\n';
+                    indentStart = 1;
+                }
+
+                destination[indentStart..prefixLength].Fill((byte)' ');
+            }
+
+            frame.ExplicitKey = false;
+            frame.KeyNeedsSpace = false;
+        }
+        else if (frame.KeyNeedsSpace)
+        {
+            " : "u8.CopyTo(destination);
+        }
+        else
+        {
+            ": "u8.CopyTo(destination);
+        }
+
+        Advance(prefixLength + valueLength);
+        frame.Count++;
     }
 
     // Writes what comes before a node: the line break and the indentation of an entry, and its indicator
@@ -1095,7 +1249,8 @@ public sealed class Utf8YamlWriter : IDisposable
                 return !inFlow && !isKey && CanWriteLiteral(value) ? ScalarStyle.Literal : ScalarStyle.DoubleQuoted;
 
             default:
-                if (IsPlainSafe(value, inFlow) && IsUnambiguousPlain(value, inFlow, isKey) && (hasTag || !ResolvesToNonString(value)))
+                // A scalar of PlainSafeBytes only has no tab and no '?'
+                if (IsPlainSafe(value, inFlow, out var hasOnlySafeBytes) && (hasOnlySafeBytes ? !isKey || !value.SequenceEqual("<<"u8) : IsUnambiguousPlain(value, inFlow, isKey)) && (hasTag || !ResolvesToNonString(value)))
                     return ScalarStyle.Plain;
 
                 return ResolveQuotedStyle(value);
@@ -1105,8 +1260,11 @@ public sealed class Utf8YamlWriter : IDisposable
     private static ScalarStyle ResolveQuotedStyle(ReadOnlySpan<byte> value) => CanWriteSingleQuoted(value) ? ScalarStyle.SingleQuoted : ScalarStyle.DoubleQuoted;
 
     // The rules of the plain style (YAML 1.2 §7.3.3) for a scalar on one line
-    private static bool IsPlainSafe(ReadOnlySpan<byte> value, bool inFlow)
+    private static bool IsPlainSafe(ReadOnlySpan<byte> value, bool inFlow) => IsPlainSafe(value, inFlow, out _);
+
+    private static bool IsPlainSafe(ReadOnlySpan<byte> value, bool inFlow, out bool hasOnlySafeBytes)
     {
+        hasOnlySafeBytes = false;
         if (value.IsEmpty)
             return false;
 
@@ -1125,7 +1283,10 @@ public sealed class Utf8YamlWriter : IDisposable
 
         var start = value.IndexOfAnyExcept(PlainSafeBytes);
         if (start < 0)
+        {
+            hasOnlySafeBytes = true;
             return true;
+        }
 
         for (var i = start; i < value.Length; i++)
         {
@@ -1178,6 +1339,16 @@ public sealed class Utf8YamlWriter : IDisposable
         // The null, boolean and number rules of the schemas only match ASCII
         if (value.IsEmpty)
             return true;
+
+        // The checks of YamlScalar.ResolvesToNonString and IsSchemaKeyword that need no copy of the text: every value
+        // other than a string starts with a digit or one of these characters, and a word that starts with a letter is
+        // another value only when it is one of the keywords, which have at most 5 letters
+        var first = value[0];
+        if (!char.IsAsciiDigit((char)first) && "+-.~<nNtTfFyYoO"u8.IndexOf(first) < 0)
+            return false;
+
+        if (char.IsAsciiLetter((char)first) && value.Length > 5)
+            return false;
 
         if (!Ascii.IsValid(value))
             return false;

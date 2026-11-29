@@ -13,6 +13,11 @@ namespace Meziantou.Framework.Yaml.Nodes;
 /// </remarks>
 public abstract class YamlNode : IYamlModelNode
 {
+    // The writers of the nodes know the three kinds of node: there is no other
+    private protected YamlNode()
+    {
+    }
+
     /// <summary>Gets or sets anchor.</summary>
     public abstract string? Anchor { get; set; }
 

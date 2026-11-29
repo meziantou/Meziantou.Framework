@@ -28,7 +28,7 @@ internal static class YamlDictionaryConverterHelper
         {
             foreach (var pair in dictionary)
             {
-                writer.WritePropertyName(writer.ConvertDictionaryKey(pair.Key));
+                writer.WriteDictionaryPropertyName(pair.Key);
                 SequenceReadHelpers.WriteElement(writer, typedValueConverter, valueConverter, pair.Value);
             }
         }
@@ -36,7 +36,7 @@ internal static class YamlDictionaryConverterHelper
         {
             foreach (var pair in entries)
             {
-                writer.WritePropertyName(writer.ConvertDictionaryKey(pair.Key));
+                writer.WriteDictionaryPropertyName(pair.Key);
                 SequenceReadHelpers.WriteElement(writer, typedValueConverter, valueConverter, pair.Value);
             }
         }

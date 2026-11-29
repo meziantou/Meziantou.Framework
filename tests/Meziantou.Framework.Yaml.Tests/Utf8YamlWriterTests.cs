@@ -683,6 +683,89 @@ public sealed class Utf8YamlWriterTests
         Assert.Equal("a: b\n", Encoding.UTF8.GetString(stream.ToArray()));
     }
 
+    // The writer writes the plain keys and values of block mappings in one copy: the bytes are the ones of the general path,
+    // for every string of up to three characters, in every position of a block mapping, through both APIs
+    [Fact]
+    public void Write_BlockMappingScalars_WritesTheBytesOfTheGeneralPath()
+    {
+        const string Alphabet = "a0 -:#.?<'\"\t\n\u00e9~";
+        var values = new List<string> { "---", "...", "--- a", "... a", "<<", "null", "true", "1.5", "name", "C# 14", "a: b", new('k', 999), new('k', 1000), new('k', 1001), "\u00e9\u00e9\u00e9", "\ud800", "\u2028" };
+        foreach (var first in Alphabet)
+        {
+            values.Add(first.ToString());
+            foreach (var second in Alphabet)
+            {
+                values.Add(string.Concat(first, second));
+                foreach (var third in Alphabet)
+                {
+                    values.Add(string.Concat(first, second, third));
+                }
+            }
+        }
+
+        var scenarios = new Action<Utf8YamlWriter, Action<Utf8YamlWriter>>[]
+        {
+            (writer, write) => { writer.WriteStartMapping(); write(writer); write(writer); write(writer); write(writer); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartSequence(); writer.WriteStartMapping(); write(writer); write(writer); write(writer); write(writer); writer.WriteEndMapping(); writer.WriteEndSequence(); },
+            (writer, write) => { writer.WriteStartMapping(); writer.WritePropertyName("a"); writer.WriteStartMapping(); write(writer); write(writer); writer.WriteEndMapping(); write(writer); write(writer); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartMapping(); writer.WriteStartMapping(); write(writer); write(writer); writer.WriteEndMapping(); write(writer); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartMapping(); writer.WriteAnchor("a"); writer.WriteStringValue("x"); write(writer); writer.WriteAliasValue("a"); write(writer); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartMapping(); writer.WriteComment("c"); write(writer); writer.WriteComment("d"); write(writer); writer.WriteTag("!t"); write(writer); write(writer); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartDocument(); writer.WriteStartMapping(); write(writer); write(writer); writer.WriteEndMapping(); writer.WriteStartDocument(); write(writer); },
+            (writer, write) => { writer.WriteStartMapping(); write(writer); writer.WriteNullValue(); writer.WriteNumberValue(12); write(writer); writer.WriteBooleanValue(true); writer.WriteNumberValue(1.5); writer.WriteEndMapping(); },
+            (writer, write) => { writer.WriteStartMapping(YamlStyle.Flow); write(writer); write(writer); writer.WriteEndMapping(); },
+        };
+
+        var count = 0;
+        foreach (var value in values)
+        {
+            foreach (var scenario in scenarios)
+            {
+                foreach (var indentSize in new[] { 2, 4 })
+                {
+                    var expected = Write(writes: true, utf8: false);
+                    Assert.Equal(expected, Write(writes: false, utf8: false));
+                    if (!char.IsSurrogate(value[0]))
+                    {
+                        Assert.Equal(expected, Write(writes: false, utf8: true));
+                    }
+
+                    count++;
+
+                    string Write(bool writes, bool utf8)
+                    {
+                        var buffer = new ArrayBufferWriter<byte>();
+                        using var writer = new Utf8YamlWriter(buffer, new Utf8YamlWriterOptions { IndentSize = indentSize }) { WritesEveryScalarInFull = writes };
+                        try
+                        {
+                            scenario(writer, w =>
+                            {
+                                if (utf8)
+                                {
+                                    w.WriteStringValue(Encoding.UTF8.GetBytes(value));
+                                }
+                                else
+                                {
+                                    w.WriteStringValue(value);
+                                }
+                            });
+                            writer.Flush();
+                        }
+                        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+                        {
+                            writer.Flush();
+                            return Encoding.UTF8.GetString(buffer.WrittenSpan) + "<" + exception.GetType().Name + ": " + exception.Message + ">";
+                        }
+
+                        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 10000, $"Only {count} texts were compared");
+    }
+
     [Theory]
     [MemberData(nameof(Utf8YamlReaderTests.ValidYamlTestSuiteCases), MemberType = typeof(Utf8YamlReaderTests))]
     public void YamlTestSuite_WriteTo_WritesTheSameNodes(string id)
@@ -695,6 +778,16 @@ public sealed class Utf8YamlWriterTests
         }
 
         var yaml = Encoding.UTF8.GetString(buffer.WrittenSpan);
+
+        // The scalars written in one copy are the bytes of the general path
+        var generalBuffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8YamlWriter(generalBuffer) { WritesEveryScalarInFull = true })
+        {
+            source.WriteTo(writer);
+        }
+
+        Assert.Equal(yaml, Encoding.UTF8.GetString(generalBuffer.WrittenSpan));
+
         using var written = YamlDocument.Parse(buffer.WrittenMemory);
         Assert.Equal(ReadNodes(source), ReadNodes(written));
 

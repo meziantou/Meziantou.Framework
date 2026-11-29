@@ -413,6 +413,232 @@ public class YamlNodeTest
         Assert.Equal(["5"], ((YamlSequence)mapping["f"]!).Select(item => ((YamlValue)item).Value));
     }
 
+    // The emitter writes the nodes directly, without their events: the text is the one of the events, for every document of
+    // the YAML test suite and of the corpus, for nodes built in code, and for every setting of the emitter
+    [Fact]
+    public void WriteTo_WritesTheTextOfTheEvents()
+    {
+        var models = new List<IYamlModelNode>();
+        var texts = YamlTestSuite.All.Where(testCase => !testCase.Error).Select(testCase => testCase.Yaml)
+            .Concat(typeof(YamlNodeTest).Assembly.GetManifestResourceNames().Where(name => name.EndsWith(".yaml", StringComparison.Ordinal)).Select(ReadResource));
+        foreach (var text in texts)
+        {
+            YamlStream stream;
+            try
+            {
+                stream = YamlStream.Load(new StringReader(text));
+            }
+            catch (YamlException)
+            {
+                continue;
+            }
+
+            models.Add(stream);
+            foreach (var document in stream)
+            {
+                models.Add(document);
+                if (document.Contents is not null)
+                {
+                    models.Add(document.Contents);
+                }
+            }
+        }
+
+        var emptyDocumentStream = new YamlStream();
+        emptyDocumentStream.Add(new YamlStreamDocument());
+        models.Add(emptyDocumentStream);
+        var flowSequence = Sequence(Value("x"), Mapping((Value("a"), Value("b"))), Sequence());
+        flowSequence.Style = YamlStyle.Flow;
+        var flowMapping = Mapping((Value("a"), null), (Sequence(), Value("b")), (Value("c\nd"), Value("e")));
+        flowMapping.Style = YamlStyle.Flow;
+        var anchored = Value("anchored");
+        anchored.Anchor = "a1";
+        var tagged = Value("x");
+        tagged.Tag = "tag:example.com,2000:x";
+        models.Add(Mapping(
+            (Value("a"), null),
+            (Sequence(), Value("empty sequence key")),
+            (Sequence(Value("1")), Value("sequence key")),
+            (Mapping(), Value("empty mapping key")),
+            (Mapping((Value("k"), Value("v"))), Value("mapping key")),
+            (Value("line\nbreak"), Value("multiline key")),
+            (Value(new string('k', 129)), Value("long key")),
+            (Value(new string('k', 128)), Value("key of the maximum length")),
+            (Value(string.Empty), Value("empty key")),
+            (anchored, tagged),
+            (Value("flow"), flowSequence),
+            (Value("flow mapping"), flowMapping),
+            (Value("nested"), Sequence(Sequence(Value("a"), Value(string.Empty)), Mapping((Value("b"), Value("c"))))),
+            (Value("styles"), Sequence(Value("literal\ntext\n", ScalarStyle.Literal), Value("folded text", ScalarStyle.Folded), Value("'quoted'", ScalarStyle.SingleQuoted), Value("   ")))));
+        models.Add(new YamlSequence());
+        models.Add(new YamlMapping());
+        models.Add(new YamlValue(string.Empty));
+
+        var settings = new (int BestIndent, int BestWidth, bool IsCanonical, bool ForceIndentLess, bool EmitKeyQuoted)[]
+        {
+            (2, int.MaxValue, false, false, false),
+            (4, 20, false, false, false),
+            (2, 10, false, true, false),
+            (2, int.MaxValue, true, false, false),
+            (3, int.MaxValue, false, false, true),
+        };
+        var count = 0;
+        foreach (var model in models)
+        {
+            foreach (var setting in settings)
+            {
+                foreach (var suppressDocumentTags in new[] { false, true })
+                {
+                    foreach (var declaredTags in model is YamlNode ? new TagDirectiveCollection?[] { null, [] } : [null])
+                    {
+                        Assert.Equal(Write(model, setting, suppressDocumentTags, declaredTags, writesEvents: true), Write(model, setting, suppressDocumentTags, declaredTags, writesEvents: false));
+                        count++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 5000, $"Only {count} texts were compared");
+
+        static string ReadResource(string name)
+        {
+            using var reader = new StreamReader(typeof(YamlNodeTest).Assembly.GetManifestResourceStream(name)!);
+            return reader.ReadToEnd();
+        }
+
+        static YamlValue Value(string value, ScalarStyle style = ScalarStyle.Any) => new(value) { Style = style };
+
+        static YamlSequence Sequence(params YamlNode[] items)
+        {
+            var sequence = new YamlSequence();
+            foreach (var item in items)
+            {
+                sequence.Add(item);
+            }
+
+            return sequence;
+        }
+
+        static YamlMapping Mapping(params (YamlNode Key, YamlNode? Value)[] entries)
+        {
+            var mapping = new YamlMapping();
+            foreach (var (key, value) in entries)
+            {
+                mapping.Add(key, value);
+            }
+
+            return mapping;
+        }
+
+        static string Write(IYamlModelNode model, (int BestIndent, int BestWidth, bool IsCanonical, bool ForceIndentLess, bool EmitKeyQuoted) setting, bool suppressDocumentTags, TagDirectiveCollection? declaredTags, bool writesEvents)
+        {
+            var writer = new StringWriter();
+            var emitter = new Emitter(writer, setting.BestIndent, setting.BestWidth, setting.IsCanonical, setting.ForceIndentLess, setting.EmitKeyQuoted);
+            try
+            {
+                YamlModelText.WriteTo(model, emitter, suppressDocumentTags, declaredTags, writesEvents);
+            }
+            catch (YamlException exception)
+            {
+                return writer + "<" + exception.GetType().Name + ": " + exception.Message + ">";
+            }
+
+            return writer.ToString();
+        }
+    }
+
+    // The scan of the nodes, which skips the walk of a document without a tag that needs a directive, gives the directives
+    // of the walk, for every document of the YAML test suite and for built nodes with tags
+    [Fact]
+    public void GetTagDirectives_ScanGivesTheDirectivesOfTheWalk()
+    {
+        var documents = new List<YamlStreamDocument>();
+        foreach (var testCase in YamlTestSuite.All.Where(testCase => !testCase.Error))
+        {
+            try
+            {
+                documents.AddRange(YamlStream.Load(new StringReader(testCase.Yaml)));
+            }
+            catch (YamlException)
+            {
+            }
+        }
+
+        foreach (var tag in new[] { "tag.com,2000:app/foo", "example.com/x", "example.com/a#b", "tag:example.com,2000:app/x", "!local", "http://example.com/x", "x" })
+        {
+            var tagged = new YamlValue("v") { Tag = tag };
+            var nested = new YamlMapping();
+            nested.Add(new YamlValue("k"), new YamlSequence { new YamlValue("a"), tagged });
+            documents.Add(new YamlStreamDocument { Contents = nested });
+            documents.Add(new YamlStreamDocument { Contents = new YamlValue("root") { Tag = tag } });
+        }
+
+        var count = 0;
+        foreach (var document in documents)
+        {
+            foreach (var keepDeclared in new[] { false, true })
+            {
+                var declared = document.DocumentStart.Tags;
+                var expected = YamlModelText.GetTagDirectives(document.Contents, declared, keepDeclared, out _, scansNodesFirst: false);
+                var actual = YamlModelText.GetTagDirectives(document.Contents, declared, keepDeclared, out _);
+                Assert.Equal(Format(expected), Format(actual));
+                Assert.Equal(ReferenceEquals(expected, declared), ReferenceEquals(actual, declared));
+                count++;
+            }
+        }
+
+        Assert.True(count > 500, $"Only {count} documents were compared");
+
+        static string? Format(TagDirectiveCollection? tags) => tags is null ? null : string.Join(' ', tags.Select(tag => tag.Handle + "=" + tag.Prefix));
+    }
+
+    // A tree deeper than what the emitter writes directly, which only code can build, gets its events: it is written whatever
+    // its depth, as the stream, a document or a node, with the text of the events
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(20_000)]
+    public void WriteTo_DeepTree_WritesTheTextOfTheEvents(int depth)
+    {
+        YamlNode node = new YamlValue("leaf");
+        for (var i = 0; i < depth - 1; i++)
+        {
+            if (i % 2 == 0)
+            {
+                var sequence = new YamlSequence();
+                sequence.Add(node);
+                node = sequence;
+            }
+            else
+            {
+                var mapping = new YamlMapping();
+                mapping.Add(new YamlValue("k"), node);
+                node = mapping;
+            }
+        }
+
+        var document = new YamlStreamDocument { Contents = node };
+        var stream = new YamlStream();
+        stream.Add(document);
+        foreach (var model in new IYamlModelNode[] { stream, document, node })
+        {
+            foreach (var declaredTags in model is YamlNode ? new TagDirectiveCollection?[] { null, [] } : [null])
+            {
+                Assert.Equal(Write(model, declaredTags, writesEvents: true), Write(model, declaredTags, writesEvents: false));
+            }
+        }
+
+        Assert.Contains("leaf", node.ToString(), StringComparison.Ordinal);
+
+        static string Write(IYamlModelNode model, TagDirectiveCollection? declaredTags, bool writesEvents)
+        {
+            var writer = new StringWriter();
+            YamlModelText.WriteTo(model, new Emitter(writer), suppressDocumentTags: false, declaredTags, writesEvents);
+            return writer.ToString();
+        }
+    }
+
     // Two keys with the same text are different nodes: a lookup by text finds the first one
     [Theory]
     [InlineData(1)]

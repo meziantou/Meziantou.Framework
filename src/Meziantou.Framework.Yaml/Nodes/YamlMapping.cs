@@ -57,6 +57,12 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     internal MappingEnd MappingEnd { get; }
 
+    /// <summary>Gets the key of the entry at <paramref name="index"/>, without creating the pair of the indexer.</summary>
+    internal YamlNode GetKey(int index) => _keys[index];
+
+    /// <summary>Gets the value of the entry at <paramref name="index"/>, without creating the pair of the indexer.</summary>
+    internal YamlNode? GetValue(int index) => _values[index];
+
     /// <summary>Gets anchor.</summary>
     public override string? Anchor
     {

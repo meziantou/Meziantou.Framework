@@ -115,8 +115,7 @@ internal sealed class YamlDictionaryObjectConverter : YamlConverter<Dictionary<s
         writer.WriteStartMapping();
         foreach (var pair in value)
         {
-            var key = writer.ConvertDictionaryKey(pair.Key);
-            writer.WritePropertyName(key);
+            writer.WriteDictionaryPropertyName(pair.Key);
             writer.GetConverter(typeof(object)).Write(writer, pair.Value);
         }
         writer.WriteEndMapping();

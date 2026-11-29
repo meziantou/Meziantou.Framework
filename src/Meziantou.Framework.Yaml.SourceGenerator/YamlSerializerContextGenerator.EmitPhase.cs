@@ -797,7 +797,7 @@ public sealed partial class YamlSerializerContextGenerator
         var keyTypeName = keyType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         if (keyType.SpecialType == SpecialType.System_String)
         {
-            builder.Append(indent).AppendLine("writer.WritePropertyName(writer.ConvertDictionaryKey(pair.Key));");
+            builder.Append(indent).AppendLine("writer.WriteDictionaryPropertyName(pair.Key);");
         }
         else if (keyType is INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType)
         {

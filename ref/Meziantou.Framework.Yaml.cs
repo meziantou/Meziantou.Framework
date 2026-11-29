@@ -1399,6 +1399,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public void WriteAlias(string alias) { }
         public void WriteAnchor(string anchor) { }
         public void WriteDictionaryKey(object key) { }
+        public void WriteDictionaryPropertyName(string key) { }
         public void WriteEndMapping() { }
         public void WriteEndSequence() { }
         public void WriteNullValue() { }

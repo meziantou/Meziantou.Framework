@@ -697,6 +697,7 @@ internal static class FuzzOracle
             1 => (new BmpEncoder { MetadataHandling = MetadataHandling.Strip, RowOrder = alternative ? BmpRowOrder.TopDown : BmpRowOrder.BottomUp }, eightBit),
             2 => (new TgaEncoder { MetadataHandling = MetadataHandling.Strip, Compression = alternative ? TgaCompression.RunLength : TgaCompression.None }, eightBit),
             3 when bilevel => (new PnmEncoder { MetadataHandling = MetadataHandling.Strip, PixelLayout = PnmPixelLayout.Bitmap }, PixelFormat.Gray8),
+            3 when alternative => (new JpegEncoder { MetadataHandling = MetadataHandling.Strip, Process = JpegEncodingProcess.Lossless, LosslessPredictor = 1 + ((variant >> 6) % 7), RestartInterval = (variant & 1024) != 0 ? still.Width * (1 + (variant % 3)) : 0, OptimizeHuffmanTables = (variant & 2048) != 0 }, source is PixelFormat.Rgba64 or PixelFormat.Gray16 ? PixelFormat.Gray16 : PixelFormat.Rgb24),
             3 => (new PnmEncoder { MetadataHandling = MetadataHandling.Strip }, source),
             4 when bilevel => (new TiffEncoder { MetadataHandling = MetadataHandling.Strip, Compression = TiffCompression.PackBits, PixelLayout = TiffPixelLayout.Bilevel, BigEndian = (variant & 64) != 0, RowsPerStrip = 1 + (variant % 7) }, PixelFormat.Gray8),
             4 => (new TiffEncoder { MetadataHandling = MetadataHandling.Strip, Compression = option switch { 0 => TiffCompression.None, 1 => TiffCompression.Deflate, 2 => TiffCompression.Lzw, _ => TiffCompression.PackBits }, BigEndian = (variant & 64) != 0, BigTiff = (variant & 128) != 0, RowsPerStrip = 1 + (variant % 7) }, source),
@@ -857,6 +858,21 @@ internal static class FuzzOracle
         filtered.Resize(new ResizeOptions(resized.Width, resized.Height) { Mode = ResizeMode.Stretch, WorkingSpace = floatingPoint ? ResizeWorkingSpace.Encoded : ResizeWorkingSpace.LinearSrgb });
         if (filtered.Size != resized)
             return $"linear-light-filters: the {size} {filtered.PixelFormat} image became {filtered.Size} instead of {resized} (variant {variant})";
+
+        // The medians of single-precision samples converted from 16-bit ones, counted by their ranks among the distinct
+        // samples of the frame, are the converted medians of the 16-bit samples (a conversion keeps the order of the samples)
+        var radius = 3 + (variant & 1);
+        using var median16 = described.Clone();
+        median16.MedianBlur(radius, mode);
+        using var expectedMedian = median16.CloneAs<RgbaFloat>();
+        using var medianFloat = described.CloneAs<RgbaFloat>();
+        medianFloat.MedianBlur(radius, mode);
+        var expectedBytes = new byte[size.Width * size.Height * 16];
+        var actualBytes = new byte[expectedBytes.Length];
+        expectedMedian.Frames[0].CopyPixelBytesTo(expectedBytes);
+        medianFloat.Frames[0].CopyPixelBytesTo(actualBytes);
+        if (!expectedBytes.AsSpan().SequenceEqual(actualBytes))
+            return $"float-median: the median of radius {radius} ({mode}) of the {size} single-precision samples differs from the converted median of the 16-bit samples (variant {variant})";
 
         return string.Empty;
     }

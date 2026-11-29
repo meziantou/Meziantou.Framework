@@ -34,6 +34,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// spans 1/256).
 /// </para>
 /// <para>
+/// Before that, the 32-bit keys of a frame with at most 65,536 distinct keys (samples converted from 8-bit, 16-bit or
+/// half-precision ones), the key of zero samples included, are replaced by their ranks among them (<see cref="RankKeys"/>):
+/// the ranks keep the order of the keys, so the trees of 16 bits (of 8 bits for at most 256 keys) select the rank of the
+/// key the two trees select, which a table turns back into that key, without any rebuild.
+/// </para>
+/// <para>
 /// A window of 9 keys (a radius of 1) is selected by a network of minimums and maximums instead
 /// (<see cref="SelectRow"/>), for many samples at a time in vectors: the keys have the size of the samples, and the 9 keys
 /// of a sample are at the same index of the 3 rows, shifted by 0, 1 and 2 pixels. The median of a window of 25 keys (a
@@ -171,6 +177,9 @@ internal static class MedianFilter
             return;
         }
 
+        // Single-precision keys are replaced by their ranks when the frame has few distinct ones (before any row is loaded)
+        plan.RankedLevels = typeof(TSample) == typeof(float) && plan.CanRankKeys ? RankKeys(storage, plan) : 0;
+
         // Every band reads its halos from the original pixels: load them all before the first row is rewritten (each
         // worker loads the halos of its band into its own keys)
         var workers = plan.Workers;
@@ -202,7 +211,18 @@ internal static class MedianFilter
         }
         else if (typeof(TSample) == typeof(float))
         {
-            FilterBands<TSample, SplitHistograms>(storage, plan, cancellationToken);
+            switch (plan.RankedLevels)
+            {
+                case 2:
+                    FilterBands<TSample, NarrowHistograms>(storage, plan, cancellationToken);
+                    break;
+                case 4:
+                    FilterBands<TSample, WideHistograms>(storage, plan, cancellationToken);
+                    break;
+                default:
+                    FilterBands<TSample, SplitHistograms>(storage, plan, cancellationToken);
+                    break;
+            }
         }
         else
         {
@@ -288,9 +308,20 @@ internal static class MedianFilter
                 }
 
                 var samples = unsafe(MemoryMarshal.Cast<byte, TSample>(storage.GetRowSpanCore(y)));
-                for (var i = 0; i < output.Length; i++)
+                if (typeof(TSample) == typeof(float) && plan.RankedLevels != 0)
                 {
-                    samples[i] = FromKey<TSample>(output[i]);
+                    var sortedKeys = plan.GetRankedKeys();
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        samples[i] = FromKey<TSample>(sortedKeys[(int)output[i]]);
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < output.Length; i++)
+                    {
+                        samples[i] = FromKey<TSample>(output[i]);
+                    }
                 }
             }
         }
@@ -515,6 +546,13 @@ internal static class MedianFilter
         var source = plan.MapRow(y);
         if (source < 0)
         {
+            if (typeof(TSample) == typeof(float) && plan.RankedLevels != 0)
+            {
+                var slots = plan.GetRankSlots();
+                var sortedKeys = plan.GetRankedKeys();
+                zero = GetRank(slots, sortedKeys, zero);
+            }
+
             destination.Fill(zero);
             return;
         }
@@ -524,9 +562,22 @@ internal static class MedianFilter
         var radius = plan.Radius;
         var samples = unsafe(MemoryMarshal.Cast<byte, TSample>(storage.GetRowSpanCore(source)))[..(width * channels)];
         var row = destination.Slice(radius * channels, samples.Length);
-        for (var i = 0; i < samples.Length; i++)
+        if (typeof(TSample) == typeof(float) && plan.RankedLevels != 0)
         {
-            row[i] = ToKey(samples[i]);
+            var slots = plan.GetRankSlots();
+            var sortedKeys = plan.GetRankedKeys();
+            zero = GetRank(slots, sortedKeys, zero);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                row[i] = GetRank(slots, sortedKeys, ToKey(samples[i]));
+            }
+        }
+        else
+        {
+            for (var i = 0; i < samples.Length; i++)
+            {
+                row[i] = ToKey(samples[i]);
+            }
         }
 
         for (var i = 0; i < radius; i++)
@@ -535,6 +586,99 @@ internal static class MedianFilter
             FillPadding(destination, radius + width + i, plan.MapColumn(width + i), radius, channels, zero);
         }
     }
+
+    /// <summary>
+    /// Ranks the single-precision keys of a frame (<see cref="MedianPlan.RankedLevels"/>): collects its distinct keys and
+    /// the key of zero samples in the hash table of the plan, at most <see cref="MedianPlan.MaxRankedKeys"/>, sorts them,
+    /// then stores the rank of every key in the table. Returns the number of levels of the trees that count the ranks, or
+    /// 0 when the frame has more distinct keys.
+    /// </summary>
+    private static int RankKeys(PixelStorage storage, MedianPlan plan)
+    {
+        var slots = plan.GetRankSlots();
+        var sortedKeys = plan.GetRankedKeys();
+        slots.Clear();
+        var count = 0;
+        var previous = ToKey(0f);
+        _ = TryAdd(slots, sortedKeys, ref count, previous);
+        var length = plan.Size.Width * plan.Channels;
+        for (var y = 0; y < plan.Size.Height; y++)
+        {
+            var samples = unsafe(MemoryMarshal.Cast<byte, float>(storage.GetRowSpanCore(y)))[..length];
+            foreach (var sample in samples)
+            {
+                // Neighboring samples are often equal (flat areas, constant alpha)
+                var key = ToKey(sample);
+                if (key != previous)
+                {
+                    if (!TryAdd(slots, sortedKeys, ref count, key))
+                        return 0;
+
+                    previous = key;
+                }
+            }
+        }
+
+        // The table held the index of every key in the order they were found: it now holds their ranks
+        var keys = sortedKeys[..count];
+        keys.Sort();
+        slots.Clear();
+        for (var rank = 0; rank < keys.Length; rank++)
+        {
+            var slot = GetSlot(keys[rank]);
+            while (slots[slot] != 0)
+            {
+                slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
+            }
+
+            slots[slot] = rank + 1;
+        }
+
+        return count <= 256 ? 2 : 4;
+
+        static bool TryAdd(Span<int> slots, Span<uint> keys, ref int count, uint key)
+        {
+            var slot = GetSlot(key);
+            while (true)
+            {
+                var index = slots[slot];
+                if (index == 0)
+                {
+                    if (count == MedianPlan.MaxRankedKeys)
+                        return false;
+
+                    keys[count] = key;
+                    count++;
+                    slots[slot] = count;
+                    return true;
+                }
+
+                if (keys[index - 1] == key)
+                    return true;
+
+                slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
+            }
+        }
+    }
+
+    /// <summary>Gets the rank of a key of the frame in the tables of <see cref="RankKeys"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetRank(ReadOnlySpan<int> slots, ReadOnlySpan<uint> sortedKeys, uint key)
+    {
+        var slot = GetSlot(key);
+        while (true)
+        {
+            var rank = slots[slot] - 1;
+            if (sortedKeys[rank] == key)
+                return (uint)rank;
+
+            slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
+        }
+    }
+
+    /// <summary>Gets the first slot of a key in the hash table of the ranked keys (Fibonacci hashing).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetSlot(uint key) => (int)((key * 0x9E37_79B1u) >> (32 - 17));
 
     private static void FillPadding(Span<uint> padded, int pixel, int sourceColumn, int radius, int channels, uint zero)
     {

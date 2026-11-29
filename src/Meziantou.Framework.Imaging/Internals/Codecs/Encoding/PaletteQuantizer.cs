@@ -98,6 +98,17 @@ internal sealed class PaletteQuantizer : IDisposable
     // padded with a coordinate whose distance is larger than any distance between colors (and still finite)
     private const int PremultipliedPlaneLength = 256;
     private const double FarCoordinate = 1e9;
+    private const int SortedPlaneCount = 5;
+
+    // Below, the entries are few enough to be compared all at once faster than they are searched by axis
+    private const int SortedSearchMinimumEntries = 128;
+
+    // The searches of one palette after which the next ones sort its entries (FindNearestPremultipliedAny)
+    private const int SortedSearchMinimumLookups = 1024;
+
+    // A plane of FindNearestPremultipliedSorted: every entry and 2 padding entries, so that a pair starting at the last
+    // entry stays in its plane
+    private const int SortedPlaneLength = PremultipliedPlaneLength + 2;
 
     // The colors mapped last (key and palette index, at the slot of the key): it takes the memory of the histogram sums once
     // the palette is built. An empty slot reads as the key 0xFFFFFF, which is never taken from the cache
@@ -155,6 +166,15 @@ internal sealed class PaletteQuantizer : IDisposable
     private readonly bool _translucent;
     private int[]? _rgbaCacheKeys;
     private int _premultipliedPlanesVersion = -1;
+
+    // The planes of FindNearestPremultipliedSorted (GetSortedPlanes): red, green, blue, alpha and index, by the axis
+    private double[]? _sortedPlanes;
+    private int _sortedPlanesVersion = -1;
+    private int _sortedAxis;
+
+    // The searches of FindNearestPremultipliedAny with the palette of version _lookupsVersion
+    private int _lookupsVersion = -1;
+    private int _lookups;
     private byte[]? _rgbaCacheIndexes;
 
     // For each red sample, the index of the first palette entry whose red sample is at least that value (the palette is sorted)
@@ -1237,7 +1257,7 @@ internal sealed class PaletteQuantizer : IDisposable
             red = green = blue = 0;
         }
 
-        var best = UseRgbaVectors && _translucent && _paletteCount > 0 ? FindNearestPremultipliedVector(red, green, blue, alpha) : FindNearestPremultipliedScalar(red, green, blue, alpha);
+        var best = UseRgbaVectors && _translucent && _paletteCount > 0 ? FindNearestPremultipliedAny(red, green, blue, alpha) : FindNearestPremultipliedScalar(red, green, blue, alpha);
         cacheKeys[slot] = key;
         cacheIndexes[slot] = (byte)best;
         return best;
@@ -1366,6 +1386,177 @@ internal sealed class PaletteQuantizer : IDisposable
     /// are a region of the working memory of their own, charged to the scope with the rest of it, that only a quantizer of
     /// translucent colors has.
     /// </summary>
+    /// <summary>
+    /// Gets the entry nearest to premultiplied coordinates with <see cref="FindNearestPremultipliedSorted"/> once a palette of
+    /// at least <see cref="SortedSearchMinimumEntries"/> entries served <see cref="SortedSearchMinimumLookups"/> searches (the
+    /// sort is then amortized: a palette being built changes after a few) and the processor has no 512-bit vectors, with
+    /// <see cref="FindNearestPremultipliedVector"/> otherwise. Both give the entry of <see cref="FindNearestPremultipliedScalar"/>.
+    /// </summary>
+    private int FindNearestPremultipliedAny(int red, int green, int blue, int alpha)
+    {
+        if (_lookupsVersion != PaletteVersion)
+        {
+            _lookupsVersion = PaletteVersion;
+            _lookups = 0;
+        }
+
+        // With 512-bit vectors, comparing every entry is faster than the search by axis on colors spread over the palette
+        if (!Vector512.IsHardwareAccelerated && _paletteCount >= SortedSearchMinimumEntries && ++_lookups > SortedSearchMinimumLookups)
+            return FindNearestPremultipliedSorted(red, green, blue, alpha);
+
+        return FindNearestPremultipliedVector(red, green, blue, alpha);
+    }
+
+    /// <summary>
+    /// Gets the entry nearest to premultiplied coordinates as <see cref="FindNearestPremultipliedScalar"/>, among the entries
+    /// sorted by the coordinate of the axis they spread the most along (<see cref="GetSortedPlanes"/>): from the entries
+    /// nearest on that axis outward, 2 at a time in each direction, as long as the square of the difference on the axis,
+    /// which is at most the distance, is at most the smallest distance found: the entries beyond are farther, and cannot tie
+    /// with a lower index. The keys are those of <see cref="FindNearestPremultipliedVector"/>, with the index of the entry.
+    /// </summary>
+    /// <returns>The palette index.</returns>
+    internal int FindNearestPremultipliedSorted(int red, int green, int blue, int alpha)
+    {
+        var planes = GetSortedPlanes(out var axis);
+        var count = _paletteCount;
+        Debug.Assert(count is > 0 and <= 256 && planes.Length == SortedPlaneCount * SortedPlaneLength);
+        ref var reds = ref unsafe(MemoryMarshal.GetArrayDataReference(planes));
+        var axisPlane = planes.AsSpan(axis * SortedPlaneLength, count);
+        double query = axis switch
+        {
+            0 => red,
+            1 => green,
+            2 => blue,
+            _ => alpha,
+        };
+
+        // The first entry at or above the query on the axis
+        var low = 0;
+        var high = count;
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            if (axisPlane[middle] < query)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var r = Vector128.Create((double)red);
+        var g = Vector128.Create((double)green);
+        var b = Vector128.Create((double)blue);
+        var a = Vector128.Create((double)alpha);
+        var smallest = double.MaxValue;
+        var bound = double.MaxValue;
+        var up = low;
+        var down = low;
+        while (true)
+        {
+            var upward = up < count && Square(axisPlane[up] - query) <= bound;
+            var downward = down > 0 && Square(query - axisPlane[down - 1]) <= bound;
+            if (!upward && !downward)
+                break;
+
+            if (upward)
+            {
+                // The entries up and up + 1 (the padding entries are farther than any color)
+                smallest = Math.Min(smallest, GetSortedKeys(ref reds, up, r, g, b, a));
+                up += 2;
+            }
+
+            if (downward)
+            {
+                // The entries down - 2 and down - 1; at the start of the planes, 0 and 1 (1 may be computed twice)
+                var first = Math.Max(down - 2, 0);
+                smallest = Math.Min(smallest, GetSortedKeys(ref reds, first, r, g, b, a));
+                down = first;
+            }
+
+            bound = Math.Floor(smallest / 256);
+        }
+
+        return (int)((long)smallest & 0xFF);
+
+        static double Square(double value) => value * value;
+    }
+
+    /// <summary>Gets the smallest key of the sorted entries <paramref name="i"/> and <paramref name="i"/> + 1 (<see cref="FindNearestPremultipliedSorted"/>).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetSortedKeys(ref double reds, int i, Vector128<double> r, Vector128<double> g, Vector128<double> b, Vector128<double> a)
+    {
+        var dr = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)i)) - r;
+        var dg = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)(SortedPlaneLength + i))) - g;
+        var db = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((2 * SortedPlaneLength) + i))) - b;
+        var da = unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((3 * SortedPlaneLength) + i))) - a;
+        var keys = ((((dr * dr) + (dg * dg)) + ((db * db) + (da * da))) * Vector128.Create(256d)) + unsafe(Vector128.LoadUnsafe(ref reds, (nuint)((4 * SortedPlaneLength) + i)));
+        return Math.Min(keys[0], keys[1]);
+    }
+
+    /// <summary>
+    /// Gets the planes of <see cref="GetPremultipliedPlanes"/> with the entries sorted by the coordinate of one axis (the one
+    /// whose coordinates spread the most), then a plane of their indexes; refreshed when the palette changes.
+    /// </summary>
+    private double[] GetSortedPlanes(out int axis)
+    {
+        var planes = _sortedPlanes ??= new double[SortedPlaneCount * SortedPlaneLength];
+        if (_sortedPlanesVersion != PaletteVersion)
+        {
+            var count = _paletteCount;
+            var widest = 0;
+            var widestSpread = -1;
+            for (var plane = 0; plane < 4; plane++)
+            {
+                int min = int.MaxValue, max = int.MinValue;
+                for (var i = 0; i < count; i++)
+                {
+                    min = Math.Min(min, _premultiplied[(4 * i) + plane]);
+                    max = Math.Max(max, _premultiplied[(4 * i) + plane]);
+                }
+
+                if (max - min > widestSpread)
+                {
+                    widestSpread = max - min;
+                    widest = plane;
+                }
+            }
+
+            Span<long> order = stackalloc long[256];
+            for (var i = 0; i < count; i++)
+            {
+                order[i] = ((long)_premultiplied[(4 * i) + widest] << 8) | (long)i;
+            }
+
+            order[..count].Sort();
+            for (var plane = 0; plane < 4; plane++)
+            {
+                var samples = planes.AsSpan(plane * SortedPlaneLength, SortedPlaneLength);
+                for (var i = 0; i < count; i++)
+                {
+                    samples[i] = _premultiplied[(4 * (int)(order[i] & 0xFF)) + plane];
+                }
+
+                samples[count..].Fill(FarCoordinate);
+            }
+
+            var indexes = planes.AsSpan(4 * SortedPlaneLength, SortedPlaneLength);
+            for (var i = 0; i < count; i++)
+            {
+                indexes[i] = order[i] & 0xFF;
+            }
+
+            indexes[count..].Clear();
+            _sortedAxis = widest;
+            _sortedPlanesVersion = PaletteVersion;
+        }
+
+        axis = _sortedAxis;
+        return planes;
+    }
+
     private Span<double> GetPremultipliedPlanes()
     {
         Debug.Assert(_translucent);

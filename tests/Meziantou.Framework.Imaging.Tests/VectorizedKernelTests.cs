@@ -826,7 +826,9 @@ public sealed class VectorizedKernelTests
 
                     var alpha = PaletteQuantizer.GetAlpha(key);
                     var (red, green, blue) = key == PaletteQuantizer.TransparentKey ? (0, 0, 0) : (((key >> 16) & 0xFF) * alpha, ((key >> 8) & 0xFF) * alpha, (key & 0xFF) * alpha);
-                    Assert.Equal(quantizer.FindNearestPremultipliedScalar(red, green, blue, alpha * 255), quantizer.FindNearestPremultipliedVector(red, green, blue, alpha * 255));
+                    var expected = quantizer.FindNearestPremultipliedScalar(red, green, blue, alpha * 255);
+                    Assert.Equal(expected, quantizer.FindNearestPremultipliedVector(red, green, blue, alpha * 255));
+                    Assert.Equal(expected, quantizer.FindNearestPremultipliedSorted(red, green, blue, alpha * 255));
                 }
             }
         }

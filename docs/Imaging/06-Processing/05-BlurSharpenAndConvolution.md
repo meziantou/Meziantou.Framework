@@ -41,7 +41,9 @@ public static void CleanUpScan(string inputPath, string cleanedPath, string back
   of floating-point samples.
 - [GaussianBlur](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.GaussianBlur), [BoxBlur](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.BoxBlur) and [Sharpen](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Sharpen) take an edge mode and a working space, as a convolution does (see below).
   [MedianBlur](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.MedianBlur) takes an edge mode and filters every sample, alpha included, as stored: it computes nothing, it only
-  picks one of the samples. So does [PercentileFilter](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.PercentileFilter), with the same cost.
+  picks one of the samples. So does [PercentileFilter](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.PercentileFilter), with the same cost. Single-precision frames
+  ([RgbaFloat](cref:Meziantou.Framework.Imaging.RgbaFloat)) with at most 65,536 distinct samples, such as frames converted from 8-bit, 16-bit or half-precision ones, are filtered
+  as fast as 16-bit frames; frames with more distinct samples are slower, by up to several times for large radii.
 
 ## Add a motion blur
 

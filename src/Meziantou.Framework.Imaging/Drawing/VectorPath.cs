@@ -45,74 +45,96 @@ public sealed class VectorPath
         if (transform.IsIdentity || IsEmpty)
             return this;
 
-        // An ellipse keeps its compact form when its axes stay horizontal and vertical and it is not mirrored
+        // An ellipse keeps its compact form when its axes stay horizontal and vertical and it is not mirrored; otherwise
+        // it becomes its center and two half-diameters, two more coordinates. The paths are immutable, so the result
+        // shares the commands unless an ellipse changes its form: the renderers transform every path they paint.
         var keepsEllipses = transform.M12 == 0 && transform.M21 == 0 && transform.M11 > 0 && transform.M22 > 0;
-        var commands = (PathCommand[])_commands.Clone();
-        var points = new List<double>(_points.Length);
+        var commands = _commands;
         var source = _points;
+        var length = source.Length;
+        if (!keepsEllipses)
+        {
+            var ellipses = 0;
+            foreach (var command in commands)
+            {
+                if (command == PathCommand.Ellipse)
+                {
+                    ellipses++;
+                }
+            }
+
+            if (ellipses > 0)
+            {
+                commands = [.. commands];
+                length += 2 * ellipses;
+            }
+        }
+
+        var result = new double[length];
         var index = 0;
+        var output = 0;
         for (var i = 0; i < commands.Length; i++)
         {
             switch (commands[i])
             {
                 case PathCommand.MoveTo or PathCommand.LineTo:
-                    AddPoint(points, transform, source[index], source[index + 1]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
                     index += 2;
                     break;
 
                 case PathCommand.QuadraticTo:
-                    AddPoint(points, transform, source[index], source[index + 1]);
-                    AddPoint(points, transform, source[index + 2], source[index + 3]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
+                    AddPoint(result, ref output, transform, source[index + 2], source[index + 3]);
                     index += 4;
                     break;
 
                 case PathCommand.CubicTo:
-                    AddPoint(points, transform, source[index], source[index + 1]);
-                    AddPoint(points, transform, source[index + 2], source[index + 3]);
-                    AddPoint(points, transform, source[index + 4], source[index + 5]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
+                    AddPoint(result, ref output, transform, source[index + 2], source[index + 3]);
+                    AddPoint(result, ref output, transform, source[index + 4], source[index + 5]);
                     index += 6;
                     break;
 
                 case PathCommand.Ellipse:
-                    AddPoint(points, transform, source[index], source[index + 1]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
                     if (keepsEllipses)
                     {
-                        points.Add(transform.M11 * source[index + 2]);
-                        points.Add(transform.M22 * source[index + 3]);
+                        result[output++] = transform.M11 * source[index + 2];
+                        result[output++] = transform.M22 * source[index + 3];
                     }
                     else
                     {
+                        // The commands are a copy: the path has an ellipse
                         commands[i] = PathCommand.EllipseAxes;
-                        AddVector(points, transform, source[index + 2], 0);
-                        AddVector(points, transform, 0, source[index + 3]);
+                        AddVector(result, ref output, transform, source[index + 2], 0);
+                        AddVector(result, ref output, transform, 0, source[index + 3]);
                     }
 
                     index += 4;
                     break;
 
                 case PathCommand.EllipseAxes:
-                    AddPoint(points, transform, source[index], source[index + 1]);
-                    AddVector(points, transform, source[index + 2], source[index + 3]);
-                    AddVector(points, transform, source[index + 4], source[index + 5]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
+                    AddVector(result, ref output, transform, source[index + 2], source[index + 3]);
+                    AddVector(result, ref output, transform, source[index + 4], source[index + 5]);
                     index += 6;
                     break;
 
                 case PathCommand.Arc or PathCommand.ArcContinuation:
                     // The unit vectors of the ends of the arc are those of the circle the ellipse is the image of
-                    AddPoint(points, transform, source[index], source[index + 1]);
-                    AddVector(points, transform, source[index + 2], source[index + 3]);
-                    AddVector(points, transform, source[index + 4], source[index + 5]);
-                    points.Add(source[index + 6]);
-                    points.Add(source[index + 7]);
-                    points.Add(source[index + 8]);
-                    points.Add(source[index + 9]);
-                    AddPoint(points, transform, source[index + 10], source[index + 11]);
+                    AddPoint(result, ref output, transform, source[index], source[index + 1]);
+                    AddVector(result, ref output, transform, source[index + 2], source[index + 3]);
+                    AddVector(result, ref output, transform, source[index + 4], source[index + 5]);
+                    result[output++] = source[index + 6];
+                    result[output++] = source[index + 7];
+                    result[output++] = source[index + 8];
+                    result[output++] = source[index + 9];
+                    AddPoint(result, ref output, transform, source[index + 10], source[index + 11]);
                     index += ArcPiece.CoordinateCount;
                     break;
             }
         }
 
-        var result = points.ToArray();
         foreach (var value in result)
         {
             // Written so that a value that is not a number is rejected too
@@ -122,18 +144,17 @@ public sealed class VectorPath
 
         return new VectorPath(commands, result, ComputeBounds(commands, result));
 
-        static void AddPoint(List<double> points, AffineTransform transform, double x, double y)
+        static void AddPoint(double[] points, ref int output, AffineTransform transform, double x, double y)
         {
-            points.Add(transform.TransformX(x, y));
-            points.Add(transform.TransformY(x, y));
+            points[output++] = transform.TransformX(x, y);
+            points[output++] = transform.TransformY(x, y);
         }
 
-        static void AddVector(List<double> points, AffineTransform transform, double x, double y)
+        static void AddVector(double[] points, ref int output, AffineTransform transform, double x, double y)
         {
-            points.Add((transform.M11 * x) + (transform.M21 * y));
-            points.Add((transform.M12 * x) + (transform.M22 * y));
+            points[output++] = (transform.M11 * x) + (transform.M21 * y);
+            points[output++] = (transform.M12 * x) + (transform.M22 * y);
         }
-
     }
 
     /// <summary>Gets a value indicating whether a point is inside the path: whether a fill of the path paints it.</summary>

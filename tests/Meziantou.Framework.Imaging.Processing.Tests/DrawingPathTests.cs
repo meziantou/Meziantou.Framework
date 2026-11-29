@@ -293,6 +293,136 @@ public sealed class DrawingPathTests
     }
 
     [Fact]
+    public void ATransformedPathHasTheCommandsAndCoordinatesOfEachTransformedElement()
+    {
+        // Every kind of element, in several contours: the commands and the coordinates are compared with a direct
+        // transformation of each element, bit for bit
+        var paths = new[]
+        {
+            new VectorPathBuilder().AddRectangle(new RectangleD(0, 0, 1, 1)).Build(),
+            new VectorPathBuilder().MoveTo(1, 1).LineTo(3, 1).QuadraticBezierTo(4, 2, 3, 3).CubicBezierTo(2.5, 4, 1.5, 4, 1, 3).Close().MoveTo(7, 7).LineTo(8, 9).Build(),
+            new VectorPathBuilder().AddEllipse(new PointD(2, 3), 1.5, 1).AddEllipse(new PointD(-4, 5), 0.5, 2.25).Build(),
+            new VectorPathBuilder().AddEllipse(new PointD(2, 3), 1.5, 1, 30).Build(),
+            new VectorPathBuilder().MoveTo(0, 0).ArcTo(5, 3, 20, largeArc: true, clockwise: false, 10, 2).LineTo(1, 7).AddArc(new PointD(3, 3), 2, 1, -30, 300).AddPie(new PointD(-2, -2), 1, 3, 10, 200).Build(),
+            new VectorPathBuilder().MoveTo(1, 2).LineTo(3, 4).AddEllipse(new PointD(6, 6), 2, 1).CubicBezierTo(1, 1, 2, 2, 3, 3).AddEllipse(new PointD(-1, 0), 1, 1).Close().Build(),
+        };
+        var transforms = new[]
+        {
+            AffineTransform.CreateTranslation(2.5, -1.25),
+            AffineTransform.CreateScale(2, 1.5).Then(AffineTransform.CreateTranslation(-0.5, 0.25)),
+            new AffineTransform(1, 0, 0, -1, 0, 792),
+            AffineTransform.CreateScale(-3, 2),
+            AffineTransform.CreateRotation(30, new PointD(1, 1)),
+            AffineTransform.CreateSkew(40, -15).Then(AffineTransform.CreateScale(60, 25)),
+            new AffineTransform(1.5, 0.25, -0.5, 1, 2, -0.5),
+        };
+        foreach (var path in paths)
+        {
+            var commands = path.Commands.ToArray();
+            var points = path.Points.ToArray();
+            foreach (var transform in transforms)
+            {
+                var (expectedCommands, expectedPoints) = TransformElements(commands, points, transform);
+                var transformed = path.Transform(transform);
+                Assert.Equal(expectedCommands, transformed.Commands.ToArray());
+                Assert.Equal(expectedPoints, transformed.Points.ToArray());
+                Assert.Equal(VectorPath.ComputeBounds(expectedCommands, expectedPoints), transformed.Bounds);
+
+                // The path itself is unchanged
+                Assert.Equal(commands, path.Commands.ToArray());
+                Assert.Equal(points, path.Points.ToArray());
+            }
+
+            // A coordinate the transformation takes beyond the limit, or that is not a number, is rejected
+            Assert.Throws<ArgumentOutOfRangeException>(() => path.Transform(AffineTransform.CreateScale(1e9, 1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => path.Transform(new AffineTransform(1e308, 1e308, -1e308, 1e308, 0, 0)));
+            Assert.Equal(commands, path.Commands.ToArray());
+        }
+
+        static (Internals.PathCommand[] Commands, double[] Points) TransformElements(Internals.PathCommand[] commands, double[] source, AffineTransform transform)
+        {
+            var keepsEllipses = transform.M12 == 0 && transform.M21 == 0 && transform.M11 > 0 && transform.M22 > 0;
+            var resultCommands = new List<Internals.PathCommand>();
+            var result = new List<double>();
+            var index = 0;
+            foreach (var command in commands)
+            {
+                var kept = command;
+                switch (command)
+                {
+                    case Internals.PathCommand.MoveTo or Internals.PathCommand.LineTo:
+                        Point(index);
+                        index += 2;
+                        break;
+
+                    case Internals.PathCommand.QuadraticTo:
+                        Point(index);
+                        Point(index + 2);
+                        index += 4;
+                        break;
+
+                    case Internals.PathCommand.CubicTo:
+                        Point(index);
+                        Point(index + 2);
+                        Point(index + 4);
+                        index += 6;
+                        break;
+
+                    case Internals.PathCommand.Ellipse:
+                        Point(index);
+                        if (keepsEllipses)
+                        {
+                            result.Add(transform.M11 * source[index + 2]);
+                            result.Add(transform.M22 * source[index + 3]);
+                        }
+                        else
+                        {
+                            kept = Internals.PathCommand.EllipseAxes;
+                            Vector(source[index + 2], 0);
+                            Vector(0, source[index + 3]);
+                        }
+
+                        index += 4;
+                        break;
+
+                    case Internals.PathCommand.EllipseAxes:
+                        Point(index);
+                        Vector(source[index + 2], source[index + 3]);
+                        Vector(source[index + 4], source[index + 5]);
+                        index += 6;
+                        break;
+
+                    case Internals.PathCommand.Arc or Internals.PathCommand.ArcContinuation:
+                        Point(index);
+                        Vector(source[index + 2], source[index + 3]);
+                        Vector(source[index + 4], source[index + 5]);
+                        result.AddRange(source.AsSpan(index + 6, 4));
+                        Point(index + 10);
+                        index += 12;
+                        break;
+                }
+
+                resultCommands.Add(kept);
+            }
+
+            Assert.Equal(source.Length, index);
+            return ([.. resultCommands], [.. result]);
+
+            void Point(int i)
+            {
+                result.Add(transform.TransformX(source[i], source[i + 1]));
+                result.Add(transform.TransformY(source[i], source[i + 1]));
+            }
+
+            void Vector(double x, double y)
+            {
+                result.Add((transform.M11 * x) + (transform.M21 * y));
+                result.Add((transform.M12 * x) + (transform.M22 * y));
+            }
+        }
+    }
+
+    [Fact]
     public void ATransformedPathMustStayWithinTheCoordinateLimit()
     {
         var path = new VectorPathBuilder().AddRectangle(new RectangleD(0, 0, 10, 10)).AddCircle(new PointD(5, 5), 3).Build();

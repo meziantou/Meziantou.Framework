@@ -1054,6 +1054,41 @@ public static class YamlFuzzTargets
         }
 
         FuzzAssert.Equal(saved, Save(reloaded), "Saving the reloaded stream gives a different text");
+
+        // The emitter writes the nodes directly: the text is the one of their events, for the stream, its documents and their
+        // root nodes, with the default settings and with a narrow width that breaks the lines
+        var models = new List<IYamlModelNode> { stream };
+        foreach (var document in stream)
+        {
+            models.Add(document);
+            if (document.Contents is not null)
+            {
+                models.Add(document.Contents);
+            }
+        }
+
+        foreach (var model in models)
+        {
+            foreach (var bestWidth in (int[])[int.MaxValue, 12])
+            {
+                FuzzAssert.Equal(WriteModel(model, bestWidth, writesEvents: true), WriteModel(model, bestWidth, writesEvents: false), "Writing the nodes directly gives another text than writing their events");
+            }
+        }
+    }
+
+    private static string WriteModel(IYamlModelNode model, int bestWidth, bool writesEvents)
+    {
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        try
+        {
+            YamlModelText.WriteTo(model, new Emitter(writer, bestWidth: bestWidth), suppressDocumentTags: false, declaredTags: null, writesEvents);
+        }
+        catch (YamlException ex)
+        {
+            return writer + "<" + ex.GetType().Name + ": " + ex.Message + ">";
+        }
+
+        return writer.ToString();
     }
 
     // A lookup by text finds the value of the first scalar key with this text, whatever the size of the mapping

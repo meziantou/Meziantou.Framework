@@ -978,6 +978,11 @@ public partial class Emitter : IEmitter
     /// <summary>Check if the document content is an empty scalar.</summary>
     private bool CheckEmptyDocument()
     {
+        if (_isDocumentEmpty is { } isDocumentEmpty)
+        {
+            return isDocumentEmpty;
+        }
+
         int index = 0;
         foreach (var parsingEvent in _events)
         {

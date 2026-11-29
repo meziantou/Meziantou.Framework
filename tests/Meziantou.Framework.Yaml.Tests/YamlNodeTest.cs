@@ -413,6 +413,140 @@ public class YamlNodeTest
         Assert.Equal(["5"], ((YamlSequence)mapping["f"]!).Select(item => ((YamlValue)item).Value));
     }
 
+    // The emitter writes the nodes directly, without their events: the text is the one of the events, for every document of
+    // the YAML test suite and of the corpus, for nodes built in code, and for every setting of the emitter
+    [Fact]
+    public void WriteTo_WritesTheTextOfTheEvents()
+    {
+        var models = new List<IYamlModelNode>();
+        var texts = YamlTestSuite.All.Where(testCase => !testCase.Error).Select(testCase => testCase.Yaml)
+            .Concat(typeof(YamlNodeTest).Assembly.GetManifestResourceNames().Where(name => name.EndsWith(".yaml", StringComparison.Ordinal)).Select(ReadResource));
+        foreach (var text in texts)
+        {
+            YamlStream stream;
+            try
+            {
+                stream = YamlStream.Load(new StringReader(text));
+            }
+            catch (YamlException)
+            {
+                continue;
+            }
+
+            models.Add(stream);
+            foreach (var document in stream)
+            {
+                models.Add(document);
+                if (document.Contents is not null)
+                {
+                    models.Add(document.Contents);
+                }
+            }
+        }
+
+        var emptyDocumentStream = new YamlStream();
+        emptyDocumentStream.Add(new YamlStreamDocument());
+        models.Add(emptyDocumentStream);
+        var flowSequence = Sequence(Value("x"), Mapping((Value("a"), Value("b"))), Sequence());
+        flowSequence.Style = YamlStyle.Flow;
+        var flowMapping = Mapping((Value("a"), null), (Sequence(), Value("b")), (Value("c\nd"), Value("e")));
+        flowMapping.Style = YamlStyle.Flow;
+        var anchored = Value("anchored");
+        anchored.Anchor = "a1";
+        var tagged = Value("x");
+        tagged.Tag = "tag:example.com,2000:x";
+        models.Add(Mapping(
+            (Value("a"), null),
+            (Sequence(), Value("empty sequence key")),
+            (Sequence(Value("1")), Value("sequence key")),
+            (Mapping(), Value("empty mapping key")),
+            (Mapping((Value("k"), Value("v"))), Value("mapping key")),
+            (Value("line\nbreak"), Value("multiline key")),
+            (Value(new string('k', 129)), Value("long key")),
+            (Value(new string('k', 128)), Value("key of the maximum length")),
+            (Value(string.Empty), Value("empty key")),
+            (anchored, tagged),
+            (Value("flow"), flowSequence),
+            (Value("flow mapping"), flowMapping),
+            (Value("nested"), Sequence(Sequence(Value("a"), Value(string.Empty)), Mapping((Value("b"), Value("c"))))),
+            (Value("styles"), Sequence(Value("literal\ntext\n", ScalarStyle.Literal), Value("folded text", ScalarStyle.Folded), Value("'quoted'", ScalarStyle.SingleQuoted), Value("   ")))));
+        models.Add(new YamlSequence());
+        models.Add(new YamlMapping());
+        models.Add(new YamlValue(string.Empty));
+
+        var settings = new (int BestIndent, int BestWidth, bool IsCanonical, bool ForceIndentLess, bool EmitKeyQuoted)[]
+        {
+            (2, int.MaxValue, false, false, false),
+            (4, 20, false, false, false),
+            (2, 10, false, true, false),
+            (2, int.MaxValue, true, false, false),
+            (3, int.MaxValue, false, false, true),
+        };
+        var count = 0;
+        foreach (var model in models)
+        {
+            foreach (var setting in settings)
+            {
+                foreach (var suppressDocumentTags in new[] { false, true })
+                {
+                    foreach (var declaredTags in model is YamlNode ? new TagDirectiveCollection?[] { null, [] } : [null])
+                    {
+                        Assert.Equal(Write(model, setting, suppressDocumentTags, declaredTags, writesEvents: true), Write(model, setting, suppressDocumentTags, declaredTags, writesEvents: false));
+                        count++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 5000, $"Only {count} texts were compared");
+
+        static string ReadResource(string name)
+        {
+            using var reader = new StreamReader(typeof(YamlNodeTest).Assembly.GetManifestResourceStream(name)!);
+            return reader.ReadToEnd();
+        }
+
+        static YamlValue Value(string value, ScalarStyle style = ScalarStyle.Any) => new(value) { Style = style };
+
+        static YamlSequence Sequence(params YamlNode[] items)
+        {
+            var sequence = new YamlSequence();
+            foreach (var item in items)
+            {
+                sequence.Add(item);
+            }
+
+            return sequence;
+        }
+
+        static YamlMapping Mapping(params (YamlNode Key, YamlNode? Value)[] entries)
+        {
+            var mapping = new YamlMapping();
+            foreach (var (key, value) in entries)
+            {
+                mapping.Add(key, value);
+            }
+
+            return mapping;
+        }
+
+        static string Write(IYamlModelNode model, (int BestIndent, int BestWidth, bool IsCanonical, bool ForceIndentLess, bool EmitKeyQuoted) setting, bool suppressDocumentTags, TagDirectiveCollection? declaredTags, bool writesEvents)
+        {
+            var writer = new StringWriter();
+            var emitter = new Emitter(writer, setting.BestIndent, setting.BestWidth, setting.IsCanonical, setting.ForceIndentLess, setting.EmitKeyQuoted);
+            try
+            {
+                YamlModelText.WriteTo(model, emitter, suppressDocumentTags, declaredTags, writesEvents);
+            }
+            catch (YamlException exception)
+            {
+                return writer + "<" + exception.GetType().Name + ": " + exception.Message + ">";
+            }
+
+            return writer.ToString();
+        }
+    }
+
     // Two keys with the same text are different nodes: a lookup by text finds the first one
     [Theory]
     [InlineData(1)]

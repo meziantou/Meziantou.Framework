@@ -5,7 +5,7 @@
     <IsBrowserCompatible>false</IsBrowserCompatible>
     <IsTrimmable>false</IsTrimmable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>4.0.10</Version>
+    <Version>4.0.11</Version>
     <Description>Provide an OpenFolderDialog that uses Vista+ design</Description>
     <PackageTags>windows, win32, dialog, folder-picker, ui</PackageTags>
   </PropertyGroup>

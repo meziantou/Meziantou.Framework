@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -124,6 +127,93 @@ internal sealed class JpegLosslessScanDecoder : JpegScanDecoder
         }
 
         component.Differences[(line * component.Stride) + blockColumn] = (ushort)difference;
+    }
+
+    /// <summary>
+    /// Decodes the differences of the next MCUs like <see cref="DecodeBlock"/> when their bytes are buffered
+    /// (<see cref="JpegScanDecoder.UncheckedReads"/>, Huffman coding): one lookup of <see cref="JpegHuffmanTable.FastLookup"/>
+    /// per difference, which also gives the difference when its bits fit, and the bit state in locals up to the end of the
+    /// row. The other codes are validated in the order of the regular path.
+    /// </summary>
+    protected override int DecodeMcus(int mcuX, int mcuY, int count)
+    {
+        if (_arithmetic is not null)
+            return base.DecodeMcus(mcuX, mcuY, count);
+
+        var reader = Reader;
+        var cursor = reader.GetUncheckedCursor();
+        var decoded = 0;
+        if (!IsInterleaved)
+        {
+            var scanComponent = Components[0];
+            var differences = scanComponent.Component.Differences[scanComponent.Component.Stride..];
+            do
+            {
+                differences[mcuX + decoded] = DecodeDifferenceUnchecked(ref cursor, scanComponent);
+                decoded++;
+            }
+            while (decoded < count && HasUncheckedBytes(cursor));
+        }
+        else
+        {
+            do
+            {
+                var x = mcuX + decoded;
+                foreach (var scanComponent in Components)
+                {
+                    var component = scanComponent.Component;
+                    var h = component.HorizontalSampling;
+                    var v = component.VerticalSampling;
+                    var differences = component.Differences;
+                    for (var by = 0; by < v; by++)
+                    {
+                        for (var bx = 0; bx < h; bx++)
+                        {
+                            differences[((1 + by) * component.Stride) + (x * h) + bx] = DecodeDifferenceUnchecked(ref cursor, scanComponent);
+                        }
+                    }
+                }
+
+                decoded++;
+            }
+            while (decoded < count && HasUncheckedBytes(cursor));
+        }
+
+        cursor.Commit(reader);
+        return decoded;
+    }
+
+    /// <summary>Decodes a difference with the unchecked bit state (<see cref="DecodeMcus"/>), modulo 2^16.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ushort DecodeDifferenceUnchecked(ref JpegEntropyReader.UncheckedCursor cursor, ScanComponent scanComponent)
+    {
+        // A code and the bits of its difference are at most 31 bits: one refill
+        cursor.Refill();
+        var entry = cursor.Lookup(ref unsafe(MemoryMarshal.GetArrayDataReference(scanComponent.DcLookup)));
+        if ((entry & JpegHuffmanTable.FastLookupComplete) != 0)
+        {
+            cursor.Consume(entry);
+            return (ushort)(entry >> JpegHuffmanTable.FastLookupValueShift);
+        }
+
+        int category;
+        if (entry != 0)
+        {
+            cursor.Consume(entry);
+            category = (entry >> JpegHuffmanTable.FastLookupSymbolShift) & 0xFF;
+        }
+        else
+        {
+            category = cursor.DecodeLongCode(scanComponent.DcTable!);
+        }
+
+        return category switch
+        {
+            0 => 0,
+            < 16 => (ushort)cursor.ReceiveExtend(category),
+            16 => 32768,
+            _ => throw Invalid("The JPEG lossless difference category is greater than 16."),
+        };
     }
 
     protected override void OnMcuRowDecoded(int row)

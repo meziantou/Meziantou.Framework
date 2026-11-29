@@ -5,7 +5,7 @@
     <IsBrowserCompatible>false</IsBrowserCompatible>
     <IsTrimmable>false</IsTrimmable>
     <RootNamespace>Meziantou.Framework.Win32</RootNamespace>
-    <Version>3.0.12</Version>
+    <Version>3.0.13</Version>
     <Description>.NET wrapper to get or set private data stored in Local Security Authority (LSA)</Description>
     <PackageTags>windows, win32, lsa, secrets, security</PackageTags>
   </PropertyGroup>

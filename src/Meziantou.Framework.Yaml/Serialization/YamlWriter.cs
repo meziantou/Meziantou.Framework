@@ -495,6 +495,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
             return;
         }
 
+        if (TryWriteCachedPlainBlockKey(name, style, ref frame))
+            return;
+
         var startedCompact = EnsureContainerStarted(ref frame);
 
         if (frame.HasContent)
@@ -1604,6 +1607,72 @@ public sealed class YamlWriter : YamlReaderWriterBase
         Write('"');
         WriteEscaped(value);
         Write('"');
+    }
+
+    /// <summary>
+    /// Writes the line break, the indentation, the name and the ':' of a block mapping key in one copy to the buffer,
+    /// which is what the general path writes for a name that is already known to be written plain, such as the name of a
+    /// member written before: the key style cache holds no name that starts with a document marker, and no other check
+    /// of the general path depends on the position of the key.
+    /// </summary>
+    private bool TryWriteCachedPlainBlockKey(string name, ScalarStyle style, ref ContainerFrame frame)
+    {
+        if (style is not ScalarStyle.Any || _pendingTag is not null || _pendingAnchor is not null || _suppressNextNewLine || _chars is not { } chars || _keyStyles is not { } keyStyles)
+            return false;
+
+        // A plain key is explicit only when it is longer than 1024 characters
+        if (name.Length > 1024)
+            return false;
+
+        var index = RuntimeHelpers.GetHashCode(name) & (KeyStyleCacheSize - 1);
+        ref var entry = ref keyStyles[index];
+        if (!ReferenceEquals(entry.Name, name) || entry.IsFlow)
+        {
+            entry = ref keyStyles[index ^ 1];
+            if (!ReferenceEquals(entry.Name, name) || entry.IsFlow)
+                return false;
+        }
+
+        if (entry.Style is not ScalarStyle.Plain)
+            return false;
+
+        // What EnsureContainerStarted, WriteNewLine and WriteIndent write before the key
+        int prefixLength;
+        int indent;
+        switch (frame.PendingStart)
+        {
+            case PendingStartKind.SequenceItemCompact:
+                prefixLength = 1;
+                indent = 0;
+                break;
+
+            case PendingStartKind.None when !frame.HasContent:
+                return false;
+
+            case PendingStartKind.Root:
+                return false;
+
+            default:
+                prefixLength = 1;
+                indent = frame.Indent;
+                break;
+        }
+
+        var length = prefixLength + indent + name.Length + 1;
+        if (length > chars.Length - _charCount)
+            return false;
+
+        var destination = chars.AsSpan(_charCount, length);
+        destination[0] = frame.PendingStart is PendingStartKind.SequenceItemCompact ? ' ' : '\n';
+        destination.Slice(prefixLength, indent).Fill(' ');
+        name.CopyTo(destination[(prefixLength + indent)..]);
+        destination[^1] = ':';
+        _charCount += length;
+
+        frame.PendingStart = PendingStartKind.None;
+        frame.HasContent = true;
+        frame.ExpectingKey = false;
+        return true;
     }
 
     // The style of a key that is written again and again, such as the name of a member: it only depends on the text and

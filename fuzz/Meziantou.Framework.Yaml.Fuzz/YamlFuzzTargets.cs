@@ -901,6 +901,14 @@ public static class YamlFuzzTargets
             var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
             using var reader = new StreamReader(new TrickleStream(data.ToArray()), encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 16);
             FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(reader)), "The string and StreamReader buffers produce different events");
+
+            // The parser of a stream reads its bytes, whole from a seekable stream or by blocks from another one. Its byte
+            // order mark is not a character, which the parsers above keep, so the positions are compared without one.
+            if (!data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+            {
+                FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(new MemoryStream(data.ToArray()))), "The parser of a seekable stream produces different events");
+                FuzzAssert.Equal(expected, ReadEvents(Yaml.Parser.CreateParser(new TrickleStream(data.ToArray()))), "The parser of a stream read by blocks produces different events");
+            }
         }
 
         // The parser computes the locations of the tokens of a batch together: they are the ones computed for each token

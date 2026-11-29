@@ -76,8 +76,11 @@ namespace Meziantou.Framework.Yaml
 
     public static class Parser
     {
+        public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.Stream stream) => throw null;
         public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.TextReader reader) => throw null;
+        public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.Stream stream, int maxDepth) => throw null;
         public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.TextReader reader, int maxDepth) => throw null;
+        public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.Stream stream, int maxDepth, string? sourceName) => throw null;
         public static Meziantou.Framework.Yaml.IParser CreateParser(System.IO.TextReader reader, int maxDepth, string? sourceName) => throw null;
     }
 

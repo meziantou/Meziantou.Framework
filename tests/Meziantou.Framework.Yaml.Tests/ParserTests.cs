@@ -126,6 +126,70 @@ public class ParserTests : ParserTestHelper
 
     public static TheoryData<string> AllYamlTestSuiteIds() => YamlTestSuite.Ids(_ => true);
 
+    // The parser of a stream reads its bytes: the events, their positions and the errors are the ones of the text, read
+    // whole from a seekable stream or by blocks from a stream that returns a few bytes per read, with or without a byte
+    // order mark, in UTF-8 or UTF-16
+    [Theory]
+    [MemberData(nameof(AllYamlTestSuiteIds))]
+    public void YamlTestSuite_StreamParser_ReadsTheEventsOfTheText(string id)
+    {
+        var yaml = YamlTestSuite.Get(id).Yaml;
+        var expected = ReadEventsOrError(() => Parser.CreateParser(new StringReader(yaml)));
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(yaml);
+        Assert.Equal(expected, ReadEventsOrError(() => Parser.CreateParser(new MemoryStream(utf8))));
+        Assert.Equal(expected, ReadEventsOrError(() => Parser.CreateParser(new TrickleStream(utf8))));
+        Assert.Equal(expected, ReadEventsOrError(() => Parser.CreateParser(new MemoryStream([0xEF, 0xBB, 0xBF, .. utf8]))));
+        Assert.Equal(expected, ReadEventsOrError(() => Parser.CreateParser(new MemoryStream([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(yaml)]))));
+
+        static string ReadEventsOrError(Func<IParser> create)
+        {
+            try
+            {
+                return ReadEventsWithPositions(create());
+            }
+            catch (YamlException ex)
+            {
+                return "error: " + ex.Message;
+            }
+        }
+    }
+
+    [Fact]
+    public void StreamParser_InvalidUtf8_ThrowsSyntaxErrorException()
+    {
+        using var stream = new MemoryStream([.. "key: "u8, 0xC3, 0x28, (byte)'\n']);
+        var parser = Parser.CreateParser(stream);
+        Assert.Throws<SyntaxErrorException>(() =>
+        {
+            while (parser.MoveNext())
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public void StreamParser_DoesNotDisposeTheStream()
+    {
+        #region Parser_CreateParserFromStream
+        using var stream = new MemoryStream("name: first\nitems: [1, 2]\n"u8.ToArray());
+
+        // The bytes are read as they are, without decoding them to characters first
+        var parser = Parser.CreateParser(stream);
+        var scalars = new List<string>();
+        while (parser.MoveNext())
+        {
+            if (parser.Current is Scalar scalar)
+            {
+                scalars.Add(scalar.Value);
+            }
+        }
+
+        Assert.Equal(["name", "first", "items", "1", "2"], scalars);
+        #endregion
+
+        Assert.True(stream.CanRead);
+    }
+
     // The parser computes the locations of the tokens of a batch together: they are the ones that the token source computes
     // for each token when they are asked for, also with other line breaks, byte order marks, non-ASCII characters, and a
     // few bytes of the grammar inserted, removed or replaced

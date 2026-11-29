@@ -1,4 +1,4 @@
-using Meziantou.Framework.Toml.Parsing;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -18,17 +18,15 @@ public class NewApiExceptionLocationTests
     [InlineData("\"\\u12")]
     public void UnfinishedEscapeAtEndOfInput_ReportsError(string toml)
     {
-        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
         Assert.NotNull(ex.Span);
-        Assert.False(TomlSerializer.TryDeserialize<Model.TomlTable>(toml, out _));
-        Assert.True(SyntaxParser.Parse(toml).HasErrors);
+        Assert.False(TomlSerializer.TryDeserialize<TomlTable>(toml, out _));
 
-        var parser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant, DecodeScalars = true });
-        while (parser.MoveNext())
-        {
-        }
+        var documentException = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.NotNull(documentException.Span);
 
-        Assert.True(parser.HasErrors);
+        var readerException = Assert.Throws<TomlException>(() => Utf8TomlReaderTests.ReadAll(System.Text.Encoding.UTF8.GetBytes(toml), default));
+        Assert.NotNull(readerException.Span);
     }
 
     [Fact]
@@ -53,10 +51,8 @@ public class NewApiExceptionLocationTests
     {
         var options = new TomlSerializerOptions { SourceName = "test.toml" };
 
-        var reader = TomlReader.Create("a =\n", options);
-
-        // The reader parses the whole document on the first read
-        var ex = Assert.Throws<TomlException>(() => reader.Read());
+        // The document is parsed when the reader is created
+        var ex = Assert.Throws<TomlException>(() => TomlReader.Create("a =\n", options));
         Assert.NotNull(ex);
         Assert.NotNull(ex!.Span);
         Assert.True(ex.Line > 0);
@@ -68,14 +64,9 @@ public class NewApiExceptionLocationTests
     public void Parse_InvalidKeyHexEscape_IncludesLocation()
     {
         var options = new TomlSerializerOptions { SourceName = "keys.toml" };
-        var reader = TomlReader.Create("\"a\\xG0\" = 1\n", options);
 
-        var ex = Assert.Throws<TomlException>(() =>
-        {
-            while (reader.Read())
-            {
-            }
-        });
+        // The document is parsed when the reader is created
+        var ex = Assert.Throws<TomlException>(() => TomlReader.Create("\"a\\xG0\" = 1\n", options));
 
         Assert.NotNull(ex);
         Assert.NotNull(ex!.Span);
@@ -88,10 +79,9 @@ public class NewApiExceptionLocationTests
     public void Parse_InvalidDateTimeLiteral_IncludesLocation()
     {
         var options = new TomlSerializerOptions { SourceName = "dt.toml" };
-        var reader = TomlReader.Create("dt = 1979-05-27T07:32:00+24:00\n", options);
 
-        // The reader parses the whole document on the first read
-        var ex = Assert.Throws<TomlException>(() => reader.Read());
+        // The document is parsed when the reader is created
+        var ex = Assert.Throws<TomlException>(() => TomlReader.Create("dt = 1979-05-27T07:32:00+24:00\n", options));
         Assert.NotNull(ex);
         Assert.NotNull(ex!.Span);
         Assert.True(ex.Line > 0);
@@ -103,9 +93,9 @@ public class NewApiExceptionLocationTests
     public void Parse_InvalidUnicodeEscapeInKey_IncludesLocation()
     {
         var options = new TomlSerializerOptions { SourceName = "key.toml" };
-        var reader = TomlReader.Create("\"a\\uD800\" = 1\n", options);
 
-        var ex = Assert.Throws<TomlException>(() => reader.Read()); // StartDocument (lexer detects invalid escape)
+        // The document is parsed when the reader is created
+        var ex = Assert.Throws<TomlException>(() => TomlReader.Create("\"a\\uD800\" = 1\n", options));
         Assert.NotNull(ex);
         Assert.NotNull(ex!.Span);
         Assert.True(ex.Line > 0);

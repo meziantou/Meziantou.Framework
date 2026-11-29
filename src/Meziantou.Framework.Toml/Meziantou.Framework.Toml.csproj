@@ -1,9 +1,9 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
-    <Description>A high-performance .NET TOML 1.1 parser, round-trippable syntax tree, and System.Text.Json-style object serializer, NativeAOT ready.</Description>
+    <Description>A high-performance .NET TOML 1.1 library designed like System.Text.Json: UTF-8 reader and writer, read-only document, mutable document model, and object serializer, NativeAOT ready.</Description>
     <PackageTags>toml, parser, serialization, deserialization, nativeaot</PackageTags>
-    <Version>1.0.7</Version>
+    <Version>2.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -92,7 +92,7 @@ For the limits to set for files you don't trust, see
 Declaration order lists the members of the base types first, then, in each type, the fields and then the properties.
 
 [DottedKeyHandling](cref:Meziantou.Framework.Toml.TomlSerializerOptions.DottedKeyHandling) does not change reading: with [Expand](cref:Meziantou.Framework.Toml.TomlDottedKeyHandling.Expand), the keys are read back as nested tables, so such a model does
-not round-trip. The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Model.TomlTable) are always written as they are.
+not round-trip. The keys of a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) are always written as they are.
 
 ### String styles
 

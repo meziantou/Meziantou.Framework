@@ -1,81 +1,55 @@
-using System;
 using System.Text;
-using Meziantou.Framework.Toml.Parsing;
 
 namespace Meziantou.Framework.Toml.Tests;
 
 public sealed class AllocationFreeParsingTests
 {
+    private static readonly byte[] AllValueKinds = """"
+        # comment
+        title = "TOML \"example\"" # trailing comment
+        literal = 'C:\path'
+        multiline = """
+          line 1
+          line 2\
+          """
+        integer = 1_000
+        hexadecimal = 0xDEAD_BEEF
+        float = 6.626e-34
+        infinity = -inf
+        boolean = true
+        offset-date-time = 1979-05-27T07:32:00.999-07:00
+        local-date-time = 1979-05-27T07:32:00
+        local-date = 1979-05-27
+        local-time = 07:32:00
+        array = [1, "two", [3.0], {four = 4}]
+        dotted.key."quoted" = 1
+
+        [table.sub]
+        inline = {
+          a = 1,
+          b = [true, false],
+        }
+
+        [[array-of-tables]]
+        name = "first"
+
+        [[array-of-tables]]
+        name = "second"
+        """"u8.ToArray();
+
     [Fact]
-    public void TomlLexer_MoveNext_NoAllocations()
+    public void Utf8TomlReader_Read_NoAllocations()
     {
-        var toml = "# comment\n" +
-                   "a = 1\n" +
-                   "b = true\n" +
-                   "arr = [1, 2, 3]\n" +
-                   "inline = {\n" +
-                   "  c = 1,\n" +
-                   "  d = 2,\n" +
-                   "}\n";
+        var options = new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Allow };
 
-        var lexerOptions = new TomlLexerOptions { DecodeScalars = false };
-        var checksum = 0;
-
-        var allocated = GetMinimumAllocatedBytes(
-            () => TomlLexer.Create(toml, lexerOptions, "alloc.toml"),
-            lexer =>
-            {
-                checksum = 0;
-                while (lexer.MoveNext())
-                {
-                    var token = lexer.Current;
-                    checksum = unchecked(checksum + (int)token.Kind + token.Start.Offset + token.End.Offset);
-                }
-            });
+        var allocated = GetMinimumAllocatedBytes(() => ReadAllTokens(AllValueKinds, options), out var checksum);
 
         Assert.NotEqual(0, checksum, message: "Sanity check: token loop should execute.");
-        Assert.Equal(0, allocated, message: "Lexer iteration should not allocate.");
+        Assert.Equal(0, allocated, message: "Reader iteration should not allocate.");
     }
 
     [Fact]
-    public void TomlParser_MoveNext_NoAllocations()
-    {
-        var toml = "a = 1\n" +
-                   "b = \"hello\"\n" +
-                   "arr = [1, 2, 3]\n" +
-                   "inline = {\n" +
-                   "  c = 1,\n" +
-                   "  d = 2,\n" +
-                   "}\n";
-
-        var parserOptions = new Meziantou.Framework.Toml.Parsing.TomlParserOptions
-        {
-            DecodeScalars = false,
-            Mode = TomlParserMode.Strict,
-        };
-
-        var checksum = 0;
-
-        var allocated = GetMinimumAllocatedBytes(
-            () => TomlParser.Create(toml, parserOptions),
-            parser =>
-            {
-                checksum = 0;
-                while (parser.MoveNext())
-                {
-                    var evt = parser.Current;
-                    var span = evt.Span;
-                    checksum = unchecked(checksum + (int)evt.Kind + (span?.Start.Offset ?? 0) + (span?.End.Offset ?? 0));
-                }
-            });
-
-        Assert.NotEqual(0, checksum, message: "Sanity check: event loop should execute.");
-        Assert.Equal(0, allocated, message: "Parser iteration should not allocate.");
-    }
-
-    // The parser tracks every key to reject duplicates. Its buffers are rented, and returned at the end of the document.
-    [Fact]
-    public void TomlParser_MoveNext_ManyKeys_ReusesItsBuffers()
+    public void Utf8TomlReader_Read_ManyKeys_NoAllocations()
     {
         var builder = new StringBuilder();
         for (var i = 0; i < 2000; i++)
@@ -83,43 +57,191 @@ public sealed class AllocationFreeParsingTests
             builder.Append('k').Append(i).Append(" = ").Append(i).Append('\n');
         }
 
-        var toml = builder.ToString();
-        var parserOptions = new TomlParserOptions
-        {
-            DecodeScalars = false,
-            Mode = TomlParserMode.Strict,
-        };
+        var toml = Encoding.UTF8.GetBytes(builder.ToString());
 
-        var count = 0;
+        var allocated = GetMinimumAllocatedBytes(() => CountTokens(toml), out var count);
 
-        var allocated = GetMinimumAllocatedBytes(
-            () => TomlParser.Create(toml, parserOptions),
-            parser =>
-            {
-                count = 0;
-                while (parser.MoveNext())
-                {
-                    count++;
-                }
-            });
-
-        Assert.True(count > 4000, message: "Sanity check: event loop should execute.");
-        Assert.Equal(0, allocated, message: "Parser iteration should not allocate.");
+        Assert.Equal(4000, count);
+        Assert.Equal(0, allocated, message: "Reader iteration should not allocate.");
     }
 
-    // The first iteration warms up the code and the buffers the parser rents from the shared ArrayPool. A gen2 GC caused by a
-    // test running in parallel can trim that pool before a measured iteration, which then rents new buffers: the smallest of
-    // a few measurements is the allocation of the iteration itself.
-    private static long GetMinimumAllocatedBytes<T>(Func<T> create, Action<T> iterate)
+    [Fact]
+    public void TomlDocument_Enumerate_NoAllocations()
     {
-        iterate(create());
+        using var document = TomlDocument.Parse(AllValueKinds);
+
+        var allocated = GetMinimumAllocatedBytes(() => VisitAll(document.RootElement), out var checksum);
+
+        Assert.NotEqual(0, checksum, message: "Sanity check: the enumeration should execute.");
+        Assert.Equal(0, allocated, message: "Enumerating a document should not allocate.");
+    }
+
+    [Fact]
+    public void TomlDocument_TryGetProperty_NoAllocations()
+    {
+        using var document = TomlDocument.Parse(AllValueKinds);
+
+        var allocated = GetMinimumAllocatedBytes(() => LookUpProperties(document.RootElement), out var sum);
+
+        Assert.Equal(1000L + 0xDEADBEEFL + 1 + 1 + 2 + 4, sum);
+        Assert.Equal(0, allocated, message: "Looking up properties should not allocate.");
+    }
+
+    [Fact]
+    public void TomlDocument_TryGetProperty_ManyKeys_NoAllocations()
+    {
+        var builder = new StringBuilder();
+        for (var i = 0; i < 2000; i++)
+        {
+            builder.Append('k').Append(i).Append(" = ").Append(i).Append('\n');
+        }
+
+        using var document = TomlDocument.Parse(builder.ToString());
+        var names = Enumerable.Range(0, 2000).Select(i => Encoding.UTF8.GetBytes("k" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+
+        var allocated = GetMinimumAllocatedBytes(
+            () =>
+            {
+                var sum = 0L;
+                foreach (var name in names)
+                {
+                    if (document.RootElement.TryGetProperty(name, out var value))
+                    {
+                        sum += value.GetInt64();
+                    }
+                }
+
+                return sum;
+            },
+            out var total);
+
+        Assert.Equal(1999L * 2000 / 2, total);
+        Assert.Equal(0, allocated, message: "Looking up properties should not allocate.");
+    }
+
+    private static long ReadAllTokens(byte[] toml, Utf8TomlReaderOptions options)
+    {
+        Span<byte> buffer = stackalloc byte[256];
+        var checksum = 0L;
+        var reader = new Utf8TomlReader(toml, options);
+        while (reader.Read())
+        {
+            checksum += (int)reader.TokenType + reader.TokenStartIndex;
+            checksum += reader.TokenType switch
+            {
+                Utf8TomlTokenType.PropertyName or Utf8TomlTokenType.String or Utf8TomlTokenType.Comment => reader.CopyString(buffer),
+                Utf8TomlTokenType.Integer => reader.GetInt64(),
+                Utf8TomlTokenType.Float => double.IsFinite(reader.GetDouble()) ? 1 : 2,
+                Utf8TomlTokenType.Boolean => reader.GetBoolean() ? 1 : 0,
+                Utf8TomlTokenType.OffsetDateTime or Utf8TomlTokenType.LocalDateTime or Utf8TomlTokenType.LocalDate or Utf8TomlTokenType.LocalTime => reader.GetTomlDateTime().DateTime.Ticks % 1000,
+                _ => 0,
+            };
+        }
+
+        return checksum;
+    }
+
+    private static long CountTokens(byte[] toml)
+    {
+        var count = 0L;
+        var reader = new Utf8TomlReader(toml);
+        while (reader.Read())
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static long VisitAll(TomlElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case TomlValueKind.Table:
+                var tableChecksum = 1L;
+                foreach (var property in element.EnumerateTable())
+                {
+                    tableChecksum += property.NameEquals("title"u8) ? 1 : 2;
+                    tableChecksum += VisitAll(property.Value);
+                }
+
+                return tableChecksum;
+
+            case TomlValueKind.Array:
+                var arrayChecksum = 1L;
+                foreach (var item in element.EnumerateArray())
+                {
+                    arrayChecksum += VisitAll(item);
+                }
+
+                return arrayChecksum;
+
+            case TomlValueKind.String:
+                return element.ValueEquals("first"u8) ? 1 : 2;
+
+            case TomlValueKind.Integer:
+                return element.GetInt64();
+
+            case TomlValueKind.Float:
+                return double.IsFinite(element.GetDouble()) ? 1 : 2;
+
+            case TomlValueKind.Boolean:
+                return element.GetBoolean() ? 1 : 0;
+
+            default:
+                return element.GetTomlDateTime().DateTime.Ticks % 1000;
+        }
+    }
+
+    private static long LookUpProperties(TomlElement root)
+    {
+        var sum = 0L;
+        if (root.TryGetProperty("integer"u8, out var integer))
+        {
+            sum += integer.GetInt64();
+        }
+
+        if (root.TryGetProperty("hexadecimal"u8, out var hexadecimal))
+        {
+            sum += hexadecimal.GetInt64();
+        }
+
+        if (root.TryGetProperty("dotted"u8, out var dotted) && dotted.TryGetProperty("key"u8, out var key) && key.TryGetProperty("quoted"u8, out var quoted))
+        {
+            sum += quoted.GetInt64();
+        }
+
+        if (root.TryGetProperty("table"u8, out var table) && table.TryGetProperty("sub"u8, out var sub) && sub.TryGetProperty("inline"u8, out var inline))
+        {
+            sum += inline.GetProperty("a"u8).GetInt64();
+            sum += inline.GetProperty("b"u8).GetArrayLength();
+        }
+
+        if (root.TryGetProperty("array"u8, out var array) && array[3].TryGetProperty("four"u8, out var four))
+        {
+            sum += four.GetInt64();
+        }
+
+        if (root.TryGetProperty("missing"u8, out _))
+        {
+            sum += 1_000_000;
+        }
+
+        return sum;
+    }
+
+    // The first iteration warms up the code and the buffers rented from the shared ArrayPool. A gen2 GC caused by a test
+    // running in parallel can trim that pool before a measured iteration, which then rents new buffers: the smallest of a
+    // few measurements is the allocation of the iteration itself.
+    private static long GetMinimumAllocatedBytes(Func<long> iterate, out long result)
+    {
+        result = iterate();
 
         var minimum = long.MaxValue;
         for (var attempt = 0; attempt < 5 && minimum > 0; attempt++)
         {
-            var instance = create();
             var before = GC.GetAllocatedBytesForCurrentThread();
-            iterate(instance);
+            result = iterate();
             minimum = Math.Min(minimum, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 

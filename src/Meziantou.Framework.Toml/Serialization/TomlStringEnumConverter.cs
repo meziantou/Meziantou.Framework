@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Converters;
 using Meziantou.Framework.Toml.Text;
 

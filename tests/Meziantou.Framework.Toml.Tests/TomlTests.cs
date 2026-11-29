@@ -1,20 +1,16 @@
-using System;
-using System.Linq;
 using System.Text;
 using Meziantou.Framework.Toml.Helpers;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
-using Meziantou.Framework.Toml.Syntax;
+using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
 
 /// <summary>
-/// Tests for the syntax parsing frontend.
+/// Tests for the tokens of the syntax-level reader.
 /// </summary>
 public class TomlTests
 {
     [Fact]
-    public void TestDescendants()
+    public void TestTokens()
     {
         var input = @"# This is a comment
 [table]
@@ -24,43 +20,23 @@ test.sub.key = ""yes""
 hello = true
 ";
         var expected = """
-                       trivia: (1,1)-(1,19)  Comment "# This is a comment"
-                       trivia: (1,20)-(1,21)  NewLine "\r\n"
-                       token: (2,1)-(2,1) "["
-                       token: (2,2)-(2,6) "table"
-                       token: (2,7)-(2,7) "]"
-                       token: (2,8)-(2,9) "\r\n"
-                       token: (3,1)-(3,3) "key"
-                       trivia: (3,4)-(3,4)  Whitespaces " "
-                       token: (3,5)-(3,5) "="
-                       trivia: (3,6)-(3,6)  Whitespaces " "
-                       token: (3,7)-(3,7) "1"
-                       trivia: (3,8)-(3,8)  Whitespaces " "
-                       trivia: (3,9)-(3,33)  Comment "# This is another comment"
-                       token: (3,34)-(3,35) "\r\n"
-                       token: (4,1)-(4,4) "test"
-                       token: (4,5)-(4,5) "."
-                       token: (4,6)-(4,8) "sub"
-                       token: (4,9)-(4,9) "."
-                       token: (4,10)-(4,12) "key"
-                       trivia: (4,13)-(4,13)  Whitespaces " "
-                       token: (4,14)-(4,14) "="
-                       trivia: (4,15)-(4,15)  Whitespaces " "
-                       token: (4,16)-(4,20) "\"yes\""
-                       token: (4,21)-(4,22) "\r\n"
-                       token: (5,1)-(5,2) "[["
-                       token: (5,3)-(5,7) "array"
-                       token: (5,8)-(5,9) "]]"
-                       token: (5,10)-(5,11) "\r\n"
-                       token: (6,1)-(6,5) "hello"
-                       trivia: (6,6)-(6,6)  Whitespaces " "
-                       token: (6,7)-(6,7) "="
-                       trivia: (6,8)-(6,8)  Whitespaces " "
-                       token: (6,9)-(6,12) "true"
-                       token: (6,13)-(6,14) "\r\n"
+                       Comment (1,1)-(1,19) "# This is a comment"
+                       TableHeader (2,1)-(2,1) "["
+                       PropertyName (2,2)-(2,6) "table"
+                       PropertyName (3,1)-(3,3) "key"
+                       Integer (3,7)-(3,7) "1"
+                       Comment (3,9)-(3,33) "# This is another comment"
+                       PropertyName (4,1)-(4,4) "test"
+                       PropertyName (4,6)-(4,8) "sub"
+                       PropertyName (4,10)-(4,12) "key"
+                       String (4,16)-(4,20) "\"yes\""
+                       ArrayOfTablesHeader (5,1)-(5,2) "[["
+                       PropertyName (5,3)-(5,7) "array"
+                       PropertyName (6,1)-(6,5) "hello"
+                       Boolean (6,9)-(6,12) "true"
 
                        """;
-        AssertDocumentSyntax(expected, input);
+        AssertTokens(expected, input);
     }
 
     [Fact]
@@ -72,47 +48,49 @@ hello = true
 ]
 ";
         var expected = """
-                       token: (1,1)-(1,1) "x"
-                       trivia: (1,2)-(1,2)  Whitespaces " "
-                       token: (1,3)-(1,3) "="
-                       trivia: (1,4)-(1,4)  Whitespaces " "
-                       token: (1,5)-(1,5) "["
-                       token: (1,6)-(1,6) "1"
-                       token: (1,7)-(1,7) ","
-                       trivia: (1,8)-(1,9)  NewLine "\r\n"
-                       token: (2,1)-(2,1) "2"
-                       token: (2,2)-(2,2) ","
-                       trivia: (2,3)-(2,4)  NewLine "\r\n"
-                       token: (3,1)-(3,1) "3"
-                       trivia: (3,2)-(3,3)  NewLine "\r\n"
-                       token: (4,1)-(4,1) "]"
-                       token: (4,2)-(4,3) "\r\n"
+                       PropertyName (1,1)-(1,1) "x"
+                       StartArray (1,5)-(1,5) "["
+                       Integer (1,6)-(1,6) "1"
+                       Integer (2,1)-(2,1) "2"
+                       Integer (3,1)-(3,1) "3"
+                       EndArray (4,1)-(4,1) "]"
 
                        """;
-        AssertDocumentSyntax(expected, input);
+        AssertTokens(expected, input);
     }
 
-    private static void AssertDocumentSyntax(string expected, string input)
+    private static void AssertTokens(string expected, string input)
     {
         input = input.ReplaceLineEndings("\r\n");
-        var doc = SyntaxParser.Parse(input);
-        var tokens = doc.Tokens().ToList();
+        var utf8 = Encoding.UTF8.GetBytes(input);
+        var reader = new Utf8TomlReader(utf8, new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Allow });
         var builder = new StringBuilder();
-        foreach (var node in tokens)
+        while (reader.Read())
         {
-            if (node is SyntaxTrivia trivia)
-            {
-                builder.AppendLine($"trivia: {trivia.Span}  {trivia.Kind} {(trivia.Text is not null ? TomlFormatHelper.ToString(trivia.Text, TomlPropertyDisplayKind.Default) : string.Empty)}");
-            }
-            else if (node is SyntaxToken token)
-            {
-                builder.AppendLine($"token: {token.Span} {(token.Text is not null ? TomlFormatHelper.ToString(token.Text, TomlPropertyDisplayKind.Default) : string.Empty)}");
-            }
+            var start = (int)reader.BufferOffset + reader.TokenStartIndex;
+            var text = Encoding.UTF8.GetString(reader.TokenSpan);
+            builder.AppendLine($"{reader.TokenType} {GetPosition(start)}-{GetPosition(start + reader.TokenSpan.Length - 1)} {TomlFormatHelper.ToString(text, TomlPropertyDisplayKind.Default)}");
         }
 
-        var docStr = builder.ToString();
-        AssertHelper.AreEqualNormalizeNewLine(expected, docStr, true);
+        AssertHelper.AreEqualNormalizeNewLine(expected, builder.ToString(), true);
+
+        string GetPosition(int offset)
+        {
+            var line = 1;
+            var lineStart = 0;
+            for (var i = 0; i < offset; i++)
+            {
+                if (utf8[i] == '\n')
+                {
+                    line++;
+                    lineStart = i + 1;
+                }
+            }
+
+            return $"({line},{offset - lineStart + 1})";
+        }
     }
+
 
     [Theory]
     [InlineData("a\r\nb", TomlPropertyDisplayKind.StringMulti, "\"\"\"\na\\r\nb\"\"\"")]

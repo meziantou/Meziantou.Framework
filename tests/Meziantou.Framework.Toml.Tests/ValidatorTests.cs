@@ -1,4 +1,4 @@
-using Meziantou.Framework.Toml.Parsing;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -8,10 +8,8 @@ public class ValidatorTests
     public void TestNoErrors()
     {
         var input = @"a = 1";
-        var doc = SyntaxParser.Parse(input);
-        Assert.False(doc.HasErrors, message: "The document should not have any errors");
-        var docAsStr = doc.ToString();
-        Assert.Equal(input, docAsStr);
+        using var document = TomlDocument.Parse(input);
+        Assert.Equal(1, document.RootElement.GetProperty("a").GetInt64());
     }
 
     [Fact]
@@ -20,10 +18,7 @@ public class ValidatorTests
         var input = @"a = 1
 a = true
 ";
-        var doc = SyntaxParser.Parse(input);
-        var roundTrip = doc.ToString();
-        StandardTests.Dump(input, doc, roundTrip);
-        Assert.True(doc.HasErrors, message: "The document should have errors");
+        AssertInvalid(input);
     }
 
     [Fact]
@@ -33,12 +28,8 @@ a = true
 [a]
 b = 1
 ";
-        var doc = SyntaxParser.Parse(input);
-        var roundTrip = doc.ToString();
-        StandardTests.Dump(input, doc, roundTrip);
-        Assert.True(doc.HasErrors, message: "The document should have errors");
+        AssertInvalid(input);
     }
-
 
     [Fact]
     public void TestTableArray()
@@ -48,12 +39,9 @@ b = 1
 [[a]]
 b = true
 ";
-        var doc = SyntaxParser.Parse(input);
-        var roundTrip = doc.ToString();
-        StandardTests.Dump(input, doc, roundTrip);
-        Assert.False(doc.HasErrors, message: "The document should not have any errors");
+        using var document = TomlDocument.Parse(input);
+        Assert.Equal(2, document.RootElement.GetProperty("a").GetArrayLength());
     }
-
 
     [Fact]
     public void TestTableArrayNested()
@@ -63,12 +51,9 @@ b = 1
 [[a.c]]
 b = true
 ";
-        var doc = SyntaxParser.Parse(input);
-        var roundTrip = doc.ToString();
-        StandardTests.Dump(input, doc, roundTrip);
-        Assert.False(doc.HasErrors, message: "The document should not have any errors");
+        using var document = TomlDocument.Parse(input);
+        Assert.True(document.RootElement.GetProperty("a")[0].GetProperty("c")[0].GetProperty("b").GetBoolean());
     }
-
 
     [Fact]
     public void TestTableArrayAndInvalidTable()
@@ -80,10 +65,7 @@ c = true
 [a.b]
 d = true
 ";
-        var doc = SyntaxParser.Parse(input);
-        var roundTrip = doc.ToString();
-        StandardTests.Dump(input, doc, roundTrip);
-        Assert.True(doc.HasErrors, message: "The document should have errors");
+        AssertInvalid(input);
     }
 
     [Fact]
@@ -93,8 +75,8 @@ d = true
         input += "tab_multiline_basic=\"\"\"\t\"\"\"\n";
         input += "tab_singleline_literal='\t'\n";
         input += "tab_multiline_literal='''\t'''\n";
-        var doc = SyntaxParser.Parse(input);
-        Assert.False(doc.HasErrors, message: "The document should not have errors");
+        using var document = TomlDocument.Parse(input);
+        Assert.All(document.RootElement.EnumerateTable(), property => Assert.Equal("\t", property.Value.GetString()));
     }
 
     [Theory]
@@ -105,8 +87,8 @@ d = true
     [InlineData("[a.b.c]\n[a]\nb.d = 1\n[a.b]\n")]
     public void Redefinition_IsRejectedByBothParsers(string toml)
     {
-        Assert.True(SyntaxParser.Parse(toml).HasErrors, message: "SyntaxParser should reject the document");
-        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
     }
 
     [Theory]
@@ -116,22 +98,22 @@ d = true
     [InlineData("[a]\nt = 1\ne = 2\n[a.u]\n")]
     public void ValidDocument_IsAcceptedByBothParsers(string toml)
     {
-        Assert.False(SyntaxParser.Parse(toml).HasErrors, message: "SyntaxParser should accept the document");
-        Assert.NotNull(TomlSerializer.Deserialize<Model.TomlTable>(toml));
+        TomlDocument.Parse(toml).Dispose();
+        Assert.NotNull(TomlSerializer.Deserialize<TomlTable>(toml));
     }
 
     [Fact]
     public void Validate_LargeArrayOfInlineTables_IsLinear()
     {
         var toml = "a = [" + string.Join(",", Enumerable.Range(0, 5000).Select(i => "{x=" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", y={z=1}}")) + "]\n";
-        SyntaxParser.Parse(toml);
+        TomlDocument.Parse(toml).Dispose();
 
         // The path of each key used to include the index of every previous item, so validating allocated O(n²) memory
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var doc = SyntaxParser.Parse(toml);
+        using var document = TomlDocument.Parse(toml);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.False(doc.HasErrors);
+        Assert.Equal(5000, document.RootElement.GetProperty("a").GetArrayLength());
         Assert.True(allocated < 50_000_000, $"Allocated {allocated} bytes");
     }
 
@@ -141,7 +123,7 @@ d = true
     [InlineData("a = [[{x=1}], [{y=1, y=2}]]\n", true)]
     public void Validate_ArrayItems_AreValidatedIndependently(string toml, bool hasErrors)
     {
-        Assert.Equal(hasErrors, SyntaxParser.Parse(toml).HasErrors);
+        Assert.Equal(hasErrors, Record.Exception(() => TomlDocument.Parse(toml).Dispose()) is TomlException);
     }
 
     [Theory]
@@ -154,11 +136,10 @@ d = true
             : "t = [" + string.Join(",", Enumerable.Repeat("1", 5000)) + "]\n";
         var toml = first + string.Concat(Enumerable.Repeat(isTable ? "[t]\n" : "t = 1\n", 200));
 
-        var doc = SyntaxParser.Parse(toml);
+        var exception = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
 
-        Assert.HasCount(200, doc.Diagnostics);
-        Assert.All(doc.Diagnostics, diagnostic => Assert.HasCountLessThan(200, diagnostic.Message));
-        Assert.StartsWith(isTable ? "The key `t` is already defined at (1,2)" : "The key `t` is already defined at (1,1)", doc.Diagnostics[0].Message);
+        Assert.HasCountLessThan(200, exception.Message);
+        Assert.Contains(isTable ? "The key `t` is already defined at (1,2)" : "The key `t` is already defined at (1,1)", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -176,12 +157,12 @@ d = true
     [InlineData("\"a.b\" = 1\n\"a.b\" = 2\n")]
     public void Validate_Redefinitions_AreReportedWhereTheDeserializerReportsThem(string toml)
     {
-        var exception = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Model.TomlTable>(toml));
-        var diagnostic = Assert.Single(SyntaxParser.Parse(toml).Diagnostics);
+        var exception = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<TomlTable>(toml));
+        var documentException = Assert.Throws<TomlException>(() => TomlDocument.Parse(toml).Dispose());
 
-        Assert.Equal(exception.Span!.Value.Start.ToString(), diagnostic.Span.Start.ToString());
-        Assert.Equal(GetPreviousDefinition(exception.Message), GetPreviousDefinition(diagnostic.Message));
-        Assert.Equal(GetKey(exception.Message), GetKey(diagnostic.Message));
+        Assert.Equal(exception.Span!.Value.Start.ToString(), documentException.Span!.Value.Start.ToString());
+        Assert.Equal(GetPreviousDefinition(exception.Message), GetPreviousDefinition(documentException.Message));
+        Assert.Equal(GetKey(exception.Message), GetKey(documentException.Message));
 
         static string GetKey(string message) => System.Text.RegularExpressions.Regex.Match(message, "The key `[^`]*`", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)).Value;
 
@@ -193,15 +174,25 @@ d = true
     [InlineData(true)]
     public void Validate_LongKeys_AreLinear(bool isHeader)
     {
-        var options = TomlSerializerOptions.Default with { MaxDepth = int.MaxValue };
         var key = string.Join('.', Enumerable.Repeat("a", 2000));
         var toml = string.Concat(Enumerable.Range(0, 20).Select(i => isHeader ? $"[k{i}.{key}]\n" : $"k{i}.{key} = 1\n"));
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var doc = SyntaxParser.Parse(toml, options);
+        using var document = TomlDocument.Parse(toml, new TomlDocumentOptions { MaxDepth = int.MaxValue });
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.False(doc.HasErrors, doc.Diagnostics.ToString());
+        Assert.Equal(20, document.RootElement.GetPropertyCount());
         Assert.True(allocated < 200_000_000, $"Allocated {allocated} bytes");
+    }
+
+    private static void AssertInvalid(string input)
+    {
+        var exception = Record.Exception(() => TomlDocument.Parse(input).Dispose());
+        if (exception is null)
+        {
+            StandardTests.Dump(input);
+        }
+
+        Assert.IsType<TomlException>(exception);
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Converters;
 
 namespace Meziantou.Framework.Toml.Serialization.Internal;

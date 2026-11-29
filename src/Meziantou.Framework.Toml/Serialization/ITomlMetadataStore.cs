@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 
 namespace Meziantou.Framework.Toml.Serialization;
 

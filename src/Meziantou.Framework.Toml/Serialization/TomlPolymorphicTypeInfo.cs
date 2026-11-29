@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Converters;
 using Meziantou.Framework.Toml.Serialization.Internal;
 using Meziantou.Framework.Toml.Text;
@@ -210,7 +210,7 @@ public sealed class TomlPolymorphicTypeInfo<TBase> : TomlTypeInfo<TBase>
             return;
         }
 
-        var tempWriter = new TomlWriter(TextWriter.Null, Options, writer.OperationState);
+        var tempWriter = new TomlWriter(writer: null, output: null, Options, writer.OperationState);
         tempWriter.WriteStartDocument();
         runtimeTypeInfo.Write(tempWriter, value);
         tempWriter.WriteEndDocument();

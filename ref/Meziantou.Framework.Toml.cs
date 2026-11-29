@@ -4,9 +4,48 @@
 
 namespace Meziantou.Framework.Toml
 {
+    public class DiagnosticMessage
+    {
+        public Meziantou.Framework.Toml.DiagnosticMessageKind Kind { get => throw null; }
+        public string Message { get => throw null; }
+        public Meziantou.Framework.Toml.Text.TomlSourceSpan Span { get => throw null; }
+        public DiagnosticMessage(Meziantou.Framework.Toml.DiagnosticMessageKind kind, Meziantou.Framework.Toml.Text.TomlSourceSpan span, string message) { }
+        public override string ToString() => throw null;
+    }
+
+    public enum DiagnosticMessageKind
+    {
+        Error = 0,
+        Warning = 1,
+    }
+
+    [System.Diagnostics.DebuggerDisplay("{Count} Errors: {HasErrors}")]
+    public class DiagnosticsBag : System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage>, System.Collections.IEnumerable
+    {
+        public int Count { get => throw null; }
+        public bool HasErrors { get => throw null; }
+        public Meziantou.Framework.Toml.DiagnosticMessage this[int index] { get => throw null; }
+        public DiagnosticsBag(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage> messages) { }
+        public void Add(Meziantou.Framework.Toml.DiagnosticMessage message) { }
+        public void AddRange(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage> messages) { }
+        public void Clear() { }
+        public void Error(Meziantou.Framework.Toml.Text.TomlSourceSpan span, string text) { }
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.DiagnosticMessage>.Enumerator GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.DiagnosticMessage> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.DiagnosticMessage>.GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public override string ToString() => throw null;
+        public void Warning(Meziantou.Framework.Toml.Text.TomlSourceSpan span, string text) { }
+    }
+
     public interface ITomlTypeInfoResolver
     {
         Meziantou.Framework.Toml.TomlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Toml.TomlSerializerOptions options);
+    }
+
+    public enum TomlCommentHandling : byte
+    {
+        Skip = 0,
+        Allow = 1,
     }
 
     public struct TomlDateTime : System.IConvertible, System.IEquatable<Meziantou.Framework.Toml.TomlDateTime>
@@ -79,6 +118,25 @@ namespace Meziantou.Framework.Toml
         public TomlDerivedType(System.Type derivedType, string discriminator) { }
     }
 
+    public sealed class TomlDocument : System.IDisposable
+    {
+        public Meziantou.Framework.Toml.TomlElement RootElement { get => throw null; }
+        public System.ReadOnlyMemory<byte> Utf8Text { get => throw null; }
+        public void Dispose() { }
+        public static Meziantou.Framework.Toml.TomlDocument Parse(System.IO.Stream utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
+        public static Meziantou.Framework.Toml.TomlDocument Parse(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
+        public static Meziantou.Framework.Toml.TomlDocument Parse(string toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
+        public static System.Threading.Tasks.Task<Meziantou.Framework.Toml.TomlDocument> ParseAsync(System.IO.Stream utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
+    }
+
+    public struct TomlDocumentOptions
+    {
+        public Meziantou.Framework.Toml.TomlDuplicateKeyHandling DuplicateKeyHandling { readonly get => throw null; set { } }
+        public int MaxDepth { readonly get => throw null; set { } }
+        public string? SourceName { readonly get => throw null; set { } }
+    }
+
     public enum TomlDottedKeyHandling
     {
         Literal = 0,
@@ -91,16 +149,83 @@ namespace Meziantou.Framework.Toml
         LastWins = 1,
     }
 
+    [System.Diagnostics.DebuggerDisplay("{DebuggerDisplay,nq}")]
+    public readonly struct TomlElement : System.IEquatable<Meziantou.Framework.Toml.TomlElement>
+    {
+        public bool IsArrayOfTables { get => throw null; }
+        public bool IsDottedKeyTable { get => throw null; }
+        public bool IsImplicitTable { get => throw null; }
+        public bool IsInlineTable { get => throw null; }
+        public Meziantou.Framework.Toml.TomlElement this[int index] { get => throw null; }
+        public Meziantou.Framework.Toml.Utf8TomlTokenFlags ValueFlags { get => throw null; }
+        public Meziantou.Framework.Toml.TomlValueKind ValueKind { get => throw null; }
+        public Meziantou.Framework.Toml.TomlElement Clone() => throw null;
+        public Meziantou.Framework.Toml.TomlElement.ArrayEnumerator EnumerateArray() => throw null;
+        public Meziantou.Framework.Toml.TomlElement.TableEnumerator EnumerateTable() => throw null;
+        public bool Equals(Meziantou.Framework.Toml.TomlElement other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public int GetArrayLength() => throw null;
+        public bool GetBoolean() => throw null;
+        public double GetDouble() => throw null;
+        public override int GetHashCode() => throw null;
+        public long GetInt64() => throw null;
+        public Meziantou.Framework.Toml.TomlElement GetProperty(System.ReadOnlySpan<byte> utf8PropertyName) => throw null;
+        public Meziantou.Framework.Toml.TomlElement GetProperty(string propertyName) => throw null;
+        public int GetPropertyCount() => throw null;
+        public string GetRawText() => throw null;
+        public System.ReadOnlySpan<byte> GetRawUtf8Text() => throw null;
+        public Meziantou.Framework.Toml.Text.TomlSourceSpan? GetSourceSpan() => throw null;
+        public string GetString() => throw null;
+        public Meziantou.Framework.Toml.TomlDateTime GetTomlDateTime() => throw null;
+        public override string ToString() => throw null;
+        public bool TryGetDecimal(out decimal value) => throw null;
+        public bool TryGetDouble(out double value) => throw null;
+        public bool TryGetInt32(out int value) => throw null;
+        public bool TryGetInt64(out long value) => throw null;
+        public bool TryGetProperty(System.ReadOnlySpan<byte> utf8PropertyName, out Meziantou.Framework.Toml.TomlElement value) => throw null;
+        public bool TryGetProperty(System.ReadOnlySpan<char> propertyName, out Meziantou.Framework.Toml.TomlElement value) => throw null;
+        public bool TryGetProperty(string propertyName, out Meziantou.Framework.Toml.TomlElement value) => throw null;
+        public bool TryGetTomlDateTime(out Meziantou.Framework.Toml.TomlDateTime value) => throw null;
+        public bool ValueEquals(System.ReadOnlySpan<byte> utf8Text) => throw null;
+        public bool ValueEquals(System.ReadOnlySpan<char> text) => throw null;
+        public bool ValueEquals(string? text) => throw null;
+        public void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
+        public static bool operator ==(Meziantou.Framework.Toml.TomlElement left, Meziantou.Framework.Toml.TomlElement right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Toml.TomlElement left, Meziantou.Framework.Toml.TomlElement right) => throw null;
+        public struct ArrayEnumerator : System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.TomlElement>, System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.TomlElement>, System.Collections.IEnumerable, System.Collections.IEnumerator, System.IDisposable
+        {
+            public readonly Meziantou.Framework.Toml.TomlElement Current { get => throw null; }
+            readonly object System.Collections.IEnumerator.Current { get => throw null; }
+            public readonly void Dispose() { }
+            public readonly Meziantou.Framework.Toml.TomlElement.ArrayEnumerator GetEnumerator() => throw null;
+            System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.TomlElement> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.TomlElement>.GetEnumerator() => throw null;
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+            public bool MoveNext() => throw null;
+            public void Reset() { }
+        }
+        public struct TableEnumerator : System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.TomlProperty>, System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.TomlProperty>, System.Collections.IEnumerable, System.Collections.IEnumerator, System.IDisposable
+        {
+            public readonly Meziantou.Framework.Toml.TomlProperty Current { get => throw null; }
+            readonly object System.Collections.IEnumerator.Current { get => throw null; }
+            public readonly void Dispose() { }
+            public readonly Meziantou.Framework.Toml.TomlElement.TableEnumerator GetEnumerator() => throw null;
+            System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.TomlProperty> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.TomlProperty>.GetEnumerator() => throw null;
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+            public bool MoveNext() => throw null;
+            public void Reset() { }
+        }
+    }
+
     public sealed class TomlException : System.Exception
     {
         public int? Column { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.DiagnosticsBag Diagnostics { get => throw null; }
+        public Meziantou.Framework.Toml.DiagnosticsBag Diagnostics { get => throw null; }
         public int? Line { get => throw null; }
         public override string Message { get => throw null; }
         public int? Offset { get => throw null; }
         public string? SourceName { get => throw null; }
         public Meziantou.Framework.Toml.Text.TomlSourceSpan? Span { get => throw null; }
-        public TomlException(Meziantou.Framework.Toml.Syntax.DiagnosticsBag diagnostics) { }
+        public TomlException(Meziantou.Framework.Toml.DiagnosticsBag diagnostics) { }
         public TomlException(string message) { }
         public TomlException(Meziantou.Framework.Toml.Text.TomlSourceSpan span, string message) { }
         public TomlException(string message, System.Exception innerException) { }
@@ -122,6 +247,14 @@ namespace Meziantou.Framework.Toml
         Never = 0,
         WhenSmall = 1,
         Always = 2,
+    }
+
+    public enum TomlIntegerFormat
+    {
+        Decimal = 0,
+        Hexadecimal = 1,
+        Octal = 2,
+        Binary = 3,
     }
 
     public enum TomlKnownNamingPolicy
@@ -179,6 +312,18 @@ namespace Meziantou.Framework.Toml
         public static bool operator !=(Meziantou.Framework.Toml.TomlPolymorphismOptions? left, Meziantou.Framework.Toml.TomlPolymorphismOptions? right) => throw null;
     }
 
+    [System.Diagnostics.DebuggerDisplay("{Name,nq} = {Value}")]
+    public readonly struct TomlProperty
+    {
+        public string Name { get => throw null; }
+        public Meziantou.Framework.Toml.Utf8TomlTokenFlags NameFlags { get => throw null; }
+        public Meziantou.Framework.Toml.TomlElement Value { get => throw null; }
+        public bool NameEquals(System.ReadOnlySpan<byte> utf8Text) => throw null;
+        public bool NameEquals(System.ReadOnlySpan<char> text) => throw null;
+        public bool NameEquals(string? text) => throw null;
+        public override string ToString() => throw null;
+    }
+
     public enum TomlRootValueHandling
     {
         Error = 0,
@@ -189,8 +334,10 @@ namespace Meziantou.Framework.Toml
     {
         [System.Diagnostics.CodeAnalysis.FeatureSwitchDefinition("Meziantou.Framework.Toml.TomlSerializer.IsReflectionEnabledByDefault")]
         public static bool IsReflectionEnabledByDefault { get => throw null; }
+        public static object? Deserialize(Meziantou.Framework.Toml.TomlDocument document, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(System.IO.Stream stream, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
+        public static object? Deserialize(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(string toml, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(System.IO.Stream stream, System.Type returnType, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
@@ -204,6 +351,11 @@ namespace Meziantou.Framework.Toml
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         public static object? Deserialize(string toml, System.Type returnType, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static T? Deserialize<T>(Meziantou.Framework.Toml.TomlDocument document, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        public static T? Deserialize<T>(Meziantou.Framework.Toml.TomlDocument document, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static T? Deserialize<T>(Meziantou.Framework.Toml.TomlDocument document, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) => throw null;
         public static T? Deserialize<T>(System.IO.Stream stream, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
@@ -214,6 +366,11 @@ namespace Meziantou.Framework.Toml
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         public static T? Deserialize<T>(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public static T? Deserialize<T>(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) => throw null;
+        public static T? Deserialize<T>(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        public static T? Deserialize<T>(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static T? Deserialize<T>(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) => throw null;
         public static T? Deserialize<T>(string toml, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
@@ -230,6 +387,7 @@ namespace Meziantou.Framework.Toml
         public static System.Threading.Tasks.ValueTask<T?> DeserializeAsync<T>(System.IO.Stream stream, Meziantou.Framework.Toml.TomlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.ValueTask<T?> DeserializeAsync<T>(System.IO.Stream stream, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static string Serialize(object? value, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
+        public static void Serialize(System.Buffers.IBufferWriter<byte> utf8Destination, object? value, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) { }
         public static void Serialize(System.IO.Stream stream, object? value, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) { }
         public static void Serialize(System.IO.TextWriter writer, object? value, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) { }
         public static string Serialize(object? value, System.Type inputType, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
@@ -249,6 +407,11 @@ namespace Meziantou.Framework.Toml
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         public static string Serialize<T>(T value, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public static string Serialize<T>(T value, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) => throw null;
+        public static void Serialize<T>(System.Buffers.IBufferWriter<byte> utf8Destination, T value, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) { }
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        public static void Serialize<T>(System.Buffers.IBufferWriter<byte> utf8Destination, T value, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) { }
+        public static void Serialize<T>(System.Buffers.IBufferWriter<byte> utf8Destination, T value, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) { }
         public static void Serialize<T>(System.IO.Stream stream, T value, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) { }
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
@@ -269,6 +432,12 @@ namespace Meziantou.Framework.Toml
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         public static System.Threading.Tasks.Task SerializeAsync<T>(System.IO.Stream stream, T value, Meziantou.Framework.Toml.TomlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static System.Threading.Tasks.Task SerializeAsync<T>(System.IO.Stream stream, T value, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static byte[] SerializeToUtf8Bytes(object? value, Meziantou.Framework.Toml.TomlTypeInfo typeInfo) => throw null;
+        public static byte[] SerializeToUtf8Bytes<T>(T value, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context) => throw null;
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
+        public static byte[] SerializeToUtf8Bytes<T>(T value, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static byte[] SerializeToUtf8Bytes<T>(T value, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo) => throw null;
         public static bool TryDeserialize(System.IO.Stream stream, Meziantou.Framework.Toml.TomlTypeInfo typeInfo, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out object? value) => throw null;
         public static bool TryDeserialize(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlTypeInfo typeInfo, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out object? value) => throw null;
         public static bool TryDeserialize(string toml, Meziantou.Framework.Toml.TomlTypeInfo typeInfo, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out object? value) => throw null;
@@ -294,6 +463,7 @@ namespace Meziantou.Framework.Toml
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
         public static bool TryDeserialize<T>(System.IO.TextReader reader, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static bool TryDeserialize<T>(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value) => throw null;
         public static bool TryDeserialize<T>(string toml, Meziantou.Framework.Toml.Serialization.TomlSerializerContext context, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value) => throw null;
         public static bool TryDeserialize<T>(string toml, Meziantou.Framework.Toml.TomlTypeInfo<T> typeInfo, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value) => throw null;
         [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based TOML serialization is not compatible with trimming/NativeAOT. Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.")]
@@ -406,6 +576,167 @@ namespace Meziantou.Framework.Toml
         Skip = 0,
         Disallow = 1,
     }
+
+    public enum TomlValueKind : byte
+    {
+        Undefined = 0,
+        Table = 1,
+        Array = 2,
+        String = 3,
+        Integer = 4,
+        Float = 5,
+        Boolean = 6,
+        OffsetDateTime = 7,
+        LocalDateTime = 8,
+        LocalDate = 9,
+        LocalTime = 10,
+    }
+
+    public ref struct Utf8TomlReader
+    {
+        public readonly long BufferOffset { get => throw null; }
+        public readonly long BytesConsumed { get => throw null; }
+        public readonly int CurrentDepth { get => throw null; }
+        public readonly Meziantou.Framework.Toml.Utf8TomlReaderState CurrentState { get => throw null; }
+        public readonly bool IsFinalBlock { get => throw null; }
+        public readonly bool IsLastKeySegment { get => throw null; }
+        public readonly int LineNumber { get => throw null; }
+        public readonly Meziantou.Framework.Toml.Utf8TomlReaderOptions Options { get => throw null; }
+        public readonly Meziantou.Framework.Toml.Utf8TomlTokenFlags TokenFlags { get => throw null; }
+        public readonly System.ReadOnlySpan<byte> TokenSpan { get => throw null; }
+        public readonly int TokenStartIndex { get => throw null; }
+        public readonly Meziantou.Framework.Toml.Utf8TomlTokenType TokenType { get => throw null; }
+        public readonly bool ValueIsEscaped { get => throw null; }
+        public readonly System.ReadOnlySpan<byte> ValueSpan { get => throw null; }
+        public Utf8TomlReader(System.ReadOnlySpan<byte> utf8Toml, Meziantou.Framework.Toml.Utf8TomlReaderOptions options = default) { }
+        public Utf8TomlReader(System.ReadOnlySpan<byte> utf8Toml, bool isFinalBlock, Meziantou.Framework.Toml.Utf8TomlReaderState state) { }
+        public readonly int CopyString(System.Span<byte> utf8Destination) => throw null;
+        public readonly int CopyString(System.Span<char> destination) => throw null;
+        public readonly bool GetBoolean() => throw null;
+        public readonly double GetDouble() => throw null;
+        public readonly long GetInt64() => throw null;
+        public readonly string GetString() => throw null;
+        public readonly Meziantou.Framework.Toml.TomlDateTime GetTomlDateTime() => throw null;
+        public bool Read() => throw null;
+        public void Skip() { }
+        public readonly bool TryGetDateOnly(out System.DateOnly value) => throw null;
+        public readonly bool TryGetDateTimeOffset(out System.DateTimeOffset value) => throw null;
+        public readonly bool TryGetDecimal(out decimal value) => throw null;
+        public readonly bool TryGetDouble(out double value) => throw null;
+        public readonly bool TryGetInt64(out long value) => throw null;
+        public readonly bool TryGetTimeOnly(out System.TimeOnly value) => throw null;
+        public readonly bool TryGetTomlDateTime(out Meziantou.Framework.Toml.TomlDateTime value) => throw null;
+        public bool TrySkip() => throw null;
+        public readonly bool ValueTextEquals(System.ReadOnlySpan<byte> utf8Text) => throw null;
+        public readonly bool ValueTextEquals(System.ReadOnlySpan<char> text) => throw null;
+        public readonly bool ValueTextEquals(string? text) => throw null;
+    }
+
+    public struct Utf8TomlReaderOptions
+    {
+        public Meziantou.Framework.Toml.TomlCommentHandling CommentHandling { readonly get => throw null; set { } }
+        public int MaxDepth { readonly get => throw null; set { } }
+    }
+
+    public struct Utf8TomlReaderState
+    {
+        public readonly Meziantou.Framework.Toml.Utf8TomlReaderOptions Options { get => throw null; }
+        public Utf8TomlReaderState(Meziantou.Framework.Toml.Utf8TomlReaderOptions options) { }
+    }
+
+    [System.Flags]
+    public enum Utf8TomlTokenFlags : ushort
+    {
+        None = 0,
+        LastKeySegment = 1,
+        HeaderKey = 2,
+        Basic = 4,
+        Literal = 8,
+        Multiline = 16,
+        RawValue = 32,
+        Hexadecimal = 64,
+        Octal = 128,
+        Binary = 256,
+        HasUnderscores = 512,
+        SpecialFloat = 1024,
+        UtcOffset = 2048,
+        TrailingComment = 4096,
+    }
+
+    public enum Utf8TomlTokenType : byte
+    {
+        None = 0,
+        TableHeader = 1,
+        ArrayOfTablesHeader = 2,
+        PropertyName = 3,
+        String = 4,
+        Integer = 5,
+        Float = 6,
+        Boolean = 7,
+        OffsetDateTime = 8,
+        LocalDateTime = 9,
+        LocalDate = 10,
+        LocalTime = 11,
+        StartArray = 12,
+        EndArray = 13,
+        StartInlineTable = 14,
+        EndInlineTable = 15,
+        Comment = 16,
+    }
+
+    public sealed class Utf8TomlWriter : System.IAsyncDisposable, System.IDisposable
+    {
+        public long BytesCommitted { get => throw null; }
+        public int BytesPending { get => throw null; }
+        public int CurrentDepth { get => throw null; }
+        public Meziantou.Framework.Toml.Utf8TomlWriterOptions Options { get => throw null; }
+        public Utf8TomlWriter(System.Buffers.IBufferWriter<byte> bufferWriter, Meziantou.Framework.Toml.Utf8TomlWriterOptions options = default) { }
+        public Utf8TomlWriter(System.IO.Stream utf8Stream, Meziantou.Framework.Toml.Utf8TomlWriterOptions options = default) { }
+        public void Dispose() { }
+        public System.Threading.Tasks.ValueTask DisposeAsync() => throw null;
+        public void Flush() { }
+        public System.Threading.Tasks.Task FlushAsync(System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public void Reset() { }
+        public void Reset(System.Buffers.IBufferWriter<byte> bufferWriter) { }
+        public void Reset(System.IO.Stream utf8Stream) { }
+        public void WriteArrayOfTablesHeader(System.ReadOnlySpan<byte> utf8Key) { }
+        public void WriteArrayOfTablesHeader(params System.ReadOnlySpan<string> keys) { }
+        public void WriteBlankLine() { }
+        public void WriteBooleanValue(bool value) { }
+        public void WriteComment(System.ReadOnlySpan<char> text) { }
+        public void WriteComment(string text) { }
+        public void WriteDateTimeValue(Meziantou.Framework.Toml.TomlDateTime value) { }
+        public void WriteDateTimeValue(System.DateOnly value) { }
+        public void WriteDateTimeValue(System.DateTimeOffset value) { }
+        public void WriteDateTimeValue(System.TimeOnly value) { }
+        public void WriteDottedPropertyName(params System.ReadOnlySpan<string> segments) { }
+        public void WriteEndArray() { }
+        public void WriteEndInlineTable() { }
+        public void WriteFloatValue(decimal value) { }
+        public void WriteFloatValue(double value) { }
+        public void WriteFloatValue(float value) { }
+        public void WriteIntegerValue(long value, Meziantou.Framework.Toml.TomlIntegerFormat format = Meziantou.Framework.Toml.TomlIntegerFormat.Decimal) { }
+        public void WritePropertyName(System.ReadOnlySpan<byte> utf8Name) { }
+        public void WritePropertyName(System.ReadOnlySpan<char> name) { }
+        public void WritePropertyName(string name) { }
+        public void WriteRawValue(System.ReadOnlySpan<byte> utf8Value, bool skipInputValidation = false) { }
+        public void WriteRawValue(string value, bool skipInputValidation = false) { }
+        public void WriteStartArray() { }
+        public void WriteStartInlineTable() { }
+        public void WriteStringValue(System.ReadOnlySpan<byte> utf8Value, Meziantou.Framework.Toml.TomlStringStyle style = Meziantou.Framework.Toml.TomlStringStyle.Basic) { }
+        public void WriteStringValue(System.ReadOnlySpan<char> value, Meziantou.Framework.Toml.TomlStringStyle style = Meziantou.Framework.Toml.TomlStringStyle.Basic) { }
+        public void WriteStringValue(string value, Meziantou.Framework.Toml.TomlStringStyle style = Meziantou.Framework.Toml.TomlStringStyle.Basic) { }
+        public void WriteTableHeader(System.ReadOnlySpan<byte> utf8Key) { }
+        public void WriteTableHeader(params System.ReadOnlySpan<string> keys) { }
+    }
+
+    public struct Utf8TomlWriterOptions
+    {
+        public bool AllowHexEscapes { readonly get => throw null; set { } }
+        public int MaxDepth { readonly get => throw null; set { } }
+        public Meziantou.Framework.Toml.TomlNewLineKind NewLine { readonly get => throw null; set { } }
+        public bool SkipValidation { readonly get => throw null; set { } }
+    }
 }
 namespace Meziantou.Framework.Toml.Helpers
 {
@@ -415,315 +746,188 @@ namespace Meziantou.Framework.Toml.Helpers
         public static string ToString(bool b) => throw null;
         public static string ToString(double value) => throw null;
         public static string ToString(float value) => throw null;
-        public static string ToString(System.DateOnly dateOnly, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(System.DateTime dateTime, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(System.DateTimeOffset dateTimeOffset, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(System.TimeOnly timeOnly, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(byte u8, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(int i32, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(long i64, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(sbyte i8, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(short i16, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(string s, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(uint u32, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(ulong u64, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
-        public static string ToString(ushort u16, Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(System.DateOnly dateOnly, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(System.DateTime dateTime, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(System.DateTimeOffset dateTimeOffset, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(System.TimeOnly timeOnly, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(byte u8, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(int i32, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(long i64, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(sbyte i8, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(short i16, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(string s, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(uint u32, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(ulong u64, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
+        public static string ToString(ushort u16, Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind displayKind) => throw null;
     }
 }
-namespace Meziantou.Framework.Toml.Model
+namespace Meziantou.Framework.Toml.Nodes
 {
-    public enum ObjectKind
-    {
-        InlineTable = 0,
-        Table = 1,
-        TableArray = 2,
-        Array = 3,
-        Boolean = 4,
-        String = 5,
-        Integer = 6,
-        Float = 7,
-        OffsetDateTimeByZ = 8,
-        OffsetDateTimeByNumber = 9,
-        LocalDateTime = 10,
-        LocalDate = 11,
-        LocalTime = 12,
-    }
-
-    public sealed class TomlArray : Meziantou.Framework.Toml.Model.TomlObject, System.Collections.Generic.ICollection<object?>, System.Collections.Generic.IEnumerable<object?>, System.Collections.Generic.IList<object?>, System.Collections.IEnumerable
+    public sealed class TomlArray : Meziantou.Framework.Toml.Nodes.TomlNode, System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlNode>, System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlNode>, System.Collections.Generic.IList<Meziantou.Framework.Toml.Nodes.TomlNode>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
-        public bool IsReadOnly { get => throw null; }
-        public object? this[int index] { get => throw null; set { } }
-        public TomlArray() : base(default(Meziantou.Framework.Toml.Model.ObjectKind)) { }
-        public TomlArray(int capacity) : base(default(Meziantou.Framework.Toml.Model.ObjectKind)) { }
-        public void Add(object? item) { }
+        bool System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlNode>.IsReadOnly { get => throw null; }
+        public new Meziantou.Framework.Toml.Nodes.TomlNode this[int index] { get => throw null; set { } }
+        public TomlArray(params System.ReadOnlySpan<Meziantou.Framework.Toml.Nodes.TomlNode> items) { }
+        public void Add(Meziantou.Framework.Toml.Nodes.TomlNode item) { }
         public void Clear() { }
-        public bool Contains(object? item) => throw null;
-        public void CopyTo(object?[] array, int arrayIndex) { }
-        public System.Collections.Generic.List<object?>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<object?> System.Collections.Generic.IEnumerable<System.Object>.GetEnumerator() => throw null;
+        public bool Contains(Meziantou.Framework.Toml.Nodes.TomlNode item) => throw null;
+        public void CopyTo(Meziantou.Framework.Toml.Nodes.TomlNode[] array, int arrayIndex) { }
+        public override Meziantou.Framework.Toml.Nodes.TomlNode DeepClone() => throw null;
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.Nodes.TomlNode>.Enumerator GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.Nodes.TomlNode> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlNode>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
-        public int IndexOf(object? item) => throw null;
-        public void Insert(int index, object? item) { }
-        public bool Remove(object? item) => throw null;
+        public override Meziantou.Framework.Toml.TomlValueKind GetValueKind() => throw null;
+        public int IndexOf(Meziantou.Framework.Toml.Nodes.TomlNode item) => throw null;
+        public void Insert(int index, Meziantou.Framework.Toml.Nodes.TomlNode item) { }
+        public bool Remove(Meziantou.Framework.Toml.Nodes.TomlNode item) => throw null;
         public void RemoveAt(int index) { }
+        public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
     }
 
-    public abstract class TomlObject
+    public abstract class TomlNode
     {
-        public Meziantou.Framework.Toml.Model.ObjectKind Kind { get => throw null; }
-        protected TomlObject(Meziantou.Framework.Toml.Model.ObjectKind kind) { }
+        public Meziantou.Framework.Toml.Nodes.TomlNode this[int index] { get => throw null; set { } }
+        public Meziantou.Framework.Toml.Nodes.TomlNode? this[string key] { get => throw null; set { } }
+        public Meziantou.Framework.Toml.Nodes.TomlNode? Parent { get => throw null; }
+        public Meziantou.Framework.Toml.Nodes.TomlNode Root { get => throw null; }
+        public Meziantou.Framework.Toml.Nodes.TomlArray AsArray() => throw null;
+        public Meziantou.Framework.Toml.Nodes.TomlTable AsTable() => throw null;
+        public Meziantou.Framework.Toml.Nodes.TomlTableArray AsTableArray() => throw null;
+        public Meziantou.Framework.Toml.Nodes.TomlValue AsValue() => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlNode Create(Meziantou.Framework.Toml.TomlElement element) => throw null;
+        public abstract Meziantou.Framework.Toml.Nodes.TomlNode DeepClone();
+        public static bool DeepEquals(Meziantou.Framework.Toml.Nodes.TomlNode? node1, Meziantou.Framework.Toml.Nodes.TomlNode? node2) => throw null;
+        public string GetPath() => throw null;
+        public T GetValue<T>() => throw null;
+        public abstract Meziantou.Framework.Toml.TomlValueKind GetValueKind();
+        public override string ToString() => throw null;
+        public string ToTomlString(Meziantou.Framework.Toml.Utf8TomlWriterOptions options = default) => throw null;
+        public abstract void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer);
+        public static explicit operator Meziantou.Framework.Toml.TomlDateTime(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator System.DateOnly(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator System.DateTime(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator System.DateTimeOffset(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator System.TimeOnly(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator bool(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator decimal(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator double(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator float(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator int(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public static explicit operator long(Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("value")]
+        public static explicit operator string?(Meziantou.Framework.Toml.Nodes.TomlNode? value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(Meziantou.Framework.Toml.TomlDateTime value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(System.DateOnly value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(System.DateTime value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(System.DateTimeOffset value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(System.TimeOnly value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(bool value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(decimal value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(double value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(float value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(int value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(long value) => throw null;
+        public static implicit operator Meziantou.Framework.Toml.Nodes.TomlNode(string value) => throw null;
     }
 
-    [System.Diagnostics.DebuggerDisplay("{_properties}")]
-    public class TomlPropertiesMetadata
-    {
-        public void Clear() { }
-        public bool ContainsProperty(string propertyKey) => throw null;
-        public void SetProperty(string propertyKey, Meziantou.Framework.Toml.Model.TomlPropertyMetadata propertyMetadata) { }
-        public bool TryGetProperty(string propertyKey, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Model.TomlPropertyMetadata? propertyMetadata) => throw null;
-    }
-
-    public enum TomlPropertyDisplayKind
-    {
-        Default = 0,
-        OffsetDateTimeByZ = 1,
-        OffsetDateTimeByNumber = 2,
-        LocalDateTime = 3,
-        LocalDate = 4,
-        LocalTime = 5,
-        IntegerHexadecimal = 6,
-        IntegerOctal = 7,
-        IntegerBinary = 8,
-        StringMulti = 9,
-        StringLiteral = 10,
-        StringLiteralMulti = 11,
-        InlineTable = 12,
-        NoInline = 13,
-    }
-
-    public class TomlPropertyMetadata
-    {
-        public bool? AllowHexEscapes { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Model.TomlPropertyDisplayKind DisplayKind { get => throw null; set { } }
-        public Meziantou.Framework.Toml.TomlInlineTablePolicy? InlineTablePolicy { get => throw null; set { } }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata>? LeadingTrivia { get => throw null; set { } }
-        public bool? PreferLiteralWhenNoEscapes { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SourceSpan Span { get => throw null; set { } }
-        public Meziantou.Framework.Toml.TomlStringStyle? StringStyle { get => throw null; set { } }
-        public Meziantou.Framework.Toml.TomlTableArrayStyle? TableArrayStyle { get => throw null; set { } }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata>? TrailingTrivia { get => throw null; set { } }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata>? TrailingTriviaAfterEndOfLine { get => throw null; set { } }
-    }
-
-    public struct TomlSyntaxTriviaMetadata : System.IEquatable<Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata>
-    {
-        public Meziantou.Framework.Toml.Syntax.TokenKind Kind { readonly get => throw null; set { } }
-        public string? Text { readonly get => throw null; set { } }
-        public TomlSyntaxTriviaMetadata(Meziantou.Framework.Toml.Syntax.TokenKind Kind, string? Text) { }
-        public readonly void Deconstruct(out Meziantou.Framework.Toml.Syntax.TokenKind Kind, out string? Text) => throw null;
-        public readonly bool Equals(Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata other) => throw null;
-        #nullable disable
-        public readonly override bool Equals(object obj) => throw null;
-        #nullable restore
-        public readonly override int GetHashCode() => throw null;
-        #nullable disable
-        public readonly override string ToString() => throw null;
-        #nullable restore
-        public static bool operator ==(Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata left, Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata left, Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata right) => throw null;
-        public static implicit operator Meziantou.Framework.Toml.Model.TomlSyntaxTriviaMetadata(Meziantou.Framework.Toml.Syntax.SyntaxTrivia trivia) => throw null;
-    }
-
-    public sealed class TomlTable : Meziantou.Framework.Toml.Model.TomlObject, System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, object>>, System.Collections.Generic.IDictionary<string, object>, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, object>>, System.Collections.IEnumerable
+    public sealed class TomlTable : Meziantou.Framework.Toml.Nodes.TomlNode, System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.Generic.IDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.Generic.IReadOnlyCollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.Generic.IReadOnlyDictionary<string, Meziantou.Framework.Toml.Nodes.TomlNode>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
-        public bool IsReadOnly { get => throw null; }
-        public object this[string key] { get => throw null; set { } }
+        public bool IsInline { get => throw null; set { } }
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.IsReadOnly { get => throw null; }
+        public new Meziantou.Framework.Toml.Nodes.TomlNode? this[string key] { get => throw null; set { } }
+        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; set { } }
+        Meziantou.Framework.Toml.Nodes.TomlNode System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.this[string key] { get => throw null; }
         public System.Collections.Generic.ICollection<string> Keys { get => throw null; }
-        public System.Collections.Generic.ICollection<object> Values { get => throw null; }
-        public TomlTable() : base(default(Meziantou.Framework.Toml.Model.ObjectKind)) { }
-        public TomlTable(bool inline) : base(default(Meziantou.Framework.Toml.Model.ObjectKind)) { }
-        public void Add(string key, object value) { }
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,System.Object>>.Add(System.Collections.Generic.KeyValuePair<string, object> item) { }
+        System.Collections.Generic.IEnumerable<string> System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.Keys { get => throw null; }
+        public System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlNode> Values { get => throw null; }
+        System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlNode> System.Collections.Generic.IReadOnlyDictionary<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>.Values { get => throw null; }
+        public TomlTable(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>> properties) { }
+        public TomlTable(bool inline) { }
+        public void Add(string key, Meziantou.Framework.Toml.Nodes.TomlNode value) { }
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Add(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) { }
         public void Clear() { }
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,System.Object>>.Contains(System.Collections.Generic.KeyValuePair<string, object> item) => throw null;
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Contains(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
         public bool ContainsKey(string key) => throw null;
-        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,System.Object>>.CopyTo(System.Collections.Generic.KeyValuePair<string, object>[] array, int arrayIndex) { }
-        public Meziantou.Framework.Toml.Model.TomlTable.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, object>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String,System.Object>>.GetEnumerator() => throw null;
+        void System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.CopyTo(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>[] array, int arrayIndex) { }
+        public override Meziantou.Framework.Toml.Nodes.TomlNode DeepClone() => throw null;
+        public Meziantou.Framework.Toml.Nodes.TomlTable.Enumerator GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public override Meziantou.Framework.Toml.TomlValueKind GetValueKind() => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(System.IO.Stream utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlTable Parse(string toml, Meziantou.Framework.Toml.TomlDocumentOptions options = default) => throw null;
         public bool Remove(string key) => throw null;
-        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,System.Object>>.Remove(System.Collections.Generic.KeyValuePair<string, object> item) => throw null;
-        public bool TryGetValue(string key, out object value) => throw null;
-        public struct Enumerator : System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, object>>, System.Collections.IEnumerator, System.IDisposable
+        bool System.Collections.Generic.ICollection<System.Collections.Generic.KeyValuePair<System.String,Meziantou.Framework.Toml.Nodes.TomlNode>>.Remove(System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> item) => throw null;
+        public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Meziantou.Framework.Toml.Nodes.TomlNode value) => throw null;
+        public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
+        public struct Enumerator : System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode>>, System.Collections.IEnumerator, System.IDisposable
         {
-            public System.Collections.Generic.KeyValuePair<string, object> Current { get => throw null; }
-            object System.Collections.IEnumerator.Current { get => throw null; }
-            public void Dispose() { }
+            public readonly System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.Toml.Nodes.TomlNode> Current { get => throw null; }
+            readonly object System.Collections.IEnumerator.Current { get => throw null; }
+            public readonly void Dispose() { }
             public bool MoveNext() => throw null;
-            public void Reset() { }
+            public readonly void Reset() { }
         }
     }
 
-    public sealed class TomlTableArray : Meziantou.Framework.Toml.Model.TomlObject, System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Model.TomlTable>, System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Model.TomlTable>, System.Collections.Generic.IList<Meziantou.Framework.Toml.Model.TomlTable>, System.Collections.IEnumerable
+    public sealed class TomlTableArray : Meziantou.Framework.Toml.Nodes.TomlNode, System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlTable>, System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlTable>, System.Collections.Generic.IList<Meziantou.Framework.Toml.Nodes.TomlTable>, System.Collections.IEnumerable
     {
         public int Count { get => throw null; }
-        public bool IsReadOnly { get => throw null; }
-        public Meziantou.Framework.Toml.Model.TomlTable this[int index] { get => throw null; set { } }
-        public TomlTableArray() : base(default(Meziantou.Framework.Toml.Model.ObjectKind)) { }
-        public void Add(Meziantou.Framework.Toml.Model.TomlTable item) { }
+        bool System.Collections.Generic.ICollection<Meziantou.Framework.Toml.Nodes.TomlTable>.IsReadOnly { get => throw null; }
+        public new Meziantou.Framework.Toml.Nodes.TomlTable this[int index] { get => throw null; set { } }
+        public void Add(Meziantou.Framework.Toml.Nodes.TomlTable item) { }
         public void Clear() { }
-        public bool Contains(Meziantou.Framework.Toml.Model.TomlTable? item) => throw null;
-        public void CopyTo(Meziantou.Framework.Toml.Model.TomlTable[] array, int arrayIndex) { }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Model.TomlTable>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.Model.TomlTable> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Model.TomlTable>.GetEnumerator() => throw null;
+        public bool Contains(Meziantou.Framework.Toml.Nodes.TomlTable item) => throw null;
+        public void CopyTo(Meziantou.Framework.Toml.Nodes.TomlTable[] array, int arrayIndex) { }
+        public override Meziantou.Framework.Toml.Nodes.TomlNode DeepClone() => throw null;
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.Nodes.TomlTable>.Enumerator GetEnumerator() => throw null;
+        System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.Nodes.TomlTable> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Nodes.TomlTable>.GetEnumerator() => throw null;
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
-        public int IndexOf(Meziantou.Framework.Toml.Model.TomlTable? item) => throw null;
-        public void Insert(int index, Meziantou.Framework.Toml.Model.TomlTable item) { }
-        public bool Remove(Meziantou.Framework.Toml.Model.TomlTable? item) => throw null;
+        public override Meziantou.Framework.Toml.TomlValueKind GetValueKind() => throw null;
+        public int IndexOf(Meziantou.Framework.Toml.Nodes.TomlTable item) => throw null;
+        public void Insert(int index, Meziantou.Framework.Toml.Nodes.TomlTable item) { }
+        public bool Remove(Meziantou.Framework.Toml.Nodes.TomlTable item) => throw null;
         public void RemoveAt(int index) { }
-    }
-}
-namespace Meziantou.Framework.Toml.Parsing
-{
-    public static class SyntaxParser
-    {
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(Meziantou.Framework.Toml.Parsing.TomlLexer lexer, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(Meziantou.Framework.Toml.Parsing.TomlLexer lexer, Meziantou.Framework.Toml.TomlSerializerOptions options, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(System.IO.TextReader reader, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(string toml, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions options, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax Parse(string toml, Meziantou.Framework.Toml.TomlSerializerOptions options, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(Meziantou.Framework.Toml.Parsing.TomlLexer lexer, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(Meziantou.Framework.Toml.Parsing.TomlLexer lexer, Meziantou.Framework.Toml.TomlSerializerOptions options, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(System.IO.TextReader reader, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(string toml, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions options, string? sourceName = null, bool validate = true) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.DocumentSyntax ParseStrict(string toml, Meziantou.Framework.Toml.TomlSerializerOptions options, string? sourceName = null, bool validate = true) => throw null;
+        public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
     }
 
-    public sealed class TomlLexer
+    public abstract class TomlValue : Meziantou.Framework.Toml.Nodes.TomlNode, System.IEquatable<Meziantou.Framework.Toml.Nodes.TomlValue>
     {
-        public Meziantou.Framework.Toml.Parsing.TomlToken Current { get => throw null; }
-        public Meziantou.Framework.Toml.Text.TomlSourceSpan CurrentSpan { get => throw null; }
-        public System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.DiagnosticMessage> Errors { get => throw null; }
-        public bool HasErrors { get => throw null; }
-        public Meziantou.Framework.Toml.Parsing.TomlLexerMode Mode { get => throw null; set { } }
-        public string SourceName { get => throw null; }
-        public static Meziantou.Framework.Toml.Parsing.TomlLexer Create(System.IO.TextReader reader, string? sourceName = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlLexer Create(string toml, string? sourceName = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlLexer Create(System.IO.TextReader reader, Meziantou.Framework.Toml.Parsing.TomlLexerOptions lexerOptions, string? sourceName = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlLexer Create(string toml, Meziantou.Framework.Toml.Parsing.TomlLexerOptions lexerOptions, string? sourceName = null) => throw null;
-        public string? GetText(in Meziantou.Framework.Toml.Parsing.TomlToken token) => throw null;
-        public bool MoveNext() => throw null;
-    }
-
-    public enum TomlLexerMode
-    {
-        Key = 0,
-        Value = 1,
-    }
-
-    public sealed class TomlLexerOptions : System.IEquatable<Meziantou.Framework.Toml.Parsing.TomlLexerOptions>
-    {
-        public bool DecodeScalars { get => throw null; init { } }
-        public bool Equals(Meziantou.Framework.Toml.Parsing.TomlLexerOptions? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
+        public abstract object Value { get; }
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(Meziantou.Framework.Toml.TomlDateTime value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.DateOnly value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.DateTime value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.DateTimeOffset value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(System.TimeOnly value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(bool value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(decimal value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(double value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(float value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(int value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(long value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create(string value) => throw null;
+        public static Meziantou.Framework.Toml.Nodes.TomlValue Create<T>(T value) where T : notnull => throw null;
+        public bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Meziantou.Framework.Toml.Nodes.TomlValue? other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
         public override int GetHashCode() => throw null;
+        public new T GetValue<T>() => throw null;
+        public override Meziantou.Framework.Toml.TomlValueKind GetValueKind() => throw null;
         public override string ToString() => throw null;
-        public static bool operator ==(Meziantou.Framework.Toml.Parsing.TomlLexerOptions? left, Meziantou.Framework.Toml.Parsing.TomlLexerOptions? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Toml.Parsing.TomlLexerOptions? left, Meziantou.Framework.Toml.Parsing.TomlLexerOptions? right) => throw null;
-    }
-
-    public readonly struct TomlParseEvent
-    {
-        public int Column { get => throw null; }
-        public ulong Data { get => throw null; }
-        public Meziantou.Framework.Toml.Parsing.TomlParseEventKind Kind { get => throw null; }
-        public int Line { get => throw null; }
-        public string? PropertyName { get => throw null; }
-        public Meziantou.Framework.Toml.Text.TomlSourceSpan? Span { get => throw null; }
-        public string? StringValue { get => throw null; }
-        public bool GetBoolean() => throw null;
-        public double GetDouble() => throw null;
-        public long GetInt64() => throw null;
-        public string GetString() => throw null;
-        public Meziantou.Framework.Toml.TomlDateTime GetTomlDateTime() => throw null;
-    }
-
-    public enum TomlParseEventKind
-    {
-        None = 0,
-        StartDocument = 1,
-        EndDocument = 2,
-        StartTable = 3,
-        EndTable = 4,
-        PropertyName = 5,
-        StartArray = 6,
-        EndArray = 7,
-        String = 10,
-        Integer = 11,
-        Float = 12,
-        Boolean = 13,
-        DateTime = 14,
-    }
-
-    public sealed class TomlParser
-    {
-        public ref Meziantou.Framework.Toml.Parsing.TomlParseEvent Current { get => throw null; }
-        public int Depth { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.DiagnosticsBag Diagnostics { get => throw null; }
-        public bool HasErrors { get => throw null; }
-        public Meziantou.Framework.Toml.Parsing.TomlParserOptions ParserOptions { get => throw null; }
-        public string? SourceName { get => throw null; }
-        public static Meziantou.Framework.Toml.Parsing.TomlParser Create(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlParser Create(string toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlParser Create(System.IO.TextReader reader, Meziantou.Framework.Toml.Parsing.TomlParserOptions parserOptions, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
-        public static Meziantou.Framework.Toml.Parsing.TomlParser Create(string toml, Meziantou.Framework.Toml.Parsing.TomlParserOptions parserOptions, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
-        public string GetPropertyName() => throw null;
-        public string GetString() => throw null;
-        public bool MoveNext() => throw null;
-    }
-
-    public enum TomlParserMode
-    {
-        Strict = 0,
-        Tolerant = 1,
-    }
-
-    public sealed class TomlParserOptions : System.IEquatable<Meziantou.Framework.Toml.Parsing.TomlParserOptions>
-    {
-        public bool CaptureTrivia { get => throw null; init { } }
-        public bool DecodeScalars { get => throw null; init { } }
-        public bool EagerStringValues { get => throw null; init { } }
-        public Meziantou.Framework.Toml.Parsing.TomlParserMode Mode { get => throw null; init { } }
-        public bool Equals(Meziantou.Framework.Toml.Parsing.TomlParserOptions? other) => throw null;
-        public override bool Equals(object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        public override string ToString() => throw null;
-        public static bool operator ==(Meziantou.Framework.Toml.Parsing.TomlParserOptions? left, Meziantou.Framework.Toml.Parsing.TomlParserOptions? right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Toml.Parsing.TomlParserOptions? left, Meziantou.Framework.Toml.Parsing.TomlParserOptions? right) => throw null;
-    }
-
-    public readonly struct TomlToken
-    {
-        public ulong Data { get => throw null; }
-        public Meziantou.Framework.Toml.Text.TomlTextPosition End { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.TokenKind Kind { get => throw null; }
-        public int Length { get => throw null; }
-        public Meziantou.Framework.Toml.Text.TomlTextPosition Start { get => throw null; }
-        public string? StringValue { get => throw null; }
-        public TomlToken(Meziantou.Framework.Toml.Syntax.TokenKind kind, Meziantou.Framework.Toml.Text.TomlTextPosition start, Meziantou.Framework.Toml.Text.TomlTextPosition end, string? stringValue = null, ulong data = 0UL) { }
-        public override string ToString() => throw null;
+        public bool TryGetValue<T>([System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value) => throw null;
+        public override void WriteTo(Meziantou.Framework.Toml.Utf8TomlWriter writer) { }
+        public static bool operator ==(Meziantou.Framework.Toml.Nodes.TomlValue? left, Meziantou.Framework.Toml.Nodes.TomlValue? right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Toml.Nodes.TomlValue? left, Meziantou.Framework.Toml.Nodes.TomlValue? right) => throw null;
     }
 }
 namespace Meziantou.Framework.Toml.Serialization
 {
     public interface ITomlMetadataStore
     {
-        void SetProperties(object instance, Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? metadata);
-        bool TryGetProperties(object instance, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? metadata);
+        void SetProperties(object instance, Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata);
+        bool TryGetProperties(object instance, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata);
     }
 
     public interface ITomlOnDeserialized
@@ -853,8 +1057,8 @@ namespace Meziantou.Framework.Toml.Serialization
 
     public sealed class TomlMetadataStore : Meziantou.Framework.Toml.Serialization.ITomlMetadataStore
     {
-        public void SetProperties(object instance, Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? metadata) { }
-        public bool TryGetProperties(object instance, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? metadata) => throw null;
+        public void SetProperties(object instance, Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata) { }
+        public bool TryGetProperties(object instance, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata) => throw null;
     }
 
     [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
@@ -881,6 +1085,47 @@ namespace Meziantou.Framework.Toml.Serialization
         public override void Write(Meziantou.Framework.Toml.Serialization.TomlWriter writer, TBase value) { }
     }
 
+    [System.Diagnostics.DebuggerDisplay("{_properties}")]
+    public class TomlPropertiesMetadata
+    {
+        public void Clear() { }
+        public bool ContainsProperty(string propertyKey) => throw null;
+        public void SetProperty(string propertyKey, Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata propertyMetadata) { }
+        public bool TryGetProperty(string propertyKey, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata? propertyMetadata) => throw null;
+    }
+
+    public enum TomlPropertyDisplayKind
+    {
+        Default = 0,
+        OffsetDateTimeByZ = 1,
+        OffsetDateTimeByNumber = 2,
+        LocalDateTime = 3,
+        LocalDate = 4,
+        LocalTime = 5,
+        IntegerHexadecimal = 6,
+        IntegerOctal = 7,
+        IntegerBinary = 8,
+        StringMulti = 9,
+        StringLiteral = 10,
+        StringLiteralMulti = 11,
+        InlineTable = 12,
+        NoInline = 13,
+    }
+
+    public class TomlPropertyMetadata
+    {
+        public bool? AllowHexEscapes { get => throw null; set { } }
+        public Meziantou.Framework.Toml.Serialization.TomlPropertyDisplayKind DisplayKind { get => throw null; set { } }
+        public Meziantou.Framework.Toml.TomlInlineTablePolicy? InlineTablePolicy { get => throw null; set { } }
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata>? LeadingTrivia { get => throw null; set { } }
+        public bool? PreferLiteralWhenNoEscapes { get => throw null; set { } }
+        public Meziantou.Framework.Toml.Text.TomlSourceSpan Span { get => throw null; set { } }
+        public Meziantou.Framework.Toml.TomlStringStyle? StringStyle { get => throw null; set { } }
+        public Meziantou.Framework.Toml.TomlTableArrayStyle? TableArrayStyle { get => throw null; set { } }
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata>? TrailingTrivia { get => throw null; set { } }
+        public System.Collections.Generic.List<Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata>? TrailingTriviaAfterEndOfLine { get => throw null; set { } }
+    }
+
     [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
     public sealed class TomlPropertyNameAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
@@ -899,6 +1144,7 @@ namespace Meziantou.Framework.Toml.Serialization
     {
         public int Column { get => throw null; }
         public Meziantou.Framework.Toml.Text.TomlSourceSpan? CurrentSpan { get => throw null; }
+        public Meziantou.Framework.Toml.Serialization.TomlReaderState CurrentState { get => throw null; }
         public bool IsInlineContainer { get => throw null; }
         public int Line { get => throw null; }
         public Meziantou.Framework.Toml.TomlSerializerOptions Options { get => throw null; }
@@ -906,6 +1152,7 @@ namespace Meziantou.Framework.Toml.Serialization
         public string? SourceName { get => throw null; }
         public Meziantou.Framework.Toml.Serialization.TomlTokenType TokenType { get => throw null; }
         public static Meziantou.Framework.Toml.Serialization.TomlReader Create(System.IO.TextReader reader, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
+        public static Meziantou.Framework.Toml.Serialization.TomlReader Create(System.ReadOnlyMemory<byte> utf8Toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public static Meziantou.Framework.Toml.Serialization.TomlReader Create(string toml, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) => throw null;
         public Meziantou.Framework.Toml.TomlException CreateException(string message) => throw null;
         public bool GetBoolean() => throw null;
@@ -915,10 +1162,22 @@ namespace Meziantou.Framework.Toml.Serialization
         public string GetRawText() => throw null;
         public string GetString() => throw null;
         public Meziantou.Framework.Toml.TomlDateTime GetTomlDateTime() => throw null;
+        public bool PropertyNameEquals(System.ReadOnlySpan<byte> utf8Expected) => throw null;
         public bool PropertyNameEquals(string expected) => throw null;
         public bool Read() => throw null;
         public void Skip() { }
         public bool TryGetPropertyNameHash(out ulong hash) => throw null;
+    }
+
+    public readonly struct TomlReaderState : System.IEquatable<Meziantou.Framework.Toml.Serialization.TomlReaderState>
+    {
+        public Meziantou.Framework.Toml.Text.TomlSourceSpan? Span { get => throw null; }
+        public Meziantou.Framework.Toml.Serialization.TomlTokenType TokenType { get => throw null; }
+        public bool Equals(Meziantou.Framework.Toml.Serialization.TomlReaderState other) => throw null;
+        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
+        public override int GetHashCode() => throw null;
+        public static bool operator ==(Meziantou.Framework.Toml.Serialization.TomlReaderState left, Meziantou.Framework.Toml.Serialization.TomlReaderState right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Toml.Serialization.TomlReaderState left, Meziantou.Framework.Toml.Serialization.TomlReaderState right) => throw null;
     }
 
     [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
@@ -940,9 +1199,9 @@ namespace Meziantou.Framework.Toml.Serialization
         protected TomlSerializerContext(Meziantou.Framework.Toml.TomlSerializerOptions options) { }
         protected static object AddCollectionToSingleOrArrayCollection<T>(object existingValue, System.Collections.Generic.IEnumerable<T> incomingCollection) => throw null;
         protected static object AddSingleElementToSingleOrArrayCollection<T>(object existingValue, T element) => throw null;
-        protected static void ApplyPropertyMetadata(Meziantou.Framework.Toml.Serialization.TomlWriter writer, string name, Meziantou.Framework.Toml.Model.TomlPropertyMetadata metadata) { }
+        protected static void ApplyPropertyMetadata(Meziantou.Framework.Toml.Serialization.TomlWriter writer, string name, Meziantou.Framework.Toml.Serialization.TomlPropertyMetadata metadata) { }
         protected static void AttachPropertiesMetadata<T>(Meziantou.Framework.Toml.Serialization.TomlWriter writer, T value) { }
-        protected static Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? BeginPropertiesMetadata<T>(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
+        protected static Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? BeginPropertiesMetadata<T>(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         protected static bool CanPopulateSingleOrArrayCollection<T>(object existingValue) => throw null;
         protected static Meziantou.Framework.Toml.Serialization.TomlReader CaptureValue(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         protected static Meziantou.Framework.Toml.TomlTypeInfo<T> CreateAttributeConverterTypeInfo<T>(Meziantou.Framework.Toml.TomlSerializerOptions options, Meziantou.Framework.Toml.Serialization.TomlConverter converter) => throw null;
@@ -974,16 +1233,18 @@ namespace Meziantou.Framework.Toml.Serialization
         protected static Meziantou.Framework.Toml.TomlTypeInfo<TCollection> CreateSourceGeneratedMutableCollectionTypeInfo<TCollection, TElement>(Meziantou.Framework.Toml.Serialization.TomlSerializerContext context, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) where TCollection : System.Collections.Generic.ICollection<TElement>, new() => throw null;
         protected static Meziantou.Framework.Toml.TomlTypeInfo<T?> CreateSourceGeneratedNullableTypeInfo<T>(Meziantou.Framework.Toml.Serialization.TomlSerializerContext context, Meziantou.Framework.Toml.TomlSerializerOptions? options = null) where T : struct => throw null;
         protected static Meziantou.Framework.Toml.TomlTypeInfo<TEnum> CreateStringEnumTypeInfo<TEnum>(Meziantou.Framework.Toml.TomlSerializerOptions options) where TEnum : struct, System.Enum => throw null;
-        protected static void EndPropertiesMetadata<T>(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Model.TomlPropertiesMetadata? metadata, T value) { }
+        protected static void EndPropertiesMetadata<T>(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Serialization.TomlPropertiesMetadata? metadata, T value) { }
         protected static Meziantou.Framework.Toml.TomlTypeInfo<T> GetBuiltInTypeInfo<T>(Meziantou.Framework.Toml.TomlSerializerOptions options) => throw null;
         protected static int GetDeserializationDiagnosticCount(Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         public abstract Meziantou.Framework.Toml.TomlTypeInfo? GetTypeInfo(System.Type type, Meziantou.Framework.Toml.TomlSerializerOptions options);
+        protected static T? ReadValue<T>(Meziantou.Framework.Toml.TomlTypeInfo typeInfo, Meziantou.Framework.Toml.Serialization.TomlReader reader) => throw null;
         protected static void ReportDeserializationError(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Text.TomlSourceSpan? span, string message) { }
         protected static void ReportDuplicateKey(Meziantou.Framework.Toml.Serialization.TomlReader reader, string name) { }
         protected static Meziantou.Framework.Toml.TomlTypeInfo? ResolveRuntimeConverterTypeInfo(Meziantou.Framework.Toml.TomlSerializerOptions options, System.Type type, System.Type[]? ignoredConverterTypes) => throw null;
-        protected static void ThrowIfDeserializationDiagnostics(Meziantou.Framework.Toml.Serialization.TomlReader reader, int diagnosticCount, Meziantou.Framework.Toml.Text.TomlSourceSpan? tableStartSpan) { }
-        protected static bool TryAddDeserializationDiagnostic(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Serialization.TomlTokenType tokenType, Meziantou.Framework.Toml.Text.TomlSourceSpan? span, Meziantou.Framework.Toml.TomlException exception) => throw null;
+        protected static void ThrowIfDeserializationDiagnostics(Meziantou.Framework.Toml.Serialization.TomlReader reader, int diagnosticCount, Meziantou.Framework.Toml.Serialization.TomlReaderState tableStart) { }
+        protected static bool TryAddDeserializationDiagnostic(Meziantou.Framework.Toml.Serialization.TomlReader reader, Meziantou.Framework.Toml.Serialization.TomlReaderState startState, Meziantou.Framework.Toml.TomlException exception) => throw null;
         protected static void WritePropertyName(Meziantou.Framework.Toml.Serialization.TomlWriter writer, string name, Meziantou.Framework.Toml.TomlDottedKeyHandling? dottedKeyHandling) { }
+        protected static void WriteValue<T>(Meziantou.Framework.Toml.TomlTypeInfo typeInfo, Meziantou.Framework.Toml.Serialization.TomlWriter writer, T value) { }
     }
 
     [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
@@ -1066,6 +1327,31 @@ namespace Meziantou.Framework.Toml.Serialization
         DateTime = 14,
     }
 
+    public enum TomlTriviaKind
+    {
+        Whitespaces = 0,
+        NewLine = 1,
+        Comment = 2,
+    }
+
+    public struct TomlTriviaMetadata : System.IEquatable<Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata>
+    {
+        public Meziantou.Framework.Toml.Serialization.TomlTriviaKind Kind { readonly get => throw null; set { } }
+        public string? Text { readonly get => throw null; set { } }
+        public TomlTriviaMetadata(Meziantou.Framework.Toml.Serialization.TomlTriviaKind Kind, string? Text) { }
+        public readonly void Deconstruct(out Meziantou.Framework.Toml.Serialization.TomlTriviaKind Kind, out string? Text) => throw null;
+        public readonly bool Equals(Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata other) => throw null;
+        #nullable disable
+        public readonly override bool Equals(object obj) => throw null;
+        #nullable restore
+        public readonly override int GetHashCode() => throw null;
+        #nullable disable
+        public readonly override string ToString() => throw null;
+        #nullable restore
+        public static bool operator ==(Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata left, Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata left, Meziantou.Framework.Toml.Serialization.TomlTriviaMetadata right) => throw null;
+    }
+
     [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct, AllowMultiple = false)]
     public sealed class TomlUnmappedMemberHandlingAttribute : Meziantou.Framework.Toml.Serialization.TomlAttribute
     {
@@ -1093,498 +1379,9 @@ namespace Meziantou.Framework.Toml.Serialization
         public void WriteStartDocument() { }
         public void WriteStartInlineTable() { }
         public void WriteStartTable() { }
+        public void WriteStartTable(int capacity) { }
         public void WriteStartTableArray() { }
         public void WriteStringValue(string value) { }
-    }
-}
-namespace Meziantou.Framework.Toml.Syntax
-{
-    public sealed class ArrayItemSyntax : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Comma { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.ValueSyntax? Value { get => throw null; set { } }
-        public ArrayItemSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-    }
-
-    public sealed class ArraySyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? CloseBracket { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.ArrayItemSyntax> Items { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? OpenBracket { get => throw null; set { } }
-        public ArraySyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public ArraySyntax(int[] values) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public ArraySyntax(string[] values) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public abstract class BareKeyOrStringValueSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        protected BareKeyOrStringValueSyntax(Meziantou.Framework.Toml.Syntax.SyntaxKind kind) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-    }
-
-    public sealed class BareKeySyntax : Meziantou.Framework.Toml.Syntax.BareKeyOrStringValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Key { get => throw null; set { } }
-        public BareKeySyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public BareKeySyntax(string name) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        public static bool IsBareKey(string name) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class BooleanValueSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Token { get => throw null; set { } }
-        public bool Value { get => throw null; set { } }
-        public BooleanValueSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public BooleanValueSyntax(bool value) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class DateTimeValueSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Token { get => throw null; set { } }
-        public Meziantou.Framework.Toml.TomlDateTime Value { get => throw null; set { } }
-        public DateTimeValueSyntax(Meziantou.Framework.Toml.Syntax.SyntaxKind kind) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public class DiagnosticMessage
-    {
-        public Meziantou.Framework.Toml.Syntax.DiagnosticMessageKind Kind { get => throw null; }
-        public string Message { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SourceSpan Span { get => throw null; }
-        public DiagnosticMessage(Meziantou.Framework.Toml.Syntax.DiagnosticMessageKind kind, Meziantou.Framework.Toml.Syntax.SourceSpan span, string message) { }
-        public override string ToString() => throw null;
-    }
-
-    public enum DiagnosticMessageKind
-    {
-        Error = 0,
-        Warning = 1,
-    }
-
-    [System.Diagnostics.DebuggerDisplay("{Count} Errors: {HasErrors}")]
-    public class DiagnosticsBag : System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.DiagnosticMessage>, System.Collections.IEnumerable
-    {
-        public int Count { get => throw null; }
-        public bool HasErrors { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.DiagnosticMessage this[int index] { get => throw null; }
-        public DiagnosticsBag(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.DiagnosticMessage> messages) { }
-        public void Add(Meziantou.Framework.Toml.Syntax.DiagnosticMessage message) { }
-        public void AddRange(System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.DiagnosticMessage> messages) { }
-        public void Clear() { }
-        public void Error(Meziantou.Framework.Toml.Syntax.SourceSpan span, string text) { }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Syntax.DiagnosticMessage>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<Meziantou.Framework.Toml.Syntax.DiagnosticMessage> System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.DiagnosticMessage>.GetEnumerator() => throw null;
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
-        public override string ToString() => throw null;
-        public void Warning(Meziantou.Framework.Toml.Syntax.SourceSpan span, string text) { }
-    }
-
-    public sealed class DocumentSyntax : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.DiagnosticsBag Diagnostics { get => throw null; }
-        public bool HasByteOrderMark { get => throw null; set { } }
-        public bool HasErrors { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> KeyValues { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.TableSyntaxBase> Tables { get => throw null; }
-        public DocumentSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode GetChildImpl(int index) => throw null;
-    }
-
-    public sealed class DottedKeyItemSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Dot { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.BareKeyOrStringValueSyntax? Key { get => throw null; set { } }
-        public DottedKeyItemSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public DottedKeyItemSyntax(string key) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class FloatValueSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Token { get => throw null; set { } }
-        public double Value { get => throw null; set { } }
-        public FloatValueSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public FloatValueSyntax(double value) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class InlineTableItemSyntax : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Comma { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.KeyValueSyntax? KeyValue { get => throw null; set { } }
-        public InlineTableItemSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public InlineTableItemSyntax(Meziantou.Framework.Toml.Syntax.KeyValueSyntax keyValue) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-    }
-
-    public sealed class InlineTableSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? CloseBrace { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.InlineTableItemSyntax> Items { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? OpenBrace { get => throw null; set { } }
-        public InlineTableSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public InlineTableSyntax(params Meziantou.Framework.Toml.Syntax.KeyValueSyntax[] keyValues) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class IntegerValueSyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Token { get => throw null; set { } }
-        public long Value { get => throw null; set { } }
-        public IntegerValueSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public IntegerValueSyntax(long value) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class InvalidSyntaxToken : Meziantou.Framework.Toml.Syntax.SyntaxToken
-    {
-        public Meziantou.Framework.Toml.Syntax.TokenKind InvalidKind { get => throw null; set { } }
-    }
-
-    public sealed class KeySyntax : Meziantou.Framework.Toml.Syntax.ValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.DottedKeyItemSyntax> DotKeys { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.BareKeyOrStringValueSyntax? Key { get => throw null; set { } }
-        public KeySyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public KeySyntax(string key) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public KeySyntax(string key, string dotKey1) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class KeyValueSyntax : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? EndOfLineToken { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? EqualToken { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.KeySyntax? Key { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.ValueSyntax? Value { get => throw null; set { } }
-        public KeyValueSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public KeyValueSyntax(Meziantou.Framework.Toml.Syntax.KeySyntax key, Meziantou.Framework.Toml.Syntax.ValueSyntax value) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public KeyValueSyntax(string key, Meziantou.Framework.Toml.Syntax.ValueSyntax value) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public struct SourceSpan
-    {
-        public Meziantou.Framework.Toml.Syntax.TextPosition End;
-        public string FileName;
-        public Meziantou.Framework.Toml.Syntax.TextPosition Start;
-        public int Length { get => throw null; }
-        public int Offset { get => throw null; }
-        public SourceSpan(string fileName, Meziantou.Framework.Toml.Syntax.TextPosition start, Meziantou.Framework.Toml.Syntax.TextPosition end) { }
-        public override string ToString() => throw null;
-        public string ToStringSimple() => throw null;
-    }
-
-    public sealed class StringValueSyntax : Meziantou.Framework.Toml.Syntax.BareKeyOrStringValueSyntax
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? Token { get => throw null; set { } }
-        public string? Value { get => throw null; set { } }
-        public StringValueSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public StringValueSyntax(string text) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public static class SyntaxFactory
-    {
-        public static Meziantou.Framework.Toml.Syntax.SyntaxTrivia Comment(string comment) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.SyntaxToken NewLine() => throw null;
-        public static Meziantou.Framework.Toml.Syntax.SyntaxTrivia NewLineTrivia() => throw null;
-        public static Meziantou.Framework.Toml.Syntax.SyntaxToken Token(Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static Meziantou.Framework.Toml.Syntax.SyntaxTrivia Whitespace() => throw null;
-    }
-
-    public enum SyntaxKind
-    {
-        Array = 0,
-        ArrayItem = 1,
-        BasicKey = 2,
-        Boolean = 3,
-        OffsetDateTimeByZ = 4,
-        OffsetDateTimeByNumber = 5,
-        LocalDateTime = 6,
-        LocalDate = 7,
-        LocalTime = 8,
-        Document = 9,
-        DottedKeyItem = 10,
-        Float = 11,
-        InlineTable = 12,
-        Integer = 13,
-        Key = 14,
-        KeyValue = 15,
-        List = 16,
-        String = 17,
-        Table = 18,
-        TableArray = 19,
-        Token = 20,
-    }
-
-    public abstract class SyntaxList : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        protected readonly System.Collections.Generic.List<Meziantou.Framework.Toml.Syntax.SyntaxNode> Children;
-        public sealed override int ChildrenCount { get => throw null; }
-        protected SyntaxList() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode GetChildImpl(int index) => throw null;
-    }
-
-    public sealed class SyntaxList<TSyntaxNode> : Meziantou.Framework.Toml.Syntax.SyntaxList, System.Collections.Generic.IEnumerable<TSyntaxNode>, System.Collections.IEnumerable where TSyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public void Add(TSyntaxNode node) { }
-        public new TSyntaxNode? GetChild(int index) => throw null;
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode GetChildImpl(int index) => throw null;
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<TSyntaxNode>.Enumerator GetEnumerator() => throw null;
-        System.Collections.Generic.IEnumerator<TSyntaxNode> System.Collections.Generic.IEnumerable<TSyntaxNode>.GetEnumerator() => throw null;
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
-        public void RemoveChild(TSyntaxNode node) { }
-        public void RemoveChildAt(int index) { }
-        public struct Enumerator : System.Collections.Generic.IEnumerator<TSyntaxNode>, System.Collections.IEnumerator, System.IDisposable
-        {
-            public TSyntaxNode Current { get => throw null; }
-            object System.Collections.IEnumerator.Current { get => throw null; }
-            public Enumerator(System.Collections.Generic.List<Meziantou.Framework.Toml.Syntax.SyntaxNode> nodes) { }
-            public void Dispose() { }
-            public bool MoveNext() => throw null;
-            public void Reset() { }
-        }
-    }
-
-    public abstract class SyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxNodeBase
-    {
-        public abstract int ChildrenCount { get; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxKind Kind { get => throw null; }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Syntax.SyntaxTrivia>? LeadingTrivia { get => throw null; set { } }
-        public System.Collections.Generic.List<Meziantou.Framework.Toml.Syntax.SyntaxTrivia>? TrailingTrivia { get => throw null; set { } }
-        protected SyntaxNode(Meziantou.Framework.Toml.Syntax.SyntaxKind kind) { }
-        public Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChild(int index) => throw null;
-        protected abstract Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index);
-        protected void ParentToThis<TSyntaxNode>(ref TSyntaxNode? set, TSyntaxNode? node) where TSyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxNode { }
-        protected void ParentToThis<TSyntaxNode>(ref TSyntaxNode? set, TSyntaxNode? node, Meziantou.Framework.Toml.Syntax.TokenKind expectedKind) where TSyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxToken { }
-        protected void ParentToThis<TSyntaxNode>(ref TSyntaxNode? set, TSyntaxNode? node, Meziantou.Framework.Toml.Syntax.TokenKind expectedKind1, Meziantou.Framework.Toml.Syntax.TokenKind expectedKind2) where TSyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxToken { }
-        protected void ParentToThis<TSyntaxNode, TExpected>(ref TSyntaxNode? set, TSyntaxNode? node, bool expectedKindSuccess, TExpected expectedMessage) where TSyntaxNode : Meziantou.Framework.Toml.Syntax.SyntaxToken { }
-        public override string ToString() => throw null;
-        public void WriteTo(System.IO.TextWriter writer) { }
-    }
-
-    [System.Diagnostics.DebuggerDisplay("{ToDebuggerDisplay(),nq}")]
-    public abstract class SyntaxNodeBase
-    {
-        public Meziantou.Framework.Toml.Syntax.SourceSpan Span;
-        public Meziantou.Framework.Toml.Syntax.SyntaxNode? Parent { get => throw null; }
-        public abstract void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor);
-        protected virtual string ToDebuggerDisplay() => throw null;
-    }
-
-    public static class SyntaxNodeExtensions
-    {
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, Meziantou.Framework.Toml.Syntax.DateTimeValueSyntax value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, bool value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, double value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, int value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, int[] values) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, long value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, string value) { }
-        public static void Add(this Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> list, string name, string[] values) { }
-        public static T AddLeadingComment<T>(this T node, string comment) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddLeadingTrivia<T>(this T node, Meziantou.Framework.Toml.Syntax.SyntaxTrivia trivia) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddLeadingTriviaNewLine<T>(this T node) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddLeadingWhitespace<T>(this T node) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static Meziantou.Framework.Toml.Syntax.KeyValueSyntax AddTrailingComment(this Meziantou.Framework.Toml.Syntax.KeyValueSyntax keyValue, string comment) => throw null;
-        public static T AddTrailingComment<T>(this T node, string comment) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddTrailingTrivia<T>(this T node, Meziantou.Framework.Toml.Syntax.SyntaxTrivia trivia) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddTrailingTriviaNewLine<T>(this T node) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static T AddTrailingWhitespace<T>(this T node) where T : Meziantou.Framework.Toml.Syntax.SyntaxNode => throw null;
-        public static System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.SyntaxNodeBase> Descendants(this Meziantou.Framework.Toml.Syntax.SyntaxNode node, bool includeTokensCommentsAndWhitespaces = false) => throw null;
-        public static System.Collections.Generic.IEnumerable<Meziantou.Framework.Toml.Syntax.SyntaxNodeBase> Tokens(this Meziantou.Framework.Toml.Syntax.SyntaxNode node, bool includeCommentsAndWhitespaces = true) => throw null;
-    }
-
-    public class SyntaxToken : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public string? Text { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.TokenKind TokenKind { get => throw null; set { } }
-        public SyntaxToken() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public SyntaxToken(Meziantou.Framework.Toml.Syntax.TokenKind tokenKind, string? text) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class SyntaxTrivia : Meziantou.Framework.Toml.Syntax.SyntaxNodeBase
-    {
-        public Meziantou.Framework.Toml.Syntax.TokenKind Kind { get => throw null; set { } }
-        public string? Text { get => throw null; set { } }
-        public SyntaxTrivia(Meziantou.Framework.Toml.Syntax.TokenKind kind, string text) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public abstract class SyntaxVisitor
-    {
-        public virtual void DefaultVisit(Meziantou.Framework.Toml.Syntax.SyntaxNode? node) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.ArrayItemSyntax arrayItem) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.ArraySyntax array) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.BareKeySyntax bareKey) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.BooleanValueSyntax boolValue) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.DateTimeValueSyntax dateTime) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.DocumentSyntax document) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.DottedKeyItemSyntax dottedKeyItem) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.FloatValueSyntax floatValue) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.InlineTableItemSyntax inlineTableItem) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.InlineTableSyntax inlineTable) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.IntegerValueSyntax integerValue) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.KeySyntax key) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.KeyValueSyntax keyValue) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.StringValueSyntax stringValue) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.SyntaxList list) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.SyntaxToken token) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.SyntaxTrivia trivia) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.TableArraySyntax table) { }
-        public virtual void Visit(Meziantou.Framework.Toml.Syntax.TableSyntax table) { }
-    }
-
-    public sealed class TableArraySyntax : Meziantou.Framework.Toml.Syntax.TableSyntaxBase
-    {
-        public TableArraySyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public TableArraySyntax(Meziantou.Framework.Toml.Syntax.KeySyntax name) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public TableArraySyntax(string name) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public sealed class TableSyntax : Meziantou.Framework.Toml.Syntax.TableSyntaxBase
-    {
-        public TableSyntax() : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public TableSyntax(Meziantou.Framework.Toml.Syntax.KeySyntax name) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public TableSyntax(string name) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        public override void Accept(Meziantou.Framework.Toml.Syntax.SyntaxVisitor visitor) { }
-        protected override string ToDebuggerDisplay() => throw null;
-    }
-
-    public abstract class TableSyntaxBase : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        public override int ChildrenCount { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? CloseBracket { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? EndOfLineToken { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxList<Meziantou.Framework.Toml.Syntax.KeyValueSyntax> Items { get => throw null; }
-        public Meziantou.Framework.Toml.Syntax.KeySyntax? Name { get => throw null; set { } }
-        public Meziantou.Framework.Toml.Syntax.SyntaxToken? OpenBracket { get => throw null; set { } }
-        protected TableSyntaxBase(Meziantou.Framework.Toml.Syntax.SyntaxKind kind) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
-        protected override Meziantou.Framework.Toml.Syntax.SyntaxNode? GetChildImpl(int index) => throw null;
-    }
-
-    public struct TextPosition : System.IEquatable<Meziantou.Framework.Toml.Syntax.TextPosition>
-    {
-        public static readonly Meziantou.Framework.Toml.Syntax.TextPosition Eof;
-        public int Column { readonly get => throw null; set { } }
-        public int Line { readonly get => throw null; set { } }
-        public int Offset { readonly get => throw null; set { } }
-        public TextPosition(int offset, int line, int column) { }
-        public bool Equals(Meziantou.Framework.Toml.Syntax.TextPosition other) => throw null;
-        public override bool Equals([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => throw null;
-        public override int GetHashCode() => throw null;
-        public override string ToString() => throw null;
-        public static bool operator ==(Meziantou.Framework.Toml.Syntax.TextPosition left, Meziantou.Framework.Toml.Syntax.TextPosition right) => throw null;
-        public static bool operator !=(Meziantou.Framework.Toml.Syntax.TextPosition left, Meziantou.Framework.Toml.Syntax.TextPosition right) => throw null;
-    }
-
-    public enum TokenKind
-    {
-        Invalid = 0,
-        Eof = 1,
-        Whitespaces = 2,
-        NewLine = 3,
-        Comment = 4,
-        OffsetDateTimeByZ = 5,
-        OffsetDateTimeByNumber = 6,
-        LocalDateTime = 7,
-        LocalDate = 8,
-        LocalTime = 9,
-        Integer = 10,
-        IntegerHexa = 11,
-        IntegerOctal = 12,
-        IntegerBinary = 13,
-        Float = 14,
-        String = 15,
-        StringMulti = 16,
-        StringLiteral = 17,
-        StringLiteralMulti = 18,
-        Comma = 19,
-        Dot = 20,
-        Equal = 21,
-        OpenBracket = 22,
-        OpenBracketDouble = 23,
-        CloseBracket = 24,
-        CloseBracketDouble = 25,
-        OpenBrace = 26,
-        CloseBrace = 27,
-        True = 28,
-        False = 29,
-        Infinite = 30,
-        PositiveInfinite = 31,
-        NegativeInfinite = 32,
-        Nan = 33,
-        PositiveNan = 34,
-        NegativeNan = 35,
-        BasicKey = 36,
-    }
-
-    public static class TokenKindExtensions
-    {
-        public static bool IsDateTime(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static bool IsFloat(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static bool IsHidden(this Meziantou.Framework.Toml.Syntax.TokenKind tokenKind, bool hideNewLine = true) => throw null;
-        public static bool IsInteger(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static bool IsString(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static bool IsToken(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static bool IsTrivia(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-        public static string? ToText(this Meziantou.Framework.Toml.Syntax.TokenKind kind) => throw null;
-    }
-
-    public abstract class ValueSyntax : Meziantou.Framework.Toml.Syntax.SyntaxNode
-    {
-        protected ValueSyntax(Meziantou.Framework.Toml.Syntax.SyntaxKind kind) : base(default(Meziantou.Framework.Toml.Syntax.SyntaxKind)) { }
     }
 }
 namespace Meziantou.Framework.Toml.Text

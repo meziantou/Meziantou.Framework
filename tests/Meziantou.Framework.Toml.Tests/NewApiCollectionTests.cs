@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -498,7 +498,7 @@ public class NewApiCollectionTests
 
         var items = (TomlArray)rawItems!;
         Assert.HasCount(itemCount, items);
-        Assert.Equal(GetExpectedLongItems(itemCount), items.Cast<long>());
+        Assert.Equal(GetExpectedLongItems(itemCount), items.Select(item => item.GetValue<long>()));
     }
 
     [Theory]
@@ -702,6 +702,21 @@ public class NewApiCollectionTests
     private static long[] GetExpectedLongItems(int itemCount)
         => Enumerable.Range(1, itemCount).Select(static value => (long)value).ToArray();
 
+    [Fact]
+    public void Dictionary_DerivedTypeThatReimplementsEnumeration_IsWrittenInItsOrder()
+    {
+        var map = new ReversedDictionary { ["a"] = 1, ["b"] = 2 };
+
+        Assert.Equal("b = 2\na = 1\n", TomlSerializer.Serialize(map).ReplaceLineEndings("\n"));
+        Assert.Equal("a = 1\nb = 2\n", TomlSerializer.Serialize(new Dictionary<string, long> { ["a"] = 1, ["b"] = 2 }).ReplaceLineEndings("\n"));
+    }
+
     private static int[] GetExpectedIntItems(int itemCount)
         => Enumerable.Range(1, itemCount).ToArray();
+}
+
+// A dictionary that enumerates its keys in reverse order through IEnumerable, as the serializer reads it
+public sealed class ReversedDictionary : Dictionary<string, long>, IEnumerable<KeyValuePair<string, long>>
+{
+    IEnumerator<KeyValuePair<string, long>> IEnumerable<KeyValuePair<string, long>>.GetEnumerator() => this.Reverse().GetEnumerator();
 }

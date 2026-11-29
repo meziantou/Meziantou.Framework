@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -345,5 +346,141 @@ public sealed class NewApiConverterAttributeTests
         Assert.Contains("config.toml(1,9)", ex.Message);
         Assert.Contains("config.toml(2,10)", ex.Message);
     }
+
+    [Fact]
+    public void Converter_ReportsAnErrorAtTheStateOfItsValue()
+    {
+        #region TomlConverter_CurrentState_Usage
+        var options = new TomlSerializerOptions { SourceName = "config.toml", Converters = [new PortRangeConverter()] };
+
+        var ports = TomlSerializer.Deserialize<Dictionary<string, PortRange>>("web = { min = 80, max = 443 }", options)!;
+        Assert.Equal(new PortRange(80, 443), ports["web"]);
+
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<Dictionary<string, PortRange>>("""
+            web = { min = 80, max = 443 }
+            admin = { min = 9000, max = 8000 }
+            """, options));
+        Assert.Contains("config.toml(2,9) : error : The minimum port is greater than the maximum port.", ex.Message);
+        #endregion
+    }
+
+    [Fact]
+    public void Converter_WritesATableWithACapacity()
+    {
+        var options = new TomlSerializerOptions { Converters = [new PortRangeConverter()] };
+
+        var toml = TomlSerializer.Serialize(new Dictionary<string, PortRange> { ["web"] = new(80, 443) }, options);
+
+        Assert.Equal(TomlSerializer.Serialize(new Dictionary<string, Dictionary<string, long>> { ["web"] = new() { ["min"] = 80, ["max"] = 443 } }), toml);
+    }
+
+    [Fact]
+    public void TomlWriter_WriteStartTable_RejectsANegativeCapacity()
+    {
+        var options = new TomlSerializerOptions { Converters = [new NegativeCapacityConverter()] };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => TomlSerializer.Serialize(new Dictionary<string, PortRange> { ["web"] = new(80, 443) }, options));
+    }
+
+    [Fact]
+    public void TomlReader_CurrentState_IsTheTokenOfTheReader()
+    {
+        var options = new TomlSerializerOptions { Converters = [new StateProbeConverter()] };
+
+        var ports = TomlSerializer.Deserialize<Dictionary<string, PortRange>>("[web]\nmin = 80\nmax = 443", options)!;
+
+        Assert.Equal(new PortRange(80, 443), ports["web"]);
+    }
+
+    private sealed class NegativeCapacityConverter : TomlConverter<PortRange>
+    {
+        public override PortRange? Read(TomlReader reader) => throw new NotSupportedException();
+
+        public override void Write(TomlWriter writer, PortRange value) => writer.WriteStartTable(-1);
+    }
+
+    private sealed class StateProbeConverter : TomlConverter<PortRange>
+    {
+        public override PortRange? Read(TomlReader reader)
+        {
+            var start = reader.CurrentState;
+            var startSpan = reader.CurrentSpan;
+            Assert.Equal(TomlTokenType.StartTable, start.TokenType);
+            Assert.True(start == reader.CurrentState);
+            Assert.True(start.Equals((object)reader.CurrentState));
+            Assert.Equal(start.GetHashCode(), reader.CurrentState.GetHashCode());
+
+            reader.Read();
+            Assert.True(start != reader.CurrentState);
+            Assert.Equal(TomlTokenType.PropertyName, reader.CurrentState.TokenType);
+            Assert.Equal(reader.CurrentSpan, reader.CurrentState.Span);
+            while (reader.TokenType == TomlTokenType.PropertyName)
+            {
+                reader.Read();
+                reader.Read();
+            }
+
+            // The span of a state is the location of its token, after the reader moved
+            Assert.NotNull(startSpan);
+            Assert.Equal(startSpan, start.Span);
+            Assert.Equal(TomlTokenType.EndTable, reader.TokenType);
+            reader.Read();
+            return new PortRange(80, 443);
+        }
+
+        public override void Write(TomlWriter writer, PortRange value) => throw new NotSupportedException();
+    }
 }
 
+#pragma warning disable MA0048 // File name must match type name
+#region TomlConverter_CurrentState
+public sealed record PortRange(long Min, long Max);
+
+public sealed class PortRangeConverter : TomlConverter<PortRange>
+{
+    public override PortRange? Read(TomlReader reader)
+    {
+        // The state is cheap to get: its location is only computed for the error
+        var start = reader.CurrentState;
+        long min = 0;
+        long max = 0;
+        reader.Read();
+        while (reader.TokenType == TomlTokenType.PropertyName)
+        {
+            var name = reader.PropertyName;
+            reader.Read();
+            switch (name)
+            {
+                case "min":
+                    min = reader.GetInt64();
+                    break;
+                case "max":
+                    max = reader.GetInt64();
+                    break;
+            }
+
+            reader.Read();
+        }
+
+        reader.Read(); // The end of the table
+        if (min > max)
+        {
+            const string Message = "The minimum port is greater than the maximum port.";
+            throw start.Span is { } span ? new TomlException(span, Message) : new TomlException(Message);
+        }
+
+        return new PortRange(min, max);
+    }
+
+    public override void Write(TomlWriter writer, PortRange value)
+    {
+        // The table is sized for its two keys
+        writer.WriteStartTable(capacity: 2);
+        writer.WritePropertyName("min");
+        writer.WriteIntegerValue(value.Min);
+        writer.WritePropertyName("max");
+        writer.WriteIntegerValue(value.Max);
+        writer.WriteEndTable();
+    }
+}
+#endregion

@@ -64,7 +64,6 @@ public sealed class NewApiOptionsValidationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => TomlSerializerOptions.Default with { InlineTablePolicy = (TomlInlineTablePolicy)99 });
         Assert.Throws<ArgumentOutOfRangeException>(() => TomlSerializerOptions.Default with { TableArrayStyle = (TomlTableArrayStyle)99 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new TomlStringStylePreferences { DefaultStyle = (TomlStringStyle)99 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Parsing.TomlParserOptions { Mode = (Parsing.TomlParserMode)99 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new TomlPolymorphismOptions { UnknownDerivedTypeHandling = (TomlUnknownDerivedTypeHandling)99 });
     }
 

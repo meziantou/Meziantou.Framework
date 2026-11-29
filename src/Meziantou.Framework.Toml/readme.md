@@ -1,8 +1,9 @@
 # Meziantou.Framework.Toml
 
-`Meziantou.Framework.Toml` is a [TOML 1.1](https://toml.io/en/v1.1.0) parser, round-trippable syntax tree, and
-`System.Text.Json`-style serializer for .NET. It serializes object graphs, deserializes typed models or an untyped
-document model, and generates serialization metadata at compile time for NativeAOT and trimming scenarios.
+`Meziantou.Framework.Toml` is a high-performance [TOML 1.1](https://toml.io/en/v1.1.0) library for .NET designed like
+`System.Text.Json`: a UTF-8 reader (`Utf8TomlReader`), a UTF-8 writer (`Utf8TomlWriter`), a read-only document
+(`TomlDocument`), a mutable document model (`TomlTable`), and a serializer. It serializes object graphs, deserializes
+typed models, and generates serialization metadata at compile time for NativeAOT and trimming scenarios.
 
 The source generator ships inside the package. No additional package is required to use generated
 `TomlSerializerContext` types.
@@ -30,8 +31,9 @@ dotnet add package Meziantou.Framework.Toml
 - [Source generation](#source-generation)
 - [NativeAOT and trimming](#nativeaot-and-trimming)
 - [Document Object Model](#document-object-model)
-- [Syntax tree](#syntax-tree)
-- [Lexer and parser](#lexer-and-parser)
+- [Read-only document](#read-only-document)
+- [UTF-8 reader](#utf-8-reader)
+- [UTF-8 writer](#utf-8-writer)
 - [Error handling](#error-handling)
 
 ## Overview
@@ -48,11 +50,11 @@ Values are read into .NET types, which rejects a few documents that TOML accepts
 
 | Namespace | Content |
 | --- | --- |
-| `Meziantou.Framework.Toml` | `TomlSerializer`, `TomlSerializerOptions`, `TomlTypeInfo<T>`, `TomlDateTime`, `TomlException` |
+| `Meziantou.Framework.Toml` | `TomlSerializer`, `TomlSerializerOptions`, `TomlTypeInfo<T>`, `Utf8TomlReader`, `Utf8TomlWriter`, `TomlDocument`, `TomlElement`, `TomlDateTime`, `TomlException` |
 | `Meziantou.Framework.Toml.Serialization` | Attributes, `TomlSerializerContext`, converters, `TomlReader`, `TomlWriter`, metadata store |
-| `Meziantou.Framework.Toml.Model` | Document Object Model: `TomlTable`, `TomlArray`, `TomlTableArray` |
-| `Meziantou.Framework.Toml.Parsing` | `TomlLexer`, `TomlParser`, `SyntaxParser` |
-| `Meziantou.Framework.Toml.Syntax` | Lossless syntax tree: `DocumentSyntax`, `KeyValueSyntax`, `SyntaxVisitor`, diagnostics |
+| `Meziantou.Framework.Toml.Nodes` | Mutable Document Object Model: `TomlNode`, `TomlTable`, `TomlArray`, `TomlTableArray`, `TomlValue` |
+
+For a lossless syntax tree that keeps every character of a file, use the `Meziantou.Framework.Language.Toml` package.
 
 The serializer follows the `System.Text.Json` API shape, with its own attributes: `System.Text.Json.Serialization`
 attributes, such as `[JsonPropertyName]`, are not recognized.
@@ -139,7 +141,7 @@ The metadata used to map objects comes from one of two sources:
 | Other | `Guid`, `TimeSpan`, `Uri`, `Version`, enums (as numbers, or as names with [`TomlStringEnumConverter`](#enums-as-strings)) |
 | Collections | `T[]`, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`, `SortedSet<T>`, `ISet<T>`, `IReadOnlySet<T>`, `ImmutableArray<T>`, `ImmutableList<T>`, `ImmutableHashSet<T>`. Other collections, such as `Queue<T>` or `ConcurrentBag<T>`, are rejected (`TomlException`, or `MFTOML003` in generated code): use a converter. |
 | Dictionaries | `Dictionary<string, T>`, `IDictionary<string, T>`, `IReadOnlyDictionary<string, T>`, `SortedDictionary<string, T>`. `ImmutableDictionary<string, T>` can be written but not read. |
-| Document Object Model | `TomlTable`, `TomlArray`, `TomlTableArray`, `TomlObject`, `object` |
+| Document Object Model | `TomlTable`, `TomlArray`, `TomlTableArray`, `TomlValue`, `TomlNode`, `TomlElement`, `object` |
 | Objects | Classes, records, and structs, with property setters or constructor parameters |
 
 TOML integers are signed 64-bit values, so a `ulong`, `nuint`, `Int128`, or `UInt128` value must be within the range of
@@ -663,9 +665,11 @@ deserialization. Built-in scalar types and the Document Object Model keep workin
 
 ## Document Object Model
 
-Deserialize to `TomlTable` to read a document without a model. Tables implement `IDictionary<string, object>`, arrays
-implement `IList<object?>`, and scalar values are `string`, `long`, `double`, `bool`, or `TomlDateTime`. The model types
-are in the `Meziantou.Framework.Toml.Model` namespace:
+Deserialize to `TomlTable`, or call `TomlTable.Parse`, to read and edit a document without a model of your own. Like
+`JsonNode`, every value is a `TomlNode`: tables implement `IDictionary<string, TomlNode>` (the indexer returns `null`
+for a missing key), arrays implement `IList<TomlNode>`, and scalar values are `TomlValue` instances holding a `string`,
+`long`, `double`, `bool`, or `TomlDateTime`. Values convert implicitly from these types, compare by value, and convert
+with `GetValue<T>()` or an explicit cast. The model types are in the `Meziantou.Framework.Toml.Nodes` namespace:
 
 <!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlTable_Read;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -677,9 +681,9 @@ var table = TomlSerializer.Deserialize<TomlTable>("""
     ports = [8000, 8001]
     """)!;
 
-var title = (string)table["title"];
-var database = (TomlTable)table["database"];
-var firstPort = (long)((TomlArray)database["ports"])[0]!;
+var title = (string?)table["title"];
+var database = (TomlTable)table["database"]!;
+var firstPort = (long)((TomlArray)database["ports"]!)[0];
 
 Assert.Equal("My App", title);
 Assert.Equal(8000L, firstPort);
@@ -747,93 +751,144 @@ Assert.Equal(TomlPropertyDisplayKind.StringLiteral, property.DisplayKind);
 ```
 <!-- endref -->
 
-## Syntax tree
+## Read-only document
 
-`SyntaxParser` builds a lossless syntax tree that keeps every character of the input, including comments and whitespace.
-`ToString()` returns the original text, which makes it suitable for formatters, linters, and editors. Each token and
-trivia is an object with its own position, so the tree uses up to about 550 bytes of memory per input character; arrays of
-inline tables and of small values are the worst cases. `Diagnostics` keeps every error, so a document with many errors
-uses more. To read
-large or untrusted input, prefer `TomlSerializer` or `TomlParser`. `SyntaxParser` is in the
-`Meziantou.Framework.Toml.Parsing` namespace, and the nodes in `Meziantou.Framework.Toml.Syntax`:
+`TomlDocument` parses and validates a whole document, then reads the values from the UTF-8 text when they are requested,
+like `JsonDocument`: parsing does not allocate per value. A table defined in several places is one table. The document
+uses pooled memory, so dispose it once its elements are no longer used, or call `TomlElement.Clone()` to keep an
+element:
 
-<!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=SyntaxParser_Parse;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlDocument_Parse;format=md-fenced-code-block;dedent=true -->
 ```csharp
-var input = "# config\nname = \"Ada\"\n";
-var document = SyntaxParser.Parse(input, sourceName: "config.toml");
-Assert.False(document.HasErrors);
+using var document = TomlDocument.Parse("""
+    title = "My App"
 
-Assert.Equal(input, document.ToString()); // Same text as the input
+    [server]
+    host = "localhost"
+    port = 8080
 
-var values = new List<string?>();
-foreach (var node in document.Descendants())
+    [[products]]
+    name = "Hammer"
+
+    [[products]]
+    name = "Nail"
+    """);
+
+var root = document.RootElement;
+Assert.True(root.TryGetProperty("server", out var server));
+Assert.Equal("localhost", server.GetProperty("host").GetString());
+Assert.Equal(8080, server.GetProperty("port").GetInt64());
+Assert.False(server.TryGetProperty("timeout", out _));
+
+var keys = new List<string>();
+foreach (var property in root.EnumerateTable())
 {
-    if (node is StringValueSyntax value)
-        values.Add(value.Value);
+    keys.Add($"{property.Name}: {property.Value.ValueKind}");
 }
 
-Assert.Equal(["Ada"], values);
+Assert.Equal(["title: String", "server: Table", "products: Array"], keys);
+
+var products = root.GetProperty("products");
+Assert.True(products.IsArrayOfTables);
+var names = new List<string>();
+foreach (var product in products.EnumerateArray())
+{
+    names.Add(product.GetProperty("name").GetString());
+}
+
+Assert.Equal(["Hammer", "Nail"], names);
 ```
 <!-- endref -->
 
-`SyntaxParser.Parse` collects errors in `Diagnostics`, including when `MaxDepth` is exceeded, while
-`SyntaxParser.ParseStrict` throws a `TomlException`. The tree of an invalid document still keeps every character: the
-tokens the parser skips are kept as trivia, and an `InvalidSyntaxToken` keeps the text found in place of the expected
-token. A byte order mark is not a token either; `DocumentSyntax.HasByteOrderMark` records it. A `DocumentSyntax`
-contains the root `KeyValues` and the `Tables`. Every node has `LeadingTrivia` and `TrailingTrivia`. Derive from
-`SyntaxVisitor` to walk the tree, and use `Tokens()` to enumerate the tokens.
+`TomlElement` exposes `ValueKind`, `TryGetProperty` (a hash lookup, from UTF-8 or UTF-16 text), `EnumerateTable`,
+`EnumerateArray`, typed getters (`GetString`, `GetInt64`, `GetDouble`, `GetBoolean`, `GetTomlDateTime`), `GetRawText`,
+`GetSourceSpan`, and `WriteTo`. `TomlSerializer.Deserialize` accepts a `TomlDocument`, and `TomlNode.Create` converts an
+element to the mutable model.
 
-## Lexer and parser
+## UTF-8 reader
 
-`TomlLexer` produces tokens, and `TomlParser` produces parse events without building a tree. Both avoid allocations
-where possible. `TomlParser` emits the events in document order, so a table defined in several places produces
-several `PropertyName`/`StartTable` fragments with the same name. Both are in the `Meziantou.Framework.Toml.Parsing`
-namespace:
+`Utf8TomlReader` is a forward-only reader over UTF-8 bytes, like `Utf8JsonReader`. It validates the syntax of TOML 1.1
+without allocating and decodes a value only when asked; the rules that need the whole document, such as duplicate keys,
+are checked by `TomlDocument` and the serializer. A dotted key is one `PropertyName` token per segment, and a table
+header is a `TableHeader` or `ArrayOfTablesHeader` token followed by the segments of its key. It can read a document in
+several buffers with `isFinalBlock: false` and `CurrentState`:
 
-<!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlLexer_TomlParser;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=Utf8TomlReader_Read;format=md-fenced-code-block;dedent=true -->
 ```csharp
+var reader = new Utf8TomlReader("""
+    # config
+    [server]
+    host = "localhost"
+    ports = [8080, 8081]
+    """u8, new Utf8TomlReaderOptions { CommentHandling = TomlCommentHandling.Allow });
+
 var tokens = new List<string>();
-var lexer = TomlLexer.Create("name = \"Ada\"", sourceName: "config.toml");
-while (lexer.MoveNext())
+while (reader.Read())
 {
-    tokens.Add($"{lexer.Current.Kind} {lexer.CurrentSpan}");
+    var text = reader.TokenType switch
+    {
+        Utf8TomlTokenType.PropertyName or Utf8TomlTokenType.String or Utf8TomlTokenType.Comment => reader.GetString(),
+        Utf8TomlTokenType.Integer => reader.GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
+    tokens.Add(text is null ? reader.TokenType.ToString() : $"{reader.TokenType} {text}");
 }
 
 Assert.Equal(
 [
-    "BasicKey config.toml(1,1)-(1,4)",
-    "Whitespaces config.toml(1,5)-(1,5)",
-    "Equal config.toml(1,6)-(1,6)",
-    "Whitespaces config.toml(1,7)-(1,7)",
-    "String config.toml(1,8)-(1,12)",
-    "Eof config.toml(1,13)-(1,13)",
-], tokens);
-
-var events = new List<string>();
-var parser = TomlParser.Create("[server]\nport = 8080", new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-while (parser.MoveNext())
-{
-    var kind = parser.Current.Kind;
-    events.Add(kind == TomlParseEventKind.PropertyName ? $"{kind} {parser.GetPropertyName()}" : kind.ToString());
-}
-
-Assert.Equal(
-[
-    "StartDocument",
-    "StartTable",
+    "Comment  config",
+    "TableHeader",
     "PropertyName server",
-    "StartTable",
-    "PropertyName port",
-    "Integer",
-    "EndTable",
-    "EndTable",
-    "EndDocument",
-], events);
+    "PropertyName host",
+    "String localhost",
+    "PropertyName ports",
+    "StartArray",
+    "Integer 8080",
+    "Integer 8081",
+    "EndArray",
+], tokens);
 ```
 <!-- endref -->
 
-`TomlParserOptions` controls the error mode (`Strict` throws on the first error, `Tolerant` collects diagnostics),
-whether escape sequences are decoded, whether trivia is reported, and whether string values are materialized eagerly.
+## UTF-8 writer
+
+`Utf8TomlWriter` writes UTF-8 TOML to an `IBufferWriter<byte>` or a `Stream`, like `Utf8JsonWriter`. It writes the keys,
+headers and values in the order they are written, quotes the keys that need it, and only uses TOML 1.0 syntax unless
+`AllowHexEscapes` is set:
+
+<!-- ref:../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=Utf8TomlWriter_Write;format=md-fenced-code-block;dedent=true -->
+```csharp
+var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+using (var writer = new Utf8TomlWriter(buffer))
+{
+    writer.WritePropertyName("title");
+    writer.WriteStringValue("My App");
+    writer.WriteTableHeader("server");
+    writer.WritePropertyName("host");
+    writer.WriteStringValue("localhost");
+    writer.WritePropertyName("ports");
+    writer.WriteStartArray();
+    writer.WriteIntegerValue(8080);
+    writer.WriteIntegerValue(8081);
+    writer.WriteEndArray();
+    writer.WriteArrayOfTablesHeader("products");
+    writer.WritePropertyName("name");
+    writer.WriteStringValue("Hammer");
+}
+
+var toml = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+Assert.Equal("""
+    title = "My App"
+    [server]
+    host = "localhost"
+    ports = [8080, 8081]
+    [[products]]
+    name = "Hammer"
+
+    """.ReplaceLineEndings("\n"), toml);
+```
+<!-- endref -->
 
 ## Error handling
 

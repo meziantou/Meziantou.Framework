@@ -18,6 +18,17 @@ public static class ReadmeSnippets
         #endregion
     }
 
+    public static void ReadAndWriteUtf8Files()
+    {
+        #region TomlSerializer_Utf8
+        var utf8 = File.ReadAllBytes("config.toml");
+        var config = TomlSerializer.Deserialize<ServerConfig>(utf8);
+
+        var output = TomlSerializer.SerializeToUtf8Bytes(config);
+        File.WriteAllBytes("output.toml", output);
+        #endregion
+    }
+
     public static void MapConfigurationEndpoint(WebApplication app)
     {
         app.MapPut("/configuration", async (HttpRequest request, HttpResponse response, CancellationToken cancellationToken) =>

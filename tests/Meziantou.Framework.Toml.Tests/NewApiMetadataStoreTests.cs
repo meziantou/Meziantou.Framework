@@ -1,6 +1,5 @@
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
-using Meziantou.Framework.Toml.Syntax;
 
 namespace Meziantou.Framework.Toml.Tests;
 
@@ -213,16 +212,16 @@ public sealed class NewApiMetadataStoreTests
     }
 
     [Theory]
-    [InlineData(TokenKind.Comment, "# note\nadmin = true")]
-    [InlineData(TokenKind.Comment, "note")]
-    [InlineData(TokenKind.Whitespaces, " \nadmin = true")]
-    [InlineData(TokenKind.NewLine, "\nadmin = true\n")]
-    public void Serialize_InvalidMetadataTrivia_Throws(TokenKind kind, string text)
+    [InlineData(TomlTriviaKind.Comment, "# note\nadmin = true")]
+    [InlineData(TomlTriviaKind.Comment, "note")]
+    [InlineData(TomlTriviaKind.Whitespaces, " \nadmin = true")]
+    [InlineData(TomlTriviaKind.NewLine, "\nadmin = true\n")]
+    public void Serialize_InvalidMetadataTrivia_Throws(TomlTriviaKind kind, string text)
     {
         var store = new TomlMetadataStore();
         var model = new TomlTable { ["name"] = "safe" };
         var metadata = new TomlPropertiesMetadata();
-        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlSyntaxTriviaMetadata(kind, text)] });
+        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlTriviaMetadata(kind, text)] });
         store.SetProperties(model, metadata);
 
         Assert.Throws<TomlException>(() => TomlSerializer.Serialize(model, new TomlSerializerOptions { MetadataStore = store }));
@@ -234,7 +233,7 @@ public sealed class NewApiMetadataStoreTests
         var store = new TomlMetadataStore();
         var model = new TomlTable { ["name"] = "safe" };
         var metadata = new TomlPropertiesMetadata();
-        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlSyntaxTriviaMetadata(TokenKind.Comment, "# " + '\uD800')] });
+        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlTriviaMetadata(TomlTriviaKind.Comment, "# " + '\uD800')] });
         store.SetProperties(model, metadata);
 
         Assert.Throws<TomlException>(() => TomlSerializer.Serialize(model, new TomlSerializerOptions { MetadataStore = store }));
@@ -246,7 +245,7 @@ public sealed class NewApiMetadataStoreTests
         var store = new TomlMetadataStore();
         var model = new TomlTable { ["name"] = "safe" };
         var metadata = new TomlPropertiesMetadata();
-        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlSyntaxTriviaMetadata(TokenKind.Whitespaces, " \t"), new TomlSyntaxTriviaMetadata(TokenKind.Comment, "# note\t1")] });
+        metadata.SetProperty("name", new TomlPropertyMetadata { TrailingTrivia = [new TomlTriviaMetadata(TomlTriviaKind.Whitespaces, " \t"), new TomlTriviaMetadata(TomlTriviaKind.Comment, "# note\t1")] });
         store.SetProperties(model, metadata);
 
         Assert.Equal("name = \"safe\" \t# note\t1\n", TomlSerializer.Serialize(model, new TomlSerializerOptions { MetadataStore = store }).ReplaceLineEndings("\n"));
@@ -262,7 +261,7 @@ public sealed class NewApiMetadataStoreTests
         var model = new TomlTable { ["a"] = 1L };
         model["b"] = nextIsTable ? new TomlTable { ["c"] = 2L } : 2L;
         var metadata = new TomlPropertiesMetadata();
-        metadata.SetProperty("a", new TomlPropertyMetadata { TrailingTriviaAfterEndOfLine = [new TomlSyntaxTriviaMetadata(TokenKind.Comment, "# note"), new TomlSyntaxTriviaMetadata(TokenKind.Whitespaces, " ")] });
+        metadata.SetProperty("a", new TomlPropertyMetadata { TrailingTriviaAfterEndOfLine = [new TomlTriviaMetadata(TomlTriviaKind.Comment, "# note"), new TomlTriviaMetadata(TomlTriviaKind.Whitespaces, " ")] });
         store.SetProperties(model, metadata);
 
         var toml = TomlSerializer.Serialize(model, new TomlSerializerOptions { MetadataStore = store });
@@ -318,7 +317,7 @@ public sealed class NewApiMetadataStoreTests
         Assert.True(properties!.TryGetProperty("a", out var propertyMetadata));
         Assert.NotNull(propertyMetadata);
         Assert.Equal(TomlPropertyDisplayKind.IntegerHexadecimal, propertyMetadata!.DisplayKind);
-        Assert.NotNull(propertyMetadata.Span.FileName);
+        Assert.NotNull(propertyMetadata.Span.SourceName);
         Assert.Equal(0, propertyMetadata.Span.Start.Line);
         Assert.Equal(0, propertyMetadata.Span.Start.Column);
         Assert.NotNull(propertyMetadata.TrailingTrivia);

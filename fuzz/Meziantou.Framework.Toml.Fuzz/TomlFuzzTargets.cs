@@ -1,8 +1,10 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
-using Meziantou.Framework.Toml.Model;
-using Meziantou.Framework.Toml.Parsing;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 using Meziantou.Framework.Toml.Text;
 using LanguageToml = Meziantou.Framework.Language.Toml;
@@ -10,25 +12,34 @@ using LanguageToml = Meziantou.Framework.Language.Toml;
 namespace Meziantou.Framework.Toml.Fuzz;
 
 /// <summary>
-/// Malformed TOML must only throw <see cref="TomlException"/>. The syntax tree must round-trip any text, the strict and
-/// tolerant event parsers must agree, a deserialized model must serialize to TOML that deserializes to the same model
-/// whatever the serializer options, the overloads of the serializer and of <see cref="Serialization.TomlReader"/> must
-/// agree, and every pipeline must agree with <c>Meziantou.Framework.Language.Toml</c>, an independent implementation, about
-/// which documents are valid.
+/// Malformed TOML must only throw <see cref="TomlException"/>. <see cref="Utf8TomlReader"/> must read the same tokens
+/// whatever the size of the blocks it is given, <see cref="TomlDocument"/>, the nodes and the serializer must agree with
+/// each other, what they write must read back to the same values, and every pipeline must agree with
+/// <c>Meziantou.Framework.Language.Toml</c>, an independent implementation, about which documents are valid.
 /// </summary>
-public static class TomlFuzzTargets
+public static partial class TomlFuzzTargets
 {
     private static readonly string[] Tokens =
     [
         "=", " = ", "[", "]", "[[", "]]", "{", "}", "{ ", " }", ",", ", ", ".", "\"", "'", "\"\"\"", "'''", "#", " # ", "\\", "\\u00E9", "\\U0001F600", "\\x41", "\\e", "\\n", "\\t", "\\\"", "\\\n",
+        "\\b", "\\f", "\\r", "\\\\", "\\u", "\\U", "\\uD800", "\"\"\"\n", "'''\n", "\"\"\"\"", "''''",
         "\n", "\r\n", "\r", "\t", " ", "\uFEFF", "true", "false", "inf", "+inf", "-inf", "nan", "+nan", "-nan", "0x", "0o", "0b", "0xDEAD_BEEF", "0o755", "0b1101", "1_000", "+1", "-1", "1e10", "1E-5", "3.14", "-0.0", "9223372036854775807", "-9223372036854775808",
         "1979-05-27", "07:32:00", "07:32", "1979-05-27T07:32:00Z", "1979-05-27 07:32:00", "1979-05-27T00:32:00.999999-07:00", "1979-05-27T07:32:00.5+01:30", "T", "Z",
         "a", "a.b", "\"a\".b", "'a'.b", "[a]", "[a.b]", "[[a]]", "[[a.b]]", "a = 1", "a = []", "a = {}", "a.b = 1", "x = { y = 1 }",
+        "[a]\n", "[a.b]\n", "[[a]]\n", "[[a.b]]\n", "[\"a\"]", "['a']", "[ a . b ]", "[[ a ]]", "a.b.c = 1\n", "= {", "= [", "# comment\n", "\"\" = 1",
     ];
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private static readonly LanguageToml.TomlParseOptions LanguageTomlOptions = new() { Version = LanguageToml.TomlVersion.V1_1 };
+
+    private static readonly LanguageToml.TomlParseOptions LanguageToml10Options = new() { Version = LanguageToml.TomlVersion.V1_0 };
+
+    // The block sizes of toml-utf8-reader, in addition to 1, 2 and 3 bytes
+    private static readonly int[] BlockSizes = [4, 5, 16, 100];
+
+    // The maximum depths of toml-utf8-reader and toml-document; 0 is the default
+    private static readonly int[] MaxDepths = [0, 1, 2, 8];
 
     private static readonly string[] NumericsTokens =
     [
@@ -47,13 +58,990 @@ public static class TomlFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("toml-syntax", Syntax) { Seeds = () => GetSeeds(prefix: []), Dictionary = Tokens },
-        new("toml-parser", Parser) { Seeds = () => GetSeeds(prefix: [0]), Dictionary = Tokens },
+        new("toml-utf8-reader", Utf8Reader) { Seeds = () => GetSeeds(index => [(byte)(index * 37)]), Dictionary = Tokens },
+        new("toml-document", Document) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
+        new("toml-utf8-writer", Utf8Writer) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
+        new("toml-nodes", Nodes) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
         new("toml-deserialize", Deserialize) { Seeds = () => GetSeeds(index => [(byte)(index * 73), (byte)(index * 29)]), Dictionary = Tokens },
         new("toml-reader", Reader) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
         new("toml-differential", Differential) { Seeds = () => GetSeeds(prefix: []), Dictionary = Tokens },
         new("toml-numerics", Numerics) { Seeds = GetNumericsSeeds, Dictionary = [.. Tokens, .. NumericsTokens] },
     ];
+
+    /// <summary>
+    /// Byte 0: the options of the reader and the size of the blocks. Then the UTF-8 bytes of a document. Reading the document
+    /// in blocks of any size gives the same tokens, flags, absolute offsets and errors as reading it in one block, the spans
+    /// of the tokens are within the input and do not overlap, the getters of a token agree with each other, and
+    /// <see cref="Utf8TomlReader.Skip"/> lands on a token of the first pass.
+    /// </summary>
+    private static void Utf8Reader(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var options = new Utf8TomlReaderOptions
+        {
+            CommentHandling = (flags & 1) != 0 ? TomlCommentHandling.Allow : TomlCommentHandling.Skip,
+            MaxDepth = MaxDepths[(flags >> 1) & 3],
+        };
+
+        var expected = ReadUtf8Tokens(data, options, blockSize: 0, out var expectedError);
+        var blockSize = BlockSizes[(flags >> 3) & 3];
+
+        // Small blocks read a long token again for each byte, so they are limited to the inputs of a usual length
+        int[] blockSizes = data.Length <= 4096 ? [1, 2, 3, blockSize] : [blockSize];
+        foreach (var size in blockSizes)
+        {
+            var tokens = ReadUtf8Tokens(data, options, size, out var error);
+            AssertSameTokens(expected, tokens, $"Reading in blocks of {size} bytes gives different tokens");
+            FuzzAssert.Equal(WithoutFoundText(expectedError), WithoutFoundText(error), $"Reading in blocks of {size} bytes reports a different error");
+        }
+
+        CheckUtf8Skip(data, options, expected, expectedError, phase: (flags >> 5) & 3);
+    }
+
+    // blockSize 0 reads the input in one block, with the constructor for a complete document
+    private static List<string> ReadUtf8Tokens(ReadOnlySpan<byte> data, Utf8TomlReaderOptions options, int blockSize, out string? error)
+    {
+        var tokens = new List<string>();
+        var maxTokens = (2 * data.Length) + 16;
+        if (blockSize == 0)
+        {
+            var reader = new Utf8TomlReader(data, options);
+            FuzzAssert.True(reader.IsFinalBlock, "The reader of a complete document is not on the final block");
+            error = ReadUtf8Block(ref reader, data, offset: 0, tokens, maxTokens);
+            if (error is null)
+            {
+                FuzzAssert.False(reader.Read(), "Read returns true after the end of the document");
+            }
+
+            return tokens;
+        }
+
+        var state = new Utf8TomlReaderState(options);
+        var start = 0;
+        var end = Math.Min(data.Length, blockSize);
+        while (true)
+        {
+            var isFinalBlock = end == data.Length;
+            var window = data[start..end];
+            var reader = new Utf8TomlReader(window, isFinalBlock, state);
+            FuzzAssert.Equal((long)start, reader.BufferOffset, "BufferOffset is not the offset of the block in the document");
+            error = ReadUtf8Block(ref reader, window, start, tokens, maxTokens);
+            if (error is not null || isFinalBlock)
+                return tokens;
+
+            FuzzAssert.True(reader.BytesConsumed >= 0 && reader.BytesConsumed <= window.Length, $"BytesConsumed ({reader.BytesConsumed}) is outside the block ({window.Length} bytes)");
+            start += (int)reader.BytesConsumed;
+            state = reader.CurrentState;
+            end = Math.Min(data.Length, end + blockSize);
+        }
+    }
+
+    private static string? ReadUtf8Block(ref Utf8TomlReader reader, ReadOnlySpan<byte> window, int offset, List<string> tokens, int maxTokens)
+    {
+        var consumed = 0L;
+        try
+        {
+            while (reader.Read())
+            {
+                FuzzAssert.True(tokens.Count < maxTokens, "The reader does not make progress");
+                FuzzAssert.True(reader.BytesConsumed >= consumed, "BytesConsumed decreases");
+                consumed = reader.BytesConsumed;
+                tokens.Add(DescribeUtf8Token(ref reader, window, offset));
+            }
+        }
+        catch (TomlException ex)
+        {
+            return FormatError(ex);
+        }
+
+        return null;
+    }
+
+    // The span gives the offset of the error, which the message does not
+    private static string FormatError(TomlException exception) => FormatSpan(exception.Span) + " " + exception.Message;
+
+    private static string DescribeUtf8Token(ref Utf8TomlReader reader, ReadOnlySpan<byte> window, int offset)
+    {
+        var type = reader.TokenType;
+        var flags = reader.TokenFlags;
+        var token = reader.TokenSpan;
+        var value = reader.ValueSpan;
+        var tokenStart = reader.TokenStartIndex;
+        FuzzAssert.True(reader.BytesConsumed <= window.Length, $"BytesConsumed ({reader.BytesConsumed}) is outside the input ({window.Length} bytes)");
+        FuzzAssert.True(tokenStart >= 0 && tokenStart + token.Length <= reader.BytesConsumed, $"The {type} token ({tokenStart}+{token.Length}) ends after BytesConsumed ({reader.BytesConsumed})");
+        FuzzAssert.True(!token.IsEmpty, $"The {type} token is empty");
+        FuzzAssert.Equal(tokenStart, OffsetOf(window, token, tokenStart), $"TokenStartIndex is not the start of TokenSpan for the {type} token");
+        var valueStart = OffsetOf(window, value, tokenStart);
+        FuzzAssert.True(valueStart >= tokenStart && valueStart + value.Length <= tokenStart + token.Length, $"The ValueSpan ({valueStart}+{value.Length}) of the {type} token is outside its TokenSpan ({tokenStart}+{token.Length})");
+        FuzzAssert.True(type is not Utf8TomlTokenType.None, "Read returns true without a token");
+
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"{type} [{flags}] {offset + tokenStart}+{token.Length} value={valueStart - tokenStart}+{value.Length} depth={reader.CurrentDepth} line={reader.LineNumber} last={reader.IsLastKeySegment} escaped={reader.ValueIsEscaped}");
+        switch (type)
+        {
+            case Utf8TomlTokenType.String or Utf8TomlTokenType.PropertyName or Utf8TomlTokenType.Comment:
+            {
+                var decoded = reader.GetString();
+                var chars = new char[value.Length];
+                FuzzAssert.Equal(decoded, new string(chars, 0, reader.CopyString(chars)), $"CopyString(Span<char>) and GetString differ for the {type} token");
+                var bytes = new byte[value.Length];
+                var byteCount = reader.CopyString(bytes);
+                FuzzAssert.Equal(decoded, StrictUtf8.GetString(bytes, 0, byteCount), $"CopyString(Span<byte>) and GetString differ for the {type} token");
+                FuzzAssert.True(reader.ValueTextEquals(decoded), $"ValueTextEquals(string) is false for the value of the {type} token");
+                FuzzAssert.True(reader.ValueTextEquals(bytes.AsSpan(0, byteCount)), $"ValueTextEquals(UTF-8) is false for the value of the {type} token");
+                FuzzAssert.False(reader.ValueTextEquals(decoded + "\0"), $"ValueTextEquals is true for another text than the value of the {type} token");
+                if ((flags & Utf8TomlTokenFlags.RawValue) != Utf8TomlTokenFlags.None)
+                {
+                    FuzzAssert.False(reader.ValueIsEscaped, $"The {type} token has RawValue and ValueIsEscaped");
+                    FuzzAssert.Equal(decoded, StrictUtf8.GetString(value), $"The value of the {type} token has RawValue but is not its ValueSpan");
+                }
+
+                text.Append(' ').Append(FuzzText.Escape(decoded));
+                break;
+            }
+
+            case Utf8TomlTokenType.Integer:
+            {
+                var integer = reader.GetInt64();
+                FuzzAssert.True(reader.TryGetInt64(out var tried) && tried == integer, "TryGetInt64 and GetInt64 differ");
+                FuzzAssert.Equal((double)integer, reader.GetDouble(), "GetDouble is not the integer");
+                FuzzAssert.True(reader.TryGetDecimal(out var decimalValue) && decimalValue == integer, $"TryGetDecimal is not the integer {integer}");
+                FuzzAssert.False(reader.TryGetTomlDateTime(out _), "TryGetTomlDateTime is true for an integer");
+                FuzzAssert.Equal(value.StartsWith("0x"u8), (flags & Utf8TomlTokenFlags.Hexadecimal) != Utf8TomlTokenFlags.None, "The Hexadecimal flag does not match the prefix");
+                FuzzAssert.Equal(value.StartsWith("0o"u8), (flags & Utf8TomlTokenFlags.Octal) != Utf8TomlTokenFlags.None, "The Octal flag does not match the prefix");
+                FuzzAssert.Equal(value.StartsWith("0b"u8), (flags & Utf8TomlTokenFlags.Binary) != Utf8TomlTokenFlags.None, "The Binary flag does not match the prefix");
+                FuzzAssert.Equal(value.Contains((byte)'_'), (flags & Utf8TomlTokenFlags.HasUnderscores) != Utf8TomlTokenFlags.None, "The HasUnderscores flag does not match the integer");
+                text.Append(' ').Append(integer.ToString(CultureInfo.InvariantCulture));
+                break;
+            }
+
+            case Utf8TomlTokenType.Float:
+            {
+                var number = reader.GetDouble();
+                FuzzAssert.True(reader.TryGetDouble(out var tried) && BitConverter.DoubleToInt64Bits(tried) == BitConverter.DoubleToInt64Bits(number), "TryGetDouble and GetDouble differ");
+                FuzzAssert.False(reader.TryGetInt64(out _), "TryGetInt64 is true for a float");
+                _ = reader.TryGetDecimal(out _);
+                var isSpecial = (flags & Utf8TomlTokenFlags.SpecialFloat) != Utf8TomlTokenFlags.None;
+                FuzzAssert.True(!isSpecial || double.IsNaN(number) || double.IsInfinity(number), "A float with SpecialFloat is finite");
+                FuzzAssert.True(!double.IsNaN(number) || isSpecial, "A NaN float does not have SpecialFloat");
+                FuzzAssert.Equal(value.Contains((byte)'_'), (flags & Utf8TomlTokenFlags.HasUnderscores) != Utf8TomlTokenFlags.None, "The HasUnderscores flag does not match the float");
+                if (!isSpecial)
+                {
+                    // The reader parses short decimals itself: the value must be the one of the BCL parser
+                    var digits = StrictUtf8.GetString(value).Replace("_", "", StringComparison.Ordinal);
+                    var expected = double.Parse(digits, NumberStyles.Float, CultureInfo.InvariantCulture);
+                    FuzzAssert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(number), $"The float {digits} is not the value of double.Parse");
+                }
+
+                text.Append(' ').Append(BitConverter.DoubleToInt64Bits(number).ToString("X16", CultureInfo.InvariantCulture));
+                break;
+            }
+
+            case Utf8TomlTokenType.Boolean:
+            {
+                var boolean = reader.GetBoolean();
+                FuzzAssert.True(value.SequenceEqual(boolean ? "true"u8 : "false"u8), $"GetBoolean ({boolean}) is not the value of the token");
+                text.Append(boolean ? " true" : " false");
+                break;
+            }
+
+            case Utf8TomlTokenType.OffsetDateTime or Utf8TomlTokenType.LocalDateTime or Utf8TomlTokenType.LocalDate or Utf8TomlTokenType.LocalTime:
+            {
+                FuzzAssert.True(reader.TryGetTomlDateTime(out var dateTime), $"TryGetTomlDateTime is false for a {type} token");
+                var expectedKind = type switch
+                {
+                    Utf8TomlTokenType.OffsetDateTime when (flags & Utf8TomlTokenFlags.UtcOffset) != Utf8TomlTokenFlags.None => TomlDateTimeKind.OffsetDateTimeByZ,
+                    Utf8TomlTokenType.OffsetDateTime => TomlDateTimeKind.OffsetDateTimeByNumber,
+                    Utf8TomlTokenType.LocalDateTime => TomlDateTimeKind.LocalDateTime,
+                    Utf8TomlTokenType.LocalDate => TomlDateTimeKind.LocalDate,
+                    _ => TomlDateTimeKind.LocalTime,
+                };
+                FuzzAssert.Equal(expectedKind, dateTime.Kind, $"The kind of the date-time does not match the {type} token");
+                FuzzAssert.Equal(dateTime, reader.GetTomlDateTime(), "GetTomlDateTime and TryGetTomlDateTime differ");
+                FuzzAssert.Equal(type is Utf8TomlTokenType.LocalDate, reader.TryGetDateOnly(out _), $"TryGetDateOnly does not match the {type} token");
+                FuzzAssert.Equal(type is Utf8TomlTokenType.LocalTime, reader.TryGetTimeOnly(out _), $"TryGetTimeOnly does not match the {type} token");
+                FuzzAssert.Equal(type is not Utf8TomlTokenType.LocalTime, reader.TryGetDateTimeOffset(out _), $"TryGetDateTimeOffset does not match the {type} token");
+                FuzzAssert.False(reader.TryGetDouble(out _), "TryGetDouble is true for a date-time");
+                text.Append(' ').Append(dateTime.ToString());
+                break;
+            }
+        }
+
+        if (type is not (Utf8TomlTokenType.String or Utf8TomlTokenType.PropertyName or Utf8TomlTokenType.Comment))
+        {
+            try
+            {
+                _ = reader.GetString();
+                FuzzAssert.Fail($"GetString succeeds for a {type} token");
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        if (type is not Utf8TomlTokenType.Integer)
+        {
+            try
+            {
+                _ = reader.GetInt64();
+                FuzzAssert.Fail($"GetInt64 succeeds for a {type} token");
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        return text.ToString();
+    }
+
+    // The safe APIs do not give the position of an empty span, which is then at the start of the token
+    private static int OffsetOf(ReadOnlySpan<byte> buffer, ReadOnlySpan<byte> span, int emptyOffset)
+    {
+        if (span.IsEmpty)
+            return emptyOffset;
+
+        FuzzAssert.True(buffer.Overlaps(span, out var offset), "The span is not in the input of the reader");
+        return offset;
+    }
+
+    // Skips the keys and the containers selected by the phase: the reader must land on a token of the first pass, and
+    // read the tokens that follow it
+    private static void CheckUtf8Skip(ReadOnlySpan<byte> data, Utf8TomlReaderOptions options, List<string> tokens, string? error, int phase)
+    {
+        var reader = new Utf8TomlReader(data, options);
+        var index = 0;
+        try
+        {
+            while (reader.Read())
+            {
+                FuzzAssert.True(index < tokens.Count, "The reader reads more tokens than the first pass");
+                FuzzAssert.Equal(tokens[index], DescribeUtf8Token(ref reader, data, offset: 0), $"The reader reads a different token at {index} after Skip");
+                index++;
+
+                var type = reader.TokenType;
+                var isKey = type is Utf8TomlTokenType.PropertyName && (reader.TokenFlags & Utf8TomlTokenFlags.HeaderKey) == Utf8TomlTokenFlags.None;
+                if (index % 4 != phase || !(isKey || type is Utf8TomlTokenType.StartArray or Utf8TomlTokenType.StartInlineTable))
+                    continue;
+
+                var depth = reader.CurrentDepth;
+                reader.Skip();
+                var current = DescribeUtf8Token(ref reader, data, offset: 0);
+                var position = tokens.IndexOf(current, index - 1);
+                FuzzAssert.True(position >= 0, $"Skip lands on a token that the first pass does not read: {current}");
+                if (type is Utf8TomlTokenType.StartArray or Utf8TomlTokenType.StartInlineTable)
+                {
+                    FuzzAssert.Equal(type is Utf8TomlTokenType.StartArray ? Utf8TomlTokenType.EndArray : Utf8TomlTokenType.EndInlineTable, reader.TokenType, "Skip does not land on the end of the container");
+                    FuzzAssert.Equal(depth - 1, reader.CurrentDepth, "Skip does not land at the depth of the container");
+                }
+
+                index = position + 1;
+            }
+        }
+        catch (TomlException ex)
+        {
+            FuzzAssert.Equal(error, FormatError(ex), "Skip reports a different error than Read");
+            return;
+        }
+
+        FuzzAssert.True(error is null, $"Skip reads to the end a document that Read rejects: {error}");
+        FuzzAssert.Equal(tokens.Count, index, "Skip ends before the last token");
+    }
+
+    private static void AssertSameTokens(List<string> expected, List<string> actual, string message)
+    {
+        var count = Math.Min(expected.Count, actual.Count);
+        for (var i = 0; i < count; i++)
+        {
+            FuzzAssert.Equal(expected[i], actual[i], $"{message} at {i}");
+        }
+
+        FuzzAssert.Equal(expected.Count, actual.Count, $"{message}: not the same number of tokens");
+    }
+
+    // The character an error quotes (an unexpected character, an invalid escape) stops at the end of the block: a
+    // character split by the end of a block is quoted in part
+    private static string? WithoutFoundText(string? error)
+        => error is null ? null : FoundTextRegex().Replace(error, "`...`");
+
+    [GeneratedRegex("(?<=, but found )`.*`$|(?<=^.*Unexpected escape character )`.*`(?= in string\\. Only)", RegexOptions.Singleline, matchTimeoutMilliseconds: 10000)]
+    private static partial Regex FoundTextRegex();
+
+    /// <summary>
+    /// Byte 0: the options. Then the UTF-8 bytes of a document. A document the reader rejects is rejected, and an accepted
+    /// one gives the same values with every overload, its clone, <see cref="TomlTable.Parse(ReadOnlyMemory{byte}, TomlDocumentOptions)"/>
+    /// and the serializer; the elements agree with their nodes, and their source spans are within the text and point to
+    /// their raw text.
+    /// </summary>
+    private static void Document(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var options = new TomlDocumentOptions
+        {
+            DuplicateKeyHandling = (flags & 1) != 0 ? TomlDuplicateKeyHandling.LastWins : TomlDuplicateKeyHandling.Error,
+            MaxDepth = MaxDepths[(flags >> 1) & 3],
+        };
+
+        var bytes = data.ToArray();
+        string? readerError;
+        {
+            var reader = new Utf8TomlReader(bytes, new Utf8TomlReaderOptions { MaxDepth = options.MaxDepth });
+            readerError = ReadUtf8Block(ref reader, bytes, offset: 0, [], (2 * bytes.Length) + 16);
+        }
+
+        string? text;
+        try
+        {
+            text = StrictUtf8.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            FuzzAssert.True(readerError is not null, "Utf8TomlReader accepts a document that is not valid UTF-8");
+            text = null;
+        }
+
+        var documentText = text is null ? null : new DocumentText(text);
+        TomlDocument document;
+        try
+        {
+            document = TomlDocument.Parse(bytes, options);
+        }
+        catch (TomlException ex)
+        {
+            if (documentText is not null)
+            {
+                CheckExceptionSpan(ex, documentText);
+                try
+                {
+                    using var fromString = TomlDocument.Parse(documentText.Text, options);
+                    FuzzAssert.Fail($"TomlDocument.Parse(string) accepts a document that Parse(ReadOnlyMemory<byte>) rejects: {ex.Message}");
+                }
+                catch (TomlException)
+                {
+                }
+            }
+
+            try
+            {
+                using var stream = new MemoryStream(bytes);
+                using var fromStream = TomlDocument.Parse(stream, options);
+                FuzzAssert.Fail($"TomlDocument.Parse(Stream) accepts a document that Parse(ReadOnlyMemory<byte>) rejects: {ex.Message}");
+            }
+            catch (TomlException)
+            {
+            }
+
+            try
+            {
+                _ = TomlTable.Parse(bytes, options);
+                FuzzAssert.Fail($"TomlTable.Parse accepts a document that TomlDocument.Parse rejects: {ex.Message}");
+            }
+            catch (TomlException)
+            {
+            }
+
+            // Keeping the last value of a duplicate key only makes more documents valid
+            if (options.DuplicateKeyHandling is TomlDuplicateKeyHandling.LastWins)
+            {
+                try
+                {
+                    using var strict = TomlDocument.Parse(bytes, options with { DuplicateKeyHandling = TomlDuplicateKeyHandling.Error });
+                    FuzzAssert.Fail($"DuplicateKeyHandling.Error accepts a document that DuplicateKeyHandling.LastWins rejects: {ex.Message}");
+                }
+                catch (TomlException)
+                {
+                }
+            }
+
+            return;
+        }
+
+        FuzzAssert.True(readerError is null, $"TomlDocument accepts a document that Utf8TomlReader rejects: {readerError}");
+        FuzzAssert.True(documentText is not null, "TomlDocument accepts a document that is not valid UTF-8");
+
+        TomlNode node;
+        TomlElement clone;
+        using (document)
+        {
+            var root = document.RootElement;
+            FuzzAssert.Equal(TomlValueKind.Table, root.ValueKind, "The root element is not a table");
+            FuzzAssert.True(root.GetSourceSpan() is null, "The root table has a source span");
+            node = TomlNode.Create(root);
+            CheckElement(root, node, documentText, "$");
+            _ = root.ToString();
+
+            using (var fromString = TomlDocument.Parse(documentText.Text, options))
+            {
+                FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(fromString.RootElement)), "TomlDocument.Parse(string) and Parse(ReadOnlyMemory<byte>) give different values");
+            }
+
+            using (var stream = new MemoryStream(bytes))
+            using (var fromStream = TomlDocument.Parse(stream, options))
+            {
+                FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(fromStream.RootElement)), "TomlDocument.Parse(Stream) and Parse(ReadOnlyMemory<byte>) give different values");
+            }
+
+            FuzzAssert.True(TomlNode.DeepEquals(node, TomlTable.Parse(bytes, options)), "TomlTable.Parse and TomlDocument.Parse give different values");
+            FuzzAssert.True(TomlNode.DeepEquals(node, TomlTable.Parse(documentText.Text, options)), "TomlTable.Parse(string) and TomlDocument.Parse give different values");
+            FuzzAssert.True(TomlNode.DeepEquals(node, TomlSerializer.Deserialize<TomlTable>(document)), "TomlSerializer.Deserialize<TomlTable>(TomlDocument) and TomlNode.Create give different values");
+
+            if (options.DuplicateKeyHandling is TomlDuplicateKeyHandling.LastWins)
+            {
+                try
+                {
+                    using var strict = TomlDocument.Parse(bytes, options with { DuplicateKeyHandling = TomlDuplicateKeyHandling.Error });
+                    FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(strict.RootElement)), "DuplicateKeyHandling.LastWins changes the values of a document without duplicate keys");
+                }
+                catch (TomlException)
+                {
+                }
+            }
+
+            clone = root.Clone();
+            FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone)), "The clone of the root element gives different values");
+        }
+
+        // The clone does not depend on the disposed document
+        FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone)), "The clone of the root element gives different values once the document is disposed");
+        FuzzAssert.True(TomlNode.DeepEquals(node, TomlNode.Create(clone.Clone())), "The clone of a clone gives different values");
+    }
+
+    private static void CheckElement(TomlElement element, TomlNode node, DocumentText text, string path)
+    {
+        FuzzAssert.Equal(node.GetValueKind(), element.ValueKind, $"The kind of {path} differs from its node");
+        if (path is not "$")
+        {
+            CheckSpan(element, text, path);
+        }
+
+        switch (element.ValueKind)
+        {
+            case TomlValueKind.Table:
+            {
+                var table = (TomlTable)node;
+                FuzzAssert.Equal(table.Count, element.GetPropertyCount(), $"GetPropertyCount of {path} is not the number of its keys");
+                FuzzAssert.Equal(table.IsInline, element.IsInlineTable, $"IsInlineTable of {path} differs from its node");
+                FuzzAssert.False(element.IsArrayOfTables, $"The table {path} is an array of tables");
+                var count = 0;
+                foreach (var property in element.EnumerateTable())
+                {
+                    count++;
+                    var name = property.Name;
+                    var utf8Name = Encoding.UTF8.GetBytes(name);
+                    var childPath = path + "." + FuzzText.Escape(name);
+                    FuzzAssert.True(element.TryGetProperty(name, out var byName) && byName == property.Value, $"TryGetProperty(string) does not find {childPath}");
+                    FuzzAssert.True(element.TryGetProperty(utf8Name, out var byUtf8Name) && byUtf8Name == property.Value, $"TryGetProperty(UTF-8) does not find {childPath}");
+                    FuzzAssert.True(element.GetProperty(name) == property.Value, $"GetProperty does not find {childPath}");
+                    FuzzAssert.False(element.TryGetProperty(name + "\0", out _), $"TryGetProperty finds another key than {childPath}");
+                    FuzzAssert.True(property.NameEquals(name) && property.NameEquals(utf8Name), $"NameEquals is false for the name of {childPath}");
+                    FuzzAssert.False(property.NameEquals(name + "\0"), $"NameEquals is true for another name than {childPath}");
+                    FuzzAssert.True(table.TryGetValue(name, out var child), $"The node of {path} has no key {FuzzText.Escape(name)}");
+                    CheckElement(property.Value, child, text, childPath);
+                }
+
+                FuzzAssert.Equal(table.Count, count, $"EnumerateTable does not enumerate every key of {path}");
+                break;
+            }
+
+            case TomlValueKind.Array:
+            {
+                FuzzAssert.Equal(node is TomlTableArray, element.IsArrayOfTables, $"IsArrayOfTables of {path} differs from its node");
+                var length = element.GetArrayLength();
+                var index = 0;
+                foreach (var item in element.EnumerateArray())
+                {
+                    // The indexer walks the elements from the first one
+                    if (index < 8)
+                    {
+                        FuzzAssert.True(element[index] == item, $"The indexer and EnumerateArray differ at {path}[{index}]");
+                    }
+
+                    var child = node is TomlTableArray tableArray ? tableArray[index] : ((TomlArray)node)[index];
+                    CheckElement(item, child, text, $"{path}[{index}]");
+                    index++;
+                }
+
+                FuzzAssert.Equal(length, index, $"GetArrayLength of {path} is not the number of its elements");
+                break;
+            }
+
+            case TomlValueKind.String:
+            {
+                var value = element.GetString();
+                FuzzAssert.True(element.ValueEquals(value) && element.ValueEquals(Encoding.UTF8.GetBytes(value)), $"ValueEquals is false for the value of {path}");
+                FuzzAssert.False(element.ValueEquals(value + "\0"), $"ValueEquals is true for another value than {path}");
+                FuzzAssert.Equal(value, element.ToString(), $"ToString is not the value of the string {path}");
+                break;
+            }
+
+            case TomlValueKind.Integer:
+            {
+                var value = element.GetInt64();
+                FuzzAssert.True(element.TryGetInt64(out var tried) && tried == value, $"TryGetInt64 and GetInt64 differ for {path}");
+                FuzzAssert.Equal(value is >= int.MinValue and <= int.MaxValue, element.TryGetInt32(out _), $"TryGetInt32 does not match the value of {path}");
+                FuzzAssert.Equal((double)value, element.GetDouble(), $"GetDouble is not the integer {path}");
+                FuzzAssert.True(element.TryGetDecimal(out var decimalValue) && decimalValue == value, $"TryGetDecimal is not the integer {path}");
+                break;
+            }
+
+            case TomlValueKind.Float:
+                FuzzAssert.False(element.TryGetInt64(out _), $"TryGetInt64 is true for the float {path}");
+                FuzzAssert.True(element.TryGetDouble(out _), $"TryGetDouble is false for the float {path}");
+                _ = element.TryGetDecimal(out _);
+                break;
+
+            case TomlValueKind.Boolean:
+                FuzzAssert.Equal(element.GetBoolean() ? "true" : "false", element.ToString(), $"ToString is not the boolean {path}");
+                break;
+
+            default:
+                FuzzAssert.True(element.TryGetTomlDateTime(out var dateTime), $"TryGetTomlDateTime is false for {path}");
+                FuzzAssert.Equal(element.ValueKind switch
+                {
+                    TomlValueKind.OffsetDateTime => dateTime.Kind is TomlDateTimeKind.OffsetDateTimeByZ or TomlDateTimeKind.OffsetDateTimeByNumber,
+                    TomlValueKind.LocalDateTime => dateTime.Kind is TomlDateTimeKind.LocalDateTime,
+                    TomlValueKind.LocalDate => dateTime.Kind is TomlDateTimeKind.LocalDate,
+                    _ => dateTime.Kind is TomlDateTimeKind.LocalTime,
+                }, true, $"The kind of the date-time {path} ({dateTime.Kind}) does not match its element ({element.ValueKind})");
+                break;
+        }
+    }
+
+    // The offsets, lines and columns count UTF-16 code units of the text without its byte order mark, and the end is inclusive
+    private static void CheckSpan(TomlElement element, DocumentText text, string path)
+    {
+        var span = element.GetSourceSpan();
+        FuzzAssert.True(span is not null, $"{path} has no source span");
+        var start = span.Value.Start;
+        var end = span.Value.End;
+        FuzzAssert.True(start.Offset >= 0 && start.Offset <= end.Offset && end.Offset < text.Content.Length, $"The span {FormatSpan(span)} of {path} is outside the text ({text.Content.Length} characters)");
+        CheckPosition(start, text, $"The start of the span of {path}");
+        CheckPosition(end, text, $"The end of the span of {path}");
+
+        var raw = element.GetRawText();
+        if (raw.Length > 0)
+        {
+            FuzzAssert.Equal(raw, text.Content.Substring(start.Offset, end.Offset - start.Offset + 1), $"The span {FormatSpan(span)} of {path} is not its raw text");
+        }
+    }
+
+    private static void CheckPosition(TomlTextPosition position, DocumentText text, string message)
+    {
+        var line = text.GetLine(position.Offset);
+        FuzzAssert.Equal(line, position.Line, $"{message} ({position.Offset}) is not on its line");
+        FuzzAssert.Equal(position.Offset - text.LineStarts[line], position.Column, $"{message} ({position.Offset}) is not on its column");
+    }
+
+    private static void CheckExceptionSpan(TomlException exception, DocumentText text)
+    {
+        if (exception.Span is not { } span)
+            return;
+
+        FuzzAssert.True(span.Start.Offset >= 0 && span.Start.Offset <= span.End.Offset && span.End.Offset <= text.Content.Length, $"The span {FormatSpan(span)} of the error is outside the text ({text.Content.Length} characters): {exception.Message}");
+    }
+
+    /// <summary>
+    /// Byte 0: the options of the writer. Then the UTF-8 bytes of a document. A document written with
+    /// <see cref="TomlDocument.WriteTo"/> reads back to the same values, is TOML 1.0, and writes the same text again. The input
+    /// written as a string with every <see cref="TomlStringStyle"/>, as a key, a dotted key and a header, and its first bytes
+    /// written as numbers, read back to the same values.
+    /// </summary>
+    private static void Utf8Writer(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var options = new Utf8TomlWriterOptions
+        {
+            NewLine = (flags & 1) != 0 ? TomlNewLineKind.CrLf : TomlNewLineKind.Lf,
+            AllowHexEscapes = (flags & 2) != 0,
+        };
+
+        WriteDocument(data.ToArray(), options);
+        WriteStrings(data, options);
+        WriteNumbers(data, options);
+    }
+
+    private static void WriteDocument(byte[] bytes, Utf8TomlWriterOptions options)
+    {
+        TomlDocument document;
+        try
+        {
+            document = TomlDocument.Parse(bytes);
+        }
+        catch (TomlException)
+        {
+            return;
+        }
+
+        using (document)
+        {
+            var written = WriteToBytes(document.WriteTo, options);
+            using (var stream = new MemoryStream())
+            {
+                using (var writer = new Utf8TomlWriter(stream, options))
+                {
+                    document.WriteTo(writer);
+                }
+
+                FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(written), "Writing to a stream and to an IBufferWriter give different bytes");
+            }
+
+            var writtenText = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(writtenText, options, "TomlDocument.WriteTo");
+
+            TomlDocument reloaded;
+            try
+            {
+                reloaded = TomlDocument.Parse(written);
+            }
+            catch (TomlException ex)
+            {
+                throw new FuzzAssertionException($"The written document cannot be read back: {ex.Message}{Environment.NewLine}{FuzzAssert.Format(writtenText)}", ex);
+            }
+
+            using (reloaded)
+            {
+                FuzzAssert.True(TomlNode.DeepEquals(TomlNode.Create(document.RootElement), TomlNode.Create(reloaded.RootElement)), $"The written document reads back to different values: {FuzzAssert.Format(writtenText)}");
+                var rewritten = WriteToBytes(reloaded.WriteTo, options);
+                FuzzAssert.Equal(writtenText, Encoding.UTF8.GetString(rewritten), "Writing the written document again gives a different text");
+            }
+        }
+    }
+
+    // A TOML 1.0 reader accepts the output, unless the writer may use the escapes of TOML 1.1
+    private static void CheckWrittenToml(string text, Utf8TomlWriterOptions options, string source)
+    {
+        var diagnostics = LanguageToml.TomlSyntaxTree.ParseText(text, options.AllowHexEscapes ? LanguageTomlOptions : LanguageToml10Options).GetDiagnostics();
+        if (diagnostics.Length > 0 && !diagnostics.Any(diagnostic => diagnostic.Id is "TOML0012"))
+        {
+            FuzzAssert.Fail($"{source} writes TOML that Meziantou.Framework.Language.Toml rejects: {string.Join(" | ", diagnostics.Select(d => d.Id + " " + d.Message))}{Environment.NewLine}{FuzzAssert.Format(text)}");
+        }
+    }
+
+    private static byte[] WriteToBytes(Action<Utf8TomlWriter> write, Utf8TomlWriterOptions options)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8TomlWriter(buffer, options))
+        {
+            write(writer);
+        }
+
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void WriteStrings(ReadOnlySpan<byte> data, Utf8TomlWriterOptions options)
+    {
+        var value = FuzzText.Decode(data);
+        var hasUnpairedSurrogate = HasUnpairedSurrogate(value);
+        var isValidUtf8 = System.Text.Unicode.Utf8.IsValid(data);
+        foreach (var style in Enum.GetValues<TomlStringStyle>())
+        {
+            if (hasUnpairedSurrogate)
+            {
+                AssertWriteThrows<TomlException>(writer => { writer.WritePropertyName("k"); writer.WriteStringValue(value, style); }, options, $"WriteStringValue({style}) accepts an unpaired surrogate");
+                continue;
+            }
+
+            var written = WriteToBytes(writer => { writer.WritePropertyName("k"); writer.WriteStringValue(value, style); }, options);
+            var text = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(text, options, $"WriteStringValue({style})");
+            using (var document = ParseWritten(written, text))
+            {
+                var element = document.RootElement.GetProperty("k");
+                FuzzAssert.Equal(value, element.GetString(), $"A string written with {style} reads back to a different value: {FuzzAssert.Format(text)}");
+                var valueFlags = element.ValueFlags;
+                var isMultiline = (valueFlags & Utf8TomlTokenFlags.Multiline) != Utf8TomlTokenFlags.None;
+                var isLiteral = (valueFlags & Utf8TomlTokenFlags.Literal) != Utf8TomlTokenFlags.None;
+                var expectedStyle = style switch
+                {
+                    TomlStringStyle.Basic => !isLiteral && !isMultiline,
+                    TomlStringStyle.MultilineBasic => !isLiteral && isMultiline,
+                    TomlStringStyle.Literal => !isMultiline,
+                    _ => isMultiline == isLiteral,
+                };
+                FuzzAssert.True(expectedStyle, $"A string written with {style} is written as {valueFlags}: {FuzzAssert.Format(text)}");
+            }
+
+            if (isValidUtf8)
+            {
+                var data2 = data.ToArray();
+                var fromUtf8 = WriteToBytes(writer => { writer.WritePropertyName("k"u8); writer.WriteStringValue(data2, style); }, options);
+                FuzzAssert.Equal(text, Encoding.UTF8.GetString(fromUtf8), $"The UTF-8 and UTF-16 overloads of WriteStringValue({style}) write different texts");
+            }
+        }
+
+        if (!isValidUtf8)
+        {
+            var data2 = data.ToArray();
+            AssertWriteThrows<ArgumentException>(writer => { writer.WritePropertyName("k"u8); writer.WriteStringValue(data2); }, options, "WriteStringValue(UTF-8) accepts invalid UTF-8");
+            AssertWriteThrows<ArgumentException>(writer => writer.WritePropertyName(data2), options, "WritePropertyName(UTF-8) accepts invalid UTF-8");
+        }
+
+        if (hasUnpairedSurrogate)
+        {
+            AssertWriteThrows<TomlException>(writer => writer.WritePropertyName(value), options, "WritePropertyName accepts an unpaired surrogate");
+            AssertWriteThrows<TomlException>(writer => writer.WriteTableHeader(value), options, "WriteTableHeader accepts an unpaired surrogate");
+            return;
+        }
+
+        // The input as a key, a dotted key, a table header and an array-of-tables header
+        {
+            var written = WriteToBytes(writer => { writer.WritePropertyName(value); writer.WriteIntegerValue(1); }, options);
+            var text = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(text, options, "WritePropertyName");
+            using (var document = ParseWritten(written, text))
+            {
+                var root = document.RootElement;
+                FuzzAssert.Equal(1, root.GetPropertyCount(), $"A key reads back to {root.GetPropertyCount()} keys: {FuzzAssert.Format(text)}");
+                foreach (var property in root.EnumerateTable())
+                {
+                    FuzzAssert.Equal(value, property.Name, $"A key reads back to a different key: {FuzzAssert.Format(text)}");
+                    FuzzAssert.Equal(1L, property.Value.GetInt64(), "A key reads back to a different value");
+                }
+            }
+
+            if (isValidUtf8)
+            {
+                var data2 = data.ToArray();
+                var fromUtf8 = WriteToBytes(writer => { writer.WritePropertyName(data2); writer.WriteIntegerValue(1); }, options);
+                FuzzAssert.Equal(text, Encoding.UTF8.GetString(fromUtf8), "The UTF-8 and UTF-16 overloads of WritePropertyName write different texts");
+            }
+        }
+
+        {
+            var written = WriteToBytes(writer => { writer.WriteDottedPropertyName(value, value); writer.WriteIntegerValue(2); }, options);
+            var text = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(text, options, "WriteDottedPropertyName");
+            using var document = ParseWritten(written, text);
+            var root = document.RootElement;
+            FuzzAssert.True(root.GetPropertyCount() == 1 && root.TryGetProperty(value, out var table) && table.ValueKind is TomlValueKind.Table && table.GetPropertyCount() == 1 && table.TryGetProperty(value, out var item) && item.ValueKind is TomlValueKind.Integer && item.GetInt64() == 2, $"A dotted key reads back to a different key: {FuzzAssert.Format(text)}");
+        }
+
+        {
+            // The key of the value is not the key of the sub-table
+            var key = string.Equals(value, "k", StringComparison.Ordinal) ? "v" : "k";
+            var written = WriteToBytes(writer => { writer.WriteTableHeader(value); writer.WritePropertyName(key); writer.WriteStringValue(value); writer.WriteTableHeader(value, value); }, options);
+            var text = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(text, options, "WriteTableHeader");
+            using var document = ParseWritten(written, text);
+            var root = document.RootElement;
+            if (!(root.GetPropertyCount() == 1 && root.TryGetProperty(value, out var table) && table.ValueKind is TomlValueKind.Table && table.GetPropertyCount() == 2 && table.TryGetProperty(key, out var item) && item.ValueKind is TomlValueKind.String))
+            {
+                FuzzAssert.Fail($"A table header reads back to a different table: {FuzzAssert.Format(text)}");
+                return;
+            }
+
+            FuzzAssert.Equal(value, item.GetString(), $"A table header reads back to a different value: {FuzzAssert.Format(text)}");
+            FuzzAssert.True(table.TryGetProperty(value, out var subTable) && subTable.ValueKind is TomlValueKind.Table && !subTable.IsInlineTable, $"A table header with two keys reads back to a different table: {FuzzAssert.Format(text)}");
+        }
+
+        {
+            var written = WriteToBytes(writer => { writer.WriteArrayOfTablesHeader(value); writer.WritePropertyName("k"); writer.WriteIntegerValue(1); writer.WriteArrayOfTablesHeader(value); }, options);
+            var text = Encoding.UTF8.GetString(written);
+            CheckWrittenToml(text, options, "WriteArrayOfTablesHeader");
+            using var document = ParseWritten(written, text);
+            var root = document.RootElement;
+            FuzzAssert.True(root.GetPropertyCount() == 1 && root.TryGetProperty(value, out var array) && array.IsArrayOfTables && array.GetArrayLength() == 2 && array[0].GetPropertyCount() == 1 && array[1].GetPropertyCount() == 0, $"An array-of-tables header reads back to a different array: {FuzzAssert.Format(text)}");
+        }
+    }
+
+    private static void WriteNumbers(ReadOnlySpan<byte> data, Utf8TomlWriterOptions options)
+    {
+        if (data.Length < 8)
+            return;
+
+        var integer = BinaryPrimitives.ReadInt64LittleEndian(data);
+        var number = BitConverter.Int64BitsToDouble(integer);
+        var single = BitConverter.Int32BitsToSingle((int)integer);
+        var written = WriteToBytes(writer =>
+        {
+            foreach (var format in Enum.GetValues<TomlIntegerFormat>())
+            {
+                writer.WritePropertyName(format.ToString());
+                writer.WriteIntegerValue(integer, format);
+            }
+
+            writer.WritePropertyName("double");
+            writer.WriteFloatValue(number);
+            writer.WritePropertyName("single");
+            writer.WriteFloatValue(single);
+            writer.WritePropertyName("array");
+            writer.WriteStartArray();
+            writer.WriteIntegerValue(integer);
+            writer.WriteFloatValue(number);
+            writer.WriteStartInlineTable();
+            writer.WritePropertyName("a");
+            writer.WriteBooleanValue((integer & 1) != 0);
+            writer.WriteEndInlineTable();
+            writer.WriteEndArray();
+        }, options);
+
+        var text = Encoding.UTF8.GetString(written);
+        CheckWrittenToml(text, options, "The number writers");
+        using var document = ParseWritten(written, text);
+        var root = document.RootElement;
+        foreach (var format in Enum.GetValues<TomlIntegerFormat>())
+        {
+            FuzzAssert.Equal(integer, root.GetProperty(format.ToString()).GetInt64(), $"An integer written in {format} reads back to a different value: {FuzzAssert.Format(text)}");
+        }
+
+        AssertSameDouble(number, root.GetProperty("double").GetDouble(), $"A double reads back to a different value: {FuzzAssert.Format(text)}");
+        var readSingle = (float)root.GetProperty("single").GetDouble();
+        FuzzAssert.True(float.IsNaN(single) ? float.IsNaN(readSingle) : BitConverter.SingleToInt32Bits(single) == BitConverter.SingleToInt32Bits(readSingle), $"A float reads back to a different value: {FuzzAssert.Format(text)}");
+        var array = root.GetProperty("array");
+        FuzzAssert.True(array.GetArrayLength() == 3 && array[0].GetInt64() == integer && array[2].IsInlineTable && array[2].GetProperty("a").GetBoolean() == ((integer & 1) != 0), $"An array reads back to a different value: {FuzzAssert.Format(text)}");
+        AssertSameDouble(number, array[1].GetDouble(), $"A double in an array reads back to a different value: {FuzzAssert.Format(text)}");
+    }
+
+    private static void AssertSameDouble(double expected, double actual, string message)
+    {
+        FuzzAssert.True(double.IsNaN(expected) ? double.IsNaN(actual) : BitConverter.DoubleToInt64Bits(expected) == BitConverter.DoubleToInt64Bits(actual), $"{message}{Environment.NewLine}Expected: {expected.ToString("R", CultureInfo.InvariantCulture)}{Environment.NewLine}Actual:   {actual.ToString("R", CultureInfo.InvariantCulture)}");
+    }
+
+    private static TomlDocument ParseWritten(byte[] written, string text)
+    {
+        try
+        {
+            return TomlDocument.Parse(written);
+        }
+        catch (TomlException ex)
+        {
+            throw new FuzzAssertionException($"The written TOML cannot be read back: {ex.Message}{Environment.NewLine}{FuzzAssert.Format(text)}", ex);
+        }
+    }
+
+    private static void AssertWriteThrows<TException>(Action<Utf8TomlWriter> write, Utf8TomlWriterOptions options, string message)
+        where TException : Exception
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8TomlWriter(buffer, options);
+        try
+        {
+            write(writer);
+        }
+        catch (TException)
+        {
+            // The writer is left in the middle of a key/value pair
+            writer.Reset();
+            return;
+        }
+
+        FuzzAssert.Fail(message);
+    }
+
+    private static bool HasUnpairedSurrogate(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(text[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Byte 0: the options of the writer. Then the UTF-8 bytes of a document. The table of a document writes TOML that reads
+    /// back to the same table, with <see cref="TomlNode.ToTomlString"/> and with the serializer, and the nodes are linked to
+    /// their parents.
+    /// </summary>
+    private static void Nodes(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var options = new Utf8TomlWriterOptions
+        {
+            NewLine = (flags & 1) != 0 ? TomlNewLineKind.CrLf : TomlNewLineKind.Lf,
+            AllowHexEscapes = (flags & 2) != 0,
+        };
+
+        TomlTable table;
+        try
+        {
+            table = TomlTable.Parse(data.ToArray());
+        }
+        catch (TomlException)
+        {
+            return;
+        }
+
+        CheckParents(table, table);
+
+        var text = table.ToTomlString(options);
+        CheckWrittenToml(text, options, "ToTomlString");
+        var reloaded = ParseTable(text, "ToTomlString");
+        FuzzAssert.True(TomlNode.DeepEquals(table, reloaded), $"ToTomlString writes a table that reads back to different values: {FuzzAssert.Format(text)}");
+        FuzzAssert.Equal(text, reloaded.ToTomlString(options), "Writing the reloaded table gives a different text");
+
+        var serialized = TomlSerializer.Serialize(table);
+        var fromSerialized = ParseTable(serialized, "TomlSerializer.Serialize");
+        FuzzAssert.True(TomlNode.DeepEquals(table, fromSerialized), $"TomlSerializer.Serialize writes a table that reads back to different values: {FuzzAssert.Format(serialized)}");
+        FuzzAssert.True(TomlNode.DeepEquals(table, TomlSerializer.Deserialize<TomlTable>(serialized)), $"TomlSerializer.Deserialize reads the serialized table to different values: {FuzzAssert.Format(serialized)}");
+        FuzzAssert.Equal(serialized, Encoding.UTF8.GetString(TomlSerializer.SerializeToUtf8Bytes(table)), "SerializeToUtf8Bytes and Serialize write different texts");
+        var buffer = new ArrayBufferWriter<byte>();
+        TomlSerializer.Serialize(buffer, table);
+        FuzzAssert.Equal(serialized, Encoding.UTF8.GetString(buffer.WrittenSpan), "Serialize(IBufferWriter) and Serialize write different texts");
+
+        var clone = (TomlTable)table.DeepClone();
+        FuzzAssert.True(clone.Parent is null && TomlNode.DeepEquals(table, clone), "DeepClone gives a different table");
+        CheckParents(clone, clone);
+        var key = "\0fuzz";
+        while (clone.ContainsKey(key))
+        {
+            key += "\0";
+        }
+
+        clone.Add(key, 1);
+        FuzzAssert.False(TomlNode.DeepEquals(table, clone), "DeepEquals is true for tables that do not have the same keys");
+    }
+
+    private static TomlTable ParseTable(string text, string source)
+    {
+        try
+        {
+            return TomlTable.Parse(text);
+        }
+        catch (TomlException ex)
+        {
+            throw new FuzzAssertionException($"{source} writes TOML that cannot be read back: {ex.Message}{Environment.NewLine}{FuzzAssert.Format(text)}", ex);
+        }
+    }
+
+    private static void CheckParents(TomlNode node, TomlTable root)
+    {
+        FuzzAssert.True(ReferenceEquals(root, node.Root), $"The root of {node.GetPath()} is not the root table");
+        FuzzAssert.True(node.GetPath().StartsWith("$", StringComparison.Ordinal), $"The path of a node does not start with $: {node.GetPath()}");
+        switch (node)
+        {
+            case TomlTable table:
+                foreach (var (_, child) in table)
+                {
+                    FuzzAssert.True(ReferenceEquals(node, child.Parent), $"The parent of {child.GetPath()} is not its table");
+                    CheckParents(child, root);
+                }
+
+                break;
+            case TomlArray array:
+                foreach (var child in array)
+                {
+                    FuzzAssert.True(ReferenceEquals(node, child.Parent), $"The parent of {child.GetPath()} is not its array");
+                    CheckParents(child, root);
+                }
+
+                break;
+            case TomlTableArray tableArray:
+                foreach (var child in tableArray)
+                {
+                    FuzzAssert.True(ReferenceEquals(node, child.Parent), $"The parent of {child.GetPath()} is not its array of tables");
+                    CheckParents(child, root);
+                }
+
+                break;
+        }
+    }
 
     /// <summary>
     /// Byte 0: the options. Then a document read into members of every floating-point and complex type. A document that
@@ -154,93 +1142,11 @@ public static class TomlFuzzTargets
 #endif
     }
 
-    private static void Syntax(ReadOnlySpan<byte> data)
-    {
-        var toml = FuzzText.Decode(data);
-        var doc = SyntaxParser.Parse(toml);
-        var roundtrip = doc.ToString();
-        FuzzAssert.Equal(toml, roundtrip, "The syntax tree does not round-trip");
-
-        using (var reader = new StringReader(toml))
-        {
-            var docFromReader = SyntaxParser.Parse(reader);
-            FuzzAssert.Equal(roundtrip, docFromReader.ToString(), "The TextReader overload gives a different tree");
-            FuzzAssert.Equal(doc.HasErrors, docFromReader.HasErrors, "The TextReader overload reports different errors");
-        }
-
-        try
-        {
-            _ = SyntaxParser.ParseStrict(toml);
-            FuzzAssert.False(doc.HasErrors, "ParseStrict accepts a document that Parse reports errors for");
-        }
-        catch (TomlException ex)
-        {
-            FuzzAssert.True(doc.HasErrors, $"ParseStrict rejects a document that Parse accepts: {ex.Message}");
-        }
-
-        var lexer = TomlLexer.Create(toml);
-        var decodingLexer = TomlLexer.Create(toml, new TomlLexerOptions { DecodeScalars = true });
-        var tokenCount = 0;
-        var previousStart = -1;
-        while (lexer.MoveNext())
-        {
-            var token = lexer.Current;
-            tokenCount++;
-            FuzzAssert.True(tokenCount <= (2 * toml.Length) + 16, "The lexer does not make progress");
-            FuzzAssert.True(token.Start.Offset >= previousStart, $"The token {token} starts before the previous token");
-            FuzzAssert.True(token.Start.Offset >= 0 && token.Start.Offset <= toml.Length, $"The token {token} is outside the text ({toml.Length} characters)");
-            previousStart = token.Start.Offset;
-
-            // Decoding the scalars only sets the values of the tokens
-            FuzzAssert.True(decodingLexer.MoveNext(), $"The lexer that decodes the scalars ends before the token {token}");
-            var decodedToken = decodingLexer.Current;
-            FuzzAssert.Equal(FormatToken(token), FormatToken(decodedToken), "The lexer that decodes the scalars reads a different token");
-            FuzzAssert.Equal(lexer.GetText(token), decodingLexer.GetText(decodedToken), $"The lexers give a different text for the token {token}");
-        }
-
-        FuzzAssert.False(decodingLexer.MoveNext(), "The lexer that decodes the scalars reads more tokens");
-        FuzzAssert.Equal(string.Join(" | ", lexer.Errors), string.Join(" | ", decodingLexer.Errors), "The lexer that decodes the scalars reports different errors");
-    }
-
-    private static string FormatToken(TomlToken token)
-        => FormattableString.Invariant($"{token.Kind} {token.Start.Offset}{token.Start}..{token.End.Offset}{token.End} {token.Data}");
-
-    private static void Parser(ReadOnlySpan<byte> data)
-    {
-        var flags = FuzzInput.ReadByte(ref data);
-        var toml = FuzzText.Decode(data);
-        var options = new TomlParserOptions
-        {
-            DecodeScalars = (flags & 1) != 0,
-            EagerStringValues = (flags & 2) != 0,
-            CaptureTrivia = (flags & 4) != 0,
-        };
-
-        var tolerant = ReadEvents(TomlParser.Create(toml, options with { Mode = TomlParserMode.Tolerant }), toml.Length);
-
-        ParserResult strict;
-        try
-        {
-            strict = ReadEvents(TomlParser.Create(toml, options), toml.Length);
-        }
-        catch (TomlException ex)
-        {
-            FuzzAssert.True(tolerant.HasErrors, $"The strict parser rejects a document that the tolerant parser accepts: {ex.Message}");
-            return;
-        }
-
-        FuzzAssert.False(tolerant.HasErrors, $"The strict parser accepts a document that the tolerant parser rejects: {tolerant.Error}");
-        FuzzAssert.Equal(tolerant.Events, strict.Events, "The strict and tolerant parsers produce different events");
-
-        // The options only change what is decoded eagerly, not what the events say
-        var defaults = ReadEvents(TomlParser.Create(toml, new TomlParserOptions()), toml.Length);
-        FuzzAssert.Equal(defaults.Events, strict.Events, "The parser options change the events");
-
-        using var reader = new StringReader(toml);
-        var fromReader = ReadEvents(TomlParser.Create(reader, options), toml.Length);
-        FuzzAssert.Equal(strict.Events, fromReader.Events, "The TextReader overload produces different events");
-    }
-
+    /// <summary>
+    /// Bytes 0 and 1: the serializer options. Then the UTF-8 bytes of a document. The overloads of the serializer (string,
+    /// stream, UTF-8, <see cref="TomlDocument"/>, TextReader, Try*) accept the same documents and give the same model, which
+    /// serializes to TOML that deserializes to the same model.
+    /// </summary>
     private static void Deserialize(ReadOnlySpan<byte> data)
     {
         var options = ReadSerializerOptions(ref data);
@@ -270,6 +1176,29 @@ public static class TomlFuzzTargets
         catch (TomlException ex)
         {
             FuzzAssert.True(streamError is not null, $"DeserializeAsync rejects a stream that Deserialize accepts: {ex.Message}");
+        }
+
+        try
+        {
+            var fromUtf8 = TomlSerializer.Deserialize<TomlTable>(bytes.AsSpan(), options);
+            FuzzAssert.True(streamError is null, $"Deserialize(ReadOnlySpan<byte>) accepts a document that Deserialize(Stream) rejects: {streamError}");
+            FuzzAssert.Equal(Canonicalize(fromStream), Canonicalize(fromUtf8), "Deserialize(ReadOnlySpan<byte>) and Deserialize(Stream) give different models");
+        }
+        catch (TomlException ex)
+        {
+            FuzzAssert.True(streamError is not null, $"Deserialize(ReadOnlySpan<byte>) rejects a document that Deserialize(Stream) accepts: {ex.Message}");
+        }
+
+        try
+        {
+            using var document = TomlDocument.Parse(bytes, new TomlDocumentOptions { DuplicateKeyHandling = options.DuplicateKeyHandling });
+            var fromDocument = TomlSerializer.Deserialize<TomlTable>(document, options);
+            FuzzAssert.True(streamError is null, $"Deserialize(TomlDocument) accepts a document that Deserialize(Stream) rejects: {streamError}");
+            FuzzAssert.Equal(Canonicalize(fromStream), Canonicalize(fromDocument), "Deserialize(TomlDocument) and Deserialize(Stream) give different models");
+        }
+        catch (TomlException ex)
+        {
+            FuzzAssert.True(streamError is not null, $"Deserialize(TomlDocument) rejects a document that Deserialize(Stream) accepts: {ex.Message}");
         }
 
         string toml;
@@ -335,6 +1264,8 @@ public static class TomlFuzzTargets
         {
             return;
         }
+
+        FuzzAssert.Equal(serialized, Encoding.UTF8.GetString(TomlSerializer.SerializeToUtf8Bytes(fromString, options)), "SerializeToUtf8Bytes and Serialize write different texts");
 
         TomlTable? reloaded;
         try
@@ -403,7 +1334,7 @@ public static class TomlFuzzTargets
         };
     }
 
-    private static bool HasDottedKey(object? value) => value switch
+    private static bool HasDottedKey(TomlNode? value) => value switch
     {
         TomlTable table => table.Any(entry => entry.Key.Contains('.', StringComparison.Ordinal) || HasDottedKey(entry.Value)),
         TomlTableArray tableArray => tableArray.Any(HasDottedKey),
@@ -429,8 +1360,9 @@ public static class TomlFuzzTargets
     }
 
     /// <summary>
-    /// The <see cref="TomlReader"/> of a string and of a <see cref="TextReader"/> read the same tokens, the getters only throw
-    /// <see cref="TomlException"/>, and <see cref="TomlReader.Skip"/> moves to the token after the end of the current value.
+    /// The <see cref="TomlReader"/> of a string, of a <see cref="TextReader"/> and of UTF-8 bytes read the same tokens, the
+    /// getters only throw <see cref="TomlException"/>, and <see cref="TomlReader.Skip"/> moves to the token after the end of
+    /// the current value.
     /// </summary>
     private static void Reader(ReadOnlySpan<byte> data)
     {
@@ -438,11 +1370,19 @@ public static class TomlFuzzTargets
         var toml = FuzzText.Decode(data);
         var options = new TomlSerializerOptions { DuplicateKeyHandling = (flags & 1) != 0 ? TomlDuplicateKeyHandling.LastWins : TomlDuplicateKeyHandling.Error };
 
-        var tokens = ReadTokens(TomlReader.Create(toml, options), toml.Length);
+        var tokens = ReadTokens(() => TomlReader.Create(toml, options), toml.Length);
+        var expected = string.Join('\n', tokens.Select(token => token.Text));
         using (var textReader = new StringReader(toml))
         {
-            var tokensFromReader = ReadTokens(TomlReader.Create(textReader, options), toml.Length);
-            FuzzAssert.Equal(string.Join('\n', tokens.Select(token => token.Text)), string.Join('\n', tokensFromReader.Select(token => token.Text)), "The TextReader overload reads different tokens");
+            var tokensFromReader = ReadTokens(() => TomlReader.Create(textReader, options), toml.Length);
+            FuzzAssert.Equal(expected, string.Join('\n', tokensFromReader.Select(token => token.Text)), "The TextReader overload reads different tokens");
+        }
+
+        if (!HasUnpairedSurrogate(toml))
+        {
+            var utf8 = Encoding.UTF8.GetBytes(toml);
+            var tokensFromUtf8 = ReadTokens(() => TomlReader.Create(utf8, options), toml.Length);
+            FuzzAssert.Equal(expected, string.Join('\n', tokensFromUtf8.Select(token => token.Text)), "The UTF-8 overload reads different tokens");
         }
 
         if (tokens.Count == 0 || tokens[^1].Type is null)
@@ -505,9 +1445,22 @@ public static class TomlFuzzTargets
         return tokens.Count - 1;
     }
 
-    private static List<ReaderToken> ReadTokens(TomlReader reader, int length)
+    // The reader parses the document when it is created, so an invalid document throws from Create
+    private static List<ReaderToken> ReadTokens(Func<TomlReader> createReader, int length)
     {
         var tokens = new List<ReaderToken>();
+        TomlReader reader;
+        try
+        {
+            reader = createReader();
+        }
+        catch (TomlException ex)
+        {
+            // A null type marks the error, which ends the tokens
+            tokens.Add(new ReaderToken(Type: null, Span: null, "<error> " + ex.Message));
+            return tokens;
+        }
+
         var depth = 0;
         while (true)
         {
@@ -518,8 +1471,7 @@ public static class TomlFuzzTargets
             }
             catch (TomlException ex)
             {
-                // A null type marks the error, which ends the tokens
-                tokens.Add(new ReaderToken(null, null, "<error> " + ex.Message));
+                tokens.Add(new ReaderToken(Type: null, Span: null, "<error> " + ex.Message));
                 break;
             }
 
@@ -552,8 +1504,8 @@ public static class TomlFuzzTargets
                 FuzzAssert.False(reader.TryGetPropertyNameHash(out _), $"TryGetPropertyNameHash returns true for a {type} token");
             }
 
-            // The getters throw a TomlException for another token type. The document is valid once Read succeeds, so they
-            // succeed for their token type, except GetDecimal for a float out of the range of decimal (inf, nan, 1e300).
+            // The getters throw a TomlException for another token type. The document is valid once the reader is created,
+            // so they succeed for their token type, except GetDecimal for a float out of the range of decimal (inf, nan, 1e300).
             var isNumber = type is TomlTokenType.Integer or TomlTokenType.Float;
             AppendGetter(text, nameof(reader.GetString), type is TomlTokenType.String, () => FuzzText.Escape(reader.GetString()));
             AppendGetter(text, nameof(reader.GetInt64), type is TomlTokenType.Integer, () => reader.GetInt64().ToString(CultureInfo.InvariantCulture));
@@ -586,121 +1538,155 @@ public static class TomlFuzzTargets
     private static string? FormatSpan(TomlSourceSpan? span)
         => span is { } value ? FormattableString.Invariant($"{value.Start.Offset}{value.Start}..{value.End.Offset}{value.End}") : null;
 
-    /// <summary>A port of <c>StandardTests.CompareWithLanguageToml</c>: every pipeline agrees with the independent implementation.</summary>
+    /// <summary>
+    /// <see cref="TomlDocument"/>, the serializer and <see cref="Utf8TomlReader"/> accept exactly the documents that the
+    /// independent implementation accepts with TOML 1.1, and <see cref="TomlDocument"/> gives the same values.
+    /// </summary>
     private static void Differential(ReadOnlySpan<byte> data)
     {
         var toml = FuzzText.Decode(data);
-        var oracleDiagnostics = LanguageToml.TomlSyntaxTree.ParseText(toml, LanguageTomlOptions).GetDiagnostics();
+        var tree = LanguageToml.TomlSyntaxTree.ParseText(toml, LanguageTomlOptions);
+        var oracleDiagnostics = tree.GetDiagnostics();
 
-        // The nesting limits differ (128 for the oracle, a model depth of 64 for this library), and both are by design
+        // The nesting limits differ (128 for the oracle, a depth of 64 for this library), and both are by design
         if (oracleDiagnostics.Any(diagnostic => diagnostic.Id is "TOML0012"))
             return;
 
         var expected = oracleDiagnostics.Length == 0;
-        var doc = SyntaxParser.Parse(toml);
-        if (doc.Diagnostics.Any(diagnostic => IsLimitError(diagnostic.Message)))
-            return;
+        string FormatOracle() => string.Join(" | ", oracleDiagnostics.Select(d => d.Id + " " + d.Message));
 
-        if (doc.HasErrors == expected)
-        {
-            // A few valid values do not fit in the .NET types, and both implementations do not handle them the same way
-            if (expected && doc.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("cannot be represented", StringComparison.Ordinal)))
-                return;
-
-            FuzzAssert.Fail($"SyntaxParser: expected valid={expected}{Environment.NewLine}{FormatDiagnostics(doc.Diagnostics.Select(d => d.ToString()), oracleDiagnostics.Select(d => d.Id + " " + d.Message))}");
-        }
-
-        var tolerantParser = TomlParser.Create(toml, new TomlParserOptions { Mode = TomlParserMode.Tolerant });
-        while (tolerantParser.MoveNext())
-        {
-        }
-
-        if (tolerantParser.Diagnostics.Any(diagnostic => IsLimitError(diagnostic.Message)))
-            return;
-
-        FuzzAssert.True(tolerantParser.HasErrors != expected, $"TomlParser (tolerant): expected valid={expected}{Environment.NewLine}{FormatDiagnostics(tolerantParser.Diagnostics.Select(d => d.ToString()), oracleDiagnostics.Select(d => d.Id + " " + d.Message))}");
-
+        TomlDocument? document = null;
         try
         {
-            var strictParser = TomlParser.Create(toml);
-            while (strictParser.MoveNext())
+            document = TomlDocument.Parse(toml);
+            FuzzAssert.True(expected, $"TomlDocument: expected an error: {FormatOracle()}");
+        }
+        catch (TomlException ex) when (IsLimitError(ex.Message))
+        {
+            return;
+        }
+        catch (TomlException ex)
+        {
+            FuzzAssert.False(expected, $"TomlDocument: unexpected error {ex.Message}");
+        }
+
+        using (document)
+        {
+            // The reader only checks the syntax: it accepts every valid document, and some invalid ones
+            if (!HasUnpairedSurrogate(toml))
             {
+                var utf8 = Encoding.UTF8.GetBytes(toml);
+                var reader = new Utf8TomlReader(utf8);
+                var readerError = ReadUtf8Block(ref reader, utf8, offset: 0, [], (2 * utf8.Length) + 16);
+                FuzzAssert.True(readerError is null || !expected, $"Utf8TomlReader: unexpected error {readerError}");
+
+                try
+                {
+                    _ = TomlSerializer.Deserialize<TomlTable>(utf8.AsSpan());
+                    FuzzAssert.True(expected, $"Deserialize(ReadOnlySpan<byte>): expected an error: {FormatOracle()}");
+                }
+                catch (TomlException ex) when (!IsLimitError(ex.Message))
+                {
+                    FuzzAssert.False(expected, $"Deserialize(ReadOnlySpan<byte>): unexpected error {ex.Message}");
+                }
             }
 
-            FuzzAssert.True(expected, "TomlParser (strict): expected an error");
-        }
-        catch (TomlException ex) when (!IsLimitError(ex.Message))
-        {
-            FuzzAssert.False(expected, $"TomlParser (strict): unexpected error {ex.Message}");
-        }
-
-        try
-        {
-            _ = TomlSerializer.Deserialize<TomlTable>(toml);
-            FuzzAssert.True(expected, "Deserialize: expected an error");
-        }
-        catch (TomlException ex) when (!IsLimitError(ex.Message))
-        {
-            FuzzAssert.False(expected, $"Deserialize: unexpected error {ex.Message}");
-        }
-    }
-
-    private static bool IsLimitError(string message)
-        => message.Contains("maximum depth of", StringComparison.Ordinal) || message.Contains("nested too deeply", StringComparison.Ordinal);
-
-    private static string FormatDiagnostics(IEnumerable<string> library, IEnumerable<string> oracle)
-        => $"Library: {string.Join(" | ", library)}{Environment.NewLine}Oracle: {string.Join(" | ", oracle)}";
-
-    private static ParserResult ReadEvents(TomlParser parser, int length)
-    {
-        var events = new StringBuilder();
-        var count = 0;
-        while (parser.MoveNext())
-        {
-            count++;
-            FuzzAssert.True(count <= (4 * length) + 16, "The parser does not make progress");
-
-            var current = parser.Current;
-            events.Append(current.Kind.ToString());
-            if (current.Span is { } span)
-            {
-                events.Append(CultureInfo.InvariantCulture, $" [{span.Start.Offset}..{span.End.Offset}]");
-            }
-
-            // Strict mode throws the decoding errors, and tolerant mode reports them in its diagnostics
             try
             {
-                switch (current.Kind)
-                {
-                    case TomlParseEventKind.PropertyName:
-                        events.Append(' ').Append(FuzzText.Escape(parser.GetPropertyName()));
-                        break;
-                    case TomlParseEventKind.String:
-                        events.Append(' ').Append(FuzzText.Escape(parser.GetString()));
-                        break;
-                    case TomlParseEventKind.Integer or TomlParseEventKind.Float or TomlParseEventKind.Boolean:
-                        events.Append(CultureInfo.InvariantCulture, $" {current.Data}");
-                        break;
-                    case TomlParseEventKind.DateTime:
-                        events.Append(' ').Append(current.StringValue);
-                        break;
-                }
+                _ = TomlSerializer.Deserialize<TomlTable>(toml);
+                FuzzAssert.True(expected, $"Deserialize: expected an error: {FormatOracle()}");
             }
-            catch (TomlException ex) when (parser.ParserOptions.Mode is TomlParserMode.Tolerant)
+            catch (TomlException ex) when (!IsLimitError(ex.Message))
             {
-                events.Append(" <error>");
-                if (!parser.HasErrors)
-                {
-                    throw new FuzzAssertionException($"The tolerant parser cannot decode a value without reporting an error: {ex.Message}", ex);
-                }
+                FuzzAssert.False(expected, $"Deserialize: unexpected error {ex.Message}");
             }
 
-            events.Append('\n');
+            if (document is not null)
+            {
+                CompareValues(tree.GetRoot(), document.RootElement);
+            }
         }
-
-        var error = parser.HasErrors ? string.Join(" | ", parser.Diagnostics.Select(diagnostic => diagnostic.ToString())) : null;
-        return new ParserResult(events.ToString(), parser.HasErrors, error);
     }
+
+    // The values of the key/value pairs that are not in an array of tables or in an array
+    private static void CompareValues(LanguageToml.TomlDocumentSyntax oracle, TomlElement root)
+    {
+        foreach (var pair in oracle.GetKeyValues())
+        {
+            var element = root;
+            var found = true;
+            foreach (var name in pair.Names)
+            {
+                if (element.ValueKind is not TomlValueKind.Table)
+                {
+                    found = false;
+                    break;
+                }
+
+                FuzzAssert.True(element.TryGetProperty(name, out element), $"TomlDocument has no key {pair}");
+            }
+
+            if (!found)
+                continue;
+
+            var message = $"TomlDocument and the oracle give different values for {pair}";
+            switch (pair.Value)
+            {
+                case LanguageToml.TomlStringSyntax value:
+                {
+                    // TOML lets a parser normalize the new lines of a multi-line string: the oracle writes \n, TomlDocument keeps
+                    // the new lines of the document, like the previous versions of the library. An escaped \r\n is kept by both.
+                    var actual = element.ValueKind is TomlValueKind.String ? element.GetString() : null;
+                    if (value.IsMultiLine && actual is not null)
+                    {
+                        FuzzAssert.Equal(value.Value.Replace("\r\n", "\n", StringComparison.Ordinal), actual.Replace("\r\n", "\n", StringComparison.Ordinal), message);
+                    }
+                    else
+                    {
+                        FuzzAssert.Equal(value.Value, actual, message);
+                    }
+
+                    break;
+                }
+                case LanguageToml.TomlIntegerSyntax value:
+                    FuzzAssert.True(element.TryGetInt64(out var integer) && integer == value.Value, message);
+                    break;
+                case LanguageToml.TomlFloatSyntax value:
+                    FuzzAssert.Equal(TomlValueKind.Float, element.ValueKind, message);
+                    AssertSameDouble(value.Value, element.GetDouble(), message);
+                    break;
+                case LanguageToml.TomlBooleanSyntax value:
+                    FuzzAssert.True(element.ValueKind is TomlValueKind.Boolean && element.GetBoolean() == value.Value, message);
+                    break;
+                case LanguageToml.TomlDateTimeSyntax value:
+                    FuzzAssert.True(element.TryGetTomlDateTime(out var dateTime), message);
+                    FuzzAssert.True(IsSameDateTime(value.Value, dateTime), $"{message}: {dateTime}");
+                    break;
+                case LanguageToml.TomlArraySyntax:
+                    FuzzAssert.True(element.ValueKind is TomlValueKind.Array && !element.IsArrayOfTables, message);
+                    break;
+                case LanguageToml.TomlInlineTableSyntax:
+                    FuzzAssert.True(element.ValueKind is TomlValueKind.Table && element.IsInlineTable, message);
+                    break;
+            }
+        }
+    }
+
+    // The values are compared to the second: the implementations do not keep the same fraction digits
+    private static bool IsSameDateTime(object oracle, TomlDateTime value) => oracle switch
+    {
+        DateTimeOffset offset => value.Kind is TomlDateTimeKind.OffsetDateTimeByZ or TomlDateTimeKind.OffsetDateTimeByNumber && offset.Offset == value.DateTime.Offset && offset.Ticks / TimeSpan.TicksPerSecond == value.DateTime.Ticks / TimeSpan.TicksPerSecond,
+        DateTime dateTime => value.Kind is TomlDateTimeKind.LocalDateTime && dateTime.Ticks / TimeSpan.TicksPerSecond == value.DateTime.Ticks / TimeSpan.TicksPerSecond,
+        DateOnly date => value.Kind is TomlDateTimeKind.LocalDate && date == DateOnly.FromDateTime(value.DateTime.DateTime),
+        TimeOnly time => value.Kind is TomlDateTimeKind.LocalTime && time.Ticks / TimeSpan.TicksPerSecond == value.DateTime.TimeOfDay.Ticks / TimeSpan.TicksPerSecond,
+        _ => false,
+    };
+
+    // The limits of the library, which are by design: the nesting depth, and the dates and times that .NET cannot represent, such
+    // as an offset further from UTC than ±14:00
+    private static bool IsLimitError(string message)
+        => message.Contains("maximum depth of", StringComparison.Ordinal) || message.Contains("nested too deeply", StringComparison.Ordinal) ||
+           message.Contains("is valid TOML but cannot be represented", StringComparison.Ordinal);
 
     private static string Canonicalize(object? value, bool tableArraysAsArrays = false)
     {
@@ -716,16 +1702,14 @@ public static class TomlFuzzTargets
             case null:
                 builder.Append("null");
                 break;
+            case TomlValue node:
+                Canonicalize(node.Value, builder, tableArraysAsArrays);
+                break;
+            case TomlTable table:
+                CanonicalizeTable(table.Select(entry => KeyValuePair.Create(entry.Key, (object?)entry.Value)), builder, tableArraysAsArrays);
+                break;
             case IDictionary<string, object> table:
-                builder.Append('{');
-                foreach (var (key, item) in table.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-                {
-                    builder.Append(FuzzText.Escape(key)).Append(':');
-                    Canonicalize(item, builder, tableArraysAsArrays);
-                    builder.Append(',');
-                }
-
-                builder.Append('}');
+                CanonicalizeTable(table.Select(entry => KeyValuePair.Create(entry.Key, (object?)entry.Value)), builder, tableArraysAsArrays);
                 break;
             case TomlTableArray tableArray:
                 builder.Append(tableArraysAsArrays ? "[" : "[[");
@@ -768,6 +1752,19 @@ public static class TomlFuzzTargets
         }
     }
 
+    private static void CanonicalizeTable(IEnumerable<KeyValuePair<string, object?>> entries, StringBuilder builder, bool tableArraysAsArrays)
+    {
+        builder.Append('{');
+        foreach (var (key, item) in entries.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            builder.Append(FuzzText.Escape(key)).Append(':');
+            Canonicalize(item, builder, tableArraysAsArrays);
+            builder.Append(',');
+        }
+
+        builder.Append('}');
+    }
+
     private static IEnumerable<FuzzSeed> GetSeeds(byte[] prefix) => GetSeeds(_ => prefix);
 
     // The option bytes vary from a seed to the next, so that the seeds cover every option
@@ -791,7 +1788,37 @@ public static class TomlFuzzTargets
         }
     }
 
-    private sealed record ParserResult(string Events, bool HasErrors, string? Error);
-
     private sealed record ReaderToken(TomlTokenType? Type, string? Span, string Text);
+
+    // The text of a document without its byte order mark, and the offset of each line
+    private sealed class DocumentText
+    {
+        public DocumentText(string text)
+        {
+            Text = text;
+            Content = text.StartsWith("\uFEFF", StringComparison.Ordinal) ? text[1..] : text;
+            var starts = new List<int> { 0 };
+            for (var i = 0; i < Content.Length; i++)
+            {
+                if (Content[i] == '\n')
+                {
+                    starts.Add(i + 1);
+                }
+            }
+
+            LineStarts = [.. starts];
+        }
+
+        public string Text { get; }
+
+        public string Content { get; }
+
+        public int[] LineStarts { get; }
+
+        public int GetLine(int offset)
+        {
+            var line = Array.BinarySearch(LineStarts, offset);
+            return line >= 0 ? line : ~line - 1;
+        }
+    }
 }

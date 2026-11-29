@@ -162,7 +162,7 @@ not catch it. An exception thrown by a constructor is reported as a [TomlExcepti
 ## Keep unknown keys
 
 [\[TomlExtensionData\]](cref:Meziantou.Framework.Toml.Serialization.TomlExtensionDataAttribute) collects the keys that match no member. The member is a dictionary with `string` keys, such as
-`IDictionary<string, object?>` or [TomlTable](cref:Meziantou.Framework.Toml.Model.TomlTable):
+`IDictionary<string, object?>` or [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable):
 
 <!-- ref:../../../tests/Meziantou.Framework.Toml.Tests/BasicTests.cs;region=TomlExtensionData_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -185,9 +185,11 @@ Assert.Equal(2L, config.Extra!["version"]);
 ```
 <!-- endref -->
 
-The values have the types of the [document model](../07-DocumentModel.md): `string`, `long`, `double`, `bool`,
-[TomlDateTime](cref:Meziantou.Framework.Toml.TomlDateTime), [TomlTable](cref:Meziantou.Framework.Toml.Model.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Model.TomlArray) and
-[TomlTableArray](cref:Meziantou.Framework.Toml.Model.TomlTableArray).
+The values of an `object` dictionary are `string`, `long`, `double`, `bool` or
+[TomlDateTime](cref:Meziantou.Framework.Toml.TomlDateTime) for a scalar, and nodes of the [document model](../07-DocumentModel.md)
+([TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlArray](cref:Meziantou.Framework.Toml.Nodes.TomlArray) or
+[TomlTableArray](cref:Meziantou.Framework.Toml.Nodes.TomlTableArray)) for a table or an array. In a
+[TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), every value is a node.
 
 ## Reject unknown keys
 

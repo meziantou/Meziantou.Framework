@@ -10,9 +10,9 @@ public static class AssertHelper
         actual = NormalizeEndOfLine(actual);
         if (alwaysDisplay || expected != actual)
         {
-            StandardTests.DisplayHeader("Actual");
+            TestContext.Current.TestOutputHelper?.WriteLine("// Actual");
             TestContext.Current.TestOutputHelper?.WriteLine(actual);
-            StandardTests.DisplayHeader("Expected");
+            TestContext.Current.TestOutputHelper?.WriteLine("// Expected");
             TestContext.Current.TestOutputHelper?.WriteLine(expected);
         }
         Assert.Equal(expected, actual, message: message ?? string.Empty);

@@ -27,10 +27,10 @@ var document = TomlSerializer.Deserialize<TomlTable>("""
     start = 07:30 # the seconds are optional
     """)!;
 
-var server = (TomlTable)document["server"];
+var server = (TomlTable)document["server"]!;
 Assert.Equal(8080L, server["port"]);
 Assert.Equal("\u001B[1mMy App\u001B[0m", document["title"]);
-Assert.Equal("07:30:00", document["start"].ToString());
+Assert.Equal("07:30:00", document["start"]!.ToString());
 
 // The output uses no TOML 1.1 syntax, so TOML 1.0 readers can read it
 Assert.Equal("""

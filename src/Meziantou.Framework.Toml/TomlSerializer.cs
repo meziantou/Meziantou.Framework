@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -12,18 +13,11 @@ namespace Meziantou.Framework.Toml;
 /// <summary>
 /// Serializes and deserializes TOML payloads, following a <c>System.Text.Json</c>-style API shape.
 /// </summary>
-public static class TomlSerializer
+public static partial class TomlSerializer
 {
-    private const int InitialStringBuilderCapacity = 1024;
-
-    [ThreadStatic]
-    private static StringBuilder? s_cachedStringBuilder;
-
     private const string ReflectionBasedSerializationMessage =
         "Reflection-based TOML serialization is not compatible with trimming/NativeAOT. " +
         "Use a source-generated TomlSerializerContext or pass a TomlTypeInfo instance.";
-
-    private static readonly Encoding DefaultStreamEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private const int StreamReadBufferSize = 16 * 1024;
 
@@ -55,101 +49,109 @@ public static class TomlSerializer
         return builder.ToString();
     }
 
-    private static string ReadStream(Stream stream, TomlSerializerOptions options)
+    // The stream is read into a pooled buffer, which the document returns when it is disposed. With MaxInputLength, it is read
+    // no further than the limit.
+    private static TomlDocument ReadStream(Stream stream, TomlSerializerOptions options)
     {
-        using var buffer = new MemoryStream();
-        if (options.MaxInputLength == 0)
-        {
-            stream.CopyTo(buffer);
-        }
-        else
-        {
-            var chunk = new byte[Math.Min(StreamReadBufferSize, options.MaxInputLength) + 1];
-            int read;
-            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
-            {
-                buffer.Write(chunk, 0, read);
-                ThrowIfInputTooLong(buffer.Length, options, "bytes");
-            }
-        }
-
-        return DecodeStream(buffer, options);
+        var buffer = TomlDocument.ReadToEnd(stream, out var length, options.MaxInputLength);
+        return DecodeStream(buffer, length, options);
     }
 
-    private static async Task<string> ReadStreamAsync(Stream stream, TomlSerializerOptions options, CancellationToken cancellationToken)
+    private static async Task<TomlDocument> ReadStreamAsync(Stream stream, TomlSerializerOptions options, CancellationToken cancellationToken)
     {
-        using var buffer = new MemoryStream();
-        if (options.MaxInputLength == 0)
-        {
-            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            var chunk = new byte[Math.Min(StreamReadBufferSize, options.MaxInputLength) + 1];
-            int read;
-            while ((read = await stream.ReadAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                buffer.Write(chunk, 0, read);
-                ThrowIfInputTooLong(buffer.Length, options, "bytes");
-            }
-        }
-
-        return DecodeStream(buffer, options);
+        var (buffer, length) = await TomlDocument.ReadToEndAsync(stream, cancellationToken, options.MaxInputLength).ConfigureAwait(false);
+        return DecodeStream(buffer, length, options);
     }
 
-    // Invalid UTF-8 is reported as a TomlException with its location, so TryDeserialize returns false
-    private static string DecodeStream(MemoryStream buffer, TomlSerializerOptions options)
+    // The bytes of the stream are parsed as they are. Invalid UTF-8 is reported as a TomlException with its location, so
+    // TryDeserialize returns false.
+    private static TomlDocument DecodeStream(byte[] rentedBuffer, int length, TomlSerializerOptions options)
     {
-        var bytes = buffer.GetBuffer();
-        var length = (int)buffer.Length;
         try
         {
-            return DefaultStreamEncoding.GetString(bytes, 0, length);
+            ThrowIfInputTooLong(length, options, "bytes");
+            ValidateUtf8(rentedBuffer.AsSpan(0, length), options);
         }
-        catch (DecoderFallbackException ex)
+        catch
         {
-            // Located like the errors of the parser: the BOM is not part of the text, the offset counts UTF-16 code units and
-            // the column counts characters. The bytes before the invalid one are valid UTF-8.
-            var index = Math.Clamp(ex.Index, 0, length);
-            var textStart = length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? Math.Min(3, index) : 0;
-            var lineStart = Math.Max(textStart, bytes.AsSpan(0, index).LastIndexOf((byte)'\n') + 1);
-            var line = bytes.AsSpan(0, index).Count((byte)'\n');
-            var column = 0;
-            foreach (var b in bytes.AsSpan(lineStart, index - lineStart))
-            {
-                // A character starts with any byte but a continuation byte (10xxxxxx)
-                if ((b & 0xC0) != 0x80)
-                {
-                    column++;
-                }
-            }
+            ArrayPool<byte>.Shared.Return(rentedBuffer);
+            throw;
+        }
 
-            var position = new TomlTextPosition(DefaultStreamEncoding.GetCharCount(bytes, textStart, index - textStart), line, column);
-            throw new TomlException(new TomlSourceSpan(options.SourceName ?? string.Empty, position, position), $"Invalid UTF-8 byte sequence at byte offset {index}.", ex);
+        return TomlDocument.ParseOwned(rentedBuffer, length, options.GetDocumentOptions());
+    }
+
+    internal static void ValidateUtf8(ReadOnlySpan<byte> bytes, TomlSerializerOptions options)
+    {
+        if (System.Text.Unicode.Utf8.IsValid(bytes))
+        {
+            return;
+        }
+
+        var length = bytes.Length;
+        {
+            // Located like the errors of the parser: the BOM is not part of the text, and the offset and the column count UTF-16 code units. The bytes before the invalid one are valid UTF-8.
+            var index = Math.Clamp(Helpers.TomlErrorText.GetFirstInvalidUtf8Index(bytes), 0, length);
+            var textStart = length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? Math.Min(3, index) : 0;
+            var lineStart = Math.Max(textStart, bytes[..index].LastIndexOf((byte)'\n') + 1);
+            var line = bytes[..index].Count((byte)'\n');
+            var column = Encoding.UTF8.GetCharCount(bytes[lineStart..index]);
+
+            var position = new TomlTextPosition(Encoding.UTF8.GetCharCount(bytes[textStart..index]), line, column);
+            throw new TomlException(new TomlSourceSpan(options.SourceName ?? string.Empty, position, position), $"Invalid UTF-8 byte sequence at byte offset {index}.", new DecoderFallbackException("The input is not valid UTF-8.", bytes[index..Math.Min(length, index + 4)].ToArray(), index));
         }
     }
 
     private static async Task WriteToStreamAsync(Stream stream, Action<TextWriter> write, CancellationToken cancellationToken)
     {
         // The document is built in memory anyway, so only the copy to the stream is asynchronous
-        using var buffer = new MemoryStream();
-        WriteToStream(buffer, write);
-        buffer.Position = 0;
-        await buffer.CopyToAsync(stream, cancellationToken).ConfigureAwait(false);
+        using var writer = new TomlUtf8TextWriter();
+        write(writer);
+        await stream.WriteAsync(writer.Output.WrittenMemory, cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static void WriteToStream(Stream stream, Action<TextWriter> write)
     {
+        var writer = TomlUtf8TextWriter.Rent();
         try
         {
-            using var writer = new StreamWriter(stream, DefaultStreamEncoding, bufferSize: 1024, leaveOpen: true);
             write(writer);
-            writer.Flush();
+            stream.Write(writer.Output.WrittenSpan);
         }
-        catch (EncoderFallbackException ex)
+        finally
         {
-            throw new TomlException("The TOML output contains an unpaired surrogate, which cannot be encoded as UTF-8.", ex);
+            TomlUtf8TextWriter.Return(writer);
+        }
+    }
+
+    private static void WriteToBufferWriter(IBufferWriter<byte> bufferWriter, Action<TextWriter> write)
+    {
+        var writer = TomlUtf8TextWriter.Rent();
+        try
+        {
+            write(writer);
+            var written = writer.Output.WrittenSpan;
+            written.CopyTo(bufferWriter.GetSpan(written.Length));
+            bufferWriter.Advance(written.Length);
+        }
+        finally
+        {
+            TomlUtf8TextWriter.Return(writer);
+        }
+    }
+
+    private static byte[] WriteToUtf8Bytes(Action<TextWriter> write)
+    {
+        var writer = TomlUtf8TextWriter.Rent();
+        try
+        {
+            write(writer);
+            return writer.Output.WrittenSpan.ToArray();
+        }
+        finally
+        {
+            TomlUtf8TextWriter.Return(writer);
         }
     }
 
@@ -236,29 +238,15 @@ public static class TomlSerializer
 
     private static string SerializeToString(object? value, TomlTypeInfo typeInfo, TomlSerializationOperationState operationState)
     {
-        var builder = s_cachedStringBuilder;
-        if (builder is null)
-        {
-            builder = new StringBuilder(InitialStringBuilderCapacity);
-            s_cachedStringBuilder = builder;
-        }
-        else
-        {
-            builder.Clear();
-        }
-
+        var writer = TomlUtf8TextWriter.Rent();
         try
         {
-            using (var writer = new StringWriter(builder, CultureInfo.InvariantCulture))
-            {
-                Serialize(writer, value, typeInfo, operationState);
-            }
-
-            return builder.ToString();
+            Serialize(writer, value, typeInfo, operationState);
+            return Encoding.UTF8.GetString(writer.Output.WrittenSpan);
         }
         finally
         {
-            builder.Clear();
+            TomlUtf8TextWriter.Return(writer);
         }
     }
 
@@ -585,7 +573,7 @@ public static class TomlSerializer
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(typeInfo);
 
-        return Deserialize(ReadStream(stream, typeInfo.Options), typeInfo);
+        return DeserializeDocument(ReadStream(stream, typeInfo.Options), typeInfo);
     }
 
     /// <summary>
@@ -656,8 +644,8 @@ public static class TomlSerializer
 
     private static async ValueTask<T?> DeserializeAsyncCore<T>(Stream stream, TomlTypeInfo typeInfo, CancellationToken cancellationToken)
     {
-        var toml = await ReadStreamAsync(stream, typeInfo.Options, cancellationToken).ConfigureAwait(false);
-        return (T?)Deserialize(toml, typeInfo);
+        var document = await ReadStreamAsync(stream, typeInfo.Options, cancellationToken).ConfigureAwait(false);
+        return (T?)DeserializeDocument(document, typeInfo);
     }
 
     /// <summary>
@@ -1089,7 +1077,14 @@ public static class TomlSerializer
 
         var operationState = new TomlSerializationOperationState(typeInfo.Options);
         var reader = TomlReader.Create(toml, typeInfo.Options, operationState);
-        return DeserializeCore(reader, typeInfo);
+        try
+        {
+            return DeserializeCore(reader, typeInfo);
+        }
+        finally
+        {
+            reader.ReleaseDocument();
+        }
     }
 
     // TryDeserialize discards the errors, so it stops at the first one instead of recording the errors of the whole document
@@ -1099,12 +1094,42 @@ public static class TomlSerializer
 
         var operationState = new TomlSerializationOperationState(typeInfo.Options);
         var reader = TomlReader.Create(toml, typeInfo.Options, operationState);
-        return DeserializeCore(reader, typeInfo, recoverValueErrors: false);
+        try
+        {
+            return DeserializeCore(reader, typeInfo, recoverValueErrors: false);
+        }
+        finally
+        {
+            reader.ReleaseDocument();
+        }
     }
 
     private static object? DeserializeToFirstError(TextReader reader, TomlTypeInfo typeInfo) => DeserializeToFirstError(ReadText(reader, typeInfo.Options), typeInfo);
 
-    private static object? DeserializeToFirstError(Stream stream, TomlTypeInfo typeInfo) => DeserializeToFirstError(ReadStream(stream, typeInfo.Options), typeInfo);
+    private static object? DeserializeToFirstError(Stream stream, TomlTypeInfo typeInfo) => DeserializeDocument(ReadStream(stream, typeInfo.Options), typeInfo, recoverValueErrors: false);
+
+    private static object? DeserializeDocument(TomlDocument document, TomlTypeInfo typeInfo, bool recoverValueErrors = true, bool ownsDocument = true)
+    {
+        var reader = TomlReader.Create(document, ownsDocument, typeInfo.Options, new TomlSerializationOperationState(typeInfo.Options));
+        try
+        {
+            return DeserializeCore(reader, typeInfo, recoverValueErrors);
+        }
+        finally
+        {
+            reader.ReleaseDocument();
+        }
+    }
+
+    private static object? DeserializeUtf8(ReadOnlySpan<byte> utf8Toml, TomlTypeInfo typeInfo, bool recoverValueErrors = true)
+    {
+        var options = typeInfo.Options;
+        ThrowIfInputTooLong(utf8Toml.Length, options, "bytes");
+        ValidateUtf8(utf8Toml, options);
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(Math.Max(1, utf8Toml.Length));
+        utf8Toml.CopyTo(buffer);
+        return DeserializeDocument(TomlDocument.ParseOwned(buffer, utf8Toml.Length, options.GetDocumentOptions()), typeInfo, recoverValueErrors);
+    }
 
     private static object? DeserializeCore(TomlReader reader, TomlTypeInfo typeInfo, bool recoverValueErrors = true)
     {
@@ -1201,15 +1226,19 @@ public static class TomlSerializer
         if (options.RootValueHandling != TomlRootValueHandling.WrapInRootKey &&
             options.MetadataStore is null &&
             options.Converters.Count == 0 &&
-            typeInfo.Type == typeof(Meziantou.Framework.Toml.Model.TomlTable) &&
-            value is Meziantou.Framework.Toml.Model.TomlTable rootTable &&
+            typeInfo.Type == typeof(Meziantou.Framework.Toml.Nodes.TomlTable) &&
+            value is Meziantou.Framework.Toml.Nodes.TomlTable rootTable &&
             Meziantou.Framework.Toml.Serialization.Internal.TomlModelTextWriter.CanWriteDirectly(rootTable, options))
         {
-            Meziantou.Framework.Toml.Serialization.Internal.TomlModelTextWriter.WriteDocument(writer, rootTable, options);
+            WriteDocument(writer, rootTable, options);
             return;
         }
 
-        var tomlWriter = new TomlWriter(writer, options, operationState);
+        var utf8Output = (writer as TomlUtf8TextWriter)?.Output;
+
+        // The nodes of the document are used again for the next document once it is written
+        var pool = TomlNodePool.Rent();
+        var tomlWriter = new TomlWriter(utf8Output is null ? writer : null, utf8Output, options, operationState, pool);
         tomlWriter.WriteStartDocument();
 
         if (options.RootValueHandling == TomlRootValueHandling.WrapInRootKey)
@@ -1225,6 +1254,20 @@ public static class TomlSerializer
         }
 
         tomlWriter.WriteEndDocument();
+        TomlNodePool.Return(pool);
+    }
+
+    private static void WriteDocument(TextWriter writer, Nodes.TomlTable table, TomlSerializerOptions options)
+    {
+        if (writer is TomlUtf8TextWriter utf8Writer)
+        {
+            TomlModelTextWriter.WriteDocument(utf8Writer.Output, table, options);
+            return;
+        }
+
+        using var output = new Helpers.TomlOutputBuffer();
+        TomlModelTextWriter.WriteDocument(output, table, options);
+        TomlWriter.WriteUtf8(writer, output.WrittenSpan);
     }
 
     [RequiresUnreferencedCode(ReflectionBasedSerializationMessage)]

@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Converters;
 
 namespace Meziantou.Framework.Toml.Serialization.Internal;
@@ -79,7 +79,9 @@ internal static class TomlBuiltInTypeInfoResolver
         if (type == typeof(Uri)) return new BuiltInTomlTypeInfo<Uri>(options, TomlUriConverter.Instance);
         if (type == typeof(Version)) return new BuiltInTomlTypeInfo<Version>(options, TomlVersionConverter.Instance);
 
-        if (type == typeof(TomlObject)) return new BuiltInTomlTypeInfo<TomlObject>(options, TomlTomlObjectConverter.Instance);
+        if (type == typeof(TomlNode)) return new BuiltInTomlTypeInfo<TomlNode>(options, TomlTomlNodeConverter.Instance);
+        if (type == typeof(TomlValue)) return new BuiltInTomlTypeInfo<TomlValue>(options, TomlTomlValueConverter.Instance);
+        if (type == typeof(TomlElement)) return new BuiltInTomlTypeInfo<TomlElement>(options, TomlTomlElementConverter.Instance, writesTable: true);
         if (type == typeof(TomlTable)) return new BuiltInTomlTypeInfo<TomlTable>(options, TomlTomlTableConverter.Instance, writesTable: true);
         if (type == typeof(TomlArray)) return new BuiltInTomlTypeInfo<TomlArray>(options, TomlTomlArrayConverter.Instance);
         if (type == typeof(TomlTableArray)) return new BuiltInTomlTypeInfo<TomlTableArray>(options, TomlTomlTableArrayConverter.Instance);

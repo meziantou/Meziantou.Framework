@@ -41,25 +41,37 @@ internal sealed class TomlDictionaryTypeInfo<TDictionary, TValue> : TomlTypeInfo
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
 
-        writer.WriteStartTable();
-        foreach (var pair in value)
+        writer.WriteStartTable(value.TryGetNonEnumeratedCount(out var count) ? count : 0);
+
+        // The enumerator of a Dictionary is not boxed. A derived type can re-implement IEnumerable, so the type must match exactly.
+        if (value is Dictionary<string, TValue> dictionary && dictionary.GetType() == typeof(Dictionary<string, TValue>))
         {
-            var key = pair.Key;
-            if (key is null)
+            foreach (var pair in dictionary)
             {
-                throw new TomlException("Dictionary keys cannot be null.");
+                WriteEntry(writer, pair.Key, pair.Value);
             }
-
-            if (Options.DictionaryKeyPolicy is { } keyPolicy)
+        }
+        else
+        {
+            foreach (var pair in value)
             {
-                key = keyPolicy.ConvertName(key);
+                WriteEntry(writer, pair.Key, pair.Value);
             }
-
-            writer.WritePropertyName(key);
-            WriteValue(writer, pair.Key, pair.Value);
         }
 
         writer.WriteEndTable();
+    }
+
+    private void WriteEntry(TomlWriter writer, string key, TValue value)
+    {
+        if (key is null)
+        {
+            throw new TomlException("Dictionary keys cannot be null.");
+        }
+
+        var name = Options.DictionaryKeyPolicy is { } keyPolicy ? keyPolicy.ConvertName(key) : key;
+        writer.WritePropertyName(name);
+        WriteValue(writer, key, value);
     }
 
     public override TDictionary? Read(TomlReader reader)

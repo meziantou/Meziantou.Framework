@@ -18,7 +18,8 @@ This package and [`Meziantou.Framework.Toml`](../Toml/01-Introduction.md) both r
 | Load a file into your own types, or save them | `Meziantou.Framework.Toml`: see [Serialization](../Toml/04-Serialization/01-Overview.md) |
 | Read a document whose shape you don't know, or change a few values and keep the comments | `Meziantou.Framework.Toml`: see [Document model](../Toml/07-DocumentModel.md) |
 | Edit a file and keep everything you do not change exactly as written: quotes, number formats, layout | This package |
-| Report the problems of a file with their positions, in an editor or a linter | This package, or the syntax tree of `Meziantou.Framework.Toml`: see [Syntax tree, lexer and parser](../Toml/08-SyntaxTreeAndParser.md) |
+| Report the problems of a file with their positions, in an editor or a linter | This package |
+| Read a document as fast as possible, token by token or as a read-only document | `Meziantou.Framework.Toml`: see [UTF-8 reader](../Toml/08-Utf8Reader.md) and [Read-only document](../Toml/09-ReadOnlyDocument.md) |
 | Work on TOML with the same model as JSON, XML, INI and the other languages here | This package |
 | Check that a file uses only TOML 1.0 | This package, with [TomlVersion.V1\_0](cref:Meziantou.Framework.Language.Toml.TomlVersion.V1_0) |
 

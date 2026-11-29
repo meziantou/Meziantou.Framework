@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Toml;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization.Converters;
 using Meziantou.Framework.Toml.Serialization.Internal;
 using Meziantou.Framework.Toml.Text;
@@ -123,7 +123,9 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
         if (type == typeof(Uri)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<Uri>(options, TomlUriConverter.Instance);
         if (type == typeof(Version)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<Version>(options, TomlVersionConverter.Instance);
 
-        if (type == typeof(TomlObject)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlObject>(options, TomlTomlObjectConverter.Instance);
+        if (type == typeof(TomlNode)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlNode>(options, TomlTomlNodeConverter.Instance);
+        if (type == typeof(TomlValue)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlValue>(options, TomlTomlValueConverter.Instance);
+        if (type == typeof(TomlElement)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlElement>(options, TomlTomlElementConverter.Instance, writesTable: true);
         if (type == typeof(TomlTable)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlTable>(options, TomlTomlTableConverter.Instance, writesTable: true);
         if (type == typeof(TomlArray)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlArray>(options, TomlTomlArrayConverter.Instance);
         if (type == typeof(TomlTableArray)) return (TomlTypeInfo<T>)(object)new TomlConverterTypeInfo<TomlTableArray>(options, TomlTomlTableArrayConverter.Instance);
@@ -136,43 +138,62 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
 
     /// <summary>
     /// Records a recoverable deserialization diagnostic and skips the current TOML value when the reader is still
-    /// positioned on the same token that failed.
+    /// positioned on the token that failed. The location of the value is only computed when it is needed.
     /// </summary>
     /// <param name="reader">The TOML reader.</param>
-    /// <param name="tokenType">The token type before the read attempt.</param>
-    /// <param name="span">The source span before the read attempt.</param>
+    /// <param name="startState">The <see cref="TomlReader.CurrentState"/> of the reader before the read attempt.</param>
     /// <param name="exception">The exception raised by the read attempt.</param>
     /// <returns><c>true</c> when the diagnostic was recorded and the current value was skipped, or when the value was read and its errors were already recorded.</returns>
-    protected static bool TryAddDeserializationDiagnostic(TomlReader reader, TomlTokenType tokenType, TomlSourceSpan? span, TomlException exception)
+    protected static bool TryAddDeserializationDiagnostic(TomlReader reader, TomlReaderState startState, TomlException exception)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(exception);
 
-        // The errors of the value that started at span were recorded when it was read. An error recorded for a nested value
-        // that its reader has not finished, such as a converter reading a nested value, stops the reading.
-        if (reader.OperationState.IsRecordedValueError(exception))
-        {
-            return reader.OperationState.CanContinueAfterRecordedValueError(exception, tokenType, span);
-        }
+        return reader.TryRecoverValue(exception, startState);
+    }
 
-        if (reader.TokenType != tokenType || !Nullable.Equals(reader.CurrentSpan, span) || !reader.OperationState.CanAddDiagnostics(exception))
-        {
-            return false;
-        }
+    /// <summary>
+    /// Reads a value with its metadata. A value type is not boxed when the metadata is a <see cref="TomlTypeInfo{T}"/>, unlike
+    /// <see cref="TomlTypeInfo.ReadAsObject(TomlReader)"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="typeInfo">The metadata of the type.</param>
+    /// <param name="reader">The TOML reader, positioned on the first token of the value.</param>
+    /// <returns>The value.</returns>
+    protected static T? ReadValue<T>(TomlTypeInfo typeInfo, TomlReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        ArgumentNullException.ThrowIfNull(reader);
 
-        reader.OperationState.AddDiagnostics(exception);
-        if (!reader.OperationState.RecoversValueErrors)
-        {
-            return false;
-        }
+        return typeInfo is TomlTypeInfo<T> typed ? typed.Read(reader) : (T?)typeInfo.ReadAsObject(reader);
+    }
 
-        reader.Skip();
-        return true;
+    /// <summary>
+    /// Writes a value with its metadata. A value type is not boxed when the metadata is a <see cref="TomlTypeInfo{T}"/>, unlike
+    /// <see cref="TomlTypeInfo.Write(TomlWriter, object?)"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the value.</typeparam>
+    /// <param name="typeInfo">The metadata of the type.</param>
+    /// <param name="writer">The TOML writer.</param>
+    /// <param name="value">The value.</param>
+    protected static void WriteValue<T>(TomlTypeInfo typeInfo, TomlWriter writer, T value)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        ArgumentNullException.ThrowIfNull(writer);
+
+        if (typeInfo is TomlTypeInfo<T> typed)
+        {
+            typed.Write(writer, value);
+        }
+        else
+        {
+            typeInfo.Write(writer, value);
+        }
     }
 
     /// <summary>
     /// Gets the number of recoverable deserialization diagnostics recorded for the reader, to pass to
-    /// <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlSourceSpan?)"/> at the end of a table.
+    /// <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlReaderState)"/> at the end of a table.
     /// </summary>
     /// <param name="reader">The TOML reader.</param>
     /// <returns>The number of diagnostics.</returns>
@@ -185,17 +206,17 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
 
     /// <summary>
     /// Throws a <see cref="TomlException"/> when recoverable deserialization diagnostics were recorded since
-    /// <see cref="GetDeserializationDiagnosticCount(TomlReader)"/> returned <paramref name="diagnosticCount"/>. The table that
-    /// contains the value continues with its next value, so the errors of the rest of the document are reported as well.
+    /// <see cref="GetDeserializationDiagnosticCount(TomlReader)"/> returned <paramref name="diagnosticCount"/>. The location of the
+    /// table is only computed for the exception.
     /// </summary>
     /// <param name="reader">The TOML reader.</param>
     /// <param name="diagnosticCount">The number of diagnostics when the table started.</param>
-    /// <param name="tableStartSpan">The location of the start of the table, which identifies the value that was read.</param>
-    protected static void ThrowIfDeserializationDiagnostics(TomlReader reader, int diagnosticCount, TomlSourceSpan? tableStartSpan)
+    /// <param name="tableStart">The <see cref="TomlReader.CurrentState"/> of the reader at the start of the table, which identifies the value that was read.</param>
+    protected static void ThrowIfDeserializationDiagnostics(TomlReader reader, int diagnosticCount, TomlReaderState tableStart)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
-        reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStartSpan);
+        reader.OperationState.ThrowIfDiagnosticsSince(diagnosticCount, tableStart);
     }
 
     /// <summary>
@@ -247,7 +268,7 @@ public abstract partial class TomlSerializerContext : ITomlTypeInfoResolver
 
     /// <summary>
     /// Reports an error found after a table was read, such as a missing required key. It is recorded with the other
-    /// deserialization diagnostics, and <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlSourceSpan?)"/> throws
+    /// deserialization diagnostics, and <see cref="ThrowIfDeserializationDiagnostics(TomlReader, int, TomlReaderState)"/> throws
     /// once every error of the table is found. It is thrown directly when the diagnostics cannot be recorded.
     /// </summary>
     /// <param name="reader">The TOML reader.</param>

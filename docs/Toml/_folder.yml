@@ -1,4 +1,4 @@
 title: TOML
-description: Read and write TOML 1.1 in .NET, as typed objects, as a document model or as a lossless syntax tree.
+description: Read and write TOML 1.1 in .NET, as typed objects, with a mutable document model, or with a fast UTF-8 reader, read-only document and writer.
 packageIds:
 - Meziantou.Framework.Toml

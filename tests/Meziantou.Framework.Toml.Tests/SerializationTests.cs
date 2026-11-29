@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Meziantou.Framework.Toml.Model;
+using Meziantou.Framework.Toml.Nodes;
 using Meziantou.Framework.Toml.Serialization;
 
 namespace Meziantou.Framework.Toml.Tests;
@@ -118,6 +118,71 @@ public class SerializationTests
         Assert.Equal(expected, Helpers.TomlFormatHelper.ToString(value, displayKind));
     }
 
+    // An ASCII value and a value with other characters are searched for the characters to escape with different sets
+    [Theory]
+    [InlineData("plain", "\"plain\"")]
+    [InlineData("a \"quote\" and a \\ backslash", "\"a \\\"quote\\\" and a \\\\ backslash\"")]
+    [InlineData("tab\tbell\u0007del\u007F", "\"tab\\tbell\\u0007del\\u007F\"")]
+    [InlineData("c1\u0085\u009F", "\"c1\\u0085\\u009F\"")]
+    [InlineData("café \"x\"\u0001\u0080", "\"café \\\"x\\\"\\u0001\\u0080\"")]
+    [InlineData("¡ÿ", "\"¡ÿ\"")]
+    public void Serialize_String_EscapesTheCharactersOfABasicString(string value, string expected)
+    {
+        var toml = TomlSerializer.Serialize(new Dictionary<string, string> { ["a"] = value });
+
+        Assert.Equal("a = " + expected, toml.TrimEnd());
+        Assert.Equal(value, TomlSerializer.Deserialize<Dictionary<string, string>>(toml)!["a"]);
+    }
+
+    // The nodes of a document are used again for the next document of the thread: nothing of a document is in the next one
+    [Fact]
+    public void Serialize_NextDocumentsOfTheThread_HaveOnlyTheirValues()
+    {
+        var large = new Dictionary<string, object>
+        {
+            ["text"] = "a",
+            ["number"] = 1L,
+            ["float"] = 1.5,
+            ["flag"] = true,
+            ["date"] = new DateOnly(2024, 1, 2),
+            ["list"] = new List<object> { 1L, "x" },
+            ["table"] = new Dictionary<string, object> { ["a"] = 1L, ["b"] = 2L, ["c"] = 3L, ["d"] = 4L, ["e"] = 5L },
+            ["tables"] = new List<Dictionary<string, object>> { new() { ["k"] = 1L }, new() { ["k"] = 2L } },
+        };
+
+        var expected = TomlSerializer.Serialize(large);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(expected, TomlSerializer.Serialize(large));
+            Assert.Equal("b = \"y\"\n", TomlSerializer.Serialize(new Dictionary<string, string> { ["b"] = "y" }).ReplaceLineEndings("\n"));
+            Assert.Equal("[t]\nk = 3\n", TomlSerializer.Serialize(new Dictionary<string, Dictionary<string, long>> { ["t"] = new() { ["k"] = 3 } }, new TomlSerializerOptions { InlineTablePolicy = TomlInlineTablePolicy.Never }).ReplaceLineEndings("\n"));
+        }
+    }
+
+    // A converter can serialize another document while its own is written
+    [Fact]
+    public void Serialize_DocumentInAConverter_IsIndependentOfTheOuterDocument()
+    {
+        var options = new TomlSerializerOptions { Converters = [new NestedDocumentConverter()] };
+
+        var toml = TomlSerializer.Serialize(new Dictionary<string, NestedDocumentValue> { ["a"] = new("x"), ["b"] = new("y") }, options);
+
+        Assert.Equal("a = \"inner = \\\"x\\\"\\n\"\nb = \"inner = \\\"y\\\"\\n\"\n", toml.ReplaceLineEndings("\n"));
+    }
+
+    public sealed record NestedDocumentValue(string Value);
+
+    private sealed class NestedDocumentConverter : TomlConverter<NestedDocumentValue>
+    {
+        public override NestedDocumentValue? Read(TomlReader reader) => throw new NotSupportedException();
+
+        public override void Write(TomlWriter writer, NestedDocumentValue value)
+        {
+            var inner = TomlSerializer.Serialize(new Dictionary<string, string> { ["inner"] = value.Value }).ReplaceLineEndings("\n");
+            writer.WriteStringValue(inner);
+        }
+    }
+
     [Fact]
     public void Serialize_DictionaryKeysMappedToTheSameName_Throws()
     {
@@ -126,6 +191,29 @@ public class SerializationTests
 
         var ex = Assert.Throws<TomlException>(() => TomlSerializer.Serialize(value, options));
         Assert.Contains("'foo' is written more than once", ex.Message, StringComparison.Ordinal);
+    }
+
+    // The writer searches small tables key by key, and larger ones with a dictionary
+    [Theory]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(40)]
+    public void Serialize_DictionaryKeysMappedToTheSameName_ThrowsWhateverTheNumberOfKeys(int keyCount)
+    {
+        var options = new TomlSerializerOptions { DictionaryKeyPolicy = TomlNamingPolicy.CamelCase };
+        var value = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < keyCount; i++)
+        {
+            value[FormattableString.Invariant($"key{i}")] = i;
+        }
+
+        Assert.HasCount(keyCount, TomlSerializer.Deserialize<Dictionary<string, int>>(TomlSerializer.Serialize(value, options))!);
+
+        value["Key3"] = -1;
+        var ex = Assert.Throws<TomlException>(() => TomlSerializer.Serialize(value, options));
+        Assert.Contains("'key3' is written more than once", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -182,7 +270,7 @@ public class SerializationTests
 
         var toml = TomlSerializer.Serialize(new ExtendingDottedMember(), options);
 
-        var table = (TomlTable)TomlSerializer.Deserialize<TomlTable>(toml)!["A"];
+        var table = (TomlTable)TomlSerializer.Deserialize<TomlTable>(toml)!["A"]!;
         Assert.Equal(1L, table["X"]);
         Assert.Equal(2L, table["Y"]);
     }
@@ -214,7 +302,6 @@ public class SerializationTests
         Assert.Throws<TomlException>(() => TomlSerializer.Serialize(new TomlTable { [text] = 1L }));
         Assert.Throws<TomlException>(() => TomlSerializer.Serialize(new GroupItem { Name = text }));
         Assert.Throws<TomlException>(() => TomlSerializer.Serialize(new Dictionary<string, int>(StringComparer.Ordinal) { [text] = 1 }));
-        Assert.Throws<ArgumentException>(() => new Syntax.StringValueSyntax(text));
     }
 
     [Fact]
@@ -295,10 +382,10 @@ public class SerializationTests
     {
         var table = new TomlTable
         {
-            ["value"] = CreateClrValue(name),
-            ["array"] = new TomlArray { CreateClrValue(name) },
-            ["inline"] = new TomlTable(inline: true) { ["x"] = CreateClrValue(name) },
-            ["table"] = new TomlTable { ["x"] = CreateClrValue(name) },
+            ["value"] = TomlValue.Create(CreateClrValue(name)),
+            ["array"] = new TomlArray { TomlValue.Create(CreateClrValue(name)) },
+            ["inline"] = new TomlTable(inline: true) { ["x"] = TomlValue.Create(CreateClrValue(name)) },
+            ["table"] = new TomlTable { ["x"] = TomlValue.Create(CreateClrValue(name)) },
         };
 
         var direct = TomlSerializer.Serialize(table);
@@ -341,7 +428,7 @@ public class SerializationTests
         var options = new TomlSerializerOptions { WriteIndented = true, IndentSize = 4, MetadataStore = new TomlMetadataStore() };
         var metadata = new TomlPropertiesMetadata();
         metadata.SetProperty("text", new TomlPropertyMetadata { DisplayKind = TomlPropertyDisplayKind.StringMulti });
-        options.MetadataStore!.SetProperties((TomlTable)((TomlTable)table["a"])["b"], metadata);
+        options.MetadataStore!.SetProperties((TomlTable)((TomlTable)table["a"]!)["b"]!, metadata);
 
         var toml = TomlSerializer.Serialize(table, options);
 
@@ -384,8 +471,8 @@ public class SerializationTests
         Assert.Equal("items = []\n[t]\nnested = []\n", toml);
         Assert.Equal(toml, TomlSerializer.Serialize(table, new TomlSerializerOptions { MetadataStore = new TomlMetadataStore() }));
         var roundtrip = TomlSerializer.Deserialize<TomlTable>(toml)!;
-        Assert.Empty((TomlArray)roundtrip["items"]);
-        Assert.Empty((TomlArray)((TomlTable)roundtrip["t"])["nested"]);
+        Assert.Empty((TomlArray)roundtrip["items"]!);
+        Assert.Empty((TomlArray)((TomlTable)roundtrip["t"]!)["nested"]!);
     }
 
     [Fact]
@@ -458,7 +545,7 @@ public class SerializationTests
         var toml = TomlSerializer.Serialize(value, options);
 
         Assert.Equal("[a]\nb = \"x\"\n", toml);
-        Assert.Equal("x", ((TomlTable)TomlSerializer.Deserialize<TomlTable>(toml, options)!["a"])["b"]);
+        Assert.Equal("x", ((TomlTable)TomlSerializer.Deserialize<TomlTable>(toml, options)!["a"]!)["b"]);
         Assert.Equal("x", TomlSerializer.Deserialize<Dictionary<string, string>>("\"a.b\" = \"x\"", options)!["a.b"]);
     }
 
@@ -550,10 +637,10 @@ public class SerializationTests
 
         var table = TomlSerializer.Deserialize<TomlTable>(TomlSerializer.Serialize(value))!;
 
-        Assert.Equal([1L, 2L], ((TomlArray)table["list"]).Cast<long>());
-        Assert.Equal(["a", "b"], ((TomlArray)table["array"]).Cast<string>());
-        Assert.Equal("n", ((TomlTable)table["poco"])["Name"]);
-        Assert.Equal("x", ((TomlTableArray)table["items"])[0]["Name"]);
+        Assert.Equal([1L, 2L], ((TomlArray)table["list"]!).Select(item => item.GetValue<long>()));
+        Assert.Equal(["a", "b"], ((TomlArray)table["array"]!).Select(item => item.GetValue<string>()));
+        Assert.Equal("n", ((TomlTable)table["poco"]!)["Name"]);
+        Assert.Equal("x", ((TomlTableArray)table["items"]!)[0]["Name"]);
         Assert.Contains("Name = \"n\"", TomlSerializer.Serialize<object>(new GroupItem { Name = "n" }), StringComparison.Ordinal);
     }
 }

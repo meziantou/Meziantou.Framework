@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Drawing;
+using Meziantou.Framework.Imaging.Typography;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering.Colors;
 using Meziantou.Framework.Pdf.Rendering.Functions;
@@ -40,6 +41,9 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     // A rough cost of the objects whose size is not measured: a color space, a function, a font
     private const long ObjectCost = 1024;
 
+    // The masks of the glyphs of PdfGlyphRendering.Cached, kept from one page to the next
+    private const long MaxGlyphMaskBytes = 16L * 1024 * 1024;
+
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), RenderColorSpace> _colorSpaces = new(ReferenceKeyComparer.Instance);
     private readonly Dictionary<PdfObject, RenderFunction> _functions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(PdfObject Value, PdfDictionary? ColorSpaces), object?> _objects = new(ReferenceKeyComparer.Instance);
@@ -62,6 +66,9 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     public string? Plate { get; set; } = options.Plate;
 
     public FontEnvironment FontEnvironment { get; } = new PooledFontEnvironment(FontResourceLimits.Default, MaxFontAllocationBytes);
+
+    /// <summary>Gets the cache of the masks of the glyphs, or <see langword="null"/> when the glyphs are filled where they are (<see cref="PdfGlyphRendering.Exact"/>).</summary>
+    public GlyphCache? GlyphMasks { get; } = options.GlyphRendering == PdfGlyphRendering.Cached ? new GlyphCache(MaxGlyphMaskBytes) : null;
 
     /// <summary>Gets or sets the resolution of the device of the page being rendered, in pixels per inch: the size of the cells of the halftones of type 1.</summary>
     public double DeviceResolution { get; set; } = 72;
@@ -385,6 +392,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         _blendModes.Clear();
         _contents.Clear();
         _meshes.Clear();
+        GlyphMasks?.Clear();
         DisposeAll(_cachedDisposables);
         CachedBytes = 0;
     }

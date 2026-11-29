@@ -15,6 +15,11 @@ namespace Meziantou.Framework.Imaging.Typography;
 /// cache: only the time and the allocations of a draw call change.
 /// </para>
 /// <para>
+/// <see cref="Drawing.DrawingCanvas.FillGlyphOutline"/> keeps the coverage of an outline given as a path: it is found
+/// again for the same path object, linear part of the transformation, position in its pixel (a quarter of a pixel along
+/// each axis) and antialiasing.
+/// </para>
+/// <para>
 /// When an entry does not fit, the entries used least recently are removed. The bytes of an entry are an estimate of
 /// what it holds. A cache is thread-safe; it holds the fonts of its entries until they are removed.
 /// </para>

@@ -222,7 +222,7 @@ internal sealed partial class ContentRenderer
         if (TransformPath(path, transform) is not { } devicePath)
             return;
 
-        Paint(canvas, stroke: false, (target, brush) => target.Fill(brush, devicePath, fillRule), devicePath.Bounds);
+        Paint(canvas, stroke: false, (Path: devicePath, FillRule: fillRule), static (target, brush, fill) => target.Fill(brush, fill.Path, fill.FillRule), devicePath.Bounds);
     }
 
     private void StrokeUserPath(DrawingCanvas canvas, VectorPath path)

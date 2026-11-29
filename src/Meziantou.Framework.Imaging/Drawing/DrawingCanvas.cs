@@ -101,6 +101,38 @@ public readonly ref struct DrawingCanvas
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
     public void Fill(Brush brush, VectorPath path, FillRule fillRule = FillRule.NonZero) => GetSession().Fill(brush, path, fillRule);
 
+    /// <summary>
+    /// Fills an outline drawn many times, such as the glyphs of a text you lay out yourself, from a coverage mask kept in a
+    /// cache: the outline is placed by a transformation and filled with the nonzero rule.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The origin of the outline (the translation of <paramref name="transform"/>, on the canvas) is moved to the nearest
+    /// quarter of a pixel along each axis, to the nearest pixel without antialiasing, and the coverage of the outline is
+    /// computed once for each position in a pixel, then copied. The more an outline is repeated, the faster it is drawn.
+    /// The pixels are those <see cref="Fill(Brush, VectorPath, FillRule)"/> gives the outline transformed by
+    /// <see cref="VectorPath.Transform(AffineTransform)"/> at the moved origin, up to a rounding of the coverages: the
+    /// outline moves by up to an eighth of a pixel (half a pixel without antialiasing).
+    /// </para>
+    /// <para>
+    /// A mask is found again for the same <paramref name="outline"/> object (paths are immutable: keep the instance you
+    /// draw again), linear part of the transformation (with the one of the canvas), position in a pixel and antialiasing.
+    /// An outline with an ellipse or an arc, or drawn under a projective transformation of the canvas, and an outline
+    /// whose mask would exceed 16,384 pixels (128 by 128) or 512 pixels on a side, are filled as a shape, where they
+    /// are. The entries of <paramref name="cache"/> hold their outline, whose coordinates count in their bytes.
+    /// </para>
+    /// </remarks>
+    /// <param name="brush">The paint. A color converts implicitly.</param>
+    /// <param name="outline">The outline, in its own units.</param>
+    /// <param name="transform">The transformation from the units of the outline to the coordinates of the drawing.</param>
+    /// <param name="cache">The cache of the masks, which can be shared by several canvases and threads.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="brush"/>, <paramref name="outline"/> or <paramref name="cache"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The magnitude of a coordinate of the transformed outline exceeds 16777216.</exception>
+    /// <exception cref="InvalidOperationException">The callback that received the canvas has returned.</exception>
+    /// <exception cref="ImageResourceLimitException">The working storage would exceed the allocation limit. No pixel is changed by this call.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    public void FillGlyphOutline(Brush brush, VectorPath outline, AffineTransform transform, GlyphCache cache) => GetSession().FillGlyphOutline(brush, outline, transform, cache);
+
     /// <summary>Paints the outline of a path.</summary>
     /// <param name="pen">The stroke.</param>
     /// <param name="path">The path.</param>

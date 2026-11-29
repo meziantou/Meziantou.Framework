@@ -32,51 +32,7 @@ public static partial class ImagingFuzzTargets
         var m21 = ReadCoefficient(ref data);
         var m22 = ReadCoefficient(ref data);
         var transform = new AffineTransform(m11, m12, m21, m22, (sbyte)FuzzInput.ReadByte(ref data), (sbyte)FuzzInput.ReadByte(ref data));
-
-        var builder = new VectorPathBuilder();
-        for (var elements = 0; !data.IsEmpty && elements < 64; elements++)
-        {
-            try
-            {
-                switch (FuzzInput.ReadByte(ref data) % 9)
-                {
-                    case 0:
-                        builder.MoveTo(ReadTransformPoint(ref data));
-                        break;
-                    case 1:
-                        builder.LineTo(ReadTransformPoint(ref data));
-                        break;
-                    case 2:
-                        builder.QuadraticBezierTo(ReadTransformPoint(ref data), ReadTransformPoint(ref data));
-                        break;
-                    case 3:
-                        builder.CubicBezierTo(ReadTransformPoint(ref data), ReadTransformPoint(ref data), ReadTransformPoint(ref data));
-                        break;
-                    case 4:
-                        builder.Close();
-                        break;
-                    case 5:
-                        builder.AddEllipse(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0);
-                        break;
-                    case 6:
-                        builder.AddEllipse(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3);
-                        break;
-                    case 7:
-                        var control = FuzzInput.ReadByte(ref data);
-                        builder.ArcTo(FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3, (control & 1) != 0, (control & 2) != 0, ReadTransformPoint(ref data));
-                        break;
-                    default:
-                        builder.AddArc(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3, (sbyte)FuzzInput.ReadByte(ref data) * 3);
-                        break;
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                // An element that needs a current point, without one
-            }
-        }
-
-        var path = builder.Build();
+        var path = ReadFuzzPath(ref data);
         var commandsBefore = path.Commands.ToArray();
         var pointsBefore = path.Points.ToArray();
         VectorPath transformed;
@@ -162,6 +118,55 @@ public static partial class ImagingFuzzTargets
         }
 
         FuzzAssert.Equal(VectorPath.ComputeBounds(commands, points), transformed.Bounds, "The bounds of the transformed path");
+    }
+
+    /// <summary>Reads the elements of a path: a byte for each element and its values as signed bytes, the points in half units.</summary>
+    private static VectorPath ReadFuzzPath(ref ReadOnlySpan<byte> data)
+    {
+        var builder = new VectorPathBuilder();
+        for (var elements = 0; !data.IsEmpty && elements < 64; elements++)
+        {
+            try
+            {
+                switch (FuzzInput.ReadByte(ref data) % 9)
+                {
+                    case 0:
+                        builder.MoveTo(ReadTransformPoint(ref data));
+                        break;
+                    case 1:
+                        builder.LineTo(ReadTransformPoint(ref data));
+                        break;
+                    case 2:
+                        builder.QuadraticBezierTo(ReadTransformPoint(ref data), ReadTransformPoint(ref data));
+                        break;
+                    case 3:
+                        builder.CubicBezierTo(ReadTransformPoint(ref data), ReadTransformPoint(ref data), ReadTransformPoint(ref data));
+                        break;
+                    case 4:
+                        builder.Close();
+                        break;
+                    case 5:
+                        builder.AddEllipse(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0);
+                        break;
+                    case 6:
+                        builder.AddEllipse(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3);
+                        break;
+                    case 7:
+                        var control = FuzzInput.ReadByte(ref data);
+                        builder.ArcTo(FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3, (control & 1) != 0, (control & 2) != 0, ReadTransformPoint(ref data));
+                        break;
+                    default:
+                        builder.AddArc(ReadTransformPoint(ref data), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0, (sbyte)FuzzInput.ReadByte(ref data) * 3, (sbyte)FuzzInput.ReadByte(ref data) * 3);
+                        break;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // An element that needs a current point, without one
+            }
+        }
+
+        return builder.Build();
     }
 
     private static PointD ReadTransformPoint(ref ReadOnlySpan<byte> data)

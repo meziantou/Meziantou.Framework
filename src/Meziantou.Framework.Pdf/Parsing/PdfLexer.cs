@@ -67,98 +67,99 @@ internal sealed class PdfLexer
 
     private PdfToken NextCore()
     {
-        SkipWhitespaceAndComments();
+        // The span and the position are locals: the loops over the bytes do not store the position at each byte
         var span = Span;
-        var start = Position;
+        var start = SkipWhitespaceAndComments(span, Position);
+        Position = start;
         if (start >= span.Length)
             return new PdfToken(PdfTokenKind.EndOfInput, start, start);
 
         var c = span[start];
+        int position;
         switch (c)
         {
             case (byte)'[':
-                Position++;
-                return new PdfToken(PdfTokenKind.ArrayStart, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.ArrayStart, start, start + 1);
             case (byte)']':
-                Position++;
-                return new PdfToken(PdfTokenKind.ArrayEnd, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.ArrayEnd, start, start + 1);
             case (byte)'{':
-                Position++;
-                return new PdfToken(PdfTokenKind.ProcedureStart, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.ProcedureStart, start, start + 1);
             case (byte)'}':
-                Position++;
-                return new PdfToken(PdfTokenKind.ProcedureEnd, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.ProcedureEnd, start, start + 1);
             case (byte)'(':
-                SkipLiteralString();
-                return new PdfToken(PdfTokenKind.LiteralString, start, Position);
+                position = SkipLiteralString(span, start);
+                Position = position;
+                return new PdfToken(PdfTokenKind.LiteralString, start, position);
             case (byte)'/':
-                Position++;
-                while (Position < span.Length && IsRegular(span[Position]))
-                {
-                    Position++;
-                }
-
-                return new PdfToken(PdfTokenKind.Name, start, Position);
+                position = SkipRegular(span, start + 1);
+                Position = position;
+                return new PdfToken(PdfTokenKind.Name, start, position);
             case (byte)'<':
                 if (start + 1 < span.Length && span[start + 1] == '<')
                 {
-                    Position += 2;
-                    return new PdfToken(PdfTokenKind.DictionaryStart, start, Position);
+                    Position = start + 2;
+                    return new PdfToken(PdfTokenKind.DictionaryStart, start, start + 2);
                 }
 
-                Position++;
-                while (Position < span.Length && span[Position] != '>')
-                {
-                    Position++;
-                }
-
-                if (Position < span.Length)
-                {
-                    Position++;
-                }
-
-                return new PdfToken(PdfTokenKind.HexString, start, Position);
+                // The end of a hexadecimal string, or the end of the data
+                var end = span[(start + 1)..].IndexOf((byte)'>');
+                position = end < 0 ? span.Length : start + 1 + end + 1;
+                Position = position;
+                return new PdfToken(PdfTokenKind.HexString, start, position);
             case (byte)'>':
                 if (start + 1 < span.Length && span[start + 1] == '>')
                 {
-                    Position += 2;
-                    return new PdfToken(PdfTokenKind.DictionaryEnd, start, Position);
+                    Position = start + 2;
+                    return new PdfToken(PdfTokenKind.DictionaryEnd, start, start + 2);
                 }
 
-                Position++;
-                return new PdfToken(PdfTokenKind.Invalid, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.Invalid, start, start + 1);
             case (byte)')':
-                Position++;
-                return new PdfToken(PdfTokenKind.Invalid, start, Position);
+                Position = start + 1;
+                return new PdfToken(PdfTokenKind.Invalid, start, start + 1);
         }
 
-        while (Position < span.Length && IsRegular(span[Position]))
-        {
-            Position++;
-        }
-
-        var text = span[start..Position];
+        position = SkipRegular(span, start);
+        Position = position;
+        var text = span[start..position];
         if (c is (byte)'+' or (byte)'-' or (byte)'.' or (>= (byte)'0' and <= (byte)'9') && TryParseNumber(text, out var isInteger, out var integer, out var real))
-            return isInteger ? new PdfToken(PdfTokenKind.Integer, start, Position, integer, integer) : new PdfToken(PdfTokenKind.Real, start, Position, RealValue: real);
+            return isInteger ? new PdfToken(PdfTokenKind.Integer, start, position, integer, integer) : new PdfToken(PdfTokenKind.Real, start, position, RealValue: real);
 
-        return new PdfToken(PdfTokenKind.Keyword, start, Position);
+        return new PdfToken(PdfTokenKind.Keyword, start, position);
     }
 
-    public void SkipWhitespaceAndComments()
+    /// <summary>Gets the position after the regular characters from a position.</summary>
+    private static int SkipRegular(ReadOnlySpan<byte> span, int position)
     {
-        var span = Span;
-        while (Position < span.Length)
+        while (position < span.Length && IsRegular(span[position]))
         {
-            var c = span[Position];
+            position++;
+        }
+
+        return position;
+    }
+
+    public void SkipWhitespaceAndComments() => Position = SkipWhitespaceAndComments(Span, Position);
+
+    private static int SkipWhitespaceAndComments(ReadOnlySpan<byte> span, int position)
+    {
+        while (position < span.Length)
+        {
+            var c = span[position];
             if (IsWhitespace(c))
             {
-                Position++;
+                position++;
             }
             else if (c == '%')
             {
-                while (Position < span.Length && span[Position] is not ((byte)'\r' or (byte)'\n'))
+                while (position < span.Length && span[position] is not ((byte)'\r' or (byte)'\n'))
                 {
-                    Position++;
+                    position++;
                 }
             }
             else
@@ -166,6 +167,8 @@ internal sealed class PdfLexer
                 break;
             }
         }
+
+        return position;
     }
 
     public void SkipWhitespace()
@@ -640,17 +643,17 @@ internal sealed class PdfLexer
         return -1;
     }
 
-    private void SkipLiteralString()
+    /// <summary>Gets the position after a literal string that starts at a position (its opening parenthesis), or the end of the data.</summary>
+    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start)
     {
-        var span = Span;
-        Position++;
+        var position = start + 1;
         var depth = 1;
-        while (Position < span.Length)
+        while (position < span.Length)
         {
-            var c = span[Position++];
+            var c = span[position++];
             if (c == '\\')
             {
-                Position++;
+                position++;
             }
             else if (c == '(')
             {
@@ -660,11 +663,11 @@ internal sealed class PdfLexer
             {
                 depth--;
                 if (depth == 0)
-                    return;
+                    return position;
             }
         }
 
-        Position = Math.Min(Position, span.Length);
+        return Math.Min(position, span.Length);
     }
 
     private static byte[] CreateCharacterClasses()

@@ -42,6 +42,15 @@ internal sealed partial class ContentRenderer
     /// <param name="deviceBounds">The bounds of what is painted, in device space.</param>
     /// <param name="margin">The pixels around <paramref name="deviceBounds"/> the drawing can change: the half width of a line.</param>
     private void Paint(DrawingCanvas canvas, bool stroke, Action<DrawingCanvas, Brush> draw, RectangleD deviceBounds, double margin = 0)
+        => Paint(canvas, stroke, draw, static (target, brush, draw) => draw(target, brush), deviceBounds, margin);
+
+    /// <summary>Paints with the fill or stroke color, passing a state to the callback that draws.</summary>
+    /// <remarks>
+    /// A page of text paints thousands of glyphs: the callbacks of the common path are static lambdas that receive what
+    /// they need, so that a painting allocates its brush only. The closures are made where a layer needs one (knockout
+    /// groups, halftones, transfer functions, soft masks and clipping paths).
+    /// </remarks>
+    private void Paint<TState>(DrawingCanvas canvas, bool stroke, TState state, Action<DrawingCanvas, Brush, TState> draw, RectangleD deviceBounds, double margin = 0)
     {
         if (ToPixelBounds(deviceBounds, margin + 1) is not { } bounds)
             return;
@@ -54,7 +63,7 @@ internal sealed partial class ContentRenderer
             try
             {
                 SetGraphicsState(patternState);
-                PaintWithBrush(canvas, stroke, draw, deviceBounds, margin, bounds);
+                PaintWithBrush(canvas, stroke, state, draw, deviceBounds, margin, bounds);
             }
             finally
             {
@@ -64,7 +73,7 @@ internal sealed partial class ContentRenderer
             return;
         }
 
-        PaintWithBrush(canvas, stroke, draw, deviceBounds, margin, bounds);
+        PaintWithBrush(canvas, stroke, state, draw, deviceBounds, margin, bounds);
     }
 
     /// <summary>Gets the graphics state (<c>/ExtGState</c>) of the shading pattern the fill or stroke color is, if it is one and has one.</summary>
@@ -78,13 +87,12 @@ internal sealed partial class ContentRenderer
             : null;
     }
 
-    private void PaintWithBrush(DrawingCanvas canvas, bool stroke, Action<DrawingCanvas, Brush> draw, RectangleD deviceBounds, double margin, Rectangle bounds)
+    private void PaintWithBrush<TState>(DrawingCanvas canvas, bool stroke, TState state, Action<DrawingCanvas, Brush, TState> draw, RectangleD deviceBounds, double margin, Rectangle bounds)
     {
-
         // In a knockout group, the painting is an element of the group, of the pixels it can change
         if (IsKnockoutContext && _element is null)
         {
-            canvas.Clip(bounds, target => PaintElement(target, stroke ? _state.StrokeAlpha : _state.FillAlpha, element => Paint(element, stroke, draw, deviceBounds, margin)));
+            PaintKnockoutElement(canvas, stroke, state, draw, deviceBounds, margin, bounds);
             return;
         }
 
@@ -95,13 +103,16 @@ internal sealed partial class ContentRenderer
             if (brush is null)
                 return;
 
-            PaintWithState(canvas, target => draw(target, brush), bounds, GetHalftone(stroke ? _state.StrokeAlpha : _state.FillAlpha));
+            PaintWithState(canvas, (Brush: brush, State: state, Draw: draw), static (target, paint) => paint.Draw(target, paint.Brush, paint.State), bounds, GetHalftone(stroke ? _state.StrokeAlpha : _state.FillAlpha));
         }
         finally
         {
             ReleaseBrushImages(mark);
         }
     }
+
+    private void PaintKnockoutElement<TState>(DrawingCanvas canvas, bool stroke, TState state, Action<DrawingCanvas, Brush, TState> draw, RectangleD deviceBounds, double margin, Rectangle bounds)
+        => canvas.Clip(bounds, target => PaintElement(target, stroke ? _state.StrokeAlpha : _state.FillAlpha, element => Paint(element, stroke, state, draw, deviceBounds, margin)));
 
     /// <summary>Disposes of the images of the brushes created since a mark: a pattern does not keep its image for the rest of the page.</summary>
     private void ReleaseBrushImages(int mark)
@@ -135,13 +146,43 @@ internal sealed partial class ContentRenderer
     /// </param>
     /// <param name="halftone">The halftone of the drawing, which includes the transfer functions; <see langword="null"/> for none.</param>
     private void PaintWithState(DrawingCanvas canvas, Action<DrawingCanvas> draw, Rectangle? bounds = null, RenderHalftone? halftone = null)
+        => PaintWithState(canvas, draw, static (target, draw) => draw(target), bounds, halftone);
+
+    /// <summary>Draws through the clipping path and the soft mask of the graphics state, passing a state to the callback that draws.</summary>
+    private void PaintWithState<TState>(DrawingCanvas canvas, TState state, Action<DrawingCanvas, TState> draw, Rectangle? bounds, RenderHalftone? halftone)
     {
         if (bounds is { } area)
         {
-            canvas.Clip(area, target => PaintWithState(target, draw, bounds: null, halftone));
+            canvas.Clip(area, (Renderer: this, State: state, Draw: draw, Halftone: halftone), static (target, paint) => paint.Renderer.PaintWithState(target, paint.State, paint.Draw, bounds: null, paint.Halftone));
             return;
         }
 
+        // Without a layer, the drawing is made on the canvas, through a clipping path when there is one
+        if (halftone is null && _state.Transfer is null && !HasSoftMaskLayer())
+        {
+            switch (_state.Clip)
+            {
+                case null:
+                    draw(canvas, state);
+                    return;
+
+                case { Previous: null } clip:
+                    canvas.Clip(clip.Path, (State: state, Draw: draw), static (inner, paint) => paint.Draw(inner, paint.State), clip.FillRule);
+                    return;
+            }
+        }
+
+        PaintWithLayers(canvas, Bind(state, draw), halftone);
+    }
+
+    /// <summary>Gets a value indicating whether <see cref="PaintWithLayers"/> draws through the soft mask of the graphics state.</summary>
+    private bool HasSoftMaskLayer() => _state.SoftMask is not null && _depth < MaxDepth && (_element is null || _state.AlphaIsShape);
+
+    private static Action<DrawingCanvas> Bind<TState>(TState state, Action<DrawingCanvas, TState> draw) => target => draw(target, state);
+
+    /// <summary>Draws through the halftone or the transfer functions, the soft mask and the clipping path of the graphics state.</summary>
+    private void PaintWithLayers(DrawingCanvas canvas, Action<DrawingCanvas> draw, RenderHalftone? halftone)
+    {
         var softMask = _state.SoftMask;
         var masked = draw;
         if (halftone is not null)
@@ -184,8 +225,12 @@ internal sealed partial class ContentRenderer
             return;
         }
 
-        ApplyClip(canvas, clip.Previous, outer => outer.Clip(clip.Path, inner => draw(inner), clip.FillRule));
+        ApplyClipPath(canvas, clip, draw);
     }
+
+    // Apart from ApplyClip, whose path without a clip then allocates no closure
+    private static void ApplyClipPath(DrawingCanvas canvas, ClipPath clip, Action<DrawingCanvas> draw)
+        => ApplyClip(canvas, clip.Previous, outer => outer.Clip(clip.Path, inner => draw(inner), clip.FillRule));
 
     /// <summary>Creates the brush of the fill or stroke color; <see langword="null"/> when nothing is painted.</summary>
     private Brush? CreateBrush(bool stroke, RectangleD? deviceBounds)

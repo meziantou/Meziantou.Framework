@@ -4,6 +4,7 @@ using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Parsing;
+using Meziantou.Framework.Pdf.Text;
 
 namespace Meziantou.Framework.Pdf.Fuzz;
 
@@ -76,6 +77,16 @@ public static class PdfFuzzTargets
         "[", "]", "<<", ">>", "(", ")", "<", ">", "{", "}", "/", "%", "\\", "\\(", "\\101", "#20", "/F1", "/ActualText", "/L", "-", ".", "0.5", "-1e3", "\r\n",
     ];
 
+    // Rows of bilevel pixels: white, black, alternating, and strokes
+    private static readonly string[] Jbig2Tokens = ["\0", "\0\0\0\0", "\u00FF", "\u00FF\u00FF", "\u00AA", "\u0055", "\u000F", "\u00F0", "\u0018"];
+
+    private static readonly string[] CMapTokens =
+    [
+        "begincmap", "endcmap", "begincodespacerange", "endcodespacerange", "beginbfchar", "endbfchar", "beginbfrange", "endbfrange",
+        "begincidchar", "endcidchar", "begincidrange", "endcidrange", "usecmap", "/Identity-H", "/Identity-V", "/UniGB-UCS2-H", "def", "begin", "end",
+        "<00>", "<FF>", "<0000>", "<FFFF>", "<0041>", "<D83DDE00>", "<00000000>", "[", "]", "(", ")", "\\", "/", "1", "100", " ",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("pdf-fdf", Fdf) { Seeds = () => GetSeeds(".fdf"), Dictionary = FdfTokens },
@@ -99,6 +110,8 @@ public static class PdfFuzzTargets
         new("pdf-script-extraction", ScriptExtraction) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-form-scripts", FormScripts) { Seeds = GetFormScriptSeeds, Dictionary = FormScriptTokens },
         new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
+        new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
+        new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens },
     ];
 
     /// <summary>
@@ -1177,6 +1190,105 @@ public static class PdfFuzzTargets
     }
 
     /// <summary>
+    /// The input is a CMap (9.7.5): a ToUnicode CMap, or the encoding of a composite font. The input is then read as a
+    /// string of codes with it: each code is one to four bytes of the string, whose value is those bytes, and a CMap read
+    /// again from the same bytes gives the same codes, texts and CIDs.
+    /// </summary>
+    private static void CMapTarget(ReadOnlySpan<byte> data)
+    {
+        var bytes = data.ToArray();
+        CMap cmap;
+        CMap again;
+        try
+        {
+            cmap = CMap.Parse(new PdfStream(new PdfDictionary(), bytes));
+            again = CMap.Parse(new PdfStream(new PdfDictionary(), bytes));
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+
+        var remaining = data;
+        for (var count = 0; !remaining.IsEmpty && count < 4096; count++)
+        {
+            var (code, length) = cmap.ReadCode(remaining);
+            FuzzAssert.True(length is >= 1 and <= 4 && length <= remaining.Length, "A code is not one to four bytes of the string");
+            uint value = 0;
+            foreach (var b in remaining[..length])
+            {
+                value = (value << 8) | b;
+            }
+
+            FuzzAssert.Equal(value, code, "The value of a code is not its bytes");
+            FuzzAssert.Equal((code, length), again.ReadCode(remaining), "A CMap read again splits the string into other codes");
+            FuzzAssert.Equal(cmap.GetUnicode(code, length), again.GetUnicode(code, length), "A CMap read again gives another text");
+            FuzzAssert.Equal(cmap.GetCid(code, length), again.GetCid(code, length), "A CMap read again gives another CID");
+            remaining = remaining[length..];
+        }
+    }
+
+    /// <summary>
+    /// A bilevel image read from the input, encoded with JBIG2 (a generic region, template 0, typical prediction) and
+    /// decoded: every pixel is the pixel of the image (the decoded samples are 1 for white). The input is a byte of width
+    /// (1 to 300 pixels, most rows ending inside a byte) and one of height (1 to 64), then the rows, one bit per pixel, the
+    /// missing bytes white.
+    /// </summary>
+    private static void Jbig2RoundTrip(ReadOnlySpan<byte> data)
+    {
+        var width = 1 + (FuzzInput.ReadByte(ref data) * 300 / 256);
+        var height = 1 + (FuzzInput.ReadByte(ref data) % 64);
+        var stride = (width + 7) / 8;
+        var bitmap = new byte[stride * height];
+        data[..Math.Min(data.Length, bitmap.Length)].CopyTo(bitmap);
+
+        var encoded = Filters.Jbig2.Jbig2Encoder.Encode(bitmap, width, height);
+        var decoded = Filters.Jbig2Filter.Decode(encoded, parameters: null, limit: 1 << 24);
+        FuzzAssert.Equal(bitmap.Length, decoded.Length, "The decoded image has another size");
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var index = (y * stride) + (x >> 3);
+                var mask = 0x80 >> (x & 7);
+                FuzzAssert.True(((bitmap[index] & mask) != 0) == ((decoded[index] & mask) == 0), $"The pixel ({x}, {y}) of a {width} x {height} image is not the pixel of the image");
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetJbig2RoundTripSeeds()
+    {
+        // The sizes of the tests of the encoder: a pixel, a row of whole bytes, rows ending inside a byte, and a wide image
+        // with white and repeated rows (typical prediction); then strokes like the glyphs of a scan
+        yield return new FuzzSeed("one-pixel", (byte[])[0, 0, 0x80]);
+        yield return new FuzzSeed("whole-bytes", (byte[])[7, 2, 0xA5, 0x5A, 0xFF]);
+        yield return new FuzzSeed("partial-bytes", (byte[])[65, 40, .. Enumerable.Range(0, 400).Select(i => (byte)(i * 37))]);
+        yield return new FuzzSeed("typical-rows", (byte[])[255, 9, .. new byte[38], .. Enumerable.Repeat((byte)0x3C, 38), .. Enumerable.Repeat((byte)0x3C, 38), .. new byte[38]]);
+        yield return new FuzzSeed("strokes", (byte[])[120, 30, .. Enumerable.Range(0, 30 * 15).Select(i => (byte)((i % 15) % 4 == 1 ? 0x0F : 0))]);
+    }
+
+    private static IEnumerable<FuzzSeed> GetCMapSeeds()
+    {
+        // The CMaps of the tests of the text extraction and of the renderer: code space ranges of one and two bytes, codes
+        // mapped to texts one by one, by ranges and by arrays, to CIDs, to glyph names, and the PostScript around them
+        string[] cmaps =
+        [
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0041> <0041> <0001> <4E2D6587> endbfchar 1 beginbfrange <0042> <0043> <0042> endbfrange endcmap end end",
+            "begincmap 2 begincodespacerange <41> <41> <0000> <00FF> endcodespacerange 2 begincidchar <41> 1 <0041> 2 endcidchar endcmap",
+            "begincmap 2 begincodespacerange <41> <41> <0000> <00FF> endcodespacerange 2 beginbfchar <41> <0058> <0041> <0059> endbfchar endcmap",
+            "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0020> <0051> endbfchar 2 beginbfrange <0000> <00FF> <0041> <0010> <0010> <007A> endbfrange 1 beginbfchar <0030> <0052> endbfchar endcmap",
+            "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <01> <FB03> endbfchar endcmap",
+            "begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <61> <64> <05D0> endbfrange endcmap",
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <0048> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end",
+            "begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0010> <0012> [<0041> <0042> (C)] endbfrange 1 beginbfchar <0001> /fi endbfchar 1 begincidrange <0100> <01FF> 5 endcidrange (lit\\(eral\\)) /Identity-H usecmap endcmap",
+        ];
+        for (var i = 0; i < cmaps.Length; i++)
+        {
+            yield return new FuzzSeed("cmap-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(cmaps[i]));
+        }
+    }
+
+    /// <summary>
     /// The input is a content stream. Each operand that <see cref="ContentStreamReader"/> keeps as a token is the object
     /// <see cref="PdfObjectParser"/> parses at its position, its accessors agree with that object, and the operands read
     /// as objects are the same. The text of a page that has the content is extracted without other exceptions than <see cref="PdfException"/>.
@@ -1221,6 +1333,13 @@ public static class PdfFuzzTargets
             var page = PdfDocument.Open(file, ReadOptions).Pages[0];
             var layout = page.ExtractTextLayout();
             FuzzAssert.Equal(layout.Text, page.ExtractText(), "The text of the layout is not the text of the page");
+            foreach (var line in layout.Lines)
+            {
+                foreach (var word in line.Words)
+                {
+                    FuzzAssert.Equal(string.Concat(word.Glyphs.Select(glyph => glyph.Text)), word.Text, "The text of a word is not the text of its glyphs");
+                }
+            }
         }
         catch (PdfException)
         {

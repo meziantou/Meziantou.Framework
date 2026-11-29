@@ -5075,6 +5075,35 @@ public sealed class DocumentationExampleTests : IDisposable
     }
 
     [Fact]
+    public void DrawScatterPlotDrawsADiamondAtEachPoint()
+    {
+        PointD[] points = [new(20, 30), new(100.3, 50.6), new(200.13, 120.88), new(300, 180)];
+        var first = GetPath("scatter-1.png");
+        var second = GetPath("scatter-2.png");
+        TextExamples.DrawScatterPlot(points, first);
+        TextExamples.DrawScatterPlot(points, second);
+
+        // The center of each diamond is the color of the ink, a corner of its box is the background; the second
+        // drawing copies the masks the first one computed: the pixels are the same
+        using var image = Image.Load<Rgba32>(first);
+        using var cached = Image.Load<Rgba32>(second);
+        Assert.Equal((320, 200), (image.Width, image.Height));
+        foreach (var point in points)
+        {
+            Assert.Equal(new Rgba32(30, 90, 200), image.Frames[0][(int)point.X, (int)point.Y]);
+            Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][(int)point.X - 4, (int)point.Y - 4]);
+        }
+
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                Assert.Equal(image.Frames[0][x, y], cached.Frames[0][x, y]);
+            }
+        }
+    }
+
+    [Fact]
     public void DrawProductCardCutsTheDescriptionAfterTwoLines()
     {
         var fontPath = FixtureRoot.GetDirectory() / "fonts" / "noto-sans" / "NotoSans-Regular.subset.ttf";

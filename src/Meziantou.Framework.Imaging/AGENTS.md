@@ -1384,6 +1384,11 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   - Compositing is exact integer source-over (`ulong`), the generalization of `AnimationCompositor.BlendOver8/16` to a
     fractional source alpha. Colors are converted to the pixel format first (`PixelConverter` rules). A floating-point frame is
     composited by `FloatDrawingKernels` instead (the same formulas in double precision, not rounded to a grid).
+  - An opaque single paint put behind 8-bit pixels with alpha (`DestinationOver`, the paper behind a page of the PDF
+    renderer) goes through `TryCompositeOpaqueBehind`: a pixel covered entirely keeps its samples when it is opaque and
+    gets the paint when it is transparent, which is what the formulas give; the others go through the formulas. The
+    table of `TryCompositeWithTable` serves one alpha, and a page of text changes alpha every few pixels: the formulas
+    of the opaque pixels were 9 % of the rendering of the page. Checking four pixels at a time gained nothing.
   - The vector kernels of source-over on 8-bit pixels (`CompositeOver8`, `...Avx2`, `...Avx512`) take a whole row: they
     skip the blocks without coverage, write an opaque single paint to the blocks covered entirely (`FillFullBlocks`;
     `TryCompositeFullRuns` is not used for it), and composite the last pixels of a run as its last whole block, whose
@@ -1439,8 +1444,11 @@ is under `Internals/Drawing`. A draw call goes through: path or shortcut -> `Pat
   center and two conjugate half-diameters (`PathCommand.EllipseAxes`), flattened like the circle it is the image of.
   Never replace an ellipse by Bézier curves. `AffineTransform` gets its sines and cosines from `DeterministicAngle`.
   The renderers transform every path they paint: the result shares the commands of the path (paths are immutable)
-  unless an ellipse changes its form, and the coordinates are written to an array of their final length (a rectangle:
-  94 ns to 45 ns). The `imaging-path-transform` target checks each element and point against the matrix.
+  unless an ellipse changes its form, and the coordinates are written to an array of their final length. A path of
+  segments and Bézier curves only (the outlines of glyphs) is transformed in one pass over its points, which gives its
+  bounds and checks its coordinates as it goes (`TransformPoints`, the operations of `ComputeBounds` in the same
+  order): a rectangle 94 ns to 19 ns, a glyph 971 ns to 203 ns. The `imaging-path-transform` target checks each
+  element and point against the matrix, and the bounds against `ComputeBounds`.
 - An arc is stored as pieces of at most a quarter turn (`ArcPiece`, `ArcGeometry`): the ellipse, the unit vectors of
   both ends and the exact end point. Only the ends of the pieces come from angles (`DeterministicAngle`); the points
   inside a piece come from bisection, as for round joins. The end point is given, never computed: a shape made of arcs

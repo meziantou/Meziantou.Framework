@@ -52,22 +52,28 @@ public sealed class VectorPath
         var commands = _commands;
         var source = _points;
         var length = source.Length;
-        if (!keepsEllipses)
+        var ellipses = 0;
+        var hasConics = false;
+        foreach (var command in commands)
         {
-            var ellipses = 0;
-            foreach (var command in commands)
+            if (command >= PathCommand.Ellipse)
             {
+                hasConics = true;
                 if (command == PathCommand.Ellipse)
                 {
                     ellipses++;
                 }
             }
+        }
 
-            if (ellipses > 0)
-            {
-                commands = [.. commands];
-                length += 2 * ellipses;
-            }
+        // Segments and Bézier curves only (the outlines of glyphs): every coordinate is a point
+        if (!hasConics && source.Length > 0)
+            return TransformPoints(commands, source, transform);
+
+        if (!keepsEllipses && ellipses > 0)
+        {
+            commands = [.. commands];
+            length += 2 * ellipses;
         }
 
         var result = new double[length];
@@ -144,6 +150,34 @@ public sealed class VectorPath
 
         return new VectorPath(commands, result, ComputeBounds(commands, result));
 
+        // The points transformed in one pass, which also gives the bounds as ComputeBounds does (the same operations in the
+        // same order) and checks the coordinates: a value that is not a number makes the bounds not numbers, and the
+        // largest magnitudes are those of the bounds
+        static VectorPath TransformPoints(PathCommand[] commands, double[] source, AffineTransform transform)
+        {
+            var result = new double[source.Length];
+            var minX = double.PositiveInfinity;
+            var minY = double.PositiveInfinity;
+            var maxX = double.NegativeInfinity;
+            var maxY = double.NegativeInfinity;
+            for (var i = 0; i + 1 < source.Length; i += 2)
+            {
+                var x = transform.TransformX(source[i], source[i + 1]);
+                var y = transform.TransformY(source[i], source[i + 1]);
+                result[i] = x;
+                result[i + 1] = y;
+                minX = Math.Min(minX, x - 0d);
+                minY = Math.Min(minY, y - 0d);
+                maxX = Math.Max(maxX, x + 0d);
+                maxY = Math.Max(maxY, y + 0d);
+            }
+
+            if (!(Math.Abs(minX) <= DrawingGuard.MaxCoordinate) || !(Math.Abs(maxX) <= DrawingGuard.MaxCoordinate) || !(Math.Abs(minY) <= DrawingGuard.MaxCoordinate) || !(Math.Abs(maxY) <= DrawingGuard.MaxCoordinate))
+                throw new ArgumentOutOfRangeException(nameof(transform), "The magnitude of a coordinate of the transformed path exceeds 16777216.");
+
+            return new VectorPath(commands, result, RectangleD.FromLTRB(minX, minY, maxX, maxY));
+        }
+
         static void AddPoint(double[] points, ref int output, AffineTransform transform, double x, double y)
         {
             points[output++] = transform.TransformX(x, y);
@@ -155,6 +189,35 @@ public sealed class VectorPath
             points[output++] = (transform.M11 * x) + (transform.M21 * y);
             points[output++] = (transform.M12 * x) + (transform.M22 * y);
         }
+    }
+
+    /// <summary>Gets an estimate of the bytes the path holds: its coordinates and its commands.</summary>
+    internal long EstimatedBytes => 64 + (8L * _points.Length) + _commands.Length;
+
+    /// <summary>
+    /// Checks that the points of a path of segments and Bézier curves stay within the coordinate limits once
+    /// transformed, as <see cref="Transform"/> checks them, without building the result.
+    /// </summary>
+    /// <returns><see langword="false"/> when the path has an ellipse or an arc: <see cref="Transform"/> checks it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The magnitude of a coordinate of the transformed path exceeds 16777216.</exception>
+    internal bool TryValidateTransform(AffineTransform transform)
+    {
+        foreach (var command in _commands)
+        {
+            if (command >= PathCommand.Ellipse)
+                return false;
+        }
+
+        var source = _points;
+        for (var i = 0; i + 1 < source.Length; i += 2)
+        {
+            var x = transform.TransformX(source[i], source[i + 1]);
+            var y = transform.TransformY(source[i], source[i + 1]);
+            if (!(Math.Abs(x) <= DrawingGuard.MaxCoordinate) || !(Math.Abs(y) <= DrawingGuard.MaxCoordinate))
+                throw new ArgumentOutOfRangeException(nameof(transform), "The magnitude of a coordinate of the transformed path exceeds 16777216.");
+        }
+
+        return true;
     }
 
     /// <summary>Gets a value indicating whether a point is inside the path: whether a fill of the path paints it.</summary>

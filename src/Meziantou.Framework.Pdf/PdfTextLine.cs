@@ -35,8 +35,10 @@ public sealed class PdfTextLine
         var bottom = double.PositiveInfinity;
         var right = double.NegativeInfinity;
         var top = double.NegativeInfinity;
-        foreach (var glyph in glyphs)
+        // By index: an enumerator of the interface would be allocated for each word and line
+        for (var i = 0; i < glyphs.Count; i++)
         {
+            var glyph = glyphs[i];
             left = Math.Min(left, glyph.Bounds.Left);
             bottom = Math.Min(bottom, glyph.Bounds.Bottom);
             right = Math.Max(right, glyph.Bounds.Right);

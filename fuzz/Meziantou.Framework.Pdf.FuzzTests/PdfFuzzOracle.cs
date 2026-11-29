@@ -29,6 +29,15 @@ internal static class PdfFuzzOracle
         UseSystemFonts = false,
     };
 
+    /// <summary>The same options, the glyphs copied from cached masks.</summary>
+    private static readonly PdfRenderOptions CachedGlyphRenderOptions = new()
+    {
+        Dpi = 12,
+        MaxOperations = 2_000_000,
+        UseSystemFonts = false,
+        GlyphRendering = PdfGlyphRendering.Cached,
+    };
+
     /// <summary>Checks an input.</summary>
     /// <param name="data">The input.</param>
     /// <param name="description">The name of the input in the failures.</param>
@@ -131,6 +140,10 @@ internal static class PdfFuzzOracle
             Tolerate(() =>
             {
                 using var image = PdfRenderer.RenderPage(document.Pages[0], RenderOptions);
+            });
+            Tolerate(() =>
+            {
+                using var image = PdfRenderer.RenderPage(document.Pages[0], CachedGlyphRenderOptions);
             });
         }
 

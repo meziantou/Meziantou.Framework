@@ -2,6 +2,7 @@
 // Target Frameworks: net10.0, net11.0
 // Assembly References:
 //   Meziantou.Framework.Fonts
+//   Meziantou.Framework.Hashing
 //   Meziantou.Framework.Imaging
 //   Meziantou.Framework.Unicode
 //   System.Formats.Asn1 (net10.0)
@@ -2851,6 +2852,12 @@ namespace Meziantou.Framework.Pdf.Rendering
         public string? StandardName { get => throw null; }
     }
 
+    public enum PdfGlyphRendering
+    {
+        Exact = 0,
+        Cached = 1,
+    }
+
     public enum PdfRenderIntent
     {
         View = 0,
@@ -2865,6 +2872,7 @@ namespace Meziantou.Framework.Pdf.Rendering
         public static Meziantou.Framework.Pdf.Rendering.PdfRenderOptions Default { get => throw null; }
         public double Dpi { get => throw null; init { } }
         public System.Func<Meziantou.Framework.Pdf.Rendering.PdfFontRequest, Meziantou.Framework.Fonts.FontFace?>? FontResolver { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.Rendering.PdfGlyphRendering GlyphRendering { get => throw null; init { } }
         public int? Height { get => throw null; init { } }
         public Meziantou.Framework.Pdf.Rendering.PdfRenderIntent Intent { get => throw null; init { } }
         public long MaxOperations { get => throw null; init { } }

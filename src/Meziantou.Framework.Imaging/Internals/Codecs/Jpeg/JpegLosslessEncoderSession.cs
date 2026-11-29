@@ -398,9 +398,20 @@ internal sealed class JpegLosslessEncoderSession : ImageEncoderSession
             for (var c = 0; c < _components; c++)
             {
                 var line = GetLine(c, _y);
-                for (var x = 0; x < _width; x++)
+                if (maximum == ushort.MaxValue)
                 {
-                    line[x] = (ushort)(((samples[(x * _components) + c] * maximum) + 32767) / 65535);
+                    // (s × 65,535 + 32,767) / 65,535 is s
+                    for (var x = 0; x < line.Length; x++)
+                    {
+                        line[x] = samples[(x * _components) + c];
+                    }
+                }
+                else
+                {
+                    for (var x = 0; x < line.Length; x++)
+                    {
+                        line[x] = (ushort)(((samples[(x * _components) + c] * maximum) + 32767) / 65535);
+                    }
                 }
             }
         }
@@ -448,13 +459,26 @@ internal sealed class JpegLosslessEncoderSession : ImageEncoderSession
             return;
         }
 
+        CodeHuffman(output, first, restart);
+    }
+
+    /// <summary>Counts or codes the differences of the line <see cref="_y"/> with Huffman codes, after the RSTn marker when <paramref name="restart"/>.</summary>
+    private void CodeHuffman(ImageOutputBuffer output, bool first, bool restart)
+    {
+        // Huffman coding does not use the differences of the line above: their storage holds those of the line, by pixel
+        var differences = unsafe(MemoryMarshal.Cast<byte, int>(_lines!.Span[(_width * _components * 2 * sizeof(ushort))..]))[..(_width * _components)];
+        for (var c = 0; c < _components; c++)
+        {
+            SetDifferences(c, first, differences);
+        }
+
         if (_counting)
         {
-            for (var x = 0; x < _width; x++)
+            for (var i = 0; i < differences.Length; i += _components)
             {
                 for (var c = 0; c < _components; c++)
                 {
-                    _histograms[c][GetCategory(GetDifference(c, x, first))]++;
+                    _histograms[c][GetCategory(differences[i + c])]++;
                 }
             }
 
@@ -473,36 +497,38 @@ internal sealed class JpegLosslessEncoderSession : ImageEncoderSession
             output.Advance(position);
         }
 
+        // The codes of a chunk are stored 8 bytes at a time, without a branch on the data, and the zero bytes after 0xFF
+        // are inserted once per chunk (JpegBlockBitWriter): the bytes of JpegBitWriter
         while (start < _width)
         {
             var count = Math.Min(PixelsPerChunk, _width - start);
-            var span = output.GetSpan(count * MaxPixelBytes);
-            var position = 0;
-            for (var x = start; x < start + count; x++)
+            var writer = new JpegBlockBitWriter(output.GetSpan((count * MaxPixelBytes) + JpegBlockBitWriter.SpeculativeBytes), 0, in _bits);
+            for (var i = start * _components; i < (start + count) * _components; i += _components)
             {
                 for (var c = 0; c < _components; c++)
                 {
-                    var difference = GetDifference(c, x, first);
+                    var difference = differences[i + c];
                     var category = GetCategory(difference);
                     var table = _tables[c]!;
-                    if (category is 0 or 16)
-                    {
-                        _bits.WriteSymbol(span, ref position, table, category);
-                    }
-                    else
-                    {
-                        var bits = (uint)(difference < 0 ? difference - 1 : difference) & ((1u << category) - 1);
-                        _bits.WriteSymbolAndBits(span, ref position, table, category, bits, category);
-                    }
+                    var codeLength = table.GetLength(category);
+                    if (codeLength == 0)
+                        ThrowMissingCode(category);
+
+                    // Category 16 (-32,768) has no additional bits
+                    var length = category & 15;
+                    var bits = (uint)(difference < 0 ? difference - 1 : difference) & ((1u << length) - 1);
+                    writer.Write((table.GetCode(category) << length) | bits, codeLength + length);
                 }
             }
 
-            output.Advance(position);
+            output.Advance(writer.Complete(ref _bits));
             start += count;
         }
 
         CancellationToken.ThrowIfCancellationRequested();
     }
+
+    private static void ThrowMissingCode(int symbol) => throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The Huffman table has no code for the symbol 0x{symbol:X2}."));
 
     /// <summary>Gets the number of the RSTn marker before the line <see cref="_y"/>: 0 to 7, cyclically.</summary>
     private int RestartNumber() => (int)((((long)_y * _width / _restartInterval) - 1) & 7);
@@ -542,6 +568,110 @@ internal sealed class JpegLosslessEncoderSession : ImageEncoderSession
         }
 
         return (short)(line[x] - prediction);
+    }
+
+    /// <summary>
+    /// Sets the differences of the samples of a component of the line <see cref="_y"/> with their predictions, as
+    /// <see cref="GetDifference"/> computes them, at <c>x × components + component</c> of <paramref name="differences"/>.
+    /// </summary>
+    private void SetDifferences(int component, bool firstLine, Span<int> differences)
+    {
+        var line = GetLine(component, _y);
+        var channels = _components;
+        if (firstLine)
+        {
+            differences[component] = (short)(line[0] - (1 << (_precision - 1)));
+            for (var x = 1; x < line.Length; x++)
+            {
+                differences[(x * channels) + component] = (short)(line[x] - line[x - 1]);
+            }
+
+            return;
+        }
+
+        var above = GetLine(component, _y - 1);
+        differences[component] = (short)(line[0] - above[0]);
+        switch (_predictor)
+        {
+            case 1:
+                SetDifferences<LeftPredictor>(line, above, differences, component, channels);
+                break;
+            case 2:
+                SetDifferences<AbovePredictor>(line, above, differences, component, channels);
+                break;
+            case 3:
+                SetDifferences<AboveLeftPredictor>(line, above, differences, component, channels);
+                break;
+            case 4:
+                SetDifferences<PlanePredictor>(line, above, differences, component, channels);
+                break;
+            case 5:
+                SetDifferences<LeftGradientPredictor>(line, above, differences, component, channels);
+                break;
+            case 6:
+                SetDifferences<AboveGradientPredictor>(line, above, differences, component, channels);
+                break;
+            default:
+                SetDifferences<AveragePredictor>(line, above, differences, component, channels);
+                break;
+        }
+    }
+
+    /// <summary>Sets the differences of the samples after the first one of a line that is not the first one, with the predictor <typeparamref name="TPredictor"/>.</summary>
+    private static void SetDifferences<TPredictor>(ReadOnlySpan<ushort> line, ReadOnlySpan<ushort> above, Span<int> differences, int component, int channels)
+        where TPredictor : struct, IPredictor
+    {
+        int ra = line[0];
+        int rc = above[0];
+        for (var x = 1; x < line.Length; x++)
+        {
+            int rb = above[x];
+            int sample = line[x];
+            differences[(x * channels) + component] = (short)(sample - TPredictor.Predict(ra, rb, rc));
+            ra = sample;
+            rc = rb;
+        }
+    }
+
+    /// <summary>A predictor of T.81 table H.1, from the sample on the left (<c>Ra</c>), above (<c>Rb</c>) and above on the left (<c>Rc</c>).</summary>
+    private interface IPredictor
+    {
+        static abstract int Predict(int ra, int rb, int rc);
+    }
+
+    private readonly struct LeftPredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => ra;
+    }
+
+    private readonly struct AbovePredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => rb;
+    }
+
+    private readonly struct AboveLeftPredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => rc;
+    }
+
+    private readonly struct PlanePredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => ra + rb - rc;
+    }
+
+    private readonly struct LeftGradientPredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => ra + ((rb - rc) >> 1);
+    }
+
+    private readonly struct AboveGradientPredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => rb + ((ra - rc) >> 1);
+    }
+
+    private readonly struct AveragePredictor : IPredictor
+    {
+        public static int Predict(int ra, int rb, int rc) => (ra + rb) >> 1;
     }
 
     /// <summary>Gets the category of a difference (T.81 table H.2): the number of bits of its magnitude, 16 for -32,768.</summary>

@@ -101,6 +101,7 @@ public static class PdfFuzzTargets
     private static readonly string[] TextWrappingTokens =
     [
         " ", "  ", "-", "\u00AD", "\u00A0", "\t", "\n", "\r\n", "\u200B", "\u2003", "\u3000", "\u0085", "\u2028", "\u2014", "\u20AC", "\u00E9", "longword", "xxxxxxxx", "(", ")", "/", "12", "\u03B1", "\u2714",
+        "\u0628", "\u0644\u0627", "\u064E", "\u0301", "\u2060", "\u200D", "\u202E", "\uFB01", "AVATAR", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     ];
 
     private static readonly string[] RedactionTokens =
@@ -108,6 +109,14 @@ public static class PdfFuzzTargets
         "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
         "/Span", "BDC", "EMC", "BI", "ID", "EI", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
     ];
+
+    // The standard fonts, then the embedded fonts
+    private static readonly Lazy<PdfFont[]> TextWrappingFonts = new(() =>
+    [
+        .. Enum.GetValues<PdfStandardFont>().Select(PdfFont.GetStandardFont),
+        LoadFont("NotoSans-Regular.subset.ttf"),
+        LoadFont("NotoNaskhArabic-Regular.subset.ttf"),
+    ]);
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -2000,13 +2009,14 @@ public static class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is a standard font, a size, a width, a hyphenator and a text: the lines, the words the hyphenator
-    /// receives and the errors are the same when the text of each candidate line is measured and when the widths of the
-    /// characters are added, and the lines are in the order of the text.
+    /// The input is a font, a size, a width, a hyphenator and a text: the lines, the words the hyphenator receives and the
+    /// errors are the same when the text of each candidate line is measured and when the widths of the characters are added
+    /// or the starts of the candidate lines are measured first (unless such a start is wider than two lines), and the lines
+    /// are in the order of the text.
     /// </summary>
     private static void TextWrapping(ReadOnlySpan<byte> data)
     {
-        var font = PdfFont.GetStandardFont(FuzzInput.Pick(Enum.GetValues<PdfStandardFont>(), FuzzInput.ReadByte(ref data)));
+        var font = FuzzInput.Pick(TextWrappingFonts.Value, FuzzInput.ReadByte(ref data));
         var sizeByte = FuzzInput.ReadByte(ref data);
         var size = sizeByte >= 224 ? FuzzInput.Pick(TextWrappingSizes, sizeByte) : sizeByte / 8d;
         var widthByte = FuzzInput.ReadByte(ref data);
@@ -2030,10 +2040,18 @@ public static class PdfFuzzTargets
             width = widthByte;
         }
 
-        var (expectedLines, expectedLog) = Wrap(text, font, size, width, hyphenation, useCharacterWidths: false);
-        var (lines, log) = Wrap(text, font, size, width, hyphenation, useCharacterWidths: true);
-        FuzzAssert.Equal(expectedLog, log, "The hyphenated words or the errors depend on how the text is measured");
-        FuzzAssert.True(expectedLines.SequenceEqual(lines), "The lines depend on how the text is measured");
+        var (expectedLines, expectedLog) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: true);
+        var (lines, log) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false);
+        if (!StartsWithAWidePrefix(text, font, size, width, expectedLines, lines))
+        {
+            FuzzAssert.Equal(expectedLog, log, "The hyphenated words or the errors depend on how the text is measured");
+            FuzzAssert.True(expectedLines.SequenceEqual(lines), "The lines depend on how the text is measured");
+        }
+
+        // The errors of the text after the lines that are used may not be found
+        var maxLines = text.Length % 5;
+        var (firstLines, _) = Wrap(text, font, size, width, hyphenation, measureWholeTexts: false, maxLines);
+        FuzzAssert.True(lines.Count is 0 || lines.Take(maxLines).SequenceEqual(firstLines.Take(maxLines)), "The first lines depend on the number of lines");
         for (var i = 0; i < lines.Count; i++)
         {
             FuzzAssert.True(lines[i].Start >= 0 && lines[i].Start <= text.Length, "A line starts outside of the text");
@@ -2042,13 +2060,36 @@ public static class PdfFuzzTargets
 
         FuzzAssert.True(lines.Count == 0 || lines[^1].EndsParagraph, "The last line does not end a paragraph");
 
-        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool useCharacterWidths)
+        // Whether the first line that differs is one whose text has a start wider than two lines: the only lines that may differ
+        static bool StartsWithAWidePrefix(string text, PdfFont font, double size, double width, List<PdfTextWrapper.Line> expected, List<PdfTextWrapper.Line> actual)
+        {
+            var index = 0;
+            while (index < expected.Count && index < actual.Count && expected[index] == actual[index])
+            {
+                index++;
+            }
+
+            if (font.HasCharacterWidths || index >= expected.Count || index >= actual.Count || expected[index].Start != actual[index].Start)
+                return false;
+
+            var start = expected[index].Start;
+            var end = index + 1 < expected.Count ? expected[index + 1].Start : text.Length;
+            for (var prefixEnd = start + 32; prefixEnd < end; prefixEnd++)
+            {
+                if (font.CanEncode(text[start..prefixEnd]) && font.GetTextWidth(text[start..prefixEnd], size) > 2 * width)
+                    return true;
+            }
+
+            return false;
+        }
+
+        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool measureWholeTexts, int maxLines = int.MaxValue)
         {
             var log = new StringBuilder();
             var hyphenator = hyphenation == 0 ? null : new FuzzHyphenator(hyphenation, log);
             try
             {
-                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths), log.ToString());
+                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths: !measureWholeTexts, usePrefixes: !measureWholeTexts, maxLines), log.ToString());
             }
             catch (ArgumentException ex)
             {
@@ -2078,6 +2119,24 @@ public static class PdfFuzzTargets
         yield return FuzzSeed.FromText("symbols", [(byte)PdfStandardFont.Symbol, 80, 30, 2], "\u03B1\u03B2\u00AD\u2211 \u221E");
         yield return FuzzSeed.FromText("infinite-size", [Helvetica, 229, 60, 5], "Hello world");
         yield return FuzzSeed.FromText("no-width", [Helvetica, 80, 244, 255], "Hello world");
+        const byte NotoSans = 14;
+        const byte NotoNaskhArabic = 15;
+        yield return FuzzSeed.FromText("embedded-word", [NotoSans, 80, 80, 0], new string('x', 300));
+        yield return FuzzSeed.FromText("embedded-word-hyphenated", [NotoSans, 80, 80, 4], "Hello " + new string('x', 200));
+        yield return FuzzSeed.FromText("embedded-kerning", [NotoSans, 80, 80, 0], string.Concat(Enumerable.Repeat("AVTo\u0301", 60)));
+        yield return FuzzSeed.FromText("embedded-no-glyph", [NotoSans, 80, 80, 0], new string('x', 100) + "\u65E5" + new string('x', 100));
+        yield return FuzzSeed.FromText("embedded-surrogates", [NotoSans, 80, 80, 0], new string('x', 31) + "\uD83D\u00AD\uDE00" + new string('x', 100));
+        yield return FuzzSeed.FromText("embedded-soft-hyphens", [NotoSans, 80, 20, 0], string.Concat(Enumerable.Repeat("xx\u00AD", 60)));
+        yield return FuzzSeed.FromText("embedded-no-width", [NotoSans, 80, 240, 0], new string('x', 100));
+        yield return FuzzSeed.FromText("embedded-arabic", [NotoNaskhArabic, 80, 80, 0], string.Concat(Enumerable.Repeat("\u0628\u0644\u0627\u064E", 50)) + " 12");
+    }
+
+    private static PdfFont LoadFont(string name)
+    {
+        using var stream = typeof(PdfFuzzTargets).Assembly.GetManifestResourceStream(name)!;
+        using var data = new MemoryStream();
+        stream.CopyTo(data);
+        return PdfFont.Load(data.ToArray());
     }
 
     /// <summary>A hyphenator that writes positions at a regular interval, with others outside of the word and a count that may be wrong, and records what it receives.</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -587,14 +588,164 @@ public sealed class PdfContentBuilderTests
 
     public static TheoryData<PdfStandardFont> StandardFonts => [.. Enum.GetValues<PdfStandardFont>()];
 
+    [Theory]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", "x", 1 << 17)]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", "AVTo", 1 << 17)]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf", "x\u0301", 1 << 16)]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf", "\u0628", 1 << 16)]
+    [InlineData("noto-sans-devanagari/NotoSansDevanagari-Regular.ttf", "\u0915\u093F", 1 << 16)]
+    [InlineData("synthetic/aat-morphing.ttf", "A", 1 << 16)]
+    public void LongWordsAreBrokenIntoLinesWithAnEmbeddedFont(string fontPath, string repeated, int length)
+    {
+        var text = string.Concat(Enumerable.Repeat(repeated, length / repeated.Length));
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / fontPath);
+        Assert.False(font.HasCharacterWidths);
+        var lines = PdfTextWrapper.Wrap(text, font, 10, 80);
+
+        Assert.Equal(text, string.Concat(lines.Select(line => line.Text)));
+        Assert.InRange(lines.Count, length / 64, length);
+        Assert.True(lines[^1].EndsParagraph);
+        for (var i = 0; i < lines.Count - 1; i++)
+        {
+            // The line fits, and does not with the next character
+            if (lines[i].EndsParagraph || font.GetTextWidth(lines[i].Text, 10) > 80 || font.GetTextWidth(lines[i].Text + repeated, 10) <= 80)
+            {
+                Assert.Fail($"The line {i} is not expected: {lines[i].Text}");
+            }
+        }
+    }
+
+    [Fact]
+    public void LongWordIsHyphenatedWithAnEmbeddedFont()
+    {
+        const int Length = 1 << 15;
+        var hyphenator = new EveryFourLettersHyphenator();
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var lines = PdfTextWrapper.Wrap(new string('x', Length), font, 10, 80, hyphenator);
+
+        // 12 letters and a hyphen: 13 letters and a half are as wide as the line
+        Assert.HasCount((Length + 11) / 12, lines);
+        Assert.Equal(new PdfTextWrapper.Line("xxxxxxxxxxxx-", 12, EndsParagraph: false), lines[1]);
+        Assert.Equal(Enumerable.Range(0, lines.Count - 1).Select(line => Length - (line * 12)), hyphenator.WordLengths);
+    }
+
+    [Theory]
+    [InlineData("noto-sans/NotoSans-Regular.subset.ttf")]
+    [InlineData("noto-naskh-arabic/NotoNaskhArabic-Regular.subset.ttf")]
+    [InlineData("noto-sans-cjk/NotoSansCJKjp-Regular.subset.otf")]
+    [InlineData("noto-sans-hebrew/NotoSansHebrew-Regular.ttf")]
+    [InlineData("synthetic/aat-morphing.ttf")]
+    public void LinesDoNotDependOnThePrefixesOfTheTexts(string fontPath)
+    {
+        var x = new string('x', 100);
+        string[] texts =
+        [
+            "", "x", "Hello world " + x + " Hello", x + "-" + x, x + "\n" + x + "\n\n", "a " + x + "\u2011" + x, x + "\u65E5" + x, x + "\uD83D\uDE00" + x,
+            new('\u0628', 150), new('\u05D0', 150), new('\u65E5', 150), new('A', 150), "x" + new string('\u0301', 150) + x, string.Concat(Enumerable.Repeat("AVTo", 50)),
+            string.Concat(Enumerable.Repeat("x\u00AD", 100)), string.Concat(Enumerable.Repeat("\uD83D\u00AD\uDE00", 50)), new string('x', 31) + "\uD83D\uDE00" + x, new string('x', 31) + "\uD83D" + x,
+            new string('x', 31) + "e\u0301\u0301" + x, new string('\u2060', 100) + x, x + "\u00A0 )" + x, new string('\u0628', 40) + "1234567890" + x, "\u202E" + x,
+        ];
+        double[] sizes = [10, 0, -0.0, -3, 1e300, double.MaxValue, double.Epsilon, double.PositiveInfinity, double.NaN];
+        double[] widths = [80, 12, 400, 0, -0.0, -1, 1e9, double.MaxValue, double.Epsilon, double.PositiveInfinity, double.NegativeInfinity, double.NaN];
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / fontPath);
+        foreach (var text in texts)
+        {
+            foreach (var size in sizes)
+            {
+                foreach (var width in widths)
+                {
+                    foreach (var hyphenate in (bool[])[false, true])
+                    {
+                        Assert.Equal(Wrap(text, font, size, width, hyphenate, useCharacterWidths: true, usePrefixes: false), Wrap(text, font, size, width, hyphenate, useCharacterWidths: true));
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void TheStartOfATextWiderThanTwoLinesDoesNotFit()
+    {
+        // A ligature of 40 letters, as wide as one: the start of the text is wider than the text
+        var font = PdfFont.FromFace(CreateFontWithLigature('x', 40));
+        var text = new string('x', 40);
+        Assert.Equal(font.GetTextWidth("x", 10), font.GetTextWidth(text, 10));
+
+        // 32 letters are measured first: they take more than 2 lines
+        Assert.Equal([new PdfTextWrapper.Line(text, 0, EndsParagraph: true)], PdfTextWrapper.Wrap(text, font, 10, 80, hyphenator: null, useCharacterWidths: true, usePrefixes: false));
+        Assert.Equal(["xxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxx", "xxxxxxxxxx"], PdfTextWrapper.Wrap(text, font, 10, 80).Select(line => line.Text));
+
+        // They do not
+        Assert.Equal([new PdfTextWrapper.Line(text, 0, EndsParagraph: true)], PdfTextWrapper.Wrap(text, font, 10, 100));
+    }
+
+    private static FontFace CreateFontWithLigature(char character, int count)
+    {
+        var face = LoadNotoSans();
+        var glyph = face.MapCodePoint(character);
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in (string[])["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post"])
+        {
+            var value = ShapingFeature.ToTag(tag);
+            Assert.True(face.TryGetTable(value, out var table));
+            tables[value] = table.ToArray();
+        }
+
+        // OpenType specification, "GSUB": the default script with the feature liga, which has one ligature substitution
+        var data = new List<byte>();
+        void Add(params int[] values)
+        {
+            foreach (var value in values)
+            {
+                data.AddRange([(byte)(value >> 8), (byte)value]);
+            }
+        }
+
+        Add(1, 0, 10, 30, 44);
+        Add(1, ('D' << 8) | 'F', ('L' << 8) | 'T', 8, 4, 0, 0, 0xFFFF, 1, 0);
+        Add(1, ('l' << 8) | 'i', ('g' << 8) | 'a', 8, 0, 1, 0);
+        Add(1, 4, 4, 0, 1, 8);
+        Add(1, 8, 1, 14);
+        Add(1, 1, glyph);
+        Add(1, 4, glyph, count);
+        Add([.. Enumerable.Repeat(glyph, count - 1)]);
+        tables[ShapingFeature.ToTag("GSUB")] = [.. data];
+        return FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment)[0];
+    }
+
+    private static FontFace LoadNotoSans() => FontLoader.Load(File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), new PooledFontEnvironment(FontResourceLimits.Default, 64 * 1024 * 1024))[0];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("one two three four five six seven")]
+    [InlineData("one\n\ntwo three four\n\n")]
+    [InlineData("\n\n\n")]
+    [InlineData("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nxxxxxxxxxxxxxxxxxxxxxxxxxxx   ")]
+    public void TheFirstLinesDoNotDependOnTheNumberOfLines(string text)
+    {
+        PdfFont[] fonts = [PdfFont.FromFace(LoadNotoSans()), PdfFont.GetStandardFont(PdfStandardFont.Helvetica)];
+        foreach (var font in fonts)
+        {
+            foreach (var width in (double[])[0, 20, 45, 1000])
+            {
+                var lines = PdfTextWrapper.Wrap(text, font, 10, width);
+                for (var count = 0; count <= lines.Count + 1; count++)
+                {
+                    var first = PdfTextWrapper.Wrap(text, font, 10, width, hyphenator: null, useCharacterWidths: true, usePrefixes: true, maxLines: count);
+                    Assert.Equal(lines.Take(count), first.Take(count));
+                }
+            }
+        }
+    }
+
     /// <summary>Gets the lines, the words the hyphenator receives and the message of the error.</summary>
-    private static string Wrap(string text, PdfFont font, double fontSize, double width, bool hyphenate, bool useCharacterWidths)
+    private static string Wrap(string text, PdfFont font, double fontSize, double width, bool hyphenate, bool useCharacterWidths, bool usePrefixes = true)
     {
         var result = new StringBuilder();
         var hyphenator = hyphenate ? new RecordingHyphenator(result) : null;
         try
         {
-            result.AppendJoin('\n', PdfTextWrapper.Wrap(text, font, fontSize, width, hyphenator, useCharacterWidths));
+            result.AppendJoin('\n', PdfTextWrapper.Wrap(text, font, fontSize, width, hyphenator, useCharacterWidths, usePrefixes));
         }
         catch (ArgumentException ex)
         {

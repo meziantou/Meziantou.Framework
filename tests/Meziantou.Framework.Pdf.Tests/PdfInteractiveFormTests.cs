@@ -8,6 +8,40 @@ namespace Meziantou.Framework.Pdf.Tests;
 public sealed class PdfInteractiveFormTests
 {
     private static readonly PdfName AP = PdfName.Create("AP");
+
+    [Fact]
+    public void MultilineFieldWithAnEmbeddedFontShowsMoreLinesThanCharacters()
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans-cjk/NotoSansCJKjp-Regular.subset.otf");
+        var document = new PdfDocument();
+        var options = new PdfTextFieldOptions { IsMultiline = true, Font = font, FontSize = 4, Value = new string('日', 20) };
+        var field = document.Form.AddTextField(document.Pages.Add(PdfSize.A5), "text", new PdfRectangle(10, 10, 11, 250), options);
+
+        // The box is narrower than an ideograph: there are empty lines between the lines of one ideograph
+        var content = Encoding.Latin1.GetString(field.Dictionary.Get<PdfDictionary>(AP)!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+        Assert.HasCount(20, content.Split('\n').Where(line => line.EndsWith(" TJ", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(100, 35, 12)]
+    [InlineData(35, 100, 12)]
+    [InlineData(100, 60, 0)]
+    [InlineData(100, 5, 12)]
+    [InlineData(1, 100, 4)]
+    public void MultilineFieldWithAnEmbeddedFontShowsTheFirstLinesOfALongText(double width, double height, double fontSize)
+    {
+        var font = PdfFont.Load(TestHarness.RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var document = new PdfDocument();
+        var options = new PdfTextFieldOptions { IsMultiline = true, Font = font, FontSize = fontSize };
+        var field = document.Form.AddTextField(document.Pages.Add(PdfSize.A5), "text", new PdfRectangle(10, 10, 10 + width, 10 + height), options);
+
+        field.Value = new string('x', 500);
+        var expected = GetContent();
+        field.Value = new string('x', 1 << 17);
+        Assert.Equal(expected, GetContent());
+
+        string GetContent() => Encoding.Latin1.GetString(field.Dictionary.Get<PdfDictionary>(AP)!.Get<PdfStream>(PdfNames.N)!.GetDecodedData());
+    }
     private static readonly PdfName AS = PdfName.Create("AS");
     private static readonly PdfName DA = PdfName.Create("DA");
     private static readonly PdfName DR = PdfName.Create("DR");

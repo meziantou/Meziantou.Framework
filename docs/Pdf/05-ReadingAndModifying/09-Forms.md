@@ -80,6 +80,8 @@ filled.Form.FindField("comment")!.Value = "AVATAR Office";
 - A saved document cannot draw new text with the fonts of its file. Before filling the fields of a document you open
   again, call [AddFont](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.AddFont) with the same font: the font of the file is found by its name, and the new values are drawn
   with the font you give. Without it, they are drawn with Helvetica.
+- With an embedded font, a multiline field only lays out the lines its box shows: an error of the font in the text after
+  them is not reported.
 
 ## Fill a form
 

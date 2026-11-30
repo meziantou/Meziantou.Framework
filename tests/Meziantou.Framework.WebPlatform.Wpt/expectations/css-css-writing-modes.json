@@ -3680,6 +3680,9 @@
   "css/css-writing-modes/vertical-containing-block-width-changes.html": {
     "reftest": "PASS"
   },
+  "css/css-writing-modes/vertical-space-glyph-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-writing-modes/vlr-text-orientation-sideways-alongside-vlr-floats.html": {
     "reftest": "PASS"
   },
@@ -3790,6 +3793,9 @@
   },
   "css/css-writing-modes/wm-propagation-body-dynamic-change-003.html": {
     "reftest": "PASS"
+  },
+  "css/css-writing-modes/wm-propagation-body-scroll-offset-htb-rtl.html": {
+    "total": 3
   },
   "css/css-writing-modes/wm-propagation-body-scroll-offset-vertical-lr.html": {
     "total": 3

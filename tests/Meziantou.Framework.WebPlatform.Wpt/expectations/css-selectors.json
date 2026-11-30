@@ -1325,6 +1325,9 @@
   "css/selectors/nth-last-child-specificity-4.html": {
     "reftest": "PASS"
   },
+  "css/selectors/nth-last-of-type-namespace.html": {
+    "total": 2
+  },
   "css/selectors/nth-of-invalid.html": {
     "reftest": "PASS"
   },

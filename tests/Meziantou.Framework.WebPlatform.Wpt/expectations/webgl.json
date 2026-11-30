@@ -4355,6 +4355,18 @@
       "texStorage3D rejects depth formats for TEXTURE_3D": "FAIL"
     }
   },
+  "webgl/texSubImage2D-format-and-type.html": {
+    "total": 7,
+    "failures": {
+      "DEPTH_COMPONENT/UNSIGNED_SHORT into DEPTH_COMPONENT16: NO_ERROR": "FAIL",
+      "RED/UNSIGNED_BYTE into R8UI: INVALID_OPERATION": "FAIL",
+      "RED_INTEGER/UNSIGNED_BYTE into R8UI: NO_ERROR": "FAIL",
+      "RG/HALF_FLOAT into RG16F: NO_ERROR": "FAIL",
+      "RG/UNSIGNED_BYTE into RG16F: INVALID_OPERATION": "FAIL",
+      "RGBA/HALF_FLOAT into RG16F: INVALID_OPERATION": "FAIL",
+      "RGBA_INTEGER/INT into RGBA32I: NO_ERROR": "FAIL"
+    }
+  },
   "webgl/texSubImage2D-region-size.html": {
     "total": 4,
     "failures": {

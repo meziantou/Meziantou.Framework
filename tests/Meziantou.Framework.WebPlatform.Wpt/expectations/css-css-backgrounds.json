@@ -53,6 +53,9 @@
   "css/css-backgrounds/animations/background-color-animation-removed-element-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-backgrounds/animations/background-color-animation-set-currenttime-negative.html": {
+    "reftest": "PASS"
+  },
   "css/css-backgrounds/animations/background-color-animation-single-keyframe.html": {
     "reftest": "PASS"
   },
@@ -477,6 +480,9 @@
   },
   "css/css-backgrounds/background-clip/clip-border-area-solid.html": {
     "reftest": "PASS"
+  },
+  "css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html": {
+    "reftest": "FAIL"
   },
   "css/css-backgrounds/background-clip/clip-border-area-text.html": {
     "reftest": "PASS"
@@ -1961,7 +1967,7 @@
     "total": 11
   },
   "css/css-backgrounds/parsing/background-clip-invalid.html": {
-    "total": 5
+    "total": 10
   },
   "css/css-backgrounds/parsing/background-clip-valid.html": {
     "total": 9

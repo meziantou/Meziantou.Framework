@@ -893,8 +893,8 @@
     "kind": "github-test-suite",
     "repo": "web-platform-tests/wpt",
     "ref": "master",
-    "commit": "e00a7b14e8e3d9c04933e29ed247baf76c60706e",
-    "manifest": "https://github.com/web-platform-tests/wpt/releases/download/merge_pr_65578/MANIFEST-e00a7b14e8e3d9c04933e29ed247baf76c60706e.json.gz"
+    "commit": "705f393a62c09264ce8afa9ee758c9c5794c46b1",
+    "manifest": "https://github.com/web-platform-tests/wpt/releases/download/merge_pr_65596/MANIFEST-705f393a62c09264ce8afa9ee758c9c5794c46b1.json.gz"
   },
   "html-source": {
     "kind": "github-files",

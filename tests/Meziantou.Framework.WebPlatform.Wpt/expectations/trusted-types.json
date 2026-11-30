@@ -331,6 +331,9 @@
   "trusted-types/eval-csp-tt-no-default-policy.html?trusted-types-eval": {
     "total": 13
   },
+  "trusted-types/eval-function-constructor-sink.html": {
+    "total": 3
+  },
   "trusted-types/eval-function-constructor-untrusted-arguments-and-applying-default-policy.html": {
     "total": 12
   },

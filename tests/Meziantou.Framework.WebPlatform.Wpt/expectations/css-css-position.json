@@ -678,6 +678,9 @@
   "css/css-position/position-relative-aspect-ratio-002.html": {
     "total": 3
   },
+  "css/css-position/position-relative-dynamic-percentage-inset-auto-height.html": {
+    "total": 1
+  },
   "css/css-position/position-relative-empty-inline.html": {
     "reftest": "PASS"
   },

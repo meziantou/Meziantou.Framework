@@ -101,15 +101,6 @@
       "#container 1": "FAIL"
     }
   },
-  "css/css-sizing/aspect-ratio-automatic-minimum.html": {
-    "total": 2
-  },
-  "css/css-sizing/aspect-ratio-percentage-height.html": {
-    "reftest": "PASS"
-  },
-  "css/css-sizing/aspect-ratio.html": {
-    "total": 11
-  },
   "css/css-sizing/aspect-ratio/abspos-001.html": {
     "reftest": "PASS"
   },
@@ -179,8 +170,14 @@
   "css/css-sizing/aspect-ratio/abspos-intrinsic-block-size.html": {
     "total": 32
   },
+  "css/css-sizing/aspect-ratio/aspect-ratio-automatic-minimum.html": {
+    "total": 2
+  },
   "css/css-sizing/aspect-ratio/aspect-ratio-minimum-size-single-axis-scroll-container.html": {
     "total": 4
+  },
+  "css/css-sizing/aspect-ratio/aspect-ratio-percentage-height.html": {
+    "reftest": "PASS"
   },
   "css/css-sizing/aspect-ratio/auto-margins-001.html": {
     "reftest": "PASS"
@@ -376,6 +373,9 @@
   },
   "css/css-sizing/aspect-ratio/box-sizing-squashed.html": {
     "total": 16
+  },
+  "css/css-sizing/aspect-ratio/button-display-table-cell.html": {
+    "total": 1
   },
   "css/css-sizing/aspect-ratio/fieldset-element-001.html": {
     "reftest": "PASS"
@@ -788,6 +788,9 @@
   "css/css-sizing/aspect-ratio/parsing/aspect-ratio-valid.html": {
     "total": 14
   },
+  "css/css-sizing/aspect-ratio/parsing/aspect-ratio.html": {
+    "total": 11
+  },
   "css/css-sizing/aspect-ratio/percentage-resolution-001.html": {
     "reftest": "PASS"
   },
@@ -811,6 +814,9 @@
   },
   "css/css-sizing/aspect-ratio/quirks-mode-003.html": {
     "total": 1
+  },
+  "css/css-sizing/aspect-ratio/quirks-mode-stretch-block-size.html": {
+    "total": 3
   },
   "css/css-sizing/aspect-ratio/replaced-element-001.html": {
     "reftest": "PASS"

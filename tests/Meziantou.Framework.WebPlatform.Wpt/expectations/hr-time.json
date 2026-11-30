@@ -2,6 +2,12 @@
   "hr-time/audioworklet-cross-origin-isolated.https.html": {
     "total": 1
   },
+  "hr-time/audioworklet-timing-attack.https.html": {
+    "total": 1,
+    "failures": {
+      "The minimum resolution of performance.now() in AudioWorkletGlobalScope is 100 microseconds when not cross-origin isolated": "FAIL"
+    }
+  },
   "hr-time/audioworklet.https.html": {
     "total": 7
   },
@@ -15,6 +21,9 @@
     "total": 1
   },
   "hr-time/clamped-time-origin.html": {
+    "total": 1
+  },
+  "hr-time/cross-origin-isolated-audioworklet-timing-attack.https.html": {
     "total": 1
   },
   "hr-time/cross-origin-isolated-timing-attack.https.html": {

@@ -169,6 +169,12 @@
   "webauthn/public-key-credential-to-json.https.window.js": {
     "total": 1
   },
+  "webauthn/remote-client-data-json-permission.tentative.https.html": {
+    "total": 1,
+    "failures": {
+      "The remoteClientDataJSON permission is denied by default": "FAIL"
+    }
+  },
   "webauthn/remote-desktop-client-override.tentative.https.html": {
     "total": 2,
     "failures": {

@@ -1582,6 +1582,9 @@
   "css/css-contain/content-visibility/crashtests/div-in-hidden.html": {
     "crashtest": "PASS"
   },
+  "css/css-contain/content-visibility/crashtests/fieldset-with-shadowroot.html": {
+    "crashtest": "PASS"
+  },
   "css/css-contain/content-visibility/crashtests/fieldset.html": {
     "crashtest": "PASS"
   },
@@ -1626,6 +1629,22 @@
   },
   "css/css-contain/content-visibility/locked-frame-crash.html": {
     "crashtest": "PASS"
+  },
+  "css/css-contain/content-visibility/media-events-deferred-in-skipped-iframe.html": {
+    "total": 1,
+    "failures": {
+      "An iframe skipped by content-visibility: hidden defers media events in its document": "FAIL"
+    }
+  },
+  "css/css-contain/content-visibility/media-events-deferred-while-skipped.html": {
+    "total": 2,
+    "failures": {
+      "Leaving a skipped subtree dispatches the deferred media events": "FAIL",
+      "content-visibility: hidden defers media events until the element stops being skipped": "FAIL"
+    }
+  },
+  "css/css-contain/content-visibility/media-events-not-deferred-for-auto.html": {
+    "total": 1
   },
   "css/css-contain/content-visibility/meter-selection-crash.html": {
     "crashtest": "PASS"

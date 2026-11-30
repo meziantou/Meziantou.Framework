@@ -363,11 +363,7 @@
     "total": 1
   },
   "css/cssom/cssom-getPropertyValue-common-checks.html": {
-    "total": 11,
-    "failures": {
-      "Properties serialize their computed initial value when representable": "FAIL",
-      "Shorthands serialize independently initial longhands only when representable": "FAIL"
-    }
+    "total": 11
   },
   "css/cssom/cssom-pagerule.html": {
     "total": 22
@@ -835,10 +831,7 @@
     "total": 7
   },
   "css/cssom/shorthand-values.html": {
-    "total": 21,
-    "failures": {
-      "The serialization of -webkit-line-clamp: none; should be canonical.": "FAIL"
-    }
+    "total": 21
   },
   "css/cssom/style-attr-clone.html": {
     "reftest": "PASS"

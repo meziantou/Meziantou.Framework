@@ -32,6 +32,13 @@
   "orientation-event/motion/permission-denied.https.html": {
     "total": 1
   },
+  "orientation-event/motion/requestPermission-fully-active.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "requestPermission() rejects with InvalidStateError when the document is not fully active": "TIMEOUT"
+    }
+  },
   "orientation-event/motion/requestPermission.https.window.js": {
     "total": 4
   },
@@ -70,6 +77,13 @@
   },
   "orientation-event/orientation/permission-denied.https.html": {
     "total": 2
+  },
+  "orientation-event/orientation/requestPermission-fully-active.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "requestPermission() rejects with InvalidStateError when the document is not fully active": "TIMEOUT"
+    }
   },
   "orientation-event/orientation/requestPermission.https.window.js": {
     "total": 4

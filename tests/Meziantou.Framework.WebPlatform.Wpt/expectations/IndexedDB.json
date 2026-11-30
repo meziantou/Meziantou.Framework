@@ -231,7 +231,7 @@
     "total": 1
   },
   "IndexedDB/idb-partitioned-coverage.sub.html": {
-    "total": 31
+    "total": 33
   },
   "IndexedDB/idb-partitioned-persistence.sub.html": {
     "total": 1
@@ -801,13 +801,13 @@
     "total": 30
   },
   "IndexedDB/idbindex_getAll.any.js": {
-    "total": 19
+    "total": 21
   },
   "IndexedDB/idbindex_getAll.any.js#dedicatedworker": {
-    "total": 19
+    "total": 21
   },
   "IndexedDB/idbindex_getAll.any.js#sharedworker": {
-    "total": 19
+    "total": 21
   },
   "IndexedDB/idbindex_getAllKeys-options.any.js": {
     "total": 29
@@ -819,13 +819,13 @@
     "total": 29
   },
   "IndexedDB/idbindex_getAllKeys.any.js": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbindex_getAllKeys.any.js#dedicatedworker": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbindex_getAllKeys.any.js#sharedworker": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbindex_getAllRecords.any.js": {
     "total": 29
@@ -1119,13 +1119,13 @@
     "total": 24
   },
   "IndexedDB/idbobjectstore_getAll.any.js": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbobjectstore_getAll.any.js#dedicatedworker": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbobjectstore_getAll.any.js#sharedworker": {
-    "total": 18
+    "total": 20
   },
   "IndexedDB/idbobjectstore_getAllKeys-options.any.js": {
     "total": 23
@@ -1137,13 +1137,13 @@
     "total": 23
   },
   "IndexedDB/idbobjectstore_getAllKeys.any.js": {
-    "total": 16
+    "total": 18
   },
   "IndexedDB/idbobjectstore_getAllKeys.any.js#dedicatedworker": {
-    "total": 16
+    "total": 18
   },
   "IndexedDB/idbobjectstore_getAllKeys.any.js#sharedworker": {
-    "total": 16
+    "total": 18
   },
   "IndexedDB/idbobjectstore_getAllRecords.any.js": {
     "total": 25

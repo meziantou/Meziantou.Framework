@@ -2077,7 +2077,7 @@
     "total": 298
   },
   "html/dom/idlharness.https.html?include=HTML.+": {
-    "total": 3955
+    "total": 3981
   },
   "html/dom/partial-updates/tentative/fragment/sanitize-default.html": {
     "harness": "TIMEOUT",
@@ -2144,6 +2144,24 @@
   },
   "html/dom/partial-updates/tentative/template-for-case-sensitive.html": {
     "total": 1
+  },
+  "html/dom/partial-updates/tentative/template-for-mutation-observer.html": {
+    "total": 13,
+    "failures": {
+      "<?marker> emits empty childList start record only to opted-in observers": "FAIL",
+      "<template for> across two chunks with multi-chunk text and correlation identity": "FAIL",
+      "Attribution boundaries: pending text, pagehide, custom elements, imperative script, and inert <template>": "FAIL",
+      "CSP nonce hiding: activeTemplateAttributes hides nonce under header-delivered CSP": "FAIL",
+      "Detaching the target container mid-stream delivers abort to container observer but not ancestor observer": "FAIL",
+      "EOF before </template> and writer.abort() emit abort status": "FAIL",
+      "Empty patches, multi-node fallback, and unclosed <?start> ranges emit balanced start and end records": "FAIL",
+      "Multiple observe() registrations on the same MutationObserver combine activeTemplateAttributeFilter": "FAIL",
+      "MutationObserver.observe() activeTemplateAttributeFilter option validation": "FAIL",
+      "Nested <template for> invocations attribute records to the innermost active template": "FAIL",
+      "Removing <?end> or moving <?marker> mid-stream emits abort on the original target parent": "FAIL",
+      "Sanitization: activeTemplateAttributes only exposes attributes that survived sanitization": "FAIL",
+      "missing target inserts inert <template> with abort status": "FAIL"
+    }
   },
   "html/dom/reflection-embedded.html": {
     "total": 9429

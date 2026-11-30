@@ -66,6 +66,9 @@
   "css/css-ruby/crashtests/justification.html": {
     "crashtest": "PASS"
   },
+  "css/css-ruby/crashtests/leading-float-in-ruby-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-ruby/crashtests/oof-display-contents.html": {
     "crashtest": "PASS"
   },
@@ -115,8 +118,10 @@
     "total": 9
   },
   "css/css-ruby/line-spacing-on-edges.tentative.html": {
-    "total": 3,
+    "total": 5,
     "failures": {
+      "Line-over ruby after a spanner: <rt> should be in the margin of the spanner": "FAIL",
+      "Line-over ruby on the first line in columns: <rt> should be in the padding area": "FAIL",
       "Line-over ruby on the first line: <rt> box top is above the block container top": "FAIL",
       "Two IFCs with line-height: 1.5em in a multicol container: second IFC first-line <rt> top is above first IFC bottom": "FAIL",
       "Two IFCs with line-height: 1.5em: second IFC first-line <rt> top is above first IFC bottom": "FAIL"

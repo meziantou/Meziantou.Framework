@@ -369,13 +369,13 @@
     "total": 5
   },
   "streams/readable-streams/general.any.js": {
-    "total": 38
+    "total": 39
   },
   "streams/readable-streams/general.any.js#dedicatedworker": {
-    "total": 38
+    "total": 39
   },
   "streams/readable-streams/general.any.js#sharedworker": {
-    "total": 38
+    "total": 39
   },
   "streams/readable-streams/global.html": {
     "total": 9

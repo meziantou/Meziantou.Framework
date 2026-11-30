@@ -1400,6 +1400,12 @@
   "css/css-grid/alignment/grid-item-auto-margins-and-stretch-001.html": {
     "total": 6
   },
+  "css/css-grid/alignment/grid-item-auto-margins-overflow-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/alignment/grid-item-auto-margins-overflow-002.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/alignment/grid-item-content-baseline-001.html": {
     "reftest": "FAIL"
   },
@@ -2386,6 +2392,9 @@
   "css/css-grid/grid-definition/grid-minimum-contribution-with-percentages.html": {
     "total": 16
   },
+  "css/css-grid/grid-definition/grid-percentage-auto-rows-indefinite-height-003.html": {
+    "total": 4
+  },
   "css/css-grid/grid-definition/grid-percentage-max-size-flex-rows-001.html": {
     "total": 4
   },
@@ -2679,6 +2688,9 @@
   "css/css-grid/grid-items/grid-item-block-axis-content-contribution-003.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-items/grid-item-border-box-sizing-001.html": {
+    "total": 8
+  },
   "css/css-grid/grid-items/grid-item-border-overflow-paint-001.html": {
     "reftest": "PASS"
   },
@@ -2836,6 +2848,18 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-items/grid-item-rel-pos-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-replaced-content-url-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-replaced-content-url-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-replaced-content-url-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/grid-items/grid-item-replaced-content-url-004.html": {
     "reftest": "PASS"
   },
   "css/css-grid/grid-items/grid-item-script-001.html": {
@@ -3582,6 +3606,9 @@
   "css/css-grid/grid-lanes/alignment/grid-lanes-align-content-004.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/alignment/grid-lanes-align-content-contain-size-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/alignment/grid-lanes-align-content-refinalize-row-geometry-001.html": {
     "reftest": "PASS"
   },
@@ -4083,6 +4110,9 @@
   "css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-005.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-006.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-size-dynamic-block-size-column.html": {
     "reftest": "PASS"
   },
@@ -4431,8 +4461,14 @@
   "css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-001.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html": {
+    "reftest": "FAIL"
+  },
   "css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html": {
+    "reftest": "FAIL"
   },
   "css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-001.html": {
     "reftest": "PASS"
@@ -5866,7 +5902,13 @@
   "css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html": {
     "total": 14
   },
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/auto-fit-spanning-item-track-sizing-001.html": {
+    "total": 5
+  },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/auto-repeat-no-children-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/grid-lanes/track-sizing/auto-repeat/column-auto-fit-no-items-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/column-auto-repeat-001.html": {
@@ -6821,6 +6863,12 @@
   "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-002.html": {
     "reftest": "PASS"
   },
+  "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-explicit-columns.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-row-gap.html": {
+    "reftest": "PASS"
+  },
   "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height.html": {
     "reftest": "PASS"
   },
@@ -6846,6 +6894,21 @@
     "crashtest": "PASS"
   },
   "css/css-grid/layout-algorithm/flexible-column-track-intrinsic-sizing-004-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flexible-tracks-spanning-item-intrinsic-sizing-001-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flexible-tracks-spanning-item-intrinsic-sizing-002-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flexible-tracks-spanning-item-intrinsic-sizing-003-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flexible-tracks-spanning-item-intrinsic-sizing-004-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/flexible-tracks-spanning-item-intrinsic-sizing-005-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-001.html": {
@@ -7076,6 +7139,9 @@
   "css/css-grid/layout-algorithm/grid-spanning-items-percentage-grid-001.html": {
     "total": 19
   },
+  "css/css-grid/layout-algorithm/grid-spanning-items-unspanned-track-growth-limit-001.html": {
+    "total": 2
+  },
   "css/css-grid/layout-algorithm/grid-stretch-respects-min-size-001.html": {
     "reftest": "PASS"
   },
@@ -7092,6 +7158,9 @@
     "reftest": "PASS"
   },
   "css/css-grid/layout-algorithm/grid-track-ignores-max-size-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-grid/layout-algorithm/grid-track-ignores-max-size-explicit-columns.html": {
     "reftest": "PASS"
   },
   "css/css-grid/layout-algorithm/grid-track-sizing-item-addition-001.html": {
@@ -7430,6 +7499,9 @@
   },
   "css/css-grid/placement/grid-template-areas-must-keep-named-columns-order-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-grid/relative-grandchild-scrollable-overflow.html": {
+    "total": 4
   },
   "css/css-grid/relative-grandchild.html": {
     "reftest": "PASS"

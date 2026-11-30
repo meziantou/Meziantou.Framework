@@ -356,6 +356,9 @@
   "webaudio/the-audio-api/the-audiobuffersourcenode-interface/audiobuffersource-loop-continuous.html": {
     "total": 5
   },
+  "webaudio/the-audio-api/the-audiobuffersourcenode-interface/audiobuffersource-loop-out-of-bounds-crash.html": {
+    "crashtest": "PASS"
+  },
   "webaudio/the-audio-api/the-audiobuffersourcenode-interface/audiobuffersource-loop-short-duration.html": {
     "total": 1
   },
@@ -482,6 +485,9 @@
     "failures": {
       "currentTime and getOutputTimestamp().contextTime should not reset after setSinkId": "FAIL"
     }
+  },
+  "webaudio/the-audio-api/the-audiocontext-interface/crashtests/currentTime-after-close.html": {
+    "crashtest": "PASS"
   },
   "webaudio/the-audio-api/the-audiocontext-interface/crashtests/currentTime-after-discard.html": {
     "crashtest": "PASS"

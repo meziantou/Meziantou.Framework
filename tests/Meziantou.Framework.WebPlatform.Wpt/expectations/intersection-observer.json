@@ -374,6 +374,9 @@
   "intersection-observer/v2/border-radius-shadow-occlusion.html": {
     "total": 1
   },
+  "intersection-observer/v2/border-shape-dynamic-relevant-side-occlusion.html": {
+    "total": 1
+  },
   "intersection-observer/v2/border-shape-occlusion.html": {
     "total": 1
   },
@@ -398,6 +401,9 @@
       "'delay' parameter throttles frequency of notifications.": "FAIL"
     }
   },
+  "intersection-observer/v2/delay-without-track-visibility.html": {
+    "total": 1
+  },
   "intersection-observer/v2/drop-shadow-filter-vertical-rl.html": {
     "total": 3
   },
@@ -411,6 +417,9 @@
     "total": 3
   },
   "intersection-observer/v2/gap-decorations-dynamic-occlusion.html": {
+    "total": 4
+  },
+  "intersection-observer/v2/gap-decorations-interior-cap-inset-occlusion.html": {
     "total": 4
   },
   "intersection-observer/v2/gap-decorations-negative-margin-occlusion.html": {

@@ -17,6 +17,16 @@
       "UIEvent interface: attribute sourceCapabilities": "FAIL"
     }
   },
+  "input-device-capabilities/sourcecapabilities-drag-and-drop.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "child-to-parent drag (same-origin iframe)": "TIMEOUT",
+      "child-to-parent drag (same-site cross-origin iframe)": "NOTRUN",
+      "parent-to-child drag (same-origin iframe)": "FAIL",
+      "parent-to-child drag (same-site cross-origin iframe)": "NOTRUN"
+    }
+  },
   "input-device-capabilities/sourcecapabilities-sequential-focus-navigation.tentative.html": {
     "harness": "TIMEOUT",
     "total": 2,

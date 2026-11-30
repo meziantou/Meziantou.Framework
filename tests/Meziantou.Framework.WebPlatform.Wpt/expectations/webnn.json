@@ -5680,7 +5680,7 @@
     }
   },
   "webnn/validation_tests/gather.https.any.js?cpu": {
-    "total": 12,
+    "total": 17,
     "failures": {
       "[gather] Test gather with axis = 2": "FAIL",
       "[gather] Test gather with default options and 0-D indices": "FAIL",
@@ -5690,14 +5690,19 @@
       "[gather] TypeError is expected if the data type of indices is float32 which is invalid": "FAIL",
       "[gather] TypeError is expected if the data type of indices is uint64 which is invalid": "FAIL",
       "[gather] TypeError is expected if the input is a scalar": "FAIL",
+      "[gather] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
       "[gather] throw if indices is from another builder": "FAIL",
+      "[gather] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if input is from another builder": "FAIL",
+      "[gather] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gather.https.any.js?gpu": {
-    "total": 12,
+    "total": 17,
     "failures": {
       "[gather] Test gather with axis = 2": "FAIL",
       "[gather] Test gather with default options and 0-D indices": "FAIL",
@@ -5707,14 +5712,19 @@
       "[gather] TypeError is expected if the data type of indices is float32 which is invalid": "FAIL",
       "[gather] TypeError is expected if the data type of indices is uint64 which is invalid": "FAIL",
       "[gather] TypeError is expected if the input is a scalar": "FAIL",
+      "[gather] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
       "[gather] throw if indices is from another builder": "FAIL",
+      "[gather] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if input is from another builder": "FAIL",
+      "[gather] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gather.https.any.js?npu": {
-    "total": 12,
+    "total": 17,
     "failures": {
       "[gather] Test gather with axis = 2": "FAIL",
       "[gather] Test gather with default options and 0-D indices": "FAIL",
@@ -5724,14 +5734,19 @@
       "[gather] TypeError is expected if the data type of indices is float32 which is invalid": "FAIL",
       "[gather] TypeError is expected if the data type of indices is uint64 which is invalid": "FAIL",
       "[gather] TypeError is expected if the input is a scalar": "FAIL",
+      "[gather] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
       "[gather] throw if indices is from another builder": "FAIL",
+      "[gather] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if input is from another builder": "FAIL",
+      "[gather] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gather] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gather] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherElements.https.any.js?cpu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[gatherElements] Test gatherElements with axis = 2": "FAIL",
       "[gatherElements] Test gatherElements with default options": "FAIL",
@@ -5742,11 +5757,16 @@
       "[gatherElements] Throw if input is from another builder": "FAIL",
       "[gatherElements] Throw if input rank is not equal to indices rank": "FAIL",
       "[gatherElements] Throw if the axis is greater than the rank of input": "FAIL",
+      "[gatherElements] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherElements.https.any.js?gpu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[gatherElements] Test gatherElements with axis = 2": "FAIL",
       "[gatherElements] Test gatherElements with default options": "FAIL",
@@ -5757,11 +5777,16 @@
       "[gatherElements] Throw if input is from another builder": "FAIL",
       "[gatherElements] Throw if input rank is not equal to indices rank": "FAIL",
       "[gatherElements] Throw if the axis is greater than the rank of input": "FAIL",
+      "[gatherElements] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherElements.https.any.js?npu": {
-    "total": 10,
+    "total": 15,
     "failures": {
       "[gatherElements] Test gatherElements with axis = 2": "FAIL",
       "[gatherElements] Test gatherElements with default options": "FAIL",
@@ -5772,11 +5797,16 @@
       "[gatherElements] Throw if input is from another builder": "FAIL",
       "[gatherElements] Throw if input rank is not equal to indices rank": "FAIL",
       "[gatherElements] Throw if the axis is greater than the rank of input": "FAIL",
+      "[gatherElements] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherND.https.any.js?cpu": {
-    "total": 9,
+    "total": 14,
     "failures": {
       "[gatherND] Test gatherND with 5D input 3D indices": "FAIL",
       "[gatherND] Throw if indices data type is float32": "FAIL",
@@ -5785,12 +5815,17 @@
       "[gatherND] Throw if indices.shape[-1] is greater than the input rank": "FAIL",
       "[gatherND] Throw if input is a scalar": "FAIL",
       "[gatherND] Throw if input is from another builder": "FAIL",
+      "[gatherND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gatherND] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherND.https.any.js?gpu": {
-    "total": 9,
+    "total": 14,
     "failures": {
       "[gatherND] Test gatherND with 5D input 3D indices": "FAIL",
       "[gatherND] Throw if indices data type is float32": "FAIL",
@@ -5799,12 +5834,17 @@
       "[gatherND] Throw if indices.shape[-1] is greater than the input rank": "FAIL",
       "[gatherND] Throw if input is a scalar": "FAIL",
       "[gatherND] Throw if input is from another builder": "FAIL",
+      "[gatherND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gatherND] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/gatherND.https.any.js?npu": {
-    "total": 9,
+    "total": 14,
     "failures": {
       "[gatherND] Test gatherND with 5D input 3D indices": "FAIL",
       "[gatherND] Throw if indices data type is float32": "FAIL",
@@ -5813,6 +5853,11 @@
       "[gatherND] Throw if indices.shape[-1] is greater than the input rank": "FAIL",
       "[gatherND] Throw if input is a scalar": "FAIL",
       "[gatherND] Throw if input is from another builder": "FAIL",
+      "[gatherND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[gatherND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "[gatherND] throw if the output tensor byte length exceeds limit": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
@@ -7792,7 +7837,7 @@
     }
   },
   "webnn/validation_tests/scatterElements.https.any.js?cpu": {
-    "total": 15,
+    "total": 20,
     "failures": {
       "[scatterElements] Test scatterElements with axis = 0": "FAIL",
       "[scatterElements] Test scatterElements with axis = 1": "FAIL",
@@ -7808,11 +7853,16 @@
       "[scatterElements] Throw if input, indices and updates are scalar": "FAIL",
       "[scatterElements] Throw if updates is from another builder": "FAIL",
       "[scatterElements] Throw if updates tensor data type is not the same as input data type": "FAIL",
+      "[scatterElements] accept every (input rank, indices rank, updates rank) allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/scatterElements.https.any.js?gpu": {
-    "total": 15,
+    "total": 20,
     "failures": {
       "[scatterElements] Test scatterElements with axis = 0": "FAIL",
       "[scatterElements] Test scatterElements with axis = 1": "FAIL",
@@ -7828,11 +7878,16 @@
       "[scatterElements] Throw if input, indices and updates are scalar": "FAIL",
       "[scatterElements] Throw if updates is from another builder": "FAIL",
       "[scatterElements] Throw if updates tensor data type is not the same as input data type": "FAIL",
+      "[scatterElements] accept every (input rank, indices rank, updates rank) allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/scatterElements.https.any.js?npu": {
-    "total": 15,
+    "total": 20,
     "failures": {
       "[scatterElements] Test scatterElements with axis = 0": "FAIL",
       "[scatterElements] Test scatterElements with axis = 1": "FAIL",
@@ -7848,11 +7903,16 @@
       "[scatterElements] Throw if input, indices and updates are scalar": "FAIL",
       "[scatterElements] Throw if updates is from another builder": "FAIL",
       "[scatterElements] Throw if updates tensor data type is not the same as input data type": "FAIL",
+      "[scatterElements] accept every (input rank, indices rank, updates rank) allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if indices rank is below min rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterElements] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/scatterND.https.any.js?cpu": {
-    "total": 10,
+    "total": 13,
     "failures": {
       "[scatterND] Test scatterND with valid tensors": "FAIL",
       "[scatterND] Throw if indcies is from another builder": "FAIL",
@@ -7863,11 +7923,14 @@
       "[scatterND] Throw if updates is from another builder": "FAIL",
       "[scatterND] Throw if updates tensor data type is not the same as input data type": "FAIL",
       "[scatterND] Throw if updates tensor shape is invalid.": "FAIL",
+      "[scatterND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/scatterND.https.any.js?gpu": {
-    "total": 10,
+    "total": 13,
     "failures": {
       "[scatterND] Test scatterND with valid tensors": "FAIL",
       "[scatterND] Throw if indcies is from another builder": "FAIL",
@@ -7878,11 +7941,14 @@
       "[scatterND] Throw if updates is from another builder": "FAIL",
       "[scatterND] Throw if updates tensor data type is not the same as input data type": "FAIL",
       "[scatterND] Throw if updates tensor shape is invalid.": "FAIL",
+      "[scatterND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },
   "webnn/validation_tests/scatterND.https.any.js?npu": {
-    "total": 10,
+    "total": 13,
     "failures": {
       "[scatterND] Test scatterND with valid tensors": "FAIL",
       "[scatterND] Throw if indcies is from another builder": "FAIL",
@@ -7893,6 +7959,9 @@
       "[scatterND] Throw if updates is from another builder": "FAIL",
       "[scatterND] Throw if updates tensor data type is not the same as input data type": "FAIL",
       "[scatterND] Throw if updates tensor shape is invalid.": "FAIL",
+      "[scatterND] accept every (input rank, indices rank) pair allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank exceeds max rank allowed by opSupportLimits": "FAIL",
+      "[scatterND] throw if input rank is below min rank allowed by opSupportLimits": "FAIL",
       "assert_not_equals(navigator.ml, undefined, \"ml property is defined on navigator\")": "FAIL"
     }
   },

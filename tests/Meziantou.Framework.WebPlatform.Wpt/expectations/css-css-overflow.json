@@ -485,6 +485,9 @@
   "css/css-overflow/line-clamp/line-clamp-050.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/line-clamp/line-clamp-051.html": {
+    "reftest": "PASS"
+  },
   "css/css-overflow/line-clamp/line-clamp-atomic-inline-after-clamp-point-crash.html": {
     "crashtest": "PASS"
   },
@@ -698,6 +701,9 @@
   "css/css-overflow/line-clamp/line-clamp-auto-069.html": {
     "reftest": "PASS"
   },
+  "css/css-overflow/line-clamp/line-clamp-auto-070.html": {
+    "reftest": "PASS"
+  },
   "css/css-overflow/line-clamp/line-clamp-auto-with-ruby-001.html": {
     "reftest": "PASS"
   },
@@ -789,6 +795,12 @@
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-form-button-004.tentative.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/line-clamp-form-button-005.html": {
+    "reftest": "PASS"
+  },
+  "css/css-overflow/line-clamp/line-clamp-form-button-006.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-overflow/line-clamp/line-clamp-form-fieldset-001.tentative.html": {
@@ -2769,6 +2781,9 @@
   },
   "css/css-overflow/single-axis-scroll-apis-programmatic.html": {
     "total": 4
+  },
+  "css/css-overflow/single-axis-scroll-container-independent-formatting-context.html": {
+    "reftest": "PASS"
   },
   "css/css-overflow/single-axis-scroll-into-view-rtl.html": {
     "total": 1

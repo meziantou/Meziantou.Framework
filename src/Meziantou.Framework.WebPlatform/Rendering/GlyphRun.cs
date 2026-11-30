@@ -49,4 +49,10 @@ internal sealed record GlyphRun(DisplayFont Font, ushort[] Glyphs, PhysicalOffse
 {
     /// <summary>The horizontal scale of the glyphs (a composition combined upright is compressed, https://drafts.csswg.org/css-writing-modes-4/#text-combine-compression), or 1.</summary>
     public double ScaleX { get; init; } = 1;
+
+    /// <summary>
+    /// The run that was split into this one and others because it has color glyphs made of layers
+    /// (<see cref="FontPalette.SplitColorGlyphs"/>), or null: the glyphs of this run are not those of the characters of <see cref="Text"/>.
+    /// </summary>
+    public GlyphRun? Source { get; init; }
 }

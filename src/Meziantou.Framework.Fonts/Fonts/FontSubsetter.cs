@@ -19,6 +19,9 @@ namespace Meziantou.Framework.Fonts;
 /// specification, "CFF"; Adobe Technical Note #5176): the charstrings of the glyphs that are not kept are
 /// <c>endchar</c>, the subroutines are kept whole.
 /// </description></item>
+/// <item><description>
+/// CFF2 outlines (<see cref="SubsetCff"/>): the same CID-keyed <c>CFF</c> table, with charstrings written from the outlines.
+/// </description></item>
 /// </list>
 /// </remarks>
 public static class FontSubsetter
@@ -84,9 +87,14 @@ public static class FontSubsetter
     /// <summary>Subsets a font with TrueType outlines.</summary>
     /// <param name="face">The face: its outlines are TrueType outlines.</param>
     /// <param name="glyphs">The glyphs to keep; the closure (<see cref="GetClosure"/>) is computed.</param>
-    /// <param name="keepHinting">Whether to keep the instructions (<c>cvt</c>, <c>fpgm</c>, <c>prep</c> and the instructions of the glyphs).</param>
+    /// <param name="keepHinting">Whether to keep the instructions (<c>cvt</c>, <c>fpgm</c>, <c>prep</c> and the instructions of the glyphs). The instructions of an instance of a variable font are never kept.</param>
     /// <returns>The font file.</returns>
+    /// <remarks>
+    /// The subset of an instance of a variable font (<see cref="FontFace.Instance"/>) is a static font: its glyphs are those
+    /// of the instance, rounded to font units, and it has no table of variations. A glyph of an instance that is malformed is empty.
+    /// </remarks>
     /// <exception cref="ArgumentException">The face does not have TrueType outlines.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs of an instance are larger than <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
     /// <exception cref="InvalidFontException">A table the subset needs is missing or malformed.</exception>
     public static byte[] SubsetTrueType(FontFace face, IEnumerable<int> glyphs, bool keepHinting = true)
     {
@@ -95,6 +103,9 @@ public static class FontSubsetter
             throw new ArgumentException("The face does not have TrueType outlines", nameof(face));
 
         var closure = GetClosure(face, glyphs);
+        if (face.Instance is not null)
+            return SubsetTrueTypeInstance(face, closure);
+
         if (!face.TryGetTable(FontTags.Glyf, out var glyfTable) || !TryReadLoca(face, out var loca))
             throw FontErrors.Invalid("the 'glyf' or the 'loca' table is missing.");
 
@@ -108,8 +119,10 @@ public static class FontSubsetter
             if (!closure.Contains(glyph))
                 continue;
 
+            // Data shorter than the header of a glyph describes no outline: it is not copied, as the padding after it would
+            // complete the header with a box the font does not have
             var data = GetGlyphData(glyf, loca, glyph);
-            if (data.Length == 0)
+            if (data.Length < 10)
                 continue;
 
             // The glyphs of a valid font do not overlap: the subset is not larger than the table, with the padding
@@ -130,30 +143,8 @@ public static class FontSubsetter
             [FontTags.Glyf] = [.. newGlyf],
             [FontTags.Loca] = newLoca,
         };
-        foreach (var tag in new[] { FontTags.Head, FontTags.Hhea, FontTags.Maxp, FontTags.Hmtx })
-        {
-            if (!face.TryGetTable(tag, out var table))
-                throw FontErrors.Invalid($"the '{FontTags.Format(tag)}' table is missing.");
-
-            tables[tag] = table.ToArray();
-        }
-
-        // The offsets of loca are 32 bits; the checksum adjustment is computed once the font is written
-        var head = tables[FontTags.Head];
-        if (head.Length < 54)
-            throw FontErrors.InvalidTable(FontTags.Head, "is too short.");
-
-        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(50), 1);
-        BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(8), 0);
-
-        tables[FontTags.Post] = CreatePost(face);
-        foreach (var tag in keepHinting ? new[] { FontTags.Os2, FontTags.Name, Cvt, Fpgm, Prep } : [FontTags.Os2, FontTags.Name])
-        {
-            if (face.TryGetTable(tag, out var table))
-            {
-                tables[tag] = table.ToArray();
-            }
-        }
+        AddRequiredTables(face, tables);
+        AddOptionalTables(face, tables, keepHinting);
 
         if (!keepHinting)
         {
@@ -169,17 +160,65 @@ public static class FontSubsetter
         return WriteSfnt(FontTags.TrueType, tables);
     }
 
+    private static byte[] SubsetTrueTypeInstance(FontFace face, SortedSet<int> closure)
+    {
+        var tables = new SortedDictionary<uint, byte[]>();
+        AddRequiredTables(face, tables);
+        GlyfInstanceWriter.Write(face, closure, tables);
+        AddOptionalTables(face, tables, keepHinting: false);
+        return WriteSfnt(FontTags.TrueType, tables);
+    }
+
+    private static void AddRequiredTables(FontFace face, SortedDictionary<uint, byte[]> tables)
+    {
+        foreach (var tag in new[] { FontTags.Head, FontTags.Hhea, FontTags.Maxp, FontTags.Hmtx })
+        {
+            if (!face.TryGetTable(tag, out var table))
+                throw FontErrors.Invalid($"the '{FontTags.Format(tag)}' table is missing.");
+
+            tables[tag] = table.ToArray();
+        }
+
+        // The offsets of loca are 32 bits; the checksum adjustment is computed once the font is written
+        var head = tables[FontTags.Head];
+        if (head.Length < 54)
+            throw FontErrors.InvalidTable(FontTags.Head, "is too short.");
+
+        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(50), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(8), 0);
+    }
+
+    private static void AddOptionalTables(FontFace face, SortedDictionary<uint, byte[]> tables, bool keepHinting)
+    {
+        tables[FontTags.Post] = CreatePost(face);
+        foreach (var tag in keepHinting ? new[] { FontTags.Os2, FontTags.Name, Cvt, Fpgm, Prep } : [FontTags.Os2, FontTags.Name])
+        {
+            if (face.TryGetTable(tag, out var table))
+            {
+                tables[tag] = table.ToArray();
+            }
+        }
+    }
+
     /// <summary>Subsets the <c>CFF</c> table of a font into a CID-keyed CFF table whose CIDs are the glyph identifiers.</summary>
-    /// <param name="face">The face: its outlines are CFF outlines.</param>
+    /// <param name="face">The face: its outlines are CFF or CFF2 outlines.</param>
     /// <param name="glyphs">The glyphs to keep; the glyph 0 is always kept.</param>
     /// <param name="fontName">The name of the font in the table.</param>
     /// <returns>The CFF table.</returns>
-    /// <exception cref="ArgumentException">The face does not have CFF outlines.</exception>
+    /// <remarks>
+    /// The subset of a face with CFF2 outlines is made of its outlines, those of the instance for an instance of a
+    /// variable font (<see cref="FontFace.Instance"/>): it has no hint. A glyph of a CFF2 table that is malformed is empty.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The face does not have CFF or CFF2 outlines.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs of a face with CFF2 outlines are larger than <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
     /// <exception cref="InvalidFontException">The CFF table is malformed.</exception>
     public static byte[] SubsetCff(FontFace face, IEnumerable<int> glyphs, string fontName)
     {
         ArgumentNullException.ThrowIfNull(face);
         ArgumentNullException.ThrowIfNull(fontName);
+        if (face.Outlines == FontOutlineKind.Cff2)
+            return Cff2InstanceWriter.Write(face, GetClosure(face, glyphs), fontName);
+
         if (face.Outlines != FontOutlineKind.Cff || !face.TryGetTable(FontTags.Cff, out var table))
             throw new ArgumentException("The face does not have CFF outlines", nameof(face));
 

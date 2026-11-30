@@ -118,6 +118,7 @@ public static class PdfFuzzTargets
         new("pdf-form-scripts", FormScripts) { Seeds = GetFormScriptSeeds, Dictionary = FormScriptTokens },
         new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
         new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
+        new("pdf-invisible-text", InvisibleText) { Seeds = GetInvisibleTextSeeds, Dictionary = ["\u200D", "\uFE0F", "\uFEFF", "\uE000", "\U0001F468", "\U0001F1EB", "\u05D0"] },
         new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens },
         new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
         new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
@@ -1634,6 +1635,75 @@ public static class PdfFuzzTargets
         yield return FuzzSeed.FromText("date", "{date} {{label}} {label}");
         yield return FuzzSeed.FromText("bates", "{bates}");
         yield return FuzzSeed.FromText("invalid", "{unknown} }");
+    }
+
+    /// <summary>
+    /// The input is a font size, a width, and a text: each line is a cluster of invisible text. The text is extracted as it
+    /// was given, without the characters that cannot be shown, and the glyphs are where the clusters are.
+    /// </summary>
+    private static void InvisibleText(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+            return;
+
+        var fontSize = data[0] / 8d;
+        var width = data[1] - 8d;
+        var text = FuzzText.Decode(data[2..]);
+        var lines = text.Split('\n');
+        if (lines.Length > 64)
+            return;
+
+        var clusters = lines.Select((line, index) => new PdfTextCluster(line, 0, -index * 40, width)).ToArray();
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var builder = page.CreateContentBuilder();
+        try
+        {
+            builder.DrawInvisibleText(clusters, fontSize, PdfMatrix.CreateTranslation(50, 3000));
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.True(fontSize <= 0 || width < 0, "Valid clusters are not accepted");
+            return;
+        }
+
+        FuzzAssert.True(fontSize > 0 && width >= 0, "Invalid clusters are accepted");
+
+        // The order of a right-to-left text and the spaces depend on the layout: the visible characters do not
+        var bytes = document.ToByteArray();
+        var actual = GetRunes(PdfDocument.Open(bytes, ReadOptions).Pages[0].ExtractText());
+        FuzzAssert.Equal(GetRunes(text), actual, "The text extracted is not the invisible text");
+        FuzzAssert.True(bytes.AsSpan().SequenceEqual(document.ToByteArray()), "Saving the document again gives another file");
+
+        // The unpaired surrogates are left out
+        static string GetRunes(string value)
+        {
+            var runes = new List<int>();
+            for (var i = 0; i < value.Length;)
+            {
+                if (System.Text.Rune.DecodeFromUtf16(value.AsSpan(i), out var rune, out var length) is System.Buffers.OperationStatus.Done && (System.Text.Rune.IsLetterOrDigit(rune) || System.Text.Rune.IsSymbol(rune)))
+                {
+                    runes.Add(rune.Value);
+                }
+
+                i += length;
+            }
+
+            runes.Sort();
+            return string.Join(' ', runes.Select(rune => rune.ToString("X4", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetInvisibleTextSeeds()
+    {
+        yield return FuzzSeed.FromText("text", [128, 48], "office\nhours");
+        yield return FuzzSeed.FromText("emoji", [128, 28], "👨‍👩‍👧\n🇫🇷\n👍🏽");
+        yield return FuzzSeed.FromText("rtl", [96, 48], "שלום");
+        yield return FuzzSeed.FromText("long", [96, 248], new string('a', 63) + "😀" + new string('b', 100));
+        yield return FuzzSeed.FromText("zero-width", [96, 8], "a");
+        yield return FuzzSeed.FromText("negative-width", [96, 0], "a");
+        yield return FuzzSeed.FromText("zero-size", [0, 48], "a");
+        yield return FuzzSeed.FromText("empty", [96, 48], "");
     }
 
     private static IEnumerable<FuzzSeed> GetWatermarkSeeds()

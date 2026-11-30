@@ -189,10 +189,7 @@ internal sealed class PdfObjectImporter
     public static PdfObjectImporter Get(PdfDocument source, PdfDocument target)
     {
         // The objects of the embedded fonts of a document are written when it is saved: the import needs them now
-        foreach (var font in source.EmbeddedFonts.Values)
-        {
-            font.Write(source);
-        }
+        source.WriteEmbeddedFonts();
 
         if (!target.Importers.TryGetValue(source, out var importer))
         {

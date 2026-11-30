@@ -79,7 +79,7 @@ public sealed class PdfPrintTests : IDisposable
         ["3d"] = """
             <div style='position: absolute; left: 50px; top: 30px; width: 100px; height: 80px; background: #3366cc; transform: perspective(200px) rotateY(40deg)'></div>
             """,
-        // The instances of a variable font (the bundled Arimo at a weight other than its default) are drawn as paths
+        // The instances of a variable font (the bundled Arimo at a weight other than its default) are embedded as static fonts
         ["variable-font"] = """
             <div style='position: absolute; left: 10px; top: 10px; font: bold 24px/1 sans-serif'>Bold text</div>
             <div style='position: absolute; left: 10px; top: 50px; font: 600 18px/1 sans-serif; font-style: italic'>Semi bold</div>
@@ -170,6 +170,7 @@ public sealed class PdfPrintTests : IDisposable
         var xobjects = pdf.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create("XObject"));
         Assert.NotNull(xobjects);
         Assert.NotEmpty(xobjects.Keys);
+        Assert.EndsWith("ABE", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
         AssertRendersAsTheRasterizer(context, pdf);
     }
 
@@ -210,6 +211,144 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Equal("office hours\nCafé — 1€", page.ExtractText());
         Assert.Equal("Type0", type0.GetName(PdfName.Create("Subtype"))!.Value);
         Assert.Matches("^[A-Z]{6}\\+", type0.GetName(PdfName.Create("BaseFont"))!.Value);
+    }
+
+    [Fact]
+    public void PrintToPdf_VariableFontsAreEmbedded()
+    {
+        var context = _pages.Load(PageStyle + """
+            <style>p { font: 14px sans-serif; margin: 0 }</style>
+            <p>Invoice 42</p><p>Other words</p>
+            <p style='font-weight: bold'>Bold one</p><p style='font-weight: bold'>Bold two</p>
+            <p style='font-weight: 600'>Semi bold</p>
+            <p style='font-style: italic'>Italic</p>
+            """);
+
+        var pdf = Reopen(context.PrintToPdf());
+        var page = pdf.Pages[0];
+
+        // One font for each instance, not for each run
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfName.Create("Font"))!;
+        Assert.Equal(4, fonts.Keys.Count());
+        foreach (var key in fonts.Keys)
+        {
+            var type0 = Assert.IsType<PdfDictionary>(fonts.GetResolved(key));
+            var cidFont = Assert.IsType<PdfDictionary>(type0.Get<PdfArray>(PdfName.Create("DescendantFonts"))!.GetResolved(0));
+            Assert.Equal("CIDFontType2", cidFont.GetName(PdfName.Create("Subtype"))!.Value);
+            Assert.NotNull(cidFont.Get<PdfDictionary>(PdfName.Create("FontDescriptor"))!.GetResolved(PdfName.Create("FontFile2")));
+        }
+
+        Assert.Equal("Invoice 42\nOther words\nBold one\nBold two\nSemi bold\nItalic", page.ExtractText());
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Fact]
+    public void PrintToPdf_CffTwoFontsAreEmbedded()
+    {
+        _pages.Resources["/cjk.otf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf"), "font/otf");
+        var text = GetText(RepositoryPaths.Fonts / "noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf", 5);
+        var context = _pages.Load(PageStyle + $$"""
+            <style>@font-face { font-family: Cjk; src: url(/cjk.otf); font-weight: 100 900 } p { font: 20px/1.5 Cjk; margin: 0 }</style>
+            <p>{{text}}</p><p style='font-weight: 900'>{{text}}</p>
+            """);
+
+        var pdf = Reopen(context.PrintToPdf());
+        var page = pdf.Pages[0];
+
+        Assert.Equal(2, page.Resources!.Get<PdfDictionary>(PdfName.Create("Font"))!.Keys.Count());
+        Assert.DoesNotContain("BLANKA", GetFontNames(page), StringComparison.Ordinal);
+        Assert.Equal(text + "\n" + text, page.ExtractText());
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Theory]
+    [InlineData(0x0002)]
+    [InlineData(0x0200)]
+    public void PrintToPdf_RestrictedFonts(int fsType)
+    {
+        var font = File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        SetEmbeddingPermissions(font, fsType);
+        _pages.Resources["/restricted.ttf"] = (font, "font/ttf");
+        var context = _pages.Load(PageStyle + "<style>@font-face { font-family: Restricted; src: url(/restricted.ttf) } p { font: 14px Restricted; margin: 0 }</style><p>office hours</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+        Assert.Equal("BLANKA+Invisible", GetFontNames(pdf.Pages[0]));
+        Assert.Equal("office hours", pdf.Pages[0].ExtractText());
+        AssertRendersAsTheRasterizer(context, pdf);
+
+        var embedded = Reopen(context.PrintToPdf(options: new PdfPrintOptions { IgnoreFontEmbeddingRestrictions = true }));
+        Assert.DoesNotContain("BLANKA", GetFontNames(embedded.Pages[0]), StringComparison.Ordinal);
+        Assert.Equal("office hours", embedded.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void PrintToPdf_LayeredColorGlyphsHaveTheirTextOnce()
+    {
+        // A and B are made of layers (COLR version 0), C has no color
+        _pages.Resources["/colr.ttf"] = (Meziantou.Framework.Imaging.CorpusGenerator.Common.FontSamples.ColorBoxes().Build(), "font/ttf");
+        var context = _pages.Load(PageStyle + "<style>@font-face { font-family: Colr; src: url(/colr.ttf) } p { font: 32px/1 Colr; margin: 10px }</style><p>ABC</p>");
+
+        var pdf = Reopen(context.PrintToPdf(options: new PdfPrintOptions { IgnoreFontEmbeddingRestrictions = true }));
+
+        Assert.Equal("BLANKA+Invisible", GetFontNames(pdf.Pages[0]));
+        Assert.Equal("ABC", pdf.Pages[0].ExtractText());
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    [Theory]
+    [MemberData(nameof(EmojiFonts))]
+    public void PrintToPdf_EmojiAreExtractable(string name)
+    {
+        var path = EmojiFontPath(name);
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(path), "font/ttf");
+        var text = GetText(path, 2);
+        var context = _pages.Load(PageStyle + $"<style>@font-face {{ font-family: Emoji; src: url(/emoji.ttf) }} p {{ font: 32px/1 Emoji; margin: 10px }}</style><p>{text}</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(text, pdf.Pages[0].ExtractText());
+        AssertRendersAsTheRasterizer(context, pdf);
+    }
+
+    public static TheoryData<string> EmojiFonts => ["cbdt", "sbix", "colr1"];
+
+    private static string EmojiFontPath(string name) => name switch
+    {
+        "cbdt" => RepositoryPaths.Root / "tests" / "Meziantou.Framework.WebPlatform.Imaging.Tests" / "TestData" / "NotoColorEmoji-subset.ttf",
+        "sbix" => RepositoryPaths.Fonts / "color-fonts/twemoji_smiley-sbix.ttf",
+        _ => RepositoryPaths.Fonts / "color-fonts/twemoji_smiley-glyf_colr_1.ttf",
+    };
+
+    /// <summary>Gets a text of the first visible characters a font has.</summary>
+    internal static string GetText(string path, int count)
+    {
+        var environment = new Meziantou.Framework.Fonts.PooledFontEnvironment(Meziantou.Framework.Fonts.FontResourceLimits.Default, 64L * 1024 * 1024);
+        var face = Meziantou.Framework.Fonts.FontLoader.Load(File.ReadAllBytes(path), environment)[0];
+        var characters = Enumerable.Range(0x100, 0x1FFFF)
+            .Where(c => c is < 0xD800 or > 0xFFFF && face.MapCodePoint(c) != 0 && System.Text.Rune.GetUnicodeCategory(new System.Text.Rune(c)) is System.Globalization.UnicodeCategory.OtherLetter or System.Globalization.UnicodeCategory.OtherSymbol)
+            .Take(count);
+        var text = string.Concat(characters.Select(char.ConvertFromUtf32));
+        Assert.NotEmpty(text);
+        return text;
+    }
+
+    private static string GetFontNames(PdfPage page)
+    {
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfName.Create("Font"))!;
+        return string.Join(' ', fonts.Keys.Select(key => ((PdfDictionary)fonts.GetResolved(key)!).GetName(PdfName.Create("BaseFont"))!.Value));
+    }
+
+    private static void SetEmbeddingPermissions(byte[] font, int fsType)
+    {
+        for (var record = 12; ; record += 16)
+        {
+            if (font.AsSpan(record, 4).SequenceEqual("OS/2"u8))
+            {
+                var offset = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(record + 8));
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(offset + 8), (ushort)fsType);
+                return;
+            }
+        }
     }
 
     [Fact]

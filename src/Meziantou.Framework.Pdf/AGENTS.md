@@ -74,7 +74,9 @@ the XML documentation and `readme.md` consistent in the same change.
   codes that are the glyph identifiers (the subset keeps them: CID = GID), a `ToUnicode` CMap of the glyphs that show
   one cluster, and `/ActualText` around the texts whose glyphs cannot give them back. The content builder shapes the
   text and writes `TJ` arrays; the font objects are written when the document is saved, so the subset grows with the
-  content until then. The subsetter lives in `Meziantou.Framework.Fonts` (`FontSubsetter`, `CffSubsetWriter`).
+  content until then. The subsetter lives in `Meziantou.Framework.Fonts` (`FontSubsetter`, `CffSubsetWriter`); it makes a
+  static font of an instance of a variable font. The invisible text (`DrawInvisibleText`) has a font of its own in each
+  document (`Fonts/GlyphlessFont.cs`): blank glyphs, one CID for each text.
 - Public namespaces: `Meziantou.Framework.Pdf` (document API) and `Meziantou.Framework.Pdf.Objects` (object model).
   Implementation types are `internal`, in sub-namespaces by folder (`Parsing`, `Writing`, `Filters`, `Fonts`, `Text`,
   `Content`, `Metadata`). Every public member is documented (`DisableDocumentationWarnings` is `false`).

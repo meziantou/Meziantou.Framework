@@ -12,6 +12,8 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering.Tests;
 /// </summary>
 public sealed class PdfPrintInteropTests : IDisposable
 {
+    private static readonly string EmojiFont = RepositoryPaths.Root / "tests" / "Meziantou.Framework.WebPlatform.Imaging.Tests" / "TestData" / "NotoColorEmoji-subset.ttf";
+
     private readonly TestPages _pages = new();
 
     public void Dispose() => _pages.Dispose();
@@ -54,24 +56,36 @@ public sealed class PdfPrintInteropTests : IDisposable
 
         Assert.Contains("An accessible document", text, StringComparison.Ordinal);
         Assert.Contains("office hours", text, StringComparison.Ordinal);
+
+        // An instance of a variable font, and the emoji, whose images have an invisible text, once
+        Assert.Contains("Regular sans", text, StringComparison.Ordinal);
+        Assert.Contains("Bold sans", text, StringComparison.Ordinal);
+        Assert.Contains("Italic sans", text, StringComparison.Ordinal);
+        Assert.Equal(2, text.Split(PdfPrintTests.GetText(EmojiFont, 1)).Length);
+        Assert.Equal(2, text.Split("日").Length);
     }
 
     /// <summary>Prints a document with headings, a paragraph with a link, a list, a table and an image, and writes the PDF file.</summary>
     private async Task<string> WriteAsync(string name, PdfPrintOptions options, CancellationToken cancellationToken)
     {
         _pages.Resources["/noto.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), "font/ttf");
+        _pages.Resources["/emoji.ttf"] = (File.ReadAllBytes(EmojiFont), "font/ttf");
         _pages.Resources["/a.png"] = (TestPages.CreatePng(2, 1, new Rgba32(255, 0, 0, 255), new Rgba32(0, 0, 255, 128)), "image/png");
-        var context = _pages.Load("""
+        var context = _pages.Load($$"""
             <html lang=en>
             <title>An accessible document</title>
             <style>
               @font-face { font-family: Noto; src: url(/noto.ttf) }
+              @font-face { font-family: Emoji; src: url(/emoji.ttf) }
               @page { size: 400px 500px; margin: 20px }
               body { font: 12px Noto }
               th, td { border: 1px solid black }
             </style>
             <h1>An accessible document</h1>
             <p>Some text with a <a href='https://example.org/'>link</a>, and the office hours.</p>
+            <p style='font-family: sans-serif'>Regular sans <b>Bold sans</b> <i>Italic sans</i></p>
+            <p style='font-family: Emoji'>{{PdfPrintTests.GetText(EmojiFont, 1)}}</p>
+            <p style='font-family: sans-serif'>Missing 日</p>
             <ul><li>First item</li><li>Second item</li></ul>
             <table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr></tbody></table>
             <img src='/a.png' alt='Two dots' width=40 height=20>

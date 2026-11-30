@@ -11539,6 +11539,13 @@ public sealed class VectorizedKernelTests
             var tables = pipeline.GetByteOutputTables(1);
             Assert.Equal(hasTables is true, tables is not null);
             Assert.Same(tables, pipeline.GetByteOutputTables(1));
+            if (ReferenceEquals(destination, Metadata.IccProfile.Srgb))
+            {
+                // The conversions to the built-in sRGB profile share their tables
+                var other = IccPipeline.Create(source, destination, Metadata.IccRenderingIntent.Perceptual, blackPointCompensation: false);
+                Assert.Same(tables, other.GetByteOutputTables(IccPipeline.ByteOutputTablesThreshold));
+            }
+
             for (var channel = 0; tables is not null && channel < tables.Length; channel++)
             {
                 var curve = curves![channel];

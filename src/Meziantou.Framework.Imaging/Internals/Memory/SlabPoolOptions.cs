@@ -8,8 +8,11 @@ internal sealed class SlabPoolOptions
     /// <summary>The default largest pooled buffer length (8 MiB). Larger buffers are allocated exactly and never retained.</summary>
     public const int DefaultMaxPooledLength = 8 * 1024 * 1024;
 
-    /// <summary>The default maximum number of retained buffers per size class.</summary>
-    public const int DefaultMaxRetainedBuffersPerBucket = 64;
+    /// <summary>
+    /// The default maximum number of retained buffers per size class: the workers of an operation rent several buffers of the
+    /// same class each (four per worker of a JPEG decoder), up to 32 workers.
+    /// </summary>
+    public const int DefaultMaxRetainedBuffersPerBucket = 128;
 
     /// <summary>
     /// The default maximum number of bytes retained by the pool across all size classes (64 MiB). A 4K RGBA frame alone is

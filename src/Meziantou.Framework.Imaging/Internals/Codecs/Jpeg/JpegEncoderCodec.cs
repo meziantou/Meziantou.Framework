@@ -1159,7 +1159,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
         private TransformWorker[] _transformWorkers = [];
 
         // With several workers, the quantized coefficients (zig-zag order) of the MCU rows of a baseline batch
-        private PooledBuffer? _batch;
+        // (a buffer per worker, small enough to be kept by the pool)
+        private PooledBuffer[] _batch = [];
         private int _batchStart;
         private int _batchEnd;
         private ImageFrame? _frame;
@@ -1252,11 +1253,26 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
 
                 if (workerCount > 1 && !keepCoefficients)
                 {
-                    var batchBytes = (long)_batchRows * _mcusX * _blocksPerMcu * 64 * sizeof(short);
+                    var batchBytes = (long)RowsPerWorker * _mcusX * _blocksPerMcu * 64 * sizeof(short);
                     if (batchBytes > CheckedSizes.MaxBufferLength)
                         throw CheckedSizes.CreateOverflowException(scope.Limits);
 
-                    _batch = scope.Rent((int)batchBytes, AllocationKind.Temporary, clear: false);
+                    var batch = new PooledBuffer[(_batchRows + RowsPerWorker - 1) / RowsPerWorker];
+                    var rented = 0;
+                    try
+                    {
+                        for (; rented < batch.Length; rented++)
+                        {
+                            batch[rented] = scope.Rent((int)batchBytes, AllocationKind.Temporary, clear: false);
+                        }
+                    }
+                    catch
+                    {
+                        _batch = batch[..rented];
+                        throw;
+                    }
+
+                    _batch = batch;
                 }
 
                 if (keepCoefficients)
@@ -1484,8 +1500,12 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             }
 
             _transformWorkers = [];
-            _batch?.Dispose();
-            _batch = null;
+            foreach (var buffer in _batch)
+            {
+                buffer.Dispose();
+            }
+
+            _batch = [];
         }
 
         private void WriteQuantizationTables(ImageOutputBuffer output)
@@ -1643,8 +1663,9 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
         /// <summary>Gets the coefficients of a block of an MCU of the baseline batch.</summary>
         private Span<short> GetBatchBlock(int row, int mcuX, int block)
         {
-            var index = ((((row - _batchStart) * _mcusX) + mcuX) * _blocksPerMcu) + block;
-            return unsafe(MemoryMarshal.Cast<byte, short>(_batch!.RawBuffer.AsSpan(index * 64 * sizeof(short), 64 * sizeof(short))));
+            var (buffer, bufferRow) = Math.DivRem((uint)(row - _batchStart), RowsPerWorker);
+            var index = ((((int)bufferRow * _mcusX) + mcuX) * _blocksPerMcu) + block;
+            return unsafe(MemoryMarshal.Cast<byte, short>(_batch[buffer].RawBuffer.AsSpan(index * 64 * sizeof(short), 64 * sizeof(short))));
         }
 
         /// <summary>
@@ -1983,7 +2004,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
         {
             var frame = _frame ?? throw new InvalidOperationException("No JPEG frame is being written.");
             var blocksPerMcu = _blocksPerMcu;
-            var batched = _batch is not null;
+            var batched = _batch.Length > 0;
             using (var lease = frame.GetStorage().AcquireLease())
             {
                 var coded = 0;
@@ -2285,7 +2306,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
         }
 
         /// <summary>Gets the stored coefficients of a block of an MCU: those of the baseline batch, or of the whole image with optimized tables.</summary>
-        private Span<short> GetStoredBlock(int row, int mcuX, int block) => _batch is not null ? GetBatchBlock(row, mcuX, block) : GetPlaneBlock(row, mcuX, block);
+        private Span<short> GetStoredBlock(int row, int mcuX, int block) => _batch.Length > 0 ? GetBatchBlock(row, mcuX, block) : GetPlaneBlock(row, mcuX, block);
 
         /// <summary>
         /// Codes the baseline scan with tables computed from the image (<see cref="JpegEncoder.OptimizeHuffmanTables"/>):

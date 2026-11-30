@@ -125,7 +125,7 @@ internal static class LatexMathSymbols
         symbols["\\varlimsup"] = LimitFunction("lim\u0305");
         foreach (var name in Functions.Split(' '))
         {
-            symbols["\\" + name] = new("mi", name, MathAtomClass.Operator, "");
+            symbols["\\" + name] = new("mi", name, MathAtomClass.Operator, "", IsFunction: true);
         }
 
         foreach (var entry in LimitFunctions.Split(' '))
@@ -156,7 +156,7 @@ internal static class LatexMathSymbols
         }
     }
 
-    private static Symbol LimitFunction(string text) => new("mo", text, MathAtomClass.Operator, " movablelimits=\"true\" lspace=\"0\" rspace=\"0.1667em\"", HasLimits: true);
+    private static Symbol LimitFunction(string text) => new("mo", text, MathAtomClass.Operator, " movablelimits=\"true\" lspace=\"0\" rspace=\"0\"", HasLimits: true, IsFunction: true);
 
     private static FrozenDictionary<string, Symbol> CreateCharacters()
     {
@@ -233,10 +233,11 @@ internal static class LatexMathSymbols
         if (node is not null)
         {
             node.HasLimits = symbol!.HasLimits;
+            node.IsFunction = symbol.IsFunction;
         }
 
         return node is not null;
     }
 
-    private sealed record Symbol(string Element, string Text, MathAtomClass Class, string Attributes, bool HasLimits = false);
+    private sealed record Symbol(string Element, string Text, MathAtomClass Class, string Attributes, bool HasLimits = false, bool IsFunction = false);
 }

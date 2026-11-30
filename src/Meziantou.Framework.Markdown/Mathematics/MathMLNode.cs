@@ -18,6 +18,9 @@ internal sealed class MathMLNode(string name, MathAtomClass atomClass = MathAtom
     /// <summary>Gets or sets whether the scripts are written under and over the base.</summary>
     public bool HasLimits { get; set; }
 
+    /// <summary>Gets or sets whether the node is the name of a function, such as <c>sin</c>, with a thin space between it and its operand.</summary>
+    public bool IsFunction { get; set; }
+
     public static MathMLNode Token(string name, string text, MathAtomClass atomClass = MathAtomClass.Ordinary, string attributes = "")
         => new(name, atomClass) { Text = text, Attributes = attributes };
 

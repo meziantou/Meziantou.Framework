@@ -15,6 +15,7 @@ internal sealed partial class LatexMathParser
     private readonly LatexMathTokenizer _tokenizer;
     private readonly Stack<LatexMathToken> _pending = new();
     private int _depth;
+    private bool _isArgument;
 
     // The constructs that are open, which tell whether a token that ends one of them is expected
     private int _openBraces;
@@ -241,6 +242,12 @@ internal sealed partial class LatexMathParser
             node.Class = MathAtomClass.Ordinary;
         }
 
+        // TeX has a thin space between a function and an operand, on both sides
+        if (nodes is [.., var previous] && ((previous.IsFunction && node.Class is (MathAtomClass.Ordinary or MathAtomClass.Operator)) || (node.IsFunction && previous.Class is (MathAtomClass.Ordinary or MathAtomClass.Close))))
+        {
+            nodes.Add(Space("0.1667em"));
+        }
+
         nodes.Add(node);
     }
 
@@ -330,6 +337,7 @@ internal sealed partial class LatexMathParser
         }
 
         result.Class = node.Class;
+        result.IsFunction = node.IsFunction;
         return result;
     }
 
@@ -361,7 +369,9 @@ internal sealed partial class LatexMathParser
         }
 
         // The braces of an argument are not a group: {=} is still a relation
+        _isArgument = token.Kind == LatexMathTokenKind.OpenBrace;
         var node = ParseAtom();
+        _isArgument = false;
         return token.Kind == LatexMathTokenKind.OpenBrace && node is { Name: "mrow", Class: MathAtomClass.Ordinary, Children: [var child] } ? child : node;
     }
 
@@ -403,6 +413,8 @@ internal sealed partial class LatexMathParser
 
     private MathMLNode ParseGroup(LatexMathToken open)
     {
+        var isArgument = _isArgument;
+        _isArgument = false;
         var alphabet = _alphabet;
         var stop = _stopCharacter;
         var changes = _macroChanges.Count;
@@ -422,7 +434,12 @@ internal sealed partial class LatexMathParser
             nodes.Add(ReportError("{", open.Position, "Unclosed group"));
         }
 
-        // A group is an ordinary atom, whatever its content
+        // A group is an ordinary atom, whatever its content: an operator alone has no space around it
+        if (!isArgument && nodes is [{ Name: "mo", Class: not MathAtomClass.Ordinary } symbol] && !symbol.Attributes.Contains("space=", StringComparison.Ordinal))
+        {
+            return new MathMLNode("mrow") { Children = [MathMLNode.Token("mo", symbol.Text ?? "", symbol.Class, symbol.Attributes + " lspace=\"0\" rspace=\"0\"")] };
+        }
+
         return nodes is [{ Class: MathAtomClass.Ordinary } node] ? node : new MathMLNode("mrow") { Children = nodes };
     }
 

@@ -221,16 +221,11 @@ internal sealed partial class LatexMathParser
         var under = PeekNonSpace().IsCharacter('[') ? ParseOptionalArgument(token) : null;
         var over = ParseArgument(token);
         var symbol = MathMLNode.Token("mo", arrow, MathAtomClass.Relation, " stretchy=\"true\" minsize=\"1.5em\"");
-        var node = under is null ? MathMLNode.Element("mover", symbol, Pad(over)) : MathMLNode.Element("munderover", symbol, Pad(under), Pad(over));
+        var node = under is null ? MathMLNode.Element("mover", symbol, AddSpaces(over)) : MathMLNode.Element("munderover", symbol, AddSpaces(under), AddSpaces(over));
         node.Class = MathAtomClass.Relation;
         return node;
 
-        static MathMLNode Pad(MathMLNode content)
-        {
-            var padded = MathMLNode.Element("mpadded", content);
-            padded.Attributes = " width=\"+0.6em\" lspace=\"0.3em\"";
-            return padded;
-        }
+        static MathMLNode AddSpaces(MathMLNode content) => MathMLNode.Element("mrow", Space("0.3em"), content, Space("0.3em"));
     }
 
     // The delimiter after \left, \right, \middle or a size
@@ -399,9 +394,10 @@ internal sealed partial class LatexMathParser
             }
         }
 
-        var attributes = hasLimits ? " movablelimits=\"true\" lspace=\"0\" rspace=\"0.1667em\"" : " lspace=\"0\" rspace=\"0.1667em\"";
+        var attributes = hasLimits ? " movablelimits=\"true\" lspace=\"0\" rspace=\"0\"" : " lspace=\"0\" rspace=\"0\"";
         var name = MathMLNode.Token("mo", builder.ToString(), MathAtomClass.Operator, attributes);
         name.HasLimits = hasLimits;
+        name.IsFunction = true;
         return error is null ? name : MathMLNode.Element("mrow", name, error);
     }
 

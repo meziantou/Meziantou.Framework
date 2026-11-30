@@ -119,12 +119,12 @@ internal sealed partial class LatexMathParser
             "\\vphantom" => Pad(MathMLNode.Element("mphantom", ParseArgument(token)), " width=\"0\""),
             "\\mathstrut" or "\\strut" => Pad(MathMLNode.Element("mphantom", MathMLNode.Token("mo", "(", attributes: " stretchy=\"false\"")), " width=\"0\""),
             "\\smash" => ParseSmash(token),
-            "\\mathllap" => Pad(ParseArgument(token), " width=\"0\" lspace=\"-1width\""),
+            "\\mathllap" => Overlap(ParseArgument(token), "transform:translateX(-100%);"),
             "\\mathrlap" => Pad(ParseArgument(token), " width=\"0\""),
-            "\\mathclap" => Pad(ParseArgument(token), " width=\"0\" lspace=\"-0.5width\""),
-            "\\llap" => Pad(ParseText(token, LatexMathAlphabet.None), " width=\"0\" lspace=\"-1width\""),
+            "\\mathclap" => Overlap(ParseArgument(token), "transform:translateX(-50%);"),
+            "\\llap" => Overlap(ParseText(token, LatexMathAlphabet.None), "transform:translateX(-100%);"),
             "\\rlap" => Pad(ParseText(token, LatexMathAlphabet.None), " width=\"0\""),
-            "\\clap" => Pad(ParseText(token, LatexMathAlphabet.None), " width=\"0\" lspace=\"-0.5width\""),
+            "\\clap" => Overlap(ParseText(token, LatexMathAlphabet.None), "transform:translateX(-50%);"),
             "\\raisebox" or "\\raise" or "\\lower" => ParseRaise(token),
             "\\cramped" => MathMLNode.Element("mrow", ParseArgument(token)),
             "\\ketbra" => ParseKetBra(token, stretchy: false),
@@ -177,6 +177,9 @@ internal sealed partial class LatexMathParser
     }
 
     private static MathMLNode Pad(MathMLNode content, string attributes) => new("mpadded") { Attributes = attributes, Children = [content] };
+
+    // MathML Core has no negative lspace
+    private static MathMLNode Overlap(MathMLNode content, string style) => Pad(Styled(content, style), " width=\"0\"");
 
     private static MathMLNode Styled(MathMLNode content, string style)
     {

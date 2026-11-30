@@ -4,8 +4,9 @@ namespace Meziantou.Framework.Markdown.Mathematics;
 
 internal sealed partial class LatexMathParser
 {
+    // Chromium aligns the content of a cell, which is a block, only with the second value
     private const string LeftAlignment = "text-align:left;";
-    private const string RightAlignment = "text-align:right;";
+    private const string RightAlignment = "text-align:right;text-align:-webkit-right;";
 
     private int _openTables;
 

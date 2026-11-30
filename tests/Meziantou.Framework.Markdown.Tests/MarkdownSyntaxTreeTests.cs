@@ -251,7 +251,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("a \\le b", "<mi>a</mi><mo>\u2264</mo><mi>b</mi>")]
     [InlineData("\\sum_i^n", "<munderover><mo movablelimits=\"true\">\u2211</mo><mi>i</mi><mi>n</mi></munderover>")]
     [InlineData("\\int_0^1", "<msubsup><mo>\u222B</mo><mn>0</mn><mn>1</mn></msubsup>")]
-    [InlineData("\\sin x", "<mi>sin</mi><mi>x</mi>")]
+    [InlineData("\\sin x", "<mi>sin</mi><mspace width=\"0.1667em\"></mspace><mi>x</mi>")]
     [InlineData("\\left( x \\right]", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">]</mo></mrow>")]
     [InlineData("\\left. x \\right|", "<mrow><mo form=\"prefix\" stretchy=\"true\"></mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">|</mo></mrow>")]
     [InlineData("\\hat x", "<mover accent=\"true\"><mi>x</mi><mo stretchy=\"false\">^</mo></mover>")]
@@ -265,7 +265,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\not=", "<mo>\u2260</mo>")]
     [InlineData("\\not\\subset", "<mo>\u2284</mo>")]
     [InlineData("\\overset{!}{=}", "<mover><mo>=</mo><mo>!</mo></mover>")]
-    [InlineData("\\operatorname{sn} x", "<mo lspace=\"0\" rspace=\"0.1667em\">sn</mo><mi>x</mi>")]
+    [InlineData("\\operatorname{sn} x", "<mo lspace=\"0\" rspace=\"0\">sn</mo><mspace width=\"0.1667em\"></mspace><mi>x</mi>")]
     [InlineData("\\text{if } x", "<mtext>if\u00A0</mtext><mi>x</mi>")]
     [InlineData("\\text{a $x^2$ b}", "<mrow><mtext>a\u00A0</mtext><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow><mtext>\u00A0b</mtext></mrow>")]
     [InlineData("\\text{\\'e<}", "<mtext>e\u0301&lt;</mtext>")]
@@ -284,16 +284,16 @@ public sealed class MarkdownSyntaxTreeTests
     [Theory]
     [InlineData("\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable>")]
     [InlineData("\\begin{pmatrix} a \\\\ \\end{pmatrix}", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\">)</mo></mrow>")]
-    [InlineData("\\begin{matrix*}[r] a \\end{matrix*}", "<mtable><mtr><mtd style=\"text-align:right;\"><mi>a</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{matrix*}[r] a \\end{matrix*}", "<mtable><mtr><mtd style=\"text-align:right;text-align:-webkit-right;\"><mi>a</mi></mtd></mtr></mtable>")]
     [InlineData("\\begin{cases} a & b \\end{cases}", "<mrow><mo form=\"prefix\" stretchy=\"true\">{</mo><mtable><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\"></mo></mrow>")]
-    [InlineData("\\begin{aligned} a &= b \\end{aligned}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mo>=</mo><mi>b</mi></mtd></mtr></mtable>")]
-    [InlineData("\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "<mtable><mtr><mtd style=\"text-align:left;border-right:0.06em solid;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>a</mi></mtd><mtd style=\"text-align:right;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{aligned} a &= b \\end{aligned}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;text-align:-webkit-right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mo>=</mo><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "<mtable><mtr><mtd style=\"text-align:left;border-right:0.06em solid;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>a</mi></mtd><mtd style=\"text-align:right;text-align:-webkit-right;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>b</mi></mtd></mtr></mtable>")]
     [InlineData("\\begin{matrix} a \\\\[1em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:1em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
     [InlineData("\\begin{matrix} a \\\\[500em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:100em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
     [InlineData("\\begin{smallmatrix} a \\end{smallmatrix}", "<mstyle scriptlevel=\"1\"><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mstyle>")]
     [InlineData("a \\\\ b", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable>")]
     [InlineData("\\substack{a \\\\ b}", "<mtable><mtr><mtd style=\"padding:0;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"padding:0;\"><mi>b</mi></mtd></mtr></mtable>")]
-    [InlineData("\\begin{alignat}{2} a & b \\end{alignat}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{alignat}{2} a & b \\end{alignat}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;text-align:-webkit-right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mi>b</mi></mtd></mtr></mtable>")]
     public void MathML_Environments(string math, string expected) => AssertMathML(expected, math);
 
     [Theory]
@@ -346,7 +346,7 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "<mi>x</mi><mi>y</mi>")]
     [InlineData("\\providecommand{\\alpha}{x}\\alpha", "<mi>\u03B1</mi>")]
     [InlineData("\\def\\a{x}\\providecommand{\\a}{y}\\a", "<mi>x</mi>")]
-    [InlineData("\\DeclareMathOperator{\\sn}{sn} \\sn", "<mo lspace=\"0\" rspace=\"0.1667em\">sn</mo>")]
+    [InlineData("\\DeclareMathOperator{\\sn}{sn} \\sn", "<mo lspace=\"0\" rspace=\"0\">sn</mo>")]
     [InlineData("\\def\\arraystretch{1.5} x", "<mi>x</mi>")]
     [InlineData("\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "<mi>x</mi><mi>y</mi>")]
     public void MathML_Macros(string math, string expected) => AssertMathML(expected, math);
@@ -432,6 +432,16 @@ public sealed class MarkdownSyntaxTreeTests
         }
 
         Assert.Equal(1043, supported);
+    }
+
+    [Fact]
+    public void MathML_Spacing()
+    {
+        const string Thin = "<mspace width=\"0.1667em\"></mspace>";
+        AssertMathML("<mn>2</mn>" + Thin + "<msup><mi>sin</mi><mn>2</mn></msup>" + Thin + "<mi>x</mi>", "2\\sin^2 x");
+        AssertMathML("<mi>sin</mi><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo>", "\\sin(x)");
+        AssertMathML("<mi>a</mi><mrow><mo lspace=\"0\" rspace=\"0\">=</mo></mrow><mi>b</mi>", "a{=}b");
+        AssertMathML("<mpadded width=\"0\"><mrow style=\"transform:translateX(-100%);\"><mi>x</mi></mrow></mpadded>", "\\mathllap{x}");
     }
 
     [Fact]

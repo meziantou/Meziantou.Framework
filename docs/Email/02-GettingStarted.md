@@ -67,6 +67,8 @@ signatures of the binary formats (Outlook data files, `.msg`, TNEF, offline addr
 text formats (`.eml`, `.emlx`, mbox, Mork, vCard, iCalendar). A folder that has the `cur`, `new` and `tmp` subfolders is
 a Maildir folder.
 
+The text formats are detected from the first 64 KB of the content, whether it comes from a file, a stream or bytes.
+
 <!-- ref:../../tests/Meziantou.Framework.Email.Tests/EmailFormatDetectorTests.cs;region=EmailFormatDetector_Usage;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var format = EmailFormatDetector.Detect(path);

@@ -1422,8 +1422,9 @@ public static class YamlFuzzTargets
                 AssertSameResult(expected, fromStream, "The string and Stream overloads disagree");
                 AssertSameResult(fromString, Capture(() => YamlSerializer.Deserialize<object>(bytes.AsSpan(), options)), "The string and UTF-8 bytes overloads disagree");
 
-                // The same text in UTF-16 reads like in UTF-8, the characters cut between the reads of the stream included
-                if (yaml is not ['\uFEFF', ..])
+                // The same text in UTF-16 reads like in UTF-8, the characters cut between the reads of the stream included.
+                // A NUL after the UTF-16 little-endian byte order mark makes it the UTF-32 one.
+                if (yaml is not ['\uFEFF' or '\0', ..])
                 {
                     byte[] utf16 = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(yaml)];
                     AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(utf16), options)), "The UTF-8 and UTF-16 streams disagree");

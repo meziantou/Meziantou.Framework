@@ -605,14 +605,7 @@ internal static class YamlSourceEditor
                 if (isKeyOnNextLine && (mapping.Count == 0 || !StartsLine(source, entryStarts[k])))
                     return false;
 
-                // A block scalar that keeps its last line breaks ends at the start of the next line, which can be the '?' of
-                // the next entry
-                var end = ValueEnd(keys, values, k);
-                if (!isKeyOnNextLine || source[end - 1] is not ('\n' or '\r'))
-                {
-                    end = NextLineStart(source, end);
-                }
-
+                var end = LineStartAfter(source, ValueEnd(keys, values, k));
                 edits.Add(new Edit(LineStart(source, entryStarts[k]), end, ""));
             }
         }
@@ -656,7 +649,7 @@ internal static class YamlSourceEditor
 
         if (pending.Length > 0)
         {
-            var position = NextLineStart(source, snapshot.End.Index);
+            var position = LineStartAfter(source, snapshot.End.Index);
             var text = pending.ToString();
             if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
             {
@@ -751,7 +744,7 @@ internal static class YamlSourceEditor
         {
             if (!isKept[k])
             {
-                edits.Add(new Edit(LineStart(source, StartOf(items[k]).Index), NextLineStart(source, EndOf(items[k]).Index), ""));
+                edits.Add(new Edit(LineStart(source, StartOf(items[k]).Index), LineStartAfter(source, EndOf(items[k]).Index), ""));
             }
         }
 
@@ -777,7 +770,7 @@ internal static class YamlSourceEditor
 
         if (pending.Length > 0)
         {
-            var position = NextLineStart(source, snapshot.End.Index);
+            var position = LineStartAfter(source, snapshot.End.Index);
             var text = pending.ToString();
             if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
             {
@@ -967,6 +960,16 @@ internal static class YamlSourceEditor
 
         var position = index + lineBreak;
         return source[position] == '\r' && position + 1 < source.Length && source[position + 1] == '\n' ? position + 2 : position + 1;
+    }
+
+    // The start of the line after a node that ends at index. A block scalar that keeps its last line breaks, and the
+    // collections it ends, end at the start of that line, which can be the next entry or a document marker.
+    private static int LineStartAfter(string source, int index)
+    {
+        if (index > 0 && source[index - 1] is '\n' or '\r')
+            return index;
+
+        return NextLineStart(source, index);
     }
 
     private static string EmitEntry(YamlNode key, YamlNode? value, int column)

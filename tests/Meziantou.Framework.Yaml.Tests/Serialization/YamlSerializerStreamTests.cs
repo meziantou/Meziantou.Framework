@@ -70,6 +70,7 @@ public sealed class YamlSerializerStreamTests
     [InlineData(new byte[] { 0xFF, 0xFE, 0x61, 0, 0x3A, 0, 0x20, 0, 0x61 })]
     [InlineData(new byte[] { 0xFF, 0xFE, 0, 0, 0x61, 0, 0, 0, 0x3A, 0, 0, 0, 0x20, 0, 0, 0, 0, 0xD8, 0, 0, 0x0A, 0, 0, 0 })]
     [InlineData(new byte[] { 0, 0, 0xFE, 0xFF, 0, 0, 0, 0x61, 0, 0, 0, 0x3A, 0, 0, 0, 0x20, 0, 0x11, 0, 0, 0, 0, 0, 0x0A })]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0, 0, 0x61, 0 })] // The byte order mark of UTF-32, not a NUL after the one of UTF-16
     public void Deserialize_StreamWithInvalidUtf16OrUtf32_ThrowsYamlException(byte[] payload)
     {
         Assert.Throws<SyntaxErrorException>(() => YamlSerializer.Deserialize<Dictionary<string, string>>(new MemoryStream(payload)));

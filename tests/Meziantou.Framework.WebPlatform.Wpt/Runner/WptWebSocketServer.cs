@@ -344,7 +344,26 @@ internal sealed class WptWebSocketConnection
     /// Whether the server sent a Close frame: the connection is busy until one side closes it, as the browser closes it once
     /// the closing handshake is complete (and the server usually closes it first).
     /// </summary>
-    public bool ServerSentCloseFrame { get; set; }
+    public bool ServerSentCloseFrame { get; private set; }
+
+    /// <summary>
+    /// Sends a Close frame. The handler then reads the bytes of the browser only once the browser has read the frame (see
+    /// <see cref="WaitForCloseFrameReadAsync"/>).
+    /// </summary>
+    public void WriteCloseFrame(ReadOnlySpan<byte> frame)
+    {
+        ServerSentCloseFrame = true;
+        WriteRaw(frame);
+        ServerToClient.MarkCloseFrameWritten();
+    }
+
+    /// <summary>
+    /// Waits until the browser has read the Close frame sent by the handler, if any. Both sides run on the thread pool: without
+    /// waiting, the handler may read a whole message the browser is sending before the browser reads the frame, whereas the tests
+    /// expect that a message larger than the buffers is not sent when the Close frame is received. The browser does not read the
+    /// frame while the readable stream of its WebSocketStream is full, so the handler does not wait in that case.
+    /// </summary>
+    public Task WaitForCloseFrameReadAsync() => ServerToClient.WaitForCloseFrameReadAsync();
 
     public bool IsClosed => ClientToServer.IsDetached && ServerToClient.IsDetached;
 
@@ -392,6 +411,10 @@ internal sealed class WptWebSocketPipe
     private readonly ByteQueue _bytes = new();
     private TaskCompletionSource? _waiter;
     private TaskCompletionSource? _spaceWaiter;
+    private TaskCompletionSource? _closeFrameWaiter;
+    private long _writtenCount;
+    private long _readCount;
+    private long _closeFrameEnd;
     private bool _completed;
     private bool _readerProcessing;
     private bool _readerPaused;
@@ -432,10 +455,18 @@ internal sealed class WptWebSocketPipe
 
         set
         {
+            TaskCompletionSource? closeFrameWaiter = null;
             lock (_lock)
             {
                 _readerPaused = value;
+                if (value)
+                {
+                    closeFrameWaiter = _closeFrameWaiter;
+                    _closeFrameWaiter = null;
+                }
             }
+
+            closeFrameWaiter?.TrySetResult();
         }
     }
 
@@ -488,6 +519,7 @@ internal sealed class WptWebSocketPipe
                 if (count > 0)
                 {
                     _bytes.Enqueue(bytes.Span.Slice(offset, count));
+                    _writtenCount += count;
 
                     offset += count;
                     waiter = _waiter;
@@ -517,6 +549,7 @@ internal sealed class WptWebSocketPipe
                 return;
 
             _bytes.Enqueue(bytes);
+            _writtenCount += bytes.Length;
 
             waiter = _waiter;
             _waiter = null;
@@ -530,6 +563,7 @@ internal sealed class WptWebSocketPipe
     {
         TaskCompletionSource? waiter;
         TaskCompletionSource? spaceWaiter;
+        TaskCompletionSource? closeFrameWaiter;
         lock (_lock)
         {
             // The reader processes the end of the stream (a waiting reader is woken up asynchronously)
@@ -539,10 +573,13 @@ internal sealed class WptWebSocketPipe
             _waiter = null;
             spaceWaiter = _spaceWaiter;
             _spaceWaiter = null;
+            closeFrameWaiter = _closeFrameWaiter;
+            _closeFrameWaiter = null;
         }
 
         waiter?.TrySetResult();
         spaceWaiter?.TrySetResult();
+        closeFrameWaiter?.TrySetResult();
     }
 
     /// <summary>The reader no longer reads.</summary>
@@ -550,6 +587,7 @@ internal sealed class WptWebSocketPipe
     {
         TaskCompletionSource? waiter;
         TaskCompletionSource? spaceWaiter;
+        TaskCompletionSource? closeFrameWaiter;
         lock (_lock)
         {
             _detached = true;
@@ -558,10 +596,35 @@ internal sealed class WptWebSocketPipe
             _waiter = null;
             spaceWaiter = _spaceWaiter;
             _spaceWaiter = null;
+            closeFrameWaiter = _closeFrameWaiter;
+            _closeFrameWaiter = null;
         }
 
         waiter?.TrySetResult();
         spaceWaiter?.TrySetResult();
+        closeFrameWaiter?.TrySetResult();
+    }
+
+    /// <summary>The bytes written until now end with a Close frame.</summary>
+    public void MarkCloseFrameWritten()
+    {
+        lock (_lock)
+        {
+            _closeFrameEnd = _writtenCount;
+        }
+    }
+
+    /// <summary>Waits until the reader has read the Close frame, if any, unless it is paused or no longer reads.</summary>
+    public Task WaitForCloseFrameReadAsync()
+    {
+        lock (_lock)
+        {
+            if (_readCount >= _closeFrameEnd || _readerPaused || _completed || _detached)
+                return Task.CompletedTask;
+
+            _closeFrameWaiter ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _closeFrameWaiter.Task;
+        }
     }
 
     /// <summary>Reads the bytes that are available, or waits for bytes. Returns 0 at the end of the stream.</summary>
@@ -571,12 +634,19 @@ internal sealed class WptWebSocketPipe
         {
             Task? wait = null;
             TaskCompletionSource? spaceWaiter = null;
+            TaskCompletionSource? closeFrameWaiter = null;
             var count = 0;
             lock (_lock)
             {
                 if (_bytes.Count > 0 && !_detached)
                 {
                     count = _bytes.Dequeue(buffer.Span);
+                    _readCount += count;
+                    if (_readCount >= _closeFrameEnd)
+                    {
+                        closeFrameWaiter = _closeFrameWaiter;
+                        _closeFrameWaiter = null;
+                    }
 
                     // A writer waiting for the reader can write again
                     _readerProcessing = true;
@@ -598,6 +668,7 @@ internal sealed class WptWebSocketPipe
             if (wait is null)
             {
                 spaceWaiter?.TrySetResult();
+                closeFrameWaiter?.TrySetResult();
                 return count;
             }
 
@@ -837,6 +908,7 @@ internal sealed partial class WptWebSocketRequest(WptWebSocketConnection connect
     {
         var result = new byte[length];
         var offset = 0;
+        await connection.WaitForCloseFrameReadAsync().ConfigureAwait(false);
         while (offset < length)
         {
             var read = await connection.ClientToServer.ReadAsync(result.AsMemory(offset), CancellationToken.None).ConfigureAwait(false);
@@ -1038,10 +1110,12 @@ internal sealed partial class WptWebSocketRequest(WptWebSocketConnection connect
 
         if (opcode == 0x8)
         {
-            connection.ServerSentCloseFrame = true;
+            connection.WriteCloseFrame([.. header, .. payload]);
         }
-
-        connection.WriteRaw([.. header, .. payload]);
+        else
+        {
+            connection.WriteRaw([.. header, .. payload]);
+        }
     }
 
     /// <summary>Reads a frame of the browser (stream.py, parse_frame): the frames of a client must be masked.</summary>

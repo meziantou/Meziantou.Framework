@@ -6,6 +6,9 @@ namespace Meziantou.Framework.Pdf;
 /// <summary>The labelling of a range of pages (ISO 32000-2, 12.4.2): a numbering style, a prefix and the number of its first page.</summary>
 public sealed record PdfPageLabel
 {
+    /// <summary>The length of the longest number in letters: the number of a file can be large, and its length in letters is proportional to it.</summary>
+    private const int MaxLetters = 100_000;
+
     /// <summary>Initializes a new instance of the <see cref="PdfPageLabel"/> class.</summary>
     /// <param name="style">The numbering style.</param>
     /// <param name="prefix">The text before the number, or <see langword="null"/>.</param>
@@ -34,6 +37,7 @@ public sealed record PdfPageLabel
     /// <summary>Gets the label of a page of the range.</summary>
     /// <param name="offset">The index of the page in the range, from 0.</param>
     /// <returns>The label: the prefix followed by the number of the page in the style.</returns>
+    /// <exception cref="PdfResourceLimitException">The number has more than 100,000 letters in the <see cref="PdfPageLabelStyle.UppercaseLetters"/> and <see cref="PdfPageLabelStyle.LowercaseLetters"/> styles: it is greater than 2,600,000.</exception>
     public string GetLabel(int offset)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -70,7 +74,11 @@ public sealed record PdfPageLabel
     /// <summary>A to Z for 1 to 26, AA to ZZ for 27 to 52, AAA to ZZZ for 53 to 78... (12.4.2).</summary>
     private static string ToLetters(long number)
     {
+        var length = ((number - 1) / 26) + 1;
+        if (length > MaxLetters)
+            throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The page label {number} has {length} letters: the maximum is {MaxLetters}"));
+
         var letter = (char)('A' + ((number - 1) % 26));
-        return new string(letter, (int)Math.Min(((number - 1) / 26) + 1, 1000));
+        return new string(letter, (int)length);
     }
 }

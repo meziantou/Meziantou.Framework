@@ -30,6 +30,9 @@ internal static partial class ConformanceWriter
     private static readonly PdfName OctetStreamName = PdfName.Create("application/octet-stream");
     private static readonly PdfName ICCBasedName = PdfName.Create("ICCBased");
 
+    // The entries that associate files with an object (ISO 32000-2, 14.13), MCAF being the one of a marked-content sequence
+    private static readonly PdfName[] AssociatedFilesNames = [PdfEmbeddedFile.AFName, PdfName.Create("MCAF")];
+
     public static PdfAConversionResult ConvertToPdfA(PdfDocument document, PdfAConformance conformance, PdfAConversionOptions options)
     {
         var part = PdfALevel.GetPart(conformance);
@@ -291,12 +294,14 @@ internal static partial class ConformanceWriter
     /// </summary>
     private static void FixEmbeddedFiles(PdfDocument document, int part, Action<string> change)
     {
-        var files = GetEmbeddedFiles(document);
+        var reachable = GetReachableObjects(document);
+        var files = GetEmbeddedFiles(document, reachable);
         if (files.Count == 0)
             return;
 
         if (part == 2)
         {
+            var removed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
             foreach (var file in files)
             {
                 if (GetPdfAPart(file) is 1 or 2)
@@ -314,12 +319,38 @@ internal static partial class ConformanceWriter
                     }
                 }
 
+                removed.Add(file.Dictionary);
                 change($"Removed the embedded file '{file.FileName}': PDF/A-2 embeds PDF/A documents only (use PDF/A-3)");
+            }
+
+            if (removed.Count > 0)
+            {
+                foreach (var (holder, _) in reachable)
+                {
+                    foreach (var name in AssociatedFilesNames)
+                    {
+                        RemoveAssociatedFiles(holder, name, removed);
+                    }
+                }
             }
 
             return;
         }
 
+        // The files associated with a part of the document (a page, a structure element...) are not files of the document
+        var associatedWithAPart = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        foreach (var (holder, _) in reachable)
+        {
+            foreach (var name in AssociatedFilesNames)
+            {
+                if (holder.GetResolved(name) is PdfArray array)
+                {
+                    associatedWithAPart.UnionWith(array.Select(PdfReference.ResolveIfReference));
+                }
+            }
+        }
+
+        var documentFiles = new HashSet<PdfObject>(GetDocumentAndAnnotationFiles(document).Select(file => file.Dictionary), ReferenceEqualityComparer.Instance);
         var associated = document.Catalog.Get<PdfArray>(PdfEmbeddedFile.AFName);
         foreach (var file in files)
         {
@@ -344,6 +375,9 @@ internal static partial class ConformanceWriter
             }
 
             // The files are associated with the document (ISO 19005-3, 6.8)
+            if (!documentFiles.Contains(file.Dictionary) && associatedWithAPart.Contains(file.Dictionary))
+                continue;
+
             if (associated is null || !associated.Any(item => ReferenceEquals(PdfReference.ResolveIfReference(item), file.Dictionary)))
             {
                 if (associated is null)
@@ -355,6 +389,32 @@ internal static partial class ConformanceWriter
                 associated.Add(file.Reference ?? document.Objects.Add(file.Dictionary));
                 change("Associated the embedded files with the document (AF)");
             }
+        }
+    }
+
+    /// <summary>Removes files from the files associated with an object (ISO 32000-2, 14.13).</summary>
+    private static void RemoveAssociatedFiles(PdfDictionary holder, PdfName name, HashSet<PdfObject> files)
+    {
+        switch (holder.GetResolved(name))
+        {
+            case PdfArray array:
+                for (var i = array.Count - 1; i >= 0; i--)
+                {
+                    if (files.Contains(array.GetResolved(i)))
+                    {
+                        array.RemoveAt(i);
+                    }
+                }
+
+                if (array.Count == 0)
+                {
+                    holder.Remove(name);
+                }
+
+                break;
+            case PdfDictionary file when files.Contains(file):
+                holder.Remove(name);
+                break;
         }
     }
 
@@ -803,6 +863,10 @@ internal static partial class ConformanceWriter
             if (components == 0)
             {
                 violations.Add("The profile of the options is not an ICC profile in gray, RGB or CMYK");
+            }
+            else if (!IsValidIccProfile(profile.Span, out var profileError))
+            {
+                violations.Add("The profile of the options is not a valid ICC profile: " + profileError);
             }
             else
             {

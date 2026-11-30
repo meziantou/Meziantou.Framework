@@ -47,6 +47,9 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// <summary>Gets a number that changes when the items change, so that the caches of the library can tell they are stale.</summary>
     internal int Version { get; private set; }
 
+    /// <summary>Gets or sets a value indicating whether a change of the array is reported to <see cref="PdfObjectChangeTracker"/>: a cache depends on it.</summary>
+    internal bool IsTracked { get; set; }
+
     /// <summary>Gets or sets the item at an index. The item is not resolved: it may be a <see cref="PdfReference"/>.</summary>
     /// <param name="index">The index.</param>
     /// <returns>The item.</returns>
@@ -58,7 +61,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
             ArgumentNullException.ThrowIfNull(value);
             if (!ReferenceEquals(_items[index], value))
             {
-                Version++;
+                OnChanged();
                 _items[index] = value;
                 IsModified = true;
             }
@@ -116,7 +119,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     public void Add(PdfObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        Version++;
+        OnChanged();
         _items.Add(item);
         IsModified = true;
     }
@@ -127,7 +130,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     public void Insert(int index, PdfObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        Version++;
+        OnChanged();
         _items.Insert(index, item);
         IsModified = true;
     }
@@ -135,7 +138,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// <inheritdoc/>
     public void Clear()
     {
-        Version++;
+        OnChanged();
         IsModified |= _items.Count > 0;
         _items.Clear();
     }
@@ -152,7 +155,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// <inheritdoc/>
     public bool Remove(PdfObject item)
     {
-        Version++;
+        OnChanged();
         var removed = _items.Remove(item);
         IsModified |= removed;
         return removed;
@@ -161,7 +164,7 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
     /// <inheritdoc/>
     public void RemoveAt(int index)
     {
-        Version++;
+        OnChanged();
         _items.RemoveAt(index);
         IsModified = true;
     }
@@ -176,4 +179,13 @@ public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObj
 
     /// <summary>Replaces an item while the object is loaded (the decryption): the array is not modified.</summary>
     internal void SetParsed(int index, PdfObject value) => _items[index] = value;
+
+    private void OnChanged()
+    {
+        Version++;
+        if (IsTracked)
+        {
+            PdfObjectChangeTracker.ReportChange();
+        }
+    }
 }

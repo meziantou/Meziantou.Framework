@@ -19,6 +19,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
     private static readonly PdfName StartName = PdfName.Create("St");
 
     private readonly PdfDocument _document;
+    private Snapshot? _snapshot;
 
     internal PdfPageLabelCollection(PdfDocument document)
     {
@@ -26,29 +27,28 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
     }
 
     /// <summary>Gets the number of ranges.</summary>
-    public int Count => Read().Count;
+    public int Count => GetSnapshot().Keys.Length;
 
     /// <summary>Gets the label of a page: the label of the range it is in, or <see langword="null"/> when the document has no page labels (viewers then show the page number).</summary>
     /// <param name="pageIndex">The index of the page, from 0.</param>
     /// <returns>The label.</returns>
+    /// <exception cref="PdfResourceLimitException">The label is too long (see <see cref="PdfPageLabel.GetLabel(int)"/>).</exception>
     public string? GetLabel(int pageIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
-        var ranges = Read();
-        if (ranges.Count == 0)
+        var ranges = GetSnapshot();
+        if (ranges.Keys.Length == 0)
             return null;
 
-        // A page before the first range is not labelled by the tree (the first key shall be 0): its number
-        KeyValuePair<int, PdfPageLabel>? range = null;
-        foreach (var entry in ranges)
+        // The last range that starts at the page or before it
+        var position = Array.BinarySearch(ranges.Keys, pageIndex);
+        if (position < 0)
         {
-            if (entry.Key > pageIndex)
-                break;
-
-            range = entry;
+            position = ~position - 1;
         }
 
-        return range is { } found ? found.Value.GetLabel(pageIndex - found.Key) : (pageIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // A page before the first range is not labelled by the tree (the first key shall be 0): its number
+        return position >= 0 ? ranges.Labels[position].GetLabel(pageIndex - ranges.Keys[position]) : ((long)pageIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Starts a range of pages: the page and the pages after it, until the next range, are labelled by <paramref name="label"/>.</summary>
@@ -81,11 +81,32 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
 
     /// <summary>Returns an enumerator over the ranges, by index of their first page.</summary>
     /// <returns>The enumerator.</returns>
-    public IEnumerator<KeyValuePair<int, PdfPageLabel>> GetEnumerator() => Read().GetEnumerator();
+    public IEnumerator<KeyValuePair<int, PdfPageLabel>> GetEnumerator()
+    {
+        var ranges = GetSnapshot();
+        for (var i = 0; i < ranges.Keys.Length; i++)
+        {
+            yield return KeyValuePair.Create(ranges.Keys[i], ranges.Labels[i]);
+        }
+    }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private SortedDictionary<int, PdfPageLabel> Read()
+    private SortedDictionary<int, PdfPageLabel> Read() => new(this.ToDictionary(range => range.Key, range => range.Value));
+
+    /// <summary>Gets the ranges, read again only when an object of the tree changed: the labels of every page are read without reading the tree for each of them.</summary>
+    private Snapshot GetSnapshot()
+    {
+        var root = _document.Catalog[PageLabelsName];
+        var version = PdfObjectChangeTracker.Version;
+        if (_snapshot is { } snapshot && ReferenceEquals(snapshot.Root, root) && snapshot.Version == version)
+            return snapshot;
+
+        var ranges = ReadTree();
+        return _snapshot = new Snapshot(root, version, [.. ranges.Keys], [.. ranges.Values]);
+    }
+
+    private SortedDictionary<int, PdfPageLabel> ReadTree()
     {
         var result = new SortedDictionary<int, PdfPageLabel>();
         if (_document.Catalog.Get<PdfDictionary>(PageLabelsName) is { } root)
@@ -101,8 +122,10 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
         if (depth > MaxDepth || !visited.Add(node))
             return;
 
+        node.IsTracked = true;
         if (node.Get<PdfArray>(NumsName) is { } nums)
         {
+            nums.IsTracked = true;
             for (var i = 0; i + 1 < nums.Count; i += 2)
             {
                 if (nums.TryGetResolved<PdfInteger>(i, out var key) && key.Value is >= 0 and <= int.MaxValue && nums.GetResolved(i + 1) is PdfDictionary label)
@@ -114,6 +137,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
 
         if (node.Get<PdfArray>(PdfNames.Kids) is { } kids)
         {
+            kids.IsTracked = true;
             foreach (var kid in kids)
             {
                 if (PdfReference.ResolveIfReference(kid) is PdfDictionary child)
@@ -126,6 +150,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
 
     private static PdfPageLabel ReadLabel(PdfDictionary dictionary)
     {
+        dictionary.IsTracked = true;
         var style = dictionary.GetName(StyleName)?.Value switch
         {
             "D" => PdfPageLabelStyle.Decimal,
@@ -191,4 +216,7 @@ public sealed class PdfPageLabelCollection : IReadOnlyCollection<KeyValuePair<in
             _document.Catalog[PageLabelsName] = _document.Objects.Add(new PdfDictionary { [NumsName] = nums });
         }
     }
+
+    /// <summary>The ranges of the tree, sorted by the index of their first page, and the state of the objects they were read from.</summary>
+    private sealed record Snapshot(PdfObject? Root, long Version, int[] Keys, PdfPageLabel[] Labels);
 }

@@ -276,6 +276,39 @@ public sealed class PdfPageTests
         static int FontCount(PdfPage page) => page.Resources!.Get<PdfDictionary>(PdfNames.Font)!.Count;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RemovingAPageRemovesTheDestinationsOfTheDeepBookmarks(bool isOutlineLoaded)
+    {
+        const int Depth = 300;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(10, "<< /Type /Outlines /First 11 0 R /Last 11 0 R >>");
+        for (var i = 0; i < Depth; i++)
+        {
+            var children = i + 1 < Depth ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" /First {12 + i} 0 R /Last {12 + i} 0 R") : "";
+            file.Add(11 + i, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /Title (T) /Parent {10 + i} 0 R /Dest [3 0 R /Fit]{children} >>"));
+        }
+
+        var document = PdfDocument.Open(file.ToArray());
+        if (isOutlineLoaded)
+        {
+            Assert.Single(document.Outlines);
+        }
+
+        document.Pages.RemoveAt(0);
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Empty(read.Pages);
+        foreach (var reference in read.Objects.GetReferences())
+        {
+            Assert.False(reference.Resolve() is PdfDictionary dictionary && dictionary.ContainsKey(PdfNames.Dest));
+        }
+    }
+
     [Fact]
     public void RemovingAPageRemovesTheReferencesToIt()
     {
@@ -756,6 +789,125 @@ public sealed class PdfPageTests
     {
         Assert.Equal(expected, new PdfPageLabel(style, startNumber: number).GetLabel(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfPageLabel(style, startNumber: 0));
+    }
+
+    [Fact]
+    public void LongPageLabelsAreNotTruncated()
+    {
+        Assert.Equal(new string('A', 1001), new PdfPageLabel(PdfPageLabelStyle.UppercaseLetters, startNumber: 26_001).GetLabel(0));
+        Assert.Equal(new string('z', 100_000), new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: 2_600_000).GetLabel(0));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.UppercaseLetters, startNumber: 2_600_000).GetLabel(1));
+        Assert.Throws<PdfResourceLimitException>(() => new PdfPageLabel(PdfPageLabelStyle.LowercaseLetters, startNumber: int.MaxValue).GetLabel(int.MaxValue));
+    }
+
+    [Fact]
+    public void PageLabelsFollowTheChangesOfTheirObjects()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 10 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(10, "<< /Kids [11 0 R] >>")
+            .Add(11, "<< /Nums [0 12 0 R] >>")
+            .Add(12, "<< /S /D >>");
+        var document = PdfDocument.Open(file.ToArray());
+        var page = document.Pages[0];
+        Assert.Equal("1", page.Label);
+
+        PdfDictionary GetObject(int number) => Assert.IsType<PdfDictionary>(document.Objects.TryGetReference(number, out var reference) ? reference.Resolve() : PdfNull.Instance);
+
+        GetObject(12)[PdfName.Create("P")] = PdfString.FromText("P-");
+        Assert.Equal("P-1", page.Label);
+
+        GetObject(11).Get<PdfArray>(PdfName.Create("Nums"))![1] = new PdfDictionary { [PdfNames.S] = PdfName.Create("R") };
+        Assert.Equal("I", page.Label);
+
+        Assert.True(document.Objects.TryGetReference(11, out var node));
+        document.Objects.Set(node, new PdfDictionary { [PdfName.Create("Nums")] = new PdfArray(PdfInteger.Get(0), new PdfDictionary { [PdfNames.S] = PdfName.Create("a") }) });
+        Assert.Equal("a", page.Label);
+
+        document.Objects.Remove(node);
+        Assert.Null(page.Label);
+
+        GetObject(10).Get<PdfArray>(PdfNames.Kids)!.Add(new PdfDictionary { [PdfName.Create("Nums")] = new PdfArray(PdfInteger.Get(0), new PdfDictionary { [PdfName.Create("P")] = PdfString.FromText("X") }) });
+        Assert.Equal("X", page.Label);
+
+        document.PageLabels.Set(0, new PdfPageLabel(PdfPageLabelStyle.Decimal, startNumber: 5));
+        Assert.Equal("5", page.Label);
+        foreach (var range in document.PageLabels)
+        {
+            document.PageLabels.Remove(range.Key);
+        }
+
+        Assert.Null(page.Label);
+        document.Catalog[PdfName.Create("PageLabels")] = new PdfDictionary { [PdfName.Create("Nums")] = new PdfArray(PdfInteger.Get(1), new PdfDictionary { [PdfNames.S] = PdfName.Create("R") }) };
+        Assert.Equal("1", page.Label);
+        Assert.Equal("I", document.PageLabels.GetLabel(1));
+        document.PageLabels.Clear();
+        Assert.Null(page.Label);
+    }
+
+    [Fact]
+    public void TheIndexesOfThePagesFollowTheirChanges()
+    {
+        var document = new PdfDocument();
+        var expected = new List<PdfPage>();
+        for (var i = 0; i < 5; i++)
+        {
+            expected.Add(document.Pages.Add(PdfSize.A4));
+            AssertIndexes();
+        }
+
+        expected.Insert(2, document.Pages.Insert(2, PdfSize.A4));
+        AssertIndexes();
+
+        var moved = expected[0];
+        document.Pages.Move(0, 4);
+        expected.RemoveAt(0);
+        expected.Insert(4, moved);
+        AssertIndexes();
+
+        foreach (var index in new[] { 1, 4, 0 })
+        {
+            var removed = expected[index];
+            document.Pages.RemoveAt(index);
+            expected.RemoveAt(index);
+            Assert.Equal(-1, document.Pages.IndexOf(removed));
+            AssertIndexes();
+            Assert.Equal(-1, document.Pages.IndexOf(removed));
+            Assert.Null(removed.Label);
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal([0, 1, 2], read.Pages.Select(read.Pages.IndexOf));
+        Assert.Equal(-1, document.Pages.IndexOf(read.Pages[0]));
+
+        void AssertIndexes() => Assert.Equal(Enumerable.Range(0, expected.Count), expected.Select(document.Pages.IndexOf));
+    }
+
+    [Fact]
+    public void TheLabelsOfThePagesReadTheRangesOnce()
+    {
+        const int PageCount = 2000;
+        var document = new PdfDocument();
+        var nums = new PdfArray();
+        for (var i = 0; i < PageCount; i++)
+        {
+            document.Pages.Add(PdfSize.A4);
+            nums.Add(PdfInteger.Get(i));
+            nums.Add(new PdfDictionary { [PdfName.Create("P")] = PdfString.FromText("L"), [PdfNames.S] = PdfName.Create("D"), [PdfName.Create("St")] = PdfInteger.Get(i + 1) });
+        }
+
+        document.Catalog[PdfName.Create("PageLabels")] = new PdfDictionary { [PdfName.Create("Nums")] = nums };
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var count = document.Pages.Count(page => page.Label is ['L', ..]);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        // Reading the ranges for each page allocates more than 400 MB. The other tests can make them be read again a few times
+        Assert.Equal(PageCount, count);
+        Assert.True(allocated < 100 * 1024 * 1024, allocated.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("L2000", document.PageLabels.GetLabel(PageCount - 1));
     }
 
     [Theory]

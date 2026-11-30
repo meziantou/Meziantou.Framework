@@ -95,122 +95,8 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// </summary>
     public long FindEndOfFile(long offset)
     {
-        // The tokens after the section, so that the keyword in a string or a comment is not an end; the data of a stream
-        // (a cross-reference stream) is skipped to its endstream keyword. The window starts small, as the end of a revision
-        // is usually a few hundred bytes after its section, and doubles while its tokens do not reach the end; a section
-        // followed by more than the largest window is searched in its bytes after the window
-        const int MaxWindow = 16 * 1024 * 1024;
-        offset = Math.Max(offset, 0);
-        var remaining = Math.Max(0, _input.Length - offset);
-        int windowLength;
-        for (var size = 4096L; ; size *= 2)
-        {
-            var window = new byte[(int)Math.Min(Math.Min(size, MaxWindow), remaining)];
-            windowLength = _input.Read(offset, window);
-            var end = FindEndOfFileToken(window.AsMemory(0, windowLength));
-            if (end >= 0)
-                return SkipEndOfLine(offset + end);
-
-            if (windowLength >= remaining || windowLength >= MaxWindow || windowLength < window.Length)
-                break;
-        }
-
-        if (offset + windowLength >= _input.Length)
-            return _input.Length;
-
-        offset += windowLength;
-        var keyword = "startxref"u8;
-        const int ChunkSize = 64 * 1024;
-        const int Overlap = 64;
-        var buffer = ArrayPool<byte>.Shared.Rent(ChunkSize + Overlap);
-        try
-        {
-            for (var start = Math.Max(offset, 0); start < _input.Length; start += ChunkSize)
-            {
-                var span = buffer.AsSpan(0, _input.Read(start, buffer.AsSpan(0, (int)Math.Min(ChunkSize + Overlap, _input.Length - start))));
-                var position = 0;
-                while (position < Math.Min(span.Length, ChunkSize))
-                {
-                    var index = span[position..].IndexOf(keyword);
-                    if (index < 0 || position + index >= ChunkSize)
-                        break;
-
-                    var end = MatchFileTrailer(span, position + index + keyword.Length);
-                    if (end >= 0)
-                        return SkipEndOfLine(start + end);
-
-                    position += index + keyword.Length;
-                }
-            }
-
-            return _input.Length;
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-
-        // After startxref: white space, the digits of the offset, then the end of file
-        static int MatchFileTrailer(ReadOnlySpan<byte> span, int position)
-        {
-            position = SkipWhitespace(span, position);
-            var digits = position;
-            while (position < span.Length && char.IsAsciiDigit((char)span[position]))
-            {
-                position++;
-            }
-
-            return position == digits ? -1 : MatchEndOfFile(span, position);
-        }
-    }
-
-    /// <summary>Finds the end of file trailer in the tokens of data: the offset after it, or -1.</summary>
-    private static int FindEndOfFileToken(ReadOnlyMemory<byte> data)
-    {
-        var lexer = new PdfLexer(data);
-        var previous = default(PdfToken);
-        while (true)
-        {
-            var token = lexer.Next();
-            if (token.Kind == PdfTokenKind.EndOfInput)
-                return -1;
-
-            if (lexer.IsKeyword(token, "stream"u8))
-            {
-                // The data ends at the endobj keyword of the object when it has no endstream keyword, as the parser reads
-                // it: the keyword of a stream of a later revision is not the end of this one
-                var streamData = lexer.Span[token.End..];
-                var endOfStream = streamData.IndexOf("endstream"u8);
-                var endOfObject = (endOfStream >= 0 ? streamData[..endOfStream] : streamData).IndexOf("endobj"u8);
-                if (endOfObject >= 0)
-                {
-                    lexer.Position = token.End + endOfObject;
-                }
-                else if (endOfStream >= 0)
-                {
-                    lexer.Position = token.End + endOfStream + "endstream"u8.Length;
-                }
-                else
-                {
-                    return -1;
-                }
-            }
-            else if (token.Kind == PdfTokenKind.Integer && lexer.IsKeyword(previous, "startxref"u8))
-            {
-                var end = MatchEndOfFile(lexer.Span, token.End);
-                if (end >= 0)
-                    return end;
-            }
-
-            previous = token;
-        }
-    }
-
-    /// <summary>Matches white space and <c>%%EOF</c> at a position: the offset after them, or -1.</summary>
-    private static int MatchEndOfFile(ReadOnlySpan<byte> span, int position)
-    {
-        position = SkipWhitespace(span, position);
-        return span[position..].StartsWith("%%EOF"u8) ? position + 5 : -1;
+        var end = new PdfEndOfFileScanner(_input, Math.Max(offset, 0)).Find();
+        return end >= 0 ? SkipEndOfLine(end) : _input.Length;
     }
 
     /// <summary>Gets the offset after the end of line at an offset of the file, read from the file: the end of line can be after the bytes searched.</summary>
@@ -230,16 +116,6 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         }
 
         return offset + length;
-    }
-
-    private static int SkipWhitespace(ReadOnlySpan<byte> span, int position)
-    {
-        while (position < span.Length && PdfLexer.IsWhitespace(span[position]))
-        {
-            position++;
-        }
-
-        return position;
     }
 
     /// <summary>Gets the security handler of an encrypted file, which decrypts the objects when they are loaded.</summary>

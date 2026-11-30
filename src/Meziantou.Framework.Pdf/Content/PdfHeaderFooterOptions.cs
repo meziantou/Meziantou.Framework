@@ -55,13 +55,15 @@ public sealed class PdfHeaderFooterOptions
     public PdfColor Color { get; init; } = PdfColor.Black;
 
     /// <summary>Gets the distance, in points, between the texts and the edges of the page as it is displayed. The default is 36 (half an inch).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative or not finite.</exception>
     public double Margin
     {
         get;
         init
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (!(value >= 0 && double.IsFinite(value)))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The margin must be a positive number or 0");
+
             field = value;
         }
     } = 36;

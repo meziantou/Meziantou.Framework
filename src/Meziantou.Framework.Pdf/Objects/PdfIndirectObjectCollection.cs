@@ -83,6 +83,7 @@ public sealed class PdfIndirectObjectCollection
 
         entry.Value = value;
         entry.State = IndirectObjectState.Loaded;
+        PdfObjectChangeTracker.ReportChange();
     }
 
     /// <summary>Removes an indirect object: the references to it then point to the null object (7.3.10).</summary>
@@ -103,6 +104,7 @@ public sealed class PdfIndirectObjectCollection
         if (entry is null)
             return false;
 
+        PdfObjectChangeTracker.ReportChange();
         if (entry.IsNew)
         {
             // An object added since the document was read is not in the file: it is forgotten
@@ -222,6 +224,7 @@ public sealed class PdfIndirectObjectCollection
             entry.Value = null;
             entry.OriginalFingerprint = null;
             entry.State = IndirectObjectState.Unloaded;
+            PdfObjectChangeTracker.ReportChange();
         }
     }
 

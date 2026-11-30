@@ -1,4 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Metadata;
 using Meziantou.Framework.Pdf.Objects;
@@ -95,10 +98,11 @@ internal static partial class ConformanceWriter
             return Srgb;
         }
 
-        if (data.Length < 20)
+        if (!IsValidIccProfile(data, out var profileError))
         {
-            errors.Add("The profile of the output intents is not an ICC profile");
-            return Srgb;
+            errors.Add("The profile of the output intents is not a valid ICC profile: " + profileError);
+            if (data.Length < 20)
+                return Srgb;
         }
 
         var deviceClass = Encoding.Latin1.GetString(data, 12, 4);
@@ -116,6 +120,28 @@ internal static partial class ConformanceWriter
         }
 
         return colorSpace;
+    }
+
+    /// <summary>
+    /// Validates an ICC profile as a whole: its header, its size, its tag table, and the tags that give a meaning to its
+    /// colors, as a renderer reads them. A valid profile Imaging does not support is valid.
+    /// </summary>
+    private static bool IsValidIccProfile(ReadOnlySpan<byte> data, [NotNullWhen(false)] out string? error)
+    {
+        error = null;
+        try
+        {
+            _ = IccColorTransform.Create(new IccProfile(new MetadataBlob(data)), IccProfile.Srgb);
+        }
+        catch (UnsupportedImageFeatureException)
+        {
+        }
+        catch (ImageException ex)
+        {
+            error = ex.Message;
+        }
+
+        return error is null;
     }
 
     /// <summary>Resolves a value that may be missing.</summary>

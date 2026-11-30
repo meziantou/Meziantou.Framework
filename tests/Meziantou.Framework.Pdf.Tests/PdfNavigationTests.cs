@@ -1457,6 +1457,53 @@ public sealed class PdfNavigationTests
         Assert.Equal("T", revisions[1].Open().Information.Title);
     }
 
+    [Theory]
+    [InlineData("% {0} startxref 0 %%EOF {0}\n", 16 * 1024 * 1024)]
+    [InlineData("% {0} startxref 0 %%EOF {0}\n", 4096)]
+    [InlineData("% {0} startxref 0 %%EOF {0}\n", 65536)]
+    [InlineData("<< /X ({0} (startxref\\) \n0\n%%EOF) {0}) >>\n", 65536)]
+    [InlineData("<< /X <{0} startxref 0 %%EOF {0}> >>\n", 65536)]
+    public void AnEndOfFileMarkerFarFromTheSectionInACommentOrAStringDoesNotEndARevision(string format, int length)
+    {
+        var text = Encoding.Latin1.GetString(HandWrittenPdf.CreateSimple().ToArray());
+        var trailer = text.LastIndexOf("trailer", StringComparison.Ordinal);
+
+        // Between the entries and the trailer for the comment, which the reader skips; in the trailer for the strings
+        var content = string.Format(CultureInfo.InvariantCulture, format, new string('x', length));
+        var original = format[0] == '%'
+            ? Encoding.Latin1.GetBytes(text[..trailer] + content + text[trailer..])
+            : Encoding.Latin1.GetBytes(text[..trailer] + text[trailer..].Replace("<<", "<< /Pad " + content, StringComparison.Ordinal));
+
+        foreach (var document in new[] { PdfDocument.Open(original), PdfDocument.OpenSeekable(new MemoryStream(original)) })
+        {
+            Assert.False(document.IsRepaired);
+            var revision = Assert.Single(document.Revisions);
+            Assert.Equal(original.Length, revision.Length);
+            Assert.Single(revision.Open().Pages);
+        }
+    }
+
+    [Fact]
+    public void TheEndOfFileScannerReadsTheTokensOfTheLexer()
+    {
+        // The end is moved over the end of the first chunk of 4096 bytes
+        foreach (var (prefix, suffix) in new[] { ("", ""), ("stream ", " endobj "), ("stream ", " endstream "), ("stream ", " endstrendobj "), ("%", "\n"), ("(", ")"), ("(\\", ")"), ("<", ">"), ("/", " "), ("<< ", ">>") })
+        {
+            for (var length = 4040; length < 4110; length++)
+            {
+                var start = prefix + new string('x', length - prefix.Length) + suffix;
+                var data = Encoding.Latin1.GetBytes(start + " startxref % c\n +12 \n %%EOF tail");
+
+                Assert.Equal(data.Length - " tail".Length, new Parsing.PdfEndOfFileScanner(new Parsing.MemoryPdfInput(data), 0).Find());
+            }
+        }
+
+        foreach (var text in new[] { "", "startxref", "startxref 1.5 %%EOF", "startxref 1 %%EO", "startxref [1 %%EOF", "xstartxref 1 %%EOF", "/startxref 1 %%EOF", "stream startxref 1 %%EOF", "(startxref 1 %%EOF", "<startxref 1 %%EOF", "startxref 1 2 %%EOF" })
+        {
+            Assert.Equal(-1, new Parsing.PdfEndOfFileScanner(new Parsing.MemoryPdfInput(Encoding.Latin1.GetBytes(text)), 0).Find());
+        }
+    }
+
     [Fact]
     public void FoldersReferredToSeveralTimesAreReadOnce()
     {

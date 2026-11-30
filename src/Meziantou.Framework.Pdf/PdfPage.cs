@@ -38,6 +38,9 @@ public sealed partial class PdfPage
     /// <summary>Gets the reference to the page object.</summary>
     public PdfReference Reference { get; }
 
+    /// <summary>Gets or sets the index of the page in the pages of the document when it is up to date (see <see cref="PdfPageCollection.IndexOf(PdfPage)"/>).</summary>
+    internal int CachedIndex { get; set; } = -1;
+
     /// <summary>Gets the page dictionary.</summary>
     public PdfDictionary Dictionary { get; }
 
@@ -173,6 +176,7 @@ public sealed partial class PdfPage
     public PdfDictionary? Resources => GetInherited(PdfNames.Resources) as PdfDictionary;
 
     /// <summary>Gets the label of the page (ISO 32000-2, 12.4.2), such as <c>iii</c> or <c>A-2</c>, or <see langword="null"/> when the document has no page labels or the page is not in it.</summary>
+    /// <exception cref="PdfResourceLimitException">The label is too long (see <see cref="PdfPageLabel.GetLabel(int)"/>).</exception>
     public string? Label => Document.Pages.IndexOf(this) is var index and >= 0 ? Document.PageLabels.GetLabel(index) : null;
 
     /// <summary>Gets the annotations of the page (ISO 32000-2, 12.5).</summary>

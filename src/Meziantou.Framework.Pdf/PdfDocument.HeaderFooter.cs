@@ -12,7 +12,8 @@ public sealed partial class PdfDocument
     /// applied). The texts are pagination artifacts (ISO 32000-2, 14.8.2.2), which assistive technologies skip.
     /// </summary>
     /// <param name="options">The texts and their style.</param>
-    /// <exception cref="ArgumentException">A text has an unknown token or an unbalanced brace, uses <c>{date}</c> without <see cref="PdfHeaderFooterOptions.Date"/> or <c>{bates}</c> without <see cref="PdfHeaderFooterOptions.Bates"/>, or has a character the font cannot show.</exception>
+    /// <exception cref="ArgumentException">A text has an unknown token or an unbalanced brace, uses <c>{date}</c> without <see cref="PdfHeaderFooterOptions.Date"/> or <c>{bates}</c> without <see cref="PdfHeaderFooterOptions.Bates"/>, or has a character the font cannot show, or the Bates number of a page is greater than <see cref="long.MaxValue"/>. The document is then unchanged.</exception>
+    /// <exception cref="PdfResourceLimitException">A text uses <c>{label}</c> and the label of a page is too long (see <see cref="PdfPageLabel.GetLabel(int)"/>). The document is then unchanged.</exception>
     /// <seealso cref="PdfBates.Apply(IEnumerable{PdfDocument}, PdfHeaderFooterOptions)"/>
     public void AddHeaderFooter(PdfHeaderFooterOptions options)
     {
@@ -136,7 +137,11 @@ public sealed partial class PdfDocument
                     builder.Append(options.Date!.Value.ToString(options.DateFormat, CultureInfo.InvariantCulture));
                     break;
                 case "bates":
-                    builder.Append(options.Bates!.Format(options.Bates.StartNumber + index - options.FirstPageIndex));
+                    var offset = index - options.FirstPageIndex;
+                    if (options.Bates!.StartNumber > long.MaxValue - offset)
+                        throw new ArgumentException("The Bates numbers of the pages exceed the greatest number", nameof(options));
+
+                    builder.Append(options.Bates.Format(options.Bates.StartNumber + offset));
                     break;
             }
         }

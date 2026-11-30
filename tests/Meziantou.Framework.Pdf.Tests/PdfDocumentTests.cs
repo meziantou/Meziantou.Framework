@@ -844,9 +844,9 @@ public sealed class PdfDocumentTests
     [Fact]
     public void ConvertToPdfA_AddsDefaultRgbWithACmykOutputIntent()
     {
-        var cmyk = Meziantou.Framework.Imaging.Metadata.IccProfile.Srgb.Data.ToArray();
-        // An ICC profile header claiming CMYK, for the output intent
-        Encoding.Latin1.GetBytes("CMYK").CopyTo(cmyk, 16);
+        // The CMYK profile of Imaging is an input profile: PDF/A needs an output profile
+        var cmyk = Meziantou.Framework.Imaging.Metadata.IccProfile.Cgats001CompatibleCmyk.Data.ToArray();
+        "prtr"u8.CopyTo(cmyk.AsSpan(12));
         var file = new HandWrittenPdf()
             .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
@@ -881,6 +881,127 @@ public sealed class PdfDocumentTests
         var result = pdfA3.ConvertToPdfA(PdfAConformance.PdfA3B);
         Assert.True(result.Succeeded, string.Join('\n', result.Violations));
         Assert.Single(PdfDocument.Open(pdfA3.ToByteArray()).EmbeddedFiles);
+    }
+
+    [Theory]
+    [InlineData("header-only")]
+    [InlineData("truncated")]
+    [InlineData("tag-outside")]
+    [InlineData("no-signature")]
+    [InlineData("matrix-without-table")]
+    public void ConvertToPdfA_RejectsAnInvalidOutputProfile(string kind)
+    {
+        var profile = Imaging.Metadata.IccProfile.Srgb.Data.ToArray();
+        switch (kind)
+        {
+            case "header-only":
+                profile = new byte[20];
+                profile[8] = 2;
+                "prtrRGB "u8.CopyTo(profile.AsSpan(12));
+                break;
+            case "truncated":
+                profile = profile[..^4];
+                break;
+            case "tag-outside":
+                profile[136] = 0x7F;
+                break;
+            case "no-signature":
+                profile.AsSpan(36, 4).Clear();
+                break;
+            case "matrix-without-table":
+                // A CMYK profile needs a lookup table
+                "CMYK"u8.CopyTo(profile.AsSpan(16));
+                break;
+        }
+
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { OutputIntentProfile = profile });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Violations, violation => violation.StartsWith("The profile of the options is not a valid ICC profile", StringComparison.Ordinal));
+        Assert.False(document.Catalog.ContainsKey(PdfName.Create("OutputIntents")));
+
+        // The profile of an output intent of the document is checked too
+        var stream = new PdfStream(new PdfDictionary());
+        stream.SetData(profile);
+        document.Catalog[PdfName.Create("OutputIntents")] = new PdfArray(new PdfDictionary
+        {
+            [PdfNames.S] = PdfName.Create("GTS_PDFA1"),
+            [PdfName.Create("DestOutputProfile")] = document.Objects.Add(stream),
+        });
+        Assert.Contains(document.ConvertToPdfA(PdfAConformance.PdfA2B).Violations, violation => violation.StartsWith("The profile of the output intents is not a valid ICC profile", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ConvertToPdfA_AcceptsTheProfilesOfImaging()
+    {
+        foreach (var profile in new[] { Imaging.Metadata.IccProfile.Srgb, Imaging.Metadata.IccProfile.SrgbGray, Imaging.Metadata.IccProfile.DisplayP3 })
+        {
+            var document = new PdfDocument();
+            document.Pages.Add(PdfSize.A4);
+
+            var result = document.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { OutputIntentProfile = profile.Data.ToArray() });
+
+            Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+            _ = document.ToByteArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConvertToPdfA_RemovesTheAssociatedFilesThatAreNotPdfA(bool isInTheNameTree)
+    {
+        var archived = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        archived.Information.Title = "Archived";
+        archived.Pages.Add(PdfSize.A4);
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var text = source.EmbeddedFiles.Add("a.txt", "text"u8);
+        var pdf = source.EmbeddedFiles.Add("a.pdf", archived.ToByteArray());
+        var form = source.CreateForm(new PdfRectangle(0, 0, 10, 10));
+        page.CreateContentBuilder().DrawForm(form);
+        var formDictionary = Assert.IsType<PdfStream>(page.Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value)).Single()).Dictionary;
+        var af = PdfName.Create("AF");
+        page.Dictionary[af] = new PdfArray(text.Reference!, pdf.Reference!);
+        formDictionary[af] = source.Objects.Add(new PdfArray(text.Reference!));
+        page.Resources[PdfName.Create("Properties")] = new PdfDictionary { [PdfName.Create("P1")] = new PdfDictionary { [PdfName.Create("MCAF")] = new PdfArray(text.Reference!) } };
+        if (!isInTheNameTree)
+        {
+            source.EmbeddedFiles.Remove(text);
+        }
+
+        var file = source.ToByteArray();
+        var document = PdfDocument.Open(file);
+
+        // The save reports the files only an association refers to
+        document.PdfAConformance = PdfAConformance.PdfA2B;
+        Assert.Contains("The embedded file 'a.txt' is not a PDF/A", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
+
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        Assert.Single(result.Changes, change => change.Contains("'a.txt'", StringComparison.Ordinal));
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(["a.pdf"], read.EmbeddedFiles.Select(embedded => embedded.FileName));
+        Assert.Single(read.Pages[0].Dictionary.Get<PdfArray>(af)!);
+        var readResources = read.Pages[0].Resources!;
+        Assert.False(Assert.IsType<PdfStream>(PdfReference.ResolveIfReference(readResources.Get<PdfDictionary>(PdfNames.XObject)!.Single().Value)).Dictionary.ContainsKey(af));
+        Assert.DoesNotContain("MCAF", readResources.Get<PdfDictionary>(PdfName.Create("Properties"))!.Get<PdfDictionary>(PdfName.Create("P1"))!.Keys.Select(key => key.Value));
+        foreach (var reference in read.Objects.GetReferences())
+        {
+            Assert.False(reference.Resolve() is PdfDictionary dictionary && dictionary.GetText(PdfNames.F) == "a.txt");
+        }
+
+        // PDF/A-3 keeps the file associated with the page
+        var pdfA3 = PdfDocument.Open(file);
+        result = pdfA3.ConvertToPdfA(PdfAConformance.PdfA3B);
+        Assert.True(result.Succeeded, string.Join('\n', result.Violations));
+        read = PdfDocument.Open(pdfA3.ToByteArray());
+        Assert.HasCount(2, read.Pages[0].Dictionary.Get<PdfArray>(af)!);
+        Assert.HasCount(isInTheNameTree ? 2 : 1, read.Catalog.Get<PdfArray>(af)!);
     }
 
     [Fact]
@@ -4054,6 +4175,42 @@ public sealed class PdfDocumentTests
         Assert.Equal([(1L, 2L), (3L, 4L)], ranges.Select(range => (range.FirstNumber, range.LastNumber)));
         Assert.Equal("", PdfDocument.Open(second.ToByteArray()).Pages[0].ExtractText());
         Assert.Equal("000003", PdfDocument.Open(second.ToByteArray()).Pages[1].ExtractText());
+    }
+
+    [Fact]
+    public void BatesNumbersThatAreTooLargeLeaveTheDocumentsUnchanged()
+    {
+        var first = new PdfDocument();
+        first.Pages.Add(PdfSize.A4);
+        first.Pages.Add(PdfSize.A4);
+        var second = new PdfDocument();
+        second.Pages.Add(PdfSize.A4);
+        var before = (first.ToByteArray(), second.ToByteArray());
+        static PdfHeaderFooterOptions Create(long start) => new() { FooterRight = "{bates}", Bates = new PdfBatesNumbering { StartNumber = start } };
+
+        Assert.Throws<ArgumentException>(() => first.AddHeaderFooter(Create(long.MaxValue)));
+        Assert.Throws<ArgumentException>(() => PdfBates.Apply([first], Create(long.MaxValue)));
+        Assert.Throws<ArgumentException>(() => PdfBates.Apply([first, second], Create(long.MaxValue - 1)));
+        Assert.Throws<ArgumentException>(() => PdfBates.Apply([first, new PdfDocument()], Create(long.MaxValue - 1)));
+        Assert.Throws<ArgumentNullException>(() => PdfBates.Apply([first, null!], Create(1)));
+        Assert.Equal(before.Item1, first.ToByteArray());
+        Assert.Equal(before.Item2, second.ToByteArray());
+
+        // The last number is the greatest one
+        var ranges = PdfBates.Apply([first, second], Create(long.MaxValue - 2));
+        Assert.Equal([(long.MaxValue - 2, long.MaxValue - 1), (long.MaxValue, long.MaxValue)], ranges.Select(range => (range.FirstNumber, range.LastNumber)));
+        Assert.Equal("9223372036854775807", PdfDocument.Open(second.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void InvalidHeaderFooterMarginsAreRejected(double margin)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfHeaderFooterOptions { Margin = margin });
+        Assert.Equal(0, new PdfHeaderFooterOptions { Margin = 0 }.Margin);
     }
 
     [Theory]

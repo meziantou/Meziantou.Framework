@@ -23,7 +23,7 @@ internal static partial class CssValueComputer
     public const double MediumFontSize = 16;
 
     /// <summary>
-    /// The largest computed font size, in px: as in WebKit and Blink, a larger size is clamped to it (an out-of-range value is
+    /// The largest computed font size, in px: a larger size is clamped to it (an out-of-range value is
     /// clamped to the range supported by the user agent, https://drafts.csswg.org/css-values-4/#numeric-ranges), so that the
     /// lengths derived from the font size (line heights, font metrics, em) stay finite.
     /// </summary>

@@ -146,7 +146,20 @@ public static partial class CompressionFuzzTargets
             }
 
             // The forward-only reader stops at the central directory
-            return position + 4 <= bytes.Length && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)position)) is 0x02014B50 or 0x06054B50;
+            if (position + 4 > bytes.Length)
+                return false;
+
+            var signature = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)position));
+            if (signature is 0x02014B50 && entries.Count is 0)
+            {
+                // The central directory of an archive without entries has no header: this signature is in data prepended to
+                // the archive. The forward-only reader skips them up to the first signature of a local header or of an end of
+                // central directory record, so it finds the empty archive only when no local header signature comes first.
+                var end = bytes.AsSpan().IndexOf("PK\u0005\u0006"u8);
+                return bytes.AsSpan(0, end).IndexOf("PK\u0003\u0004"u8) < 0;
+            }
+
+            return signature is 0x02014B50 or 0x06054B50;
         }
         catch (Exception ex) when (IsZipFuzzException(ex))
         {

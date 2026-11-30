@@ -4,9 +4,9 @@ description: The supported formats, what each one is for, and how to convert a f
 ---
 
 Every format is a static class. The classes of the formats that hold features have the same methods: `Read` reads a
-stream, `Parse` reads a string, `Write` writes to a stream and `Format` returns a string. They all return and take a
-[GeoFeatureCollection](cref:Meziantou.Framework.Geo.GeoFeatureCollection). GeoJSON, Shapefile, FlatGeobuf, GeoPackage and
-GeoParquet also have `ReadFeaturesAsync`, which returns the features of a large file one at a time instead of a collection.
+stream, `Parse` reads a string, `Write` writes to a stream and `Format` returns a string (FIT and TCX are read only, and the binary formats have no `Parse` and `Format`). They all return and take a
+[GeoFeatureCollection](cref:Meziantou.Framework.Geo.GeoFeatureCollection). GeoJSON, GeoJSON sequences, Shapefile, FlatGeobuf, GeoPackage
+and GeoParquet also have `ReadFeaturesAsync`, which returns the features of a large file one at a time instead of a collection.
 
 | Format | Class | Use it for |
 |---|---|---|
@@ -20,6 +20,9 @@ GeoParquet also have `ReadFeaturesAsync`, which returns the features of a large 
 | [FlatGeobuf](09-FlatGeobuf.md) | [FlatGeobuf](cref:Meziantou.Framework.Geo.FlatGeobuf) | large datasets: compact, fast to read, with a spatial index to read a region |
 | [GeoPackage](10-GeoPackage.md) | [GeoPackage](cref:Meziantou.Framework.Geo.GeoPackage) | the layers of GDAL, QGIS and ArcGIS in a SQLite file; read only, in the `Meziantou.Framework.Geo.GeoPackage` package |
 | [GeoParquet](11-GeoParquet.md) | [GeoParquet](cref:Meziantou.Framework.Geo.GeoParquet) | large datasets in Parquet files, as data lakes and cloud catalogs store them; read only, in the `Meziantou.Framework.Geo.GeoParquet` package |
+| [FIT](12-Fit.md) | [Fit](cref:Meziantou.Framework.Geo.Fit) | the activities and courses of sports devices, in their binary format; read only |
+| [TCX](13-Tcx.md) | [Tcx](cref:Meziantou.Framework.Geo.Tcx) | the activities and courses of sports devices and apps, in XML; read only |
+| [GeoJSON sequences](14-GeoJsonSequences.md) | [GeoJsonSequence](cref:Meziantou.Framework.Geo.GeoJsonSequence) | large or growing datasets with a feature per line, such as GeoJSONL and NDJSON files |
 
 ## Convert a file
 
@@ -35,7 +38,7 @@ holds a single type of geometry.
 - The XML readers process no document type definition and resolve no external entity, and no reader downloads
   anything. The binary readers check every count against the size of the data before they allocate.
 - `Read` and `Parse` load the whole document in memory: check the size of the files you accept from users. The
-  `ReadFeaturesAsync` methods of [GeoJson](cref:Meziantou.Framework.Geo.GeoJson),
+  `ReadFeaturesAsync` methods of [GeoJson](cref:Meziantou.Framework.Geo.GeoJson), [GeoJsonSequence](cref:Meziantou.Framework.Geo.GeoJsonSequence),
   [Shapefile](cref:Meziantou.Framework.Geo.Shapefile), [FlatGeobuf](cref:Meziantou.Framework.Geo.FlatGeobuf) and
   [GeoPackage](cref:Meziantou.Framework.Geo.GeoPackage) read
   the features one at a time, with bounded memory: only the feature being read is in memory, so its size is the limit.

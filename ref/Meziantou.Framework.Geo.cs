@@ -92,6 +92,12 @@ namespace Meziantou.Framework.Geo
         protected override (double X, double Y) ProjectRadians(double lambda, double phi) => throw null;
     }
 
+    public static class Fit
+    {
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream) => throw null;
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.ReadOnlySpan<byte> data) => throw null;
+    }
+
     public static class FlatGeobuf
     {
         public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream, Meziantou.Framework.Geo.FlatGeobufReaderOptions? options = null) => throw null;
@@ -176,6 +182,7 @@ namespace Meziantou.Framework.Geo
     {
         public Meziantou.Framework.Geo.GeoGeometry? Geometry { get => throw null; }
         public string? Id { get => throw null; }
+        public Meziantou.Framework.Geo.GeoPositionData? PositionData { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyDictionary<string, object?> Properties { get => throw null; }
         public GeoFeature(Meziantou.Framework.Geo.GeoGeometry? geometry, System.Collections.Generic.IReadOnlyDictionary<string, object?>? properties = null, string? id = null) { }
     }
@@ -184,6 +191,7 @@ namespace Meziantou.Framework.Geo
     {
         public Meziantou.Framework.Geo.CoordinateReferenceSystem? CoordinateReferenceSystem { get => throw null; set { } }
         public string? Name { get => throw null; set { } }
+        public System.Collections.Generic.IDictionary<string, object?> Properties { get => throw null; }
         public GeoFeatureCollection(System.Collections.Generic.IEnumerable<Meziantou.Framework.Geo.GeoFeature> features) { }
         public Meziantou.Framework.Geo.GeoBounds? GetBounds() => throw null;
         public Meziantou.Framework.Geo.GeoBounds? GetBounds(Meziantou.Framework.Geo.GeoEdgeType edgeType) => throw null;
@@ -244,6 +252,22 @@ namespace Meziantou.Framework.Geo
         public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream utf8Json) => throw null;
         public static System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Geo.GeoFeature> ReadFeaturesAsync(System.IO.Stream utf8Json, System.Threading.CancellationToken cancellationToken = default) => throw null;
         public static void Write(Meziantou.Framework.Geo.GeoFeatureCollection features, System.IO.Stream utf8Json, Meziantou.Framework.Geo.GeoJsonWriterOptions? options = null) { }
+    }
+
+    public static class GeoJsonSequence
+    {
+        public static string Format(Meziantou.Framework.Geo.GeoFeatureCollection features, Meziantou.Framework.Geo.GeoJsonSequenceWriterOptions? options = null) => throw null;
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Parse(string text) => throw null;
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream utf8Json) => throw null;
+        public static System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Geo.GeoFeature> ReadFeaturesAsync(System.IO.Stream utf8Json, System.Threading.CancellationToken cancellationToken = default) => throw null;
+        public static void Write(Meziantou.Framework.Geo.GeoFeatureCollection features, System.IO.Stream utf8Json, Meziantou.Framework.Geo.GeoJsonSequenceWriterOptions? options = null) { }
+        public static System.Threading.Tasks.Task WriteAsync(System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Geo.GeoFeature> features, System.IO.Stream utf8Json, Meziantou.Framework.Geo.GeoJsonSequenceWriterOptions? options = null, System.Threading.CancellationToken cancellationToken = default) => throw null;
+    }
+
+    public sealed class GeoJsonSequenceWriterOptions
+    {
+        public bool NewlineDelimited { get => throw null; set { } }
+        public bool WriteBoundingBoxes { get => throw null; set { } }
     }
 
     public sealed class GeoJsonWriterOptions
@@ -326,6 +350,26 @@ namespace Meziantou.Framework.Geo
         #nullable restore
         public static bool operator ==(Meziantou.Framework.Geo.GeoPosition left, Meziantou.Framework.Geo.GeoPosition right) => throw null;
         public static bool operator !=(Meziantou.Framework.Geo.GeoPosition left, Meziantou.Framework.Geo.GeoPosition right) => throw null;
+    }
+
+    public sealed class GeoPositionData
+    {
+        public const string Bearing = "bearing";
+        public const string Cadence = "cadence";
+        public const string Course = "course";
+        public const string Depth = "depth";
+        public const string Distance = "distance";
+        public const string HeartRate = "heartRate";
+        public const string Power = "power";
+        public const string Speed = "speed";
+        public const string Temperature = "temperature";
+        public const string WaterTemperature = "waterTemperature";
+        public int Count { get => throw null; }
+        public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<double?>> Numbers { get => throw null; }
+        public System.Collections.Generic.IReadOnlyDictionary<string, System.Collections.Generic.IReadOnlyList<string?>> Texts { get => throw null; }
+        public GeoPositionData(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, System.Collections.Generic.IReadOnlyList<double?>>>? numbers, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, System.Collections.Generic.IReadOnlyList<string?>>>? texts = null) { }
+        public double? GetNumber(string name, int index) => throw null;
+        public string? GetText(string name, int index) => throw null;
     }
 
     public abstract class GeoProjection
@@ -466,6 +510,12 @@ namespace Meziantou.Framework.Geo
     {
         public System.Text.Encoding? Encoding { get => throw null; set { } }
         public bool TransformToWgs84 { get => throw null; set { } }
+    }
+
+    public static class Tcx
+    {
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Parse(string tcx) => throw null;
+        public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream) => throw null;
     }
 
     public static class TopoJson

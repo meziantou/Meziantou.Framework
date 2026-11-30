@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Folders />
+  <Courses>
+    <Course>
+      <Name>Col</Name>
+      <Lap>
+        <TotalTimeSeconds>60</TotalTimeSeconds>
+      </Lap>
+      <Track>
+        <Trackpoint>
+          <Time>2024-06-15T06:00:00Z</Time>
+          <Position>
+            <LatitudeDegrees>43.7</LatitudeDegrees>
+            <LongitudeDegrees>7.3</LongitudeDegrees>
+          </Position>
+          <AltitudeMeters>500</AltitudeMeters>
+        </Trackpoint>
+        <Trackpoint>
+          <Time>2024-06-15T06:01:00Z</Time>
+          <Position>
+            <LatitudeDegrees>43.71</LatitudeDegrees>
+            <LongitudeDegrees>7.31</LongitudeDegrees>
+          </Position>
+          <AltitudeMeters>507</AltitudeMeters>
+        </Trackpoint>
+      </Track>
+      <Notes>Steep</Notes>
+      <CoursePoint>
+        <Name>Top</Name>
+        <Time>2024-06-15T06:01:00Z</Time>
+        <Position>
+          <LatitudeDegrees>43.71</LatitudeDegrees>
+          <LongitudeDegrees>7.31</LongitudeDegrees>
+        </Position>
+        <AltitudeMeters>507</AltitudeMeters>
+        <PointType>Summit</PointType>
+        <Notes>View</Notes>
+      </CoursePoint>
+    </Course>
+  </Courses>
+</TrainingCenterDatabase>

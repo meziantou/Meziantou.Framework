@@ -1,3 +1,5 @@
+using Meziantou.Framework.Geo.Internals;
+
 namespace Meziantou.Framework.Geo;
 
 /// <summary>A feature: a geometry, its properties and its identifier, such as a country, a road or a city.</summary>
@@ -26,4 +28,22 @@ public sealed class GeoFeature
     /// numeric types, dates and times, and write the other values as their text.
     /// </summary>
     public IReadOnlyDictionary<string, object?> Properties { get; }
+
+    /// <summary>
+    /// Gets the data of the positions of the geometry, such as the heart rate at each point of a track, or
+    /// <see langword="null"/> for none. Only GPX, TCX and FIT read it, and only GPX writes it.
+    /// </summary>
+    /// <remarks>The operations on geometries return geometries, whose positions can be others: they do not carry the data over.</remarks>
+    /// <exception cref="ArgumentException">The data does not have a value per position of the geometry.</exception>
+    public GeoPositionData? PositionData
+    {
+        get;
+        init
+        {
+            if (value is not null && value.Count != (Geometry is null ? 0 : GeoPositionSpans.Count(Geometry)))
+                throw new ArgumentException($"The data of the positions has {value.Count} values per column, which is not the number of positions of the geometry.", nameof(value));
+
+            field = value;
+        }
+    }
 }

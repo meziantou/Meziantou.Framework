@@ -1076,6 +1076,10 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("font-size: large", "font-size", "18px")]
     [InlineData("font-size: 150%", "font-size", "24px")]
     [InlineData("font-size: 2em", "font-size", "32px")]
+    [InlineData("font-size: 1e400px", "font-size", "1000000px")] // A font size too large for a double is clamped to the largest font size
+    [InlineData("font-size: 2000000px", "font-size", "1000000px")]
+    [InlineData("font-size: calc(infinity * 1px)", "font-size", "1000000px")]
+    [InlineData("font-size: 1e400px; font-family: monospace", "font-size", "1000000px")]
     [InlineData("font-weight: bold", "font-weight", "700")]
     [InlineData("font-weight: normal", "font-weight", "400")]
     [InlineData("font-stretch: condensed", "font-stretch", "75%")]

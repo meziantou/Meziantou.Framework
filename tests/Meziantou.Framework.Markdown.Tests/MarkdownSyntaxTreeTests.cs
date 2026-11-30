@@ -210,6 +210,385 @@ public sealed class MarkdownSyntaxTreeTests
         #endregion
     }
 
+    private static string ToMathML(string markdown, MarkdownMathRendering rendering = MarkdownMathRendering.MathML, MarkdownExtensions extensions = MarkdownExtensions.Mathematics)
+        => MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = extensions }), new MarkdownHtmlRendererOptions { MathRendering = rendering });
+
+    // The content of <math>, checked to be well-formed and the same in both modes
+    private static void AssertMathML(string expected, string math)
+    {
+        var html = ToMathML("$$\n" + math + "\n$$\n");
+        Assert.Equal("<math class=\"math\" display=\"block\">" + expected + "</math>\n", html);
+        _ = System.Xml.Linq.XElement.Parse(html);
+        if (!html.Contains("<merror>", StringComparison.Ordinal))
+        {
+            Assert.Equal(html, ToMathML("$$\n" + math + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        }
+    }
+
+    [Theory]
+    [InlineData("x", "<mi>x</mi>")]
+    [InlineData("12.5", "<mn>12.5</mn>")]
+    [InlineData("1.", "<mn>1</mn><mi mathvariant=\"normal\">.</mi>")]
+    [InlineData("a<b", "<mi>a</mi><mo>&lt;</mo><mi>b</mi>")]
+    [InlineData("x^2", "<msup><mi>x</mi><mn>2</mn></msup>")]
+    [InlineData("x^23", "<msup><mi>x</mi><mn>2</mn></msup><mn>3</mn>")]
+    [InlineData("x_i^2", "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>")]
+    [InlineData("x^2_i", "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>")]
+    [InlineData("{}^2", "<msup><mrow></mrow><mn>2</mn></msup>")]
+    [InlineData("\\frac12", "<mfrac><mn>1</mn><mn>2</mn></mfrac>")]
+    [InlineData("\\frac{a b}{c}", "<mfrac><mrow><mi>a</mi><mi>b</mi></mrow><mi>c</mi></mfrac>")]
+    [InlineData("\\dfrac ab", "<mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>a</mi><mi>b</mi></mfrac></mstyle>")]
+    [InlineData("{a \\over b}", "<mfrac><mi>a</mi><mi>b</mi></mfrac>")]
+    [InlineData("\\sqrt x", "<msqrt><mi>x</mi></msqrt>")]
+    [InlineData("\\sqrt[3]{x}", "<mroot><mi>x</mi><mn>3</mn></mroot>")]
+    [InlineData("a % comment\nb", "<mi>a</mi><mi>b</mi>")]
+    [InlineData("\\%", "<mi mathvariant=\"normal\">%</mi>")]
+    public void MathML(string math, string expected) => AssertMathML(expected, math);
+
+    [Theory]
+    [InlineData("\\alpha", "<mi>\u03B1</mi>")]
+    [InlineData("\\Gamma", "<mi mathvariant=\"normal\">\u0393</mi>")]
+    [InlineData("a \\le b", "<mi>a</mi><mo>\u2264</mo><mi>b</mi>")]
+    [InlineData("\\sum_i^n", "<munderover><mo movablelimits=\"true\">\u2211</mo><mi>i</mi><mi>n</mi></munderover>")]
+    [InlineData("\\int_0^1", "<msubsup><mo>\u222B</mo><mn>0</mn><mn>1</mn></msubsup>")]
+    [InlineData("\\sin x", "<mi>sin</mi><mspace width=\"0.1667em\"></mspace><mi>x</mi>")]
+    [InlineData("\\left( x \\right]", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">]</mo></mrow>")]
+    [InlineData("\\left. x \\right|", "<mrow><mo form=\"prefix\" stretchy=\"true\"></mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">|</mo></mrow>")]
+    [InlineData("\\hat x", "<mover accent=\"true\"><mi>x</mi><mo stretchy=\"false\">^</mo></mover>")]
+    [InlineData("\\underline{x}", "<munder accentunder=\"true\"><mi>x</mi><mo stretchy=\"true\">_</mo></munder>")]
+    [InlineData("\\mathbb{R}", "<mi>\u211D</mi>")]
+    [InlineData("\\mathcal{B}", "<mi>\u212C</mi>")]
+    [InlineData("\\mathrm{d}", "<mi mathvariant=\"normal\">d</mi>")]
+    [InlineData("\\mathbf{x1}", "<mrow><mi>\uD835\uDC31</mi><mn>\uD835\uDFCF</mn></mrow>")]
+    [InlineData("\\mathit{h}", "<mi>\u210E</mi>")]
+    [InlineData("{\\rm a} b", "<mi mathvariant=\"normal\">a</mi><mi>b</mi>")]
+    [InlineData("\\not=", "<mo>\u2260</mo>")]
+    [InlineData("\\not\\subset", "<mo>\u2284</mo>")]
+    [InlineData("\\overset{!}{=}", "<mover><mo>=</mo><mo>!</mo></mover>")]
+    [InlineData("\\operatorname{sn} x", "<mo lspace=\"0\" rspace=\"0\">sn</mo><mspace width=\"0.1667em\"></mspace><mi>x</mi>")]
+    [InlineData("\\text{if } x", "<mtext>if\u00A0</mtext><mi>x</mi>")]
+    [InlineData("\\text{a $x^2$ b}", "<mrow><mtext>a\u00A0</mtext><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow><mtext>\u00A0b</mtext></mrow>")]
+    [InlineData("\\text{\\'e<}", "<mtext>e\u0301&lt;</mtext>")]
+    [InlineData("\\text{\\'{e}}", "<mtext>e\u0301</mtext>")]
+    public void MathML_Commands(string math, string expected) => AssertMathML(expected, math);
+
+    [Fact]
+    public void MathML_Limits()
+    {
+        AssertMathML("<munder><mo movablelimits=\"false\">\u222B</mo><mi>i</mi></munder>", "\\int\\limits_i");
+        AssertMathML("<munder><mo movablelimits=\"false\">\u2211</mo><mi>i</mi></munder>", "\\sum\\limits\\limits_i");
+        AssertMathML("<munder><mo movablelimits=\"false\">\u2211</mo><mi>i</mi></munder>", "\\sum\\limits\\nolimits\\limits_i");
+        AssertMathML("<msub><mo movablelimits=\"true\">\u2211</mo><mi>i</mi></msub>", "\\sum\\nolimits_i");
+    }
+
+    [Theory]
+    [InlineData("\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{pmatrix} a \\\\ \\end{pmatrix}", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\">)</mo></mrow>")]
+    [InlineData("\\begin{matrix*}[r] a \\end{matrix*}", "<mtable><mtr><mtd style=\"text-align:right;text-align:-webkit-right;\"><mi>a</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{cases} a & b \\end{cases}", "<mrow><mo form=\"prefix\" stretchy=\"true\">{</mo><mtable><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\"></mo></mrow>")]
+    [InlineData("\\begin{aligned} a &= b \\end{aligned}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;text-align:-webkit-right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mo>=</mo><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "<mtable><mtr><mtd style=\"text-align:left;border-right:0.06em solid;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>a</mi></mtd><mtd style=\"text-align:right;text-align:-webkit-right;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{matrix} a \\\\[1em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:1em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{matrix} a \\\\[500em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:100em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{smallmatrix} a \\end{smallmatrix}", "<mstyle scriptlevel=\"1\"><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mstyle>")]
+    [InlineData("a \\\\ b", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\substack{a \\\\ b}", "<mtable><mtr><mtd style=\"padding:0;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"padding:0;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{alignat}{2} a & b \\end{alignat}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;text-align:-webkit-right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mi>b</mi></mtd></mtr></mtable>")]
+    public void MathML_Environments(string math, string expected) => AssertMathML(expected, math);
+
+    [Theory]
+    [InlineData("a\\,b", "<mi>a</mi><mspace width=\"0.1667em\"></mspace><mi>b</mi>")]
+    [InlineData("a\\quad b", "<mi>a</mi><mspace width=\"1em\"></mspace><mi>b</mi>")]
+    [InlineData("\\kern 18mu", "<mspace width=\"1em\"></mspace>")]
+    [InlineData("\\hspace{-1em}", "<mspace width=\"-1em\"></mspace>")]
+    [InlineData("\\hspace*{500em}", "<mspace width=\"100em\"></mspace>")]
+    [InlineData("\\phantom x", "<mphantom><mi>x</mi></mphantom>")]
+    [InlineData("\\hphantom x", "<mpadded height=\"0\" depth=\"0\"><mphantom><mi>x</mi></mphantom></mpadded>")]
+    [InlineData("\\smash[b]{x}", "<mpadded depth=\"0\"><mi>x</mi></mpadded>")]
+    [InlineData("\\raise 1em x", "<mpadded voffset=\"1em\"><mi>x</mi></mpadded>")]
+    [InlineData("\\rule{1em}{2em}", "<mspace width=\"1em\" height=\"2em\" style=\"background:currentcolor;\"></mspace>")]
+    [InlineData("\\boxed{x}", "<mrow style=\"border:0.06em solid;padding:0.3em;\"><mi>x</mi></mrow>")]
+    [InlineData("\\textcolor{red}{x}", "<mstyle mathcolor=\"red\"><mi>x</mi></mstyle>")]
+    [InlineData("\\color{#0F0} x", "<mstyle mathcolor=\"#0F0\"><mi>x</mi></mstyle>")]
+    [InlineData("\\color{FF0000} x", "<mstyle mathcolor=\"#FF0000\"><mi>x</mi></mstyle>")]
+    [InlineData("{\\color{blue} x} y", "<mstyle mathcolor=\"blue\"><mi>x</mi></mstyle><mi>y</mi>")]
+    [InlineData("\\displaystyle x \\textstyle y", "<mstyle displaystyle=\"true\" scriptlevel=\"0\"><mi>x</mi></mstyle><mstyle displaystyle=\"false\" scriptlevel=\"0\"><mi>y</mi></mstyle>")]
+    [InlineData("\\Huge x", "<mstyle mathsize=\"2.488em\"><mi>x</mi></mstyle>")]
+    [InlineData("\\bra{x}", "<mrow><mo form=\"prefix\" stretchy=\"false\">\u27E8</mo><mi>x</mi><mo form=\"postfix\" stretchy=\"false\">|</mo></mrow>")]
+    [InlineData("x \\tag{1}", "<mi>x</mi><mrow><mspace width=\"2em\"></mspace><mtext>(</mtext><mtext>1</mtext><mtext>)</mtext></mrow>")]
+    [InlineData("\\genfrac(]{0pt}{}{a}{b}", "<mrow><mo form=\"prefix\">(</mo><mfrac linethickness=\"0em\"><mi>a</mi><mi>b</mi></mfrac><mo form=\"postfix\">]</mo></mrow>")]
+    [InlineData("{a \\above 1em b}", "<mfrac linethickness=\"1em\"><mi>a</mi><mi>b</mi></mfrac>")]
+    [InlineData("{a \\overwithdelims () b}", "<mrow><mo form=\"prefix\">(</mo><mfrac><mi>a</mi><mi>b</mi></mfrac><mo form=\"postfix\">)</mo></mrow>")]
+    [InlineData("\\overunderset{a}{b}{c}", "<munderover><mi>c</mi><mi>b</mi><mi>a</mi></munderover>")]
+    [InlineData("\\prescript{a}{b}{c}", "<mmultiscripts><mi>c</mi><mprescripts></mprescripts><mi>b</mi><mi>a</mi></mmultiscripts>")]
+    [InlineData("\\buildrel a \\over =", "<mover><mo>=</mo><mi>a</mi></mover>")]
+    [InlineData("\\root 3 \\of x", "<mroot><mi>x</mi><mn>3</mn></mroot>")]
+    [InlineData("\\char\"41", "<mi>A</mi>")]
+    [InlineData("\\char'101", "<mi>A</mi>")]
+    [InlineData("\\char65", "<mi>A</mi>")]
+    [InlineData("\\unicode{x41}", "<mi>A</mi>")]
+    [InlineData("A\u00B2\u207A\u00B3", "<msup><mi>A</mi><mrow><mn>2</mn><mo>+</mo><mn>3</mn></mrow></msup>")]
+    [InlineData("x\u2081", "<msub><mi>x</mi><mn>1</mn></msub>")]
+    [InlineData("\\mathchoice{a}{b}{c}{d}", "<mi>a</mi>")]
+    [InlineData("\\begingroup a \\endgroup", "<mrow><mi>a</mi></mrow>")]
+    [InlineData("a \\notag", "<mi>a</mi><mrow></mrow>")]
+    [InlineData("\\cfrac{a}{b}", "<mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>a</mi><mi>b</mi></mfrac></mstyle>")]
+    public void MathML_Layout(string math, string expected) => AssertMathML(expected, math);
+
+    [Theory]
+    [InlineData("\\newcommand{\\a}{x} \\a", "<mi>x</mi>")]
+    [InlineData("\\newcommand\\a{x}\\a\\a", "<mi>x</mi><mi>x</mi>")]
+    [InlineData("\\newcommand{\\half}[1]{\\frac{#1}{2}} \\half{x}", "<mfrac><mi>x</mi><mn>2</mn></mfrac>")]
+    [InlineData("\\newcommand{\\p}[2][a]{#1#2} \\p{b} \\p[c]{d}", "<mi>a</mi><mi>b</mi><mi>c</mi><mi>d</mi>")]
+    [InlineData("\\def\\s#1#2{#2#1} \\s ab", "<mi>b</mi><mi>a</mi>")]
+    [InlineData("\\def\\a{x}{\\def\\a{y}\\a}\\a", "<mi>y</mi><mi>x</mi>")]
+    [InlineData("\\let\\oldfrac\\frac \\renewcommand{\\frac}[2]{\\oldfrac{#2}{#1}} \\frac ab", "<mfrac><mi>b</mi><mi>a</mi></mfrac>")]
+    [InlineData("\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "<mi>x</mi><mi>y</mi>")]
+    [InlineData("\\providecommand{\\alpha}{x}\\alpha", "<mi>\u03B1</mi>")]
+    [InlineData("\\def\\a{x}\\providecommand{\\a}{y}\\a", "<mi>x</mi>")]
+    [InlineData("\\DeclareMathOperator{\\sn}{sn} \\sn", "<mo lspace=\"0\" rspace=\"0\">sn</mo>")]
+    [InlineData("\\def\\arraystretch{1.5} x", "<mi>x</mi>")]
+    [InlineData("\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "<mi>x</mi><mi>y</mi>")]
+    public void MathML_Macros(string math, string expected) => AssertMathML(expected, math);
+
+    // Macros that double their content are exponential: the number of expansions and the length are limited
+    [Theory]
+    [InlineData("\\def\\a{\\b\\b}\\def\\b{\\c\\c}\\def\\c{\\d\\d}\\def\\d{\\e\\e}\\def\\e{\\f\\f}\\def\\f{\\g\\g}\\def\\g{\\h\\h}\\def\\h{\\i\\i}\\def\\i{\\j\\j}\\def\\j{\\k\\k}\\def\\k{xx}\\a")]
+    [InlineData("\\def\\a#1{\\a{#1#1}}\\a{x}")]
+    [InlineData("\\def\\a#1{\\a{#1#1\\foooooooooooooooooooooooooooooo}}\\a{x}")]
+    [InlineData("\\def\\a{\\a\\a}\\a")]
+    public void MathML_MacroExpansionIsLimited(string math)
+    {
+        var html = ToMathML("$$\n" + math + "\n$$\n");
+        Assert.Contains("<merror>", html);
+        Assert.HasCountLessThan(1_000_000, html);
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML("$$\n" + math + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        Assert.Contains("Too many macro expansions", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_MacroThatNestsItselfReachesTheNestingLimit()
+    {
+        const string Markdown = "$\\def\\a{{\\a}}\\a$";
+        Assert.HasCountLessThan(20_000, ToMathML(Markdown));
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(Markdown, MarkdownMathRendering.MathMLStrict));
+        Assert.Contains("nested too deeply", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_MacrosOfAFormulaAreNotDefinedInTheNextOne()
+        => Assert.Equal("<p><math class=\"math\"><mi>x</mi></math> <math class=\"math\"><merror><mtext>\\a</mtext></merror></math></p>\n", ToMathML("$\\def\\a{x}\\a$ $\\a$"));
+
+    [Fact]
+    public void MathML_RenderingWorksAfterAnException()
+    {
+        _ = Assert.Throws<MarkdownMathException>(() => ToMathML("$\\def\\a{\\foo}\\a$", MarkdownMathRendering.MathMLStrict));
+        Assert.Equal("<p><math class=\"math\"><mi>x</mi></math></p>\n", ToMathML("$x$", MarkdownMathRendering.MathMLStrict));
+    }
+
+    [Fact]
+    public void MathML_NodeRenderersWriteTheFormulaFirst()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("$\\foo$", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict, NodeRenderers = [new MathSourceRenderer()] };
+        Assert.Equal("<p><code>\\foo</code></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+    }
+
+    private sealed class MathSourceRenderer : MarkdownHtmlNodeRenderer
+    {
+        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer)
+        {
+            if (node is not MarkdownMathInlineSyntax math)
+            {
+                return false;
+            }
+
+            writer.WriteRawHtml("<code>");
+            writer.WriteText(math.Math);
+            writer.WriteRawHtml("</code>");
+            return true;
+        }
+    }
+
+    // Every command of KaTeX and MathJax is in the list, as supported or not
+    [Fact]
+    public async Task MathML_CommandsOfKatexAndMathJax()
+    {
+        var lines = await File.ReadAllLinesAsync(Path.Combine(AppContext.BaseDirectory, "Specs", "MathCommands.txt"), TestContext.Current.CancellationToken);
+        var supported = 0;
+        foreach (var line in lines.Where(line => line.Contains('\t', StringComparison.Ordinal)))
+        {
+            var (command, formula) = line.Split('\t') is [var name, var value] ? (name, value) : throw new InvalidOperationException(line);
+            if (formula != "-")
+            {
+                supported++;
+                _ = System.Xml.Linq.XElement.Parse(ToMathML("$$\n" + formula + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+                continue;
+            }
+
+            var text = command is ['{', .. var environment, '}'] ? "\\begin{" + environment + "}a\\end{" + environment + "}" : command + "{a}{b}";
+            Assert.Contains("<merror>", ToMathML("$$\n" + text + "\n$$\n"), message: command);
+            _ = Assert.Throws<MarkdownMathException>(() => ToMathML("$$\n" + text + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        }
+
+        Assert.Equal(1043, supported);
+    }
+
+    [Fact]
+    public void MathML_Spacing()
+    {
+        const string Thin = "<mspace width=\"0.1667em\"></mspace>";
+        AssertMathML("<mn>2</mn>" + Thin + "<msup><mi>sin</mi><mn>2</mn></msup>" + Thin + "<mi>x</mi>", "2\\sin^2 x");
+        AssertMathML("<mi>sin</mi><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo>", "\\sin(x)");
+        AssertMathML("<mi>a</mi><mrow><mo lspace=\"0\" rspace=\"0\">=</mo></mrow><mi>b</mi>", "a{=}b");
+        AssertMathML("<mpadded width=\"0\"><mrow style=\"transform:translateX(-100%);\"><mi>x</mi></mrow></mpadded>", "\\mathllap{x}");
+    }
+
+    [Fact]
+    public void MathML_SignAfterOperator()
+    {
+        AssertMathML("<mi>a</mi><mo>=</mo><mo form=\"prefix\">\u2212</mo><mi>b</mi>", "a=-b");
+        AssertMathML("<mi>a</mi><mo>\u2212</mo><mi>b</mi>", "a-b");
+        AssertMathML("<mi>a</mi><mtext>\u00A0</mtext><mi>b</mi>", "a\\ b");
+        AssertMathML("<mi>a</mi><mtext>\u00A0</mtext>", "a\\");
+        AssertMathML("<msup><mi>f</mi><mo lspace=\"0\" rspace=\"0\">\u2033</mo></msup>", "f''");
+    }
+
+    [Theory]
+    [InlineData("a \\foo b", 2, "<mi>a</mi><merror><mtext>\\foo</mtext></merror><mi>b</mi>")]
+    [InlineData("a}b", 1, "<mi>a</mi><merror><mtext>}</mtext></merror><mi>b</mi>")]
+    [InlineData("{a", 0, "<mrow><mi>a</mi><merror><mtext>{</mtext></merror></mrow>")]
+    [InlineData("a&b", 1, "<mi>a</mi><merror><mtext>&amp;</mtext></merror><mi>b</mi>")]
+    [InlineData("x^", 1, "<msup><mi>x</mi><merror><mtext>^</mtext></merror></msup>")]
+    [InlineData("\\frac{a}", 0, "<mfrac><mi>a</mi><merror><mtext>\\frac</mtext></merror></mfrac>")]
+    [InlineData("x_1_2", 3, "<mrow><msub><mi>x</mi><mn>1</mn></msub><merror><mtext>_</mtext></merror></mrow><mn>2</mn>")]
+    [InlineData("a \\over b \\over c", 10, "<mfrac><mi>a</mi><mrow><mi>b</mi><merror><mtext>\\over</mtext></merror><mi>c</mi></mrow></mfrac>")]
+    [InlineData("\\sqrt[3", 0, "<mroot><merror><mtext>\\sqrt</mtext></merror><mrow><mn>3</mn><merror><mtext>\\sqrt</mtext></merror></mrow></mroot>")]
+    [InlineData("a\\limits", 1, "<mrow><mi>a</mi><merror><mtext>\\limits</mtext></merror></mrow>")]
+    [InlineData("\\left( x", 0, "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mi>x</mi><merror><mtext>\\left</mtext></merror></mrow>")]
+    [InlineData("x \\right)", 2, "<mi>x</mi><merror><mtext>\\right</mtext></merror><mo stretchy=\"false\">)</mo>")]
+    [InlineData("\\text{a", 5, "<mrow><mtext>a\u00A0</mtext><merror><mtext>{</mtext></merror></mrow>")]
+    [InlineData("\\text a", 0, "<merror><mtext>\\text</mtext></merror><mi>a</mi>")]
+    [InlineData("\\not{ab}", 0, "<mrow><merror><mtext>\\not</mtext></merror><mrow><mi>a</mi><mi>b</mi></mrow></mrow>")]
+    [InlineData("\\big x", 0, "<merror><mtext>\\big</mtext></merror><mi>x</mi>")]
+    [InlineData("\\begin{foo} a & b \\end{foo} c", 0, "<merror><mtext>\\begin{foo} a &amp; b \\end{foo}</mtext></merror><mi>c</mi>")]
+    [InlineData("\\begin{matrix} a", 0, "<mrow><merror><mtext>\\begin{matrix}</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\begin{matrix} a \\end{array}", 17, "<mrow><merror><mtext>\\end{array}</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\end{matrix}", 0, "<merror><mtext>\\end{matrix}</mtext></merror>")]
+    [InlineData("\\begin{array}{x} a \\end{array}", 0, "<mrow><merror><mtext>x</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\begin{matrix} a \\\\[1foo] b \\end{matrix}", 17, "<mtable><mtr><mtd><mi>a</mi><merror><mtext>\\\\[1foo</mtext></merror></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\href{javascript:alert(1)}{x}", 0, "<merror><mtext>\\href{javascript:alert(1)}{x}</mtext></merror>")]
+    [InlineData("\\class{a}{b} c", 0, "<merror><mtext>\\class{a}{b}</mtext></merror><mi>c</mi>")]
+    [InlineData("\\ce{H2O}", 0, "<merror><mtext>\\ce{H2O}</mtext></merror>")]
+    [InlineData("\\color{url(x)} a", 0, "<merror><mtext>\\color</mtext></merror><mi>a</mi>")]
+    [InlineData("\\textcolor{red;x}{a}", 0, "<merror><mtext>\\textcolor</mtext></merror><mi>a</mi>")]
+    [InlineData("\\kern 1foo", 0, "<merror><mtext>\\kern</mtext></merror><mi>o</mi>")]
+    [InlineData("\\unicode{xD800}", 0, "<merror><mtext>\\unicode</mtext></merror>")]
+    [InlineData("\\unicode{x110000}", 0, "<merror><mtext>\\unicode</mtext></merror>")]
+    [InlineData("\\unicode{99999999999999999999}", 0, "<merror><mtext>\\unicode</mtext></merror>")]
+    [InlineData("\\begingroup a", 0, "<mrow><mi>a</mi><merror><mtext>\\begingroup</mtext></merror></mrow>")]
+    [InlineData("\\root 3 x", 0, "<merror><mtext>\\root</mtext></merror>")]
+    [InlineData("\\newcommand{\\a}[1]{#2}", 0, "<merror><mtext>\\newcommand</mtext></merror>")]
+    [InlineData("\\newcommand{\\a}[1]{x} \\a", 22, "<mi>x</mi><merror><mtext>\\a</mtext></merror>")]
+    [InlineData("\\def\\a{\\foo}b\\a", 13, "<mi>b</mi><merror><mtext>\\foo</mtext></merror>")]
+    [InlineData("\\def\\a{\\a}\\a b", 10, "<merror><mtext>\\a b\n</mtext></merror>")]
+    public void MathML_Errors(string math, int position, string expected)
+    {
+        AssertMathML(expected, math);
+
+        var markdown = "$$\n" + math + "\n$$\n";
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict));
+        Assert.Equal(math + "\n", exception.Math);
+        Assert.Equal(position, exception.MathPosition);
+        Assert.Equal(0, exception.FormulaSpan.Start);
+    }
+
+    [Theory]
+    [InlineData("a $\\foo$ b", "$\\foo$")]
+    [InlineData("> - a $\\foo$ b", "$\\foo$")]
+    [InlineData("# a $\\foo$", "$\\foo$")]
+    [InlineData("a|b\n-|-\nc|$\\foo$\n", "$\\foo$")]
+    [InlineData("a[^1]\n\n[^1]: b $\\foo$", "$\\foo$")]
+    [InlineData("+---+--------+\n| a | $\\foo$ |\n+---+--------+\n", "$\\foo$")]
+    public void MathML_StrictSpan(string markdown, string formula)
+    {
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict, MarkdownExtensions.Advanced));
+        Assert.Equal("\\foo", exception.Math);
+        Assert.Equal(0, exception.MathPosition);
+        Assert.Equal(formula, markdown.Substring(exception.FormulaSpan.Start, exception.FormulaSpan.Length));
+        Assert.Contains("line 1, column 1", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_CharactersThatXmlDoesNotAllowAreReplaced()
+    {
+        AssertMathML("<mi>a</mi><mtext>\uFFFD</mtext><mi>b</mi>", "a\u0019b");
+        AssertMathML("<mtext>\uFFFD</mtext>", "\uFFFE");
+        AssertMathML("<mi>\uD835\uDC00</mi>", "\uD835\uDC00");
+    }
+
+    [Fact]
+    public void MathML_Inline() => Assert.Equal("<p>a <math class=\"math\"><mi>x</mi></math> b</p>\n", ToMathML("a $x$ b"));
+
+    [Fact]
+    public void MathML_GenericAttributesDoNotWriteTheDisplayTwice()
+        => Assert.Equal("<p><math id=\"a\" class=\"math b\"><mi>x</mi></math></p>\n", ToMathML("$x${#a .b display=block}", extensions: MarkdownExtensions.Mathematics | MarkdownExtensions.GenericAttributes));
+
+    [Fact]
+    public void MathML_PlainTextAndAltTextDoNotConvertTheFormula()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("![$\\foo$](a)", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict };
+        Assert.Contains("\\foo", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Contains("\\foo", MarkdownPlainTextRenderer.ToPlainText(tree, options));
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("x^{")]
+    [InlineData("\\sqrt ")]
+    [InlineData("\\frac{")]
+    [InlineData("\\sqrt[")]
+    public void MathML_NestingIsLimited(string text)
+    {
+        var markdown = "$$\n" + string.Concat(Enumerable.Repeat(text, 10_000)) + "x\n$$\n";
+        var html = ToMathML(markdown);
+        Assert.Contains("<merror>", html);
+        Assert.HasCountLessThan(markdown.Length * 20, html);
+        _ = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict));
+    }
+
+    [Fact]
+    public void DocumentationExample_MathML()
+    {
+        #region MarkdownHtmlRenderer_MathML
+        var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics };
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathML };
+
+        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("$\\frac{x^2}{3}$", parseOptions), options);
+        Assert.Equal("<p><math class=\"math\"><mfrac><msup><mi>x</mi><mn>2</mn></msup><mn>3</mn></mfrac></math></p>\n", html);
+
+        // A command that is not supported is an error in the formula
+        html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("$x + \\unknown$", parseOptions), options);
+        Assert.Equal("<p><math class=\"math\"><mi>x</mi><mo>+</mo><merror><mtext>\\unknown</mtext></merror></math></p>\n", html);
+        #endregion
+    }
+
+    [Fact]
+    public void DocumentationExample_MathMLStrict()
+    {
+        #region MarkdownHtmlRenderer_MathMLStrict
+        var text = "The sum is $x + \\unknown$.";
+        var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict };
+
+        var exception = Assert.Throws<MarkdownMathException>(() => MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("x + \\unknown", exception.Math);
+        Assert.Equal(4, exception.MathPosition);
+        Assert.Equal("$x + \\unknown$", text.Substring(exception.FormulaSpan.Start, exception.FormulaSpan.Length));
+        #endregion
+    }
+
     [Fact]
     public void DocumentationExample_Mathematics()
     {

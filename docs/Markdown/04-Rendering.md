@@ -72,6 +72,13 @@ Assert.Equal("<h1 id=\"comment-1-notes\">Notes</h1>\n<p>See<a id=\"comment-1-fnr
 ```
 <!-- endref -->
 
+## Render the formulas as MathML
+
+[MathRendering](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.MathRendering) writes the formulas of the
+[Mathematics](05-Extensions/12-Mathematics.md) extension as MathML instead of LaTeX. With
+[MathMLStrict](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.MathMLStrict), the LaTeX that is not supported
+throws a [MarkdownMathException](cref:Meziantou.Framework.Markdown.MarkdownMathException).
+
 ## Render plain text
 
 [MarkdownPlainTextRenderer.ToPlainText](cref:Meziantou.Framework.Markdown.MarkdownPlainTextRenderer.ToPlainText(Meziantou.Framework.Markdown.MarkdownSyntaxTree))

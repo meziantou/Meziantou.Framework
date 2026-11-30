@@ -514,6 +514,7 @@ namespace Meziantou.Framework.Markdown
         public string? IdPrefix { get => throw null; init { } }
         public string? LinkRel { get => throw null; init { } }
         public System.Func<string, string>? LinkRewriter { get => throw null; init { } }
+        public Meziantou.Framework.Markdown.MarkdownMathRendering MathRendering { get => throw null; init { } }
         public Meziantou.Framework.Markdown.MarkdownMediaLinkOptions MediaLinks { get => throw null; init { } }
         public System.Collections.Immutable.ImmutableArray<Meziantou.Framework.Markdown.MarkdownHtmlNodeRenderer> NodeRenderers { get => throw null; init { } }
         public bool PragmaLines { get => throw null; init { } }
@@ -665,6 +666,15 @@ namespace Meziantou.Framework.Markdown
         public override string GetPlainText() => throw null;
     }
 
+    public sealed class MarkdownMathException : System.FormatException
+    {
+        public Meziantou.Framework.Language.TextSpan FormulaSpan { get => throw null; }
+        public string? Math { get => throw null; }
+        public int MathPosition { get => throw null; }
+        public MarkdownMathException(string? message) { }
+        public MarkdownMathException(string? message, System.Exception? innerException) { }
+    }
+
     public sealed class MarkdownMathInlineSyntax : Meziantou.Framework.Markdown.MarkdownInlineSyntax
     {
         public Meziantou.Framework.Language.SyntaxToken ClosingDelimiterToken { get => throw null; }
@@ -672,6 +682,13 @@ namespace Meziantou.Framework.Markdown
         public Meziantou.Framework.Language.SyntaxToken OpeningDelimiterToken { get => throw null; }
         public override void Accept(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor visitor) { }
         public override TResult? Accept<TResult>(Meziantou.Framework.Markdown.MarkdownSyntaxVisitor<TResult> visitor) where TResult : default => throw null;
+    }
+
+    public enum MarkdownMathRendering
+    {
+        Latex = 0,
+        MathML = 1,
+        MathMLStrict = 2,
     }
 
     public static class MarkdownMediaHost

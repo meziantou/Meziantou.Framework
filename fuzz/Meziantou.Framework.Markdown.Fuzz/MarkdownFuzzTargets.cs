@@ -98,11 +98,13 @@ public static class MarkdownFuzzTargets
     private static readonly Regex UrlScheme = new("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}"];
 
-    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
+    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\begin{matrix}", "\\end{matrix}", "\\begin{array}{l|c:r}", "\\end{array}", "\\begin{cases}", "\\end{cases}", "\\begin{align}", "\\end{align}", "\\begin{CD}", "\\end{CD}", "\\begin{foo}", "\\end{foo}", "\\begin{", "\\\\[1em]", "\\\\[", "\\cr", "\\hline", "\\hdashline", "\\substack{", "@", "@>", ">", "@VaV", "V", "@=", "@.", "[r]", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
 
-    private static readonly string[] MathMLElements = ["math", "mi", "mn", "mo", "mtext", "mrow", "mfrac", "msqrt", "mroot", "mstyle", "merror", "mpadded", "msub", "msup", "msubsup", "munder", "mover", "munderover"];
+    private static readonly Regex MathMLStyleRegex = new(@"\A(?:text-align:(?:left|right);|border-(?:left|right|top|bottom):0\.06em (?:solid|dashed);|padding(?:-left|-right)?:0;|padding-bottom:(?:0|[0-9.]+em);)+\z", RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
 
-    private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits", "accent", "accentunder", "minsize", "maxsize", "symmetric", "width"];
+    private static readonly string[] MathMLElements = ["math", "mi", "mn", "mo", "mtext", "mrow", "mfrac", "msqrt", "mroot", "mstyle", "merror", "mpadded", "mtable", "mtr", "mtd", "msub", "msup", "msubsup", "munder", "mover", "munderover"];
+
+    private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits", "accent", "accentunder", "minsize", "maxsize", "symmetric", "width", "style"];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -136,14 +138,27 @@ public static class MarkdownFuzzTargets
         using var stringReader = new StringReader(html);
         using var reader = System.Xml.XmlReader.Create(stringReader, new System.Xml.XmlReaderSettings { CheckCharacters = false });
         var document = System.Xml.Linq.XDocument.Load(reader);
+        // The messages are created only for the failures, as each one has the whole input
         foreach (var element in document.Descendants())
         {
             var name = element.Name.LocalName;
             hasError |= name == "merror";
-            FuzzAssert.True(MathMLElements.Contains(name), $"Unknown element {name}: {FuzzAssert.Format(text)}");
+            if (!MathMLElements.Contains(name))
+            {
+                FuzzAssert.Fail($"Unknown element {name}: {FuzzAssert.Format(text)}");
+            }
+
             foreach (var attribute in element.Attributes())
             {
-                FuzzAssert.True(MathMLAttributes.Contains(attribute.Name.LocalName), $"Unknown attribute {attribute.Name}: {FuzzAssert.Format(text)}");
+                if (!MathMLAttributes.Contains(attribute.Name.LocalName))
+                {
+                    FuzzAssert.Fail($"Unknown attribute {attribute.Name}: {FuzzAssert.Format(text)}");
+                }
+
+                if (attribute.Name.LocalName == "style" && !MathMLStyleRegex.IsMatch(attribute.Value))
+                {
+                    FuzzAssert.Fail($"Unknown style {attribute.Value}: {FuzzAssert.Format(text)}");
+                }
             }
 
             var count = name switch
@@ -152,7 +167,10 @@ public static class MarkdownFuzzTargets
                 "msubsup" or "munderover" => 3,
                 _ => -1,
             };
-            FuzzAssert.True(count < 0 || element.Elements().Count() == count, $"Invalid number of children of {name}: {FuzzAssert.Format(text)}");
+            if (count >= 0 && element.Elements().Count() != count)
+            {
+                FuzzAssert.Fail($"Invalid number of children of {name}: {FuzzAssert.Format(text)}");
+            }
         }
 
         try
@@ -169,7 +187,7 @@ public static class MarkdownFuzzTargets
 
     private static IEnumerable<FuzzSeed> GetMathMLSeeds()
     {
-        string[] formulas = ["\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
+        string[] formulas = ["\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "\\begin{pmatrix} a \\\\ \\end{pmatrix}", "\\begin{matrix*}[r] a \\end{matrix*}", "\\begin{cases} a & b \\end{cases}", "\\begin{aligned} a &= b \\end{aligned}", "\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "\\begin{matrix} a \\\\[1em] b \\end{matrix}", "\\begin{matrix} a \\\\[500em] b \\end{matrix}", "\\begin{smallmatrix} a \\end{smallmatrix}", "a \\\\ b", "\\substack{a \\\\ b}", "\\begin{alignat}{2} a & b \\end{alignat}", "\\begin{CD} A @>a>> B \\\\ @VbVV @| \\\\ C @= D \\end{CD}", "\\begin{foo} a & b \\end{foo} c", "\\begin{matrix} a", "\\begin{matrix} a \\end{array}", "\\end{matrix}", "\\begin{array}{x} a \\end{array}", "\\begin{matrix} a \\\\[1foo] b \\end{matrix}", "\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
         return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula));
     }
 

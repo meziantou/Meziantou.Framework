@@ -281,6 +281,21 @@ public sealed class MarkdownSyntaxTreeTests
         AssertMathML("<msub><mo movablelimits=\"true\">\u2211</mo><mi>i</mi></msub>", "\\sum\\nolimits_i");
     }
 
+    [Theory]
+    [InlineData("\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{pmatrix} a \\\\ \\end{pmatrix}", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\">)</mo></mrow>")]
+    [InlineData("\\begin{matrix*}[r] a \\end{matrix*}", "<mtable><mtr><mtd style=\"text-align:right;\"><mi>a</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{cases} a & b \\end{cases}", "<mrow><mo form=\"prefix\" stretchy=\"true\">{</mo><mtable><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable><mo form=\"postfix\" stretchy=\"true\"></mo></mrow>")]
+    [InlineData("\\begin{aligned} a &= b \\end{aligned}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mo>=</mo><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "<mtable><mtr><mtd style=\"text-align:left;border-right:0.06em solid;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>a</mi></mtd><mtd style=\"text-align:right;border-top:0.06em solid;border-bottom:0.06em solid;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{matrix} a \\\\[1em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:1em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{matrix} a \\\\[500em] b \\end{matrix}", "<mtable><mtr><mtd style=\"padding-bottom:100em;\"><mi>a</mi></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{smallmatrix} a \\end{smallmatrix}", "<mstyle scriptlevel=\"1\"><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mstyle>")]
+    [InlineData("a \\\\ b", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:left;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"text-align:left;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\substack{a \\\\ b}", "<mtable><mtr><mtd style=\"padding:0;\"><mi>a</mi></mtd></mtr><mtr><mtd style=\"padding:0;\"><mi>b</mi></mtd></mtr></mtable>")]
+    [InlineData("\\begin{alignat}{2} a & b \\end{alignat}", "<mtable displaystyle=\"true\"><mtr><mtd style=\"text-align:right;padding-right:0;\"><mi>a</mi></mtd><mtd style=\"text-align:left;padding-left:0;\"><mi>b</mi></mtd></mtr></mtable>")]
+    public void MathML_Environments(string math, string expected) => AssertMathML(expected, math);
+
     [Fact]
     public void MathML_SignAfterOperator()
     {
@@ -308,6 +323,12 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\text a", 0, "<merror><mtext>\\text</mtext></merror><mi>a</mi>")]
     [InlineData("\\not{ab}", 0, "<mrow><merror><mtext>\\not</mtext></merror><mrow><mi>a</mi><mi>b</mi></mrow></mrow>")]
     [InlineData("\\big x", 0, "<merror><mtext>\\big</mtext></merror><mi>x</mi>")]
+    [InlineData("\\begin{foo} a & b \\end{foo} c", 0, "<merror><mtext>\\begin{foo} a &amp; b \\end{foo}</mtext></merror><mi>c</mi>")]
+    [InlineData("\\begin{matrix} a", 0, "<mrow><merror><mtext>\\begin{matrix}</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\begin{matrix} a \\end{array}", 17, "<mrow><merror><mtext>\\end{array}</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\end{matrix}", 0, "<merror><mtext>\\end{matrix}</mtext></merror>")]
+    [InlineData("\\begin{array}{x} a \\end{array}", 0, "<mrow><merror><mtext>x</mtext></merror><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow>")]
+    [InlineData("\\begin{matrix} a \\\\[1foo] b \\end{matrix}", 17, "<mtable><mtr><mtd><mi>a</mi><merror><mtext>\\\\[1foo</mtext></merror></mtd></mtr><mtr><mtd><mi>b</mi></mtd></mtr></mtable>")]
     public void MathML_Errors(string math, int position, string expected)
     {
         AssertMathML(expected, math);

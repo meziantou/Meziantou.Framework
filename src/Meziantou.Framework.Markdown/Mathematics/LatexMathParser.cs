@@ -30,7 +30,7 @@ internal sealed partial class LatexMathParser
     public static List<MathMLNode> Parse(string math, bool strict, TextSpan span)
     {
         var parser = new LatexMathParser(math, strict, span);
-        return parser.ParseNodes();
+        return parser.ParseFormula();
     }
 
     /// <summary>Every construct that is not supported goes through this method: it is what strict mode throws for.</summary>
@@ -127,8 +127,14 @@ internal sealed partial class LatexMathParser
     {
         LatexMathTokenKind.End => true,
         LatexMathTokenKind.CloseBrace => _openBraces > 0,
-        LatexMathTokenKind.Command => _openFences > 0 && token.Text is "\\right" or "\\middle",
-        LatexMathTokenKind.Character => _openTextMath > 0 && token.Text == "$",
+        LatexMathTokenKind.Command => token.Text switch
+        {
+            "\\right" or "\\middle" => _openFences > 0,
+            "\\end" => _openTables > 0,
+            _ => IsRowSeparator(token) && (_openTables > 0 || _depth == 0),
+        },
+        LatexMathTokenKind.Alignment => _openTables > 0,
+        LatexMathTokenKind.Character => (_openTextMath > 0 && token.Text == "$") || token.Text == _stopCharacter,
         _ => false,
     };
 
@@ -321,9 +327,12 @@ internal sealed partial class LatexMathParser
     private MathMLNode ParseGroup(LatexMathToken open)
     {
         var alphabet = _alphabet;
+        var stop = _stopCharacter;
+        _stopCharacter = null;
         _openBraces++;
         var nodes = ParseNodes();
         _openBraces--;
+        _stopCharacter = stop;
         _alphabet = alphabet;
         if (Peek().Kind == LatexMathTokenKind.CloseBrace)
         {

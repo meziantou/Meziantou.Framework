@@ -57,6 +57,9 @@ internal sealed partial class LatexMathParser
         return token.Text switch
         {
             "\\left" => ParseFence(token),
+            "\\begin" => ParseEnvironment(token),
+            "\\end" => ParseEnd(token),
+            "\\substack" => ParseSubstack(token),
             "\\right" or "\\middle" => ReportError(token.Text, token.Position, "Delimiter without \\left"),
             "\\big" or "\\bigl" or "\\bigr" or "\\bigm" => ParseBigDelimiter(token, "1.2em"),
             "\\Big" or "\\Bigl" or "\\Bigr" or "\\Bigm" => ParseBigDelimiter(token, "1.8em"),

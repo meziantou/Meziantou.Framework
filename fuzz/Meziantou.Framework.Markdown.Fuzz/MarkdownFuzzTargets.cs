@@ -98,6 +98,12 @@ public static class MarkdownFuzzTargets
     private static readonly Regex UrlScheme = new("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}"];
 
+    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\0", "\n"];
+
+    private static readonly string[] MathMLElements = ["math", "mi", "mn", "mo", "mtext", "mrow", "mfrac", "msqrt", "mroot", "mstyle", "merror", "msub", "msup", "msubsup", "munder", "mover", "munderover"];
+
+    private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits"];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("markdown", data => Parse(data, MarkdownParseOptions.Default)) { Seeds = GetSeeds, Dictionary = Tokens },
@@ -108,8 +114,64 @@ public static class MarkdownFuzzTargets
         new("markdown-escaper", Escape) { Seeds = GetEscaperSeeds, Dictionary = EscaperTokens },
         new("markdown-formatter", Format) { Seeds = GetFormatterSeeds, Dictionary = FormatterTokens },
         new("markdown-syntax-extensions", ParseWithSyntaxExtensions) { Seeds = GetSyntaxExtensionSeeds, Dictionary = SyntaxExtensionTokens },
+        new("markdown-mathml", WriteMathML) { Seeds = GetMathMLSeeds, Dictionary = MathMLTokens },
         new("markdown-abbreviation-matcher", MatchAbbreviations) { Seeds = GetAbbreviationMatcherSeeds, Dictionary = AbbreviationMatcherTokens },
     ];
+
+    // The formula is well-formed MathML, made of known elements and attributes, and strict mode throws exactly when it has an error
+    private static void WriteMathML(ReadOnlySpan<byte> data)
+    {
+        var text = FuzzText.Decode(data);
+        var tree = MarkdownSyntaxTree.ParseText("$$\n" + text + "\n$$\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(tree) == MarkdownHtmlRenderer.ToHtml(tree, new() { MathRendering = MarkdownMathRendering.Latex }), "Latex is the default");
+        if (tree.GetRoot().Blocks is not [MarkdownMathBlockSyntax block])
+        {
+            return;
+        }
+
+        var html = MarkdownHtmlRenderer.ToHtml(tree, new() { MathRendering = MarkdownMathRendering.MathML });
+        var hasError = false;
+        FuzzAssert.True(html.Length <= 256 + (block.Math.Length * 256L), $"The MathML is too long: {FuzzAssert.Format(text)}");
+
+        using var stringReader = new StringReader(html);
+        using var reader = System.Xml.XmlReader.Create(stringReader, new System.Xml.XmlReaderSettings { CheckCharacters = false });
+        var document = System.Xml.Linq.XDocument.Load(reader);
+        foreach (var element in document.Descendants())
+        {
+            var name = element.Name.LocalName;
+            hasError |= name == "merror";
+            FuzzAssert.True(MathMLElements.Contains(name), $"Unknown element {name}: {FuzzAssert.Format(text)}");
+            foreach (var attribute in element.Attributes())
+            {
+                FuzzAssert.True(MathMLAttributes.Contains(attribute.Name.LocalName), $"Unknown attribute {attribute.Name}: {FuzzAssert.Format(text)}");
+            }
+
+            var count = name switch
+            {
+                "mfrac" or "mroot" or "msub" or "msup" or "munder" or "mover" => 2,
+                "msubsup" or "munderover" => 3,
+                _ => -1,
+            };
+            FuzzAssert.True(count < 0 || element.Elements().Count() == count, $"Invalid number of children of {name}: {FuzzAssert.Format(text)}");
+        }
+
+        try
+        {
+            var strict = MarkdownHtmlRenderer.ToHtml(tree, new() { MathRendering = MarkdownMathRendering.MathMLStrict });
+            FuzzAssert.True(!hasError && strict == html, $"Strict mode must throw: {FuzzAssert.Format(text)}");
+        }
+        catch (MarkdownMathException ex)
+        {
+            FuzzAssert.True(hasError, $"Strict mode must not throw: {FuzzAssert.Format(text)}");
+            FuzzAssert.True(ex.MathPosition >= 0 && ex.MathPosition <= block.Math.Length && ex.Math == block.Math && ex.FormulaSpan == block.Span, $"Invalid position: {FuzzAssert.Format(text)}");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetMathMLSeeds()
+    {
+        string[] formulas = ["x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
+        return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula));
+    }
 
     // The labels, one by line, then an empty line and the text: the matcher finds the longest label that starts at each
     // position of the text, as a search of every label there does

@@ -100,6 +100,9 @@ public sealed record MarkdownHtmlRendererOptions
     /// </example>
     public string? IdPrefix { get; init; }
 
+    /// <summary>Gets how the formulas of <see cref="MarkdownExtensions.Mathematics"/> are written. Plain text and the descriptions of the images have the LaTeX.</summary>
+    public MarkdownMathRendering MathRendering { get; init; }
+
     /// <summary>Gets how the images of audio, video, and of the sites that host them are rendered with <see cref="MarkdownExtensions.MediaLinks"/>.</summary>
     public MarkdownMediaLinkOptions MediaLinks { get; init; } = MarkdownMediaLinkOptions.Default;
 

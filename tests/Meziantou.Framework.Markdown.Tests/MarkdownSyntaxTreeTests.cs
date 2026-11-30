@@ -210,6 +210,128 @@ public sealed class MarkdownSyntaxTreeTests
         #endregion
     }
 
+    private static string ToMathML(string markdown, MarkdownMathRendering rendering = MarkdownMathRendering.MathML, MarkdownExtensions extensions = MarkdownExtensions.Mathematics)
+        => MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText(markdown, new MarkdownParseOptions { Extensions = extensions }), new MarkdownHtmlRendererOptions { MathRendering = rendering });
+
+    // The content of <math>, checked to be well-formed and the same in both modes
+    private static void AssertMathML(string expected, string math)
+    {
+        var html = ToMathML("$$\n" + math + "\n$$\n");
+        Assert.Equal("<math class=\"math\" display=\"block\">" + expected + "</math>\n", html);
+        _ = System.Xml.Linq.XElement.Parse(html);
+        if (!html.Contains("<merror>", StringComparison.Ordinal))
+        {
+            Assert.Equal(html, ToMathML("$$\n" + math + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        }
+    }
+
+    [Theory]
+    [InlineData("x", "<mi>x</mi>")]
+    [InlineData("12.5", "<mn>12.5</mn>")]
+    [InlineData("1.", "<mn>1</mn><mi mathvariant=\"normal\">.</mi>")]
+    [InlineData("a<b", "<mi>a</mi><mo>&lt;</mo><mi>b</mi>")]
+    [InlineData("x^2", "<msup><mi>x</mi><mn>2</mn></msup>")]
+    [InlineData("x^23", "<msup><mi>x</mi><mn>2</mn></msup><mn>3</mn>")]
+    [InlineData("x_i^2", "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>")]
+    [InlineData("x^2_i", "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>")]
+    [InlineData("{}^2", "<msup><mrow></mrow><mn>2</mn></msup>")]
+    [InlineData("\\frac12", "<mfrac><mn>1</mn><mn>2</mn></mfrac>")]
+    [InlineData("\\frac{a b}{c}", "<mfrac><mrow><mi>a</mi><mi>b</mi></mrow><mi>c</mi></mfrac>")]
+    [InlineData("\\dfrac ab", "<mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>a</mi><mi>b</mi></mfrac></mstyle>")]
+    [InlineData("{a \\over b}", "<mfrac><mi>a</mi><mi>b</mi></mfrac>")]
+    [InlineData("\\sqrt x", "<msqrt><mi>x</mi></msqrt>")]
+    [InlineData("\\sqrt[3]{x}", "<mroot><mi>x</mi><mn>3</mn></mroot>")]
+    [InlineData("a % comment\nb", "<mi>a</mi><mi>b</mi>")]
+    [InlineData("\\%", "<mi mathvariant=\"normal\">%</mi>")]
+    public void MathML(string math, string expected) => AssertMathML(expected, math);
+
+    [Fact]
+    public void MathML_SignAfterOperator()
+    {
+        AssertMathML("<mi>a</mi><mo>=</mo><mo form=\"prefix\">\u2212</mo><mi>b</mi>", "a=-b");
+        AssertMathML("<mi>a</mi><mo>\u2212</mo><mi>b</mi>", "a-b");
+        AssertMathML("<mi>a</mi><mtext>\u00A0</mtext><mi>b</mi>", "a\\ b");
+        AssertMathML("<mi>a</mi><mtext>\u00A0</mtext>", "a\\");
+        AssertMathML("<msup><mi>f</mi><mo lspace=\"0\" rspace=\"0\">\u2033</mo></msup>", "f''");
+    }
+
+    [Theory]
+    [InlineData("a \\foo b", 2, "<mi>a</mi><merror><mtext>\\foo</mtext></merror><mi>b</mi>")]
+    [InlineData("a}b", 1, "<mi>a</mi><merror><mtext>}</mtext></merror><mi>b</mi>")]
+    [InlineData("{a", 0, "<mrow><mi>a</mi><merror><mtext>{</mtext></merror></mrow>")]
+    [InlineData("a&b", 1, "<mi>a</mi><merror><mtext>&amp;</mtext></merror><mi>b</mi>")]
+    [InlineData("x^", 1, "<msup><mi>x</mi><merror><mtext>^</mtext></merror></msup>")]
+    [InlineData("\\frac{a}", 0, "<mfrac><mi>a</mi><merror><mtext>\\frac</mtext></merror></mfrac>")]
+    [InlineData("x_1_2", 3, "<mrow><msub><mi>x</mi><mn>1</mn></msub><merror><mtext>_</mtext></merror></mrow><mn>2</mn>")]
+    [InlineData("a \\over b \\over c", 10, "<mfrac><mi>a</mi><mrow><mi>b</mi><merror><mtext>\\over</mtext></merror><mi>c</mi></mrow></mfrac>")]
+    [InlineData("\\sqrt[3", 0, "<mroot><merror><mtext>\\sqrt</mtext></merror><mrow><mn>3</mn><merror><mtext>\\sqrt</mtext></merror></mrow></mroot>")]
+    [InlineData("a\\limits", 1, "<mrow><mi>a</mi><merror><mtext>\\limits</mtext></merror></mrow>")]
+    public void MathML_Errors(string math, int position, string expected)
+    {
+        AssertMathML(expected, math);
+
+        var markdown = "$$\n" + math + "\n$$\n";
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict));
+        Assert.Equal(math + "\n", exception.Math);
+        Assert.Equal(position, exception.MathPosition);
+        Assert.Equal(0, exception.FormulaSpan.Start);
+    }
+
+    [Theory]
+    [InlineData("a $\\foo$ b", "$\\foo$")]
+    [InlineData("> - a $\\foo$ b", "$\\foo$")]
+    [InlineData("# a $\\foo$", "$\\foo$")]
+    [InlineData("a|b\n-|-\nc|$\\foo$\n", "$\\foo$")]
+    [InlineData("a[^1]\n\n[^1]: b $\\foo$", "$\\foo$")]
+    [InlineData("+---+--------+\n| a | $\\foo$ |\n+---+--------+\n", "$\\foo$")]
+    public void MathML_StrictSpan(string markdown, string formula)
+    {
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict, MarkdownExtensions.Advanced));
+        Assert.Equal("\\foo", exception.Math);
+        Assert.Equal(0, exception.MathPosition);
+        Assert.Equal(formula, markdown.Substring(exception.FormulaSpan.Start, exception.FormulaSpan.Length));
+        Assert.Contains("line 1, column 1", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_CharactersThatXmlDoesNotAllowAreReplaced()
+    {
+        AssertMathML("<mi>a</mi><mtext>\uFFFD</mtext><mi>b</mi>", "a\u0019b");
+        AssertMathML("<mtext>\uFFFD</mtext>", "\uFFFE");
+        AssertMathML("<mi>\uD835\uDC00</mi>", "\uD835\uDC00");
+    }
+
+    [Fact]
+    public void MathML_Inline() => Assert.Equal("<p>a <math class=\"math\"><mi>x</mi></math> b</p>\n", ToMathML("a $x$ b"));
+
+    [Fact]
+    public void MathML_GenericAttributesDoNotWriteTheDisplayTwice()
+        => Assert.Equal("<p><math id=\"a\" class=\"math b\"><mi>x</mi></math></p>\n", ToMathML("$x${#a .b display=block}", extensions: MarkdownExtensions.Mathematics | MarkdownExtensions.GenericAttributes));
+
+    [Fact]
+    public void MathML_PlainTextAndAltTextDoNotConvertTheFormula()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("![$\\foo$](a)", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict };
+        Assert.Contains("\\foo", MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Contains("\\foo", MarkdownPlainTextRenderer.ToPlainText(tree, options));
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("x^{")]
+    [InlineData("\\sqrt ")]
+    [InlineData("\\frac{")]
+    [InlineData("\\sqrt[")]
+    public void MathML_NestingIsLimited(string text)
+    {
+        var markdown = "$$\n" + string.Concat(Enumerable.Repeat(text, 10_000)) + "x\n$$\n";
+        var html = ToMathML(markdown);
+        Assert.Contains("<merror>", html);
+        Assert.HasCountLessThan(markdown.Length * 20, html);
+        _ = Assert.Throws<MarkdownMathException>(() => ToMathML(markdown, MarkdownMathRendering.MathMLStrict));
+    }
+
     [Fact]
     public void DocumentationExample_Mathematics()
     {

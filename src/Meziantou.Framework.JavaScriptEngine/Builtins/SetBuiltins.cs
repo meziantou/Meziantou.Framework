@@ -54,7 +54,6 @@ internal static class SetBuiltins
         realm.DefineEagerMethod(iteratorPrototype, "next", 0, static (_, thisValue, _, _) => MapBuiltins.CollectionIteratorNext(thisValue, isMapIterator: false)).IteratorStep = static (_, thisValue, out value) => MapBuiltins.CollectionIteratorStep(thisValue, isMapIterator: false, out value);
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Set Iterator", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("Set", constructor);
         return constructor;
     }
 

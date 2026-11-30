@@ -17,7 +17,6 @@ internal static class IntlBuiltins
         var intl = new JsObject(intrinsics.ObjectPrototype);
         intl.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Intl", PropertyFlags.Configurable);
         realm.DefineMethods(intl, IntlMethods);
-        intrinsics.AddGlobal("Intl", intl);
         return intl;
     }
 

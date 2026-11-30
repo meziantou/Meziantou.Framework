@@ -82,7 +82,6 @@ internal static class RegExpBuiltins
         realm.DefineMethod(iteratorPrototype, "next", 0, IteratorNext);
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "RegExp String Iterator", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("RegExp", constructor);
 
         // In the order of FlagAccessorKeys
         AccessorPair[] flagAccessors = [flags, hasIndices, global, ignoreCase, multiline, dotAll, unicode, unicodeSets, sticky];

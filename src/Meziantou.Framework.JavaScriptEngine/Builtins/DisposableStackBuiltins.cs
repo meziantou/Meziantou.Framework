@@ -46,7 +46,6 @@ internal static class DisposableStackBuiltins
         prototype.DefineBuiltIn(WellKnownSymbols.Dispose, dispose);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "DisposableStack", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("DisposableStack", constructor);
         return constructor;
     }
 
@@ -178,7 +177,6 @@ internal static class AsyncDisposableStackBuiltins
         prototype.DefineBuiltIn(WellKnownSymbols.AsyncDispose, disposeAsync);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "AsyncDisposableStack", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("AsyncDisposableStack", constructor);
         return constructor;
     }
 
@@ -302,7 +300,6 @@ internal static class SuppressedErrorBuiltins
         prototype.DefineBuiltIn("message", "");
         prototype.DefineBuiltIn("name", "SuppressedError");
 
-        intrinsics.AddGlobal("SuppressedError", constructor);
         return constructor;
     }
 

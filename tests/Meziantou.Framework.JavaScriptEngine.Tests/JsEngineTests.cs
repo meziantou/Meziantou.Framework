@@ -17,6 +17,73 @@ public sealed class JsEngineTests
         Assert.NotNull(engine);
     }
 
+    // The intrinsics are created on first use: the changes a script made before must not be observable
+    [Theory]
+    [InlineData("Object.prototype.toString = () => 'changed'; Array.prototype.toString.call({ join: 1 })", "[object Object]")]
+    [InlineData("Object.prototype.toString = () => 'changed'; Array.prototype.join = 1; String([])", "[object Array]")]
+    [InlineData("Object.setPrototypeOf(Array.prototype, null); [1, 2].map(x => x * 2).join()", "2,4")]
+    [InlineData("Object.freeze(Array.prototype); [1, 2].map(x => x * 2).join()", "2,4")]
+    [InlineData("Object.freeze(Function.prototype); (function () {}).call.name", "call")]
+    [InlineData("Object.preventExtensions(Object.prototype); ({}).hasOwnProperty.name + Object.keys({ a: 1 })", "hasOwnPropertya")]
+    [InlineData("for (const k of ['constructor', 'next', 'name', 'length', 'prototype']) Object.defineProperty(Object.prototype, k, { set() { throw k; }, get() { throw k; } }); new Map().size + [1].constructor.name", "0Array")]
+    [InlineData("Object.prototype.name = 'changed'; try { null.x; } catch (e) { e.name; }", "TypeError")]
+    [InlineData("Object.getOwnPropertyNames(Error.prototype).join()", "constructor,name,message,toString,stack")]
+    [InlineData("delete Array.prototype.map; typeof [].map", "undefined")]
+    [InlineData("Array.prototype[1] = 'a'; [0, , 2].join()", "0,a,2")]
+    [InlineData("Array.prototype[Symbol.iterator] = function* () { yield 'changed'; }; [...[1]].join()", "changed")]
+    [InlineData("Array = null; [1].constructor.name", "Array")]
+    [InlineData("var Object = 1; ({}).constructor.name", "Object")]
+    [InlineData("delete globalThis.Error; try { null.x; } catch (e) { Object.getPrototypeOf(e.constructor).name; }", "Error")]
+    [InlineData("parseInt === Number.parseInt && parseFloat === Number.parseFloat", "true")]
+    [InlineData("Object.getPrototypeOf(Int8Array.prototype).toString === Array.prototype.toString", "true")]
+    public void LazyIntrinsics_CreationIsNotObservable(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, engine.CreateRealm().Execute(code).ToString());
+
+        // The intrinsics are created before the script runs
+        var realm = engine.CreateRealm();
+        realm.Execute("for (const name of Object.getOwnPropertyNames(globalThis)) globalThis[name]; [].x; ''.x; ({}).x; (() => {}).x;");
+        Assert.Equal(expected, realm.Execute(code).ToString());
+    }
+
+    [Fact]
+    public void GlobalObject_ChangesDoNotAffectTheOtherRealms()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        var other = engine.CreateRealm();
+        const string Names = "Object.getOwnPropertyNames(globalThis).join()";
+        var names = other.Execute(Names).AsString();
+        Assert.Equal(names, realm.Execute(Names).AsString());
+
+        // Deletions, then more properties than the copy of the template has room for, then a removal of half of them
+        realm.Execute("for (const name of Object.getOwnPropertyNames(globalThis)) if (/^[A-Z]/.test(name)) delete globalThis[name]; for (let i = 0; i < 300; i++) globalThis['added' + i] = i; for (let i = 0; i < 300; i += 2) delete globalThis['added' + i]");
+        Assert.Equal("undefined,undefined,299,function", realm.Execute("[typeof Map, typeof added0, added299, typeof parseInt].join()").AsString());
+
+        Assert.Equal(names, other.Execute(Names).AsString());
+        Assert.Equal("function,undefined,0", other.Execute("[typeof Map, typeof added299, new Map().size].join()").AsString());
+        Assert.Equal(names, engine.CreateRealm().Execute(Names).AsString());
+        Assert.Equal("true", other.Execute("Object.getOwnPropertyNames(globalThis).every(name => Object.hasOwn(globalThis, name))").ToString());
+    }
+
+    [Fact]
+    public void GlobalObject_RemoveTheBuiltIns()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        realm.Execute("for (const name of Reflect.ownKeys(this)) delete this[name]");
+        using (engine.Enter())
+        {
+            Assert.Equal(["Infinity", "NaN", "undefined"], realm.GlobalObject.GetOwnPropertyKeys().Select(key => key.AsString()));
+            realm.GlobalObject.ReserveProperties(200);
+            Assert.True(realm.GlobalObject.SetProperty("a", 1));
+        }
+
+        Assert.Equal(1, realm.Execute("a").AsNumber());
+        Assert.Equal("function", engine.CreateRealm().Execute("typeof Object").AsString());
+    }
+
     [Fact]
     public void ObjectOperations()
     {

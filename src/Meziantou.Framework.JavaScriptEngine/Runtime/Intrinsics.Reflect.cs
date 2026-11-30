@@ -2,8 +2,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 
 internal sealed partial class Intrinsics
 {
-    /// <summary>%Reflect%</summary>
-    public JsObject Reflect { get; private set; } = null!;
+    private JsObject? _reflect;
 
-    partial void InitializeReflect() => Reflect = ReflectBuiltins.Initialize(this);
+    /// <summary>%Reflect%, created on first use.</summary>
+    public JsObject Reflect => _reflect ??= ReflectBuiltins.Initialize(this);
 }

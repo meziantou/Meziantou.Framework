@@ -63,7 +63,6 @@ internal static partial class IteratorBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         InitializeProposals(realm, constructor, prototype);
 
-        intrinsics.AddGlobal("Iterator", constructor);
         return constructor;
     }
 

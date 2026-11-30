@@ -119,8 +119,8 @@ versions `ThrowTypeError<T>` for expressions): they create the error object in t
 entry point), `engine.CurrentRealm` is the realm of the running execution context. A call into a built-in function
 switches the current realm to the realm of the function (`JsBuiltinFunction.Call`), and checks the recursion limit.
 
-`JsRealm` owns the `Intrinsics` and the global object. `Intrinsics` is a partial class: the prototype objects are
-created first (constructor of `Intrinsics`), then `Initialize` calls each built-in. `JsRealm.GlobalThis` is the this
+`JsRealm` owns the `Intrinsics` and the global object. `Intrinsics` is a partial class: the intrinsics
+are created on first use, and the globals are listed in `Intrinsics.Globals.cs`. `JsRealm.GlobalThis` is the this
 value of the global code ([[GlobalThisValue]]): the global object, unless the host sets another object with
 `SetGlobalThis` (the WindowProxy of a browser window); the code reads it at run time (`LoadGlobalThis`, the this of the
 sloppy functions called without this value, the indirect evals).
@@ -140,7 +140,6 @@ internal static class MapBuiltins
         realm.DefineMethod(prototype, "get", 1, Get);
         realm.DefineAccessor(prototype, "size", GetSize, setter: null);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Map", PropertyFlags.Configurable);
-        intrinsics.AddGlobal("Map", constructor);
     }
 
     // newTarget is null for [[Call]]
@@ -324,11 +323,17 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   no result object), and `GetIterator` of an array iterates the array without an iterator object while
   `Intrinsics.IsArrayIterationIntact()` (the iterator object is created if something needs it). for-in enumerates the
   shapes (`ForInEnumerator`).
-- Realms: the rarely used built-ins (Intl, Temporal, the binary data built-ins, RegExp, Date, the collections, WeakRef,
-  FinalizationRegistry, Promise, the generators and async functions, the iterator helper prototypes, DisposableStack,
-  AsyncDisposableStack) are created on first use: a lazy global (`AddLazyGlobal`, in the order of the eager globals) and
-  intrinsics whose getters call `EnsureXxx`; the `AddGlobal` calls of their `Initialize` methods are ignored once the
-  intrinsics are initialized (the globals are defined directly on the global object while they are). The built-in
+- Realms: a realm only creates %Object.prototype%, %Function.prototype%, %Array.prototype% (without their properties) and
+  the global object. The other intrinsics are created on first use, by a getter that calls `EnsureXxx`: it creates the
+  prototype, then the constructor and the properties. The properties of these three prototypes are created when their
+  property table is first read (`JsObject.UseLazyProperties`, `Intrinsics.CreateLazyProperties`); a table that has an
+  index does not pay for the check. The creation of an intrinsic must not be observable: a script may have changed or
+  frozen any other object before, so an `Initialize` method must not read a property of an object it does not create,
+  and the prototype of an object must be set when the object is created.
+  The properties of the global object are in one static list, in order (`Intrinsics.Globals.cs`), and nearly all of them
+  are lazy: the table of the global object is a copy of a template, with the same index and hash codes (copied on the
+  first change: `PropertyTable.UnshareIndex`). The built-in
+
   methods are in static tables (`BuiltinMethodTable`, a collection expression of `BuiltinMethod` in the built-in class,
   shared by the realms of the process): `JsRealm.DefineMethods` defines them in order, and their function objects are
   created on first access (one `LazyBuiltinMethodTable` per object and table: the slot of a lazy property has its cell
@@ -346,8 +351,7 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   `JsObject.ReserveProperties` (and read the size of an object with `JsObject.OwnPropertyCount`, as the WebIDL bindings
   of WebPlatform do). A `BuiltinMethodTable` learns the number of properties of the objects that get its methods
   (`PropertyTable.CapacityHint`): the next realms allocate their tables once, at their final size
-  (`JsObject.ReservePropertiesForBuiltIns`, also called before the constants of Math and Number). The global object
-  learns its size the same way.
+  (`JsObject.ReservePropertiesForBuiltIns`, also called before the constants of Math and Number).
 - Host objects: `JsHostObject(prototype, target, hasOrdinaryInternalMethods: true)` creates a host object that uses the
   fast paths (it must not override the methods that read or write properties).
   `JsHostObject.HasCallInternalMethod` gives a host object a [[Call]] internal method (`CallCore`, which runs in the

@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of webcodecs, and why the te
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 35
-- *No reason documented*: 2
+- **NOT IMPLEMENTED**: 37
 
 ## Stable tests
 
@@ -42,7 +41,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`audio-serialization.crossAgentCluster.https.html`](https://wpt.fyi/results/webcodecs/audio-serialization.crossAgentCluster.https.html) | Pass | 7 / 7 |  |  |
 | [`audioDecoder-codec-specific.https.any.js`](https://wpt.fyi/results/webcodecs/audioDecoder-codec-specific.https.any.js) | Error | 162 / 262 | NOT IMPLEMENTED | the AAC decoder: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: adts_aac, mp4_aac); the FLAC decoder: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: flac); the MP3 decoder: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: mp3); the Vorbis decoder: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: vorbis) |
 | [`audioDecoder-pcm-output.https.any.js`](https://wpt.fyi/results/webcodecs/audioDecoder-pcm-output.https.any.js) | Pass | 10 / 10 |  |  |
-| [`audioDecoder-reconfigure.https.any.js`](https://wpt.fyi/results/webcodecs/audioDecoder-reconfigure.https.any.js) | Error | 32 / 52 |  | *No reason documented* |
+| [`audioDecoder-reconfigure.https.any.js`](https://wpt.fyi/results/webcodecs/audioDecoder-reconfigure.https.any.js) | Error | 32 / 52 | NOT IMPLEMENTED | the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of the AAC, FLAC, MP3 and Vorbis decoders (variants: adts_aac, mp4_aac, flac, mp3, vorbis) |
 | [`chunk-serialization.any.js`](https://wpt.fyi/results/webcodecs/chunk-serialization.any.js) | Pass | 3 / 3 |  |  |
 | [`encoded-audio-chunk.any.js`](https://wpt.fyi/results/webcodecs/encoded-audio-chunk.any.js) | Pass | 4 / 4 |  |  |
 | [`encoded-audio-chunk.crossOriginIsolated.https.any.js`](https://wpt.fyi/results/webcodecs/encoded-audio-chunk.crossOriginIsolated.https.any.js) | Pass | 4 / 4 |  |  |
@@ -81,7 +80,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`videoDecoder-codec-specific.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-codec-specific.https.any.js) | Fail | 44 / 322 | NOT IMPLEMENTED | the AV1 codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: av1); the H.264 (AVC) codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: h264); the H.265 (HEVC) codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: h265); the delta frames of `vp8.webm`: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) decode the VP8 key frames only (the VP8 decoder of the lossy WebP images of Meziantou.Framework.Imaging), so the decoder is closed with an `EncodingError` (variants: vp8); the VP9 codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it (variants: vp9) |
 | [`videoDecoder-h264-sei.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-h264-sei.https.any.js) | Fail | 0 / 4 | NOT IMPLEMENTED | the H.264 (AVC) codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it |
 | [`videoDecoder-interlaced-h264.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-interlaced-h264.https.any.js) | Fail | 0 / 2 | NOT IMPLEMENTED | the H.264 (AVC) codec: the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of it |
-| [`videoDecoder-reconfigure.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-reconfigure.https.any.js) | Fail | 0 / 28 |  | *No reason documented* |
+| [`videoDecoder-reconfigure.https.any.js`](https://wpt.fyi/results/webcodecs/videoDecoder-reconfigure.https.any.js) | Fail | 0 / 28 | NOT IMPLEMENTED | the codecs of the WPT runner (`WptMediaCodecBackend`: PCM, G.711, Opus and VP8 key frames) have no managed implementation of the AV1, H.264, H.265 and VP9 codecs (variants: av1, h264_annexb, h264_avc, h265_annexb, h265_hevc, vp9), nor of the VP8 inter frames (variant: vp8) |
 | [`videoFrame-alpha-discard.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha-discard.any.js) | Pass | 28 / 28 |  |  |
 | [`videoFrame-alpha-discard.window.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha-discard.window.js) | Pass | 8 / 8 |  |  |
 | [`videoFrame-alpha.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-alpha.any.js) | Pass | 4 / 4 |  |  |

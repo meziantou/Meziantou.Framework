@@ -126,6 +126,13 @@ public static class EmailFormatDetector
 
     private static EmailFileFormat DetectHeader(ReadOnlySpan<byte> data)
     {
+        // The format does not depend on the bytes after the limit, so that it is the same for the bytes and for a stream of them
+        var truncated = data.Length >= HeaderSize;
+        if (truncated)
+        {
+            data = data[..HeaderSize];
+        }
+
         // [MS-PST] 2.2.2.6: the magic of the header and the magic of the client
         if (data.Length >= 10 && data.StartsWith("!BDN"u8))
         {
@@ -189,14 +196,16 @@ public static class EmailFormatDetector
                 end++;
             }
 
-            return end < data.Length && data[end] == '\n' && IsMessageHeader(data[(end + 1)..]) ? EmailFileFormat.Emlx : EmailFileFormat.Unknown;
+            return end < data.Length && data[end] == '\n' && IsMessageHeader(data[(end + 1)..], truncated) ? EmailFileFormat.Emlx : EmailFileFormat.Unknown;
         }
 
-        return IsMessageHeader(data) ? EmailFileFormat.Eml : EmailFileFormat.Unknown;
+        return IsMessageHeader(data, truncated) ? EmailFileFormat.Eml : EmailFileFormat.Unknown;
     }
 
     /// <summary>Returns whether the data starts with the header fields of an email message, one of them a usual field of a message.</summary>
-    private static bool IsMessageHeader(ReadOnlySpan<byte> data)
+    /// <param name="data">The data.</param>
+    /// <param name="truncated">Whether the data may continue after its end: its last line can be the start of a field name.</param>
+    private static bool IsMessageHeader(ReadOnlySpan<byte> data, bool truncated)
     {
         var knownField = false;
         var fields = 0;
@@ -226,6 +235,11 @@ public static class EmailFormatDetector
             {
                 // RFC 5322 2.2: a field name is printable US-ASCII, without the colon, followed by a colon
                 var colon = line.IndexOf((byte)':');
+                if (colon < 0 && truncated && newLine < 0 && !line.ContainsAnyExceptInRange((byte)33, (byte)126))
+                {
+                    break;
+                }
+
                 if (colon <= 0 || line[..colon].ContainsAnyExceptInRange((byte)33, (byte)126))
                 {
                     return false;

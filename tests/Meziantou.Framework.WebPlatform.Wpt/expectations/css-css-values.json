@@ -1379,7 +1379,7 @@
     "total": 1
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-anonymous-credentials.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-anonymous-negative.sub.html": {
     "total": 1
@@ -1388,7 +1388,7 @@
     "total": 1
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-use-credentials-credentials.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-use-credentials-negative.sub.html": {
     "total": 1
@@ -1397,10 +1397,10 @@
     "total": 1
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-credentials-redirect.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-credentials.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-negative.sub.html": {
     "reftest": "PASS"
@@ -1409,7 +1409,7 @@
     "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials-credentials.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials-negative.sub.html": {
     "reftest": "PASS"

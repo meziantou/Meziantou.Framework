@@ -19,9 +19,8 @@ description: "The results of the web-platform-tests of css/css-backgrounds, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4
+- **BUG**: 5
 - **TEST BUG**: 8
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -209,7 +208,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`background-clip/clip-border-area-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-root.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-area-rounded.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-rounded.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-area-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-solid.html) | Pass | 1 / 1 |  |  |
-| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Fail | 0 / 1 | BUG | `background-clip: border-area text` fills the whole area of the borders, without the gaps of the `dashed` and `double` borders (they are only masked for `border-area` alone, `PushBorderStrokesMask`) |
 | [`background-clip/clip-border-area-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 |  |  |

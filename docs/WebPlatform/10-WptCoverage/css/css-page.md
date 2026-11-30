@@ -19,9 +19,8 @@ description: "The results of the web-platform-tests of css/css-page, and why the
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
+- **BUG**: 3
 - **TEST BUG**: 6
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -230,8 +229,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`page-name-inline-block-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-003-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-margin-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-001-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-002-print.html) | Pass | 1 / 1 |  |  |
-| [`page-name-multicol-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-001-print.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`page-name-multicol-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-001-print.html) | Fail | 0 / 1 | BUG | the named pages do not propagate through the multi-column containers and their column spanners: the forced page breaks around them give 4 pages |
+| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Fail | 0 / 1 | BUG | the named pages do not propagate through the multi-column containers and their column spanners: the forced page breaks around them give 4 pages |
 | [`page-name-orthogonal-writing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-001-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-orthogonal-writing-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-002-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-orthogonal-writing-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-003-print.html) | Pass | 1 / 1 |  |  |

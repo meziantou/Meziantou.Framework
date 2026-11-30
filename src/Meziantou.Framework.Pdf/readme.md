@@ -616,7 +616,7 @@ a signature that does not cover the whole file was followed by incremental updat
 | Situation | Exception |
 | --- | --- |
 | The data is not a PDF document, or it is damaged beyond repair | `InvalidPdfContentException` |
-| The document uses a feature the library does not support (a security handler other than the standard one, a stream filter it does not know, CMYK JPEG data decoded with `PdfStream.GetDecodedData`), or a font cannot be embedded (CFF2 or bitmap outlines, a license that does not allow it) | `UnsupportedPdfFeatureException` |
+| The document uses a feature the library does not support (a security handler other than the standard one, a stream filter it does not know, CMYK JPEG data decoded with `PdfStream.GetDecodedData`), or a font cannot be embedded (bitmap fonts, a license that does not allow it) | `UnsupportedPdfFeatureException` |
 | The document exceeds a limit of `PdfReadOptions` (decoded length of a stream, nesting depth) | `PdfResourceLimitException` |
 | The document is encrypted, and `PdfReadOptions.Password` is neither its user nor its owner password | `PdfPasswordException` |
 
@@ -628,8 +628,8 @@ specification says; a content stream that cannot be decoded throws when its data
 - The public-key security handler needs RSA certificates (no key agreement); the writer encrypts the embedded files with
   the method of the other streams.
 - The standard 14 fonts show the text of `WinAnsiEncoding` (or the encodings of Symbol and ZapfDingbats); an embedded
-  font shows any text it has the glyphs of. The fonts with CFF2 outlines, and the instances of variable fonts, are not
-  embedded. The save checks what the conformance levels require of the document as a whole; the
+  font shows any text it has the glyphs of. The instances of variable fonts are
+  embedded as static fonts, without their hints. The save checks what the conformance levels require of the document as a whole; the
   content (the order of the structure, the colors of the annotations of PDF/A-1, the values of the numbers) follows
   the other rules of the level.
 - The text extraction follows the order of the content, or finds the columns from the blank spaces of the page

@@ -117,6 +117,21 @@ internal sealed class StandardPdfFont : PdfFont
         return width;
     }
 
+    internal override bool HasCharacterWidths => _encoding.Value.HasIntegerWidths;
+
+    internal override bool TryGetCharacterWidth(char character, out int width)
+    {
+        var encoding = _encoding.Value;
+        if (!char.IsSurrogate(character) && encoding.TryGetCode(character, out var code))
+        {
+            width = (int)encoding.Widths[code];
+            return true;
+        }
+
+        width = 0;
+        return false;
+    }
+
     internal override PdfReference GetReference(PdfDocument document)
     {
         if (document.SharedResources.TryGetValue(this, out var reference))
@@ -172,6 +187,8 @@ internal sealed class StandardPdfFont : PdfFont
     /// <summary>The codes of the characters, and the widths of the codes.</summary>
     private sealed class FontEncoding
     {
+        private const double MaxIntegerWidth = 1_000_000;
+
         // The codes of the characters U+0000 to U+00FF, the characters of most texts, without a dictionary lookup: -1 when
         // the font has no glyph for the character
         private readonly short[] _latin1Codes = new short[256];
@@ -181,6 +198,7 @@ internal sealed class StandardPdfFont : PdfFont
         {
             _codes = codes;
             Widths = widths;
+            HasIntegerWidths = Array.TrueForAll(widths, width => width is >= -MaxIntegerWidth and <= MaxIntegerWidth && double.IsInteger(width));
             for (var i = 0; i < _latin1Codes.Length; i++)
             {
                 _latin1Codes[i] = codes.TryGetValue(i, out var code) ? code : (short)-1;
@@ -188,6 +206,9 @@ internal sealed class StandardPdfFont : PdfFont
         }
 
         public double[] Widths { get; }
+
+        /// <summary>Gets a value indicating whether the widths are integers, small enough for a <see cref="double"/> to hold the exact sum of the widths of any text.</summary>
+        public bool HasIntegerWidths { get; }
 
         public bool TryGetCode(int character, out byte code)
         {

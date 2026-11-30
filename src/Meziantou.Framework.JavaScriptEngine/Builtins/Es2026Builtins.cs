@@ -4,12 +4,9 @@ namespace Meziantou.Framework.JavaScriptEngine;
 internal static class Es2026Builtins
 {
     /// <summary>Defines Error.isError; creates the Array.fromAsync function of the realm (it is defined on %Array% by the caller).</summary>
-    public static JsBuiltinFunction Initialize(Intrinsics intrinsics)
-    {
-        var realm = intrinsics.Realm;
-        realm.DefineMethod(intrinsics.GetErrorConstructor(ErrorType.Error), "isError", 1, IsError);
-        return realm.CreateBuiltinFunction("fromAsync", 1, FromAsync);
-    }
+    public static void InitializeError(JsRealm realm, JsObject error) => realm.DefineMethod(error, "isError", 1, IsError);
+
+    public static JsBuiltinFunction CreateFromAsync(JsRealm realm) => realm.CreateBuiltinFunction("fromAsync", 1, FromAsync);
 
     /// <summary>Error.isError(arg): true for the objects that have an [[ErrorData]] internal slot (not the proxies).</summary>
     private static JsValue IsError(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)

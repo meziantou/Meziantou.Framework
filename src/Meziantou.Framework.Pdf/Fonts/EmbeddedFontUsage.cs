@@ -114,7 +114,7 @@ internal sealed class EmbeddedFontUsage
         _writtenVersion = _version;
         _writtenCidSet = writeCidSet;
         var face = _font.Face;
-        var isCff = face.Outlines == FontOutlineKind.Cff;
+        var isCff = face.Outlines is FontOutlineKind.Cff or FontOutlineKind.Cff2;
         var glyphs = _embedAllGlyphs ? new SortedSet<int>(Enumerable.Range(0, face.GlyphCount)) : _glyphs;
 
         // A font embedded whole is not a subset: its name has no tag (9.6.4)
@@ -141,7 +141,7 @@ internal sealed class EmbeddedFontUsage
             flags |= 1;
         }
 
-        if (face.IsItalic || face.ItalicAngle != 0)
+        if (face.IsItalic || _font.ItalicAngle != 0)
         {
             flags |= 64;
         }
@@ -151,8 +151,8 @@ internal sealed class EmbeddedFontUsage
             [PdfNames.Type] = PdfNames.FontDescriptor,
             [PdfNames.FontName] = PdfName.Create(baseFont),
             [PdfNames.Flags] = PdfInteger.Get(flags),
-            [PdfNames.FontBBox] = PdfArray.FromNumbers(Math.Round(_font.Scale(face.XMin), MidpointRounding.AwayFromZero), Math.Round(_font.Scale(face.YMin), MidpointRounding.AwayFromZero), Math.Round(_font.Scale(face.XMax), MidpointRounding.AwayFromZero), Math.Round(_font.Scale(face.YMax), MidpointRounding.AwayFromZero)),
-            [PdfNames.ItalicAngle] = PdfObjectFactory.Number(Math.Round(face.ItalicAngle, 3, MidpointRounding.AwayFromZero)),
+            [PdfNames.FontBBox] = CreateFontBox(glyphs),
+            [PdfNames.ItalicAngle] = PdfObjectFactory.Number(Math.Round(_font.ItalicAngle, 3, MidpointRounding.AwayFromZero)),
             [PdfNames.Ascent] = PdfObjectFactory.Number(Math.Round(_font.Ascent, MidpointRounding.AwayFromZero)),
             [PdfNames.Descent] = PdfObjectFactory.Number(Math.Round(_font.Descent, MidpointRounding.AwayFromZero)),
             [PdfNames.CapHeight] = PdfObjectFactory.Number(Math.Round(_font.CapHeight, MidpointRounding.AwayFromZero)),
@@ -216,7 +216,44 @@ internal sealed class EmbeddedFontUsage
         });
     }
 
-    private static PdfReference Set(PdfDocument document, PdfReference? reference, PdfObject value)
+    /// <summary>
+    /// Creates the box of the font: the one of its <c>head</c> table, which describes the default instance of a variable
+    /// font; for the other instances, the box of the glyphs of the subset.
+    /// </summary>
+    private PdfArray CreateFontBox(SortedSet<int> glyphs)
+    {
+        var face = _font.Face;
+        var box = (face.XMin, face.YMin, face.XMax, face.YMax);
+        if (face.Instance is not null)
+        {
+            var isEmpty = true;
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("Pdf"));
+            foreach (var glyph in glyphs)
+            {
+                try
+                {
+                    if (!face.TryGetGlyphBounds(glyph, scratch, out var bounds))
+                        continue;
+
+                    box = isEmpty
+                        ? (bounds.XMin, bounds.YMin, bounds.XMax, bounds.YMax)
+                        : (Math.Min(box.XMin, bounds.XMin), Math.Min(box.YMin, bounds.YMin), Math.Max(box.XMax, bounds.XMax), Math.Max(box.YMax, bounds.YMax));
+                    isEmpty = false;
+                }
+                catch (FontException)
+                {
+                    // A malformed glyph is empty in the subset
+                }
+            }
+        }
+
+        return PdfArray.FromNumbers(Scale(box.XMin), Scale(box.YMin), Scale(box.XMax), Scale(box.YMax));
+
+        double Scale(int value) => Math.Round(_font.Scale(value), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>Adds an object to a document, or replaces the one that was added before.</summary>
+    internal static PdfReference Set(PdfDocument document, PdfReference? reference, PdfObject value)
     {
         if (reference is null)
             return document.Objects.Add(value);
@@ -282,12 +319,18 @@ internal sealed class EmbeddedFontUsage
             }
         }
 
+        return CreateToUnicode(glyphs.Where(texts.ContainsKey).ToArray(), glyph => texts[glyph]);
+    }
+
+    /// <summary>Creates a <c>ToUnicode</c> CMap (9.10.3) of codes on two bytes.</summary>
+    internal static byte[] CreateToUnicode(int[] entries, Func<int, string> getText)
+    {
         var builder = new StringBuilder();
         builder.Append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
         builder.Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
         builder.Append("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
         builder.Append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
-        var entries = glyphs.Where(texts.ContainsKey).ToArray();
+
         for (var start = 0; start < entries.Length; start += MaxEntriesPerSection)
         {
             var count = Math.Min(MaxEntriesPerSection, entries.Length - start);
@@ -295,7 +338,7 @@ internal sealed class EmbeddedFontUsage
             for (var i = start; i < start + count; i++)
             {
                 builder.Append('<').Append(entries[i].ToString("X4", CultureInfo.InvariantCulture)).Append("> <");
-                foreach (var c in texts[entries[i]])
+                foreach (var c in getText(entries[i]))
                 {
                     builder.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
                 }

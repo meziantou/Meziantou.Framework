@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Encodings;
 
@@ -38,11 +39,30 @@ internal static class FormUrlEncoded
 
         return output;
 
+        // The "UTF-8 decode without BOM" of the standard keeps the byte order mark and replaces the invalid sequences by
+        // U+FFFD (maximal subparts), as the BCL does
         static string Decode(ReadOnlySpan<byte> value)
         {
-            var copy = value.ToArray();
-            copy.AsSpan().Replace((byte)'+', (byte)' ');
-            return WebEncodingRegistry.CreateDecoder(WebEncodingId.Utf8).DecodeToString(PercentEncoding.PercentDecode(copy));
+            if (!value.ContainsAny((byte)'+', (byte)'%'))
+                return Encoding.UTF8.GetString(value);
+
+            const int StackBufferLength = 256;
+            byte[]? rented = null;
+            var buffer = value.Length <= StackBufferLength ? stackalloc byte[StackBufferLength] : (rented = ArrayPool<byte>.Shared.Rent(value.Length));
+            try
+            {
+                // The + are replaced before the percent-decoding: an encoded + (%2B) is kept
+                var bytes = buffer[..value.Length];
+                value.Replace(bytes, (byte)'+', (byte)' ');
+                return Encoding.UTF8.GetString(bytes[..PercentEncoding.PercentDecode(bytes, bytes)]);
+            }
+            finally
+            {
+                if (rented is not null)
+                {
+                    ArrayPool<byte>.Shared.Return(rented);
+                }
+            }
         }
     }
 

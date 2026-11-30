@@ -792,7 +792,6 @@
     "total": 3,
     "failures": {
       "location.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL",
-      "location.reload() with same-origin server redirect preserves key, id, and state": "FAIL",
       "navigation.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL"
     }
   },

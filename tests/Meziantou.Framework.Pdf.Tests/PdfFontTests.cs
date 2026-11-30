@@ -350,6 +350,254 @@ public sealed class PdfFontTests
         Assert.False(subsetFace.TryGetGlyphBounds(removed, scratch, out _));
     }
 
+    [Theory]
+    [InlineData("noto-sans-variable/NotoSans-Variable.subset.ttf", 0)]
+    [InlineData("noto-sans-variable/NotoSans-Variable.subset.ttf", 1)]
+    [InlineData("text-rendering-tests/TestGVAR-Composite-0.ttf", 1)]
+    [InlineData("text-rendering-tests/TestGVARFour.ttf", 0)]
+    [InlineData("text-rendering-tests/TestGVARNine.ttf", 1)]
+    [InlineData("synthetic/variable.ttf", 1)]
+    [InlineData("synthetic/variable.axes.ttf", 1)]
+    [InlineData("synthetic/variable.phantom.ttf", 1)]
+    [InlineData("synthetic/variable-charstrings.otf", 1)]
+    [InlineData("noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf", -1)]
+    [InlineData("noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf", 0)]
+    [InlineData("noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf", 1)]
+    [InlineData("text-rendering-tests/AdobeVFPrototype-Subset.otf", 1)]
+    public void SubsetOfAnInstanceHasTheOutlinesOfTheInstance(string fontPath, double position)
+    {
+        var root = LoadFace(fontPath);
+        Assert.NotEmpty(root.Axes.ToArray());
+        var coordinates = new int[root.Axes.Length];
+        for (var i = 0; i < coordinates.Length; i++)
+        {
+            // -1 is the default instance, 0 and 1 are near the ends of the axes
+            var axis = root.Axes[i];
+            coordinates[i] = position < 0 ? axis.Default : (int)(axis.Minimum + ((axis.Maximum - (double)axis.Minimum) * (0.1 + (0.8 * position))));
+        }
+
+        var face = root.WithCoordinates(coordinates);
+        Assert.Equal(position >= 0, face.Instance is not null);
+        var glyphs = Enumerable.Range(0, Math.Min(face.GlyphCount, 300)).ToArray();
+        var isTrueType = face.Outlines is FontOutlineKind.TrueType;
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in new[] { FontTags.Cmap, FontTags.Head, FontTags.Hhea, FontTags.Maxp, FontTags.Hmtx, FontTags.Os2, FontTags.Name, FontTags.Post })
+        {
+            if (root.TryGetTable(tag, out var table))
+            {
+                tables[tag] = table.ToArray();
+            }
+        }
+
+        if (isTrueType)
+        {
+            var program = FontSubsetter.SubsetTrueType(face, glyphs);
+            for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(program.AsSpan(4)); i++)
+            {
+                var record = program.AsSpan(12 + (i * 16));
+                tables[BinaryPrimitives.ReadUInt32BigEndian(record)] = program.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..])).ToArray();
+            }
+        }
+        else
+        {
+            tables[FontTags.Cff] = FontSubsetter.SubsetCff(face, glyphs, "ABCDEF+Subset");
+        }
+
+        Assert.DoesNotContain(FontTags.Gvar, tables.Keys);
+        Assert.DoesNotContain(FontTags.Fvar, tables.Keys);
+        var subset = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(isTrueType ? 0x00010000u : FontTags.OpenTypeCff, tables), root.Data.Environment));
+
+        // A point is rounded to a font unit, and an on-curve point that is implied is the middle of two rounded points
+        var tolerance = isTrueType ? 0.5 : 1.0 / 65536;
+        var outlines = 0;
+        foreach (var glyph in glyphs)
+        {
+            if (isTrueType)
+            {
+                Assert.Equal(face.GetAdvanceWidth(glyph), subset.GetAdvanceWidth(glyph));
+            }
+
+            var expected = Decode(face, glyph);
+            var actual = Decode(subset, glyph);
+            Assert.Equal(expected.Operators, actual.Operators);
+            outlines += expected.Operators.Length > 0 ? 1 : 0;
+            for (var i = 0; i < expected.Coordinates.Count; i++)
+            {
+                Assert.InRange(actual.Coordinates[i] - expected.Coordinates[i], -tolerance - 1e-9, tolerance + 1e-9);
+            }
+        }
+
+        Assert.True(outlines > 0);
+
+        static (string Operators, List<double> Coordinates) Decode(FontFace face, int glyph)
+        {
+            var sink = new OutlineRecorder();
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+            var budget = new GlyphBudget(face.Data.Limits);
+            face.DecodeOutline(glyph, sink, scratch, ref budget);
+            return (sink.Operators.ToString(), sink.Coordinates);
+        }
+    }
+
+    [Fact]
+    public void AMalformedGlyphOfAnInstanceIsEmptyInItsSubset()
+    {
+        var face = LoadFace("noto-sans-variable/NotoSans-Variable.subset.ttf");
+        var a = face.MapCodePoint('A');
+        var b = face.MapCodePoint('B');
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in face.TableTags)
+        {
+            Assert.True(face.TryGetTable(tag, out var table));
+            tables[tag] = table.ToArray();
+        }
+
+        // The last point of the first contour of A is beyond the end of its data
+        var isLong = BinaryPrimitives.ReadInt16BigEndian(tables[FontTags.Head].AsSpan(50)) != 0;
+        var offset = isLong ? (int)BinaryPrimitives.ReadUInt32BigEndian(tables[FontTags.Loca].AsSpan(a * 4)) : BinaryPrimitives.ReadUInt16BigEndian(tables[FontTags.Loca].AsSpan(a * 2)) * 2;
+        BinaryPrimitives.WriteUInt16BigEndian(tables[FontTags.Glyf].AsSpan(offset + 10), 0xFFF0);
+        var malformed = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+        var axes = new int[face.Axes.Length];
+        for (var i = 0; i < axes.Length; i++)
+        {
+            axes[i] = face.Axes[i].Maximum;
+        }
+
+        var font = PdfFont.FromFace(malformed.WithCoordinates(axes));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().BeginText().SetFont(font, 12).ShowGlyphs([new PdfGlyph(a, 0, 0), new PdfGlyph(b, 10, 0)], "AB").EndText();
+
+        Assert.Equal("AB", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void InstancesOfAVariableFontAreDistinctFonts()
+    {
+        var root = LoadFace("noto-sans-variable/NotoSans-Variable.subset.ttf");
+        var light = PdfFont.FromFace(root.WithCoordinates([300 << 16]));
+        var black = PdfFont.FromFace(root.WithCoordinates([900 << 16]));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawText("ABe", light, 12, 50, 800)
+            .DrawText("ABe", black, 12, 50, 780);
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        Assert.NotEqual(light.PostScriptName, black.PostScriptName);
+        Assert.Contains("_300wght", light.PostScriptName);
+        Assert.Contains("_900wght", black.PostScriptName);
+        Assert.True(black.GetTextWidth("ABe", 12) > light.GetTextWidth("ABe", 12));
+        Assert.Equal("ABe\nABe", page.ExtractText());
+        Assert.HasCount(2, page.Resources!.Get<PdfDictionary>(PdfNames.Font)!.Keys);
+    }
+
+    [Fact]
+    public void CffTwoFontIsEmbeddedAsCff()
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf");
+        var face = LoadFace("noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf");
+        var text = string.Concat(Enumerable.Range(0x21, 0xFFFF - 0x21).Where(c => c is < 0xD800 or > 0xDFFF && face.MapCodePoint(c) != 0).Take(5).Select(char.ConvertFromUtf32));
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText(text, font, 12, 50, 800);
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        var type0 = Assert.IsType<PdfDictionary>(fonts.GetResolved(Assert.Single(fonts.Keys)));
+        var cidFont = Assert.IsType<PdfDictionary>(type0.Get<PdfArray>(PdfNames.DescendantFonts)!.GetResolved(0));
+        Assert.Equal("CIDFontType0", cidFont.GetName(PdfNames.Subtype)!.Value);
+        Assert.Equal(text, page.ExtractText());
+    }
+
+    [Theory]
+    [InlineData(0x0002)]
+    [InlineData(0x0200)]
+    public void EmbeddingRestrictionsCanBeIgnored(int fsType)
+    {
+        var data = File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var record = 12;
+        while (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(record)) != FontTags.Os2)
+        {
+            record += 16;
+        }
+
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(record + 8)) + 8), (ushort)fsType);
+
+        Assert.Throws<UnsupportedPdfFeatureException>(() => PdfFont.Load(data));
+        var font = PdfFont.Load(data, 0, new PdfFontOptions { IgnoreEmbeddingRestrictions = true });
+        Assert.True(font.CanEncode("A"));
+    }
+
+    [Fact]
+    public void InvisibleText()
+    {
+        const string Family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
+        const string Flag = "\U0001F1EB\U0001F1F7";
+        const string SkinTone = "\U0001F44D\U0001F3FD";
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+
+        #region Pdf_DrawInvisibleText
+        // An emoji drawn as an image, over the text it stands for
+        page.CreateContentBuilder()
+            .DrawInvisibleText([new PdfTextCluster(Family, X: 0, Y: 0, Width: 20), new PdfTextCluster("ok", X: 20, Y: 0, Width: 15)], fontSize: 16, PdfMatrix.CreateTranslation(50, 700));
+        #endregion
+
+        page.CreateContentBuilder().DrawInvisibleText([new(Flag, 0, 0, 16), new(SkinTone, 16, 0, 0)], 16, PdfMatrix.CreateTranslation(50, 600));
+
+        var reopened = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(Family + "ok\n" + Flag + SkinTone, reopened.Pages[0].ExtractText());
+
+        // Nothing is painted
+        using var image = PdfRenderer.RenderPage(reopened.Pages[0], new PdfRenderOptions { Dpi = 36, UseSystemFonts = false });
+        for (var y = 0; y < image.Height; y++)
+        {
+            for (var x = 0; x < image.Width; x++)
+            {
+                Assert.Equal(new Meziantou.Framework.Imaging.Rgba32(255, 255, 255, 255), image.Frames[0][x, y]);
+            }
+        }
+    }
+
+    [Fact]
+    public void InvisibleTextKeepsTheGraphicsStateAndLeavesOutWhatCannotBeText()
+    {
+        var font = PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var document = new PdfDocument();
+        var builder = document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawText("A", font, 12, 50, 800);
+        builder.DrawInvisibleText([new("\uFEFF\uD800\u0001b\uE000", 0, 0, 10)], 12, PdfMatrix.CreateTranslation(50, 780));
+        builder.DrawInvisibleText([new("\u0001", 0, 0, 10)], 12, PdfMatrix.Identity);
+        builder.BeginText().MoveTextPosition(50, 760).ShowText("B").EndText();
+
+        Assert.Equal("A\nb\uE000\nB", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.DrawInvisibleText([], 0, PdfMatrix.Identity));
+        Assert.Throws<ArgumentException>(() => builder.DrawInvisibleText([new("a", 0, 0, -1)], 12, PdfMatrix.Identity));
+        Assert.Throws<ArgumentException>(() => builder.DrawInvisibleText([new("a", double.NaN, 0, 1)], 12, PdfMatrix.Identity));
+    }
+
+    private sealed class OutlineRecorder : OutlineSink
+    {
+        public System.Text.StringBuilder Operators { get; } = new();
+
+        public List<double> Coordinates { get; } = [];
+
+        public override void MoveTo(double x, double y) => Add('M', x, y);
+
+        public override void LineTo(double x, double y) => Add('L', x, y);
+
+        public override void QuadraticTo(double controlX, double controlY, double x, double y) => Add('Q', controlX, controlY, x, y);
+
+        public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y) => Add('C', control1X, control1Y, control2X, control2Y, x, y);
+
+        public override void Close() => Operators.Append('Z');
+
+        private void Add(char value, params ReadOnlySpan<double> coordinates)
+        {
+            Operators.Append(value);
+            Coordinates.AddRange(coordinates);
+        }
+    }
+
     [Fact]
     public void SubsetOfGlyphsThatOverlapIsBounded()
     {
@@ -374,6 +622,45 @@ public sealed class PdfFontTests
         var overlapping = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
 
         Assert.Throws<InvalidFontException>(() => FontSubsetter.SubsetTrueType(overlapping, Enumerable.Range(0, face.GlyphCount)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    public void AGlyphShorterThanItsHeaderIsEmptyInTheSubset(int length)
+    {
+        var face = LoadFace("noto-sans/NotoSans-Regular.subset.ttf");
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in face.TableTags)
+        {
+            Assert.True(face.TryGetTable(tag, out var table));
+            tables[tag] = table.ToArray();
+        }
+
+        // Every glyph is empty but the glyph 1, whose data is too short
+        var loca = new byte[(face.GlyphCount + 1) * 4];
+        for (var glyph = 2; glyph <= face.GlyphCount; glyph++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)length);
+        }
+
+        tables[FontTags.Loca] = loca;
+        BinaryPrimitives.WriteInt16BigEndian(tables[FontTags.Head].AsSpan(50), 1);
+        var truncated = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+
+        var program = FontSubsetter.SubsetTrueType(truncated, [1]);
+
+        for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(program.AsSpan(4)); i++)
+        {
+            var record = program.AsSpan(12 + (i * 16));
+            tables[BinaryPrimitives.ReadUInt32BigEndian(record)] = program.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..])).ToArray();
+        }
+
+        var subset = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        Assert.False(truncated.TryGetGlyphBounds(1, scratch, out _));
+        Assert.False(subset.TryGetGlyphBounds(1, scratch, out _));
+        Assert.Empty(tables[FontTags.Glyf]);
     }
 
     [Fact]
@@ -475,7 +762,7 @@ public sealed class PdfFontTests
         var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
 
         Assert.Single(page.Resources!.Get<PdfDictionary>(PdfNames.Font)!);
-        Assert.Equal("", page.ExtractText().Trim('�'));
+        Assert.Equal("", page.ExtractText().Trim('\uFFFD'));
     }
 
     [Fact]

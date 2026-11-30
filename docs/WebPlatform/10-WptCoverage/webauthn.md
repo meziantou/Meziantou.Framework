@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of webauthn, and why the tes
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 5
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 6
 
 ## Stable tests
 
@@ -86,5 +85,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative `publickey-credentials-remote-client-data-json` permission |
 | [`remote-desktop-client-override.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-desktop-client-override.tentative.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the `remoteDesktopClientOverride` extension input of a Chromium proposal (WebAuthn Level 3 defines the `remoteClientDataJSON` extension instead): it is not a member of `AuthenticationExtensionsClientInputs`, so it is ignored and the ceremonies succeed |

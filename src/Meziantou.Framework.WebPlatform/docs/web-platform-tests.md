@@ -708,9 +708,8 @@ still fails.
 
 ## Skipped tests
 
-`wpt-skip.json` lists the tests that are not run, with their reasons in the format of `wpt-reasons.json` (e.g. the JavaScript
-engine stress tests `dom/nodes/NodeList-static-length-getter-tampered-*`, ~18 s per test in a Release build, which do
-not test the DOM: `PERFORMANCE`). Prefer expectations: a skipped test cannot detect regressions.
+`wpt-skip.json` lists the tests that are not run, with their reasons in the format of `wpt-reasons.json` (e.g. a
+reftest whose screenshot is taken during an animation: `FLAKY`). Prefer expectations: a skipped test cannot detect regressions.
 
 ## IDL coverage
 

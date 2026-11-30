@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of css/css-typed-om, and why
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 290 | 319 | 0 | 91% |
-| [Tentative](#tentative-tests) | 39 | 44 | 0 | 89% |
+| [Tentative](#tentative-tests) | 41 | 44 | 0 | 93% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **345** | **379** | **0** | **91%** |
+| **All** | **347** | **379** | **0** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 32
+- **TEST BUG**: 30
 - **NOT IMPLEMENTED**: 2
 
 ## Stable tests
@@ -368,14 +368,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`stylevalue-subclasses/cssTransformValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTransformValue.tentative.html) | Pass | 8 / 8 |  |  |
 | [`stylevalue-subclasses/cssTranslate.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/cssTranslate.tentative.html) | Pass | 23 / 23 |  |  |
 | [`stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/add-two-types.tentative.any.js) | Pass | 84 / 84 |  |  |
-| [`stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js) | Fail | 67 / 201 | TEST BUG | the `.any.js` worker variants use the `CSS` namespace (`CSS.px()`...), which is not exposed in the workers: `namespace CSS` is `[Exposed=Window]` (https://drafts.csswg.org/cssom-1/#namespacedef-css) and the partial namespace of the numeric factory functions (https://drafts.css-houdini.org/css-typed-om-1/#numeric-factory) adds no exposure |
+| [`stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/arithmetic.tentative.any.js) | Pass | 201 / 201 |  |  |
 | [`stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/create-a-type.tentative.any.js) | Pass | 24 / 24 |  |  |
 | [`stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssMathValue.tentative.html) | Pass | 23 / 23 |  |  |
 | [`stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/cssnumericvalue-multiply-two-types.tentative.any.js) | Pass | 21 / 21 |  |  |
 | [`stylevalue-subclasses/numeric-objects/equals.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/equals.tentative.html) | Pass | 11 / 11 |  |  |
 | [`stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/numeric-factory.tentative.html) | Pass | 34 / 34 |  |  |
 | [`stylevalue-subclasses/numeric-objects/parse.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/parse.tentative.html) | Pass | 23 / 23 |  |  |
-| [`stylevalue-subclasses/numeric-objects/to.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/to.tentative.any.js) | Fail | 21 / 57 | TEST BUG | the `.any.js` worker variants use the `CSS` namespace (`CSS.px()`...), which is not exposed in the workers: `namespace CSS` is `[Exposed=Window]` (https://drafts.csswg.org/cssom-1/#namespacedef-css) and the partial namespace of the numeric factory functions (https://drafts.css-houdini.org/css-typed-om-1/#numeric-factory) adds no exposure |
+| [`stylevalue-subclasses/numeric-objects/to.tentative.any.js`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/to.tentative.any.js) | Pass | 57 / 57 |  |  |
 | [`stylevalue-subclasses/numeric-objects/toSum.tentative.html`](https://wpt.fyi/results/css/css-typed-om/stylevalue-subclasses/numeric-objects/toSum.tentative.html) | Pass | 11 / 11 |  |  |
 | [`the-stylepropertymap/append-space-separated.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/append-space-separated.tentative.html) | Fail | 4 / 8 | NOT IMPLEMENTED | `StylePropertyMap.append()` on the space-separated list-valued properties such as `filter`: only the comma-separated lists are list-valued, so `append('filter', ...)` throws a TypeError |
 | [`the-stylepropertymap/computed/computed.tentative.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/computed/computed.tentative.html) | Pass | 7 / 7 |  |  |

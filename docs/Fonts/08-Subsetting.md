@@ -34,7 +34,18 @@ static byte[] Subset(FontFace face, string text)
 | Method | Outlines | Result |
 | --- | --- | --- |
 | [SubsetTrueType](cref:Meziantou.Framework.Fonts.FontSubsetter.SubsetTrueType) | TrueType ([FontOutlineKind.TrueType](cref:Meziantou.Framework.Fonts.FontOutlineKind.TrueType)) | A font file with the `glyf` and `loca` tables rebuilt, the metrics tables (`head`, `hhea`, `hmtx`, `maxp`), `OS/2` and `name`, a `post` table without glyph names, and the instructions when `keepHinting` is set |
+| [SubsetCff](cref:Meziantou.Framework.Fonts.FontSubsetter.SubsetCff) | CFF2 ([FontOutlineKind.Cff2](cref:Meziantou.Framework.Fonts.FontOutlineKind.Cff2)) | The same kind of `CFF` table, with charstrings written from the outlines: they have no subroutine and no hint |
 | [SubsetCff](cref:Meziantou.Framework.Fonts.FontSubsetter.SubsetCff) | CFF ([FontOutlineKind.Cff](cref:Meziantou.Framework.Fonts.FontOutlineKind.Cff)) | A CID-keyed `CFF` table whose CIDs are the glyph identifiers: the charstrings of the glyphs that are not kept end at once, and the subroutines are kept whole. The hints are kept: the stem hints and the hint masks of the charstrings, and the alignment zones and the stem widths of the private DICTs |
 
 The result is a font program to embed, not a font to install: it has no character map and no layout tables. A method
 called with a face whose outlines are of the other kind throws an `ArgumentException`.
+
+## Subset an instance of a variable font
+
+The subset of an instance of a [variable font](05-VariableFonts.md) is a static font: the glyphs and the advances are
+those of the instance, and no table varies them. Formats that have no variable fonts, such as PDF, can embed it.
+
+- The points of TrueType outlines are rounded to font units, and the composite glyphs become simple glyphs. The
+  instructions are never kept, even when `keepHinting` is set.
+- A glyph that is malformed, or too large for the format, is empty.
+- The default instance of a font with TrueType outlines is subset like a static font.

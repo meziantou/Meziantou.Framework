@@ -1030,6 +1030,15 @@ public partial class HtmlElement
 
     private partial string ComputeAutocapitalize();
 
+    /// <summary>Gets or sets the value of the <c>customelementregistry</c> content attribute.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/dom.html#dom-htmlcustomelementregistry"/>
+    [IdlMember("htmlCustomElementRegistry", "https://html.spec.whatwg.org/multipage/dom.html#dom-htmlcustomelementregistry")]
+    public string HtmlCustomElementRegistry
+    {
+        get => Reflection.GetString(this, "customelementregistry");
+        set => Reflection.SetString(this, "customelementregistry", value);
+    }
+
     /// <summary>Gets or sets the value of the <c>popover</c> content attribute, limited to the known values (the canonical keyword, or the default value).</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/popover.html#dom-popover"/>
     [IdlMember("popover", "https://html.spec.whatwg.org/multipage/popover.html#dom-popover")]

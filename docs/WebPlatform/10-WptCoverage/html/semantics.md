@@ -19,15 +19,14 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
+- **BUG**: 3
 - **TEST BUG**: 57
-- **NOT IMPLEMENTED**: 301
+- **NOT IMPLEMENTED**: 305
 - **REQUIRES**: 2
   - `layout`: 1
   - `media`: 1
 - **TEST RUNNER**: 2
 - **OUT OF SCOPE**: 1
-- *No reason documented*: 6
 
 ## Stable tests
 
@@ -793,7 +792,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html) | Fail | 178 / 179 | TEST BUG | `(min-width:calc(0))` is expected to match, but `calc(0)` is a `<number>`, not a `<length>` (only a literal unitless zero is a length), so the media feature is invalid (Chrome also fails) |
 | [`embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html) | Fail | 178 / 179 | TEST BUG | `(min-width:calc(0))` is expected to match, but `calc(0)` is a `<number>`, not a `<length>` (only a literal unitless zero is a length), so the media feature is invalid (Chrome also fails) |
 | [`embedded-content/the-img-element/sizes/sizes-auto-dynamic-attributes.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-dynamic-attributes.html) | Pass | 3 / 3 |  |  |
-| [`embedded-content/the-img-element/sizes/sizes-auto-parsing.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-parsing.html) | Fail | 9 / 14 |  | *No reason documented* |
+| [`embedded-content/the-img-element/sizes/sizes-auto-parsing.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-parsing.html) | Fail | 9 / 14 | BUG | a `source` element without a `sizes` attribute does not use the `sizes` of its `img`, and an entry with a media condition and `auto` is not rejected in the `sizes` of a `source` element |
 | [`embedded-content/the-img-element/sizes/sizes-auto-resize-observer-removes-auto.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-resize-observer-removes-auto.html) | Pass | 1 / 1 |  |  |
 | [`embedded-content/the-img-element/sizes/sizes-auto-unrendered.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-unrendered.html) | Pass | 15 / 15 |  |  |
 | [`embedded-content/the-img-element/sizes/sizes-auto.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto.html) | Pass | 74 / 74 |  |  |
@@ -903,7 +902,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/form-control-infrastructure/association.window.js`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/association.window.js) | Pass | 1 / 1 |  |  |
 | [`forms/form-control-infrastructure/form-attribute-tree-mutations.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html) | Pass | 7 / 7 |  |  |
 | [`forms/form-control-infrastructure/form-named-items-non-descendant.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html) | Pass | 4 / 4 |  |  |
-| [`forms/form-control-infrastructure/form-removal-resets-form-owner.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html) | Fail | 10 / 12 |  | *No reason documented* |
+| [`forms/form-control-infrastructure/form-removal-resets-form-owner.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html) | Fail | 10 / 12 | BUG | 2 of 12 subtests: moving a form elsewhere with `appendChild()` does not reset the form owner of the controls that it leaves behind |
 | [`forms/form-control-infrastructure/form.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form.html) | Pass | 17 / 17 |  |  |
 | [`forms/form-control-infrastructure/form_attribute.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form_attribute.html) | Pass | 100 / 100 |  |  |
 | [`forms/form-control-infrastructure/form_owner_and_table.html`](https://wpt.fyi/results/html/semantics/forms/form-control-infrastructure/form_owner_and_table.html) | Pass | 1 / 1 |  |  |
@@ -1465,9 +1464,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`interactive-elements/the-summary-element/interactive-content.html`](https://wpt.fyi/results/html/semantics/interactive-elements/the-summary-element/interactive-content.html) | Pass | 34 / 34 |  |  |
 | [`interactive-elements/the-summary-element/summary-untrusted-key-event.html`](https://wpt.fyi/results/html/semantics/interactive-elements/the-summary-element/summary-untrusted-key-event.html) | Pass | 2 / 2 |  |  |
 | [`interfaces.html`](https://wpt.fyi/results/html/semantics/interfaces.html) | Pass | 438 / 438 |  |  |
-| [`links/downloading-resources/download-referrerpolicy-navigate-event.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html) | Fail | 0 / 2 |  | *No reason documented* |
-| [`links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html) | Fail | 2 / 4 |  | *No reason documented* |
-| [`links/downloading-resources/download-referrerpolicy.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy.html) | Fail | 4 / 10 |  | *No reason documented* |
+| [`links/downloading-resources/download-referrerpolicy-navigate-event.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the referrer policy of the downloads (`<a download>`, https://html.spec.whatwg.org/multipage/links.html#downloading-hyperlinks): the `referrerpolicy` and `rel=noreferrer` attributes of the hyperlink are ignored |
+| [`links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html) | Fail | 2 / 4 | NOT IMPLEMENTED | the referrer policy of the downloads (`<a download>`, https://html.spec.whatwg.org/multipage/links.html#downloading-hyperlinks): the `referrerpolicy` and `rel=noreferrer` attributes of the hyperlink are ignored |
+| [`links/downloading-resources/download-referrerpolicy.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/download-referrerpolicy.html) | Fail | 4 / 10 | NOT IMPLEMENTED | the referrer policy of the downloads (`<a download>`, https://html.spec.whatwg.org/multipage/links.html#downloading-hyperlinks): the `referrerpolicy` and `rel=noreferrer` attributes of the hyperlink are ignored |
 | [`links/downloading-resources/header-origin-no-referrer-when-downgrade.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html) | Pass | 1 / 1 |  |  |
 | [`links/downloading-resources/header-origin-no-referrer.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/header-origin-no-referrer.html) | Pass | 1 / 1 |  |  |
 | [`links/downloading-resources/header-origin-origin-when-cross-origin.html`](https://wpt.fyi/results/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html) | Pass | 1 / 1 |  |  |
@@ -2277,7 +2276,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`disabled-elements/event-propagate-disabled.tentative.html`](https://wpt.fyi/results/html/semantics/disabled-elements/event-propagate-disabled.tentative.html) | Pass | 256 / 256 |  |  |
 | [`disabled-elements/fieldset-event-propagation.tentative.html`](https://wpt.fyi/results/html/semantics/disabled-elements/fieldset-event-propagation.tentative.html) | Pass | 4 / 4 |  |  |
 | [`document-metadata/interactions-of-styling-and-scripting/link-stylesheet-with-non-match-media-does-not-block-render.tentative.html`](https://wpt.fyi/results/html/semantics/document-metadata/interactions-of-styling-and-scripting/link-stylesheet-with-non-match-media-does-not-block-render.tentative.html) | Pass | 1 / 1 |  |  |
-| [`document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html) | Fail | 0 / 5 |  | *No reason documented* |
+| [`document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html) | Fail | 2 / 5 | NOT IMPLEMENTED | 3 of 5 subtests: the style sheet of the `Link` header (`rel=stylesheet`) is not applied to the document |
 | [`document-metadata/the-link-element/tentative/module-stylesheet-basic.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-basic.html) | Timeout | 0 / 4 | NOT IMPLEMENTED | CSS module style sheet links (`<link rel=stylesheet import="specifier">`, https://github.com/MicrosoftEdge/MSEdgeExplainers/blob/main/ShadowDOM/explainer.md): the `import` attribute is ignored, the link fetches its `href` as a classic style sheet (no `load` event without `href`, `error` for an invalid one), so the tests time out or fail; `module-stylesheet-controlled.py` and `module-stylesheet-encoding.py` are not emulated either |
 | [`document-metadata/the-link-element/tentative/module-stylesheet-cache-lifetime.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-cache-lifetime.html) | Error | 0 / 2 | NOT IMPLEMENTED | CSS module style sheet links (`<link rel=stylesheet import="specifier">`, https://github.com/MicrosoftEdge/MSEdgeExplainers/blob/main/ShadowDOM/explainer.md): the `import` attribute is ignored, the link fetches its `href` as a classic style sheet (no `load` event without `href`, `error` for an invalid one), so the tests time out or fail; `module-stylesheet-controlled.py` and `module-stylesheet-encoding.py` are not emulated either |
 | [`document-metadata/the-link-element/tentative/module-stylesheet-cached-csp.html`](https://wpt.fyi/results/html/semantics/document-metadata/the-link-element/tentative/module-stylesheet-cached-csp.html) | Timeout | 0 / 4 | NOT IMPLEMENTED | CSS module style sheet links (`<link rel=stylesheet import="specifier">`, https://github.com/MicrosoftEdge/MSEdgeExplainers/blob/main/ShadowDOM/explainer.md): the `import` attribute is ignored, the link fetches its `href` as a classic style sheet (no `load` event without `href`, `error` for an invalid one), so the tests time out or fail; `module-stylesheet-controlled.py` and `module-stylesheet-encoding.py` are not emulated either |

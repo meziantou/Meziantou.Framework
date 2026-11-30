@@ -1,7 +1,7 @@
 # Meziantou.Framework.Geo
 
-Reads and writes maps in GeoJSON, TopoJSON, Shapefile, KML, KMZ, GPX, WKT, WKB, encoded polylines and FlatGeobuf, with
-features, geometries, geometry operations (repair, clip, simplify, union, intersection, difference, distance, buffer,
+Reads and writes maps in GeoJSON, GeoJSON sequences, TopoJSON, Shapefile, KML, KMZ, GPX, WKT, WKB, encoded polylines and
+FlatGeobuf, and reads the FIT and TCX activities of sports devices, with features, geometries, geometry operations (repair, clip, simplify, union, intersection, difference, distance, buffer,
 convex hull) and map projections. No dependency outside .NET.
 
 ## Usage

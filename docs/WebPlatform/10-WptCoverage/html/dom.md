@@ -20,10 +20,9 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 11
+- **NOT IMPLEMENTED**: 12
 - **REQUIRES**: 1
   - `layout`: 1
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -163,7 +162,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`elements/the-innertext-and-outertext-properties/outertext-setter.html`](https://wpt.fyi/results/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html) | Pass | 43 / 43 |  |  |
 | [`historical.html`](https://wpt.fyi/results/html/dom/historical.html) | Pass | 13 / 13 |  |  |
 | [`idlharness.any.js`](https://wpt.fyi/results/html/dom/idlharness.any.js) | Pass | 808 / 808 |  |  |
-| [`idlharness.https.html`](https://wpt.fyi/results/html/dom/idlharness.https.html) | Fail | 6,133 / 6,157 | NOT IMPLEMENTED | `NotRestoredReasons` |
+| [`idlharness.https.html`](https://wpt.fyi/results/html/dom/idlharness.https.html) | Fail | 6,135 / 6,157 | NOT IMPLEMENTED | `NotRestoredReasons` |
 | [`reflection-embedded.html`](https://wpt.fyi/results/html/dom/reflection-embedded.html) | Pass | 9,429 / 9,429 |  |  |
 | [`reflection-forms-weekmonth.html`](https://wpt.fyi/results/html/dom/reflection-forms-weekmonth.html) | Pass | 1,618 / 1,618 |  |  |
 | [`reflection-forms.html`](https://wpt.fyi/results/html/dom/reflection-forms.html) | Pass | 8,856 / 8,856 |  |  |
@@ -276,7 +275,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`partial-updates/tentative/fragment/streaming-target-marker-removed.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/template-for-case-sensitive.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Fail | 0 / 13 |  | *No reason documented* |
+| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Fail | 0 / 13 | NOT IMPLEMENTED | the tentative mutation records of the declarative partial updates (`activeTemplateAttributes` and `activeTemplateAttributeFilter` of `MutationObserverInit`) |
 
 ## Reftests
 

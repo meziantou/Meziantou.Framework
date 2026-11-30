@@ -4,7 +4,7 @@ The OpenType font reader and the text shaper shared by `Meziantou.Framework.Imag
 `Meziantou.Framework.WebPlatform` (which lays out HTML, SVG and MathML text) and `Meziantou.Framework.Pdf` (which embeds
 fonts): TrueType, CFF and CFF2 outlines, WOFF and WOFF2, PostScript Type 1 fonts, variable fonts, color fonts (COLR, CPAL, sbix, CBDT, SVG), BASE
 baselines, the shaping of complex scripts and of the fonts of Apple Advanced Typography, and the subsetting of TrueType
-and CFF outlines (`FontSubsetter`).
+and CFF outlines (`FontSubsetter`), which turns the instances of variable fonts into static fonts (`GlyfInstanceWriter`, `Cff2InstanceWriter`).
 
 These instructions complete the repository-level `AGENTS.md`.
 

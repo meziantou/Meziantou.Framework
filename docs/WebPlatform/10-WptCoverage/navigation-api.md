@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of navigation-api, and why t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
+- **BUG**: 2
 - **TEST BUG**: 6
 - **NOT IMPLEMENTED**: 9
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -255,7 +254,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation-history-entry/key-id-location-reload.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/key-id-location-reload.html) | Pass | 1 / 1 |  |  |
 | [`navigation-history-entry/key-id-location-replace-cross-origin.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/key-id-location-replace-cross-origin.html) | Pass | 1 / 1 |  |  |
 | [`navigation-history-entry/key-id-location-replace.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/key-id-location-replace.html) | Pass | 1 / 1 |  |  |
-| [`navigation-history-entry/key-id-state-reload-cross-origin.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html) | Fail | 0 / 3 |  | *No reason documented* |
+| [`navigation-history-entry/key-id-state-reload-cross-origin.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html) | Fail | 1 / 3 | BUG | 2 of 3 subtests: the key of the navigation history entry is kept when a reload is redirected to another origin |
 | [`navigation-history-entry/no-referrer-dynamic-url-censored.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/no-referrer-dynamic-url-censored.html) | Pass | 1 / 1 |  |  |
 | [`navigation-history-entry/no-referrer-from-meta-url-censored.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/no-referrer-from-meta-url-censored.html) | Pass | 1 / 1 |  |  |
 | [`navigation-history-entry/no-referrer-url-censored.html`](https://wpt.fyi/results/navigation-api/navigation-history-entry/no-referrer-url-censored.html) | Pass | 1 / 1 |  |  |

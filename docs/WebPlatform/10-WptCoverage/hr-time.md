@@ -19,15 +19,14 @@ description: "The results of the web-platform-tests of hr-time, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1
-- *No reason documented*: 1
+- **TEST BUG**: 2
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`audioworklet-cross-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/audioworklet-cross-origin-isolated.https.html) | Pass | 1 / 1 |  |  |
-| [`audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/audioworklet-timing-attack.https.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`audioworklet-timing-attack.https.html`](https://wpt.fyi/results/hr-time/audioworklet-timing-attack.https.html) | Fail | 0 / 1 | TEST BUG | the difference of two timestamps is compared with the resolution without a tolerance: the subtraction of two doubles 100 µs apart gives 99.99999999999964 µs |
 | [`audioworklet.https.html`](https://wpt.fyi/results/hr-time/audioworklet.https.html) | Pass | 7 / 7 |  |  |
 | [`basic.any.js`](https://wpt.fyi/results/hr-time/basic.any.js) | Pass | 10 / 10 |  |  |
 | [`clamped-time-origin-isolated.https.html`](https://wpt.fyi/results/hr-time/clamped-time-origin-isolated.https.html) | Pass | 1 / 1 |  |  |

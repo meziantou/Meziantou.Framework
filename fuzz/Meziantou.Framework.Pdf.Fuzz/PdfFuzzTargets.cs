@@ -94,6 +94,15 @@ public static class PdfFuzzTargets
         "<00>", "<FF>", "<0000>", "<FFFF>", "<0041>", "<D83DDE00>", "<00000000>", "[", "]", "(", ")", "\\", "/", "1", "100", " ",
     ];
 
+    // The bytes of the sizes and of the widths that are not in proportion to the byte
+    private static readonly double[] TextWrappingSizes = [0, -10, 1e300, double.Epsilon, double.NaN, double.PositiveInfinity];
+    private static readonly double[] TextWrappingWidths = [0, -10, 1e300, double.Epsilon, double.NaN, double.PositiveInfinity];
+
+    private static readonly string[] TextWrappingTokens =
+    [
+        " ", "  ", "-", "\u00AD", "\u00A0", "\t", "\n", "\r\n", "\u200B", "\u2003", "\u3000", "\u0085", "\u2028", "\u2014", "\u20AC", "\u00E9", "longword", "xxxxxxxx", "(", ")", "/", "12", "\u03B1", "\u2714",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("pdf-fdf", Fdf) { Seeds = () => GetSeeds(".fdf"), Dictionary = FdfTokens },
@@ -118,9 +127,11 @@ public static class PdfFuzzTargets
         new("pdf-form-scripts", FormScripts) { Seeds = GetFormScriptSeeds, Dictionary = FormScriptTokens },
         new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
         new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
+        new("pdf-invisible-text", InvisibleText) { Seeds = GetInvisibleTextSeeds, Dictionary = ["\u200D", "\uFE0F", "\uFEFF", "\uE000", "\U0001F468", "\U0001F1EB", "\u05D0"] },
         new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens },
         new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
         new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
+        new("pdf-text-wrapping", TextWrapping) { Seeds = GetTextWrappingSeeds, Dictionary = TextWrappingTokens },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens },
     ];
 
@@ -1636,6 +1647,75 @@ public static class PdfFuzzTargets
         yield return FuzzSeed.FromText("invalid", "{unknown} }");
     }
 
+    /// <summary>
+    /// The input is a font size, a width, and a text: each line is a cluster of invisible text. The text is extracted as it
+    /// was given, without the characters that cannot be shown, and the glyphs are where the clusters are.
+    /// </summary>
+    private static void InvisibleText(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2)
+            return;
+
+        var fontSize = data[0] / 8d;
+        var width = data[1] - 8d;
+        var text = FuzzText.Decode(data[2..]);
+        var lines = text.Split('\n');
+        if (lines.Length > 64)
+            return;
+
+        var clusters = lines.Select((line, index) => new PdfTextCluster(line, 0, -index * 40, width)).ToArray();
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var builder = page.CreateContentBuilder();
+        try
+        {
+            builder.DrawInvisibleText(clusters, fontSize, PdfMatrix.CreateTranslation(50, 3000));
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.True(fontSize <= 0 || width < 0, "Valid clusters are not accepted");
+            return;
+        }
+
+        FuzzAssert.True(fontSize > 0 && width >= 0, "Invalid clusters are accepted");
+
+        // The order of a right-to-left text and the spaces depend on the layout: the visible characters do not
+        var bytes = document.ToByteArray();
+        var actual = GetRunes(PdfDocument.Open(bytes, ReadOptions).Pages[0].ExtractText());
+        FuzzAssert.Equal(GetRunes(text), actual, "The text extracted is not the invisible text");
+        FuzzAssert.True(bytes.AsSpan().SequenceEqual(document.ToByteArray()), "Saving the document again gives another file");
+
+        // The unpaired surrogates are left out
+        static string GetRunes(string value)
+        {
+            var runes = new List<int>();
+            for (var i = 0; i < value.Length;)
+            {
+                if (System.Text.Rune.DecodeFromUtf16(value.AsSpan(i), out var rune, out var length) is System.Buffers.OperationStatus.Done && (System.Text.Rune.IsLetterOrDigit(rune) || System.Text.Rune.IsSymbol(rune)))
+                {
+                    runes.Add(rune.Value);
+                }
+
+                i += length;
+            }
+
+            runes.Sort();
+            return string.Join(' ', runes.Select(rune => rune.ToString("X4", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetInvisibleTextSeeds()
+    {
+        yield return FuzzSeed.FromText("text", [128, 48], "office\nhours");
+        yield return FuzzSeed.FromText("emoji", [128, 28], "👨‍👩‍👧\n🇫🇷\n👍🏽");
+        yield return FuzzSeed.FromText("rtl", [96, 48], "שלום");
+        yield return FuzzSeed.FromText("long", [96, 248], new string('a', 63) + "😀" + new string('b', 100));
+        yield return FuzzSeed.FromText("zero-width", [96, 8], "a");
+        yield return FuzzSeed.FromText("negative-width", [96, 0], "a");
+        yield return FuzzSeed.FromText("zero-size", [0, 48], "a");
+        yield return FuzzSeed.FromText("empty", [96, 48], "");
+    }
+
     private static IEnumerable<FuzzSeed> GetWatermarkSeeds()
     {
         // The options of the tests of PdfPageTests: option bytes, then the text
@@ -1729,7 +1809,8 @@ public static class PdfFuzzTargets
     /// <summary>
     /// The input is three scripts (the keystroke script of A, the calculation script of B, a document-level script),
     /// separated by NUL characters. A session with tight limits runs them on a form of two fields: no exception of the
-    /// host escapes, and the failures of the scripts are diagnostics.
+    /// host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
+    /// last value.
     /// </summary>
     private static void FormScripts(ReadOnlySpan<byte> data)
     {
@@ -1754,9 +1835,20 @@ public static class PdfFuzzTargets
         using var session = JavaScript.PdfInteractiveFormScriptExtensions.CreateScriptSession(document.Form, options);
         var result = session.SetValue("A", "12");
         FuzzAssert.True(result.IsAccepted || result.Changes.All(change => change.Field.FullName != "A"), "A rejected value changed the field");
-        session.SetValues([new("A", "1,5"), new("B", "x")]);
-        session.Recalculate();
+        CheckChanges(result);
+        CheckChanges(session.SetValues([new("A", "1,5"), new("B", "x"), new("A", "2")]));
+        CheckChanges(session.Recalculate());
         FuzzAssert.Equal(2, PdfDocument.Open(document.ToByteArray()).Form.GetFields().Count, "The form lost fields");
+
+        static void CheckChanges(JavaScript.PdfFormScriptResult result)
+        {
+            var dictionaries = new HashSet<Objects.PdfDictionary>(ReferenceEqualityComparer.Instance);
+            foreach (var change in result.Changes)
+            {
+                FuzzAssert.True(dictionaries.Add(change.Field.Dictionary), "A field is twice in the changes");
+                FuzzAssert.Equal(change.Field.Value ?? "", change.NewValue ?? "", "The new value of a change is not the value of its field");
+            }
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetFormScriptSeeds()
@@ -1765,7 +1857,116 @@ public static class PdfFuzzTargets
         yield return FuzzSeed.FromText("custom", "event.value = event.value + '0';\0event.value = this.getField('A').value * rate;\0var rate = 3;");
         yield return FuzzSeed.FromText("reject", "event.rc = false; app.alert('no');\0this.submitForm(); app.launchURL('x');");
         yield return FuzzSeed.FromText("limits", "while (true) {}\0function f() { return f(); } f();\0throw new Error('x');");
+        yield return FuzzSeed.FromText("assignments", "for (var i = 0; i < 5; i++) { this.getField('B').value = i; }\0for (var i = 0; i < 5; i++) { this.getField('A').value = i; this.getField('B').value = 'b' + i; } event.value = 'x';");
         yield return FuzzSeed.FromText("dates", "AFDate_KeystrokeEx('yyyy-mm-dd');\0event.value = util.printd('mmmm d, yyyy', util.scand('yyyy-mm-dd', '2026-03-01')) + util.printf('%,0.2f', 1234.5);");
+    }
+
+    /// <summary>
+    /// The input is a standard font, a size, a width, a hyphenator and a text: the lines, the words the hyphenator
+    /// receives and the errors are the same when the text of each candidate line is measured and when the widths of the
+    /// characters are added, and the lines are in the order of the text.
+    /// </summary>
+    private static void TextWrapping(ReadOnlySpan<byte> data)
+    {
+        var font = PdfFont.GetStandardFont(FuzzInput.Pick(Enum.GetValues<PdfStandardFont>(), FuzzInput.ReadByte(ref data)));
+        var sizeByte = FuzzInput.ReadByte(ref data);
+        var size = sizeByte >= 224 ? FuzzInput.Pick(TextWrappingSizes, sizeByte) : sizeByte / 8d;
+        var widthByte = FuzzInput.ReadByte(ref data);
+        var hyphenation = FuzzInput.ReadByte(ref data);
+        var text = FuzzInput.ReadText(data);
+        if (text.Length > 512)
+            return;
+
+        double width;
+        if (widthByte >= 240)
+        {
+            width = FuzzInput.Pick(TextWrappingWidths, widthByte);
+        }
+        else if (widthByte >= 120 && font.CanEncode(text[..Math.Min(widthByte - 120, text.Length)]))
+        {
+            // The exact width of the start of the text: rounding must not change the line
+            width = font.GetTextWidth(text[..Math.Min(widthByte - 120, text.Length)], size);
+        }
+        else
+        {
+            width = widthByte;
+        }
+
+        var (expectedLines, expectedLog) = Wrap(text, font, size, width, hyphenation, useCharacterWidths: false);
+        var (lines, log) = Wrap(text, font, size, width, hyphenation, useCharacterWidths: true);
+        FuzzAssert.Equal(expectedLog, log, "The hyphenated words or the errors depend on how the text is measured");
+        FuzzAssert.True(expectedLines.SequenceEqual(lines), "The lines depend on how the text is measured");
+        for (var i = 0; i < lines.Count; i++)
+        {
+            FuzzAssert.True(lines[i].Start >= 0 && lines[i].Start <= text.Length, "A line starts outside of the text");
+            FuzzAssert.True(i == 0 || lines[i].Start >= lines[i - 1].Start, "The lines are not in the order of the text");
+        }
+
+        FuzzAssert.True(lines.Count == 0 || lines[^1].EndsParagraph, "The last line does not end a paragraph");
+
+        static (List<PdfTextWrapper.Line> Lines, string Log) Wrap(string text, PdfFont font, double size, double width, byte hyphenation, bool useCharacterWidths)
+        {
+            var log = new StringBuilder();
+            var hyphenator = hyphenation == 0 ? null : new FuzzHyphenator(hyphenation, log);
+            try
+            {
+                return (PdfTextWrapper.Wrap(text, font, size, width, hyphenator, useCharacterWidths), log.ToString());
+            }
+            catch (ArgumentException ex)
+            {
+                // A character without glyph
+                return ([], log.Append(ex.Message).ToString());
+            }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("The hyphenator", StringComparison.Ordinal))
+            {
+                return ([], log.Append(ex.Message).ToString());
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetTextWrappingSeeds()
+    {
+        // The texts of the tests of PdfContentBuilderTests: the font, the size in eighths, the width, the hyphenator, then the text
+        const byte Courier = (byte)PdfStandardFont.Courier;
+        const byte Helvetica = (byte)PdfStandardFont.Helvetica;
+        yield return FuzzSeed.FromText("word", [Courier, 80, 60, 0], new string('x', 300));
+        yield return FuzzSeed.FromText("word-hyphenated", [Courier, 80, 60, 4], new string('x', 300));
+        yield return FuzzSeed.FromText("word-narrow", [Helvetica, 80, 0, 0], new string('x', 100));
+        yield return FuzzSeed.FromText("word-exact-width", [Helvetica, 58, 127, 0], "The quick brown fox jumps over the lazy dog");
+        yield return FuzzSeed.FromText("soft-hyphens", [Courier, 80, 60, 0], "abc\u00ADabc\u00ADabc\u00AD\u00ADabc\u00AD abc\u00AD\nabc\u00AD");
+        yield return FuzzSeed.FromText("spaces", [Helvetica, 80, 30, 2], "  word   \u200B\t\u2003 word-word\u00A0word  \r\n\u0085 \u2028 ");
+        yield return FuzzSeed.FromText("no-glyph", [Helvetica, 80, 30, 3], "word word\u65E5 word");
+        yield return FuzzSeed.FromText("surrogates", [Helvetica, 80, 30, 0], "a\u00AD\uD83D\uDE00 \uD83D\u00AD\uDE00");
+        yield return FuzzSeed.FromText("symbols", [(byte)PdfStandardFont.Symbol, 80, 30, 2], "\u03B1\u03B2\u00AD\u2211 \u221E");
+        yield return FuzzSeed.FromText("infinite-size", [Helvetica, 229, 60, 5], "Hello world");
+        yield return FuzzSeed.FromText("no-width", [Helvetica, 80, 244, 255], "Hello world");
+    }
+
+    /// <summary>A hyphenator that writes positions at a regular interval, with others outside of the word and a count that may be wrong, and records what it receives.</summary>
+    private sealed class FuzzHyphenator(byte options, StringBuilder log) : IPdfHyphenator
+    {
+        public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
+        {
+            FuzzAssert.Equal(word.Length, breakPositions.Length, "The buffer does not have the length of the word");
+            FuzzAssert.True(breakPositions.IndexOfAnyExcept(0) < 0, "The buffer is not empty");
+            log.Append(word).Append('\n');
+            var interval = (options & 0x0F) + 1;
+            var count = 0;
+            for (var position = interval; position < word.Length && count < breakPositions.Length; position += interval)
+            {
+                breakPositions[count++] = (options & 0x10) != 0 ? word.Length - position : position;
+            }
+
+            // Positions that are not returned, or are outside of the word
+            breakPositions[^1] = (options & 0x20) != 0 ? word.Length + 1 : 1;
+            return (options & 0xC0) switch
+            {
+                0x40 => breakPositions.Length,
+                0x80 => count / 2,
+                0xC0 => word.Length % 5 == 0 ? breakPositions.Length + 1 : count,
+                _ => count,
+            };
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetAppearanceSeeds()

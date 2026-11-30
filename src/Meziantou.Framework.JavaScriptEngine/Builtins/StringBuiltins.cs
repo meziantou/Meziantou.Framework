@@ -73,7 +73,6 @@ internal static class StringBuiltins
         realm.DefineMethod(iteratorPrototype, "next", 0, IteratorNext);
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "String Iterator", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("String", constructor);
         return constructor;
     }
 

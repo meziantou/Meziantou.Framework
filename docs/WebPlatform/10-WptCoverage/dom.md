@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 677 | 692 | 6 | 99% |
+| [Stable](#stable-tests) | 683 | 692 | 0 | 99% |
 | [Tentative](#tentative-tests) | 32 | 55 | 0 | 58% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 48 | 49 | 0 | 98% |
-| **All** | **762** | **801** | **6** | **96%** |
+| **All** | **768** | **801** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -23,7 +23,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **TEST BUG**: 10
 - **NOT IMPLEMENTED**: 21
 - **OUT OF SCOPE**: 1
-- **PERFORMANCE**: 6
 
 ## Stable tests
 
@@ -435,12 +434,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/Node-textContent.html`](https://wpt.fyi/results/dom/nodes/Node-textContent.html) | Pass | 81 / 81 |  |  |
 | [`nodes/NodeList-Iterable.html`](https://wpt.fyi/results/dom/nodes/NodeList-Iterable.html) | Pass | 8 / 8 |  |  |
 | [`nodes/NodeList-live-mutations.window.js`](https://wpt.fyi/results/dom/nodes/NodeList-live-mutations.window.js) | Pass | 4 / 4 |  |  |
-| [`nodes/NodeList-static-length-getter-tampered-1.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-1.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
-| [`nodes/NodeList-static-length-getter-tampered-2.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-2.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
-| [`nodes/NodeList-static-length-getter-tampered-3.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-3.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
-| [`nodes/NodeList-static-length-getter-tampered-indexOf-1.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
-| [`nodes/NodeList-static-length-getter-tampered-indexOf-2.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
-| [`nodes/NodeList-static-length-getter-tampered-indexOf-3.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html) | Disabled | – | PERFORMANCE | JavaScript engine stress test (millions of `nodeList.length` and `nodeList[i]` reads in a loop, or 50 × 100,000 calls of `Array.prototype.indexOf` on the list): ~100 G instructions per test in a Release build (2.6 times fewer since 2026-11-19, a few seconds alone on a Mac), but each one took more than the 60 s limit of the runner when the whole suite ran on a loaded machine: too slow for every run, and it does not test the DOM |
+| [`nodes/NodeList-static-length-getter-tampered-1.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-1.html) | Pass | 1 / 1 |  |  |
+| [`nodes/NodeList-static-length-getter-tampered-2.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-2.html) | Pass | 1 / 1 |  |  |
+| [`nodes/NodeList-static-length-getter-tampered-3.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-3.html) | Pass | 1 / 1 |  |  |
+| [`nodes/NodeList-static-length-getter-tampered-indexOf-1.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-1.html) | Pass | 1 / 1 |  |  |
+| [`nodes/NodeList-static-length-getter-tampered-indexOf-2.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-2.html) | Pass | 1 / 1 |  |  |
+| [`nodes/NodeList-static-length-getter-tampered-indexOf-3.html`](https://wpt.fyi/results/dom/nodes/NodeList-static-length-getter-tampered-indexOf-3.html) | Pass | 1 / 1 |  |  |
 | [`nodes/NonDocumentTypeChildNode-sibling-element.html`](https://wpt.fyi/results/dom/nodes/NonDocumentTypeChildNode-sibling-element.html) | Pass | 6 / 6 |  |  |
 | [`nodes/ParentNode-append.html`](https://wpt.fyi/results/dom/nodes/ParentNode-append.html) | Pass | 25 / 25 |  |  |
 | [`nodes/ParentNode-children.html`](https://wpt.fyi/results/dom/nodes/ParentNode-children.html) | Pass | 1 / 1 |  |  |

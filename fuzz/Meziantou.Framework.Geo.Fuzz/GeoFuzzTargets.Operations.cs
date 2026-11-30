@@ -322,6 +322,21 @@ public static partial class GeoFuzzTargets
         yield return new FuzzSeed("grid", (byte[])[2, 3, 0, 0, 2, 2, 0, 0, 3, 0, 3, 3, 0, 3, GeometrySeparator, 1, 1, 4, 1, 4, 4, 1, 4]);
         yield return new FuzzSeed("spike", (byte[])[4, 40, 0x9C, 0x9C, 100, 100, 0, 0, 100, 0, 50, 1, 50, 100, 49, 1, 0, 0, GeometrySeparator, 0x9C, 0x9C, 0x7F, 0x9C, 0x7F, 0x7F]);
         yield return new FuzzSeed("large", (byte[])[6, 1, 0x81, 0x81, 0x7F, 0x7F, 0x81, 0x81, 0x7F, 0x81, 0x7F, 0x7F, 0x81, 0x7F, GeometrySeparator, 0, 0, 0x7F, 0, 0, 0x7F]);
+
+        // A ring that zigzags, then goes over a line that crosses the zigzags many times
+        var repeatedLine = new List<byte> { 0, 4, 1, 1, 8, 20 };
+        for (byte i = 0; i < 40; i++)
+        {
+            repeatedLine.AddRange([0, i, 10, i]);
+        }
+
+        for (var i = 0; i < 80; i++)
+        {
+            repeatedLine.AddRange([5, i % 2 is 0 ? (byte)0x80 : (byte)50]);
+        }
+
+        repeatedLine.AddRange([GeometrySeparator, 1, 1, 8, 1, 8, 30, 1, 30]);
+        yield return new FuzzSeed("line-gone-over-many-times", repeatedLine.ToArray());
     }
 
     private static IEnumerable<FuzzSeed> GetProjectionSeeds()

@@ -106,9 +106,7 @@
     "failures": {
       "Empty crossorigin attribute with CORS headers": "FAIL",
       "No crossorigin attribute": "FAIL",
-      "crossorigin=anonymous with CORS headers": "FAIL",
-      "crossorigin=anonymous without CORS headers": "FAIL",
-      "crossorigin=use-credentials with wildcard CORS headers": "FAIL"
+      "crossorigin=anonymous with CORS headers": "FAIL"
     }
   },
   "html/semantics/document-metadata/the-link-element/link-href-attribute-crash.html": {

@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of orientation-event, and wh
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- *No reason documented*: 2
+- **BUG**: 2
 
 ## Stable tests
 
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`motion/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/motion/optional-event-properties.https.html) | Pass | 17 / 17 |  |  |
 | [`motion/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/motion/page-visibility.https.html) | Pass | 1 / 1 |  |  |
 | [`motion/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/motion/permission-denied.https.html) | Pass | 1 / 1 |  |  |
-| [`motion/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission-fully-active.https.window.js) | Timeout | 1 / 2 |  | *No reason documented* |
+| [`motion/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission-fully-active.https.window.js) | Timeout | 1 / 2 | BUG | `requestPermission()` does not check that the document is fully active (`DeviceOrientationEventSource.RequestPermissions`): the task that settles the promise is queued on the window of the removed iframe, so the test times out |
 | [`motion/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/motion/requestPermission.https.window.js) | Pass | 4 / 4 |  |  |
 | [`motion/rounding.https.html`](https://wpt.fyi/results/orientation-event/motion/rounding.https.html) | Pass | 1 / 1 |  |  |
 | [`orientation/absolute-fallback.https.html`](https://wpt.fyi/results/orientation-event/orientation/absolute-fallback.https.html) | Pass | 1 / 1 |  |  |
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`orientation/optional-event-properties.https.html`](https://wpt.fyi/results/orientation-event/orientation/optional-event-properties.https.html) | Pass | 8 / 8 |  |  |
 | [`orientation/page-visibility.https.html`](https://wpt.fyi/results/orientation-event/orientation/page-visibility.https.html) | Pass | 1 / 1 |  |  |
 | [`orientation/permission-denied.https.html`](https://wpt.fyi/results/orientation-event/orientation/permission-denied.https.html) | Pass | 2 / 2 |  |  |
-| [`orientation/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission-fully-active.https.window.js) | Timeout | 1 / 2 |  | *No reason documented* |
+| [`orientation/requestPermission-fully-active.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission-fully-active.https.window.js) | Timeout | 1 / 2 | BUG | `requestPermission()` does not check that the document is fully active (`DeviceOrientationEventSource.RequestPermissions`): the task that settles the promise is queued on the window of the removed iframe, so the test times out |
 | [`orientation/requestPermission.https.window.js`](https://wpt.fyi/results/orientation-event/orientation/requestPermission.https.window.js) | Pass | 4 / 4 |  |  |
 | [`orientation/rounding.https.html`](https://wpt.fyi/results/orientation-event/orientation/rounding.https.html) | Pass | 1 / 1 |  |  |
 | [`orientation/updates.https.html`](https://wpt.fyi/results/orientation-event/orientation/updates.https.html) | Pass | 2 / 2 |  |  |

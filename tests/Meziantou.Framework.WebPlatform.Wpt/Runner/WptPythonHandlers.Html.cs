@@ -936,6 +936,55 @@ internal static partial class WptPythonHandlers
             }
         },
 
+        // html/semantics/document-metadata/the-link-element/resources/link-header-stylesheet-crossorigin.py: the style sheet
+        // (css parameter), or a document whose Link header references it with the crossorigin parameter
+        ["/html/semantics/document-metadata/the-link-element/resources/link-header-stylesheet-crossorigin.py"] = (request, response, _) =>
+        {
+            response.Set("Cache-Control", "no-store");
+            if (request.Has("css"))
+            {
+                response.Set("Content-Type", "text/css");
+                if (request.Has("cors"))
+                {
+                    response.Set("Access-Control-Allow-Origin", "*");
+                }
+
+                response.Content = ":root { color: rgb(0, 128, 0) }";
+                return;
+            }
+
+            var link = "<" + request.Get("href") + ">; rel=stylesheet";
+            if (request.Get("crossorigin") is { } crossOrigin)
+            {
+                link += crossOrigin.Length > 0 ? "; crossorigin=" + crossOrigin : "; crossorigin";
+            }
+
+            response.Set("Link", link);
+            response.Set("Content-Type", "text/html");
+            response.Content = "<!doctype html>";
+        },
+
+        // navigation-api/navigation-history-entry/resources/redirect-on-second-visit.py: a document that is not cached; the
+        // second request of the key is redirected to the location parameter
+        ["/navigation-api/navigation-history-entry/resources/redirect-on-second-visit.py"] = (request, response, stash) =>
+        {
+            var key = request.Get("key") ?? "";
+            var visited = stash.TakeValue(key, request.Path);
+            stash.Put(key, true, request.Path);
+            response.Set("Cache-Control", "no-cache, no-store, must-revalidate");
+            response.Set("Pragma", "no-cache");
+            response.Set("Content-Type", "text/html");
+            if (visited is null)
+            {
+                response.Content = "<!doctype html><body>first visit</body>";
+                return;
+            }
+
+            response.Status = 302;
+            response.Set("Location", request.Get("location"));
+            response.Content = "redirect_body";
+        },
+
         // navigation-api/navigate-event/resources/cross-origin-redirect-on-second-visit.py: a document that is not cached;
         // the second request of the key is redirected to /common/blank.html of the remote_origin parameter
         ["/navigation-api/navigate-event/resources/cross-origin-redirect-on-second-visit.py"] = (request, response, stash) =>

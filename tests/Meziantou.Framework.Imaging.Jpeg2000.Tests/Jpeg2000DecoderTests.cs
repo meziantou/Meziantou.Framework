@@ -1047,6 +1047,32 @@ public sealed class Jpeg2000DecoderTests
     }
 
     [Fact]
+    public void TrailingZeroBytesAreIgnored()
+    {
+        var data = EncodeImage(30, 20, new Jpeg2000Encoder(), seed: 1);
+        using var expected = Image.Load<Rgba32>(data);
+        for (var count = 1; count < 16; count++)
+        {
+            foreach (var value in new byte[] { 0, 0xFF })
+            {
+                // Other bytes are a box that is cut, in its header or after it
+                var padded = data.Concat(Enumerable.Repeat(value, count)).ToArray();
+                if (value is not 0)
+                {
+                    Assert.Throws<InvalidImageContentException>(() => Image.Load(padded).Dispose());
+                    continue;
+                }
+
+                using var image = Image.Load<Rgba32>(padded);
+                Assert.Equal(GetBytes(expected), GetBytes(image));
+                using var streamed = Image.Load<Rgba32>(new MemoryStream(padded));
+                Assert.Equal(GetBytes(expected), GetBytes(streamed));
+                Assert.Equal(expected.Size, Image.Identify(padded, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Size);
+            }
+        }
+    }
+
+    [Fact]
     public void ASequentialReaderReadsTheScaledImage()
     {
         var data = EncodeImage(301, 213, new Jpeg2000Encoder(), seed: 5);

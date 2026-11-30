@@ -19,9 +19,8 @@ description: "The results of the web-platform-tests of css/css-scroll-snap, and 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3
+- **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -219,7 +218,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-on-fast-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-fast-scroll.tentative.html) | Pass | 1 / 1 |  |  |
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-on-programmatic-root-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-programmatic-root-scroll.tentative.html) | Pass | 3 / 3 |  |  |
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-on-programmatic-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-programmatic-scroll.tentative.html) | Pass | 3 / 3 |  |  |
-| [`snap-events/scrollsnapchanging/scrollsnapchanging-on-user-root-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-root-scroll.tentative.html) | Fail | 13 / 14 |  | *No reason documented* |
+| [`snap-events/scrollsnapchanging/scrollsnapchanging-on-user-root-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-root-scroll.tentative.html) | Fail | 13 / 14 | TEST BUG | the `?include=wheel` variant: "scrollsnapchanging doesn't fire if scroll doesn't reach different snap targets" expects `scrollLeft` to snap back to 0, but stays 10, as in scrollsnapchanging-on-user-scroll, whose scroller has `scroll-snap-type: y mandatory`: the x axis does not snap (https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type) |
 | [`snap-events/scrollsnapchanging/scrollsnapchanging-on-user-scroll.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-scroll.tentative.html) | Fail | 13 / 14 | TEST BUG | the `?include=wheel` variant: "scrollsnapchanging doesn't fire if scroll doesn't reach different snap targets" (now awaited, it passed before because its promise was not) wheel-scrolls the scroller by 10px in both axes and expects `scrollLeft` to snap back to 0, but the scroller has `scroll-snap-type: y mandatory`: the x axis does not snap (https://drafts.csswg.org/css-scroll-snap-1/#scroll-snap-type), so `scrollLeft` stays 10 (the `both mandatory` scroller of the scrollsnapchange variant passes); fails in Edge too |
 | [`snap-events/snap-events-with-disposed-pseudo-target.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/snap-events-with-disposed-pseudo-target.tentative.html) | Pass | 1 / 1 |  |  |
 | [`snap-events/snap-events-with-nested-pseudo-target.tentative.html`](https://wpt.fyi/results/css/css-scroll-snap/snap-events/snap-events-with-nested-pseudo-target.tentative.html) | Pass | 2 / 2 |  |  |

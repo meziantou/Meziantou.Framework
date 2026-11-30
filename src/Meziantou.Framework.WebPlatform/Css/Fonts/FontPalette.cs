@@ -143,7 +143,7 @@ internal sealed class FontPalette
             if (ids.Count == 0)
                 return;
 
-            result.Add((run with { Glyphs = [.. ids], Positions = [.. positions], Text = result.Count == 0 ? run.Text : "" }, current));
+            result.Add((run with { Glyphs = [.. ids], Positions = [.. positions], Text = result.Count == 0 ? run.Text : "", Source = run }, current));
             ids.Clear();
             positions.Clear();
         }

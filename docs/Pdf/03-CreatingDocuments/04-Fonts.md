@@ -72,8 +72,25 @@ fonts cannot be used.
 [PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load) throws:
 
 - [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when the file is not a valid font;
-- [UnsupportedPdfFeatureException](cref:Meziantou.Framework.Pdf.UnsupportedPdfFeatureException) when its outlines cannot be embedded (CFF2 and bitmap fonts) or when its license
-  does not allow embedding;
+- [UnsupportedPdfFeatureException](cref:Meziantou.Framework.Pdf.UnsupportedPdfFeatureException) when its outlines cannot be embedded (bitmap fonts) or when its license
+  does not allow embedding. Set [IgnoreEmbeddingRestrictions](cref:Meziantou.Framework.Pdf.PdfFontOptions.IgnoreEmbeddingRestrictions) to embed such a font when you have the right to;
 - `ArgumentOutOfRangeException` when `faceIndex` is not a font of the file.
 
-The instances of variable fonts are not embedded.
+## Variable fonts
+
+[PdfFont.Load](cref:Meziantou.Framework.Pdf.PdfFont.Load) loads the default instance of a variable font. To use another one, such as a bold, give the
+[face of the instance](../../Fonts/05-VariableFonts.md) to [PdfFont.FromFace](cref:Meziantou.Framework.Pdf.PdfFont.FromFace). PDF has no variable fonts: each instance is embedded as a
+static font, with the subset of its glyphs. The fonts with CFF2 outlines are embedded as CFF.
+
+## Text over a drawing
+
+[DrawInvisibleText](cref:Meziantou.Framework.Pdf.PdfContentBuilder.DrawInvisibleText) adds a text that is not painted, so that what is drawn at its place as paths or as an image can be
+selected, searched and extracted: an emoji, a logo, the text of a scanned page. No font needs its characters.
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfFontTests.cs;region=Pdf_DrawInvisibleText;format=md-fenced-code-block;dedent=true -->
+```csharp
+// An emoji drawn as an image, over the text it stands for
+page.CreateContentBuilder()
+    .DrawInvisibleText([new PdfTextCluster(Family, X: 0, Y: 0, Width: 20), new PdfTextCluster("ok", X: 20, Y: 0, Width: 15)], fontSize: 16, PdfMatrix.CreateTranslation(50, 700));
+```
+<!-- endref -->

@@ -66,6 +66,22 @@ public sealed class ColorFontTests : IDisposable
     private static DisplayColor[] GetColors(Document document, string id) => [.. GetGlyphs(document, id).Select(item => item.Paint.Color)];
 
     [Fact]
+    public void MathGlyphs_PaintedWithTheColorsOfTheirLayers()
+    {
+        var document = Load("<math id=m style='font: 10px Color'><mspace width=10px height=10px></mspace></math>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        var box = engine.BoxTree!.GetPrincipalBox(document.GetElementById("m")!)!;
+        var font = box.Style.Fonts.PrimaryFont;
+        var fragment = (WebPlatform.Css.Layout.BoxFragment)box.FirstFragment!;
+
+        // A shaped glyph that has color layers (no font of the tests has color glyphs and a MATH table)
+        var glyph = WebPlatform.Css.Layout.MathStretchyGlyphs.ShapeGlyph(font, 10, font.GetGlyph('A'));
+        fragment.MathData = new WebPlatform.Css.Layout.MathFragmentData { PaintItems = [new WebPlatform.Css.Layout.MathPaintItem(new(0, 0, 10, 10), glyph, 10)] };
+        Assert.Equal([Yellow, White], GetColors(document, "m"));
+    }
+
+    [Fact]
     public void Tables_LayersAndPalettes()
     {
         var font = FontFile.Load(ColorFont)!.Faces[0];

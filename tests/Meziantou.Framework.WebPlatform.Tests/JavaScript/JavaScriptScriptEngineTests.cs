@@ -908,6 +908,8 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
               const read = o => { let s = ''; for (let i = 0; i < o.length; i++) s += o[i].id; return s; };
               const results = [];
               for (let i = 0; i < 3; i++) results.push(read(list));
+              const { indexOf, includes } = Array.prototype;
+              results.push(indexOf.call(list, list[1]), indexOf.call(list, document), includes.call(list, list[0]));
               results.push(1 in list, 2 in list, list[2], Reflect.defineProperty(list, 0, { value: 1 }), Object.keys(list).join(' '));
               Object.setPrototypeOf(list, { get length() { return 0; } });
               results.push(read(list));
@@ -918,7 +920,7 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
               document.title = results.join();
             </script>
             """);
-        Assert.Equal("ab,ab,ab,true,false,,false,0 1,,a,b,true,2,ab", document.Title);
+        Assert.Equal("ab,ab,ab,1,-1,true,true,false,,false,0 1,,a,b,true,2,ab", document.Title);
         Assert.Empty(_errors);
     }
 

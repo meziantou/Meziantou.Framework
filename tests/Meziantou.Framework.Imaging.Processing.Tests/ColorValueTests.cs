@@ -228,6 +228,34 @@ public sealed class ColorValueTests
     }
 
     [Theory]
+    [InlineData("1e308turn")]
+    [InlineData("-1e308turn")]
+    [InlineData("1e307grad")]
+    [InlineData("1e308grad")]
+    [InlineData("1e306rad")]
+    [InlineData("1e307rad")]
+    [InlineData("1.7976931348623157e308deg")]
+    [InlineData("1.7976931348623157e308")]
+    public void AHugeHueIsFinite(string hue)
+    {
+        Assert.True(Hsl.TryParse($"hsl({hue} 50% 50%)", out var hsl, out _));
+        Assert.InRange(hsl.H, 0, 360);
+        Assert.True(Hwb.TryParse($"hwb({hue} 10% 10%)", out var hwb, out _));
+        Assert.Equal(hsl.H, hwb.H);
+        Assert.True(CieLch.TryParse($"lch(50 30 {hue})", out var lch, out _));
+        Assert.Equal(hsl.H, lch.H);
+        Assert.True(Oklch.TryParse($"oklch(0.5 0.1 {hue})", out var oklch, out _));
+        Assert.Equal(hsl.H, oklch.H);
+    }
+
+    [Fact]
+    public void AHugePercentageIsFinite()
+    {
+        Assert.True(CieLab.TryParse("lab(50 1.7e308% -1.7e308%)", out var lab, out _));
+        Assert.Equal(new CieLab(50, double.MaxValue, double.MinValue), lab);
+    }
+
+    [Theory]
     [InlineData("hsl(120, 100, 25)")]
     [InlineData("hsl(120, 100%, 25)")]
     [InlineData("hsl(120 100%, 25%)")]

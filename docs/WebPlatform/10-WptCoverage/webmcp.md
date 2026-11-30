@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of webmcp, and why the tests
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9
-- **NOT IMPLEMENTED**: 29
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 30
 
 ## Stable tests
 
@@ -94,7 +93,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`imperative/permissions-policy.https.html`](https://wpt.fyi/results/webmcp/imperative/permissions-policy.https.html) | Fail | 7 / 8 | NOT IMPLEMENTED | `ModelContext.resumeTool()` of the continuations proposal (https://github.com/webmachinelearning/webmcp/blob/main/continuations-explainer.md), which the specification does not define: the other subtests pass |
 | [`imperative/register-tool-input-schema-registers-same-name.https.html`](https://wpt.fyi/results/webmcp/imperative/register-tool-input-schema-registers-same-name.https.html) | Pass | 1 / 1 |  |  |
 | [`imperative/register-tool-title.https.html`](https://wpt.fyi/results/webmcp/imperative/register-tool-title.https.html) | Pass | 3 / 3 |  |  |
-| [`imperative/register_tool_description_validation.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_description_validation.https.html) | Fail | 1 / 2 |  | *No reason documented* |
+| [`imperative/register_tool_description_validation.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_description_validation.https.html) | Fail | 1 / 2 | NOT IMPLEMENTED | a description that only has ASCII whitespace is accepted by `registerTool()`: only the empty description is rejected |
 | [`imperative/register_tool_invalid_json_schema.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_invalid_json_schema.https.html) | Pass | 8 / 8 |  |  |
 | [`imperative/register_tool_name_validation.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_name_validation.https.html) | Pass | 2 / 2 |  |  |
 | [`imperative/register_tool_no_schema.https.html`](https://wpt.fyi/results/webmcp/imperative/register_tool_no_schema.https.html) | Pass | 1 / 1 |  |  |

@@ -56,14 +56,25 @@ public abstract class PdfFont
     /// </remarks>
     /// <exception cref="InvalidFontException">The file is not a valid font.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is not the index of a font of the file.</exception>
-    /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded (CFF2 or bitmap fonts), or its license does not allow embedding.</exception>
-    public static PdfFont Load(ReadOnlySpan<byte> data, int faceIndex = 0)
+    /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded (bitmap fonts), or its license does not allow embedding.</exception>
+    public static PdfFont Load(ReadOnlySpan<byte> data, int faceIndex = 0) => Load(data, faceIndex, PdfFontOptions.Default);
+
+    /// <summary>Loads a TrueType or OpenType font to embed in the documents that use it. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.</summary>
+    /// <param name="data">The bytes of the font file.</param>
+    /// <param name="faceIndex">The index of the font in a collection (<c>.ttc</c>); 0 for a file of one font.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>The font.</returns>
+    /// <exception cref="InvalidFontException">The file is not a valid font.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is not the index of a font of the file.</exception>
+    /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded (bitmap fonts), or its license does not allow embedding.</exception>
+    public static PdfFont Load(ReadOnlySpan<byte> data, int faceIndex, PdfFontOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         var faces = FontLoader.Load(data, new PooledFontEnvironment(FontResourceLimits.Default, MaxLiveAllocationBytes));
         if ((uint)faceIndex >= (uint)faces.Length)
             throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex, $"The file has {faces.Length} fonts");
 
-        return FromFace(faces[faceIndex]);
+        return FromFace(faces[faceIndex], options);
     }
 
     /// <summary>Loads a TrueType or OpenType font file to embed in the documents that use it. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.</summary>
@@ -73,20 +84,38 @@ public abstract class PdfFont
     /// <exception cref="InvalidFontException">The file is not a valid font.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is not the index of a font of the file.</exception>
     /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded, or its license does not allow embedding.</exception>
-    public static PdfFont Load(string path, int faceIndex = 0)
+    public static PdfFont Load(string path, int faceIndex = 0) => Load(path, faceIndex, PdfFontOptions.Default);
+
+    /// <summary>Loads a TrueType or OpenType font file to embed in the documents that use it. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.</summary>
+    /// <param name="path">The path of the font file.</param>
+    /// <param name="faceIndex">The index of the font in a collection (<c>.ttc</c>); 0 for a file of one font.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>The font.</returns>
+    /// <exception cref="InvalidFontException">The file is not a valid font.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="faceIndex"/> is not the index of a font of the file.</exception>
+    /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded, or its license does not allow embedding.</exception>
+    public static PdfFont Load(string path, int faceIndex, PdfFontOptions options)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Load(File.ReadAllBytes(path), faceIndex);
+        return Load(File.ReadAllBytes(path), faceIndex, options);
     }
 
     /// <summary>Creates a font to embed in the documents that use it from a font face. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.</summary>
     /// <param name="face">The face.</param>
     /// <returns>The font.</returns>
     /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded, or its license does not allow embedding.</exception>
-    public static PdfFont FromFace(FontFace face)
+    public static PdfFont FromFace(FontFace face) => FromFace(face, PdfFontOptions.Default);
+
+    /// <summary>Creates a font to embed in the documents that use it from a font face, which can be an instance of a variable font. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.</summary>
+    /// <param name="face">The face.</param>
+    /// <param name="options">The options.</param>
+    /// <returns>The font.</returns>
+    /// <exception cref="UnsupportedPdfFeatureException">The outlines of the font cannot be embedded, or its license does not allow embedding.</exception>
+    public static PdfFont FromFace(FontFace face, PdfFontOptions options)
     {
         ArgumentNullException.ThrowIfNull(face);
-        return new EmbeddedPdfFont(face);
+        ArgumentNullException.ThrowIfNull(options);
+        return new EmbeddedPdfFont(face, options);
     }
 
     /// <summary>Indicates whether every character of a text has a glyph in the font.</summary>
@@ -102,10 +131,28 @@ public abstract class PdfFont
     public double GetTextWidth(string text, double fontSize)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return GetTextWidthInGlyphUnits(text) * fontSize / 1000;
+        return ScaleWidth(GetTextWidthInGlyphUnits(text), fontSize);
     }
 
     private protected abstract double GetTextWidthInGlyphUnits(string text);
+
+    /// <summary>
+    /// Gets a value indicating whether the width of a text is the sum of the widths of its characters
+    /// (<see cref="TryGetCharacterWidth"/>), whatever the characters around them. The widths are integers, so that the
+    /// sum does not depend on the order of the additions.
+    /// </summary>
+    internal virtual bool HasCharacterWidths => false;
+
+    /// <summary>Gets the width of a character in glyph space units, when the font has a glyph for it.</summary>
+    /// <remarks>Only when <see cref="HasCharacterWidths"/> is <see langword="true"/>. A surrogate has no width.</remarks>
+    internal virtual bool TryGetCharacterWidth(char character, out int width)
+    {
+        width = 0;
+        return false;
+    }
+
+    /// <summary>Scales a width in glyph space units to a font size, as <see cref="GetTextWidth"/> does.</summary>
+    internal static double ScaleWidth(double glyphUnits, double fontSize) => glyphUnits * fontSize / 1000;
 
     /// <summary>Encodes a text into the bytes of a string of a content stream.</summary>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font.</exception>

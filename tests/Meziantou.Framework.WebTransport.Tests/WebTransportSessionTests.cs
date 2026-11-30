@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Meziantou.Framework.MsQuic;
+using TestUtilities;
 
 namespace Meziantou.Framework.WebTransport.Tests;
 
@@ -11,6 +12,7 @@ public sealed class WebTransportSessionTests
     [Fact]
     public async Task Example_ClientAndServer()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         #region WebTransport_ClientAndServer

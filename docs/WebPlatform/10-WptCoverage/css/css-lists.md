@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of css/css-lists, and why th
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **TEST BUG**: 8
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -260,7 +260,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`outside-marker-nested-align-content.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-align-content.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-nested-line-root-padding.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-line-root-padding.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-nested-shared-container.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-shared-container.html) | Pass | 1 / 1 |  |  |
-| [`outside-marker-on-line-in-other-direction.html`](https://wpt.fyi/results/css/css-lists/outside-marker-on-line-in-other-direction.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`outside-marker-on-line-in-other-direction.html`](https://wpt.fyi/results/css/css-lists/outside-marker-on-line-in-other-direction.html) | Fail | 0 / 1 | BUG | an outside marker is placed on the inline-start side of the block that contains its line, in the direction of that block, instead of the inline-start side of the list item (`marker-side: match-self`) |
 | [`outside-marker-position-with-cached-line-content.html`](https://wpt.fyi/results/css/css-lists/outside-marker-position-with-cached-line-content.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-rtl.html`](https://wpt.fyi/results/css/css-lists/outside-marker-rtl.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-skips-out-of-flow-first-child.html`](https://wpt.fyi/results/css/css-lists/outside-marker-skips-out-of-flow-first-child.html) | Pass | 1 / 1 |  |  |

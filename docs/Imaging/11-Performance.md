@@ -75,6 +75,22 @@ public static void ConfigureForSmallContainer()
 ```
 <!-- endref -->
 
+  Raise it in an application that repeatedly processes large images and has the memory to spare. An operation that
+  replaces the pixels, such as a color conversion, holds the original and its replacement together: 72 MB for a
+  12-megapixel RGB image, more than the pool keeps by default, so the rest is allocated again for every image. The
+  pool holds the larger amount until it is trimmed or the bound is lowered, and concurrent operations each need their
+  own buffers. Buffers larger than 8 MiB are never kept, whatever the bound:
+
+<!-- ref:../../samples/Meziantou.Framework.Imaging.Samples/ExtensibilityExamples.cs;region=Imaging_BufferPoolLargeImages;format=md-fenced-code-block;dedent=true -->
+```csharp
+public static void ConfigureForLargeImages()
+{
+    // At startup: keep up to 128 MiB of returned buffers for reuse
+    ImageBufferPool.MaxRetainedBytes = 128L * 1024 * 1024;
+}
+```
+<!-- endref -->
+
 - **Bring your own memory.** [ImageConfiguration.BufferAllocator](cref:Meziantou.Framework.Imaging.ImageConfiguration.BufferAllocator) replaces the pool for the images and the operations
   of a configuration: every array comes from your [ImageBufferAllocator](cref:Meziantou.Framework.Imaging.ImageBufferAllocator), for instance pinned arrays shared with native
   code, or a pool of your own. The resource limits are charged before it is asked for an array, and every array is

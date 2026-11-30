@@ -148,6 +148,7 @@ internal static class DngPipeline
                 }
             }
 
+            var (offsets, starts) = GetWindowOffsets(raw, radii, width);
             var cfa = stage2.Samples;
             var output = stage3.Samples;
             for (var y = 0; y < height; y++)
@@ -166,8 +167,26 @@ internal static class DngPipeline
                             continue;
                         }
 
+                        // A window inside the image: its samples of the color are the same for every period of the pattern.
+                        // They are added in the order of the scan below, so the sums are the same
+                        var key = (patternIndex * planes) + plane;
+                        var smallest = radii[key];
+                        if (x >= smallest && y >= smallest && x < width - smallest && y < height - smallest)
+                        {
+                            var samples = offsets.AsSpan(starts[key], starts[key + 1] - starts[key]);
+                            var center = (y * width) + x;
+                            var total = 0.0;
+                            foreach (var offset in samples)
+                            {
+                                total += cfa[center + offset];
+                            }
+
+                            output[target] = (float)(total / samples.Length);
+                            continue;
+                        }
+
                         // The smallest window that holds a sample of the color inside the image
-                        for (var radius = radii[(patternIndex * planes) + plane]; ; radius++)
+                        for (var radius = smallest; ; radius++)
                         {
                             var sum = 0.0;
                             var count = 0;
@@ -205,6 +224,41 @@ internal static class DngPipeline
             stage3.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Lists the samples of each color in the smallest window that holds one, for each position of the pattern: their
+    /// offsets from the center in a plane of <paramref name="width"/> columns, row by row. The radius is at most the size of
+    /// the pattern and the samples are on the border of the window, so the list is short.
+    /// </summary>
+    private static (int[] Offsets, int[] Starts) GetWindowOffsets(DngRawDescriptor raw, ReadOnlySpan<int> radii, int width)
+    {
+        var offsets = new List<int>();
+        var starts = new int[radii.Length + 1];
+        for (var key = 0; key < radii.Length; key++)
+        {
+            var radius = radii[key];
+            var plane = key % raw.Planes;
+            var position = key / raw.Planes;
+
+            // A multiple of the pattern keeps the coordinates positive
+            var x = (position % raw.PatternColumns) + (raw.PatternColumns * DngFormat.MaxPatternSize);
+            var y = (position / raw.PatternColumns) + (raw.PatternRows * DngFormat.MaxPatternSize);
+            for (var dy = -radius; dy <= radius; dy++)
+            {
+                for (var dx = -radius; dx <= radius; dx++)
+                {
+                    if (raw.GetPlane(x + dx, y + dy) == plane)
+                    {
+                        offsets.Add((dy * width) + dx);
+                    }
+                }
+            }
+
+            starts[key + 1] = offsets.Count;
+        }
+
+        return ([.. offsets], starts);
     }
 
     /// <summary>Determines whether the square window of a radius around a position of the (unbounded) pattern holds a color.</summary>

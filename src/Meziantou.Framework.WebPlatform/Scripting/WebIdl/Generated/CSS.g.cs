@@ -13,7 +13,7 @@ internal static class Binding_CSS<TAdapter, TValue> where TAdapter : struct, glo
         Name = "CSS",
         ClrType = typeof(global::Meziantou.Framework.WebPlatform.Css.Om.Css),
         Flags = global::Meziantou.Framework.WebPlatform.Scripting.InterfaceBindingFlags.Namespace,
-        Exposure = global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window,
+        Exposure = global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.DedicatedWorker | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.SharedWorker | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.ServiceWorker | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.PaintWorklet | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.LayoutWorklet,
         ConstructorLength = 0,
         DefineMembers = DefineMembers,
     };
@@ -493,12 +493,12 @@ internal static class Binding_CSS<TAdapter, TValue> where TAdapter : struct, glo
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
-        if (r.IsSecureContext) r.DefineAttribute(interfaceObject, "animationWorklet", Get_animationWorklet_Static, null);
-        r.DefineAttribute(interfaceObject, "highlights", Get_highlights_Static, null);
-        if (r.IsSecureContext) r.DefineAttribute(interfaceObject, "layoutWorklet", Get_layoutWorklet_Static, null);
-        if (r.IsSecureContext) r.DefineAttribute(interfaceObject, "paintWorklet", Get_paintWorklet_Static, null);
-        r.DefineOperation(interfaceObject, "escape", 1, Op_escape_Static);
-        r.DefineOperation(interfaceObject, "supports", 1, Op_supports_Static);
+        if (r.IsSecureContext && r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineAttribute(interfaceObject, "animationWorklet", Get_animationWorklet_Static, null);
+        if (r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineAttribute(interfaceObject, "highlights", Get_highlights_Static, null);
+        if (r.IsSecureContext && r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineAttribute(interfaceObject, "layoutWorklet", Get_layoutWorklet_Static, null);
+        if (r.IsSecureContext && r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineAttribute(interfaceObject, "paintWorklet", Get_paintWorklet_Static, null);
+        if (r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineOperation(interfaceObject, "escape", 1, Op_escape_Static);
+        if (r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineOperation(interfaceObject, "supports", 1, Op_supports_Static);
         r.DefineOperation(interfaceObject, "parseStylesheet", 1, Op_parseStylesheet_Static, returnsPromise: true);
         r.DefineOperation(interfaceObject, "parseRuleList", 1, Op_parseRuleList_Static, returnsPromise: true);
         r.DefineOperation(interfaceObject, "parseRule", 1, Op_parseRule_Static, returnsPromise: true);
@@ -507,7 +507,7 @@ internal static class Binding_CSS<TAdapter, TValue> where TAdapter : struct, glo
         r.DefineOperation(interfaceObject, "parseValue", 1, Op_parseValue_Static);
         r.DefineOperation(interfaceObject, "parseValueList", 1, Op_parseValueList_Static);
         r.DefineOperation(interfaceObject, "parseCommaValueList", 1, Op_parseCommaValueList_Static);
-        r.DefineOperation(interfaceObject, "registerProperty", 1, Op_registerProperty_Static);
+        if (r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.Window)) r.DefineOperation(interfaceObject, "registerProperty", 1, Op_registerProperty_Static);
         r.DefineOperation(interfaceObject, "number", 1, Op_number_Static);
         r.DefineOperation(interfaceObject, "percent", 1, Op_percent_Static);
         r.DefineOperation(interfaceObject, "cap", 1, Op_cap_Static);

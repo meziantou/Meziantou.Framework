@@ -2077,11 +2077,7 @@
     "total": 298
   },
   "html/dom/idlharness.https.html?include=HTML.+": {
-    "total": 3981,
-    "failures": {
-      "HTMLElement interface: attribute htmlCustomElementRegistry": "FAIL",
-      "HTMLElement interface: document.createElement(\"noscript\") must inherit property \"htmlCustomElementRegistry\" with the proper type": "FAIL"
-    }
+    "total": 3981
   },
   "html/dom/partial-updates/tentative/fragment/sanitize-default.html": {
     "harness": "TIMEOUT",

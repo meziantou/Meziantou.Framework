@@ -19,7 +19,6 @@ internal static class JsonBuiltins
         var json = new JsObject(intrinsics.ObjectPrototype);
         realm.DefineMethods(json, JsonMethods);
         json.DefineBuiltIn(WellKnownSymbols.ToStringTag, "JSON", PropertyFlags.Configurable);
-        intrinsics.AddGlobal("JSON", json);
         return json;
     }
 

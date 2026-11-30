@@ -55,6 +55,15 @@ internal static class GlyfOutlineReader
     /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit or the allocation limit.</exception>
     public static void Decode(in GlyfContext context, int glyphId, OutlineSink sink, GlyphScratch scratch, ref GlyphBudget budget)
     {
+        CollectPoints(context, glyphId, scratch, ref budget);
+        Emit(scratch.Points, sink);
+    }
+
+    /// <summary>Gathers the points of a glyph in the scratch, those of its components included, placed so that its origin is at zero.</summary>
+    /// <exception cref="InvalidFontException">The data of the glyph is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit or the allocation limit.</exception>
+    internal static void CollectPoints(in GlyfContext context, int glyphId, GlyphScratch scratch, ref GlyphBudget budget)
+    {
         scratch.Reset();
         Collect(context, glyphId, scratch, ref budget, depth: 0, out var origin, out _);
         var points = scratch.Points;
@@ -65,8 +74,6 @@ internal static class GlyfOutlineReader
                 points[i].X -= origin;
             }
         }
-
-        Emit(points, sink);
     }
 
     /// <summary>

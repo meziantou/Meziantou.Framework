@@ -17,11 +17,6 @@ internal sealed partial class Intrinsics
     /// <summary>%Promise.prototype.then%</summary>
     public JsFunction PromisePrototypeThen => EnsurePromise()._promisePrototypeThen!;
 
-    partial void InitializePromise()
-    {
-        AddLazyGlobal("Promise", static intrinsics => intrinsics.Promise);
-    }
-
     /// <summary>Creates the Promise built-in, if it is not created yet.</summary>
     private Intrinsics EnsurePromise()
     {

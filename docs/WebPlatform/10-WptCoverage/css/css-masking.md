@@ -19,11 +19,10 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 4
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 6
 - **FLAKY**: 1
-- *No reason documented*: 3
 
 ## Stable tests
 
@@ -342,10 +341,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/clip-path-geometryBox-2.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-geometryBox-2.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-halfBorderBox-1a.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1a.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-halfBorderBox-1b.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1b.html) | Pass | 1 / 1 |  |  |
-| [`clip-path/clip-path-halfBorderBox-1c.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1c.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`clip-path/clip-path-halfBorderBox-1c.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1c.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `clip-path` when it is the only value: the box is clipped to its border box (`Painter.Effects`) |
 | [`clip-path/clip-path-halfBorderBox-1d.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-1d.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-halfBorderBox-2a.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-2a.html) | Pass | 1 / 1 |  |  |
-| [`clip-path/clip-path-halfBorderBox-radii-001.tentative.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-radii-001.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`clip-path/clip-path-halfBorderBox-radii-001.tentative.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-halfBorderBox-radii-001.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `clip-path` when it is the only value: the box is clipped to its border box (`Painter.Effects`) |
 | [`clip-path/clip-path-inline-001.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-inline-001.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-inline-002.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-inline-002.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-inline-003.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-inline-003.html) | Pass | 1 / 1 |  |  |
@@ -427,7 +426,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip-path/clip-path-strokeBox-1a.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-strokeBox-1a.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-strokeBox-1b.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-strokeBox-1b.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-strokeBox-1c.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-strokeBox-1c.html) | Pass | 1 / 1 |  |  |
-| [`clip-path/clip-path-svg-child-transform-origin-fill-box.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-svg-child-transform-origin-fill-box.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`clip-path/clip-path-svg-child-transform-origin-fill-box.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-svg-child-transform-origin-fill-box.html) | Fail | 0 / 1 | BUG | the CSS transform of a child of a `clipPath` element is not applied about the center of its bounding box (`transform-box: fill-box; transform-origin: center`) |
 | [`clip-path/clip-path-svg-child-transform-origin.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-svg-child-transform-origin.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-svg-invalidate.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-svg-invalidate.html) | Pass | 1 / 1 |  |  |
 | [`clip-path/clip-path-svg-text-backdrop-filter.html`](https://wpt.fyi/results/css/css-masking/clip-path/clip-path-svg-text-backdrop-filter.html) | Pass | 1 / 1 |  |  |

@@ -10,7 +10,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// image. The encoder only refuses a tile cut into more than 255 tile-parts; its output is deterministic, the library
 /// decodes it at every number of layers, a lossless output whose last layer is complete is the image, the tile-parts
 /// follow each other and their lengths in the SOT, TLM and PLT marker segments add up, and neither the tile-parts nor the
-/// length markers change the decoded samples.
+/// length markers change the decoded samples. A JP2 file followed by zero bytes decodes as without them.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -76,6 +76,15 @@ public static partial class ImagingFuzzTargets
                 _ => throw new InvalidOperationException("The decoder gives another pixel format: " + decoded.PixelFormat),
             };
             FuzzAssert.True(GetJpeg2000Bytes(expected).AsSpan().SequenceEqual(decodedBytes), "A lossless output is not the image");
+        }
+
+        // Zero bytes after the last box of a file are padding
+        var fileEncoder = new Jpeg2000Encoder { Compression = encoder.Compression, BlockCoder = encoder.BlockCoder, Container = Jpeg2000Container.Jp2 };
+        var file = Save(image, fileEncoder);
+        using (var plainFile = Image.Load(file))
+        using (var paddedFile = Image.Load([.. file, .. new byte[tiles % 12]]))
+        {
+            FuzzAssert.True(GetJpeg2000Bytes(plainFile).AsSpan().SequenceEqual(GetJpeg2000Bytes(paddedFile)), "Trailing bytes change the image");
         }
 
         for (var limit = 1; limit < layers.Length; limit++)

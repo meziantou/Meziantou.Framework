@@ -44,6 +44,8 @@ internal static class Binding_HTMLElement<TAdapter, TValue> where TAdapter : str
     private static void Set_autocapitalize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); var x = r.ToDomString(v); o.Autocapitalize = x; }
     private static TValue Get_autocorrect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); return r.FromBoolean(o.Autocorrect); }
     private static void Set_autocorrect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); var x = r.ToBoolean(v); o.Autocorrect = x; }
+    private static TValue Get_htmlCustomElementRegistry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); return r.FromString(o.HtmlCustomElementRegistry); }
+    private static void Set_htmlCustomElementRegistry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); var x = r.ToDomString(v); o.HtmlCustomElementRegistry = x; }
     private static TValue Get_innerText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); return r.FromString(o.InnerText); }
     private static void Set_innerText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); var x = r.ToDomString(v, legacyNullToEmptyString: true); o.InnerText = x; }
     private static TValue Get_outerText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlElement>(t, Binding); return r.FromString(o.OuterText); }
@@ -337,6 +339,7 @@ internal static class Binding_HTMLElement<TAdapter, TValue> where TAdapter : str
         r.DefineAttribute(instanceTarget, "writingSuggestions", Get_writingSuggestions, Set_writingSuggestions);
         r.DefineAttribute(instanceTarget, "autocapitalize", Get_autocapitalize, Set_autocapitalize);
         r.DefineAttribute(instanceTarget, "autocorrect", Get_autocorrect, Set_autocorrect);
+        r.DefineAttribute(instanceTarget, "htmlCustomElementRegistry", Get_htmlCustomElementRegistry, Set_htmlCustomElementRegistry);
         r.DefineAttribute(instanceTarget, "innerText", Get_innerText, Set_innerText);
         r.DefineAttribute(instanceTarget, "outerText", Get_outerText, Set_outerText);
         r.DefineAttribute(instanceTarget, "popover", Get_popover, Set_popover);

@@ -821,4 +821,16 @@ public sealed class CssomTests
         Assert.Equal(2, standalone.CssRules.Count);
         #endregion
     }
+
+    [Theory]
+    [InlineData("top: 1px; left: 2px", "top: 1px; left: 2px;")]
+    [InlineData("inset: 1px / 2px", "")]
+    [InlineData("inset-left: 1px", "")]
+    [InlineData("position: spatial-absolute", "")]
+    [InlineData("position-area: origin", "")]
+    [InlineData("place-items: center / front", "")]
+    public void SpatialLayout_DoesNotAffectTheOtherProperties(string style, string expected)
+    {
+        Assert.Equal(expected, CreateElement(style).Style.CssText);
+    }
 }

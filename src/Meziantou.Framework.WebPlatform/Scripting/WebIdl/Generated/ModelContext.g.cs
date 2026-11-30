@@ -36,6 +36,13 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.ModelContextRegisterToolOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextRegisterToolOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextRegisterToolOptions(r, a[1]);
         var result = o.RegisterTool(a0, a1); return r.ToPromise(result);
     }
+    private static TValue Op_waitForToolsUntil(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ModelContext>(t, Binding);
+        if (a.Length < 1) throw r.NotEnoughArguments("waitForToolsUntil", 1, a.Length);
+        var a0 = a[0];
+        o.WaitForToolsUntil(r.ToTask(a0!)); return r.Adapter.Undefined;
+    }
     private static TValue Op_getTools(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ModelContext>(t, Binding);
@@ -51,15 +58,6 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ModelContextExecuteToolOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextExecuteToolOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextExecuteToolOptions(r, a[2]);
         var result = o.ExecuteTool(a0, (has1 ? a1 : (object?)null), a2); return r.ToPromise(result, static (r, value) => r.FromString(value));
     }
-    #pragma warning disable WEBPLATEXP0018 // The binding exposes the experimental Web IDL member
-    private static TValue Op_waitForToolsUntil(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
-    {
-        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ModelContext>(t, Binding);
-        if (a.Length < 1) throw r.NotEnoughArguments("waitForToolsUntil", 1, a.Length);
-        var a0 = a[0];
-        o.WaitForToolsUntil(r.ToTask(a0!)); return r.Adapter.Undefined;
-    }
-    #pragma warning restore WEBPLATEXP0018
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "ontoolchange", Get_ontoolchange, Set_ontoolchange);
@@ -67,8 +65,8 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
         r.DefineAttribute(instanceTarget, "ontoolcancel", Get_ontoolcancel, Set_ontoolcancel);
         r.DefineAttribute(instanceTarget, "toolsReady", Get_toolsReady, null);
         r.DefineOperation(instanceTarget, "registerTool", 1, Op_registerTool, returnsPromise: true);
+        r.DefineOperation(instanceTarget, "waitForToolsUntil", 1, Op_waitForToolsUntil);
         r.DefineOperation(instanceTarget, "getTools", 0, Op_getTools, returnsPromise: true);
         r.DefineOperation(instanceTarget, "executeTool", 1, Op_executeTool, returnsPromise: true);
-        r.DefineOperation(instanceTarget, "waitForToolsUntil", 1, Op_waitForToolsUntil);
     }
 }

@@ -168,13 +168,18 @@ public sealed class UrlSearchParams : IEnumerable<KeyValuePair<string, string>>
         if (index >= 0)
         {
             _list[index] = new(name, value);
-            for (var i = _list.Count - 1; i > index; i--)
+            var count = index + 1;
+            for (var i = count; i < _list.Count; i++)
             {
-                if (_list[i].Key == name)
+                var tuple = _list[i];
+                if (tuple.Key != name)
                 {
-                    _list.RemoveAt(i);
+                    _list[count] = tuple;
+                    count++;
                 }
             }
+
+            _list.RemoveRange(count, _list.Count - count);
         }
         else
         {

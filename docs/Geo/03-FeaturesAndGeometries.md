@@ -10,10 +10,12 @@ A [GeoFeature](cref:Meziantou.Framework.Geo.GeoFeature) is a thing on a map, suc
 - a [Geometry](cref:Meziantou.Framework.Geo.GeoFeature.Geometry), or `null` for a feature without a location;
 - [Properties](cref:Meziantou.Framework.Geo.GeoFeature.Properties): a dictionary of values, such as a name or a
   population;
+- [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData), the [data of its positions](#data-of-the-positions), or `null`;
 - an [Id](cref:Meziantou.Framework.Geo.GeoFeature.Id), or `null`.
 
 A [GeoFeatureCollection](cref:Meziantou.Framework.Geo.GeoFeatureCollection) is a list of features, with an optional
-[Name](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Name). Build one with a collection initializer:
+[Name](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Name) and
+[Properties](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Properties), such as the metadata of a GPX document. Build one with a collection initializer:
 
 <!-- ref:../../tests/Meziantou.Framework.Geo.Tests/GeometryTests.cs;region=Geo_BuildFeatures;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -95,16 +97,45 @@ The formats read and write the values they can hold:
 |---|---|---|
 | [GPX](04-Formats/06-Gpx.md) | no | the `time` of the points, in UTC |
 | [KML](04-Formats/05-KmlAndKmz.md) | no | the `when` of the `gx:Track` elements |
+| [FIT](04-Formats/12-Fit.md), [TCX](04-Formats/13-Tcx.md) | no | the time of the records, read only |
 | [WKT and WKB](04-Formats/07-WktAndWkb.md) | the `M` and `ZM` geometries | no |
 | [Shapefile](04-Formats/04-Shapefile.md) | the M values of the M and Z shapes | no |
 | [FlatGeobuf](04-Formats/09-FlatGeobuf.md) | the M values | no |
-| GeoJSON, TopoJSON, encoded polylines | no | no |
+| GeoJSON, GeoJSON sequences, TopoJSON, encoded polylines | no | no |
 
 Two positions are equal when their coordinates, altitudes and measures are equal and their times are the same instant.
 [Clip](cref:Meziantou.Framework.Geo.GeoGeometry.Clip) interpolates the measure and the time of the positions it adds
 where a line leaves the box, and [Simplify](cref:Meziantou.Framework.Geo.GeoGeometry.Simplify) keeps the values of the
 positions it keeps. The positions of the polygons that the repair and the boolean operations return have no altitude,
 measure or time.
+
+## Data of the positions
+
+A device records more than a position: the heart rate, the power, the temperature.
+[GeoPositionData](cref:Meziantou.Framework.Geo.GeoPositionData) holds such data in named columns of numbers or texts, with a value or
+`null` per position, in the order of [GetPositions](cref:Meziantou.Framework.Geo.GeoGeometry.GetPositions):
+
+<!-- ref:../../tests/Meziantou.Framework.Geo.Tests/GpxTests.cs;region=Geo_PositionData;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A column per kind of data, with a value or null per position
+var ride = new GeoFeature(new GeoLineString([new(5.72, 45.18), new(5.73, 45.19)]))
+{
+    PositionData = new GeoPositionData(
+    [
+        new(GeoPositionData.HeartRate, [92, 101]),
+        new(GeoPositionData.Power, [210, null]),
+    ]),
+};
+
+Assert.Equal(101, ride.PositionData.GetNumber(GeoPositionData.HeartRate, index: 1));
+Assert.Null(ride.PositionData.GetNumber(GeoPositionData.Power, index: 1));
+```
+<!-- endref -->
+
+The constants of [GeoPositionData](cref:Meziantou.Framework.Geo.GeoPositionData) are the names of the columns that the formats
+share. [GPX](04-Formats/06-Gpx.md) reads and writes the data of the positions, and [FIT](04-Formats/12-Fit.md) and
+[TCX](04-Formats/13-Tcx.md) read it; the other formats ignore it. The data is in the feature, not in its geometry, so the
+[geometry operations](06-GeometryOperations.md) do not carry it over.
 
 ## Distances
 

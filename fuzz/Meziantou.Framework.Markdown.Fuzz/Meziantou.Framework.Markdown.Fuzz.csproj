@@ -15,6 +15,7 @@
   <ItemGroup>
     <!-- The examples of the specifications of the unit tests are the seeds -->
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\CommonMark.md" LogicalName="markdown.CommonMark.md" Link="Seeds\CommonMark.md" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\MathCommands.txt" LogicalName="markdown.MathCommands.txt" Link="Seeds\MathCommands.txt" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\GfmExtensions.md" LogicalName="markdown.GfmExtensions.md" Link="Seeds\GfmExtensions.md" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\*.md" Exclude="..\..\tests\Meziantou.Framework.Markdown.Tests\Specs\Extensions\readme.md" LogicalName="markdown.extensions.%(Filename).md" Link="Seeds\Extensions\%(Filename).md" />
   </ItemGroup>

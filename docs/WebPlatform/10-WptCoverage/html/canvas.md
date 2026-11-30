@@ -19,13 +19,12 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 23
+- **BUG**: 24
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 111
+- **NOT IMPLEMENTED**: 112
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -663,7 +662,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html) | Pass | 8 / 8 |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html) | Pass | 104 / 104 |  |  |
 | [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Fail | 0 / 36 | NOT IMPLEMENTED | the HDR settings of the canvases (`toneMapping` in `CanvasRenderingContext2DSettings`) |
-| [`element/manual/wide-gamut-canvas/imagebitmap-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html) | Fail | 0 / 4 |  | *No reason documented* |
+| [`element/manual/wide-gamut-canvas/imagebitmap-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html) | Fail | 0 / 4 | NOT IMPLEMENTED | the HDR settings of the canvas (`CanvasRenderingContext2DSettings.toneMapping`) |
 | [`element/path-objects/2d.path.arc.angle.1.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.1.html) | Pass | 1 / 1 |  |  |
 | [`element/path-objects/2d.path.arc.angle.2.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.2.html) | Pass | 1 / 1 |  |  |
 | [`element/path-objects/2d.path.arc.angle.3.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.3.html) | Pass | 1 / 1 |  |  |
@@ -918,7 +917,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/pixel-manipulation/2d.imageData.object.clamp.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.clamp.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.array.bounds.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.array.bounds.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.array.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.array.html) | Pass | 1 / 1 |  |  |
-| [`element/pixel-manipulation/2d.imageData.object.ctor.basics.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`element/pixel-manipulation/2d.imageData.object.ctor.basics.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html) | Fail | 0 / 1 | BUG | `new ImageData(1 << 31, 1 << 31)` throws an `IndexSizeError`, while the test expects a `RangeError` |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.size.bounds.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.size.bounds.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.size.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.size.html) | Pass | 1 / 1 |  |  |

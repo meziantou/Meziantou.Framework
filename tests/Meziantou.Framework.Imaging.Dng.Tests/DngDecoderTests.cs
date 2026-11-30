@@ -499,6 +499,34 @@ public sealed class DngDecoderTests
         Assert.Equal(ImageFormat.Dng, Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Format);
     }
 
+    [Theory]
+    [InlineData(2, 2, 1, 5)]
+    [InlineData(2, 2, 37, 29)]
+    [InlineData(6, 6, 41, 31)]
+    [InlineData(16, 16, 17, 70)]
+    [InlineData(16, 16, 61, 45)]
+    [InlineData(3, 16, 50, 40)]
+    [InlineData(16, 1, 9, 48)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void DemosaicsEveryPatternLikeTheReference(int rows, int columns, int width, int height)
+    {
+        // Sparse patterns: green but for a few red and blue samples, so that the windows are large and cross the edges
+        var random = new Random((rows * 1000) + (columns * 100) + width);
+        var pattern = new byte[rows * columns];
+        Array.Fill(pattern, (byte)1);
+        pattern[0] = 0;
+        pattern[^1] = 2;
+        for (var i = 0; i < pattern.Length / 32; i++)
+        {
+            pattern[random.Next(1, pattern.Length - 1)] = (byte)random.Next(3);
+        }
+
+        var builder = new DngFileBuilder { Width = Math.Max(width, columns), Height = Math.Max(height, rows), Samples = DngScenes.Mosaic(Math.Max(width, columns), Math.Max(height, rows), rows, columns, pattern, 0, 65535), CfaRows = rows, CfaColumns = columns, CfaPattern = pattern, ColorMatrix1 = DngScenes.CameraMatrixD65 };
+        var data = builder.Build();
+        using var image = Image.Load<RgbaFloat>(data);
+        Assert.Equal(ReferenceDng.Render(data).Rgba, GetPixels(image).SelectMany(pixel => new[] { pixel.R, pixel.G, pixel.B, pixel.A }));
+    }
+
     [Fact]
     public void ToleratesTilesThatAreNotMultiplesOf16()
     {

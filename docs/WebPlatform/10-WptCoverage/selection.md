@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of selection, and why the te
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 11
-- **NOT IMPLEMENTED**: 3
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -88,7 +87,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getSelection.html`](https://wpt.fyi/results/selection/getSelection.html) | Pass | 18 / 18 |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/selection/idlharness.window.js) | Pass | 112 / 112 |  |  |
 | [`isCollapsed.html`](https://wpt.fyi/results/selection/isCollapsed.html) | Pass | 29 / 29 |  |  |
-| [`longpress-selection.html`](https://wpt.fyi/results/selection/longpress-selection.html) | Fail | 2 / 4 |  | *No reason documented* |
+| [`longpress-selection.html`](https://wpt.fyi/results/selection/longpress-selection.html) | Fail | 2 / 4 | NOT IMPLEMENTED | 2 of 4 subtests: the selection of the word under a long press of a touch pointer |
 | [`move-by-word-korean.html`](https://wpt.fyi/results/selection/move-by-word-korean.html) | Pass | 4 / 4 |  |  |
 | [`move-by-word-with-symbol.html`](https://wpt.fyi/results/selection/move-by-word-with-symbol.html) | Pass | 6 / 6 |  |  |
 | [`onselectionchange-on-distinct-text-controls.html`](https://wpt.fyi/results/selection/onselectionchange-on-distinct-text-controls.html) | Pass | 2 / 2 |  |  |

@@ -118,11 +118,39 @@ internal static class VTimeZoneWriter
         // The offsets are sampled at every midnight UTC, whatever the covered years, so the transitions found for a given
         // year do not depend on the events. An offset reported for less than a day between two samples is not seen: on Unix,
         // the runtime reports one between local and UTC midnight where two adjustment rules meet.
-        var sample = new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(-1);
+        var start = new DateTime(firstYear, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(-1);
         var end = new DateTime(lastYear + 1, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        var daysToSample = VTimeZoneReader.IsCreatedTimeZone(timeZone) ? FindDaysToSample(timeZone, firstYear, lastYear, start, (end - start).Days) : null;
+        var sample = start;
         var offset = timeZone.GetUtcOffset(sample);
         while (sample < end)
         {
+            if (daysToSample is not null)
+            {
+                var day = (sample - start).Days;
+                var nextDay = day;
+                while (nextDay < daysToSample.Length && !daysToSample[nextDay])
+                {
+                    nextDay++;
+                }
+
+                if (nextDay > day)
+                {
+                    var nextDaySample = start.AddDays(nextDay);
+                    if (timeZone.GetUtcOffset(nextDaySample) == offset)
+                    {
+                        sample = nextDaySample;
+                        continue;
+                    }
+
+                    // The offset changes where none of the rules says it does, so none of these days is skipped.
+                    for (var i = day; i < nextDay; i++)
+                    {
+                        daysToSample[i] = true;
+                    }
+                }
+            }
+
             var nextSample = sample.AddDays(1);
             var intervalStart = sample;
             while (timeZone.GetUtcOffset(nextSample) != offset)
@@ -159,6 +187,61 @@ internal static class VTimeZoneWriter
         }
 
         return transitions;
+    }
+
+    /// <summary>Finds the days, from <paramref name="start"/>, during which the offset of a time zone created by <see cref="VTimeZoneReader"/> may change.</summary>
+    /// <remarks>
+    /// Such a time zone may have transitions in each of the years up to the last supported one, whatever the size of the
+    /// VTIMEZONE component it is created from, so querying its offset on every one of these days takes too long.
+    /// </remarks>
+    private static bool[] FindDaysToSample(TimeZoneInfo timeZone, int firstYear, int lastYear, DateTime start, int dayCount)
+    {
+        // The local time of a change is less than two days away from its instant: the offset is at most 14 hours, and the
+        // daylight saving delta that may be missing from it, or be added to it, is less than a day.
+        const int MarginDays = 3;
+
+        var result = new bool[dayCount];
+        for (var year = firstYear - 1; year <= lastYear + 1; year++)
+        {
+            Add(new DateTime(year, 1, 1));
+        }
+
+        foreach (var rule in timeZone.GetAdjustmentRules())
+        {
+            // The runtime also reads the transitions of a rule around the start and the end of the neighboring years.
+            var lastRuleYear = Math.Min(rule.DateEnd.Year, lastYear) + 1;
+            for (var year = Math.Max(rule.DateStart.Year, firstYear) - 1; year <= lastRuleYear; year++)
+            {
+                if (year is >= MinYear - 1 and <= MaxYear + 1)
+                {
+                    Add(GetTransitionDate(rule.DaylightTransitionStart, year));
+                    Add(GetTransitionDate(rule.DaylightTransitionEnd, year));
+                }
+            }
+        }
+
+        return result;
+
+        void Add(DateTime date)
+        {
+            var day = (date.Ticks - start.Ticks) / TimeSpan.TicksPerDay;
+            for (var i = Math.Max(0, day - MarginDays); i <= Math.Min(dayCount - 1, day + MarginDays); i++)
+            {
+                result[i] = true;
+            }
+        }
+    }
+
+    /// <summary>Gets the date of a transition in a year, as the runtime computes it.</summary>
+    private static DateTime GetTransitionDate(TimeZoneInfo.TransitionTime transition, int year)
+    {
+        var daysInMonth = DateTime.DaysInMonth(year, transition.Month);
+        if (transition.IsFixedDateRule)
+            return new DateTime(year, transition.Month, Math.Min(transition.Day, daysInMonth));
+
+        var firstDayOfWeek = new DateTime(year, transition.Month, 1).DayOfWeek;
+        var day = 1 + (((int)transition.DayOfWeek - (int)firstDayOfWeek + 7) % 7) + ((transition.Week - 1) * 7);
+        return new DateTime(year, transition.Month, day > daysInMonth ? day - 7 : day);
     }
 
     private static List<SubComponent> CreateComponents(List<Transition> transitions, int lastYear, int? ongoingFromYear)

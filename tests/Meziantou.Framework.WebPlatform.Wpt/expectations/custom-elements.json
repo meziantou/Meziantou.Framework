@@ -610,22 +610,18 @@
   "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml": {
     "total": 3,
     "failures": {
-      "XHTML parser should ignore customelementregistry on non-HTML elements": "FAIL",
-      "XHTML parser should use null registry for a non-empty customelementregistry value": "FAIL"
+      "XHTML parser should ignore customelementregistry on non-HTML elements": "FAIL"
     }
   },
   "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html": {
     "total": 19,
     "failures": {
-      "A non-empty customelementregistry value has boolean attribute semantics": "FAIL",
       "Adoption preserves a parser-created intentionally null registry subtree": "FAIL",
       "Changing the attribute after parsing does not change the established registry boundary": "FAIL",
       "Cloning and adopting preserves a parser-created intentionally null registry subtree": "FAIL",
       "Importing does not apply a fallback registry to an intentionally null registry subtree": "FAIL",
       "Importing with an explicit registry leaves an intentionally null registry subtree to initialize()": "FAIL",
-      "Initial parse: a non-empty customelementregistry value has boolean semantics": "FAIL",
-      "customelementregistry has no parser effect on non-HTML elements": "FAIL",
-      "htmlCustomElementRegistry reflects as a string": "FAIL"
+      "customelementregistry has no parser effect on non-HTML elements": "FAIL"
     }
   },
   "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html": {

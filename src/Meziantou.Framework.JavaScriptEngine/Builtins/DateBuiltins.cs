@@ -95,7 +95,6 @@ internal static class DateBuiltins
         realm.DefineMethods(prototype, PrototypeMethods4);
         prototype.DefineBuiltIn("toGMTString", toUtcString);
 
-        intrinsics.AddGlobal("Date", constructor);
         return constructor;
     }
 

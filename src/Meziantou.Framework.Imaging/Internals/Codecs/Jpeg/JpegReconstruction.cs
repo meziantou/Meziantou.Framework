@@ -77,7 +77,18 @@ internal sealed class JpegReconstruction
         => Math.Min(RowBands.GetWorkerCount(frameSize, maxDegreeOfParallelism), mcuRows);
 
     /// <summary>Gets the number of MCU rows of the coefficient ring of a sequential frame: the rows of a batch.</summary>
-    public static int GetBatchRows(int workers, int mcuRows) => Math.Min(mcuRows, workers * RowsPerWorker);
+    /// <remarks>
+    /// A worker takes fewer rows when the coefficients of a component would not fit in a buffer that the pool keeps
+    /// (<see cref="SlabPoolOptions.DefaultMaxPooledLength"/>), at least one: a larger buffer would be allocated for every frame.
+    /// </remarks>
+    /// <param name="workers">The number of workers.</param>
+    /// <param name="mcuRows">The number of MCU rows of the frame.</param>
+    /// <param name="mcuRowBytes">The bytes of the coefficients of an MCU row of the largest component.</param>
+    public static int GetBatchRows(int workers, int mcuRows, long mcuRowBytes)
+    {
+        var rowsPerWorker = (int)Math.Clamp(SlabPoolOptions.DefaultMaxPooledLength / (workers * mcuRowBytes), 1, RowsPerWorker);
+        return Math.Min(mcuRows, workers * rowsPerWorker);
+    }
 
     /// <summary>Gets the number of bands of the planes: the rows of a batch and the two rows before them.</summary>
     public static int GetPlaneBands(int batchRows, int mcuRows) => Math.Min(mcuRows, batchRows + 2);

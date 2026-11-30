@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Scheduling;
 
 /// <summary>Builds a <see cref="TimeZoneInfo"/> from a VTIMEZONE component (RFC 5545 section 3.6.5).</summary>
@@ -66,6 +68,14 @@ internal static class VTimeZoneReader
     /// <summary>The last millisecond of the year, which the runtime reads as an ordinary transition.</summary>
     private static readonly TimeZoneInfo.TransitionTime LastMillisecondOfYearTransition = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 23, 59, 59, 999), 12, 31);
 
+    private static readonly ConditionalWeakTable<TimeZoneInfo, object> CreatedTimeZones = new();
+
+    /// <summary>
+    /// Gets a value indicating whether the time zone was created by <see cref="Create"/>: each of its adjustment rules covers
+    /// whole years, so its offset only changes around the start of a year and around the transitions of its rules.
+    /// </summary>
+    public static bool IsCreatedTimeZone(TimeZoneInfo timeZone) => CreatedTimeZones.TryGetValue(timeZone, out _);
+
     /// <summary>Creates the time zone described by the content lines of a VTIMEZONE component, its delimiters excluded.</summary>
     /// <returns>The time zone, whose identifier is <paramref name="id"/>, or <see langword="null"/> when the component cannot be represented.</returns>
     public static TimeZoneInfo? Create(string id, List<ContentLine> lines)
@@ -75,7 +85,9 @@ internal static class VTimeZoneReader
             if (!TryReadObservances(lines, out var observances))
                 return null;
 
-            return CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
+            var timeZone = CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
+            CreatedTimeZones.Add(timeZone, timeZone.Id);
+            return timeZone;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidTimeZoneException or FormatException or OverflowException)
         {

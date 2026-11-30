@@ -57,6 +57,11 @@ internal readonly struct MathFontParameters
 
     public double ScriptPercentScaleDown => _math is { ScriptPercentScaleDown: > 0 } math ? math.ScriptPercentScaleDown / 100.0 : 0.71;
 
+    public double MathLeading => Constant(MathConstant.MathLeading, 0);
+
+    /// <summary>The maximum height of a base that does not require flattening its accents (infinite without MATH table).</summary>
+    public double FlattenedAccentBaseHeight => Constant(MathConstant.FlattenedAccentBaseHeight, double.PositiveInfinity);
+
     public double DisplayOperatorMinHeight => _math is { } math ? math.DisplayOperatorMinHeight * Scale : 0;
 
     public double AxisHeight => Constant(MathConstant.AxisHeight, _xHeight / 2);

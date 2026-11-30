@@ -6,13 +6,15 @@ internal sealed partial class Intrinsics
     private JsObject? _disposableStackPrototype;
     private JsFunction? _asyncDisposableStack;
     private JsObject? _asyncDisposableStackPrototype;
+    private JsFunction? _suppressedError;
+    private JsObject? _suppressedErrorPrototype;
     private bool _isDisposableStacksInitializing;
 
     /// <summary>%SuppressedError%</summary>
-    public JsFunction SuppressedError { get; private set; } = null!;
+    public JsFunction SuppressedError => EnsureSuppressedError()._suppressedError!;
 
     /// <summary>%SuppressedError.prototype%</summary>
-    public JsObject SuppressedErrorPrototype { get; private set; } = null!;
+    public JsObject SuppressedErrorPrototype => EnsureSuppressedError()._suppressedErrorPrototype!;
 
     /// <summary>%DisposableStack%</summary>
     public JsFunction DisposableStack => EnsureDisposableStacks()._disposableStack!;
@@ -26,22 +28,17 @@ internal sealed partial class Intrinsics
     /// <summary>%AsyncDisposableStack.prototype%</summary>
     public JsObject AsyncDisposableStackPrototype => EnsureDisposableStacks()._asyncDisposableStackPrototype!;
 
-    /// <summary>
-    /// The explicit resource management built-ins (SuppressedError, DisposableStack, AsyncDisposableStack), then the ES2026
-    /// additions to the earlier built-ins. It runs after InitializeArray and InitializePromise. DisposableStack and
-    /// AsyncDisposableStack are created on first use, %AsyncIteratorPrototype%[@@asyncDispose] with the generators.
-    /// </summary>
-    partial void InitializeDisposable()
+    /// <summary>Creates the SuppressedError built-ins, if they are not created yet.</summary>
+    private Intrinsics EnsureSuppressedError()
     {
-        SuppressedErrorPrototype = new JsObject(GetErrorPrototype(ErrorType.Error));
-        SuppressedError = SuppressedErrorBuiltins.Initialize(this, SuppressedErrorPrototype);
-        AddLazyGlobal("DisposableStack", static intrinsics => intrinsics.DisposableStack);
-        AddLazyGlobal("AsyncDisposableStack", static intrinsics => intrinsics.AsyncDisposableStack);
-        InitializeEs2026Additions();
-    }
+        if (_suppressedErrorPrototype is null)
+        {
+            _suppressedErrorPrototype = new JsObject(GetErrorPrototype(ErrorType.Error));
+            _suppressedError = SuppressedErrorBuiltins.Initialize(this, _suppressedErrorPrototype);
+        }
 
-    /// <summary>The ES2026 methods added to the earlier built-ins (Error.isError, Array.fromAsync).</summary>
-    partial void InitializeEs2026Additions();
+        return this;
+    }
 
     /// <summary>Creates the DisposableStack and AsyncDisposableStack built-ins, if they are not created yet.</summary>
     private Intrinsics EnsureDisposableStacks()

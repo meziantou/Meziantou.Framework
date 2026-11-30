@@ -98,7 +98,6 @@ internal static class TypedArrayBuiltins
         constructor.DefineBuiltIn("BYTES_PER_ELEMENT", elementSize, PropertyFlags.None);
         prototype.DefineBuiltIn("constructor", constructor);
         prototype.DefineBuiltIn("BYTES_PER_ELEMENT", elementSize, PropertyFlags.None);
-        intrinsics.AddGlobal(name, constructor);
         return constructor;
     }
 

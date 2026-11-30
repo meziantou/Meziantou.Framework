@@ -19,10 +19,9 @@ description: "The results of the web-platform-tests of resource-timing, and why 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 5
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 5
-- *No reason documented*: 3
 
 ## Stable tests
 
@@ -107,9 +106,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nested-nav-fallback-timing.html`](https://wpt.fyi/results/resource-timing/nested-nav-fallback-timing.html) | Pass | 2 / 2 |  |  |
 | [`nextHopProtocol-is-tao-protected.https.html`](https://wpt.fyi/results/resource-timing/nextHopProtocol-is-tao-protected.https.html) | Pass | 16 / 16 |  |  |
 | [`no-entries-for-cached-import-of-cross-origin-css.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cached-import-of-cross-origin-css.html) | Pass | 3 / 3 |  |  |
-| [`no-entries-for-cross-origin-css-fetched-memory-cache.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`no-entries-for-cross-origin-css-fetched-svg.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-svg.sub.html) | Fail | 2 / 4 |  | *No reason documented* |
-| [`no-entries-for-cross-origin-css-fetched.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched.sub.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`no-entries-for-cross-origin-css-fetched-memory-cache.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html) | Fail | 0 / 1 | BUG | the resource timing entries of the external SVG resources (`clip-path`...) referenced by a cross-origin style sheet that is not CORS-same-origin are reported |
+| [`no-entries-for-cross-origin-css-fetched-svg.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched-svg.sub.html) | Fail | 2 / 4 | BUG | the resource timing entries of the external SVG resources (`clip-path`...) referenced by a cross-origin style sheet that is not CORS-same-origin are reported |
+| [`no-entries-for-cross-origin-css-fetched.sub.html`](https://wpt.fyi/results/resource-timing/no-entries-for-cross-origin-css-fetched.sub.html) | Fail | 0 / 1 | BUG | the resource timing entries of the external SVG resources (`clip-path`...) referenced by a cross-origin style sheet that is not CORS-same-origin are reported |
 | [`object-not-found-adds-entry.html`](https://wpt.fyi/results/resource-timing/object-not-found-adds-entry.html) | Pass | 3 / 3 |  |  |
 | [`object-not-found-after-TAO-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/object-not-found-after-TAO-cross-origin-redirect.html) | Pass | 7 / 7 |  |  |
 | [`object-not-found-after-cross-origin-redirect.html`](https://wpt.fyi/results/resource-timing/object-not-found-after-cross-origin-redirect.html) | Pass | 1 / 1 |  |  |

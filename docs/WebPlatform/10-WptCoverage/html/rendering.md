@@ -21,9 +21,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 13
 - **OUT OF SCOPE**: 2
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -108,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`non-replaced-elements/the-frameset-and-frame-elements/large-rows-relsize.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-rows-relsize.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-hr-element-0/hr.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-hr-element-0/hr.html) | Pass | 18 / 18 |  |  |
 | [`non-replaced-elements/the-hr-element-0/setting-overflow-visible.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-hr-element-0/setting-overflow-visible.html) | Pass | 2 / 2 |  |  |
-| [`non-replaced-elements/the-page/body-link-attributes-system-colors.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-link-attributes-system-colors.html) | Fail | 1 / 7 |  | *No reason documented* |
+| [`non-replaced-elements/the-page/body-link-attributes-system-colors.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-link-attributes-system-colors.html) | Fail | 1 / 7 | NOT IMPLEMENTED | the `link`, `vlink` and `alink` attributes of the body do not set the `LinkText`, `VisitedText` and `ActiveText` system colors (https://github.com/whatwg/html/issues/13252) |
 | [`non-replaced-elements/the-page/body-margin-3a.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-margin-3a.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-page/body-margin-3b.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-margin-3b.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-page/iframe-body-margin-attributes.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/iframe-body-margin-attributes.html) | Pass | 3 / 3 |  |  |

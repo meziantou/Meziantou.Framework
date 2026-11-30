@@ -224,9 +224,30 @@ internal static class ExifTiff
             AddRange(ranges, (uint)current.Offset, (uint)(2 + (current.Entries.Count * EntrySize) + 4), length);
         }
 
+        // The offsets come from the file: the bytes that IFD0 or the Exif/GPS/Interop directories also use are kept
         foreach (var (rangeStart, rangeEnd) in ranges)
         {
-            data[rangeStart..rangeEnd].Clear();
+            var position = rangeStart;
+            foreach (var (liveStart, liveEnd) in structure.LiveRanges)
+            {
+                if (liveEnd <= position)
+                    continue;
+
+                if (liveStart >= rangeEnd)
+                    break;
+
+                if (liveStart > position)
+                {
+                    data[position..liveStart].Clear();
+                }
+
+                position = liveEnd;
+            }
+
+            if (position < rangeEnd)
+            {
+                data[position..rangeEnd].Clear();
+            }
         }
 
         // Unlink IFD1
@@ -346,7 +367,13 @@ internal static class ExifTiff
         public IfdInfo? InteroperabilityIfd { get; private set; }
 
         /// <summary>Gets the end of the last byte used by IFD0 and the Exif/GPS/Interop directories, including their out-of-line values.</summary>
-        public int LiveEnd { get; private set; }
+        public int LiveEnd => LiveRanges[^1].End;
+
+        /// <summary>
+        /// Gets the bytes used by IFD0 and the Exif/GPS/Interop directories, including their out-of-line values: sorted ranges
+        /// that neither overlap nor touch.
+        /// </summary>
+        public IReadOnlyList<(int Start, int End)> LiveRanges { get; private set; } = [];
 
         public static bool TryParse(ReadOnlySpan<byte> data, [NotNullWhen(true)] out ExifStructure? structure, [NotNullWhen(false)] out string? error)
         {
@@ -415,24 +442,45 @@ internal static class ExifTiff
                 result.InteroperabilityIfd = interopIfd;
             }
 
+            var ranges = new List<(int Start, int End)>();
             foreach (var live in (ReadOnlySpan<IfdInfo?>)[ifd0, result.ExifIfd, result.GpsIfd, result.InteroperabilityIfd])
             {
                 if (live is null)
                     continue;
 
-                result.LiveEnd = Math.Max(result.LiveEnd, live.End);
+                ranges.Add((live.Offset, live.End));
                 foreach (var entry in live.Entries)
                 {
                     if (entry.ValueByteCount > 4)
                     {
-                        result.LiveEnd = Math.Max(result.LiveEnd, (int)(entry.ValueOffset + entry.ValueByteCount));
+                        ranges.Add((entry.ValueOffset, (int)(entry.ValueOffset + entry.ValueByteCount)));
                     }
                 }
             }
 
+            result.LiveRanges = Merge(ranges);
             structure = result;
             error = null;
             return true;
+        }
+
+        private static List<(int Start, int End)> Merge(List<(int Start, int End)> ranges)
+        {
+            ranges.Sort();
+            var result = new List<(int Start, int End)>(ranges.Count);
+            foreach (var range in ranges)
+            {
+                if (result.Count > 0 && range.Start <= result[^1].End)
+                {
+                    result[^1] = (result[^1].Start, Math.Max(result[^1].End, range.End));
+                }
+                else
+                {
+                    result.Add(range);
+                }
+            }
+
+            return result;
         }
 
         public static IfdEntry? Find(IfdInfo ifd, ushort tag)

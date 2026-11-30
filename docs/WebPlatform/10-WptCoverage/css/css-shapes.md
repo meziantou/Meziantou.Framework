@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of css/css-shapes, and why t
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- *No reason documented*: 4
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -220,10 +220,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shape-outside/shape-box/shape-outside-content-box-border-radius-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-border-radius-001.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-content-box-border-radius-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-border-radius-002.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-content-box-with-margin.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-with-margin.html) | Pass | 1 / 1 |  |  |
-| [`shape-outside/shape-box/shape-outside-half-border-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`shape-outside/shape-box/shape-outside-half-border-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
-| [`shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`shape-outside/shape-box/shape-outside-half-border-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
+| [`shape-outside/shape-box/shape-outside-half-border-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
+| [`shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
+| [`shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
 | [`shape-outside/shape-box/shape-outside-margin-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-001.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-margin-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-002.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-margin-box-border-radius-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-border-radius-001.html) | Pass | 1 / 1 |  |  |

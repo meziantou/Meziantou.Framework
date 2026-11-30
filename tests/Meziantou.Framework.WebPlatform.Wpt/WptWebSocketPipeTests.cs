@@ -32,7 +32,7 @@ public sealed class WptWebSocketPipeTests
         Assert.Equal(4, await pipe.ReadAsync(new byte[4], CancellationToken));
         Assert.False(waiting.IsCompleted);
 
-        // The frame is read, but its task is not queued yet
+        // The frame is read, but its task has not run yet
         Assert.Equal(1, await pipe.ReadAsync(new byte[4], CancellationToken));
         Assert.False(waiting.IsCompleted);
 

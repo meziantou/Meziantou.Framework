@@ -20,6 +20,7 @@ internal static partial class MathMLOperatorDictionaryGenerator
         var compact = File.ReadAllText(context.SpecData("mathml-core", "tables", "operator-dictionary-compact.html"));
         var inlineAxis = File.ReadAllText(context.SpecData("mathml-core", "tables", "inline-axis-operators.html"));
         var italic = File.ReadAllText(context.SpecData("mathml-core", "tables", "mathvariants-italic.html"));
+        var assembly = File.ReadAllText(context.SpecData("mathml-core", "tables", "unicode-assembly.html"));
 
         // https://w3c.github.io/mathml-core/#operator-dictionary-compact-special-tables: Operators_2_ascii_chars
         var asciiStart = compact.IndexOf("<code>Operators_2_ascii_chars</code>", StringComparison.Ordinal);
@@ -69,6 +70,14 @@ internal static partial class MathMLOperatorDictionaryGenerator
             .ToList();
         if (inlineCodePoints.Count == 0 || italicMappings.Count == 0)
             throw new InvalidOperationException("The inline stretch axis or the italic mappings are not found");
+
+        // https://w3c.github.io/mathml-core/#unicode-based-glyph-assemblies
+        var assemblies = AssemblyRowRegex().Matches(assembly)
+            .Select(match => (Base: ParseCodePoint(match.Groups["base"].Value), Vertical: match.Groups["direction"].Value == "Vertical" ? 1 : 0, Extender: ParseCodePoint(match.Groups["extender"].Value), Bottom: ParseCodePoint(match.Groups["bottom"].Value), Middle: ParseCodePoint(match.Groups["middle"].Value), Top: ParseCodePoint(match.Groups["top"].Value)))
+            .OrderBy(row => row.Base)
+            .ToList();
+        if (assemblies.Count == 0 || assemblies.Any(row => row.Base == 0 || row.Extender == 0))
+            throw new InvalidOperationException("The Unicode-based glyph assemblies are not found");
 
         var writer = new CodeWriter("tests/Meziantou.Framework.WebPlatform.SpecData/mathml-core/tables (https://w3c.github.io/mathml-core/#operator-dictionary)");
         writer.Line("namespace Meziantou.Framework.WebPlatform.Css.Layout;");
@@ -141,8 +150,21 @@ internal static partial class MathMLOperatorDictionaryGenerator
             writer.Line("];");
         }
 
+        writer.Line();
+        writer.Summary("The Unicode-based glyph assemblies (https://w3c.github.io/mathml-core/#unicode-based-glyph-assemblies).");
+        using (writer.Block("internal static partial class MathUnicodeAssemblies"))
+        {
+            writer.Summary("The rows of the table, sorted: the base character, 1 for a vertical construction (else 0), then the extender, bottom/left, middle and top/right characters (0 for N/A).");
+            writer.Line("private static ReadOnlySpan<int> Table =>");
+            writer.Line("[");
+            writer.Numbers(assemblies.SelectMany(row => new[] { row.Base, row.Vertical, row.Extender, row.Bottom, row.Middle, row.Top }), 6);
+            writer.Line("];");
+        }
+
         context.WriteFile(context.Source("Css", "Layout", "MathML", "MathOperatorDictionary.g.cs"), writer.ToString());
     }
+
+    private static int ParseCodePoint(string cell) => CodePointRegex().Match(cell) is { Success: true } match ? int.Parse(match.Groups["value"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : 0;
 
     private static string FormatEm(string value)
     {
@@ -184,6 +206,12 @@ internal static partial class MathMLOperatorDictionaryGenerator
 
     [GeneratedRegex(@"<tr><td>(?<name>\w+)</td><td>[^<]*</td><td>[^<]*</td><td><code>(?<lspace>[^<]*)</code></td><td><code>(?<rspace>[^<]*)</code></td><td>(?<properties>[^<]*)</td></tr>")]
     private static partial Regex CategoryValueRegex();
+
+    [GeneratedRegex(@"<tr>\s*<td>(?<base>[^<]*)</td>\s*<td>(?<direction>\w+)</td>\s*<td>(?<extender>[^<]*)</td>\s*<td>(?<bottom>[^<]*)</td>\s*<td>(?<middle>[^<]*)</td>\s*<td>(?<top>[^<]*)</td>\s*</tr>")]
+    private static partial Regex AssemblyRowRegex();
+
+    [GeneratedRegex(@"U\+(?<value>[0-9A-F]{4,6})")]
+    private static partial Regex CodePointRegex();
 
     [GeneratedRegex(@"<td>[^<]* U\+(?<original>[0-9A-F]{4,6})</td><td>[^<]* U\+(?<italic>[0-9A-F]{4,6})</td>")]
     private static partial Regex ItalicRowRegex();

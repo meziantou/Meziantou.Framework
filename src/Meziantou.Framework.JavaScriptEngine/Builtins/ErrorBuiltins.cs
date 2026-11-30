@@ -31,7 +31,6 @@ internal static class ErrorBuiltins
         realm.DefineMethod(errorPrototype, "toString", 0, ToString);
         realm.DefineAccessor(errorPrototype, "stack", GetStack, SetStack);
         constructors[(int)ErrorType.Error] = error;
-        intrinsics.AddGlobal("Error", error);
 
         foreach (var type in Types)
         {
@@ -39,19 +38,15 @@ internal static class ErrorBuiltins
                 continue;
 
             var prototype = prototypes[(int)type];
-            prototype.SetPrototypeDirect(errorPrototype);
             var constructor = realm.CreateBuiltinFunction(type.ToString(), 1, ConstructCallbacks[(int)type], isConstructor: true, prototype: error);
             InitializeConstructor(constructor, prototype);
             constructors[(int)type] = constructor;
-            intrinsics.AddGlobal(type.ToString(), constructor);
         }
 
         var aggregatePrototype = prototypes[(int)ErrorType.AggregateError];
-        aggregatePrototype.SetPrototypeDirect(errorPrototype);
         var aggregate = realm.CreateBuiltinFunction("AggregateError", 2, ConstructAggregateError, isConstructor: true, prototype: error);
         InitializeConstructor(aggregate, aggregatePrototype);
         constructors[(int)ErrorType.AggregateError] = aggregate;
-        intrinsics.AddGlobal("AggregateError", aggregate);
     }
 
     private static void InitializeConstructor(JsFunction constructor, JsObject prototype)

@@ -45,6 +45,8 @@ weight 900.
   `cvar` table varies, and the hints of CFF2 outlines and the alignment zones of their private DICT are blended for the
   instance.
 
+- [FontSubsetter](08-Subsetting.md#subset-an-instance-of-a-variable-font) turns an instance into a static font.
+
 ## Axes and named instances
 
 | [FontAxisRecord](cref:Meziantou.Framework.Fonts.FontAxisRecord) | Description |

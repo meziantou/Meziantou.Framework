@@ -191,10 +191,11 @@ proposal is under discussion.
 
 ## WEBPLATEXP0018: readiness of the WebMCP tools
 
-`ModelContext.WaitForToolsUntil()` and `ModelContext.ToolsReady` implement the readiness of the tools of the
-[proposal](https://github.com/webmachinelearning/webmcp/pull/373) of WebMCP: a page tells the agents to wait until it has
-registered its tools. `BrowsingContext.ModelContextToolsReady` reads the state of a frame tree. Chromium implements them,
-and the web-platform-tests of `webmcp` test them. Their API and behavior may change while the proposal is under discussion.
+`ModelContext.ToolsReady` implements the `toolsReady` attribute of the
+[proposal](https://github.com/webmachinelearning/webmcp/pull/373) of WebMCP: it is false while a promise that the page gave to
+`ModelContext.WaitForToolsUntil()`, which the specification defines, is pending. `BrowsingContext.ModelContextToolsReady`
+reads the state of a frame tree. Chromium implements it, and the web-platform-tests of `webmcp` test it. Its API and behavior
+may change while the proposal is under discussion.
 
 <a id="WEBPLATEXP0019"></a>
 

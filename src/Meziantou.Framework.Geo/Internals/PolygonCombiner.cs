@@ -79,30 +79,36 @@ internal static class PolygonCombiner
     {
         var cuts = new List<Cut>();
 
+        // The segments that have the same ends are cut at the same points. They are merged into one, which counts them,
+        // before each pass: paths that go over the same line many times would otherwise be cut at each other that many
+        // times. The limits below are on the numbers of segments and cuts there would be without merging them.
+
         // The first pass cuts the segments where the paths cross, which can make many more of them. A cut moves a
         // segment by about a unit of the grid, which can make it meet the segments around it: the passes that follow
         // cut those. Paths that are not built against the method are done in a few of them, each one making fewer cuts
         // than the one before. Segments that are almost on the same line are not: each cut turns a piece across its
         // neighbors, the cuts make new meetings faster than they remove them, and the segments are snapped instead.
         var limit = long.MaxValue;
-        var previous = int.MaxValue;
+        var previous = long.MaxValue;
+        long segmentCount = segments.Count;
         for (var pass = 0; ; pass++)
         {
-            var isComplete = FindCuts(segments, cuts, previous, cancellationToken);
+            var isComplete = FindCuts(segments, cuts, previous, out var cutCount, cancellationToken);
             if (cuts.Count == 0)
                 return segments;
 
-            if (!isComplete || pass == maxPasses || segments.Count > limit)
+            if (!isComplete || pass == maxPasses || segmentCount > limit)
                 break;
 
-            previous = cuts.Count;
-            segments = Split(segments, cuts);
+            previous = cutCount;
+            segments = Split(segments, cuts, out segmentCount);
             if (pass == 0)
             {
-                limit = (segments.Count * 16L) + 4096;
+                limit = (segmentCount * 16) + 4096;
             }
         }
 
+        segments.RemoveAll(segment => segment.Count == 0);
         segments = Snap(segments, cancellationToken);
 
         // The edges are swept on the assumption that they only meet at their ends: a wrong outline is never returned.
@@ -111,13 +117,13 @@ internal static class PolygonCombiner
         foreach (ref readonly var segment in CollectionsMarshal.AsSpan(segments))
         {
             var isForward = segment.X0 != segment.X1 ? segment.X0 < segment.X1 : segment.Y0 < segment.Y1;
-            distinct.Add(isForward ? segment with { Source = 0 } : new Segment(segment.X1, segment.Y1, segment.X0, segment.Y0, Source: 0));
+            distinct.Add(isForward ? segment with { First = 1, Second = 0 } : new Segment(segment.X1, segment.Y1, segment.X0, segment.Y0, First: 1, Second: 0));
         }
 
         var unique = new Segment[distinct.Count];
         distinct.CopyTo(unique);
         var check = new PlanarityCheck();
-        Sweep(unique, reach: 0, ref check, cancellationToken);
+        Sweep(unique, GetSweepOrder(unique), reach: 0, ref check, cancellationToken);
         if (check.IsViolated)
             throw new InvalidOperationException("The outline cannot be computed: the segments of the paths could not be cut so that they only meet at their ends.");
 
@@ -125,14 +131,23 @@ internal static class PolygonCombiner
     }
 
     /// <summary>Finds where the segments meet elsewhere than at their ends, sorted by segment and by position along it.</summary>
+    /// <param name="segments">The segments. Those that have the same ends are merged, which leaves the others with a count of zero.</param>
+    /// <param name="cuts">The cuts, once for each pair of merged segments.</param>
+    /// <param name="maxCuts">The number of cuts to stop at, counted for each pair of segments before they are merged.</param>
+    /// <param name="cutCount">The number of cuts, counted for each pair of segments before they are merged.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns><see langword="false"/> when the search stopped at the largest number of cuts, which leaves them unsorted.</returns>
-    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, int maxCuts, CancellationToken cancellationToken)
+    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, long maxCuts, out long cutCount, CancellationToken cancellationToken)
     {
         cuts.Clear();
+        var span = CollectionsMarshal.AsSpan(segments);
+        var order = Merge(span, GetSweepOrder(span));
 
         // What is within reach of a segment: two units of the grid around it
         var collector = new CutCollector(cuts, maxCuts);
-        if (!Sweep(CollectionsMarshal.AsSpan(segments), reach: 2, ref collector, cancellationToken))
+        var isComplete = Sweep(span, order, reach: 2, ref collector, cancellationToken);
+        cutCount = collector.Count;
+        if (!isComplete)
             return false;
 
         // Two cuts that compare equal are the same: the order is the same whatever the sort, which compares without a delegate call
@@ -140,20 +155,69 @@ internal static class PolygonCombiner
         return true;
     }
 
-    /// <summary>Gives a visitor each pair of segments whose bounds, enlarged by a number of units of the grid, overlap, until it asks to stop.</summary>
-    /// <returns><see langword="false"/> when the visitor asked to stop.</returns>
-    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, long reach, ref TVisitor visitor, CancellationToken cancellationToken)
-        where TVisitor : struct, IPairVisitor
+    /// <summary>Gets the segments in the order of the sweep.</summary>
+    private static SweepKey[] GetSweepOrder(ReadOnlySpan<Segment> span)
     {
         // The segments from the left: one only meets those that start before it ends. The keys are sorted by their
-        // comparison, without a delegate call for each one; the index breaks the ties, so the order is the same as before.
+        // comparison, without a delegate call for each one; the index breaks the ties, so the order is always the same.
         var order = new SweepKey[span.Length];
         for (var i = 0; i < order.Length; i++)
         {
-            order[i] = new SweepKey(Math.Min(span[i].X0, span[i].X1), i);
+            ref readonly var segment = ref span[i];
+            order[i] = new SweepKey(Math.Min(segment.X0, segment.X1), Math.Min(segment.Y0, segment.Y1), i);
         }
 
         Array.Sort(order);
+        return order;
+    }
+
+    /// <summary>Merges each segment into the first one that has the same ends and the same direction, and removes it from the order of the sweep.</summary>
+    /// <remarks>
+    /// Segments of opposite directions are not merged: two cuts at the same position along them are not in the opposite
+    /// order on the second one. Those that cancel each other are kept too, as they cut the segments they meet.
+    /// </remarks>
+    private static ReadOnlySpan<SweepKey> Merge(Span<Segment> segments, SweepKey[] order)
+    {
+        // Such segments have the same start and low coordinates. The bounds of the others that do overlap:
+        // the sweep visits their pairs too, so comparing them costs less than it.
+        var kept = 0;
+        var firstKept = 0;
+        for (var i = 0; i < order.Length; i++)
+        {
+            var key = order[i];
+            if (kept == 0 || key.Start != order[firstKept].Start || key.Low != order[firstKept].Low)
+            {
+                firstKept = kept;
+            }
+
+            ref var segment = ref segments[key.Index];
+            var k = firstKept;
+            while (k < kept && !segment.HasSameEnds(segments[order[k].Index]))
+            {
+                k++;
+            }
+
+            if (k == kept)
+            {
+                order[kept] = key;
+                kept++;
+            }
+            else
+            {
+                ref var merged = ref segments[order[k].Index];
+                merged = merged with { First = merged.First + segment.First, Second = merged.Second + segment.Second };
+                segment = segment with { First = 0, Second = 0 };
+            }
+        }
+
+        return order.AsSpan(0, kept);
+    }
+
+    /// <summary>Gives a visitor each pair of segments whose bounds, enlarged by a number of units of the grid, overlap, until it asks to stop.</summary>
+    /// <returns><see langword="false"/> when the visitor asked to stop.</returns>
+    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, ReadOnlySpan<SweepKey> order, long reach, ref TVisitor visitor, CancellationToken cancellationToken)
+        where TVisitor : struct, IPairVisitor
+    {
         for (var i = 0; i < order.Length; i++)
         {
             if ((i & 63) == 0)
@@ -202,7 +266,7 @@ internal static class PolygonCombiner
         }
 
         var collector = new CrossingCollector(hot);
-        Sweep(span, reach: 0, ref collector, cancellationToken);
+        Sweep(span, GetSweepOrder(span), reach: 0, ref collector, cancellationToken);
         var points = new (long X, long Y)[hot.Count];
         hot.CopyTo(points);
         Array.Sort(points);
@@ -236,7 +300,7 @@ internal static class PolygonCombiner
             found.Sort((a, b) => a.Entry.CompareOrder(b.Entry));
             for (var k = 1; k < found.Count; k++)
             {
-                result.Add(new Segment(found[k - 1].X, found[k - 1].Y, found[k].X, found[k].Y, s.Source));
+                result.Add(new Segment(found[k - 1].X, found[k - 1].Y, found[k].X, found[k].Y, s.First, s.Second));
             }
         }
 
@@ -362,14 +426,21 @@ internal static class PolygonCombiner
     }
 
     /// <summary>Makes each segment the segments between its cuts, in their order along it.</summary>
-    private static List<Segment> Split(List<Segment> segments, List<Cut> cuts)
+    /// <param name="segments">The segments, merged.</param>
+    /// <param name="cuts">The cuts, sorted.</param>
+    /// <param name="segmentCount">The number of segments there are, counting each one that is merged.</param>
+    private static List<Segment> Split(List<Segment> segments, List<Cut> cuts, out long segmentCount)
     {
+        segmentCount = 0;
         var span = CollectionsMarshal.AsSpan(segments);
         var result = new List<Segment>(segments.Count + cuts.Count);
         var next = 0;
         for (var i = 0; i < span.Length; i++)
         {
             ref readonly var s = ref span[i];
+            if (s.Count == 0)
+                continue;
+
             var x = s.X0;
             var y = s.Y0;
             for (; next < cuts.Count && cuts[next].Segment == i; next++)
@@ -378,14 +449,16 @@ internal static class PolygonCombiner
                 if (cut.X == x && cut.Y == y)
                     continue;
 
-                result.Add(new Segment(x, y, cut.X, cut.Y, s.Source));
+                result.Add(new Segment(x, y, cut.X, cut.Y, s.First, s.Second));
+                segmentCount += s.Count;
                 x = cut.X;
                 y = cut.Y;
             }
 
             if (x != s.X1 || y != s.Y1)
             {
-                result.Add(new Segment(x, y, s.X1, s.Y1, s.Source));
+                result.Add(new Segment(x, y, s.X1, s.Y1, s.First, s.Second));
+                segmentCount += s.Count;
             }
         }
 
@@ -489,14 +562,8 @@ internal static class PolygonCombiner
             var key = isForward ? (segment.X0, segment.Y0, segment.X1, segment.Y1) : (segment.X1, segment.Y1, segment.X0, segment.Y0);
             ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out _);
             var step = isForward ? 1 : -1;
-            if (segment.Source == 0)
-            {
-                count.First += step;
-            }
-            else
-            {
-                count.Second += step;
-            }
+            count.First += step * segment.First;
+            count.Second += step * segment.Second;
         }
 
         var edges = new List<Edge>(counts.Count);
@@ -816,15 +883,28 @@ internal static class PolygonCombiner
         bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second);
     }
 
+    /// <summary>A segment, and the number of segments of each source that have its ends and its direction.</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Segment(long X0, long Y0, long X1, long Y1, byte Source);
+    private readonly record struct Segment(long X0, long Y0, long X1, long Y1, int First, int Second)
+    {
+        /// <summary>The number of segments this one stands for: zero when it is merged into another one.</summary>
+        public int Count => First + Second;
 
-    /// <summary>A segment in the order of the sweep: from the left of its bounds, then by index.</summary>
+        public bool HasSameEnds(in Segment other) => X0 == other.X0 && Y0 == other.Y0 && X1 == other.X1 && Y1 == other.Y1;
+    }
+
+    /// <summary>A segment in the order of the sweep: from the left of its bounds, then from the bottom of them, then by index.</summary>
     [StructLayout(LayoutKind.Auto)]
     [SuppressMessage("Design", "MA0097:A class that implements IComparable<T> or IComparable should override comparison operators", Justification = "Only sorted by Array.Sort, which compares by IComparable<T> without a delegate")]
-    private readonly record struct SweepKey(long Start, int Index) : IComparable<SweepKey>
+    private readonly record struct SweepKey(long Start, long Low, int Index) : IComparable<SweepKey>
     {
-        public int CompareTo(SweepKey other) => Start != other.Start ? Start.CompareTo(other.Start) : Index.CompareTo(other.Index);
+        public int CompareTo(SweepKey other)
+        {
+            if (Start != other.Start)
+                return Start.CompareTo(other.Start);
+
+            return Low != other.Low ? Low.CompareTo(other.Low) : Index.CompareTo(other.Index);
+        }
     }
 
     /// <summary>A point a segment is cut at, and its position along the segment.</summary>
@@ -861,12 +941,17 @@ internal static class PolygonCombiner
 
     /// <summary>Records where two segments are cut by each other, until there are a number of cuts.</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly struct CutCollector(List<Cut> cuts, int maxCuts) : IPairVisitor
+    private struct CutCollector(List<Cut> cuts, long maxCuts) : IPairVisitor
     {
+        /// <summary>The number of cuts, counted for each pair of segments before they are merged.</summary>
+        public long Count { get; private set; }
+
         public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second)
         {
+            var before = cuts.Count;
             AddCuts(firstIndex, first, secondIndex, second, cuts);
-            return cuts.Count < maxCuts;
+            Count += (long)(cuts.Count - before) * first.Count * second.Count;
+            return Count < maxCuts;
         }
     }
 
@@ -961,7 +1046,7 @@ internal static class PolygonCombiner
 
             if (nextX != x || nextY != y)
             {
-                segments.Add(new Segment(x, y, nextX, nextY, source));
+                segments.Add(new Segment(x, y, nextX, nextY, First: source == 0 ? 1 : 0, Second: source == 0 ? 0 : 1));
                 x = nextX;
                 y = nextY;
             }

@@ -161,6 +161,74 @@ public sealed class YamlStreamPreservingFormattingTests
         AssertSameData(stream, result);
     }
 
+    // An entry whose key is on a line after its '?' starts at the '?', and the column of the entries is the one of the '?'
+    [Theory]
+    [InlineData("?\n\n ---c- d", "add", "?\n\n ---c- d\nnew: value")]
+    [InlineData("?\n  a\n: 1\n", "add", "?\n  a\n: 1\nnew: value\n")]
+    [InlineData("? # why ?\n  a\n: 1\n", "add", "? # why ?\n  a\n: 1\nnew: value\n")]
+    [InlineData("- ?\n    a\n  : 1\n", "add", "- ?\n    a\n  : 1\n  new: value\n")]
+    [InlineData("?\n- a\n: 1\nb: 2\n", "insert", "new: value\n?\n- a\n: 1\nb: 2\n")]
+    [InlineData("?\n- a\n: 1\nb: 2\n", "remove", "b: 2\n")]
+    [InlineData("?\n- a\n?\n- b\n: 2\n", "remove", "?\n- b\n: 2\n")]
+    [InlineData("?\n- a\n: 1\n", "remove", "{}\n")]
+    [InlineData("x: q ?\n# ?\ny: 2\n", "remove", "# ?\ny: 2\n")]
+    [InlineData("?\n- |+\n  x\n\n?\n- b\n: 2\n", "remove", "?\n- b\n: 2\n")]
+    public void ExplicitKeyOnTheNextLine_ChangesTheEntriesAtTheQuestionMark(string yaml, string edit, string expected)
+    {
+        var stream = Load(yaml);
+        var mapping = (YamlMapping)(stream[0].Contents is YamlSequence sequence ? sequence[0] : stream[0].Contents!);
+        EditFirstEntry(mapping, edit);
+        var result = stream.ToStringPreservingFormatting();
+
+        Assert.Equal(expected, result);
+        AssertSameData(stream, result);
+    }
+
+    // The '?' of the first entry follows the '-' of the item on its line: the mapping is written again
+    [Theory]
+    [InlineData("- ?\n    - a\n  : 1\n- z\n", "insert")]
+    [InlineData("- ?\n    a\n  : 1\n- z\n", "remove")]
+    [InlineData("- ?\n  - a\n  : 1\n  b: 2\n- z\n", "insert")]
+    [InlineData("- ?\n  - a\n  : 1\n  b: 2\n- z\n", "remove")]
+    public void ExplicitKeyOnTheNextLine_InTheFirstEntryOfAnItem_ReadsAsTheModel(string yaml, string edit)
+    {
+        var stream = Load(yaml);
+        EditFirstEntry((YamlMapping)((YamlSequence)stream[0].Contents!)[0], edit);
+
+        AssertSameData(stream, stream.ToStringPreservingFormatting());
+    }
+
+    // The entry has no ':' after which the value can be written: the mapping is written again
+    [Theory]
+    [InlineData("? a\n", "a: changed\n")]
+    [InlineData("?\n a\nb: 1\n", "a: changed\nb: 1\n")]
+    [InlineData("{a, b: 1}\n", "{a: changed, b: 1}\n")]
+    public void MissingValue_ChangedValue_WritesTheMappingAgain(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        ((YamlValue)Root(stream)["a"]!).Value = "changed";
+        var result = stream.ToStringPreservingFormatting();
+
+        Assert.Equal(expected, result);
+        AssertSameData(stream, result);
+    }
+
+    private static void EditFirstEntry(YamlMapping mapping, string edit)
+    {
+        switch (edit)
+        {
+            case "add":
+                mapping.Add(new YamlValue("new"), new YamlValue("value"));
+                break;
+            case "insert":
+                mapping.Insert(0, new KeyValuePair<YamlNode, YamlNode?>(new YamlValue("new"), new YamlValue("value")));
+                break;
+            case "remove":
+                mapping.Remove(mapping.First().Key);
+                break;
+        }
+    }
+
     [Fact]
     public void RewrittenNode_UsesTheTagDirectivesOfTheDocument()
     {

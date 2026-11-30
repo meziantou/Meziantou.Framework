@@ -974,6 +974,8 @@ internal static class Binding_CSSStyleProperties<TAdapter, TValue> where TAdapte
         ("overscroll-behavior-x", "overscroll-behavior-x"),
         ("overscrollBehaviorY", "overscroll-behavior-y"),
         ("overscroll-behavior-y", "overscroll-behavior-y"),
+        ("overscrollContainerType", "overscroll-container-type"),
+        ("overscroll-container-type", "overscroll-container-type"),
         ("padding", "padding"),
         ("paddingBlock", "padding-block"),
         ("padding-block", "padding-block"),

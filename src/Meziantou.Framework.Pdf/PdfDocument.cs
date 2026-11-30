@@ -350,6 +350,9 @@ public sealed partial class PdfDocument
     /// <summary>Gets the embedded fonts the content of the document uses, whose objects are written when it is saved.</summary>
     internal Dictionary<EmbeddedPdfFont, EmbeddedFontUsage> EmbeddedFonts { get; } = [];
 
+    /// <summary>Gets or sets the font of the invisible text of the document, whose objects are written when it is saved.</summary>
+    internal GlyphlessFont? InvisibleTextFont { get; set; }
+
     // Pages of a document being built can be rendered or read on several threads at once
     private readonly Lock _embeddedFontsLock = new();
 
@@ -361,7 +364,7 @@ public sealed partial class PdfDocument
     /// </summary>
     internal void WriteEmbeddedFonts()
     {
-        if (EmbeddedFonts.Count is 0)
+        if (EmbeddedFonts.Count is 0 && InvisibleTextFont is null)
             return;
 
         lock (_embeddedFontsLock)
@@ -370,6 +373,8 @@ public sealed partial class PdfDocument
             {
                 font.Write(this);
             }
+
+            InvisibleTextFont?.Write(this);
         }
     }
 

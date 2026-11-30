@@ -20,11 +20,10 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 33
-- **NOT IMPLEMENTED**: 25
+- **NOT IMPLEMENTED**: 26
 - **REQUIRES**: 1
   - `layout`: 1
 - **TEST RUNNER**: 3
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -444,7 +443,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Fail | 12 / 18 |  | *No reason documented* |
+| [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Fail | 12 / 18 | NOT IMPLEMENTED | the tentative forbidden request headers of the compression dictionaries: `FetchHeaders.IsForbiddenRequestHeader` accepts `Available-Dictionary` and `Dictionary-ID` |
 | [`api/redirect/redirect-location-escape.tentative.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location-escape.tentative.any.js) | Pass | 15 / 15 |  |  |
 | [`compression-dictionary/compressed-large-resources-001.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-001.tentative.https.html) | Pass | 6 / 6 |  |  |
 | [`compression-dictionary/compressed-large-resources-002.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-002.tentative.https.html) | Pass | 6 / 6 |  |  |

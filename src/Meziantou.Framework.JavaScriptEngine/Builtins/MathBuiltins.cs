@@ -64,7 +64,6 @@ internal static class MathBuiltins
 
         realm.DefineMethods(math, MathMethods);
 
-        intrinsics.AddGlobal("Math", math);
         return math;
     }
 

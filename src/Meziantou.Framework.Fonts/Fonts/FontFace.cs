@@ -1239,6 +1239,9 @@ public sealed class FontFace
     /// <summary>Gets a value indicating whether the <c>MATH</c> table of the font has constants.</summary>
     public bool HasMathConstants => _math is { HasConstants: true };
 
+    /// <summary>Gets a value indicating whether the <c>MATH</c> table of the font has the larger forms and the assemblies of glyphs.</summary>
+    public bool HasMathVariants => _math is { HasVariants: true };
+
     /// <summary>Gets a constant of mathematical layout, with the delta of the instance of a variable font; 0 when the font has none.</summary>
     /// <exception cref="InvalidFontException">The value is malformed.</exception>
     public int GetMathConstant(MathConstant constant) => _math?.GetConstant(Data.RawBytes.AsSpan(_mathOffset, _mathLength), this, constant) ?? 0;
@@ -1589,6 +1592,9 @@ public sealed class FontFace
                 break;
         }
     }
+
+    /// <summary>Gathers the points of the TrueType outline of a glyph in the scratch (<see cref="GlyfOutlineReader.CollectPoints"/>).</summary>
+    internal void CollectTrueTypePoints(int glyphId, GlyphScratch scratch, ref GlyphBudget budget) => GlyfOutlineReader.CollectPoints(CreateGlyfContext(), glyphId, scratch, ref budget);
 
     /// <summary>
     /// Gets the hinting values of the private DICT a glyph of a font with CFF or CFF2 outlines uses (for an instance,

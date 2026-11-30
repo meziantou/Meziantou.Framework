@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of css/css-anchor-position, 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 2
 - **TEST BUG**: 8
 - **NOT IMPLEMENTED**: 5
-- *No reason documented*: 2
 
 ## Stable tests
 
@@ -491,7 +491,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position-visibility-add-no-overflow.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-add-no-overflow.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-valid-001.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid-001.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-valid-dynamic.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid-dynamic.html) | Pass | 1 / 1 |  |  |
-| [`position-visibility-anchor-valid.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`position-visibility-anchor-valid.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-valid.tentative.html) | Fail | 0 / 1 | BUG | `position-visibility: anchor-valid` only hides a box that references its default anchor box: `target5`, whose `top` names another anchor (`anchor(--a1 bottom)`), stays visible although its `position-anchor` does not match an anchor |
 | [`position-visibility-anchor-visible-after-scroll-in-document.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in-document.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-visible-after-scroll-in.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-visible-after-scroll-out.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-after-scroll-out.html) | Pass | 1 / 1 |  |  |
@@ -512,7 +512,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position-visibility-anchor-visible-position-fixed.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-position-fixed.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-visible-stacked-child.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-visible-stacked-child.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-stacked-child.tentative.html) | Pass | 1 / 1 |  |  |
-| [`position-visibility-anchor-visible-transform.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-transform.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`position-visibility-anchor-visible-transform.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-transform.html) | Fail | 0 / 1 | BUG | `position-visibility: anchor-visible` ignores the transforms of the anchor: `IsClippedByInterveningBoxes` compares the layout rectangle of the anchor box with the overflow clips, so a transformed anchor is considered clipped (or visible) at its untransformed position |
 | [`position-visibility-anchor-visible-with-position.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible-with-position.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-anchor-visible.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-anchor-visible.html) | Pass | 1 / 1 |  |  |
 | [`position-visibility-initial.html`](https://wpt.fyi/results/css/css-anchor-position/position-visibility-initial.html) | Pass | 1 / 1 |  |  |

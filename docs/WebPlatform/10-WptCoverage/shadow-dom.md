@@ -19,9 +19,9 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
+- **BUG**: 1
 - **TEST BUG**: 6
 - **NOT IMPLEMENTED**: 53
-- *No reason documented*: 1
 
 ## Stable tests
 
@@ -270,7 +270,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Fail | 0 / 1 |  | *No reason documented* |
+| [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Fail | 0 / 1 | BUG | `caretPositionFromPoint()` next to a block-level text input returns a position in the element that contains the input, not in the input |
 | [`Document-caretPositionFromPoint.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint.tentative.html) | Pass | 14 / 14 |  |  |
 | [`accesskey.tentative.html`](https://wpt.fyi/results/shadow-dom/accesskey.tentative.html) | Pass | 2 / 2 |  |  |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |

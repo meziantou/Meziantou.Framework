@@ -630,11 +630,24 @@ internal class JavaScriptLegacyPlatformObject : JavaScriptPlatformObject
         return base.GetOwnPropertyCore(key, out descriptor);
     }
 
+    protected override bool TryGetIndexedValueCore(uint index, out JsValue value)
+    {
+        if (_legacyHandler is not null && _legacyHandler.TryGetIndexedValue(Target, index, out var result))
+        {
+            value = ToJs(result);
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
     // [[Get]] and [[HasProperty]] are the ordinary ones: the value of an indexed data property is read without converting the
     // descriptor (an accessor, which a handler may return, goes through the ordinary [[Get]], which calls its getter)
     protected override JsValue GetCore(JsPropertyKey key, JsValue receiver)
     {
-        if (key.TryGetArrayIndex(out var index) && _handler.TryGetIndexedProperty(this, index, out var indexed) && indexed.IsDataDescriptor)
+        // The indexed properties of a legacy handler were read by TryGetIndexedValueCore
+        if (_legacyHandler is null && key.TryGetArrayIndex(out var index) && _handler.TryGetIndexedProperty(this, index, out var indexed) && indexed.IsDataDescriptor)
             return ToJs(indexed.Value ?? UndefinedValue.Instance);
 
         return base.GetCore(key, receiver);

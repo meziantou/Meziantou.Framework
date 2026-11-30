@@ -20,8 +20,7 @@ description: "The results of the web-platform-tests of css/css-transforms, and w
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 4
-- *No reason documented*: 1
+- **NOT IMPLEMENTED**: 5
 
 ## Stable tests
 
@@ -82,7 +81,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hittest-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d.html) | Pass | 1 / 1 |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-transforms/inheritance.html) | Pass | 20 / 20 |  |  |
 | [`inline-with-filter-and-hidden-backface.html`](https://wpt.fyi/results/css/css-transforms/inline-with-filter-and-hidden-backface.html) | Pass | 1 / 1 |  |  |
-| [`overflow-perspective-negative-rate-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-negative-rate-001.html) | Fail | 0 / 2 |  | *No reason documented* |
+| [`overflow-perspective-negative-rate-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-negative-rate-001.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the scrollable overflow of the perspective children that move in the opposite direction to the scrolling: the overflow projected before the scroll origin does not extend the scrollable area |
 | [`overflow-perspective-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-sticky-001.html) | Pass | 1 / 1 |  |  |
 | [`parsing/backface-visibility-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-computed.html) | Pass | 2 / 2 |  |  |
 | [`parsing/backface-visibility-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-invalid.html) | Pass | 2 / 2 |  |  |

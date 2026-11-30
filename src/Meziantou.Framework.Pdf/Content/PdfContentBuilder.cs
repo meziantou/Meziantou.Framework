@@ -649,6 +649,117 @@ public sealed class PdfContentBuilder
         return WriteGlyphs(shaped, 0, needsActualText ? text : null, nextLine: false);
     }
 
+    /// <summary>
+    /// Adds a text that is not painted, in its own text object, so that what is drawn at its place as paths or as an image
+    /// can be selected, searched and extracted. The text is not shaped and no font needs its characters.
+    /// </summary>
+    /// <param name="clusters">The parts of the text in logical order, with their positions.</param>
+    /// <param name="fontSize">The font size: the height of the selection.</param>
+    /// <param name="textMatrix">The text matrix: from the space of the positions to user space.</param>
+    /// <returns>The builder.</returns>
+    /// <remarks>
+    /// The text is shown in the invisible text rendering mode, with a font of blank glyphs. The control characters and
+    /// the characters a <c>ToUnicode</c> CMap cannot have (U+FEFF, U+FFFE, U+FFFF, the unpaired surrogates) are left out.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not a positive number.</exception>
+    /// <exception cref="ArgumentException">A position or a width is not a finite number, or a width is negative.</exception>
+    /// <exception cref="InvalidOperationException">A text object is open.</exception>
+    public PdfContentBuilder DrawInvisibleText(ReadOnlySpan<PdfTextCluster> clusters, double fontSize, PdfMatrix textMatrix)
+    {
+        EnsureNotInText();
+        if (!(fontSize > 0) || !double.IsFinite(fontSize))
+            throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "The font size is not a positive number");
+
+        // Check first: an invalid cluster leaves the content unchanged
+        var parts = new List<PdfTextCluster>(clusters.Length);
+        foreach (var cluster in clusters)
+        {
+            ArgumentNullException.ThrowIfNull(cluster.Text, nameof(clusters));
+            if (!double.IsFinite(cluster.X) || !double.IsFinite(cluster.Y) || !double.IsFinite(cluster.Width) || cluster.Width < 0)
+                throw new ArgumentException("The position or the width of a cluster is not valid", nameof(clusters));
+
+            AddInvisibleParts(parts, cluster);
+        }
+
+        if (parts.Count == 0)
+            return this;
+
+        SaveGraphicsState().BeginText();
+        SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetCharacterSpacing(0).SetWordSpacing(0).SetHorizontalScaling(100).SetTextRise(0);
+        var font = _document.InvisibleTextFont ??= new GlyphlessFont();
+        PdfReference? current = null;
+        foreach (var part in parts)
+        {
+            var (reference, cid) = font.GetCid(_document, part.Text);
+            if (!reference.Equals(current))
+            {
+                current = reference;
+                WriteName(AddResource(PdfNames.Font, "F", reference));
+                Operator("Tf", fontSize);
+            }
+
+            // The blank glyph is as wide as the em: the matrix gives it the width of the cluster, which cannot be 0 as
+            // the matrix would not be invertible
+            SetTextMatrix(new PdfMatrix(Math.Max(part.Width / fontSize, 0.001), 0, 0, 1, part.X, part.Y) * textMatrix);
+
+            // The characters of the private use areas have no meaning outside their font: PDF/A needs a replacement
+            // text for them (ISO 19005-2, 6.2.11.7.3)
+            var needsActualText = part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
+            if (needsActualText)
+            {
+                WriteName("Span");
+                PdfObjectSerializer.Write(_buffer, new PdfDictionary { [PdfNames.ActualText] = PdfString.FromText(part.Text) }, ReferenceWriter.Identity);
+                _buffer.WriteSpace();
+                Operator("BDC");
+            }
+
+            _buffer.WriteAscii($"<{cid.ToString("X4", CultureInfo.InvariantCulture)}> ");
+            Operator("Tj");
+            if (needsActualText)
+            {
+                Operator("EMC");
+            }
+        }
+
+        return EndText().RestoreGraphicsState();
+    }
+
+    /// <summary>Adds the parts of a cluster that have a CID each: its text without the characters that cannot be shown, cut when it is too long for a <c>ToUnicode</c> CMap.</summary>
+    private static void AddInvisibleParts(List<PdfTextCluster> parts, PdfTextCluster cluster)
+    {
+        const int MaxLength = 64;
+        var texts = new List<string>();
+        var text = new System.Text.StringBuilder();
+        for (var i = 0; i < cluster.Text.Length;)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(cluster.Text.AsSpan(i), out var rune, out var length) is System.Buffers.OperationStatus.Done
+                && rune.Value is not (0xFEFF or 0xFFFE or 0xFFFF)
+                && !System.Text.Rune.IsControl(rune))
+            {
+                if (text.Length + length > MaxLength)
+                {
+                    texts.Add(text.ToString());
+                    text.Clear();
+                }
+
+                text.Append(cluster.Text, i, length);
+            }
+
+            i += length;
+        }
+
+        if (text.Length > 0)
+        {
+            texts.Add(text.ToString());
+        }
+
+        var width = cluster.Width / Math.Max(1, texts.Count);
+        for (var i = 0; i < texts.Count; i++)
+        {
+            parts.Add(new PdfTextCluster(texts[i], cluster.X + (i * width), cluster.Y, width));
+        }
+    }
+
     /// <summary>Shows a line of text at a position, in its own text object: <c>BT</c>, <c>Tf</c>, <c>Td</c>, <c>Tj</c>, <c>ET</c>.</summary>
     /// <param name="text">The text.</param>
     /// <param name="font">The font.</param>

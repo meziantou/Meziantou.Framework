@@ -2,8 +2,8 @@ namespace Meziantou.Framework.JavaScriptEngine;
 
 internal sealed partial class Intrinsics
 {
-    /// <summary>%Proxy%</summary>
-    public JsFunction Proxy { get; private set; } = null!;
+    private JsFunction? _proxy;
 
-    partial void InitializeProxy() => Proxy = ProxyBuiltins.Initialize(this);
+    /// <summary>%Proxy%, created on first use.</summary>
+    public JsFunction Proxy => _proxy ??= ProxyBuiltins.Initialize(this);
 }

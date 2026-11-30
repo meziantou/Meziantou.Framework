@@ -5251,6 +5251,17 @@ public sealed partial class CssStyleProperties
         set => SetProperty("overscroll-behavior-y", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>overscroll-container-type</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("overscrollContainerType", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("overscroll-container-type", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string OverscrollContainerType
+    {
+        get => GetPropertyValue("overscroll-container-type");
+        set => SetProperty("overscroll-container-type", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>padding</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     [IdlMember("padding", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]

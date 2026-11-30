@@ -184,6 +184,75 @@ public sealed class QueryStringUtilitiesTests
     }
 
     [Fact]
+    public void ParseQuery_ManyDistinctNames()
+    {
+        const int Count = 200_000;
+        var query = string.Join("&", Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"key{i}={i}")));
+
+        var result = QueryStringUtilities.ParseQuery(query + "&key0=last&KEY0=upper");
+
+        Assert.Equal(Count + 1, result.Count);
+        Assert.Equal<string?>(["0", "last"], result["key0"].ToArray());
+        Assert.Equal<string?>(["upper"], result["KEY0"].ToArray());
+        Assert.Empty(result["missing"].ToArray());
+        var index = 0;
+        foreach (var parameter in result.Take(Count))
+        {
+            if (parameter.Key != "key" + index.ToString(CultureInfo.InvariantCulture))
+            {
+                Assert.Fail($"Unexpected parameter '{parameter.Key}' at index {index}");
+            }
+
+            index++;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(100)]
+    public void ParameterCollection_OperationsDoNotDependOnTheNumberOfParameters(int count)
+    {
+        var collection = new QueryStringParameterCollection();
+        for (var i = 0; i < count; i++)
+        {
+            collection.Append("key" + i.ToString(CultureInfo.InvariantCulture), "a");
+        }
+
+        // A removed parameter can be added again, at the end
+        Assert.True(collection.Remove("key0"));
+        Assert.False(collection.Remove("key0"));
+        Assert.Empty(collection["key0"].ToArray());
+        collection.Append("key0", "b");
+        collection.Append("key0", "c");
+        Assert.Equal(count, collection.Count);
+        Assert.Equal("key0", collection.Last().Key);
+        Assert.Equal<string?>(["b", "c"], collection["key0"].ToArray());
+
+        collection["key0"] = "d";
+        collection["new"] = "e";
+        Assert.Equal(count + 1, collection.Count);
+        Assert.Equal<string?>(["d"], collection["key0"].ToArray());
+        Assert.Equal<string?>(["e"], collection["new"].ToArray());
+
+        // Not valid according to the annotations, but accepted
+        Assert.False(collection.Remove(null!));
+        collection.Append(null!, "f");
+        collection.Append("after", "g");
+        Assert.Equal<string?>(["f"], collection[null!].ToArray());
+        Assert.True(collection.Remove(null!));
+        Assert.Empty(collection[null!].ToArray());
+
+        collection.Clear();
+        Assert.True(collection.IsEmpty);
+        Assert.Empty(collection["key0"].ToArray());
+        collection.Append("key0", "h");
+        Assert.Equal<string?>(["h"], collection["key0"].ToArray());
+    }
+
+    [Fact]
     public void AddQueryString_NullValue_AppendsNothing()
     {
         Assert.Equal("http://www.example.com/", QueryStringUtilities.AddQueryString("http://www.example.com/", "a", value: null));

@@ -848,6 +848,93 @@ public sealed class UrlPatternCollectionTests
     }
 
     [Fact]
+    public void ParsesTheUrlOnceForAllThePatterns()
+    {
+        // Parsing a long URL allocates more than trying the patterns that do not match
+        var url = "https://example.com/" + new string('a', 50_000);
+        var uri = new System.Uri(url);
+        var one = CreateCollection(1);
+        var many = CreateCollection(50);
+
+        AssertSimilarAllocations(collection => Assert.False(collection.IsMatch(url)));
+        AssertSimilarAllocations(collection => Assert.False(collection.IsMatch("", url)));
+        AssertSimilarAllocations(collection => Assert.False(collection.IsMatch(uri)));
+        AssertSimilarAllocations(collection => Assert.False(collection.IsMatch(new UrlPatternInit { BaseUrl = url })));
+        AssertSimilarAllocations(collection => Assert.Null(collection.FindPattern(url)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.FindPattern("", url)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.FindPattern(uri)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.Match(url)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.Match("", url)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.Match(uri)));
+        AssertSimilarAllocations(collection => Assert.Null(collection.Match(new UrlPatternInit { BaseUrl = url })));
+
+        void AssertSimilarAllocations(Action<UrlPatternCollection> action)
+        {
+            // The first matches initialize the regular expressions and the buffers they reuse
+            action(one);
+            action(many);
+
+            var oneBytes = Measure(one, action);
+            var manyBytes = Measure(many, action);
+            Assert.True(manyBytes < oneBytes * 3, $"{manyBytes} bytes for {many.Count} patterns, and {oneBytes} bytes for one pattern");
+        }
+
+        static long Measure(UrlPatternCollection collection, Action<UrlPatternCollection> action)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            action(collection);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        static UrlPatternCollection CreateCollection(int count)
+        {
+            var collection = new UrlPatternCollection();
+            for (var i = 0; i < count; i++)
+            {
+                collection.Add(new UrlPatternInit { Pathname = "/b/:id" });
+            }
+
+            return collection;
+        }
+    }
+
+    [Fact]
+    public void Match_ReportsTheInputAsSupplied()
+    {
+        var patterns = new UrlPatternCollection
+        {
+            new UrlPatternInit { Pathname = "/other" },
+            new UrlPatternInit { Pathname = "/a%20b" },
+        };
+        var init = new UrlPatternInit { Pathname = "/a b" };
+        var uri = new System.Uri("HTTPS://EXAMPLE.com/a%20b");
+
+        Assert.Equal("HTTPS://EXAMPLE.com/a b", Assert.Single(patterns.Match("HTTPS://EXAMPLE.com/a b")!.Inputs).Url);
+        Assert.Equal("a b", Assert.Single(patterns.Match("a b", "https://example.com")!.Inputs).Url);
+        Assert.Equal(uri.ToString(), Assert.Single(patterns.Match(uri)!.Inputs).Url);
+        Assert.Same(init, Assert.Single(patterns.Match(init)!.Inputs).Init);
+    }
+
+    [Fact]
+    public void InvalidUrl_MatchesNothing()
+    {
+        var patterns = new UrlPatternCollection { "https://example.com/*", new UrlPatternInit() };
+        var relative = new System.Uri("/path", UriKind.Relative);
+
+        Assert.False(patterns.IsMatch("/path"));
+        Assert.False(patterns.IsMatch("/path", "not a url"));
+        Assert.False(patterns.IsMatch(relative));
+        Assert.False(patterns.IsMatch(new UrlPatternInit { Port = "invalid" }));
+        Assert.Null(patterns.FindPattern("/path"));
+        Assert.Null(patterns.FindPattern("/path", "not a url"));
+        Assert.Null(patterns.FindPattern(relative));
+        Assert.Null(patterns.Match("/path"));
+        Assert.Null(patterns.Match("/path", "not a url"));
+        Assert.Null(patterns.Match(relative));
+        Assert.Null(patterns.Match(new UrlPatternInit { Port = "invalid" }));
+    }
+
+    [Fact]
     public void Documentation_FirstMatchWins()
     {
         #region UrlPatternCollection_FirstMatchWins

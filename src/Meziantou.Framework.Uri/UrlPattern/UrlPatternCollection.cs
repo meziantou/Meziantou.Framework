@@ -1,4 +1,5 @@
 using System.Collections;
+using Meziantou.Framework.UrlPatternInternal;
 
 namespace Meziantou.Framework;
 
@@ -132,15 +133,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return UrlPatternMatchInput.TryCreate(url, out var input) && FindPattern(in input) is not null;
     }
 
     /// <summary>Indicates whether any pattern in the collection finds a match in the specified URL with a base URL.</summary>
@@ -152,15 +145,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url, baseUrl))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return UrlPatternMatchInput.TryCreate(url, baseUrl, out var input) && FindPattern(in input) is not null;
     }
 
     /// <summary>Indicates whether any pattern in the collection finds a match in the specified URL.</summary>
@@ -170,15 +155,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return UrlPatternMatchInput.TryCreate(url, out var input) && FindPattern(in input) is not null;
     }
 
     /// <summary>Indicates whether any pattern in the collection finds a match in the specified URL input.</summary>
@@ -188,15 +165,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(input))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return UrlPatternMatchInput.TryCreate(input, out var matchInput) && FindPattern(in matchInput) is not null;
     }
 
     /// <summary>Returns the first pattern in the collection that matches the given URL.</summary>
@@ -207,15 +176,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url))
-            {
-                return pattern;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, out var input) ? FindPattern(in input) : null;
     }
 
     /// <summary>Returns the first pattern in the collection that matches the given URL with a base URL.</summary>
@@ -227,15 +188,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url, baseUrl))
-            {
-                return pattern;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, baseUrl, out var input) ? FindPattern(in input) : null;
     }
 
     /// <summary>Returns the first pattern in the collection that matches the given URL.</summary>
@@ -245,15 +198,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            if (pattern.IsMatch(url))
-            {
-                return pattern;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, out var input) ? FindPattern(in input) : null;
     }
 
     /// <summary>Searches the specified URL using all patterns in the collection and returns the first match result with captured groups.</summary>
@@ -267,16 +212,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            var result = pattern.Match(url);
-            if (result is not null)
-            {
-                return result;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, out var input) ? Match(in input) : null;
     }
 
     /// <summary>Searches the specified URL with a base URL using all patterns in the collection and returns the first match result with captured groups.</summary>
@@ -288,16 +224,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            var result = pattern.Match(url, baseUrl);
-            if (result is not null)
-            {
-                return result;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, baseUrl, out var input) ? Match(in input) : null;
     }
 
     /// <summary>Searches the specified URL using all patterns in the collection and returns the first match result with captured groups.</summary>
@@ -307,16 +234,7 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        foreach (var pattern in _patterns)
-        {
-            var result = pattern.Match(url);
-            if (result is not null)
-            {
-                return result;
-            }
-        }
-
-        return null;
+        return UrlPatternMatchInput.TryCreate(url, out var input) ? Match(in input) : null;
     }
 
     /// <summary>Searches the specified URL input using all patterns in the collection and returns the first match result with captured groups.</summary>
@@ -326,13 +244,27 @@ public sealed class UrlPatternCollection : IReadOnlyList<UrlPattern>
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        return UrlPatternMatchInput.TryCreate(input, out var matchInput) ? Match(in matchInput) : null;
+    }
+
+    private UrlPattern? FindPattern(in UrlPatternMatchInput input)
+    {
         foreach (var pattern in _patterns)
         {
-            var result = pattern.Match(input);
+            if (pattern.IsMatch(in input))
+                return pattern;
+        }
+
+        return null;
+    }
+
+    private UrlPatternResult? Match(in UrlPatternMatchInput input)
+    {
+        foreach (var pattern in _patterns)
+        {
+            var result = pattern.Match(in input);
             if (result is not null)
-            {
                 return result;
-            }
         }
 
         return null;

@@ -6,9 +6,13 @@ namespace Meziantou.Framework;
 /// <summary>Represents a collection of query string parameters that preserves insertion order and allows duplicate keys with multiple values.</summary>
 public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<string, StringValues>>
 {
-    // The number of parameters is often small, so we use a List instead of a Dictionary.
-    // Also, we want to preserve the order of the parameters.
+    // Up to this number of parameters, scanning the list is fast enough to not need the index
+    private const int IndexThreshold = 32;
+
+    // The list preserves the order of the parameters. Their number is often small, so the names are only indexed when
+    // there are many of them.
     private readonly List<Parameter> _values = [];
+    private Dictionary<string, Parameter>? _index;
 
     /// <summary>Initializes a new instance of the <see cref="QueryStringParameterCollection"/> class.</summary>
     public QueryStringParameterCollection()
@@ -50,7 +54,7 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
         var parameter = Find(name);
         if (parameter is null)
         {
-            _values.Add(new Parameter(name, values));
+            Add(new Parameter(name, values));
             return;
         }
 
@@ -70,16 +74,17 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
     /// <returns><see langword="true"/> if the parameter was found and removed; otherwise, <see langword="false"/>.</returns>
     public bool Remove(string name)
     {
-        for (var i = 0; i < _values.Count; i++)
+        var parameter = Find(name);
+        if (parameter is null)
+            return false;
+
+        _values.Remove(parameter);
+        if (name is not null)
         {
-            if (_values[i].Name == name)
-            {
-                _values.RemoveAt(i);
-                return true;
-            }
+            _index?.Remove(name);
         }
 
-        return false;
+        return true;
     }
 
     /// <summary>Sets the value of a parameter, replacing any existing values, or adds the parameter if it doesn't exist.</summary>
@@ -90,7 +95,7 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
         var parameter = Find(name);
         if (parameter is null)
         {
-            _values.Add(new Parameter(name, values));
+            Add(new Parameter(name, values));
             return;
         }
 
@@ -101,6 +106,7 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
     public void Clear()
     {
         _values.Clear();
+        _index = null;
     }
 
     /// <summary>Returns an enumerator that iterates through the collection.</summary>
@@ -115,8 +121,38 @@ public sealed class QueryStringParameterCollection : IEnumerable<KeyValuePair<st
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    private void Add(Parameter parameter)
+    {
+        _values.Add(parameter);
+        if (_index is not null)
+        {
+            AddToIndex(_index, parameter);
+        }
+        else if (_values.Count > IndexThreshold)
+        {
+            _index = new Dictionary<string, Parameter>(StringComparer.Ordinal);
+            foreach (var value in _values)
+            {
+                AddToIndex(_index, value);
+            }
+        }
+
+        static void AddToIndex(Dictionary<string, Parameter> index, Parameter parameter)
+        {
+            // A dictionary does not support null keys
+            if (parameter.Name is not null)
+            {
+                index.Add(parameter.Name, parameter);
+            }
+        }
+    }
+
     private Parameter? Find(string name)
     {
+        // A null name is not in the index. The collection accepts it whatever the number of parameters.
+        if (_index is not null && name is not null)
+            return _index.GetValueOrDefault(name);
+
         foreach (var parameter in _values)
         {
             if (parameter.Name == name)

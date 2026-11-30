@@ -286,11 +286,7 @@ public sealed class UrlPattern
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var record = ParseUrl(url, baseUrl);
-        if (record is null)
-            return false;
-
-        return IsMatchUrl(record);
+        return UrlPatternMatchInput.TryCreate(url, baseUrl, out var input) && IsMatch(in input);
     }
 
     /// <summary>Indicates whether the pattern finds a match in the specified URL.</summary>
@@ -301,11 +297,7 @@ public sealed class UrlPattern
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var record = ParseUrl(url);
-        if (record is null)
-            return false;
-
-        return IsMatchUrl(record);
+        return UrlPatternMatchInput.TryCreate(url, out var input) && IsMatch(in input);
     }
 
     /// <summary>Indicates whether the pattern finds a match in the specified URL input.</summary>
@@ -314,7 +306,8 @@ public sealed class UrlPattern
     public bool IsMatch(UrlPatternInit input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return IsMatchInit(input);
+
+        return UrlPatternMatchInput.TryCreate(input, out var matchInput) && IsMatch(in matchInput);
     }
 
     /// <summary>Searches the specified URL for the first occurrence of the pattern and returns the match result with captured groups.</summary>
@@ -339,11 +332,7 @@ public sealed class UrlPattern
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var record = ParseUrl(url, baseUrl);
-        if (record is null)
-            return null;
-
-        return MatchUrl(record, url);
+        return UrlPatternMatchInput.TryCreate(url, baseUrl, out var input) ? Match(in input) : null;
     }
 
     /// <summary>Searches the specified URL for the first occurrence of the pattern and returns the match result with captured groups.</summary>
@@ -354,11 +343,7 @@ public sealed class UrlPattern
     {
         ArgumentNullException.ThrowIfNull(url);
 
-        var record = ParseUrl(url);
-        if (record is null)
-            return null;
-
-        return MatchUrl(record, url.ToString());
+        return UrlPatternMatchInput.TryCreate(url, out var input) ? Match(in input) : null;
     }
 
     /// <summary>Searches the specified URL input for the first occurrence of the pattern and returns the match result with captured groups.</summary>
@@ -367,14 +352,8 @@ public sealed class UrlPattern
     public UrlPatternResult? Match(UrlPatternInit input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return MatchInit(input);
-    }
 
-    private UrlPatternResult? MatchUrl(UrlRecord url, string originalInput)
-    {
-        var (protocol, username, password, hostname, port, pathname, search, hash) = GetUrlComponents(url);
-
-        return MatchComponents(protocol, username, password, hostname, port, pathname, search, hash, originalInput);
+        return UrlPatternMatchInput.TryCreate(input, out var matchInput) ? Match(in matchInput) : null;
     }
 
     /// <summary>Splits the URL into the eight component values that are matched against the pattern.</summary>
@@ -383,7 +362,7 @@ public sealed class UrlPattern
     /// parts of the pattern were canonicalized to.
     /// <see href="https://urlpattern.spec.whatwg.org/#url-pattern-match">WHATWG URL Pattern Spec - Match</see>
     /// </remarks>
-    private static (string Protocol, string Username, string Password, string Hostname, string Port, string Pathname, string Search, string Hash) GetUrlComponents(UrlRecord url)
+    internal static (string Protocol, string Username, string Password, string Hostname, string Port, string Pathname, string Search, string Hash) GetUrlComponents(UrlRecord url)
     {
         return (
             url.Scheme,
@@ -396,91 +375,50 @@ public sealed class UrlPattern
             url.Fragment ?? "");
     }
 
-    private UrlPatternResult? MatchInit(UrlPatternInit init)
+    internal UrlPatternResult? Match(in UrlPatternMatchInput input)
     {
-        UrlPatternInit processed;
-        try
-        {
-            processed = ProcessUrlPatternInit(init, isPattern: false);
-        }
-        catch (UrlPatternException)
-        {
-            // A component that cannot be canonicalized cannot match anything
-            return null;
-        }
-
-        return MatchComponents(
-            processed.Protocol ?? "",
-            processed.Username ?? "",
-            processed.Password ?? "",
-            processed.Hostname ?? "",
-            processed.Port ?? "",
-            processed.Pathname ?? "",
-            processed.Search ?? "",
-            processed.Hash ?? "",
-            originalInput: null,
-            originalInit: init);
-    }
-
-    private UrlPatternResult? MatchComponents(string protocol, string username, string password, string hostname, string port, string pathname, string search, string hash, string? originalInput, UrlPatternInit? originalInit = null)
-    {
-        var protocolMatch = _protocolComponent.RegularExpression.Match(protocol);
+        var protocolMatch = _protocolComponent.RegularExpression.Match(input.Protocol);
         if (!protocolMatch.Success)
             return null;
 
-        var usernameMatch = _usernameComponent.RegularExpression.Match(username);
+        var usernameMatch = _usernameComponent.RegularExpression.Match(input.Username);
         if (!usernameMatch.Success)
             return null;
 
-        var passwordMatch = _passwordComponent.RegularExpression.Match(password);
+        var passwordMatch = _passwordComponent.RegularExpression.Match(input.Password);
         if (!passwordMatch.Success)
             return null;
 
-        var hostnameMatch = _hostnameComponent.RegularExpression.Match(hostname);
+        var hostnameMatch = _hostnameComponent.RegularExpression.Match(input.Hostname);
         if (!hostnameMatch.Success)
             return null;
 
-        var portMatch = _portComponent.RegularExpression.Match(port);
+        var portMatch = _portComponent.RegularExpression.Match(input.Port);
         if (!portMatch.Success)
             return null;
 
-        var pathnameMatch = _pathnameComponent.RegularExpression.Match(pathname);
+        var pathnameMatch = _pathnameComponent.RegularExpression.Match(input.Pathname);
         if (!pathnameMatch.Success)
             return null;
 
-        var searchMatch = _searchComponent.RegularExpression.Match(search);
+        var searchMatch = _searchComponent.RegularExpression.Match(input.Search);
         if (!searchMatch.Success)
             return null;
 
-        var hashMatch = _hashComponent.RegularExpression.Match(hash);
+        var hashMatch = _hashComponent.RegularExpression.Match(input.Hash);
         if (!hashMatch.Success)
             return null;
 
-        // The result reports the input as it was supplied, not as it was canonicalized for matching
-        var input = originalInput is not null
-            ? new UrlPatternInput(originalInput)
-            : new UrlPatternInput(originalInit ?? new UrlPatternInit
-            {
-                Protocol = protocol,
-                Username = username,
-                Password = password,
-                Hostname = hostname,
-                Port = port,
-                Pathname = pathname,
-                Search = search,
-                Hash = hash,
-            });
-
         return new UrlPatternResult(
-            [input],
-            CreateComponentResult(protocol, protocolMatch, _protocolComponent),
-            CreateComponentResult(username, usernameMatch, _usernameComponent),
-            CreateComponentResult(password, passwordMatch, _passwordComponent),
-            CreateComponentResult(hostname, hostnameMatch, _hostnameComponent),
-            CreateComponentResult(port, portMatch, _portComponent),
-            CreateComponentResult(pathname, pathnameMatch, _pathnameComponent),
-            CreateComponentResult(search, searchMatch, _searchComponent),
-            CreateComponentResult(hash, hashMatch, _hashComponent));
+            [input.ToUrlPatternInput()],
+            CreateComponentResult(input.Protocol, protocolMatch, _protocolComponent),
+            CreateComponentResult(input.Username, usernameMatch, _usernameComponent),
+            CreateComponentResult(input.Password, passwordMatch, _passwordComponent),
+            CreateComponentResult(input.Hostname, hostnameMatch, _hostnameComponent),
+            CreateComponentResult(input.Port, portMatch, _portComponent),
+            CreateComponentResult(input.Pathname, pathnameMatch, _pathnameComponent),
+            CreateComponentResult(input.Search, searchMatch, _searchComponent),
+            CreateComponentResult(input.Hash, hashMatch, _hashComponent));
     }
 
     private static UrlPatternComponentResult CreateComponentResult(string input, Match match, UrlPatternComponent component)
@@ -509,100 +447,40 @@ public sealed class UrlPattern
         return new UrlPatternComponentResult(input, groups);
     }
 
-    private bool IsMatchUrl(UrlRecord url)
+    internal bool IsMatch(in UrlPatternMatchInput input)
     {
-        var (protocol, username, password, hostname, port, pathname, search, hash) = GetUrlComponents(url);
-
-        return IsMatchComponents(protocol, username, password, hostname, port, pathname, search, hash);
-    }
-
-    private bool IsMatchInit(UrlPatternInit init)
-    {
-        UrlPatternInit processed;
-        try
-        {
-            processed = ProcessUrlPatternInit(init, isPattern: false);
-        }
-        catch (UrlPatternException)
-        {
-            // A component that cannot be canonicalized cannot match anything
-            return false;
-        }
-
-        return IsMatchComponents(
-            processed.Protocol ?? "",
-            processed.Username ?? "",
-            processed.Password ?? "",
-            processed.Hostname ?? "",
-            processed.Port ?? "",
-            processed.Pathname ?? "",
-            processed.Search ?? "",
-            processed.Hash ?? "");
-    }
-
-    private bool IsMatchComponents(string protocol, string username, string password, string hostname, string port, string pathname, string search, string hash)
-    {
-        if (!_protocolComponent.RegularExpression.IsMatch(protocol))
+        if (!_protocolComponent.RegularExpression.IsMatch(input.Protocol))
             return false;
 
-        if (!_usernameComponent.RegularExpression.IsMatch(username))
+        if (!_usernameComponent.RegularExpression.IsMatch(input.Username))
             return false;
 
-        if (!_passwordComponent.RegularExpression.IsMatch(password))
+        if (!_passwordComponent.RegularExpression.IsMatch(input.Password))
             return false;
 
-        if (!_hostnameComponent.RegularExpression.IsMatch(hostname))
+        if (!_hostnameComponent.RegularExpression.IsMatch(input.Hostname))
             return false;
 
-        if (!_portComponent.RegularExpression.IsMatch(port))
+        if (!_portComponent.RegularExpression.IsMatch(input.Port))
             return false;
 
-        if (!_pathnameComponent.RegularExpression.IsMatch(pathname))
+        if (!_pathnameComponent.RegularExpression.IsMatch(input.Pathname))
             return false;
 
-        if (!_searchComponent.RegularExpression.IsMatch(search))
+        if (!_searchComponent.RegularExpression.IsMatch(input.Search))
             return false;
 
-        if (!_hashComponent.RegularExpression.IsMatch(hash))
+        if (!_hashComponent.RegularExpression.IsMatch(input.Hash))
             return false;
 
         return true;
-    }
-
-    private static UrlRecord? ParseUrl(string url, string? baseUrl)
-    {
-        UrlRecord? baseRecord = null;
-        if (!string.IsNullOrEmpty(baseUrl) && !UrlRecord.TryParse(baseUrl, baseUrl: null, out baseRecord))
-            return null;
-
-        return UrlRecord.TryParse(url, baseRecord, out var result) ? result : null;
-    }
-
-    /// <summary>Parses a <see cref="Uri"/> again, with the URL parser of the URL Standard.</summary>
-    /// <remarks>
-    /// The text the <see cref="Uri"/> was created from is parsed, because its other forms follow RFC 3986
-    /// (for example, "/%41" becomes "/A"). A <see cref="Uri"/> created from a file path is the exception: that
-    /// text is not a URL, so its absolute form is parsed when the text does not give the same scheme.
-    /// </remarks>
-    private static UrlRecord? ParseUrl(Uri url)
-    {
-        if (!url.IsAbsoluteUri)
-            return null;
-
-        if (UrlRecord.TryParse(url.OriginalString, baseUrl: null, out var result) &&
-            string.Equals(result.Scheme, url.Scheme, StringComparison.OrdinalIgnoreCase))
-        {
-            return result;
-        }
-
-        return UrlRecord.TryParse(url.AbsoluteUri, baseUrl: null, out result) ? result : null;
     }
 
     /// <summary>Processes a URLPatternInit to resolve base URL and fill in defaults.</summary>
     /// <remarks>
     /// <see href="https://urlpattern.spec.whatwg.org/#canon-processing-for-init">WHATWG URL Pattern Spec - URLPatternInit processing</see>
     /// </remarks>
-    private static UrlPatternInit ProcessUrlPatternInit(UrlPatternInit init, bool isPattern)
+    internal static UrlPatternInit ProcessUrlPatternInit(UrlPatternInit init, bool isPattern)
     {
         // A component the init does not specify stays null for a pattern, so that it can be defaulted to a
         // wildcard, and is the empty string for a match input

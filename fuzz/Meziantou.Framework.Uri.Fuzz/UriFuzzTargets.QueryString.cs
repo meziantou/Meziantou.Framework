@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework;
 using Meziantou.Framework.Fuzzing;
 using Microsoft.Extensions.Primitives;
@@ -7,6 +8,7 @@ namespace UriFuzz;
 public static partial class UriFuzzTargets
 {
     private const int MaxQueryStringParameters = 8;
+    private const int MaxQueryStringCollectionOperations = 64;
 
     /// <summary>
     /// Parses the query string of a URI, and adds, sets, replaces and removes parameters. Nothing throws, and
@@ -60,6 +62,104 @@ public static partial class UriFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Runs a sequence of operations on a <see cref="QueryStringParameterCollection"/> and on a list that is always scanned.
+    /// Every operation gives the same result, whatever the number of parameters, and both hold the same parameters in the
+    /// same order. Each operation is a byte (its kind, and the number of consecutive names it applies to) and a name.
+    /// </summary>
+    private static void QueryStringCollectionTarget(ReadOnlySpan<byte> data)
+    {
+        var collection = new QueryStringParameterCollection();
+        var model = new List<(string Name, List<string> Values)>();
+        for (var step = 0; step < MaxQueryStringCollectionOperations && !data.IsEmpty; step++)
+        {
+            var operation = FuzzInput.ReadByte(ref data);
+            var first = FuzzInput.ReadByte(ref data);
+            for (var i = 0; i <= operation >> 3; i++)
+            {
+                var name = "k" + (first + i).ToString(CultureInfo.InvariantCulture);
+                var value = "v" + step.ToString(CultureInfo.InvariantCulture);
+                var index = model.FindIndex(parameter => parameter.Name == name);
+                switch (operation & 7)
+                {
+                    case 0 or 1 or 2:
+                        collection.Append(name, value);
+                        if (index < 0)
+                        {
+                            model.Add((name, [value]));
+                        }
+                        else
+                        {
+                            model[index].Values.Add(value);
+                        }
+
+                        break;
+                    case 3:
+                        collection.Set(name, value);
+                        if (index < 0)
+                        {
+                            model.Add((name, [value]));
+                        }
+                        else
+                        {
+                            model[index] = (name, [value]);
+                        }
+
+                        break;
+                    case 4 or 5:
+                        FuzzAssert.Equal(index >= 0, collection.Remove(name), $"Remove({name}) gives another result");
+                        if (index >= 0)
+                        {
+                            model.RemoveAt(index);
+                        }
+
+                        break;
+                    case 6:
+                        FuzzAssert.Equal(index < 0 ? "" : string.Join(",", model[index].Values), string.Join(",", collection.Get(name).ToArray()), $"Get({name}) gives other values");
+                        break;
+                    default:
+                        // Clearing the collection on every value would keep it small
+                        if (i is 0 && first is 0)
+                        {
+                            collection.Clear();
+                            model.Clear();
+                        }
+
+                        break;
+                }
+            }
+
+            FuzzAssert.Equal(model.Count, collection.Count, "The number of parameters is different");
+        }
+
+        FuzzAssert.Equal(FormatParameters(model), FormatParameters(collection.Select(parameter => (parameter.Key, parameter.Value.Select(value => value!).ToList()))), "The parameters are different");
+        foreach (var (name, values) in model)
+        {
+            FuzzAssert.Equal(string.Join(",", values), string.Join(",", collection[name].ToArray()), $"The values of {name} are different");
+        }
+
+        static string FormatParameters(IEnumerable<(string Name, List<string> Values)> parameters)
+            => string.Join("&", parameters.Select(parameter => parameter.Name + "=" + string.Join(",", parameter.Values)));
+    }
+
+    private static IEnumerable<FuzzSeed> GetQueryStringCollectionSeeds()
+    {
+        const byte Append = 0;
+        const byte Set = 3;
+        const byte Remove = 4;
+        const byte Get = 6;
+        const byte Clear = 7;
+        const byte ManyNames = 31 << 3;
+
+        yield return new FuzzSeed("empty", Array.Empty<byte>());
+        yield return new FuzzSeed("few", new byte[] { Append, 0, Append, 1, Append, 0, Set, 1, Get, 0, Remove, 0, Remove, 0, Clear, 0, Append, 0 });
+
+        // Each operation applies to 32 names
+        yield return new FuzzSeed("threshold", new byte[] { Append | ManyNames, 0, Get | ManyNames, 0, Append, 32, Get | ManyNames, 1, Append | ManyNames, 0 });
+        yield return new FuzzSeed("many", new byte[] { Append | ManyNames, 0, Append | ManyNames, 32, Set | ManyNames, 16, Remove | ManyNames, 8, Append | ManyNames, 0, Get | ManyNames, 0, Remove | ManyNames, 0, Remove | ManyNames, 32, Append | ManyNames, 0 });
+        yield return new FuzzSeed("clear", new byte[] { Append | ManyNames, 0, Append | ManyNames, 32, Clear, 0, Get | ManyNames, 0, Append | ManyNames, 32, Append | ManyNames, 0 });
+    }
+
     private static void CheckUri(string uri, string prefix, string fragment, string expected, string operation)
     {
         var (actualPrefix, query, actualFragment) = SplitUri(uri);
@@ -106,6 +206,9 @@ public static partial class UriFuzzTargets
         yield return new FuzzSeed("add", Encode([], "http://www.example.com/?a=old&extra=b#hash", "a", "1", "b", "2", "b", "3"));
         yield return new FuzzSeed("fragment", Encode([], "http://www.example.com/#/search?x=1", "x", "1"));
         yield return new FuzzSeed("special", Encode([], "?a b=c d&%=%&\u00E9=\u00E9", " a&b=", "=?#%+"));
+
+        // More names than the number from which the collection indexes them
+        yield return new FuzzSeed("many-names", Encode([], "?" + string.Join('&', Enumerable.Range(0, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"k{i}={i}"))) + "&k0=b&k39=c", "k20", "1", "new", "2"));
 
         var literals = GetStringLiterals("QueryStringUtilitiesTests.cs").ToList();
         foreach (var literal in literals)

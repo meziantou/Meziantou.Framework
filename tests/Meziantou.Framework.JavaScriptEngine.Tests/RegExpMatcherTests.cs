@@ -259,6 +259,35 @@ public sealed class RegExpMatcherTests
     }
 
     [Fact]
+    public void Exec_UnicodeSetsIgnoreCase_ManyPropertiesOfStrings()
+    {
+        // Each \p{RGI_Emoji} is an alternation of thousands of strings, and each character of a string is matched
+        // ignoring case: the case equivalents of a character are found without walking all the case-folding classes
+        const int Count = 20;
+        var pattern = string.Concat(Enumerable.Repeat("\\p{RGI_Emoji}", Count));
+        var input = string.Concat(Enumerable.Repeat("👨‍❤️‍👨⌚", Count / 2));
+        Assert.Equal(input, Exec(pattern, "iv", input)?[0]);
+    }
+
+    [Theory]
+    [InlineData(new[] { 'k', 'k' }, true, new[] { 'K', 'K', 'k', 'k', 'K', 'K' })]
+    [InlineData(new[] { 'k', 'k' }, false, new[] { 'K', 'K', 'k', 'k' })]
+    [InlineData(new[] { 's', 's' }, true, new[] { 'S', 'S', 's', 's', 'ſ', 'ſ' })]
+    [InlineData(new[] { 'a', 'c', 'x', 'z' }, true, new[] { 'A', 'C', 'X', 'Z', 'a', 'c', 'x', 'z' })]
+    [InlineData(new[] { '0', '9', 'A', 'c' }, false, new[] { '0', '9', 'A', 'z' })]
+    [InlineData(new[] { '0', '9', '⌚', '⌚' }, true, new[] { '0', '9', '⌚', '⌚' })]
+    public void AddCaseEquivalents(char[] ranges, bool unicode, char[] expected)
+    {
+        var set = new CodePointSet();
+        for (var i = 0; i < ranges.Length; i += 2)
+        {
+            set.AddRange(ranges[i], ranges[i + 1]);
+        }
+
+        Assert.Equal(expected.Select(c => (int)c), RegExpCaseFolding.AddCaseEquivalents(set, unicode).ToRangeArray());
+    }
+
+    [Fact]
     public void Exec_NamedGroups()
     {
         var program = Compile("(?<year>\\d{4})-(?<month>\\d{2})", "");

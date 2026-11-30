@@ -38,6 +38,11 @@ internal sealed class IccPipeline
     // only identities (cheaper to evaluate than to look up)
     private readonly IccInverseCurve[]? _outputCurves;
 
+    // The 8-bit output tables of the conversions to the built-in sRGB profile, whose curve never changes: built by the first
+    // conversion that needs them, instead of by each one
+    private static QuantizationThresholds[]? s_srgbByteOutputTables;
+    private bool _isSrgbDestination;
+
     // The colors counted by GetByteOutputTables before the tables were built, then the tables (or NoByteOutputTables)
     private long _outputCurveColors;
     private QuantizationThresholds[]? _byteOutputTables;
@@ -113,6 +118,7 @@ internal sealed class IccPipeline
         _outputCurves = other._outputCurves;
         _outputCurveColors = Interlocked.Read(ref other._outputCurveColors);
         _byteOutputTables = Volatile.Read(ref other._byteOutputTables);
+        _isSrgbDestination = other._isSrgbDestination;
         _lookupTableScope = scope;
     }
 
@@ -226,7 +232,10 @@ internal sealed class IccPipeline
         }
 
         AppendDestination(stages, destinationModel, intent, gamutMapping);
-        return new IccPipeline(stages.ToArray(), sourceModel.ChannelCount, destinationModel.ChannelCount, isIdentity: false);
+        return new IccPipeline(stages.ToArray(), sourceModel.ChannelCount, destinationModel.ChannelCount, isIdentity: false)
+        {
+            _isSrgbDestination = ReferenceEquals(destination, BuiltInIccProfiles.Srgb),
+        };
     }
 
     /// <summary>
@@ -623,7 +632,16 @@ internal sealed class IccPipeline
             if (Interlocked.CompareExchange(ref _byteOutputTablesBuilding, 1, 0) != 0)
                 return null;
 
-            tables = CreateByteOutputTables(curves);
+            tables = _isSrgbDestination ? Volatile.Read(ref s_srgbByteOutputTables) : null;
+            if (tables is null)
+            {
+                tables = CreateByteOutputTables(curves);
+                if (_isSrgbDestination)
+                {
+                    tables = Interlocked.CompareExchange(ref s_srgbByteOutputTables, tables, null) ?? tables;
+                }
+            }
+
             Volatile.Write(ref _byteOutputTables, tables);
         }
 

@@ -265,6 +265,15 @@ internal static class ExtensibilityExamples
     }
     #endregion
 
+    /// <summary>Lets the library reuse the buffers of large images.</summary>
+    #region Imaging_BufferPoolLargeImages
+    public static void ConfigureForLargeImages()
+    {
+        // At startup: keep up to 128 MiB of returned buffers for reuse
+        ImageBufferPool.MaxRetainedBytes = 128L * 1024 * 1024;
+    }
+    #endregion
+
     /// <summary>Exchanges pixels with an API that stores them in a layout of its own.</summary>
     #region Imaging_CustomPixel
     public static Yuv8[] ToYuv(string path)

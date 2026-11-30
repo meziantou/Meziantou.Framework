@@ -836,6 +836,48 @@ public sealed class JpegDecoderTests
     }
 
     [Fact]
+    public void ARecycledFastLookupIsBuiltAgainFromItsOwnCodes()
+    {
+        // One code per length: most entries of the lookup are 0, which a recycled array must not keep from another table
+        var counts = Enumerable.Repeat((byte)1, 16).ToArray();
+        byte[] values = [.. Enumerable.Range(0, 16).Select(i => (byte)i)];
+        var expected = JpegHuffmanTable.TryCreate(counts, values, out _)!.FastLookup.ToArray();
+        for (var i = 0; i < 40; i++)
+        {
+            var full = JpegHuffmanTable.TryCreate([0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 2, 3, 4], out _)!;
+            Assert.DoesNotContain(0, full.FastLookup);
+            full.RecycleFastLookup();
+            full.RecycleFastLookup();
+            Assert.Equal(expected, JpegHuffmanTable.TryCreate(counts, values, out _)!.FastLookup);
+        }
+
+        // The tables of Annex K are shared by the decoders: they keep their lookup
+        var standard = JpegHuffmanTable.TryCreate(JpegEncodingTables.LuminanceAcBits, JpegEncodingTables.LuminanceAcValues, out _, ac: true)!;
+        var lookup = standard.FastLookup;
+        standard.RecycleFastLookup();
+        Assert.Same(lookup, standard.FastLookup);
+    }
+
+    [Fact]
+    public void TheBatchesOfTheWorkersFitInThePooledBuffers()
+    {
+        // 4000x3000 4:2:0: an MCU row has 250 MCUs of 4 luma blocks (128,000 bytes of coefficients), 188 MCU rows
+        Assert.Equal(60, JpegReconstruction.GetBatchRows(15, 188, 128_000));
+        Assert.Equal(48, JpegReconstruction.GetBatchRows(24, 188, 128_000));
+        Assert.Equal(20, JpegReconstruction.GetBatchRows(24, 20, 128_000));
+
+        // At least one row per worker, whatever the width
+        Assert.Equal(24, JpegReconstruction.GetBatchRows(24, 188, 4_000_000));
+        foreach (var workers in new[] { 2, 8, 16, 24, 64 })
+        {
+            for (var mcuRowBytes = 8_192L; workers * mcuRowBytes <= SlabPoolOptions.DefaultMaxPooledLength; mcuRowBytes *= 2)
+            {
+                Assert.True(JpegReconstruction.GetBatchRows(workers, 1000, mcuRowBytes) * mcuRowBytes <= SlabPoolOptions.DefaultMaxPooledLength);
+            }
+        }
+    }
+
+    [Fact]
     public void FastAcLookupMatchesTheSymbolAndTheMagnitudeBits()
     {
         // A DC table, and an AC table until it is prepared, decode every coefficient through the regular path

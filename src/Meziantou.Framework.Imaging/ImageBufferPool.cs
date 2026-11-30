@@ -15,8 +15,10 @@ namespace Meziantou.Framework.Imaging;
 /// </para>
 /// <para>
 /// In a memory-constrained container, lower <see cref="MaxRetainedBytes"/>, or set it to 0 to disable retention: every
-/// buffer then goes back to the garbage collector when it is returned. The settings never change the output of an
-/// operation. This type is thread-safe.
+/// buffer then goes back to the garbage collector when it is returned. Raise it in an application that repeatedly
+/// processes large images: an operation that replaces the pixels, such as a color conversion, holds the original and its
+/// replacement together (72 MB for a 12-megapixel RGB image), and what exceeds the bound is allocated again for every
+/// image. The settings never change the output of an operation. This type is thread-safe.
 /// </para>
 /// </remarks>
 public static class ImageBufferPool

@@ -960,8 +960,7 @@ internal sealed partial class ServiceWorkerRegistry
                     if (client.Environment is not { } environment || environment.ActiveServiceWorker?.Registration != registration)
                         continue;
 
-                    environment.ActiveServiceWorker = activeWorker;
-                    NotifyControllerChange(client, activeWorker, ServiceWorkerState.Activating);
+                    ChangeController(client, environment, activeWorker, ServiceWorkerState.Activating);
                 }
             }
 
@@ -1093,8 +1092,7 @@ internal sealed partial class ServiceWorkerRegistry
                     if (client.Environment is not { } environment || environment.ActiveServiceWorker?.Registration != registration)
                         continue;
 
-                    environment.ActiveServiceWorker = null;
-                    client.QueueTask(() =>
+                    environment.ChangeController(worker: null, client.QueueTask, () =>
                     {
                         if (client.Global is { ServiceWorkerObjectsOrNull.Container: { } container })
                         {
@@ -1184,13 +1182,13 @@ internal sealed partial class ServiceWorkerRegistry
     }
 
     /// <summary>
-    /// https://w3c.github.io/ServiceWorker/#notify-controller-change-algorithm. The <see cref="ServiceWorker"/> object of the
+    /// Changes the controller of a client, and notifies it (https://w3c.github.io/ServiceWorker/#notify-controller-change-algorithm). The <see cref="ServiceWorker"/> object of the
     /// new controller is created with <paramref name="controllerState"/>, the state of the worker when the task is queued
     /// (the tasks queued afterwards update it): the listeners of the event of a worker that is being activated see an
     /// activating controller, even when the activation already ended on the other threads.
     /// </summary>
-    internal static void NotifyControllerChange(ServiceWorkerClientEntry client, ServiceWorkerRecord controller, ServiceWorkerState controllerState)
-        => client.QueueTask(() =>
+    internal static void ChangeController(ServiceWorkerClientEntry client, Document environment, ServiceWorkerRecord controller, ServiceWorkerState controllerState)
+        => environment.ChangeController(controller, client.QueueTask, () =>
         {
             if (client.Global is { ServiceWorkerObjectsOrNull.Container: { } container } global)
             {

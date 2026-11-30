@@ -33,7 +33,7 @@ public sealed class ServiceWorkerContainer : EventTarget
     /// <summary>Gets the service worker that controls the client (https://w3c.github.io/ServiceWorker/#dom-serviceworkercontainer-controller), or null.</summary>
     /// <seealso href="https://w3c.github.io/ServiceWorker/#dom-serviceworkercontainer-controller"/>
     [IdlMember("controller", "https://w3c.github.io/ServiceWorker/#dom-serviceworkercontainer-controller")]
-    public ServiceWorker? Controller => Client.ActiveServiceWorker is { } worker && Client.ServiceWorkerClient is not { IsDiscarded: true } ? _global.GetServiceWorkerObject(worker) : null;
+    public ServiceWorker? Controller => Client.ExposedController is { } worker && Client.ServiceWorkerClient is not { IsDiscarded: true } ? _global.GetServiceWorkerObject(worker) : null;
 
     /// <summary>
     /// Gets a promise fulfilled with the registration of the client once it has an active worker

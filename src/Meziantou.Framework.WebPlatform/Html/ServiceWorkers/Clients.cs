@@ -240,13 +240,11 @@ public sealed class Clients
                 if (environment.ActiveServiceWorker != worker)
                 {
                     var previousRegistration = environment.ActiveServiceWorker?.Registration;
-                    environment.ActiveServiceWorker = worker;
+                    ServiceWorkerRegistry.ChangeController(client, environment, worker, workerState);
                     if (previousRegistration is not null && previousRegistration != registration)
                     {
                         registry.OnClientStoppedUsing(previousRegistration);
                     }
-
-                    ServiceWorkerRegistry.NotifyControllerChange(client, worker, workerState);
                 }
             }
 

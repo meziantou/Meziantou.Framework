@@ -1484,6 +1484,24 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("50px 50px", "<div id=a style='height: 80px'></div><div id=b style='break-before: page'></div>", 0, 80, 50)]
+    [InlineData("100px 100px", "<div id=a style='grid-area: 1 / 1; margin-top: 100px; height: 100px'></div><div style='grid-area: 1 / 1; height: 100px'></div><div id=b style='grid-area: 2 / 1; height: 20px'></div>", 1, 100, 20)]
+    [InlineData("100px 100px", "<div id=a style='grid-area: 1 / 1; margin-top: 100px; height: 50px'></div><div style='grid-area: 1 / 1; height: 100px'></div><div id=b style='grid-area: 2 / 1; break-inside: avoid'></div>", 1, 50, 100)]
+    public void Pages_ItemThatOverflowsItsRowIsNotInThePageOfTheNextRow(string rows, string items, int page, double blockSize, double nextBlockSize)
+    {
+        // The item overflows its row of a fixed block size: in the strip, its block-end edge is at a position of the next row, which
+        // is shifted after it and starts the next page. The item ends in its page
+        var document = Parse($$"""
+            <style>@page { size: 50px 100px; margin: 0 }</style>
+            <div style='display: grid; grid-template-rows: {{rows}}'>{{items}}</div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(page, new PhysicalRect(0, 0, 50, blockSize))], GetPageRects(pages, document.GetElementById("a")!));
+        Assert.Equal([(page + 1, new PhysicalRect(0, 0, 50, nextBlockSize))], GetPageRects(pages, document.GetElementById("b")!));
+    }
+
+    [Theory]
     [InlineData(1, 3)]
     [InlineData(2, 4)]
     public void Pages_StretchedItemOfASubgridContinuedOnAPageOfAnotherInlineSizeGrowsWithItsLinesPushedByTheBreaks(int orphans, int page)

@@ -11,9 +11,12 @@ internal enum LatexMathAlphabet
     /// <summary>Bold, where the letters keep their slant.</summary>
     BoldSymbol,
     Script,
+    BoldScript,
     Fraktur,
+    BoldFraktur,
     DoubleStruck,
     SansSerif,
+    SansSerifBold,
     SansSerifItalic,
     Monospace,
 }

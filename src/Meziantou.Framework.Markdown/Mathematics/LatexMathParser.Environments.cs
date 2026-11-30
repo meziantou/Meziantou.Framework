@@ -647,9 +647,10 @@ internal sealed partial class LatexMathParser
         "rcases" => new("", "}", "L", EnvironmentArgument.None, DisplayStyle: false),
         "drcases" => new("", "}", "L", EnvironmentArgument.None, DisplayStyle: true),
         "align" or "align*" or "aligned" or "split" or "flalign" or "flalign*" => new("", "", "rl", EnvironmentArgument.None, DisplayStyle: true),
-        "alignat" or "alignat*" or "alignedat" => new("", "", "rl", EnvironmentArgument.Count, DisplayStyle: true),
+        "alignat" or "alignat*" or "alignedat" or "xalignat" or "xalignat*" or "xxalignat" => new("", "", "rl", EnvironmentArgument.Count, DisplayStyle: true),
         "eqnarray" or "eqnarray*" => new("", "", "rcl", EnvironmentArgument.None, DisplayStyle: true),
-        "gather" or "gather*" or "gathered" or "equation" or "equation*" or "multline" or "multline*" or "multlined" => new("", "", "", EnvironmentArgument.None, DisplayStyle: true),
+        "gather" or "gather*" or "gathered" or "equation" or "equation*" or "multline" or "multline*" or "multlined" or "displaymath" => new("", "", "", EnvironmentArgument.None, DisplayStyle: true),
+        "math" => new("", "", "", EnvironmentArgument.None, DisplayStyle: false),
         _ => null,
     };
 

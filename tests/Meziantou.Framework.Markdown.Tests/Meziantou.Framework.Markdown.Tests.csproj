@@ -15,6 +15,7 @@
   <ItemGroup>
     <None Update="Specs/CommonMark.md" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Specs/GfmExtensions.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Specs/MathCommands.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Specs/Extensions/*.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

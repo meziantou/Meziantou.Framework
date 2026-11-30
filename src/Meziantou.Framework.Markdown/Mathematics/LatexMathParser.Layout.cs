@@ -50,11 +50,11 @@ internal sealed partial class LatexMathParser
 
     private static string? GetSize(string command) => command switch
     {
-        "\\tiny" => "0.5em",
+        "\\tiny" or "\\Tiny" => "0.5em",
         "\\sixptsize" => "0.6em",
         "\\scriptsize" => "0.7em",
         "\\footnotesize" => "0.8em",
-        "\\small" => "0.9em",
+        "\\small" or "\\Small" => "0.9em",
         "\\normalsize" => "1em",
         "\\large" => "1.2em",
         "\\Large" => "1.44em",
@@ -126,6 +126,9 @@ internal sealed partial class LatexMathParser
             "\\rlap" => Pad(ParseText(token, LatexMathAlphabet.None), " width=\"0\""),
             "\\clap" => Pad(ParseText(token, LatexMathAlphabet.None), " width=\"0\" lspace=\"-0.5width\""),
             "\\raisebox" or "\\raise" or "\\lower" => ParseRaise(token),
+            "\\cramped" => MathMLNode.Element("mrow", ParseArgument(token)),
+            "\\ketbra" => ParseKetBra(token, stretchy: false),
+            "\\Ketbra" => ParseKetBra(token, stretchy: true),
             "\\vcenter" => MathMLNode.Element("mrow", ParseArgument(token)),
             "\\rule" => ParseRule(token),
             "\\boxed" => Styled(ParseArgument(token), "border:0.06em solid;padding:0.3em;"),
@@ -186,6 +189,12 @@ internal sealed partial class LatexMathParser
     {
         var attribute = stretchy ? " stretchy=\"true\"" : " stretchy=\"false\"";
         return MathMLNode.Element("mrow", MathMLNode.Token("mo", open, MathAtomClass.Open, " form=\"prefix\"" + attribute), content, MathMLNode.Token("mo", close, MathAtomClass.Close, " form=\"postfix\"" + attribute));
+    }
+
+    private MathMLNode ParseKetBra(LatexMathToken token, bool stretchy)
+    {
+        var ket = Delimit("|", ParseArgument(token), "\u27E9", stretchy);
+        return MathMLNode.Element("mrow", ket, Delimit("\u27E8", ParseArgument(token), "|", stretchy));
     }
 
     // A length, with or without braces

@@ -86,17 +86,20 @@ internal sealed partial class LatexMathParser
 
     private static LatexMathAlphabet GetAlphabet(string command) => command switch
     {
-        "\\mathrm" => LatexMathAlphabet.Roman,
-        "\\mathbf" or "\\bold" => LatexMathAlphabet.Bold,
-        "\\mathit" or "\\mathnormal" => LatexMathAlphabet.Italic,
+        "\\mathrm" or "\\mathup" or "\\symrm" or "\\symup" => LatexMathAlphabet.Roman,
+        "\\mathbf" or "\\bold" or "\\mathbfup" or "\\symbf" => LatexMathAlphabet.Bold,
+        "\\mathit" or "\\mathnormal" or "\\symit" => LatexMathAlphabet.Italic,
         "\\mathbfit" => LatexMathAlphabet.BoldItalic,
         "\\boldsymbol" or "\\bm" or "\\pmb" => LatexMathAlphabet.BoldSymbol,
-        "\\mathcal" or "\\mathscr" => LatexMathAlphabet.Script,
-        "\\mathfrak" or "\\frak" => LatexMathAlphabet.Fraktur,
+        "\\mathcal" or "\\mathscr" or "\\symcal" or "\\symscr" => LatexMathAlphabet.Script,
+        "\\mathbfcal" or "\\mathbfscr" => LatexMathAlphabet.BoldScript,
+        "\\mathbffrak" => LatexMathAlphabet.BoldFraktur,
+        "\\mathbfsf" => LatexMathAlphabet.SansSerifBold,
+        "\\mathfrak" or "\\frak" or "\\symfrak" => LatexMathAlphabet.Fraktur,
         "\\mathbb" or "\\Bbb" or "\\mathds" => LatexMathAlphabet.DoubleStruck,
-        "\\mathsf" => LatexMathAlphabet.SansSerif,
+        "\\mathsf" or "\\symsf" => LatexMathAlphabet.SansSerif,
         "\\mathsfit" => LatexMathAlphabet.SansSerifItalic,
-        "\\mathtt" => LatexMathAlphabet.Monospace,
+        "\\mathtt" or "\\symtt" => LatexMathAlphabet.Monospace,
         _ => LatexMathAlphabet.None,
     };
 
@@ -105,7 +108,7 @@ internal sealed partial class LatexMathParser
     {
         "\\rm" => LatexMathAlphabet.Roman,
         "\\bf" => LatexMathAlphabet.Bold,
-        "\\it" => LatexMathAlphabet.Italic,
+        "\\it" or "\\mit" => LatexMathAlphabet.Italic,
         "\\sf" => LatexMathAlphabet.SansSerif,
         "\\tt" => LatexMathAlphabet.Monospace,
         "\\cal" => LatexMathAlphabet.Script,

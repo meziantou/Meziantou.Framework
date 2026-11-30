@@ -410,6 +410,30 @@ public sealed class MarkdownSyntaxTreeTests
         }
     }
 
+    // Every command of KaTeX and MathJax is in the list, as supported or not
+    [Fact]
+    public async Task MathML_CommandsOfKatexAndMathJax()
+    {
+        var lines = await File.ReadAllLinesAsync(Path.Combine(AppContext.BaseDirectory, "Specs", "MathCommands.txt"), TestContext.Current.CancellationToken);
+        var supported = 0;
+        foreach (var line in lines.Where(line => line.Contains('\t', StringComparison.Ordinal)))
+        {
+            var (command, formula) = line.Split('\t') is [var name, var value] ? (name, value) : throw new InvalidOperationException(line);
+            if (formula != "-")
+            {
+                supported++;
+                _ = System.Xml.Linq.XElement.Parse(ToMathML("$$\n" + formula + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+                continue;
+            }
+
+            var text = command is ['{', .. var environment, '}'] ? "\\begin{" + environment + "}a\\end{" + environment + "}" : command + "{a}{b}";
+            Assert.Contains("<merror>", ToMathML("$$\n" + text + "\n$$\n"), message: command);
+            _ = Assert.Throws<MarkdownMathException>(() => ToMathML("$$\n" + text + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        }
+
+        Assert.Equal(1043, supported);
+    }
+
     [Fact]
     public void MathML_SignAfterOperator()
     {

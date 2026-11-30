@@ -77,7 +77,7 @@ internal static class LatexMathSymbols
     private const string Dots = "dots,ldots,dotsc,dotso,mathellipsis=2026 cdots,dotsb,dotsm,dotsi=22EF vdots=22EE ddots=22F1 iddots=22F0";
 
     private const string LimitOperators = """
-        sum=2211 prod=220F coprod=2210 bigcap=22C2 bigcup=22C3 bigvee=22C1 bigwedge=22C0 bigodot=2A00 bigoplus=2A01 bigotimes=2A02 biguplus=2A04 bigsqcup=2A06
+        sum=2211 prod=220F coprod=2210 bigcap=22C2 bigcup=22C3 bigvee=22C1 bigwedge=22C0 bigodot=2A00 bigoplus=2A01 bigotimes=2A02 biguplus=2A04 bigsqcup=2A06 bigsqcap=2A05
         """;
 
     private const string Integrals = "int,smallint=222B iint=222C iiint=222D iiiint=2A0C oint=222E oiint=222F oiiint=2230";
@@ -90,7 +90,7 @@ internal static class LatexMathSymbols
 
     private const string CloseDelimiters = "rbrace,}=7D rbrack=5D rparen=29 rangle,rang=27E9 rfloor=230B rceil=2309 rvert=7C rVert=2016 rgroup=27EF rmoustache=23B1 rrbracket=27E7 rBrace=2984 urcorner=2510 lrcorner=2518";
 
-    private const string OtherDelimiters = "vert=7C Vert,|=2016 uparrow,uarr=2191 downarrow,darr=2193 updownarrow=2195 Uparrow,Uarr,uArr=21D1 Downarrow,Darr,dArr=21D3 Updownarrow=21D5";
+    private const string OtherDelimiters = "arrowvert,bracevert=23D0 Arrowvert=2016 vert=7C Vert,|=2016 uparrow,uarr=2191 downarrow,darr=2193 updownarrow=2195 Uparrow,Uarr,uArr=21D1 Downarrow,Darr,dArr=21D3 Updownarrow=21D5";
 
     private const string PrefixOperators = "neg,lnot=AC";
 

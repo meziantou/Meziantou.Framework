@@ -1,4 +1,6 @@
+using System.Globalization;
 using Meziantou.Framework.Pdf.Content;
+using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Text;
 
@@ -178,20 +180,74 @@ public sealed partial class PdfPage
 
     /// <summary>Gets the content of the page: its content streams decoded and joined (ISO 32000-2, 7.8.2).</summary>
     /// <returns>The content.</returns>
-    public byte[] GetContentData()
+    /// <exception cref="InvalidPdfContentException">A content stream cannot be decoded.</exception>
+    /// <exception cref="UnsupportedPdfFeatureException">A content stream uses a filter that is not supported.</exception>
+    /// <exception cref="PdfResourceLimitException">The decoded content streams of the page, together, exceed <see cref="PdfReadOptions.MaxDecodedStreamLength"/>.</exception>
+    public byte[] GetContentData() => ReadContent(skipUndecodable: false);
+
+    /// <summary>Gets the content of the page: its content streams decoded and joined with a line feed, since a token does not cross two streams but an operator and its operands can (ISO 32000-2, 7.8.2).</summary>
+    /// <param name="skipUndecodable">Whether to leave out the streams that cannot be decoded, instead of throwing.</param>
+    /// <exception cref="PdfResourceLimitException">The content is longer than the limit.</exception>
+    internal byte[] ReadContent(bool skipUndecodable)
     {
-        var output = new MemoryStream();
+        var parts = new List<byte[]>();
+
+        // A stream the array lists several times is decoded once: its copies count in the length of the content, but a
+        // short stream with a long encoded form could be decoded once per reference
+        var decoded = new Dictionary<PdfStream, byte[]?>(ReferenceEqualityComparer.Instance);
+
+        // The streams of the file share the limit of its read options; the streams the application created (content
+        // builders, rewritten content) are not bytes of the file, and have the default limit
+        var loadedLength = 0L;
+        var createdLength = 0L;
         foreach (var stream in GetContentStreams())
         {
-            if (output.Length > 0)
+            var limit = stream.DecodeLimits.MaxDecodedStreamLength;
+            ref var total = ref ReferenceEquals(stream.DecodeLimits, PdfDecodeLimits.Default) ? ref createdLength : ref loadedLength;
+            if (!decoded.TryGetValue(stream, out var data))
             {
-                output.WriteByte((byte)'\n');
+                try
+                {
+                    data = PdfFilterPipeline.Decode(stream, Math.Max(0, limit - total));
+                }
+                catch (PdfException ex) when (skipUndecodable && ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
+                {
+                }
+
+                decoded.Add(stream, data);
             }
 
-            output.Write(stream.GetDecodedData());
+            if (data is null)
+                continue;
+
+            total += data.Length;
+            if (total > limit)
+                throw new PdfResourceLimitException($"The content streams of the page exceed {limit.ToString(CultureInfo.InvariantCulture)} bytes ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.MaxDecodedStreamLength)})");
+
+            parts.Add(data);
         }
 
-        return output.ToArray();
+        if (parts.Count <= 1)
+            return parts.Count == 0 ? [] : parts[0];
+
+        var length = parts.Sum(part => part.Length + 1L) - 1;
+        if (length > Array.MaxLength)
+            throw new PdfResourceLimitException("The content streams of the page are too long");
+
+        var content = new byte[length];
+        var position = 0;
+        foreach (var part in parts)
+        {
+            if (position > 0)
+            {
+                content[position++] = (byte)'\n';
+            }
+
+            part.CopyTo(content, position);
+            position += part.Length;
+        }
+
+        return position == content.Length ? content : content[..position];
     }
 
     /// <summary>
@@ -295,6 +351,7 @@ public sealed partial class PdfPage
     /// </summary>
     /// <returns>The images.</returns>
     /// <exception cref="InvalidPdfContentException">A content stream cannot be decoded.</exception>
+    /// <exception cref="PdfResourceLimitException">The content paints more than 100,000 images, runs more operators than the limit, or its forms are nested too deep: the list would not be complete.</exception>
     public IReadOnlyList<PdfImageOccurrence> GetImages() => PdfImageExtractor.Extract(this);
 
     /// <summary>Extracts the text of the page, in the order of the content, with a line break between the lines.</summary>

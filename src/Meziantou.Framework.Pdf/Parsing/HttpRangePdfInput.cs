@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.ExceptionServices;
 
 namespace Meziantou.Framework.Pdf.Parsing;
 
@@ -20,12 +22,17 @@ internal sealed class HttpRangePdfInput : PdfInput
     // The blocks a request downloads at most: the adjacent missing blocks are merged up to this length
     private const int MaxBlocksPerRequest = 256;
 
+    // The requests sent at the same time for the ranges that are not next to each other
+    private const int MaxConcurrentRequests = 4;
+
     private readonly HttpClient _client;
     private readonly Uri _uri;
     private readonly long _length;
     private readonly Dictionary<long, byte[]> _blocks = [];
     private readonly Lock _lock = new();
     private bool _deferMisses;
+    private long _downloadedBytes;
+    private int _requestCount;
 
     public HttpRangePdfInput(HttpClient client, Uri uri, long length, bool allowFullDownload)
     {
@@ -49,13 +56,13 @@ internal sealed class HttpRangePdfInput : PdfInput
         {
             lock (_lock)
             {
-                return _blocks.Values.Sum(block => (long)block.Length);
+                return _downloadedBytes;
             }
         }
     }
 
     /// <summary>Gets the number of requests sent.</summary>
-    public int RequestCount { get; private set; }
+    public int RequestCount => _requestCount;
 
     /// <summary>Opens the input: the first request downloads the first block and gives the length of the file (<c>Content-Range</c>); a server that ignores the range returns the whole file.</summary>
     /// <returns>The input, or the bytes of the whole file when the server does not support range requests.</returns>
@@ -75,7 +82,7 @@ internal sealed class HttpRangePdfInput : PdfInput
             return (null, await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
         }
 
-        var input = new HttpRangePdfInput(client, uri, length, allowFullDownload) { RequestCount = 1 };
+        var input = new HttpRangePdfInput(client, uri, length, allowFullDownload) { _requestCount = 1 };
         var data = await ReadBoundedAsync(response, Math.Min(length, BlockSize), cancellationToken).ConfigureAwait(false);
         input.Store(0, data);
         input.CheckStored(0, 0);
@@ -116,7 +123,11 @@ internal sealed class HttpRangePdfInput : PdfInput
         return total;
     }
 
-    /// <summary>Runs work that reads the input: the blocks it misses are downloaded asynchronously, and the work runs again, until it misses none.</summary>
+    /// <summary>
+    /// Runs work that reads the input: the blocks it misses are downloaded asynchronously, and the work runs again, until
+    /// it misses none. The work can keep its progress from one run to the next, and report the ranges of several misses
+    /// at once (<see cref="PdfInputMissingDataException.Ranges"/>), so that they are downloaded together.
+    /// </summary>
     /// <exception cref="PdfResourceLimitException">The work misses blocks more times than the limit.</exception>
     public async Task<T> RunDeferred<T>(Func<T> work, CancellationToken cancellationToken)
     {
@@ -148,17 +159,64 @@ internal sealed class HttpRangePdfInput : PdfInput
         throw new HttpRequestException("The server does not return the ranges of the file the document needs");
     }
 
-    /// <summary>Downloads the blocks of ranges that are not downloaded yet.</summary>
+    /// <summary>Downloads the blocks of ranges that are not downloaded yet. The method completes when all its requests are completed, also when one fails: the others are then canceled.</summary>
     public async Task PrefetchAsync(IEnumerable<(long Offset, int Length)> ranges, CancellationToken cancellationToken)
     {
-        foreach (var (first, last) in GetMissingRequests(ranges))
+        var requests = new ConcurrentQueue<(long First, long Last)>(GetMissingRequests(ranges));
+        if (requests.Count <= 1)
         {
-            using var request = CreateRequest(_uri, first * BlockSize, Math.Min(_length, (last + 1) * BlockSize) - 1);
-            using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            var data = await ReadResponseAsync(response, first, last, cancellationToken).ConfigureAwait(false);
-            Store(first * BlockSize, data);
-            CheckStored(first, last);
+            if (requests.TryDequeue(out var request))
+            {
+                await DownloadAsync(request.First, request.Last, cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
         }
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Exception? error = null;
+        var workers = new Task[Math.Min(requests.Count, MaxConcurrentRequests)];
+        for (var i = 0; i < workers.Length; i++)
+        {
+            workers[i] = RunAsync();
+        }
+
+        await Task.WhenAll(workers).ConfigureAwait(false);
+
+        // The error of the first request that failed, not the cancellation of the others
+        if (error is not null)
+        {
+            ExceptionDispatchInfo.Throw(error);
+        }
+
+        async Task RunAsync()
+        {
+            while (requests.TryDequeue(out var request))
+            {
+                try
+                {
+                    await DownloadAsync(request.First, request.Last, cancellation.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    if (Interlocked.CompareExchange(ref error, ex, null) is null)
+                    {
+                        await cancellation.CancelAsync().ConfigureAwait(false);
+                    }
+
+                    return;
+                }
+            }
+        }
+    }
+
+    private async Task DownloadAsync(long first, long last, CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(_uri, first * BlockSize, Math.Min(_length, (last + 1) * BlockSize) - 1);
+        using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var data = await ReadResponseAsync(response, first, last, cancellationToken).ConfigureAwait(false);
+        Store(first * BlockSize, data);
+        CheckStored(first, last);
     }
 
     private void EnsureBlocks(long offset, int length)
@@ -302,7 +360,7 @@ internal sealed class HttpRangePdfInput : PdfInput
     /// <summary>Gets the bytes of a response from its first block: the range requested, or the same range of the whole file a server that ignores ranges sends.</summary>
     private byte[] CheckResponse(HttpResponseMessage response, byte[] data, long firstBlock)
     {
-        RequestCount++;
+        Interlocked.Increment(ref _requestCount);
         if (response.StatusCode == HttpStatusCode.PartialContent && response.Content.Headers.ContentRange is { From: { } from } && from == firstBlock * BlockSize)
             return data;
 
@@ -328,7 +386,10 @@ internal sealed class HttpRangePdfInput : PdfInput
                 // The last block of the file is shorter; a block is complete, or the file ends in it
                 if (length == BlockSize || blockOffset + length == _length)
                 {
-                    _blocks.TryAdd(blockOffset / BlockSize, data.AsSpan(position, length).ToArray());
+                    if (_blocks.TryAdd(blockOffset / BlockSize, data.AsSpan(position, length).ToArray()))
+                    {
+                        _downloadedBytes += length;
+                    }
                 }
             }
         }

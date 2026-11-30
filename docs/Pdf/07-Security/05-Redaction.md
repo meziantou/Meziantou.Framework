@@ -68,8 +68,9 @@ var applied = document.ApplyRedactions();
 
 The content of the page is rewritten, and so is the content of the forms it paints:
 
-- **Text**: the glyphs whose box touches an area, the invisible ones included (the text layer of a scanned page). The
-  other glyphs stay in place, even on the same line.
+- **Text**: the glyphs whose box touches an area, or that paint in it (their outline, and its stroke when the text is stroked,
+  can go beyond their box), the invisible ones included (the text layer of a scanned page). The other glyphs stay in
+  place, even on the same line. A Type 3 glyph whose bounds cannot be established is removed.
 - **Paths**: the subpaths that lie inside an area are removed. A path that crosses an area is kept, clipped so that
   nothing of it is painted in the area.
 - **Images**: the pixels under an area are erased (transparent). The image is replaced by a copy without them, stored in
@@ -87,9 +88,30 @@ another color, or to `null` to paint nothing.
 ## Save the redacted document
 
 Save the document in full ([Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save), [ToByteArray](cref:Meziantou.Framework.Pdf.PdfDocument.ToByteArray)): it only writes the objects the document uses, so the
-removed content is not in the file. An incremental update keeps the bytes of the original file, which contain the removed
+removed content is not in the file, unless something else of the document uses it
+([Shared resources](#shared-resources)). An incremental update keeps the bytes of the original file, which contain the removed
 content: [SaveIncremental](cref:Meziantou.Framework.Pdf.PdfDocument.SaveIncremental) throws `InvalidOperationException` once a page is redacted. The signatures of the
 document are not valid anymore.
+
+## Shared resources
+
+A form, an image or a content stream can be used several times: painted twice on a page, on several pages, or by an
+annotation. The redaction replaces it by a copy where an area touches it, and the other uses keep the original with **all
+its content**: the saved file still contains what was removed, and it can be extracted.
+[FindRetainedResources](cref:Meziantou.Framework.Pdf.PdfRedactionResult.FindRetainedResources) lists the originals the document still uses:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfPageTests.cs;region=Pdf_RedactRetainedResources;format=md-fenced-code-block;dedent=true -->
+```csharp
+var result = document.Pages[0].Redact([area]);
+
+// The form is painted a second time, outside the area: its content is still in the saved file
+var retained = result.FindRetainedResources();
+```
+<!-- endref -->
+
+To remove the content from the whole file, redact every place that shows it: the list is then empty. The method reads the
+whole document, so call it once all the pages are redacted. It does not look for copies of the content in other objects.
+[ApplyRedactions](cref:Meziantou.Framework.Pdf.PdfDocument.ApplyRedactions) keeps the shared resources the same way.
 
 ## What is not removed
 

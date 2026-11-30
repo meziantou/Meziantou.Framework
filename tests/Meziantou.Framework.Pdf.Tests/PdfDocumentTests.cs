@@ -1030,6 +1030,38 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void AutoTagTagsTheImagesOfAFormAsOneFigure()
+    {
+        // The form 6 paints two images, the form 8 an image and a text
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] /Resources << /XObject << /Fm1 6 0 R /Fm2 8 0 R /Im1 7 0 R >> >> >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream("/Fm1 Do q 1 0 0 1 0 300 cm /Fm2 Do Q q 50 0 0 50 300 100 cm /Im1 Do Q"))
+            .Add(6, HandWrittenPdf.Stream("q 50 0 0 50 100 100 cm /Im1 Do Q q 60 0 0 60 100 200 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << /XObject << /Im1 7 0 R >> >>"))
+            .Add(7, HandWrittenPdf.Stream("FF", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode"))
+            .Add(8, HandWrittenPdf.Stream("q 50 0 0 50 100 300 cm /Im1 Do Q BT /F1 12 Tf 100 280 Td (Text) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> /XObject << /Im1 7 0 R >> >>"));
+        var document = PdfDocument.Open(file.ToArray());
+        Assert.Equal(4, document.ExtractLayout()[0].Nodes.Count(node => node.Kind == PdfLayoutNodeKind.Figure));
+
+        var result = document.AutoTag(new PdfAutoTagOptions { FigureAlternateText = image => image.Bounds.Width.ToString(CultureInfo.InvariantCulture) });
+
+        Assert.Equal(2, result.Figures);
+        Assert.Equal(0, result.FiguresWithoutAlternateText);
+        var read = PdfDocument.Open(document.ToByteArray());
+        var elements = Assert.Single(read.StructureTree.Elements).Children;
+        Assert.Equal(["Figure", "Figure", "P"], elements.Select(element => element.Type).Order(StringComparer.Ordinal));
+
+        // Each element has content
+        Assert.All(elements, element => Assert.NotNull(element.Dictionary.GetResolved(PdfName.Create("K"))));
+        var figure = elements.Single(element => element.AlternateDescription?.Contains('\n', StringComparison.Ordinal) is true);
+        Assert.Equal(["50", "60"], figure.AlternateDescription!.Split('\n').Order(StringComparer.Ordinal));
+        Assert.Equal([100d, 100, 160, 260], ((PdfArray)figure.GetAttribute("Layout", "BBox")!).Select(item => ((PdfNumber)item).DoubleValue));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(read).Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
     public void AutoTagWritesNothingAfterAnInlineImageCutByTheEndOfTheContent()
     {
         // The image has no EI: its data is every byte after ID, so a marked-content operator after it would become its data
@@ -3635,6 +3667,16 @@ public sealed class PdfDocumentTests
         Assert.Equal("", same.ToString());
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(-1)]
+    public void ComparisonToleranceMustBeFiniteAndPositive(double tolerance)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfComparisonOptions { Tolerance = tolerance });
+    }
+
     [Fact]
     public void ComparisonSeesTheDisplayOfImagesAndTheMatrixOfShadings()
     {
@@ -4419,6 +4461,182 @@ public sealed class PdfDocumentTests
         Assert.Equal(200, resampled.Width);
         Assert.Equal(100, resampled.Height);
         Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { MaxImageResolution = 144 }).Actions);
+    }
+
+    [Fact]
+    public void OptimizerDownsamplesASharedImageForItsLargestPlacement()
+    {
+        static PdfDocument Create(double width, double height)
+        {
+            using var image = new Image<Rgba32>(32, 32);
+            var document = new PdfDocument();
+            var pdfImage = PdfImage.FromImage(image);
+            document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(pdfImage, 10, 10, 1, 1);
+            document.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(pdfImage, 10, 10, width, height);
+            return PdfDocument.Open(document.ToByteArray());
+        }
+
+        // 23 pixels per inch in the large placement: below the resolution
+        Assert.Empty(PdfOptimizer.CreatePlan(Create(100, 100), new PdfOptimizationOptions { MaxImageResolution = 144 }).Actions);
+
+        // 288 pixels per inch in the large placement
+        var document = Create(8, 8);
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = 144 }));
+        Assert.Equal([(16, 16), (16, 16)], document.Pages.Select(page => page.GetImages()[0]).Select(image => (image.Width, image.Height)));
+
+        // 288 pixels per inch horizontally, 23 vertically: each axis is reduced to what its placements need
+        document = Create(8, 100);
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = 144 }));
+        Assert.Equal([(16, 32), (16, 32)], document.Pages.Select(page => page.GetImages()[0]).Select(image => (image.Width, image.Height)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("unreadable page")]
+    [InlineData("annotation")]
+    [InlineData("pattern")]
+    public void OptimizerDownsamplesOnlyTheImagesWhosePlacementsAreKnown(string otherUse)
+    {
+        var page2 = otherUse switch
+        {
+            "unreadable page" => "/Resources << /XObject << /Im1 6 0 R >> >> /Contents 8 0 R",
+            "annotation" => "/Annots [<< /Type /Annot /Subtype /Stamp /Rect [0 0 100 100] /AP << /N 9 0 R >> >>]",
+            "pattern" => "/Resources << /Pattern << /P1 10 0 R >> >>",
+            _ => "",
+        };
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, $"<< /Type /Page /Parent 2 0 R {page2} >>")
+            .Add(5, HandWrittenPdf.Stream("q 1 0 0 1 10 10 cm /Im1 Do Q"))
+            .Add(6, HandWrittenPdf.Stream(new string('F', 32 * 32), " /Type /XObject /Subtype /Image /Width 32 /Height 32 /ColorSpace /DeviceGray /BitsPerComponent 8"))
+            .Add(8, HandWrittenPdf.Stream("not flate data", " /Filter /FlateDecode"))
+            .Add(9, HandWrittenPdf.Stream("q 100 0 0 100 0 0 cm /Im1 Do Q", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /Im1 6 0 R >> >>"))
+            .Add(10, HandWrittenPdf.Stream("q 100 0 0 100 0 0 cm /Im1 Do Q", " /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 100 100] /XStep 100 /YStep 100 /Resources << /XObject << /Im1 6 0 R >> >>"));
+
+        var plan = PdfOptimizer.CreatePlan(PdfDocument.Open(file.ToArray()), new PdfOptimizationOptions { MaxImageResolution = 144 });
+
+        Assert.HasCount(otherUse.Length == 0 ? 1 : 0, plan.Actions);
+    }
+
+    [Fact]
+    public void OptimizerKeepsTheTransparencyOfTheImagesItResamples()
+    {
+        using var image = new Image<Rgba32>(100, 100, new Rgba32(10, 20, 30, 255));
+        image.Frames[0][99, 99] = new Rgba32(10, 20, 30, 0);
+        var source = new PdfDocument();
+        source.Pages.Add(PdfSize.A4).CreateContentBuilder().DrawImage(PdfImage.FromImage(image), 10, 10, 25, 25);
+        var document = PdfDocument.Open(source.ToByteArray());
+
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { MaxImageResolution = 144 }));
+
+        using var decoded = Assert.Single(document.Pages[0].GetImages()).Decode();
+        Assert.Equal(50, decoded!.Width);
+        Assert.Equal(255, decoded.Frames[0][0, 0].A);
+        Assert.NotEqual(255, decoded.Frames[0][49, 49].A);
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheEmbeddedFilesOfAllTheObjects()
+    {
+        // The file specification 6 is shared by the page, the catalog and a structure element; 8 is used by an action only
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AF [6 0 R] /Names << /EmbeddedFiles << /Names [(a) 6 0 R] >> >> /StructTreeRoot << /Type /StructTreeRoot /K 10 0 R >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /AF [6 0 R] /Resources << /Font << /AF 4 0 R /EF 4 0 R >> >> /Contents 5 0 R /Annots [<< /Subtype /Link /Rect [0 0 9 9] /A << /S /GoToR /D [0 /Fit] /F 8 0 R >> >> 11 0 R] >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .Add(5, HandWrittenPdf.Stream("BT /AF 12 Tf 10 10 Td (a) Tj /EF 12 Tf (b) Tj ET"))
+            .Add(6, "<< /Type /Filespec /F (a) /EF << /F 7 0 R >> >>")
+            .Add(7, HandWrittenPdf.Stream("payload1", " /Type /EmbeddedFile"))
+            .Add(8, "<< /F (b) /EF << /UF 9 0 R >> /RF << /UF [(b) 9 0 R] >> >>")
+            .Add(9, HandWrittenPdf.Stream("payload2", " /Type /EmbeddedFile"))
+            .Add(10, "<< /Type /StructElem /S /P /P 1 0 R /AF 6 0 R >>")
+            .Add(11, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS << /F (c) /EF << /F 12 0 R >> >> >>")
+            .Add(12, HandWrittenPdf.Stream("payload3", " /Type /EmbeddedFile"));
+        var document = PdfDocument.Open(file.ToArray());
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveAttachments = true });
+        var applied = PdfOptimizer.Apply(plan);
+
+        Assert.HasCount(plan.Actions.Count, applied);
+        Assert.Contains(applied, action => action.PageIndex == 0 && action.Kind == PdfOptimizationActionKind.RemoveEmbeddedFiles);
+        Assert.Contains(applied, action => action.ObjectNumber == 8);
+        var saved = document.ToByteArray(new PdfSaveOptions { CompressStreams = false });
+        Assert.DoesNotContain("payload", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        var read = PdfDocument.Open(saved);
+        Assert.Equal("ab", read.Pages[0].ExtractText());
+        Assert.Equal(["Link"], read.Pages[0].Annotations.Select(annotation => annotation.Subtype));
+        Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { RemoveAttachments = true }).Actions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OptimizerRemovesTheJavaScriptOfTheOutline(bool loadOutline)
+    {
+        var source = new PdfDocument();
+        var page = source.Pages.Add(PdfSize.A4);
+        var run = source.Outlines.Add("Run");
+        run.Action = PdfAction.JavaScript("app.alert('remaining')");
+        run.Children.Add("Nested").Action = PdfAction.JavaScript("app.alert('remaining')");
+        source.Outlines.Add("Web").Action = PdfAction.Read(source, new PdfDictionary
+        {
+            [PdfNames.S] = PdfNames.URI,
+            [PdfNames.URI] = PdfString.FromText("https://example.com/"),
+            [PdfNames.Next] = PdfAction.JavaScript("app.alert('remaining')").Dictionary,
+        });
+        source.Outlines.Add("Page", PdfDestination.Fit(page));
+        var document = PdfDocument.Open(source.ToByteArray());
+        if (loadOutline)
+        {
+            Assert.HasCount(3, document.Outlines);
+        }
+
+        var plan = PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true });
+        Assert.Equal(loadOutline, document.LoadedOutlines is not null);
+        Assert.HasCount(3, PdfOptimizer.Apply(plan));
+
+        var saved = document.ToByteArray(new PdfSaveOptions { UseObjectStreams = false });
+        Assert.DoesNotContain("remaining", Encoding.Latin1.GetString(saved), StringComparison.Ordinal);
+        var read = PdfDocument.Open(saved);
+        Assert.Equal(["Run", "Web", "Page"], read.Outlines.Select(item => item.Title));
+        Assert.Null(read.Outlines[0].Action);
+        Assert.Null(Assert.Single(read.Outlines[0].Children).Action);
+        Assert.IsType<PdfUriAction>(read.Outlines[1].Action);
+        Assert.NotNull(read.Outlines[2].Destination);
+        Assert.Empty(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { RemoveJavaScript = true }).Actions);
+    }
+
+    [Fact]
+    public void OptimizerRemovesTheJavaScriptSetOnTheOutlineSinceItWasRead()
+    {
+        var source = new PdfDocument();
+        source.Pages.Add(PdfSize.A4);
+        source.Outlines.Add("First");
+        var document = PdfDocument.Open(source.ToByteArray());
+        document.Outlines[0].Action = PdfAction.JavaScript("app.alert(1)");
+        document.Outlines.Add("Second").Action = PdfAction.JavaScript("app.alert(2)");
+
+        Assert.HasCount(2, PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { RemoveJavaScript = true })));
+
+        Assert.All(PdfDocument.Open(document.ToByteArray()).Outlines, item => Assert.Null(item.Action));
+    }
+
+    [Fact]
+    public void PruneUnreachableObjectsKeepsTheItemsOfALongOutline()
+    {
+        var source = new PdfDocument();
+        source.Pages.Add(PdfSize.A4);
+        for (var i = 0; i < 2000; i++)
+        {
+            source.Outlines.Add(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        var document = PdfDocument.Open(source.ToByteArray());
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(document, new PdfOptimizationOptions { PruneUnreachableObjects = true }));
+
+        Assert.HasCount(2000, PdfDocument.Open(document.ToByteArray()).Outlines);
     }
 
     [Fact]

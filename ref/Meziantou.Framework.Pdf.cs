@@ -1997,6 +1997,7 @@ namespace Meziantou.Framework.Pdf
         public int RemovedAnnotationCount { get => throw null; }
         public int RemovedGlyphCount { get => throw null; }
         public int RemovedPathCount { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.Objects.PdfReference> FindRetainedResources() => throw null;
     }
 
     public sealed class PdfResetFormAction : Meziantou.Framework.Pdf.PdfAction

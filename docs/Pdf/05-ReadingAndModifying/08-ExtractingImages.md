@@ -25,3 +25,5 @@ foreach (var image in page.GetImages())
   soft mask as the alpha channel. It applies the limits of the [read options](02-OpeningDocuments.md#read-options) of the
   document. Dispose of the image.
 - The images of the annotations, of the patterns and of the soft masks are not included.
+- The list is complete: a page that paints more than 100,000 images, or whose forms are nested more than 32 levels deep,
+  throws `PdfResourceLimitException`.

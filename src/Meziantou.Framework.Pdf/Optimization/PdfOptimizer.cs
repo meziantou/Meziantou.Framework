@@ -23,6 +23,10 @@ public static class PdfOptimizer
     private static readonly PdfName JavaScriptName = PdfName.Create("JavaScript");
     private static readonly PdfName EmbeddedFilesName = PdfName.Create("EmbeddedFiles");
     private static readonly PdfName AssociatedFilesName = PdfName.Create("AF");
+    private static readonly PdfName EmbeddedDataName = PdfName.Create("EF");
+    private static readonly PdfName[] EmbeddedDataKeys = [PdfNames.F, PdfName.Create("UF"), PdfName.Create("DOS"), PdfName.Create("Mac"), PdfName.Create("Unix")];
+    private static readonly PdfName RelatedFilesName = PdfName.Create("RF");
+    private static readonly PdfName FileSpecificationName = PdfName.Create("FS");
     private static readonly PdfName AdditionalActionsName = PdfName.Create("AA");
     private static readonly PdfName ActionName = PdfName.Create("A");
     private static readonly PdfName NextName = PdfName.Create("Next");
@@ -283,6 +287,116 @@ public static class PdfOptimizer
                 }
             }
         }
+
+        PlanOutlineActions(document, actions);
+    }
+
+    /// <summary>
+    /// Plans the removal of the JavaScript actions of the items of the outline (12.3.3): those of the file, read from its
+    /// objects so that the outline is not loaded (a loaded outline is written again when the document is saved), and those
+    /// the application set on the items of the loaded outline.
+    /// </summary>
+    private static void PlanOutlineActions(PdfDocument document, List<PdfOptimizationAction> actions)
+    {
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfDictionary>();
+        if (document.Catalog.GetResolved(OutlinesName) is PdfDictionary root)
+        {
+            pending.Push(root);
+        }
+
+        // The items of the loaded outline when the plan is applied, by dictionary: they are written over the objects
+        var loadedItems = new Lazy<Dictionary<PdfDictionary, PdfOutlineItem>>(() =>
+        {
+            var result = new Dictionary<PdfDictionary, PdfOutlineItem>(ReferenceEqualityComparer.Instance);
+            foreach (var item in GetLoadedOutlineItems(document))
+            {
+                if (item.Dictionary is { } dictionary)
+                {
+                    result.TryAdd(dictionary, item);
+                }
+            }
+
+            return result;
+        });
+
+        while (pending.TryPop(out var item))
+        {
+            if (!visited.Add(item))
+                continue;
+
+            if (IsJavaScriptAction(item.GetResolved(ActionName), depth: 0))
+            {
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.GetText(PdfNames.Title)}", () =>
+                {
+                    if (!IsJavaScriptAction(item.GetResolved(ActionName), depth: 0))
+                        return false;
+
+                    item[ActionName] = RemoveJavaScriptActions(item.GetResolved(ActionName) as PdfDictionary);
+                    if (loadedItems.Value.TryGetValue(item, out var loaded))
+                    {
+                        RemoveJavaScriptActions(document, loaded);
+                    }
+
+                    return true;
+                }));
+            }
+
+            if (item.GetResolved(PdfNames.First) is PdfDictionary first)
+            {
+                pending.Push(first);
+            }
+
+            if (item.GetResolved(PdfNames.Next) is PdfDictionary next)
+            {
+                pending.Push(next);
+            }
+        }
+
+        // The actions that are only in the model: the action of an item that is not saved yet
+        foreach (var item in GetLoadedOutlineItems(document))
+        {
+            if (item.Action is { } action && IsJavaScriptAction(action.Dictionary, depth: 0) && !(item.Dictionary is { } dictionary && IsJavaScriptAction(dictionary.GetResolved(ActionName), depth: 0)))
+            {
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveJavaScript, $"Remove the JavaScript action of the bookmark {item.Title}", () => RemoveJavaScriptActions(document, item)));
+            }
+        }
+    }
+
+    private static bool RemoveJavaScriptActions(PdfDocument document, PdfOutlineItem item)
+    {
+        if (item.Action is not { } action || !IsJavaScriptAction(action.Dictionary, depth: 0))
+            return false;
+
+        item.Action = PdfAction.Read(document, RemoveJavaScriptActions(action.Dictionary));
+        return true;
+    }
+
+    /// <summary>Gets an action without the actions that follow it when one of them runs JavaScript, or <see langword="null"/> when the action itself runs JavaScript.</summary>
+    private static PdfDictionary? RemoveJavaScriptActions(PdfDictionary? action)
+    {
+        if (action is null || action.GetName(PdfNames.S)?.Value == "JavaScript")
+            return null;
+
+        var result = action.CloneShallow();
+        result.Remove(NextName);
+        return result;
+    }
+
+    private static IEnumerable<PdfOutlineItem> GetLoadedOutlineItems(PdfDocument document)
+    {
+        if (document.LoadedOutlines is not { } outlines)
+            yield break;
+
+        var pending = new Stack<PdfOutlineItem>(outlines);
+        while (pending.TryPop(out var item))
+        {
+            yield return item;
+            foreach (var child in item.Children)
+            {
+                pending.Push(child);
+            }
+        }
     }
 
     /// <summary>Plans the removal of the JavaScript actions of a dictionary: its action (<c>/A</c>) and its additional actions (<c>/AA</c>, 12.6.3).</summary>
@@ -359,6 +473,141 @@ public static class PdfOptimizer
         }
 
         PlanAnnotations(document, actions, new HashSet<string>(StringComparer.Ordinal) { "FileAttachment" }, PdfOptimizationActionKind.RemoveFileAttachmentAnnotation, "file attachment");
+        PlanOtherAttachments(document, actions);
+    }
+
+    /// <summary>
+    /// Plans the removal of the embedded files of the other objects: the files associated with pages, structure elements,
+    /// annotations, XObjects... (<c>/AF</c>, 14.13), and the embedded data of the file specifications that are used by
+    /// anything else (<c>/EF</c>, 7.11.4), such as the actions and the property lists.
+    /// </summary>
+    private static void PlanOtherAttachments(PdfDocument document, List<PdfOptimizationAction> actions)
+    {
+        var pages = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
+        var attachmentAnnotations = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        ForEachPage(document, (page, index) =>
+        {
+            pages.TryAdd(page.Dictionary, index);
+            foreach (var annotation in page.Annotations)
+            {
+                if (annotation.Subtype == "FileAttachment")
+                {
+                    attachmentAnnotations.Add(annotation.Dictionary);
+                }
+            }
+        });
+
+        // The objects reached without the entries that another action removes: a file specification that is also used
+        // somewhere else is reached from there
+        var names = document.Catalog.GetResolved(NamesName) as PdfDictionary;
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<(PdfObject Value, int? ObjectNumber)>();
+        pending.Push((document.Trailer, null));
+        while (pending.TryPop(out var item))
+        {
+            var (value, objectNumber) = item;
+            if (value is PdfReference reference)
+            {
+                objectNumber = reference.ObjectNumber;
+                try
+                {
+                    value = PdfReference.ResolveIfReference(reference);
+                }
+                catch (PdfException)
+                {
+                    continue;
+                }
+            }
+
+            if (value is not (PdfDictionary or PdfArray or PdfStream) || !visited.Add(value))
+                continue;
+
+            if (value is PdfArray array)
+            {
+                foreach (var child in array)
+                {
+                    pending.Push((child, null));
+                }
+
+                continue;
+            }
+
+            var dictionary = value as PdfDictionary ?? ((PdfStream)value).Dictionary;
+            var isCatalog = ReferenceEquals(dictionary, document.Catalog);
+            int? pageIndex = pages.TryGetValue(dictionary, out var index) ? index : null;
+            var hasAssociatedFiles = HasAssociatedFiles(dictionary);
+            var hasEmbeddedData = HasEmbeddedData(dictionary);
+            if (!isCatalog && hasAssociatedFiles)
+            {
+                var owner = pageIndex is { } page ? $"the page {page + 1}" : objectNumber is { } number ? $"the object {number}" : "a direct object";
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveEmbeddedFiles, $"Remove the files associated with {owner}", () => dictionary.Remove(AssociatedFilesName), pageIndex, objectNumber));
+            }
+
+            if (hasEmbeddedData)
+            {
+                actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.RemoveEmbeddedFiles, $"Remove the embedded data of {(objectNumber is { } number ? $"the file specification {number}" : "a file specification")}", () =>
+                {
+                    dictionary.Remove(RelatedFilesName);
+                    return dictionary.Remove(EmbeddedDataName);
+                }, pageIndex, objectNumber));
+            }
+
+            foreach (var (key, child) in dictionary)
+            {
+                var isRemoved = (key == AssociatedFilesName && (isCatalog || hasAssociatedFiles))
+                    || (hasEmbeddedData && (key == EmbeddedDataName || key == RelatedFilesName))
+                    || (key == EmbeddedFilesName && ReferenceEquals(dictionary, names))
+                    || (key == FileSpecificationName && attachmentAnnotations.Contains(dictionary));
+                if (!isRemoved)
+                {
+                    pending.Push((child, null));
+                }
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the <c>/AF</c> entry of a dictionary is associated files, and not a resource with this name.</summary>
+    private static bool HasAssociatedFiles(PdfDictionary dictionary)
+    {
+        try
+        {
+            switch (dictionary.GetResolved(AssociatedFilesName))
+            {
+                case PdfDictionary file:
+                    return IsFileSpecification(file);
+
+                case PdfArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        if (array.GetResolved(i) is PdfDictionary item && IsFileSpecification(item))
+                            return true;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsFileSpecification(PdfDictionary dictionary) => dictionary.GetName(PdfNames.Type)?.Value is "Filespec" or "F" || HasEmbeddedData(dictionary);
+
+    /// <summary>Gets a value indicating whether the <c>/EF</c> entry of a dictionary is the embedded data of a file specification, and not a resource with this name.</summary>
+    private static bool HasEmbeddedData(PdfDictionary dictionary)
+    {
+        try
+        {
+            return dictionary.GetResolved(EmbeddedDataName) is PdfDictionary data && Array.Exists(EmbeddedDataKeys, key => data.GetResolved(key) is PdfStream);
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
     }
 
     private static void PlanAnnotations(PdfDocument document, List<PdfOptimizationAction> actions, HashSet<string> subtypes, PdfOptimizationActionKind kind, string description)
@@ -476,16 +725,22 @@ public static class PdfOptimizer
 
     private static void PlanImages(PdfDocument document, double maxResolution, List<PdfOptimizationAction> actions)
     {
-        var images = new Dictionary<PdfReference, (PdfImageOccurrence Occurrence, double Resolution)>();
+        // The lowest resolution of each axis among the placements, the one of the largest placement: an image resampled
+        // for a smaller one would be below the requested resolution in the larger one
+        var images = new Dictionary<PdfReference, (PdfImageOccurrence Occurrence, double Horizontal, double Vertical)>();
+        var unmeasured = new UnmeasuredImages();
         foreach (var page in document.Pages)
         {
             IReadOnlyList<PdfImageOccurrence> occurrences;
             try
             {
                 occurrences = page.GetImages();
+                unmeasured.AddPage(page, isMeasured: true);
             }
             catch (PdfException)
             {
+                // The placements of the images of the page are not all known: none of its images is resampled
+                unmeasured.AddPage(page, isMeasured: false);
                 continue;
             }
 
@@ -501,27 +756,35 @@ public static class PdfOptimizer
                 if (width <= 0 || height <= 0 || !double.IsFinite(width) || !double.IsFinite(height))
                     continue;
 
-                var resolution = Math.Max(occurrence.Width * 72 / width, occurrence.Height * 72 / height);
-                if (!images.TryGetValue(reference, out var current) || resolution > current.Resolution)
-                {
-                    images[reference] = (occurrence, resolution);
-                }
+                var horizontal = occurrence.Width * 72 / width;
+                var vertical = occurrence.Height * 72 / height;
+                images[reference] = images.TryGetValue(reference, out var current)
+                    ? (current.Occurrence, Math.Min(current.Horizontal, horizontal), Math.Min(current.Vertical, vertical))
+                    : (occurrence, horizontal, vertical);
             }
         }
 
-        foreach (var (reference, (occurrence, resolution)) in images.OrderBy(item => item.Key.ObjectNumber))
+        foreach (var (reference, (occurrence, horizontal, vertical)) in images.OrderBy(item => item.Key.ObjectNumber))
         {
-            if (resolution <= maxResolution * 1.01 || !CanResample(occurrence))
+            if (!CanResample(occurrence) || unmeasured.Contains(occurrence.Dictionary))
                 continue;
 
-            var scale = maxResolution / resolution;
-            var newWidth = Math.Max(1, (int)Math.Round(occurrence.Width * scale, MidpointRounding.AwayFromZero));
-            var newHeight = Math.Max(1, (int)Math.Round(occurrence.Height * scale, MidpointRounding.AwayFromZero));
+            var newWidth = GetLength(occurrence.Width, horizontal);
+            var newHeight = GetLength(occurrence.Height, vertical);
             if (newWidth >= occurrence.Width && newHeight >= occurrence.Height)
                 continue;
 
+            var resolution = Math.Max(horizontal, vertical);
             var description = string.Create(CultureInfo.InvariantCulture, $"Resample the image {reference.ObjectNumber} from {resolution:0} to {maxResolution:0} ppi ({occurrence.Width} x {occurrence.Height} to {newWidth} x {newHeight} pixels)");
             actions.Add(new PdfOptimizationAction(PdfOptimizationActionKind.DownsampleImage, description, () => Resample(document, reference, occurrence, newWidth, newHeight), document.Pages.IndexOf(occurrence.Page), reference.ObjectNumber));
+        }
+
+        int GetLength(int length, double resolution)
+        {
+            if (resolution <= maxResolution * 1.01)
+                return length;
+
+            return Math.Max(1, (int)Math.Round(length * maxResolution / resolution, MidpointRounding.AwayFromZero));
         }
     }
 
@@ -590,9 +853,22 @@ public static class PdfOptimizer
 
     private static bool HasTransparency(Image<Rgba32> image)
     {
-        var pixels = new Rgba32[image.Width * image.Height];
-        image.Frames[0].CopyPixelDataTo(pixels);
-        return pixels.Any(pixel => pixel.A != 255);
+        var result = false;
+        image.Frames[0].ProcessPixelRows(rows =>
+        {
+            for (var y = 0; y < rows.Height; y++)
+            {
+                foreach (ref readonly var pixel in rows.GetRowSpan(y))
+                {
+                    if (pixel.A != 255)
+                    {
+                        result = true;
+                        return;
+                    }
+                }
+            }
+        });
+        return result;
     }
 
     private static void PlanCompression(ObjectGraph graph, List<PdfOptimizationAction> actions)

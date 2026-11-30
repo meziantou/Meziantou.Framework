@@ -1475,6 +1475,185 @@ public sealed class PdfPageTests
         AssertColor(Pixel(image, 175, 175), 255, 255, 255);
     }
 
+    [Theory]
+    [InlineData("BT /F1 10 Tf -6 Tc 10 100 Td (SECRET) Tj ET", 6)]
+    [InlineData("BT /F1 10 Tf -20 Tc 82 100 Td (SECRET) Tj ET", 2)]
+    [InlineData("BT /F1 10 Tf 10 100 Td [(S) 600 (E)] TJ ET", 2)]
+    public void Redact_RemovesTheGlyphsWhoseAdvanceIsShorterThanWhatTheyPaint(string content, int expected)
+    {
+        var document = CreateRedactionDocument(content, "/Font << /F1 6 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+
+        var result = document.Pages[0].Redact([new PdfRectangle(12, 97, 15, 110)]);
+
+        Assert.Equal(expected, result.RemovedGlyphCount);
+        if (expected == 6)
+        {
+            Assert.Equal("", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+        }
+    }
+
+    [Fact]
+    public void Redact_ReadsTheSpacingsOfAQuoteOperatorWithTooManyOperandsAsTheRenderer()
+    {
+        // The word spacing is 1 and the character spacing 0
+        var document = CreateRedactionDocument("BT /F1 10 Tf 14 TL 10 150 Td 1 0 -260 (xx) \" ET");
+        var glyph = document.Pages[0].ExtractTextLayout().Lines[0].Glyphs[^1].Bounds;
+
+        var result = document.Pages[0].Redact([glyph]);
+
+        Assert.True(result.RemovedGlyphCount > 0);
+        Assert.NotEqual("xx", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData("0 Tr 1 w", 0)]
+    [InlineData("1 Tr 1 w", 0)]
+    [InlineData("1 Tr 8 w", 1)]
+    [InlineData("2 Tr 8 w", 1)]
+    public void Redact_RemovesTheGlyphsWhoseStrokeTouchesAnArea(string state, int expected)
+    {
+        var document = CreateRedactionDocument($"BT /F1 20 Tf {state} 100 100 Td (l) Tj ET");
+
+        // 3 points at the left of the glyph, from x = 101
+        var result = document.Pages[0].Redact([new PdfRectangle(97.5, 105, 98.5, 110)]);
+
+        Assert.Equal(expected, result.RemovedGlyphCount);
+    }
+
+    [Theory]
+    [InlineData("0 0 d0 -500 0 400 400 re f", 1)]
+    [InlineData("0 0 d0 0 0 400 400 re f", 0)]
+    [InlineData("0 0 d0 -400 0 m 400 0 l n 0 0 400 400 re f", 0)]
+    [InlineData("0 0 d0 q 400 0 0 400 -500 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID a EI Q", 1)]
+    [InlineData("0 0 -500 0 400 400 d1 /Sh1 sh", 1)]
+    [InlineData("0 0 100 0 400 400 d1 /Sh1 sh", 0)]
+    [InlineData("0 0 d0 /Sh1 sh", 1)]
+    public void Redact_RemovesTheType3GlyphsThatPaintInAnArea(string procedure, int expected)
+    {
+        var document = CreateRedactionDocument(
+            "BT /F1 20 Tf 100 100 Td (a) Tj ET",
+            "/Font << /F1 6 0 R >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [0.001 0 0 0.001 0 0] /Encoding << /Differences [97 /a] >> /CharProcs << /a 7 0 R >> /FirstChar 97 /LastChar 97 /Widths [500] /Resources << >> >>",
+            HandWrittenPdf.Stream(procedure));
+
+        // At the left of the origin of the glyph
+        var result = document.Pages[0].Redact([new PdfRectangle(91, 101, 97, 104)]);
+
+        Assert.Equal(expected, result.RemovedGlyphCount);
+    }
+
+    [Fact]
+    public void Redact_FindsTheResourcesThatRetainTheRemovedContent()
+    {
+        static PdfDocument Create() => CreateRedactionDocument(
+            "q 1 0 0 1 10 10 cm /Fm1 Do Q q 1 0 0 1 10 100 cm /Fm1 Do Q",
+            "/XObject << /Fm1 6 0 R >>",
+            HandWrittenPdf.Stream("BT /F1 10 Tf 0 0 Td (SECRET) Tj ET", " /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 4 0 R >> >>"));
+
+        var area = new PdfRectangle(0, 0, 200, 50);
+        var document = Create();
+
+        #region Pdf_RedactRetainedResources
+        var result = document.Pages[0].Redact([area]);
+
+        // The form is painted a second time, outside the area: its content is still in the saved file
+        var retained = result.FindRetainedResources();
+        #endregion
+
+        Assert.Equal(6, result.RemovedGlyphCount);
+        Assert.Equal(6, Assert.Single(retained).ObjectNumber);
+        Assert.Contains("SECRET", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
+
+        document = Create();
+        result = document.Pages[0].Redact([area, new PdfRectangle(0, 90, 200, 120)]);
+        Assert.Empty(result.FindRetainedResources());
+        Assert.DoesNotContain("SECRET", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Redact_FindsTheContentStreamsThatOtherPagesShare()
+    {
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 10 Td (SECRET) Tj ET");
+        document.Pages.Duplicate(0);
+        var area = new PdfRectangle(0, 0, 200, 50);
+
+        var first = document.Pages[0].Redact([area]);
+        Assert.Single(first.FindRetainedResources());
+
+        document.Pages[1].Redact([area]);
+        Assert.Empty(first.FindRetainedResources());
+    }
+
+    [Fact]
+    public void Redact_ABatchRemovesTheInheritedResourcesWhenTheLastPageIsRedacted()
+    {
+        static PdfDocument Create()
+        {
+            var file = new HandWrittenPdf()
+                .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] /Resources << /XObject << /Im1 6 0 R >> >> >>")
+                .Add(5, HandWrittenPdf.Stream("q 50 0 0 50 0 0 cm /Im1 Do Q"))
+                .Add(6, HandWrittenPdf.Stream("C0FFEE", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode"));
+            for (var i = 3; i <= 4; i++)
+            {
+                file.Add(i, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>");
+            }
+
+            return PdfDocument.Open(file.ToArray());
+        }
+
+        var document = Create();
+        document.Pages[0].Annotations.AddRedaction([new PdfRectangle(0, 0, 100, 100)]);
+        document.ApplyRedactions();
+        Assert.Single(PdfDocument.Open(document.ToByteArray()).Pages[1].GetImages());
+
+        document = Create();
+        foreach (var page in document.Pages)
+        {
+            page.Annotations.AddRedaction([new PdfRectangle(0, 0, 100, 100)]);
+        }
+
+        Assert.Equal(2, document.ApplyRedactions());
+        Assert.DoesNotContain("C0FFEE", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetImages_ThrowsWhenTheListWouldNotBeComplete()
+    {
+        static PdfPage Create(int count) => CreateRedactionDocument(
+            string.Concat(Enumerable.Repeat("/Im1 Do\n", count)),
+            "/XObject << /Im1 6 0 R >>",
+            HandWrittenPdf.Stream("FF", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode")).Pages[0];
+
+        Assert.HasCount(100_000, Create(100_000).GetImages());
+        Assert.Throws<PdfResourceLimitException>(() => Create(100_001).GetImages());
+        Assert.Throws<PdfResourceLimitException>(() => PdfPageElements.Create(Create(100_001)));
+    }
+
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    public void GetImages_ThrowsWhenTheFormsAreNestedTooDeep(int depth, bool isComplete)
+    {
+        var objects = new List<string>();
+        for (var i = 1; i <= depth; i++)
+        {
+            objects.Add(HandWrittenPdf.Stream("/X Do", $" /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /X {6 + i} 0 R >> >>"));
+        }
+
+        objects.Add(HandWrittenPdf.Stream("FF", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode"));
+        var page = CreateRedactionDocument("/X Do", "/XObject << /X 6 0 R >>", [.. objects]).Pages[0];
+
+        if (isComplete)
+        {
+            Assert.Single(page.GetImages());
+        }
+        else
+        {
+            Assert.Throws<PdfResourceLimitException>(() => page.GetImages());
+        }
+    }
+
     [Fact]
     public void Redact_ARedactedDocumentCannotBeSavedIncrementally()
     {

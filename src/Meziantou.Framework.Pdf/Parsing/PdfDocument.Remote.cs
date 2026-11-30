@@ -59,7 +59,8 @@ public sealed partial class PdfDocument
     /// Downloads what a page of a document opened over HTTP needs and that is not downloaded yet: its objects, the data of
     /// its content streams, of its resources (fonts, images, forms) and of its annotations. The page is then read without
     /// network requests. The method does nothing for a document that was not opened over HTTP. An object that cannot be
-    /// read is skipped: reading the page reports the error if the page needs the object.
+    /// read is skipped: reading the page reports the error if the page needs the object. A few requests are sent at the same
+    /// time.
     /// </summary>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <param name="cancellationToken">The token to cancel the downloads.</param>
@@ -75,93 +76,159 @@ public sealed partial class PdfDocument
             return Task.CompletedTask;
         }
 
-        return input.RunDeferred(() => ReadPageObjects(pageIndex), cancellationToken);
+        // The progress is kept from one run to the next: a run only reads what the previous ones missed
+        var prefetch = new PagePrefetch(this, pageIndex);
+        return input.RunDeferred(prefetch.Run, cancellationToken);
     }
 
-    /// <summary>Reads the objects a page uses and the data of their streams, without the other pages they refer to (destinations, parents).</summary>
-    private bool ReadPageObjects(int pageIndex)
+    /// <summary>
+    /// Reads the objects a page uses and the data of their streams, without the other pages they refer to (destinations,
+    /// parents). An object or the data of a stream whose bytes are not downloaded is set aside: the run goes on with the
+    /// others, then reports all the ranges it misses, and the next run reads what was set aside.
+    /// </summary>
+    private sealed class PagePrefetch(PdfDocument document, int pageIndex)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, Pages.Count);
-        var page = Pages[pageIndex];
-        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<PdfObject>();
-        pending.Push(page.Dictionary);
-        if (page.Resources is { } resources)
+        private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
+        private readonly Stack<PdfObject> _pending = new();
+        private List<PdfObject> _missingObjects = [];
+        private List<PdfStream> _missingData = [];
+        private List<(long Offset, int Length)> _missingRanges = [];
+        private PdfDictionary? _pageDictionary;
+
+        public bool Run()
         {
-            pending.Push(resources);
+            if (_pageDictionary is null)
+            {
+                Initialize();
+            }
+
+            foreach (var value in _missingObjects)
+            {
+                _pending.Push(value);
+            }
+
+            _missingObjects = [];
+            var streams = _missingData;
+            _missingData = [];
+            foreach (var stream in streams)
+            {
+                ReadData(stream);
+            }
+
+            while (_pending.Count > 0 && _visited.Count < MaxPrefetchedObjects)
+            {
+                Visit(_pending.Pop());
+            }
+
+            if (_missingRanges.Count > 0)
+            {
+                var ranges = _missingRanges;
+                _missingRanges = [];
+                throw new PdfInputMissingDataException(ranges);
+            }
+
+            if (_pending.Count > 0)
+                throw new PdfResourceLimitException($"The page uses more than {MaxPrefetchedObjects} objects: they are not all downloaded");
+
+            return true;
         }
 
-        // What rendering reads outside the page: the layers of the document, and the form of the widgets (its default
-        // resources and appearance)
-        foreach (var key in new[] { PdfName.Create("OCProperties"), PdfNames.AcroForm })
+        private void Initialize()
         {
-            if (Catalog[key] is { } value)
+            ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, document.Pages.Count);
+            var page = document.Pages[pageIndex];
+            _pending.Clear();
+            _pending.Push(page.Dictionary);
+            if (page.Resources is { } resources)
             {
-                pending.Push(value);
+                _pending.Push(resources);
             }
+
+            // What rendering reads outside the page: the layers of the document, and the form of the widgets (its default
+            // resources and appearance)
+            foreach (var key in new[] { PdfName.Create("OCProperties"), PdfNames.AcroForm })
+            {
+                if (document.Catalog[key] is { } value)
+                {
+                    _pending.Push(value);
+                }
+            }
+
+            _pageDictionary = page.Dictionary;
         }
 
         // An object that cannot be read (damaged, nested too deeply, ...) is skipped: its bytes are downloaded, and reading
         // the page reports the error only if the page needs the object (fuzz regression: an object the text does not use)
-        while (pending.Count > 0 && visited.Count < MaxPrefetchedObjects)
+        private void Visit(PdfObject item)
         {
-            var value = pending.Pop();
-            if (value is PdfReference reference)
+            PdfObject value;
+            bool isOtherPage;
+            try
             {
-                try
-                {
-                    value = reference.Resolve();
-                }
-                catch (PdfException)
-                {
-                    continue;
-                }
+                value = item is PdfReference reference ? reference.Resolve() : item;
+                if (_visited.Contains(value))
+                    return;
+
+                isOtherPage = value is PdfDictionary dictionary && !ReferenceEquals(dictionary, _pageDictionary) && (dictionary.IsType(PdfNames.Page) || dictionary.IsType(PdfNames.Pages));
+            }
+            catch (PdfException) when (item is PdfReference)
+            {
+                return;
+            }
+            catch (PdfInputMissingDataException ex)
+            {
+                _missingObjects.Add(item);
+                _missingRanges.AddRange(ex.Ranges);
+                return;
             }
 
-            if (!visited.Add(value))
-                continue;
-
+            _visited.Add(value);
             switch (value)
             {
                 case PdfStream stream:
-                    try
-                    {
-                        _ = stream.EncodedData;
-                    }
-                    catch (PdfException)
-                    {
-                    }
-
+                    ReadData(stream);
                     PushEntries(stream.Dictionary);
                     break;
-                case PdfDictionary dictionary when ReferenceEquals(dictionary, page.Dictionary) || !(dictionary.IsType(PdfNames.Page) || dictionary.IsType(PdfNames.Pages)):
+
+                // The other pages, which the page tree, the annotations (/P) and the destinations lead to, are not followed:
+                // a page or page tree node is not entered, except the page itself. The parents of the form fields are followed
+                case PdfDictionary dictionary when !isOtherPage:
                     PushEntries(dictionary);
                     break;
                 case PdfArray array:
-                    foreach (var item in array)
+                    foreach (var child in array)
                     {
-                        pending.Push(item);
+                        _pending.Push(child);
                     }
 
                     break;
             }
         }
 
-        if (pending.Count > 0)
-            throw new PdfResourceLimitException($"The page uses more than {MaxPrefetchedObjects} objects: they are not all downloaded");
-
-        return true;
-
-        void PushEntries(PdfDictionary dictionary)
+        private void ReadData(PdfStream stream)
         {
-            // The other pages, which the page tree, the annotations (/P) and the destinations lead to, are not followed:
-            // a page or page tree node is not entered, except the page itself. The parents of the form fields are followed
+            try
+            {
+                _ = stream.EncodedData;
+            }
+            catch (PdfException)
+            {
+            }
+            catch (PdfInputMissingDataException ex)
+            {
+                _missingData.Add(stream);
+                _missingRanges.AddRange(ex.Ranges);
+            }
+        }
+
+        private void PushEntries(PdfDictionary dictionary)
+        {
             foreach (var (_, item) in dictionary)
             {
                 if (item is not null)
                 {
-                    pending.Push(item);
+                    _pending.Push(item);
                 }
             }
         }

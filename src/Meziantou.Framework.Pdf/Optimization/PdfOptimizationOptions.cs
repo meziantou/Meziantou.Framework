@@ -6,10 +6,10 @@ public sealed class PdfOptimizationOptions
     /// <summary>Gets a value indicating whether the document information dictionary and the XMP metadata of the document are removed.</summary>
     public bool RemoveMetadata { get; init; }
 
-    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document and the actions that run scripts.</summary>
+    /// <summary>Gets a value indicating whether JavaScript is removed: the scripts of the document and the actions that run scripts (of the document, its pages, annotations, fields and bookmarks).</summary>
     public bool RemoveJavaScript { get; init; }
 
-    /// <summary>Gets a value indicating whether the embedded files and the file attachment annotations are removed.</summary>
+    /// <summary>Gets a value indicating whether the embedded files (of the document, and of any object that has associated files or file specifications) and the file attachment annotations are removed.</summary>
     public bool RemoveAttachments { get; init; }
 
     /// <summary>Gets a value indicating whether the thumbnail images of the pages are removed.</summary>
@@ -54,12 +54,13 @@ public sealed class PdfOptimizationOptions
 
     /// <summary>
     /// Gets the resolution, in pixels per inch, above which the images are resampled to it, or <see langword="null"/> (the
-    /// default) to keep the images. The resolution of an image is the highest of its placements on the pages.
+    /// default) to keep the images. The resolution of an image is the one of its largest placement on the pages.
     /// </summary>
     /// <remarks>
     /// The images of 8 bits per component in gray, RGB or an ICC-based color space of 1 or 3 components, without color key
     /// mask or decode array, are resampled; the others are kept. A JPEG image is compressed as JPEG again, the others
-    /// without loss.
+    /// without loss. An image whose placements are not all known is kept: it is also used by an annotation, a pattern, a
+    /// soft mask or a Type 3 font, or by a page whose images cannot be listed.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public double? MaxImageResolution

@@ -103,6 +103,12 @@ public static class PdfFuzzTargets
         " ", "  ", "-", "\u00AD", "\u00A0", "\t", "\n", "\r\n", "\u200B", "\u2003", "\u3000", "\u0085", "\u2028", "\u2014", "\u20AC", "\u00E9", "longword", "xxxxxxxx", "(", ")", "/", "12", "\u03B1", "\u2714",
     ];
 
+    private static readonly string[] RedactionTokens =
+    [
+        "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
+        "/Span", "BDC", "EMC", "BI", "ID", "EI", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
+    ];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("pdf-fdf", Fdf) { Seeds = () => GetSeeds(".fdf"), Dictionary = FdfTokens },
@@ -120,6 +126,7 @@ public static class PdfFuzzTargets
         new("pdf-header-footer", HeaderFooter) { Seeds = GetHeaderFooterSeeds, Dictionary = HeaderFooterTokens },
         new("pdf-watermark", Watermark) { Seeds = GetWatermarkSeeds, Dictionary = WatermarkTokens },
         new("pdf-flow-layout", FlowLayout) { Seeds = GetFlowLayoutSeeds, Dictionary = FlowLayoutTokens },
+        new("pdf-redaction", Redaction) { Seeds = GetRedactionSeeds, Dictionary = RedactionTokens },
         new("pdf-auto-tag", AutoTag) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-accessibility", Accessibility) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-imposition", Imposition) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
@@ -288,6 +295,13 @@ public static class PdfFuzzTargets
             var read = PdfDocument.Open(written, ReadOptions);
             FuzzAssert.False(read.IsRepaired, "The optimized document is repaired when it is read");
             FuzzAssert.Equal(pageCount, read.Pages.Count, "The optimizer changed the number of pages");
+
+            // What is removed for security is removed at once, with the outline kept
+            var sanitized = PdfDocument.Open(bytes, ReadOptions);
+            var options = new PdfOptimizationOptions { RemoveJavaScript = true, RemoveAttachments = true, AllowSignatureInvalidation = true };
+            PdfOptimizer.Apply(PdfOptimizer.CreatePlan(sanitized, options));
+            var rest = PdfOptimizer.CreatePlan(PdfDocument.Open(sanitized.ToByteArray(), ReadOptions), options);
+            FuzzAssert.True(rest.Actions.Count == 0, $"The optimizer left something to remove: {string.Join(", ", rest.Actions)}");
         }
         catch (PdfException)
         {
@@ -296,10 +310,10 @@ public static class PdfFuzzTargets
         {
         }
 
-        PdfSanitizationResult sanitized;
+        PdfSanitizationResult sanitizedFile;
         try
         {
-            sanitized = PdfSaveSanitizer.Sanitize(bytes, ReadOptions);
+            sanitizedFile = PdfSaveSanitizer.Sanitize(bytes, ReadOptions);
         }
         catch (PdfException)
         {
@@ -310,14 +324,14 @@ public static class PdfFuzzTargets
             return;
         }
 
-        if (!sanitized.HasChanges)
+        if (!sanitizedFile.HasChanges)
         {
-            FuzzAssert.True(sanitized.Output.Span.SequenceEqual(bytes), "The sanitizer changed a file it did not repair");
+            FuzzAssert.True(sanitizedFile.Output.Span.SequenceEqual(bytes), "The sanitizer changed a file it did not repair");
             return;
         }
 
-        FuzzAssert.True(sanitized.Output.Span.StartsWith(bytes), "The sanitizer did not keep the bytes of the file");
-        FuzzAssert.False(PdfSaveSanitizer.Sanitize(sanitized.Output, ReadOptions).HasChanges, "The output of the sanitizer still needs repairs");
+        FuzzAssert.True(sanitizedFile.Output.Span.StartsWith(bytes), "The sanitizer did not keep the bytes of the file");
+        FuzzAssert.False(PdfSaveSanitizer.Sanitize(sanitizedFile.Output, ReadOptions).HasChanges, "The output of the sanitizer still needs repairs");
     }
 
     /// <summary>
@@ -1159,9 +1173,10 @@ public static class PdfFuzzTargets
             return;
         }
 
+        PdfAutoTagResult result;
         try
         {
-            document.AutoTag();
+            result = document.AutoTag();
         }
         catch (PdfException)
         {
@@ -1175,6 +1190,18 @@ public static class PdfFuzzTargets
 
         var read = PdfDocument.Open(document.ToByteArray(), new PdfReadOptions { MaxDecodedStreamLength = 1 << 20 });
         FuzzAssert.True(read.StructureTree.Exists, "The tagged document has no structure tree");
+        var figures = new Stack<PdfStructureElement>(read.StructureTree.Elements);
+        var figureCount = 0;
+        while (figures.TryPop(out var element))
+        {
+            figureCount += element.Type == "Figure" ? 1 : 0;
+            foreach (var child in element.Children)
+            {
+                figures.Push(child);
+            }
+        }
+
+        FuzzAssert.Equal(result.Figures, figureCount, "The figures of the structure tree are not those of the result");
         using (var image = Rendering.PdfRenderer.RenderPage(read.Pages[0], RenderOptions))
         {
             FuzzAssert.True(Pixels(image).AsSpan().SequenceEqual(before), "Tagging the document changed what its first page shows");
@@ -1191,6 +1218,117 @@ public static class PdfFuzzTargets
         }
 
         FuzzAssert.True(tagged, "A tagged document was tagged again");
+    }
+
+    /// <summary>
+    /// The input is the content of a page with a font, a Type 3 font, an image and a form. The
+    /// document that loses the content of an area is read back, a text that loses nothing has no glyph whose box is in the
+    /// area, and the resources that retain removed content are streams.
+    /// </summary>
+    private static void Redaction(ReadOnlySpan<byte> data)
+    {
+        if (data.Length > 4096)
+            return;
+
+        var content = data.ToArray();
+        var document = CreateRedactionDocument(content);
+        try
+        {
+            var area = new PdfRectangle(20, 20, 60, 120);
+            var result = document.Pages[0].Redact([area], new PdfRedactionOptions { FillColor = null });
+            var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
+
+            // The displacements of the removed glyphs are written with a bounded precision: only the glyphs well inside are checked
+            // (a replacement text is a glyph whose box is the union of the boxes of the glyphs it replaces, and a form does
+            // not paint the glyphs outside its bounding box, which the text extraction reads)
+            if (result.RemovedGlyphCount == 0 && data.IndexOf("Span"u8) < 0 && data.IndexOf("Actual"u8) < 0 && data.IndexOf("Do"u8) < 0)
+            {
+                foreach (var glyph in read.Pages[0].ExtractTextLayout().Lines.SelectMany(line => line.Glyphs))
+                {
+                    var box = glyph.Bounds;
+                    FuzzAssert.False(box.Left < area.Right - 1 && box.Right > area.Left + 1 && box.Bottom < area.Top - 1 && box.Top > area.Bottom + 1, $"The glyph '{glyph.Text}' is in the redacted area");
+                }
+            }
+
+            foreach (var reference in result.FindRetainedResources())
+            {
+                FuzzAssert.True(reference.Resolve() is PdfStream, "A retained resource is not a stream");
+            }
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+        catch (ArgumentException ex) when (ex.ParamName == "value" && ex.Message.Contains("finite", StringComparison.Ordinal))
+        {
+            // A displacement of a removed glyph beyond the numbers of a file
+            return;
+        }
+    }
+
+    private static PdfDocument CreateRedactionDocument(byte[] content)
+    {
+        var document = new PdfDocument();
+        var font = document.Objects.Add(new PdfDictionary { [PdfNames.Type] = PdfNames.Font, [PdfNames.Subtype] = PdfName.Create("Type1"), [PdfNames.BaseFont] = PdfName.Create("Courier") });
+        var type3 = document.Objects.Add(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfNames.Type3,
+            [PdfName.Create("FontBBox")] = PdfArray.FromNumbers([0, 0, 0, 0]),
+            [PdfName.Create("FontMatrix")] = PdfArray.FromNumbers([0.001, 0, 0, 0.001, 0, 0]),
+            [PdfNames.Encoding] = new PdfDictionary { [PdfNames.Differences] = new PdfArray(PdfInteger.Get(83), PdfName.Create("a")) },
+            [PdfNames.CharProcs] = new PdfDictionary { [PdfName.Create("a")] = document.Objects.Add(new PdfStream(new PdfDictionary(), content)) },
+            [PdfName.Create("FirstChar")] = PdfInteger.Get(83),
+            [PdfName.Create("LastChar")] = PdfInteger.Get(83),
+            [PdfName.Create("Widths")] = PdfArray.FromNumbers([500]),
+            [PdfNames.Resources] = new PdfDictionary(),
+        });
+        var fonts = new PdfDictionary { [PdfName.Create("F1")] = font, [PdfName.Create("F2")] = type3 };
+        var form = document.Objects.Add(new PdfStream(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.XObject,
+                [PdfNames.Subtype] = PdfNames.Form,
+                [PdfName.Create("BBox")] = PdfArray.FromNumbers([0, 0, 200, 200]),
+                [PdfNames.Resources] = new PdfDictionary { [PdfNames.Font] = fonts },
+            },
+            "BT /F1 10 Tf 10 30 Td (form) Tj ET"u8));
+        var image = document.Objects.Add(new PdfStream(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.XObject,
+                [PdfNames.Subtype] = PdfNames.Image,
+                [PdfName.Create("Width")] = PdfInteger.Get(1),
+                [PdfName.Create("Height")] = PdfInteger.Get(1),
+                [PdfName.Create("ColorSpace")] = PdfName.Create("DeviceGray"),
+                [PdfName.Create("BitsPerComponent")] = PdfInteger.Get(8),
+            },
+            [0]));
+        var page = document.Pages.Add(new PdfSize(200, 200));
+        page.Dictionary[PdfNames.Resources] = new PdfDictionary
+        {
+            [PdfNames.Font] = fonts,
+            [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm1")] = form, [PdfName.Create("Im1")] = image },
+        };
+        page.Dictionary[PdfNames.Contents] = document.Objects.Add(new PdfStream(new PdfDictionary(), content));
+        return document;
+    }
+
+    private static IEnumerable<FuzzSeed> GetRedactionSeeds()
+    {
+        string[] seeds =
+        [
+            "BT /F1 10 Tf -6 Tc 10 100 Td (SECRET) Tj ET",
+            "BT /F1 10 Tf -20 Tc 82 100 Td (SECRET) Tj ET",
+            "BT /F1 12 Tf 2 Tc 110 Tz 10 100 Td [(AB) -250 (CD)] TJ (EF) Tj ET",
+            "BT /F1 10 Tf 14 TL 3 Tr 10 150 Td (secret) Tj 0 Tr (top) ' 1 0 (bottom) \" ET",
+            "BT /F1 20 Tf 1 Tr 8 w 70 100 Td (l) Tj ET",
+            "BT /F2 20 Tf 10 100 Td (SSS) Tj ET 0 0 d0 -500 0 400 400 re f",
+            "BT /F1 10 Tf 14 TL 10 150 Td 1 0 -260 (bottom) \" ET",
+            "q 1 0 0 1 10 10 cm /Fm1 Do Q q 1 0 0 1 100 100 cm /Fm1 Do Q",
+            "q 50 0 0 50 0 0 cm /Im1 Do Q 20 20 20 20 re f 0 0 m 200 200 l S",
+        ];
+        return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }
 
     private static byte[] Pixels(Imaging.Image<Imaging.Rgba32> image)

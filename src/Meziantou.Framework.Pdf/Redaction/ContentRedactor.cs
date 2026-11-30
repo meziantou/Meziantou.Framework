@@ -10,7 +10,7 @@ using Meziantou.Framework.Pdf.Writing;
 namespace Meziantou.Framework.Pdf.Redaction;
 
 /// <summary>
-/// Rewrites a content stream without what it paints in the areas of a redaction: the glyphs whose box touches an area,
+/// Rewrites a content stream without what it paints in the areas of a redaction: the glyphs whose box or painted outline touches an area,
 /// the subpaths that lie inside one (the paths that cross one are clipped), the pixels of the images under them, and the
 /// same in the forms it paints, which are replaced by redacted copies. The replacement texts of the marked-content
 /// sequences that lose content are removed with it.
@@ -27,20 +27,27 @@ internal sealed class ContentRedactor : IDisposable
     private readonly PdfRectangle _world;
     private readonly PdfRedactionResult _result;
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
-    private RenderCache? _renderCache;
+    private readonly RenderCache _renderCache;
+    private readonly PaintedGlyphBounds _glyphBounds;
     private long _operations;
 
-    public ContentRedactor(PdfDocument document, PdfRectangle[] areas, PdfRectangle world, PdfRedactionResult result)
+    /// <param name="document">The document of the page.</param>
+    /// <param name="areas">The areas.</param>
+    /// <param name="world">A rectangle that contains everything the page can show.</param>
+    /// <param name="result">What is removed, updated.</param>
+    /// <param name="renderCache">The fonts and the images the redaction reads, kept for the other pages of a batch.</param>
+    public ContentRedactor(PdfDocument document, PdfRectangle[] areas, PdfRectangle world, PdfRedactionResult result, RenderCache renderCache)
     {
+        _renderCache = renderCache;
+        _glyphBounds = new PaintedGlyphBounds(renderCache, Charge);
+        renderCache.BeginPage();
         _document = document;
         _areas = areas;
         _world = world;
         _result = result;
     }
 
-    private RenderCache RenderCache => _renderCache ??= new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
-
-    public void Dispose() => _renderCache?.Dispose();
+    public void Dispose() => _renderCache.EndPage();
 
     /// <summary>Redacts a content stream.</summary>
     /// <param name="content">The content.</param>
@@ -88,7 +95,7 @@ internal sealed class ContentRedactor : IDisposable
             throw new PdfResourceLimitException($"The redaction of the page runs more than {MaxOperations} operators and glyphs");
     }
 
-    private static PdfRectangle Transform(PdfMatrix matrix, PdfRectangle rectangle)
+    internal static PdfRectangle Transform(PdfMatrix matrix, PdfRectangle rectangle)
     {
         var (x1, y1) = matrix.Transform(rectangle.Left, rectangle.Bottom);
         var (x2, y2) = matrix.Transform(rectangle.Right, rectangle.Bottom);
@@ -123,6 +130,10 @@ internal sealed class ContentRedactor : IDisposable
         public double FontSize { get; set; } = 1;
 
         public PdfFontDecoder? Font { get; set; }
+
+        public PdfDictionary? FontDictionary { get; set; }
+
+        public int TextRenderingMode { get; set; }
 
         // The name of the font resource, when the font was set by Tf
         public PdfName? FontName { get; set; }
@@ -283,10 +294,14 @@ internal sealed class ContentRedactor : IDisposable
                 case "Ts" when operands.Count >= 1:
                     _state.Rise = Number(operands, 0);
                     break;
+                case "Tr" when operands.Count >= 1:
+                    _state.TextRenderingMode = (int)Number(operands, 0);
+                    break;
                 case "Tf" when operands.Count >= 2:
                     _state.FontSize = Number(operands, 1);
                     _state.FontName = operands[0] as PdfName;
-                    _state.Font = _state.FontName is { } fontName && _resources?.Get<PdfDictionary>(PdfNames.Font)?.Get<PdfDictionary>(fontName) is { } font ? _owner._document.TextDecoders.Get(font) : null;
+                    _state.FontDictionary = _state.FontName is { } fontName ? _resources?.Get<PdfDictionary>(PdfNames.Font)?.Get<PdfDictionary>(fontName) : null;
+                    _state.Font = _state.FontDictionary is { } font ? _owner._document.TextDecoders.Get(font) : null;
                     break;
                 case "Td" when operands.Count >= 2:
                     MoveText(Number(operands, 0), Number(operands, 1));
@@ -361,6 +376,7 @@ internal sealed class ContentRedactor : IDisposable
 
             if (state.Get<PdfArray>(FontKey) is { Count: 2 } font && font.GetResolved(0) is PdfDictionary fontDictionary && font.GetResolved(1) is PdfNumber size)
             {
+                _state.FontDictionary = fontDictionary;
                 _state.Font = _owner._document.TextDecoders.Get(fontDictionary);
                 _state.FontName = null;
                 _state.FontSize = size.DoubleValue;
@@ -644,8 +660,9 @@ internal sealed class ContentRedactor : IDisposable
             var before = _state;
             if (name == "\"")
             {
-                _state.WordSpacing = Number(operands, operands.Count - 3);
-                _state.CharacterSpacing = Number(operands, operands.Count - 2);
+                // The first operands, as the renderer and the text extraction read them when there are more than three
+                _state.WordSpacing = Number(operands, 0);
+                _state.CharacterSpacing = Number(operands, 1);
             }
 
             if (name is "'" or "\"")
@@ -704,8 +721,8 @@ internal sealed class ContentRedactor : IDisposable
         {
             if (name == "\"")
             {
-                Emit("Tw", operands[^3]);
-                Emit("Tc", operands[^2]);
+                Emit("Tw", operands[0]);
+                Emit("Tc", operands[1]);
             }
 
             if (name is "'" or "\"")
@@ -814,7 +831,7 @@ internal sealed class ContentRedactor : IDisposable
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsAny(bounds))
+                if (_owner.IntersectsAny(bounds) || IsPaintedInAreas(font, code, x, y))
                 {
                     if (position > keptStart)
                     {
@@ -844,6 +861,63 @@ internal sealed class ContentRedactor : IDisposable
             return removedAny;
         }
 
+        /// <summary>
+        /// Indicates whether a glyph can paint in an area. What a glyph paints does not depend on its displacement, which the
+        /// character and word spacings change, and can go beyond its width and the ascent and descent of its font.
+        /// </summary>
+        /// <param name="font">The decoder of the font.</param>
+        /// <param name="code">The code of the glyph.</param>
+        /// <param name="x">The displacement of the glyph from the text matrix, in text space.</param>
+        /// <param name="y">The displacement of the glyph from the text matrix, in text space.</param>
+        private bool IsPaintedInAreas(PdfFontDecoder font, uint code, double x, double y)
+        {
+            var width = font.GetWidth(code);
+            var (_, originX, originY) = font.IsVertical ? font.GetVerticalMetrics(code) : default;
+
+            // The text rendering matrix (9.4.4), without the transformation matrix: the pen strokes the glyph in user space
+            var rendering = PdfMatrix.CreateTranslation(-originX, -originY)
+                * new PdfMatrix(_state.FontSize * _state.HorizontalScaling, 0, 0, _state.FontSize, x, y + _state.Rise)
+                * _state.TextMatrix;
+            var stroke = _state.TextRenderingMode is 1 or 2 or 5 or 6;
+            var lineWidth = Math.Abs(_state.LineWidth);
+
+            // The box of the width of the glyph: a font that is not embedded can be drawn with another one
+            if (Touches(new PdfRectangle(Math.Min(0, width), font.Descent, Math.Max(0, width), font.Ascent), 0))
+                return true;
+
+            if (_state.FontDictionary is not { } dictionary)
+                return false;
+
+            if (!_owner._glyphBounds.TryGet(dictionary, code, _state.LineWidth, _state.MiterLimit, out var painted))
+                return true;
+
+            if (painted is not { } box)
+                return false;
+
+            if (Touches(box, 0))
+                return true;
+
+            if (!stroke || !Touches(box, Math.Max(lineWidth / 2 * Math.Max(_state.MiterLimit, 1.5), GetHairlineWidth())))
+                return false;
+
+            // The miters reach that far only at the sharp corners: the stroke itself tells
+            return _owner._glyphBounds.GetStrokeBounds(dictionary, code, rendering, Math.Max(lineWidth, GetHairlineWidth()), _state.MiterLimit) is not { } strokeBounds
+                || _owner.IntersectsAny(Transform(_state.Ctm, strokeBounds));
+
+            bool Touches(PdfRectangle rectangle, double expansion)
+            {
+                var user = Transform(rendering, rectangle);
+                return _owner.IntersectsAny(Transform(_state.Ctm, new PdfRectangle(user.Left - expansion, user.Bottom - expansion, user.Right + expansion, user.Top + expansion)));
+            }
+        }
+
+        /// <summary>Gets the width of the thinnest line, in user space: a line narrower than a pixel is one pixel wide, about a point.</summary>
+        private double GetHairlineWidth()
+        {
+            var scale = Math.Sqrt(Math.Abs((_state.Ctm.A * _state.Ctm.D) - (_state.Ctm.B * _state.Ctm.C)));
+            return scale > 0 && double.IsFinite(scale) ? 1 / scale : 0;
+        }
+
         // XObjects and inline images
 
         private void PaintXObject(PdfName name, List<PdfObject> operands)
@@ -864,8 +938,12 @@ internal sealed class ContentRedactor : IDisposable
                     return;
                 }
 
-                var decoded = PdfImageDecoder.Decode(stream, _resources, _owner.RenderCache);
-                ReplaceImage(name, decoded, stream.Dictionary, operands);
+                var decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache);
+                if (ReplaceImage(name, decoded, stream.Dictionary, operands))
+                {
+                    _owner._result.AddSource(stream);
+                    _owner._result.AddSource(stream.Dictionary.GetResolved(PdfNames.SMask) as PdfStream);
+                }
             }
             else if (subtype == PdfNames.Form)
             {
@@ -928,6 +1006,7 @@ internal sealed class ContentRedactor : IDisposable
             copy.SetData(content.Data);
             var reference = _owner._document.Objects.Add(copy);
             ReplaceXObject(name, reference, operands);
+            _owner._result.AddSource(form);
             MarkRemoval();
         }
 
@@ -941,19 +1020,20 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             var limits = _owner._document.Reader?.DecodeLimits ?? Filters.PdfDecodeLimits.Default;
-            var decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner.RenderCache);
+            var decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner._renderCache);
             ReplaceImage(name: null, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), operands: null);
         }
 
         /// <summary>Replaces an image by a copy without its pixels in the areas, painted as an image XObject.</summary>
-        private void ReplaceImage(PdfName? name, DecodedImage? decoded, PdfDictionary dictionary, List<PdfObject>? operands)
+        /// <returns>Whether the image lost pixels.</returns>
+        private bool ReplaceImage(PdfName? name, DecodedImage? decoded, PdfDictionary dictionary, List<PdfObject>? operands)
         {
             var (kind, reference) = ImageRedactor.Redact(_owner._document, decoded, dictionary, _state.Ctm, _owner._areas);
             switch (kind)
             {
                 case ImageRedactionKind.Unchanged when operands is not null:
                     Emit("Do", operands);
-                    return;
+                    return false;
                 case ImageRedactionKind.Unchanged:
                     throw new UnreachableException();
                 case ImageRedactionKind.Removed:
@@ -964,12 +1044,12 @@ internal sealed class ContentRedactor : IDisposable
                         _replaced.Add((PdfNames.XObject, name));
                     }
 
-                    return;
+                    return true;
                 default:
                     _owner._result.RedactedImageCount++;
                     MarkRemoval();
                     ReplaceXObject(name, reference!, operands);
-                    return;
+                    return true;
             }
         }
 

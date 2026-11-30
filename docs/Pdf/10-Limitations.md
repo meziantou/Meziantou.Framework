@@ -16,7 +16,8 @@ description: What the library does not do, so that you can plan around it.
   table row taller than a page goes beyond the bottom margin. It has no form fields.
 - The standard 14 fonts show the characters of `WinAnsiEncoding` (Symbol and ZapfDingbats their own); other characters
   need an embedded font.
-- The fonts with CFF2 outlines, the bitmap fonts and the instances of variable fonts are not embedded.
+- The bitmap fonts are not embedded. A variable font is embedded as static fonts, one per instance used, and CFF2 outlines as
+  CFF: see [Variable fonts](03-CreatingDocuments/04-Fonts.md#variable-fonts).
 - The appearances the API writes for the values of form fields use the font of their default appearance when the form
   knows it, otherwise the standard 14 fonts: the fields of a saved document that use an embedded font need the font
   again to be filled ([Use an embedded font](05-ReadingAndModifying/09-Forms.md#use-an-embedded-font)).
@@ -76,6 +77,8 @@ description: What the library does not do, so that you can plan around it.
   alternate descriptions of the structure elements): see [Redaction](07-Security/05-Redaction.md#what-is-not-removed).
 - A path that crosses an area is clipped, not cut: its coordinates stay in the file. A redacted image is stored again in
   sRGB.
+- A form, an image or a content stream that something else than the redacted placement uses keeps its content, which is in the
+  saved file: see [Shared resources](07-Security/05-Redaction.md#shared-resources).
 
 ## Rendering
 

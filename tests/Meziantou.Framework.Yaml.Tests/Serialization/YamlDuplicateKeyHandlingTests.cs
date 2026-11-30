@@ -4,6 +4,84 @@ using Meziantou.Framework.Yaml.Serialization;
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 public sealed class YamlDuplicateKeyHandlingTests
 {
+    private sealed class CustomKey
+    {
+        public string Value { get; init; } = "";
+    }
+
+    private sealed class CustomKeyConverter : YamlConverter<CustomKey>
+    {
+        public override CustomKey Read(YamlReader reader)
+        {
+            var value = reader.GetScalarValue();
+            reader.Read();
+            return new CustomKey { Value = value };
+        }
+
+        public override void Write(YamlWriter writer, CustomKey value) => writer.WriteString(value.Value);
+    }
+
+    [Fact]
+    public void Serialize_DictionaryKeyPolicy_CollidingKeys_Throws()
+    {
+        var options = new YamlSerializerOptions { DictionaryKeyPolicy = YamlNamingPolicy.CamelCase };
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new Dictionary<string, int> { ["Foo"] = 1, ["foo"] = 2 }, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new Dictionary<string, object> { ["Foo"] = 1, ["foo"] = 2 }, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new Dictionary<object, int> { ["Foo"] = 1, ["foo"] = 2 }, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new SortedDictionary<string, int>(StringComparer.Ordinal) { ["Foo"] = 1, ["foo"] = 2 }, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new Dictionary<string, int> { ["Foo"] = 1, ["foo"] = 2 }, new DictionaryKeyCollisionContext(options)));
+
+        // The keys of other mappings do not collide
+        var nested = new Dictionary<string, Dictionary<string, int>> { ["Foo"] = new() { ["Foo"] = 1 }, ["Bar"] = new() { ["foo"] = 2 } };
+        Assert.Equal("foo:\n  foo: 1\nbar:\n  foo: 2\n", YamlSerializer.Serialize(nested, options));
+        Assert.Equal("Foo: 1\nfoo: 2\n", YamlSerializer.Serialize(new Dictionary<string, int> { ["Foo"] = 1, ["foo"] = 2 }));
+    }
+
+    public static TheoryData<object, object> CollidingObjectKeys() => new()
+    {
+        { 1, 1L },
+        { 1, (Int128)1 },
+        { 1, new System.Numerics.BigInteger(1) },
+        { 1.5f, 1.5d },
+        { 1.5m, 1.5d },
+        { 1.50m, 1.5d },
+        { double.NaN, float.NaN },
+        { Guid.Empty, Guid.Empty.ToString() },
+        { DayOfWeek.Monday, "Monday" },
+        { 'a', "a" },
+    };
+
+    [Theory]
+    [MemberData(nameof(CollidingObjectKeys))]
+    public void Serialize_ObjectKeys_CollidingKeys_Throws(object first, object second)
+    {
+        var value = new Dictionary<object, string> { [first] = "first", [second] = "second" };
+        foreach (var useSchema in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            Assert.Throws<YamlException>(() => YamlSerializer.Serialize(value, options));
+            Assert.Throws<YamlException>(() => YamlSerializer.Serialize(value, new DictionaryKeyCollisionContext(options)));
+        }
+    }
+
+    [Fact]
+    public void Serialize_ObjectKeys_DistinctKeys_RoundTrip()
+    {
+        var value = new Dictionary<object, string> { [1L] = "a", ["1"] = "b", [1.0] = "c", [true] = "d", ["true"] = "e", ["text"] = "f" };
+        foreach (var options in new[] { YamlSerializerOptions.Default, new YamlSerializerOptions { UseSchema = true }, new YamlSerializerOptions { ScalarStylePreferences = new() { PreferPlainStyle = false } } })
+        {
+            Assert.Equal(value, YamlSerializer.Deserialize<Dictionary<object, string>>(YamlSerializer.Serialize(value, options), options)!);
+        }
+    }
+
+    [Fact]
+    public void Serialize_CustomConverterKeys_CollidingKeys_Throws()
+    {
+        var options = new YamlSerializerOptions { Converters = [new CustomKeyConverter()] };
+        Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new Dictionary<CustomKey, int> { [new() { Value = "a" }] = 1, [new() { Value = "a" }] = 2 }, options));
+        Assert.Equal("a: 1\nb: 2\n", YamlSerializer.Serialize(new Dictionary<CustomKey, int> { [new() { Value = "a" }] = 1, [new() { Value = "b" }] = 2 }, options));
+    }
+
     private sealed class DuplicateModel
     {
         public int Age { get; set; }
@@ -625,6 +703,16 @@ internal sealed class DuplicateKeyLargeModel
 internal sealed partial class DuplicateKeyHandlingContext : YamlSerializerContext
 {
     public DuplicateKeyHandlingContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
+}
+
+[YamlSerializable(typeof(Dictionary<string, int>))]
+[YamlSerializable(typeof(Dictionary<object, string>))]
+internal sealed partial class DictionaryKeyCollisionContext : YamlSerializerContext
+{
+    public DictionaryKeyCollisionContext(YamlSerializerOptions options)
         : base(options)
     {
     }

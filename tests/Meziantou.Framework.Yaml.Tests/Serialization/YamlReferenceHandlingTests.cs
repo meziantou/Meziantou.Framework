@@ -6,6 +6,28 @@ using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 
+internal sealed class ReferenceCycleNode
+{
+    public ReferenceCycleNode[]? Siblings { get; set; }
+}
+
+internal sealed class ReferenceCycleCollections
+{
+    public object?[]? Array { get; set; }
+
+    public ReferenceCycleNode[]? Nodes { get; set; }
+
+    public Queue<object>? Queue { get; set; }
+
+    public Stack<object>? Stack { get; set; }
+
+    public System.Collections.Concurrent.ConcurrentQueue<object>? ConcurrentQueue { get; set; }
+
+    public System.Collections.Concurrent.ConcurrentStack<object>? ConcurrentStack { get; set; }
+
+    public System.Collections.Concurrent.ConcurrentBag<object>? ConcurrentBag { get; set; }
+}
+
 internal sealed class ReferenceCallbackNode : IYamlOnSerializing, IYamlOnSerialized
 {
     [YamlIgnore]
@@ -127,6 +149,9 @@ internal sealed class ReferenceSequenceInterfaces
 [YamlSerializable(typeof(ReferenceSequenceInterfaces))]
 [YamlSerializable(typeof(ReferenceStructAliases))]
 [YamlSerializable(typeof(List<ReferencePointStruct?>))]
+[YamlSerializable(typeof(ReferenceCycleCollections))]
+[YamlSerializable(typeof(object[]))]
+[YamlSerializable(typeof(Queue<object>))]
 internal sealed partial class ReferenceHandlingYamlContext : YamlSerializerContext
 {
     public ReferenceHandlingYamlContext()
@@ -685,6 +710,117 @@ public class YamlReferenceHandlingTests
 
         Assert.Equal("- - 1\n- - 1\n", YamlSerializer.Serialize(new List<IEnumerable<int>> { sequence, sequence }, options with { BlockSequenceSequenceStyle = YamlSequenceItemStyle.Compact }));
         Assert.Equal("- a: 1\n- a: 1\n", YamlSerializer.Serialize(new List<IReadOnlyDictionary<string, int>> { dictionary, dictionary }, options));
+    }
+
+    [Theory]
+    [InlineData("&x [&x inner, *x]")]
+    [InlineData("- &x [a, &x inner]\n- *x\n")]
+    [InlineData("- &x {a: &x inner}\n- *x\n")]
+    [InlineData("- &x [[&x inner]]\n- *x\n")]
+    public void NestedAnchorRedefinition_ReplacesTheEnclosingAnchor(string yaml)
+    {
+        Assert.Equal("inner", YamlSerializer.Deserialize<List<object?>>(yaml, PreserveOptions)![1]);
+        Assert.Equal("inner", YamlSerializer.Deserialize<object?[]>(yaml, PreserveOptions)![1]);
+        Assert.Equal("inner", YamlSerializer.Deserialize<ImmutableList<object?>>(yaml, PreserveOptions)![1]);
+        Assert.Equal("inner", YamlSerializer.Deserialize<Queue<object?>>(yaml, PreserveOptions)!.Last());
+        Assert.Equal("inner", ((List<object?>)YamlSerializer.Deserialize<object>(yaml, PreserveOptions)!)[1]);
+    }
+
+    [Fact]
+    public void NestedAnchorRedefinition_RegisteredOnceRead()
+    {
+        // The immutable list is registered after its items
+        var value = YamlSerializer.Deserialize<List<ImmutableList<ImmutableList<int>>>>("- &x [&x [1]]\n- [*x]\n", PreserveOptions)!;
+        Assert.Same(value[0][0], value[1][0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cycle_Array(bool useSourceGeneration)
+    {
+        var array = new object?[3];
+        array[0] = array;
+        array[1] = new List<object?> { array, 1L };
+        array[2] = "text";
+        foreach (var options in new[] { PreserveOptions, new YamlSerializerOptions { ReferenceHandling = YamlReferenceHandling.PreserveMinimal } })
+        {
+            var yaml = Serialize(new ReferenceCycleCollections { Array = array }, useSourceGeneration, options);
+            var copy = Deserialize<ReferenceCycleCollections>(yaml, useSourceGeneration, options)!.Array!;
+            Assert.HasCount(3, copy);
+            Assert.Same(copy, copy[0]);
+            Assert.Same(copy, ((List<object?>)copy[1]!)[0]);
+            Assert.Equal("text", copy[2]);
+
+            var root = Deserialize<object?[]>(Serialize(array, useSourceGeneration, options), useSourceGeneration, options)!;
+            Assert.Same(root, root[0]);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cycle_JaggedArrayAndCollections(bool useSourceGeneration)
+    {
+        var value = new ReferenceCycleCollections
+        {
+            Nodes = new ReferenceCycleNode[2],
+            Queue = new(),
+            Stack = new(),
+            ConcurrentQueue = new(),
+            ConcurrentStack = new(),
+            ConcurrentBag = new(),
+        };
+
+        value.Nodes[0] = new ReferenceCycleNode { Siblings = value.Nodes };
+        value.Nodes[1] = new ReferenceCycleNode { Siblings = [value.Nodes[0]] };
+        value.Queue.Enqueue(value.Queue);
+        value.Queue.Enqueue("last");
+        value.Stack.Push("bottom");
+        value.Stack.Push(value.Stack);
+        value.ConcurrentQueue.Enqueue(value.ConcurrentQueue);
+        value.ConcurrentStack.Push("bottom");
+        value.ConcurrentStack.Push(value.ConcurrentStack);
+        value.ConcurrentBag.Add(value.ConcurrentBag);
+
+        var yaml = Serialize(value, useSourceGeneration, PreserveOptions);
+        var copy = Deserialize<ReferenceCycleCollections>(yaml, useSourceGeneration, PreserveOptions)!;
+        Assert.Same(copy.Nodes, copy.Nodes![0].Siblings);
+        Assert.Same(copy.Nodes[0], Assert.Single(copy.Nodes[1].Siblings!));
+        Assert.Equal([copy.Queue, "last"], copy.Queue!);
+        Assert.Equal([copy.Stack, "bottom"], copy.Stack!);
+        Assert.Same(copy.ConcurrentQueue, Assert.Single(copy.ConcurrentQueue!));
+        Assert.Equal([copy.ConcurrentStack, "bottom"], copy.ConcurrentStack!);
+        Assert.Same(copy.ConcurrentBag, Assert.Single(copy.ConcurrentBag!));
+    }
+
+    [Fact]
+    public void Cycle_RootCollections()
+    {
+        var queue = YamlSerializer.Deserialize<Queue<object>>("&a [*a, 1]", PreserveOptions)!;
+        Assert.Same(queue, queue.Peek());
+
+        var generated = YamlSerializer.Deserialize<Queue<object>>("&a [*a, 1]", new ReferenceHandlingYamlContext(PreserveOptions))!;
+        Assert.Same(generated, generated.Peek());
+    }
+
+    [Fact]
+    public void AnchoredArrays_AreReadAheadOnce()
+    {
+        var yaml = "&a [1, {k: &b [2, 3, &c []]}, *b, &d {<<: &e {x: 1}, l: [*a]}, *c]";
+        var array = YamlSerializer.Deserialize<object?[]>(yaml, PreserveOptions)!;
+        Assert.HasCount(5, array);
+        var nested = ((Dictionary<object, object?>)array[1]!)["k"];
+        Assert.Same(nested, array[2]);
+        Assert.Same(((List<object?>)nested!)[2], array[4]);
+        Assert.Same(array, ((List<object?>)((Dictionary<object, object?>)array[3]!)["l"]!)[0]);
+
+        var jagged = YamlSerializer.Deserialize<int[][]>("&a [&b [1, 2], [3], &c [], *b]\n", PreserveOptions)!;
+        Assert.Equal([1, 2], jagged[0]);
+        Assert.Same(jagged[0], jagged[3]);
+        Assert.Empty(jagged[2]);
+
+        Assert.ThrowsAny<YamlException>(() => YamlSerializer.Deserialize<object?[]>("&a [1, 2", PreserveOptions));
     }
 
     private static string Serialize<T>(T value, bool useSourceGeneration, YamlSerializerOptions options)

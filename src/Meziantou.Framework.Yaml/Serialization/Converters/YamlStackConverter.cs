@@ -11,6 +11,16 @@ internal sealed class YamlStackConverter<TElement> : YamlConstructedSequenceConv
         return new(elements);
     }
 
+    protected override Stack<TElement>? CreateEmpty() => new();
+
+    protected override void Fill(Stack<TElement>? collection, List<TElement> elements)
+    {
+        for (var i = elements.Count - 1; i >= 0; i--)
+        {
+            collection!.Push(elements[i]);
+        }
+    }
+
     protected override bool IsNull(Stack<TElement>? value) => value is null;
 
     protected override IEnumerable<TElement> GetElements(Stack<TElement>? value) => value!;

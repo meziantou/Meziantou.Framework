@@ -13,7 +13,7 @@ internal sealed class YamlBigIntegerConverter : YamlConverter<BigInteger>
             throw YamlThrowHelper.ThrowExpectedScalar(reader);
         }
 
-        if (!BigInteger.TryParse(reader.ScalarValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
+        if (!YamlScalar.TryParseBigInteger(reader, out var result))
         {
             throw YamlThrowHelper.ThrowInvalidBigIntegerScalar(reader);
         }

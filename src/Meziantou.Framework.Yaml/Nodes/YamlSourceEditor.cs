@@ -46,7 +46,7 @@ internal static class YamlSourceEditor
                 return new YamlNodeSnapshot { Documents = [.. stream] };
 
             case YamlStreamDocument document:
-                return new YamlNodeSnapshot { Header = document.DocumentStart, Contents = document.Contents };
+                return new YamlNodeSnapshot { Header = document.DocumentStart, DocumentEnd = document.DocumentEnd, Contents = document.Contents };
 
             case YamlValue value:
                 return new YamlNodeSnapshot { Header = value.Scalar, Start = value.Scalar.Start, End = value.Scalar.End };
@@ -387,7 +387,11 @@ internal static class YamlSourceEditor
     private static bool AddDocumentEdits(YamlStreamDocument document, string source, List<Edit> edits)
     {
         var snapshot = SnapshotOf(document);
-        if (snapshot is null || !ReferenceEquals(snapshot.Header, document.DocumentStart))
+        if (snapshot is null || !ReferenceEquals(snapshot.Header, document.DocumentStart) || !ReferenceEquals(snapshot.DocumentEnd, document.DocumentEnd))
+            return false;
+
+        // The directives of the document can change without a new start of document
+        if (document.DocumentStart.Tags is { IsChanged: true })
             return false;
 
         if (!ReferenceEquals(snapshot.Contents, document.Contents))

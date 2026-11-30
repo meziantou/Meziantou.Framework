@@ -142,3 +142,4 @@ returns the value at run time. When reflection is disabled, serializing a type w
 | `MFY024` | Warning | The explicit [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) registrations of the type replace the inference. |
 | `MFY025` | Warning | An inferred derived type is ignored, because of its visibility or a duplicate discriminator. |
 | `MFY026` | Error | A type registers the same derived type, discriminator or tag twice, or two default derived types. |
+| `MFY027` | Error | Two members of an enum have the same YAML name, ignoring the case. See [Enum values](03-Serialization/04-MembersAndNames.md#enum-values). |

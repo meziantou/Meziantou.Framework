@@ -157,7 +157,7 @@ public sealed class YamlUnionTypeStructuralClassifier : YamlTypeClassifierFactor
             {
                 null => null,
                 bool => YamlUnionCaseShape.Boolean,
-                sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint or float or double or decimal or Half or Int128 or UInt128 => YamlUnionCaseShape.Number,
+                sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint or float or double or decimal or Half or Int128 or UInt128 or System.Numerics.BigInteger => YamlUnionCaseShape.Number,
                 _ => YamlUnionCaseShape.Text,
             };
         }

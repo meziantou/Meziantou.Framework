@@ -7,13 +7,24 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
     private readonly Dictionary<TEnum, string>? _valueToName;
     private readonly Dictionary<string, TEnum>? _nameToValue;
 
+    private readonly string? _invalidNamesError;
+
     public YamlEnumConverter()
     {
-        BuildCustomNameMaps(out _valueToName, out _nameToValue);
+        BuildCustomNameMaps(out _valueToName, out _nameToValue, out _invalidNamesError);
+    }
+
+    private void ThrowIfInvalidNames()
+    {
+        if (_invalidNamesError is not null)
+        {
+            throw new InvalidOperationException(_invalidNamesError);
+        }
     }
 
     public override TEnum Read(YamlReader reader)
     {
+        ThrowIfInvalidNames();
         if (reader.TokenType != YamlTokenType.Scalar)
         {
             throw YamlThrowHelper.ThrowExpectedScalar(reader);
@@ -27,7 +38,8 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
             return mapped;
         }
 
-        if (Enum.TryParse<TEnum>(text, ignoreCase: true, out var parsed))
+        // The names of two members can differ by their case only
+        if (Enum.TryParse<TEnum>(text, ignoreCase: false, out var parsed) || Enum.TryParse(text, ignoreCase: true, out parsed))
         {
             reader.Read();
             return parsed;
@@ -44,6 +56,7 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
 
     public string FormatName(object value)
     {
+        ThrowIfInvalidNames();
         var enumValue = (TEnum)value;
         if (_valueToName is not null && _valueToName.TryGetValue(enumValue, out var name))
         {
@@ -55,6 +68,7 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
 
     public override void Write(YamlWriter writer, TEnum value)
     {
+        ThrowIfInvalidNames();
         if (_valueToName is not null && _valueToName.TryGetValue(value, out var name))
         {
             writer.WriteString(name);
@@ -83,10 +97,11 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
         "Trimming",
         "IL2090",
         Justification = "Enum fields and their custom attributes are preserved for enum types used in serialization.")]
-    private static void BuildCustomNameMaps(out Dictionary<TEnum, string>? valueToName, out Dictionary<string, TEnum>? nameToValue)
+    private static void BuildCustomNameMaps(out Dictionary<TEnum, string>? valueToName, out Dictionary<string, TEnum>? nameToValue, out string? error)
     {
         valueToName = null;
         nameToValue = null;
+        error = null;
 
         var fields = typeof(TEnum).GetFields(BindingFlags.Public | BindingFlags.Static);
         for (var i = 0; i < fields.Length; i++)
@@ -103,8 +118,28 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
             nameToValue ??= new Dictionary<string, TEnum>(StringComparer.OrdinalIgnoreCase);
 
             valueToName[value] = customName;
+            if (nameToValue.TryGetValue(customName, out var other) && !EqualityComparer<TEnum>.Default.Equals(other, value))
+            {
+                error ??= CreateError(customName);
+            }
+
             nameToValue[customName] = value;
         }
+
+        if (nameToValue is null)
+            return;
+
+        // A value without custom name is written with its default name, which must not be read as another value
+        foreach (var field in fields)
+        {
+            var value = (TEnum)field.GetValue(null)!;
+            if (!valueToName!.ContainsKey(value) && nameToValue.TryGetValue(field.Name, out var other) && !EqualityComparer<TEnum>.Default.Equals(other, value))
+            {
+                error ??= CreateError(field.Name);
+            }
+        }
+
+        static string CreateError(string name) => $"Several members of the enum '{typeof(TEnum)}' have the YAML name '{name}'. The names are matched ignoring the case. Change the names set by {nameof(YamlEnumMemberNameAttribute)}.";
     }
 
     private static string? GetCustomName(FieldInfo field)

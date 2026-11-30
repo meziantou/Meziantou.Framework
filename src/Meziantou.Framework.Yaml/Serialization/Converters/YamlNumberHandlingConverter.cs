@@ -53,7 +53,7 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
         }
 
         return (handling & YamlNumberHandling.AllowReadingFromString) != YamlNumberHandling.None &&
-               (YamlScalar.TryParseInt64(reader, out _) || YamlScalar.TryParseDouble(reader, out _));
+               (YamlScalar.TryParseBigInteger(reader, out _) || YamlScalar.TryParseDouble(reader, out _));
     }
 
     /// <inheritdoc />
@@ -117,6 +117,12 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
             return true;
         }
 
+        if (_underlyingType == typeof(Half))
+        {
+            value = CreateNamedFloat<Half>(literal);
+            return true;
+        }
+
 #if NET11_0_OR_GREATER
         if (_underlyingType == typeof(BFloat16))
         {
@@ -154,7 +160,9 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
             || underlying == typeof(int) || underlying == typeof(uint)
             || underlying == typeof(long) || underlying == typeof(ulong)
             || underlying == typeof(float) || underlying == typeof(double)
-            || underlying == typeof(decimal)
+            || underlying == typeof(decimal) || underlying == typeof(Half)
+            || underlying == typeof(Int128) || underlying == typeof(UInt128)
+            || underlying == typeof(System.Numerics.BigInteger)
 #if NET11_0_OR_GREATER
             || underlying == typeof(BFloat16)
             || underlying == typeof(Decimal32)
@@ -175,7 +183,8 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
 
     private static bool IsNamedFloatType(Type type)
         => type == typeof(double) ||
-           type == typeof(float)
+           type == typeof(float) ||
+           type == typeof(Half)
 #if NET11_0_OR_GREATER
            || type == typeof(BFloat16)
            || type == typeof(Decimal32)
@@ -201,6 +210,8 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
                 return TryGetNamedFloatLiteral(doubleValue, out literal);
             case float floatValue:
                 return TryGetNamedFloatLiteral(floatValue, out literal);
+            case Half halfValue:
+                return TryGetNamedFloatLiteral(halfValue, out literal);
 #if NET11_0_OR_GREATER
             case BFloat16 bfloat16Value:
                 return TryGetNamedFloatLiteral(bfloat16Value, out literal);

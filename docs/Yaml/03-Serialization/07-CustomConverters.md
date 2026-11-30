@@ -66,6 +66,9 @@ Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Room>("Target: war
 - A converter of a dictionary writes its string keys with [WriteDictionaryPropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteDictionaryPropertyName), like the built-in
   converters: it applies [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy) and writes the key as [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName) does, faster for
   keys that are other strings each time.
+- A converter of an array reads it with [CreateAnchoredArray](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.CreateAnchoredArray), called on the start of the sequence, and
+  [CompleteArray](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.CompleteArray), called once the elements are read, so that the elements can refer to the array that
+  contains them. A converter of another collection creates it and calls [RegisterAnchor](cref:Meziantou.Framework.Yaml.Serialization.YamlReader.RegisterAnchor) before it reads the elements.
 - A converter that writes the same keys again and again creates a [YamlEncodedName](cref:Meziantou.Framework.Yaml.Serialization.YamlEncodedName) for each of them once,
   like `JsonEncodedText` in System.Text.Json, and writes it with [WritePropertyName](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WritePropertyName),
   or with its value with [WriteString](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteString) or [WriteScalar](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.WriteScalar) (an `int`, a `long` or a `bool`): the writer does not analyze the key again,

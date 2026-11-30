@@ -7,6 +7,88 @@ using Meziantou.Xunit;
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 public sealed class YamlWellKnownScalarConverterTests
 {
+    [Theory]
+    [InlineData("0x10", "16")]
+    [InlineData("0o10", "8")]
+    [InlineData("42", "42")]
+    [InlineData("+42", "42")]
+    [InlineData("!!int 42", "42")]
+    [InlineData("!!int '42'", "42")]
+    [InlineData("0xFFFFFFFFFFFFFFFFFFFF", "1208925819614629174706175")]
+    [InlineData("0o7777777777777777777777777", "37778931862957161709567")]
+    [InlineData("170141183460469231731687303715884105727", "170141183460469231731687303715884105727")]
+    [InlineData("0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "170141183460469231731687303715884105727")]
+    public void WideIntegers_ReadTheFormsOfTheSchema(string yaml, string expected)
+    {
+        foreach (var useSchema in new[] { false, true })
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            AssertWideIntegers(yaml, System.Numerics.BigInteger.Parse(expected, CultureInfo.InvariantCulture), options);
+        }
+    }
+
+    [Theory]
+    [InlineData("0b101", "5")]
+    [InlineData("1_000", "1000")]
+    [InlineData("-0x80000000000000000000000000000000", "-170141183460469231731687303715884105728")]
+    [InlineData("-170141183460469231731687303715884105728", "-170141183460469231731687303715884105728")]
+    [InlineData("-0", "0")]
+    public void WideIntegers_ReadTheFormsOfTheIntegers(string yaml, string expected)
+    {
+        AssertWideIntegers(yaml, System.Numerics.BigInteger.Parse(expected, CultureInfo.InvariantCulture), YamlSerializerOptions.Default);
+    }
+
+    private static void AssertWideIntegers(string yaml, System.Numerics.BigInteger expected, YamlSerializerOptions options)
+    {
+        Assert.Equal(expected, YamlSerializer.Deserialize<System.Numerics.BigInteger>(yaml, options));
+        Assert.Equal(expected, YamlSerializer.Deserialize<Int128>(yaml, options));
+        Assert.Equal(expected, YamlSerializer.Deserialize<Dictionary<Int128, int>>("{? " + yaml + " : 1}", options)!.Keys.Single());
+        Assert.Equal(expected, YamlSerializer.Deserialize<Dictionary<System.Numerics.BigInteger, int>>("{? " + yaml + " : 1}", options)!.Keys.Single());
+        if (expected.Sign >= 0)
+        {
+            Assert.Equal(expected, YamlSerializer.Deserialize<UInt128>(yaml, options));
+        }
+
+        var context = new WellKnownScalarRootYamlContext(options);
+        Assert.Equal(expected, YamlSerializer.Deserialize<System.Numerics.BigInteger>(yaml, context));
+        Assert.Equal(expected, YamlSerializer.Deserialize<Int128>(yaml, context));
+        Assert.Equal(expected, YamlSerializer.Deserialize<ExtendedScalarModel>("Big: " + yaml, context)!.Big);
+    }
+
+    [Theory]
+    [InlineData("!!str 42")]
+    [InlineData("'42'")]
+    [InlineData("0b101")]
+    [InlineData("-0x10")]
+    [InlineData("1_000")]
+    [InlineData("1.5")]
+    public void WideIntegers_RejectTheOtherTypesOfTheSchema(string yaml)
+    {
+        var options = new YamlSerializerOptions { UseSchema = true };
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<int>(yaml, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Int128>(yaml, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<UInt128>(yaml, options));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<System.Numerics.BigInteger>(yaml, options));
+    }
+
+    [Theory]
+    [InlineData("170141183460469231731687303715884105728")]
+    [InlineData("-170141183460469231731687303715884105729")]
+    [InlineData("340282366920938463463374607431768211456")]
+    [InlineData("0x100000000000000000000000000000000")]
+    [InlineData("0x")]
+    [InlineData("0xG")]
+    [InlineData("-")]
+    [InlineData("''")]
+    public void WideIntegers_RejectInvalidAndOutOfRangeValues(string yaml)
+    {
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<Int128>(yaml));
+        if (yaml is not "170141183460469231731687303715884105728")
+        {
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<UInt128>(yaml));
+        }
+    }
+
     private sealed class Payload
     {
         public DateTime WhenUtc { get; set; }
@@ -513,4 +595,12 @@ internal sealed class ExtendedScalarModel
 [YamlSerializable(typeof(List<char?>))]
 internal sealed partial class WellKnownScalarRootYamlContext : YamlSerializerContext
 {
+    public WellKnownScalarRootYamlContext()
+    {
+    }
+
+    public WellKnownScalarRootYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
 }

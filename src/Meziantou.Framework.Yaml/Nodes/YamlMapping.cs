@@ -320,18 +320,11 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
                 return SearchStringKey(key);
 
             _stringPositions = CreateStringPositions();
+            if (_stringPositions is null)
+                return SearchStringKey(key);
         }
 
-        if (!_stringPositions.TryGetValue(key, out var index))
-            return -1;
-
-        // The text of a key can change after the positions are built: a key that no longer has this text is not returned.
-        // A key whose text changed to this one is not found until the positions are built again.
-        if (_keys[index] is YamlValue value && string.Equals(value.Value, key, StringComparison.Ordinal))
-            return index;
-
-        _stringPositions = CreateStringPositions();
-        return _stringPositions.TryGetValue(key, out index) ? index : -1;
+        return _stringPositions.TryGetValue(key, out var index) ? index : -1;
     }
 
     private int SearchStringKey(string key)
@@ -345,13 +338,23 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         return -1;
     }
 
-    private Dictionary<string, int> CreateStringPositions()
+    internal bool HasStringIndex => Volatile.Read(ref _stringPositions) is not null;
+
+    // The positions of the texts of the keys are built again when a key is looked up
+    internal void OnKeyTextChanged() => _stringPositions = null;
+
+    // The keys notify the mapping when their text changes. A key that another mapping already indexes cannot, which only
+    // happens when the same instance is a key of two mappings: the keys are then searched, without positions.
+    private Dictionary<string, int>? CreateStringPositions()
     {
         var positions = new Dictionary<string, int>(_keys.Count, StringComparer.Ordinal);
         for (var i = 0; i < _keys.Count; i++)
         {
             if (_keys[i] is YamlValue value)
             {
+                if (!value.TrySetIndexOwner(this))
+                    return null;
+
                 positions.TryAdd(value.Value, i);
             }
         }
@@ -372,7 +375,14 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
         _positions?.Add(key, _keys.Count);
         if (_stringPositions is not null && key is YamlValue stringKey)
         {
-            _stringPositions.TryAdd(stringKey.Value, _keys.Count);
+            if (stringKey.TrySetIndexOwner(this))
+            {
+                _stringPositions.TryAdd(stringKey.Value, _keys.Count);
+            }
+            else
+            {
+                _stringPositions = null;
+            }
         }
 
         _keys.Add(key);

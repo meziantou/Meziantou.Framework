@@ -9,6 +9,9 @@ public class YamlValue : YamlNode
 {
     private Scalar _scalar;
 
+    // The mapping that indexes this key by its text, if any
+    private YamlMapping? _indexOwner;
+
     // A new node is not a change of a model: the setter, which records the changes, is not used
     internal YamlValue(Scalar scalar)
     {
@@ -78,8 +81,29 @@ public class YamlValue : YamlNode
             OnChanging();
             ArgumentNullException.ThrowIfNull(value);
 
+            var previous = _scalar;
             _scalar = value;
+            if (_indexOwner is not null && !string.Equals(previous?.Value, value.Value, StringComparison.Ordinal))
+            {
+                _indexOwner.OnKeyTextChanged();
+            }
         }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="mapping"/> the mapping to notify when the text of this key changes. Fails when another mapping
+    /// has an index that contains the key.
+    /// </summary>
+    internal bool TrySetIndexOwner(YamlMapping mapping)
+    {
+        var owner = Volatile.Read(ref _indexOwner);
+        if (ReferenceEquals(owner, mapping))
+            return true;
+
+        if (owner is { HasStringIndex: true })
+            return false;
+
+        return ReferenceEquals(Interlocked.CompareExchange(ref _indexOwner, mapping, owner), owner);
     }
 
     /// <summary>Loads data.</summary>

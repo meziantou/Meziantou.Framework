@@ -20,7 +20,7 @@ internal static partial class CssPropertiesGenerator
 
         // The types defined by the prose of a property or another type (e.g. <grid-line> in grid-row-start, blur() in filter)
         var nestedTypes = new SortedDictionary<string, List<PropertyEntry>>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(context.SpecData("webref", "ed", "css"), "*.json").Order(StringComparer.Ordinal))
+        foreach (var file in EnumerateDefinitionFiles(context))
         {
             var name = Path.GetFileNameWithoutExtension(file);
             using var document = JsonDocument.Parse(File.ReadAllText(file));
@@ -157,11 +157,17 @@ internal static partial class CssPropertiesGenerator
         GenerateStyleProperties(context, properties);
     }
 
+    /// <summary>Returns the CSS definitions of webref, in a stable order, except the ones of <see cref="ExcludedSpecifications"/>.</summary>
+    private static IEnumerable<string> EnumerateDefinitionFiles(GeneratorContext context)
+        => Directory.EnumerateFiles(context.SpecData("webref", "ed", "css"), "*.json")
+            .Where(file => !ExcludedSpecifications.Contains(Path.GetFileNameWithoutExtension(file)))
+            .Order(StringComparer.Ordinal);
+
     /// <summary>Returns the names of the CSS properties that the CSS definitions of webref define, with or without a value grammar.</summary>
     public static HashSet<string> GetPropertyNames(GeneratorContext context)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(context.SpecData("webref", "ed", "css"), "*.json"))
+        foreach (var file in EnumerateDefinitionFiles(context))
         {
             using var document = JsonDocument.Parse(File.ReadAllText(file));
             if (!document.RootElement.TryGetProperty("properties", out var propertyArray))
@@ -334,6 +340,14 @@ internal static partial class CssPropertiesGenerator
 
         // css-text-4 makes white-space a shorthand of white-space-collapse, text-wrap-mode and white-space-trim
         ["white-space"] = "css-text",
+    };
+
+    /// <summary>The specifications that are early drafts that browsers do not implement.</summary>
+    private static readonly HashSet<string> ExcludedSpecifications = new(StringComparer.Ordinal)
+    {
+        // css-spatial extends the grammars of inset, position, position-area, place-items and place-self with the spatial layout,
+        // and defines inset-top, inset-right, inset-bottom and inset-left as shorthands of top
+        "css-spatial",
     };
 
     /// <summary>The grammars of the properties extended by the prose of another specification (webref has no newValues for them).</summary>

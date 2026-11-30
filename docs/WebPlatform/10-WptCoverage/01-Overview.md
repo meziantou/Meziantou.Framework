@@ -50,17 +50,17 @@ The features of `REQUIRES`:
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,143 | 30,158 | 74 | 94% |
-| [Tentative](#tentative-tests) | 1,750 | 3,073 | 174 | 60% |
+| [Tentative](#tentative-tests) | 1,752 | 3,073 | 174 | 60% |
 | [Reftests](#reftests) | 28,838 | 29,687 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,132 | 2,144 | 2 | 99.5% |
-| **All** | **60,863** | **65,062** | **320** | **94%** |
+| **All** | **60,865** | **65,062** | **320** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 148
-- **TEST BUG**: 1,135
+- **TEST BUG**: 1,133
 - **NOT IMPLEMENTED**: 2,679
 - **REQUIRES**: 185
   - `hardware`: 4
@@ -469,7 +469,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/css-text`](css/css-text.md#tentative-tests) | 18 | 18 | 0 | 100% |
 | [`css/css-transforms`](css/css-transforms.md#tentative-tests) | 1 | 3 | 0 | 33% |
 | [`css/css-transitions`](css/css-transitions.md#tentative-tests) | 19 | 20 | 0 | 95% |
-| [`css/css-typed-om`](css/css-typed-om.md#tentative-tests) | 39 | 44 | 0 | 89% |
+| [`css/css-typed-om`](css/css-typed-om.md#tentative-tests) | 41 | 44 | 0 | 93% |
 | [`css/css-ui`](css/css-ui.md#tentative-tests) | 12 | 16 | 0 | 75% |
 | [`css/css-values`](css/css-values.md#tentative-tests) | 20 | 22 | 0 | 91% |
 | [`css/css-view-transitions`](css/css-view-transitions.md#tentative-tests) | 4 | 13 | 0 | 31% |
@@ -588,7 +588,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,750** | **3,073** | **174** | **60%** |
+| **Total (166 sections)** | **1,752** | **3,073** | **174** | **60%** |
 
 ## Reftests
 

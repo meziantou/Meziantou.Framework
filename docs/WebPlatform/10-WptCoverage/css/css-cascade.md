@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 599 / 599 |  |  |
+| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 600 / 600 |  |  |
 | [`all-prop-revert-layer-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer-noop.html) | Pass | 114 / 114 |  |  |
 | [`all-prop-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer.html) | Pass | 378 / 378 |  |  |
 | [`all-prop-revert-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-noop.html) | Pass | 114 / 114 |  |  |

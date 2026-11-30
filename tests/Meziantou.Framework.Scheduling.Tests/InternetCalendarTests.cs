@@ -2230,6 +2230,45 @@ public sealed class InternetCalendarTests
         Assert.Equal(TimeSpan.FromHours(-3), timeZone.GetUtcOffset(new DateTime(5000, 12, 15, 16, 00, 00, DateTimeKind.Utc)));
     }
 
+    [Theory]
+    [InlineData("+0429", "+0330", "BYMONTH=9;BYMONTHDAY=22", "+0330", "+0430", "BYMONTH=3;BYMONTHDAY=4")]
+    [InlineData("+0430", "+0330", "BYMONTH=6;BYMONTHDAY=22", "+0330", "+0429", "BYMONTH=1;BYMONTHDAY=4")]
+    [InlineData("-0300", "-0400", "BYMONTH=4;BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8", "-0400", "-0300", "BYMONTH=9;BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8")]
+    [InlineData("+0200", "+0100", "BYMONTH=10;BYDAY=-1SU", "+0100", "+0200", "BYMONTH=3;BYDAY=2SU")]
+    [InlineData("+0200", "+0100", "BYMONTH=2;BYMONTHDAY=29", "+0100", "+0200", "BYMONTH=1;BYMONTHDAY=1")]
+    [InlineData("+1400", "-1000", "BYMONTH=12;BYMONTHDAY=31", "+0100", "+1400", "BYMONTH=1;BYDAY=1MO")]
+    [InlineData("-1000", "+0300", "BYYEARDAY=-1", "+0300", "-1000", "BYYEARDAY=60")]
+    public void ToIcs_WritesTheSameVTimeZoneForAParsedTimeZoneAndForItsCopy(string standardFrom, string standardTo, string standardRule, string daylightFrom, string daylightTo, string daylightRule)
+    {
+        string[] lines =
+        [
+            "TZID:Test/Zone",
+            "BEGIN:STANDARD",
+            "DTSTART:17900923T000000",
+            "TZOFFSETFROM:" + standardFrom,
+            "TZOFFSETTO:" + standardTo,
+            "RRULE:FREQ=YEARLY;" + standardRule,
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:19700322T000000",
+            "TZOFFSETFROM:" + daylightFrom,
+            "TZOFFSETTO:" + daylightTo,
+            "RRULE:FREQ=YEARLY;" + daylightRule,
+            "END:DAYLIGHT",
+        ];
+
+        // Only some of the days are searched for the transitions of a time zone built by the parser, as its rules may reach the
+        // last supported year. All of them are searched for any other time zone, such as a copy.
+        var timeZone = Assert.Single(InternetCalendar.Parse(CreateIcsWithTimeZone(lines, "DTSTART;TZID=Test/Zone:21200601T120000")).Events).TimeZone;
+        Assert.NotNull(timeZone);
+        var copy = TimeZoneInfo.CreateCustomTimeZone(timeZone.Id, timeZone.BaseUtcOffset, timeZone.DisplayName, timeZone.StandardName, timeZone.DaylightName, timeZone.GetAdjustmentRules());
+        foreach (var year in new[] { 1, 1700, 1971, 9998 })
+        {
+            var start = new DateTime(year, 06, 01, 12, 00, 00);
+            Assert.Equal(WriteVTimeZone(copy, start), WriteVTimeZone(timeZone, start));
+        }
+    }
+
     [Fact]
     public void Parse_BuildsTheTimeZoneOfAMozillaVTimeZone()
     {

@@ -8,7 +8,6 @@ internal static class ArrayBuiltins
     private const double MaxSafeInteger = ArrayOperations.MaxSafeInteger;
 
     private static readonly PropertyKey JoinKey = new("join");
-    private static readonly PropertyKey ToStringKey = new("toString");
     private static readonly PropertyKey ToLocaleStringKey = new("toLocaleString");
 
     private static readonly BuiltinMethodTable ConstructorMethods =
@@ -56,7 +55,7 @@ internal static class ArrayBuiltins
         new("toSpliced", 2, ToSpliced),
     ];
 
-    public static (JsFunction Constructor, JsFunction Values, JsFunction ToStringFunction, AccessorPair Species) Initialize(Intrinsics intrinsics)
+    public static (JsFunction Constructor, JsFunction Values, JsFunction ToStringFunction, AccessorPair Species) Initialize(Intrinsics intrinsics, JsObject iteratorPrototype)
     {
         var realm = intrinsics.Realm;
         var prototype = intrinsics.ArrayPrototype;
@@ -65,6 +64,7 @@ internal static class ArrayBuiltins
         realm.DefineMethods(constructor, ConstructorMethods);
         var species = realm.DefineAccessor(constructor, WellKnownSymbols.Species, (_, t, _, _) => t, setter: null);
 
+        prototype.ReservePropertiesForBuiltIns(PrototypeMethods);
         prototype.DefineBuiltIn("constructor", constructor);
         realm.DefineMethods(prototype, PrototypeMethods);
         var toString = realm.DefineEagerMethod(prototype, "toString", 0, ToString);
@@ -74,17 +74,9 @@ internal static class ArrayBuiltins
         prototype.DefineBuiltIn(WellKnownSymbols.Iterator, values);
         prototype.DefineBuiltIn(WellKnownSymbols.Unscopables, CreateUnscopables(), PropertyFlags.Configurable);
 
-        // %Object.prototype.toString%, the fallback of Array.prototype.toString
-        if (intrinsics.ObjectPrototype.GetOwnProperty(ToStringKey, out var objectToString) && objectToString.Value.Cell is JsObject { IsCallable: true } objectToStringFunction)
-        {
-            toString.State = objectToStringFunction;
-        }
-
-        var iteratorPrototype = intrinsics.ArrayIteratorPrototype;
         realm.DefineEagerMethod(iteratorPrototype, "next", 0, IteratorNext).IteratorStep = IteratorStep;
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Array Iterator", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("Array", constructor);
         return (constructor, values, toString, species);
     }
 
@@ -1212,31 +1204,8 @@ internal static class ArrayBuiltins
         if (join.Cell is JsObject { IsCallable: true } joinFunction)
             return joinFunction.Call(array, []);
 
-        if (function.State is JsObject objectToString)
-            return objectToString.Call(array, []);
-
-        return ObjectToStringFallback(array);
-    }
-
-    /// <summary>Object.prototype.toString when %Object.prototype.toString% does not exist (the Object built-ins are not initialized).</summary>
-    private static JsValue ObjectToStringFallback(JsObject obj)
-    {
-        var builtinTag = obj switch
-        {
-            _ when JsOperations.IsArray(obj) => "Array",
-            { IsCallable: true } => "Function",
-            { Class: ObjectClass.Arguments } => "Arguments",
-            { Class: ObjectClass.Error } => "Error",
-            { Class: ObjectClass.Boolean } => "Boolean",
-            { Class: ObjectClass.Number } => "Number",
-            { Class: ObjectClass.String } => "String",
-            { Class: ObjectClass.Date } => "Date",
-            { Class: ObjectClass.RegExp } => "RegExp",
-            _ => "Object",
-        };
-
-        var tag = obj.Get(new PropertyKey(WellKnownSymbols.ToStringTag));
-        return "[object " + (tag.Cell is JsString str ? str.ToString() : builtinTag) + "]";
+        // %Object.prototype.toString%
+        return ObjectBuiltins.ToString(array);
     }
 
     /// <summary>Array.prototype.unshift(...items)</summary>

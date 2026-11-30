@@ -19,6 +19,7 @@ internal static class FunctionBuiltins
     {
         var realm = intrinsics.Realm;
         var prototype = intrinsics.FunctionPrototype;
+        prototype.ReservePropertiesForBuiltIns(PrototypeMethods);
         prototype.SetFunctionLength(0);
         prototype.SetFunctionName("");
 
@@ -33,7 +34,6 @@ internal static class FunctionBuiltins
         prototype.DefineBuiltInAccessor("caller", thrower, thrower);
         prototype.DefineBuiltInAccessor("arguments", thrower, thrower);
 
-        intrinsics.AddGlobal("Function", constructor);
         return constructor;
     }
 

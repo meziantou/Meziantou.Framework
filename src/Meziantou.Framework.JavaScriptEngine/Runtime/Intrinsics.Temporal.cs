@@ -45,8 +45,6 @@ internal sealed partial class Intrinsics
     /// <summary>%Temporal.ZonedDateTime.prototype%</summary>
     public JsObject TemporalZonedDateTimePrototype => _temporalZonedDateTimePrototype ?? InitializeTemporalBuiltins(ref _temporalZonedDateTimePrototype);
 
-    partial void InitializeTemporal() => AddLazyGlobal("Temporal", static intrinsics => intrinsics.Temporal);
-
     /// <summary>Creates the Temporal built-ins, and returns %Temporal%.</summary>
     private JsObject InitializeTemporalBuiltins()
     {

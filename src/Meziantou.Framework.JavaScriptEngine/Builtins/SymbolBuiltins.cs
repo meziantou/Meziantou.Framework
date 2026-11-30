@@ -46,7 +46,6 @@ internal static class SymbolBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Symbol", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("Symbol", constructor);
         return constructor;
     }
 

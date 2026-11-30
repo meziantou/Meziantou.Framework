@@ -41,7 +41,6 @@ internal static class PromiseBuiltins
         then = realm.DefineEagerMethod(prototype, "then", 2, Then);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Promise", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("Promise", constructor);
         return constructor;
     }
 

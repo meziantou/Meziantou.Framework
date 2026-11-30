@@ -31,7 +31,6 @@ internal static class BigIntBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "BigInt", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("BigInt", constructor);
         return constructor;
     }
 

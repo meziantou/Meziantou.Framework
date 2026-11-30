@@ -37,7 +37,7 @@ internal sealed partial class Intrinsics
     public JsObject AsyncFromSyncIteratorPrototype => EnsureGenerators()._asyncFromSyncIteratorPrototype!;
 
     /// <summary>%eval%</summary>
-    public JsFunction Eval => _eval!;
+    public JsFunction Eval => _eval ??= Realm.CreateBuiltinFunction("eval", 1, static (function, _, arguments, _) => JsInterpreter.IndirectEval(function.Realm, arguments.Length > 0 ? arguments[0] : default));
 
     private static readonly BuiltinMethodTable GeneratorPrototypeMethods =
     [
@@ -51,13 +51,6 @@ internal sealed partial class Intrinsics
         new("return", 1, static (function, thisValue, arguments, _) => AsyncGeneratorOperations.Enqueue(function.Realm, thisValue, 2, arguments.Length > 0 ? arguments[0] : default)),
         new("throw", 1, static (function, thisValue, arguments, _) => AsyncGeneratorOperations.Enqueue(function.Realm, thisValue, 1, arguments.Length > 0 ? arguments[0] : default)),
     ];
-
-    partial void InitializeGenerators()
-    {
-        // %eval%
-        _eval = Realm.CreateBuiltinFunction("eval", 1, static (function, _, arguments, _) => JsInterpreter.IndirectEval(function.Realm, arguments.Length > 0 ? arguments[0] : default));
-        AddGlobal("eval", _eval);
-    }
 
     /// <summary>Creates the generator, async function and async generator built-ins, if they are not created yet (they have no global property).</summary>
     private Intrinsics EnsureGenerators()

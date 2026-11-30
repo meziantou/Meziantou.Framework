@@ -15,14 +15,13 @@ internal static class LocaleSensitiveBuiltins
         new("toLocaleUpperCase", 0, (function, thisValue, arguments, _) => TransformCase(thisValue, arguments, upper: true, "toLocaleUpperCase")),
     ];
 
-    public static void Initialize(Intrinsics intrinsics)
-    {
-        var realm = intrinsics.Realm;
-        realm.DefineMethod(intrinsics.NumberPrototype, "toLocaleString", 0, NumberToLocaleString);
-        realm.DefineMethod(intrinsics.BigIntPrototype, "toLocaleString", 0, BigIntToLocaleString);
-        realm.DefineMethod(intrinsics.ArrayPrototype, "toLocaleString", 0, ArrayToLocaleString);
-        realm.DefineMethods(intrinsics.StringPrototype, StringPrototypeMethods);
-    }
+    public static void InitializeNumber(Intrinsics intrinsics) => intrinsics.Realm.DefineMethod(intrinsics.NumberPrototype, "toLocaleString", 0, NumberToLocaleString);
+
+    public static void InitializeBigInt(Intrinsics intrinsics) => intrinsics.Realm.DefineMethod(intrinsics.BigIntPrototype, "toLocaleString", 0, BigIntToLocaleString);
+
+    public static void InitializeArray(Intrinsics intrinsics) => intrinsics.Realm.DefineMethod(intrinsics.ArrayPrototype, "toLocaleString", 0, ArrayToLocaleString);
+
+    public static void InitializeString(Intrinsics intrinsics) => intrinsics.Realm.DefineMethods(intrinsics.StringPrototype, StringPrototypeMethods);
 
     /// <summary>Temporal.Duration.prototype.toLocaleString (the Temporal built-ins are created on first use).</summary>
     public static void InitializeTemporal(Intrinsics intrinsics) => intrinsics.Realm.DefineMethod(intrinsics.TemporalDurationPrototype, "toLocaleString", 0, DurationToLocaleString);

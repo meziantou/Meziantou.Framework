@@ -21,7 +21,6 @@ internal static class ShadowRealmBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "ShadowRealm", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("ShadowRealm", constructor);
         return constructor;
     }
 

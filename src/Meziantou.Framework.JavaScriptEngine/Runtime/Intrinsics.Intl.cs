@@ -31,22 +31,14 @@ internal sealed partial class Intrinsics
     public JsFunction IntlNumberFormat => EnsureIntl()._intlNumberFormat!;
 
     /// <summary>%Intl%.[[FallbackSymbol]]: the symbol of the objects initialized by the legacy constructor mode of Intl.NumberFormat and Intl.DateTimeFormat.</summary>
-    public JsSymbol IntlFallbackSymbol { get; } = new("IntlLegacyConstructedSymbol");
+    public JsSymbol IntlFallbackSymbol => field ??= new("IntlLegacyConstructedSymbol");
 
     /// <summary>Gets the NumberFormat of the default locale and options, used by Number.prototype.toLocaleString without arguments.</summary>
     public JsNumberFormatObject DefaultNumberFormat => _defaultNumberFormat ??= NumberFormatBuiltins.CreateDefault(this);
 
     // The Intl object and its constructors are created when the global Intl is read or a locale-sensitive method needs
-    // them (most scripts do not use them: the creation of a realm is cheaper); the locale-sensitive methods of the other
-    // built-ins are defined with the realm (or with their built-ins: Date, Temporal)
+    // them (most scripts do not use them); the locale-sensitive methods of the other built-ins are defined with them
     private bool _isIntlInitializing;
-
-    partial void InitializeIntl()
-    {
-        AddLazyGlobal("Intl", static intrinsics => intrinsics.EnsureIntl()._intl!);
-        CollatorBuiltins.InitializeLocaleCompare(this);
-        LocaleSensitiveBuiltins.Initialize(this);
-    }
 
     /// <summary>Creates the Intl object and its constructors, if they are not created yet.</summary>
     private Intrinsics EnsureIntl()

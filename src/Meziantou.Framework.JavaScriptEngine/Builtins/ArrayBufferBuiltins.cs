@@ -37,7 +37,6 @@ internal static class ArrayBufferBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "ArrayBuffer", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("ArrayBuffer", constructor);
         return constructor;
     }
 
@@ -57,7 +56,6 @@ internal static class ArrayBufferBuiltins
         realm.DefineMethod(prototype, "slice", 2, SliceShared);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "SharedArrayBuffer", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("SharedArrayBuffer", constructor);
         return constructor;
     }
 

@@ -55,11 +55,11 @@ internal static class ObjectBuiltins
 
         realm.DefineMethods(constructor, ConstructorMethods);
 
+        prototype.ReservePropertiesForBuiltIns(PrototypeMethods);
         prototype.DefineBuiltIn("constructor", constructor);
         realm.DefineMethods(prototype, PrototypeMethods);
         realm.DefineAccessor(prototype, "__proto__", GetProto, SetProto);
 
-        intrinsics.AddGlobal("Object", constructor);
         return constructor;
     }
 
@@ -416,7 +416,12 @@ internal static class ObjectBuiltins
         if (thisValue.IsNull)
             return "[object Null]";
 
-        var obj = JsOperations.ToObject(thisValue);
+        return ToString(JsOperations.ToObject(thisValue));
+    }
+
+    /// <summary>Object.prototype.toString() called on an object.</summary>
+    internal static JsValue ToString(JsObject obj)
+    {
         var builtinTag = GetBuiltinTag(obj);
         var tag = obj.Get(new PropertyKey(WellKnownSymbols.ToStringTag));
         if (tag.Cell is JsString tagString)

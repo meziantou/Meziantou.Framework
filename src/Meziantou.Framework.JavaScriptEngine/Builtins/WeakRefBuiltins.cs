@@ -13,7 +13,6 @@ internal static class WeakRefBuiltins
         realm.DefineMethod(prototype, "deref", 0, Deref);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "WeakRef", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("WeakRef", constructor);
         return constructor;
     }
 
@@ -61,7 +60,6 @@ internal static class FinalizationRegistryBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "FinalizationRegistry", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("FinalizationRegistry", constructor);
         return constructor;
     }
 

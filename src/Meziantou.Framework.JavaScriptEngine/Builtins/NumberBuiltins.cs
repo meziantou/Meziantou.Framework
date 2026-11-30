@@ -46,7 +46,6 @@ internal static class NumberBuiltins
 
         realm.DefineMethods(prototype, PrototypeMethods);
 
-        intrinsics.AddGlobal("Number", constructor);
         return constructor;
     }
 

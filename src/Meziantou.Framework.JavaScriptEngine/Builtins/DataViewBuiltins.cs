@@ -27,7 +27,6 @@ internal static class DataViewBuiltins
         DefineAccessors(realm, prototype, "Uint32", TypedArrayElementType.Uint32);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "DataView", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("DataView", constructor);
         return constructor;
     }
 

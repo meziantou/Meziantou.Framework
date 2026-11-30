@@ -39,6 +39,9 @@ internal sealed class MathTable
         _variants = variants;
     }
 
+    /// <summary>Gets a value indicating whether the table has the MathVariants subtable.</summary>
+    public bool HasVariants => _variants != 0;
+
     /// <summary>Reads the header of the table.</summary>
     /// <returns><see langword="null"/> when the header is not understood.</returns>
     public static MathTable? Read(ReadOnlySpan<byte> table)

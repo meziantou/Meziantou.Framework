@@ -1,21 +1,33 @@
+using Meziantou.Framework.JavaScriptEngine.Intl;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 internal sealed partial class Intrinsics
 {
+    private JsFunction? _arrayConstructor;
+    private JsObject? _arrayIteratorPrototype;
+    private JsFunction? _arrayPrototypeValues;
+    private JsFunction? _arrayPrototypeToString;
+    private JsValue _arrayIteratorNext;
+    private JsFunction? _arrayFromAsync;
+
     /// <summary>%Array%</summary>
-    public JsFunction ArrayConstructor { get; private set; } = null!;
+    public JsFunction ArrayConstructor => EnsureArray()._arrayConstructor!;
 
     /// <summary>%ArrayIteratorPrototype%</summary>
-    public JsObject ArrayIteratorPrototype { get; private set; } = null!;
+    public JsObject ArrayIteratorPrototype => EnsureArray()._arrayIteratorPrototype!;
 
     /// <summary>%Array.prototype.values% (also Array.prototype[%Symbol.iterator%] and the %Symbol.iterator% of the arguments objects)</summary>
-    public JsFunction ArrayPrototypeValues { get; private set; } = null!;
+    public JsFunction ArrayPrototypeValues => EnsureArray()._arrayPrototypeValues!;
 
     /// <summary>%Array.prototype.toString% (also %TypedArray.prototype%.toString)</summary>
-    public JsFunction ArrayPrototypeToString { get; private set; } = null!;
+    public JsFunction ArrayPrototypeToString => EnsureArray()._arrayPrototypeToString!;
+
+    /// <summary>The Array.fromAsync function (a property of %Array%).</summary>
+    public JsFunction ArrayFromAsync => EnsureArray()._arrayFromAsync!;
 
     /// <summary>%ArrayIteratorPrototype%.next</summary>
-    public JsValue ArrayIteratorNext { get; private set; }
+    public JsValue ArrayIteratorNext => EnsureArray()._arrayIteratorNext;
 
     // The state of IsArrayIterationIntact, valid while the epoch of the inline caches does not change: the positions of
     // the properties whose values are compared (a value can change without a change of structure)
@@ -35,11 +47,25 @@ internal sealed partial class Intrinsics
     private int _arraySpeciesPosition;
     private bool _arraySpeciesInTable;
 
-    partial void InitializeArray()
+    /// <summary>Creates %Array%, the properties of %Array.prototype% and %ArrayIteratorPrototype%, if they are not created yet.</summary>
+    private Intrinsics EnsureArray()
     {
-        ArrayIteratorPrototype = new JsObject(IteratorPrototype);
-        (ArrayConstructor, ArrayPrototypeValues, ArrayPrototypeToString, _arraySpecies) = ArrayBuiltins.Initialize(this);
-        ArrayIteratorNext = ArrayIteratorPrototype.Get(new PropertyKey("next"));
+        if (_arrayConstructor is null && ArrayPrototype.BeginLazyProperties())
+        {
+            InitializeArray();
+        }
+
+        return this;
+    }
+
+    private void InitializeArray()
+    {
+        _arrayIteratorPrototype = new JsObject(IteratorPrototype);
+        (_arrayConstructor, _arrayPrototypeValues, _arrayPrototypeToString, _arraySpecies) = ArrayBuiltins.Initialize(this, _arrayIteratorPrototype);
+        _arrayIteratorNext = _arrayIteratorPrototype.Get(new PropertyKey("next"));
+        LocaleSensitiveBuiltins.InitializeArray(this);
+        _arrayFromAsync = Es2026Builtins.CreateFromAsync(Realm);
+        _arrayConstructor.DefineBuiltIn("fromAsync", _arrayFromAsync);
     }
 
     /// <summary>

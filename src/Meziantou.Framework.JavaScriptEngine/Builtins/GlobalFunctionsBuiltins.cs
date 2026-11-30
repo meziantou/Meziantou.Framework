@@ -13,30 +13,21 @@ internal static class GlobalFunctionsBuiltins
 {
     private const string UriReservedPlusHash = ";/?:@&=+$,#";
 
-    public static void Initialize(Intrinsics intrinsics)
-    {
-        var realm = intrinsics.Realm;
+    internal static JsBuiltinFunction CreateIsFinite(JsRealm realm) => realm.CreateBuiltinFunction("isFinite", 1, IsFinite);
 
-        // The value properties
-        intrinsics.AddGlobal("globalThis", realm.GlobalThis, PropertyFlags.BuiltIn);
-        intrinsics.AddGlobal("Infinity", double.PositiveInfinity, PropertyFlags.None);
-        intrinsics.AddGlobal("NaN", double.NaN, PropertyFlags.None);
-        intrinsics.AddGlobal("undefined", JsValue.Undefined, PropertyFlags.None);
+    internal static JsBuiltinFunction CreateIsNaN(JsRealm realm) => realm.CreateBuiltinFunction("isNaN", 1, IsNaN);
 
-        // The function properties (eval is added by the compiler)
-        intrinsics.AddGlobal("isFinite", realm.CreateBuiltinFunction("isFinite", 1, IsFinite));
-        intrinsics.AddGlobal("isNaN", realm.CreateBuiltinFunction("isNaN", 1, IsNaN));
-        intrinsics.AddGlobal("parseFloat", intrinsics.ParseFloat);
-        intrinsics.AddGlobal("parseInt", intrinsics.ParseInt);
-        intrinsics.AddGlobal("decodeURI", realm.CreateBuiltinFunction("decodeURI", 1, DecodeUri));
-        intrinsics.AddGlobal("decodeURIComponent", realm.CreateBuiltinFunction("decodeURIComponent", 1, DecodeUriComponent));
-        intrinsics.AddGlobal("encodeURI", realm.CreateBuiltinFunction("encodeURI", 1, EncodeUri));
-        intrinsics.AddGlobal("encodeURIComponent", realm.CreateBuiltinFunction("encodeURIComponent", 1, EncodeUriComponent));
+    internal static JsBuiltinFunction CreateDecodeUri(JsRealm realm) => realm.CreateBuiltinFunction("decodeURI", 1, DecodeUri);
 
-        // Annex B
-        intrinsics.AddGlobal("escape", realm.CreateBuiltinFunction("escape", 1, Escape));
-        intrinsics.AddGlobal("unescape", realm.CreateBuiltinFunction("unescape", 1, Unescape));
-    }
+    internal static JsBuiltinFunction CreateDecodeUriComponent(JsRealm realm) => realm.CreateBuiltinFunction("decodeURIComponent", 1, DecodeUriComponent);
+
+    internal static JsBuiltinFunction CreateEncodeUri(JsRealm realm) => realm.CreateBuiltinFunction("encodeURI", 1, EncodeUri);
+
+    internal static JsBuiltinFunction CreateEncodeUriComponent(JsRealm realm) => realm.CreateBuiltinFunction("encodeURIComponent", 1, EncodeUriComponent);
+
+    internal static JsBuiltinFunction CreateEscape(JsRealm realm) => realm.CreateBuiltinFunction("escape", 1, Escape);
+
+    internal static JsBuiltinFunction CreateUnescape(JsRealm realm) => realm.CreateBuiltinFunction("unescape", 1, Unescape);
 
     private static JsValue IsFinite(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {

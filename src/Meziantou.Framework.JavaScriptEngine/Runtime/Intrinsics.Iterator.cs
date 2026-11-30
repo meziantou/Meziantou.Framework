@@ -1,13 +1,18 @@
 namespace Meziantou.Framework.JavaScriptEngine;
 
-/// <summary>%Iterator% and %Iterator.prototype%; the prototypes of the iterator helpers are created on first use.</summary>
+/// <summary>%Iterator% and %Iterator.prototype% are created on first use; so are the prototypes of the iterator helpers.</summary>
 internal sealed partial class Intrinsics
 {
+    private JsFunction? _iteratorConstructor;
+    private JsObject? _iteratorPrototype;
     private JsObject? _iteratorHelperPrototype;
     private JsObject? _wrapForValidIteratorPrototype;
 
     /// <summary>%Iterator%</summary>
-    public JsFunction IteratorConstructor { get; private set; } = null!;
+    public JsFunction IteratorConstructor => EnsureIterator()._iteratorConstructor!;
+
+    /// <summary>%Iterator.prototype%</summary>
+    public JsObject IteratorPrototype => EnsureIterator()._iteratorPrototype!;
 
     /// <summary>%IteratorHelperPrototype%</summary>
     public JsObject IteratorHelperPrototype => EnsureIteratorHelpers()._iteratorHelperPrototype!;
@@ -15,9 +20,16 @@ internal sealed partial class Intrinsics
     /// <summary>%WrapForValidIteratorPrototype%</summary>
     public JsObject WrapForValidIteratorPrototype => EnsureIteratorHelpers()._wrapForValidIteratorPrototype!;
 
-    partial void InitializeIterator()
+    /// <summary>Creates %Iterator% and %Iterator.prototype%, if they are not created yet.</summary>
+    private Intrinsics EnsureIterator()
     {
-        IteratorConstructor = IteratorBuiltins.Initialize(this);
+        if (_iteratorPrototype is null)
+        {
+            _iteratorPrototype = new JsObject(ObjectPrototype);
+            _iteratorConstructor = IteratorBuiltins.Initialize(this);
+        }
+
+        return this;
     }
 
     /// <summary>Creates %IteratorHelperPrototype% and %WrapForValidIteratorPrototype%, if they are not created yet.</summary>

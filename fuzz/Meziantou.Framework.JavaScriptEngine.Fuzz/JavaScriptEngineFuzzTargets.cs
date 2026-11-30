@@ -83,6 +83,7 @@ public static partial class JavaScriptEngineFuzzTargets
         new("javascript-binding", Binding) { Seeds = GetBindingSeeds, Dictionary = BindingTokens },
         new("javascript-compiled-code", CompiledCode) { Seeds = GetCompiledCodeSeeds, Dictionary = Tokens },
         new("javascript-atomics-waiters", AtomicsWaiters) { Seeds = GetAtomicsWaitersSeeds, Dictionary = [.. Tokens, .. AtomicsWaitersTokens] },
+        new("javascript-lazy-intrinsics", LazyIntrinsics) { Seeds = GetLazyIntrinsicsSeeds, Dictionary = [.. Tokens, .. LazyIntrinsicsTokens] },
     ];
 
     private static void Parse(ReadOnlySpan<byte> data)

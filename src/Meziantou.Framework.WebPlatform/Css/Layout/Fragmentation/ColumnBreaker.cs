@@ -256,6 +256,15 @@ internal static partial class ColumnBreaker
         /// <summary>The shift of the content of the flow at the start of the current fragmentainer (see <see cref="ApplyFloatShift"/>).</summary>
         private double _shift;
 
+        /// <summary>The offset of <see cref="_position"/> in the current fragmentainer, before the tracks that end in it shift the content (see <see cref="IsStartShifted"/>).</summary>
+        private double _startOffset;
+
+        /// <summary>The index of the first possible break at the start of the current fragmentainer that was not taken (see <see cref="IsStartShifted"/>).</summary>
+        private int _startCandidateIndex;
+
+        /// <summary>Whether an item at the start of the current fragmentainer is shifted after its end (see <see cref="IsStartShifted"/>): it is placed in a next one.</summary>
+        private bool _hasShiftedItems;
+
         /// <summary>The box whose content is shifted at the start of the current fragmentainer, or null for the whole flow.</summary>
         private BoxFragment? _shiftedBox;
 
@@ -294,6 +303,7 @@ internal static partial class ColumnBreaker
             _generation = generation;
             _canBreakBefore = canBreakBefore;
             _candidateIndex = FindFirstAfter(flow.Candidates, includesStart ? start - (2 * Epsilon) : start);
+            _startCandidateIndex = _candidateIndex;
 
             // The parallel flows that end before the start were placed by the cursor of the previous portion of the flow
             if (flow.Groups is { } groups)
@@ -455,6 +465,7 @@ internal static partial class ColumnBreaker
             }
 
             ApplyFloatShift(blockSize);
+            _startOffset = GetOffset(_position);
             if (_flow.RepeatedTables is { } tables)
             {
                 // https://drafts.csswg.org/css-tables-3/#repeated-headers: as in Blink, the header and the footer of a table are
@@ -476,6 +487,7 @@ internal static partial class ColumnBreaker
             _overflowOffset = 0;
             _overflowEndOffset = 0;
             _hasDeferredItems = false;
+            _hasShiftedItems = false;
             _isItemPushedFromStart = false;
             _advanced.Clear();
             var shortage = double.PositiveInfinity;
@@ -580,7 +592,16 @@ internal static partial class ColumnBreaker
 
             // The breaks after a forced break that does not fit are not considered: the fragmentainer must end before it
             var scanEnd = Math.Min(_end, blockedFrom);
-            for (var i = _candidateIndex; i < candidates.Count; i++)
+
+            // (the content at the start of the fragmentainer, shifted after a track that ends in it, may be pushed to the next one:
+            // a forced break at that position is taken)
+            var isStartBreakForced = RecordStart();
+            if (isStartBreakForced)
+            {
+                scanEnd = Math.Min(scanEnd, _position);
+            }
+
+            for (var i = _candidateIndex; i < candidates.Count && !isStartBreakForced; i++)
             {
                 var candidate = candidates[i].ResolveRepeated();
                 // (the forced breaks between the tracks without block size at the end of the flow, at the start of the fragmentainer, are taken)
@@ -872,8 +893,9 @@ internal static partial class ColumnBreaker
             }
 
             // A flow that is pushed to the next fragmentainer starts again there
+            var isStartShifted = IsStartShifted() && Math.Abs(next.Position - _position) <= Epsilon;
             var isPushed = (_canBreakBefore || _shift > Epsilon) && next.Position <= _position + Epsilon;
-            Commit(next.Position, isPushed, isAfterContent: next.Sequence == AfterContentSequence, next.Sequence);
+            Commit(next.Position, isPushed, isAfterContent: next.Sequence == AfterContentSequence, next.Sequence, isStartShifted);
 
             // https://drafts.csswg.org/css-gaps-1/#gaps: "the gap disappears when it coincides with a fragmentation break"
             // (also the block-end margin of the last child of a box: https://drafts.csswg.org/css-break-3/#break-margins)
@@ -918,6 +940,17 @@ internal static partial class ColumnBreaker
             var displayOffset = next.CloneStartEdges - (Math.Abs(position - next.Position) <= Epsilon ? next.StartTrim : 0);
             _index++;
             _map.Add(position, _index, position - displayOffset, isBreak: true, sequence);
+
+            // (a break inside a track, at the end of the track, takes none of the possible breaks at its position)
+            if (sequence != 0 || Math.Abs(position - _position) > Epsilon)
+            {
+                _startCandidateIndex = FindFirstAfter(candidates, position - (2 * Epsilon));
+                while (sequence != 0 && _startCandidateIndex < candidates.Count && candidates[_startCandidateIndex].Position <= position + Epsilon && candidates[_startCandidateIndex].Sequence <= sequence)
+                {
+                    _startCandidateIndex++;
+                }
+            }
+
             _position = position;
             _displayOffset = displayOffset;
             _canBreakBefore = false;
@@ -998,6 +1031,40 @@ internal static partial class ColumnBreaker
                 }
             }
 
+            // Records the possible breaks at the start of the fragmentainer when its content is shifted after a track that ends in it
+            // (see IsStartShifted). Returns whether one of them is forced
+            bool RecordStart()
+            {
+                if (!IsStartShifted())
+                    return false;
+
+                for (var i = _startCandidateIndex; i < candidates.Count && candidates[i].Position <= _position + Epsilon; i++)
+                {
+                    var candidate = candidates[i].ResolveRepeated();
+                    if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && IsTrackForcedBreak(candidate.Sequence)))
+                        break;
+
+                    if (candidate.Appeal == BreakAppeal.Forced)
+                    {
+                        forced = candidate;
+                        return true;
+                    }
+
+                    if ((candidate.IsBeforeFloat && !_flow.BreaksBeforeFloats) || candidate.IsAfterRepeatedHeader || (candidate.IsPastEndOnly && GetOffset(_position) < blockSize - Epsilon)
+                        || candidate.OnlyEdgesFrom <= _position + Epsilon || (_flow.SlicesMonolithicContent && candidate.EdgesOnlyFrom <= _position + Epsilon) || IsBesideOverflow(_position))
+                        continue;
+
+                    Record(candidate);
+                }
+
+                if (_hasShiftedItems)
+                {
+                    lastResort ??= new BreakCandidate(_position, _position, BreakAppeal.LastResort) { KeepsGap = true };
+                }
+
+                return false;
+            }
+
             void RecordInside(ParallelGroup group, double position, bool besideOverflow = false)
             {
                 position = _flow.ClampToValidPosition(position, _position - (2 * Epsilon));
@@ -1067,6 +1134,15 @@ internal static partial class ColumnBreaker
 
         /// <summary>The smallest block size of the content of a fragment of a box whose repeated edges (<c>box-decoration-break: clone</c>) do not fit in a fragmentainer.</summary>
         private const double MinimumContentProgress = 1;
+
+        /// <summary>
+        /// Returns whether the content at the start of the current fragmentainer is shifted by the tracks of parallel flows that end
+        /// in it: the items of a track pushed by their breaks end in fragmentainers after the one that the end of the track is in, so
+        /// the flow breaks at the end of the track in each of them. The content after the track follows the items in the last one:
+        /// it does not start that fragmentainer, so a break before it is a possible break, although it is at the position of the
+        /// previous break.
+        /// </summary>
+        private bool IsStartShifted() => !_canBreakBefore && _shift <= Epsilon && GetOffset(_position) > _startOffset + Epsilon;
 
         private bool IsBesideOverflow(double position) => position > _overflowStart + Epsilon && position < _overflowEnd - Epsilon;
 
@@ -1222,7 +1298,8 @@ internal static partial class ColumnBreaker
         private bool HasForcedBreak()
         {
             var candidates = _flow.Candidates;
-            for (var i = _candidateIndex; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
+            var first = IsStartShifted() ? _startCandidateIndex : _candidateIndex;
+            for (var i = first; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
             {
                 // (also a forced break between tracks without block size at the end of the flow, at the start of the fragmentainer)
                 if (candidates[i].Appeal == BreakAppeal.Forced && candidates[i].Position >= _position - Epsilon
@@ -1294,8 +1371,11 @@ internal static partial class ColumnBreaker
                     // (an item that starts before its track, with a negative margin, starts with the track)
                     var origin = GetOrigin(item.Start) + spillover;
                     var flowStart = Math.Max(item.Start, group.TrackStarts[track]);
-                    if (GetOffset(flowStart) - spillover >= blockSize - Epsilon && flowStart > _position + Epsilon)
+                    var isShiftedStart = flowStart <= _position + Epsilon && IsStartShifted();
+                    if (GetOffset(flowStart) - spillover >= blockSize - Epsilon && (flowStart > _position + Epsilon || isShiftedStart))
                     {
+                        _hasShiftedItems |= isShiftedStart;
+
                         // (an item that spans the next tracks and starts in one of them, e.g. aligned at the end of its grid area,
                         // does not keep them out of the fragmentainer: they are placed, and the item in a next fragmentainer)
                         if (track + 1 < group.TrackStarts.Length && item.Start >= group.TrackStarts[track + 1] - Epsilon)
@@ -1636,7 +1716,8 @@ internal static partial class ColumnBreaker
         /// started, the tracks whose items are placed are closed, and the shifts of the content before the break are recorded.
         /// </summary>
         /// <param name="sequence">The order of the break in the content (<see cref="BreakCandidate.Sequence"/>), or 0.</param>
-        private void Commit(double position, bool isPushed = false, bool isAfterContent = false, int sequence = 0)
+        /// <param name="isStartShifted">Whether the break is before the content at the start of the fragmentainer (see <see cref="IsStartShifted"/>).</param>
+        private void Commit(double position, bool isPushed = false, bool isAfterContent = false, int sequence = 0, bool isStartShifted = false)
         {
             _lastPieces.Clear();
             _lastPieces.AddRange(_pieces);
@@ -1661,7 +1742,7 @@ internal static partial class ColumnBreaker
             {
                 // (an item starts with its track at the earliest)
                 var itemStart = Math.Max(item.Start, item.Group!.TrackStarts[item.StartTrack]);
-                if (isPushed || (itemStart >= position - (isAfterContent ? -Epsilon : Epsilon) && itemStart > _position + Epsilon && !IsBeforeBreakAt(item.Group, itemStart, position, sequence)))
+                if (isPushed || (itemStart >= position - (isAfterContent ? -Epsilon : Epsilon) && (itemStart > _position + Epsilon || (isStartShifted && item.MaxStart.Offset > _startOffset + Epsilon)) && !IsBeforeBreakAt(item.Group, itemStart, position, sequence)))
                 {
                     // The item is after the break: it starts in the next fragmentainer
                     item.Generation = 0;

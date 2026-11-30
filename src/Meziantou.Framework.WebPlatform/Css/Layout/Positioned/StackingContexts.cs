@@ -33,6 +33,7 @@ internal static class StackingContexts
     /// boxes whose <c>z-index</c> applies and is not <c>auto</c>, an <c>opacity</c> less than 1, a transform, a filter, a
     /// perspective, <c>transform-style: preserve-3d</c>, layout or paint containment, <c>isolation: isolate</c>, a
     /// <c>mix-blend-mode</c>, a clip path, a mask, a view transition name, and the <c>will-change</c> values that do the same; the
+    /// outermost MathML boxes laid out by the math layout (https://w3c.github.io/mathml-core/#stacking-contexts), the
     /// drawable elements of a canvas and the canvases whose content is drawable (https://github.com/WICG/html-in-canvas).
     /// </summary>
     public static bool EstablishesStackingContext(ContainerBox box)
@@ -46,6 +47,13 @@ internal static class StackingContexts
         var style = box.Style;
         var layout = style.Layout;
         if (style.IsRoot || box.IsInTopLayer || box.IsScopedViewTransitionRoot || layout.Position is PositionKind.Fixed or PositionKind.Sticky || GetZIndex(box) is not null)
+            return true;
+
+        // https://w3c.github.io/mathml-core/#stacking-contexts: "A MathML element with computed style display: block math or
+        // display: inline math generates a new stacking context. The painting order of in-flow children of such a MathML element
+        // is exactly the same as block elements": the outermost element generates it, and its descendants are painted in it as
+        // blocks, the texts above all the backgrounds (WPT mathml/presentation-markup/mrow/mrow-painting-order.html)
+        if (MathLayoutBoxes.IsOutermost(box))
             return true;
 
         // The foreignObject elements are painted in the order of the SVG painting (https://svgwg.org/svg2-draft/render.html#PaintersModel)

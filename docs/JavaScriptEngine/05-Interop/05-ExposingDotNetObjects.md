@@ -346,5 +346,9 @@ Assert.Equal("TypeError", realm.Execute("'use strict'; try { env.REGION = 'us'; 
   calls the overrides for the array indices only, and uses the fast paths and the inline caches of the ordinary objects
   for the other properties (`list.length`, the methods of the prototype...). Its `GetPrototypeOfCore` and
   `IsExtensibleCore` must be the default ones.
+- Override [TryGetIndexedValueCore](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.TryGetIndexedValueCore) too when such a list is read in loops: the engine reads an element with one
+  call, without its key or its descriptor, including in the array methods (`Array.prototype.indexOf.call(list, item)`)
+  that check that the element exists before they read it. It must agree with the other overrides and run no JavaScript
+  code.
 
 A [JsHostObject](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject) with a [Target](cref:Meziantou.Framework.JavaScriptEngine.JsHostObject.Target) keeps the .NET object alive as long as the scripts reference the JavaScript object.

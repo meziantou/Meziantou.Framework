@@ -47,7 +47,6 @@ internal static class AtomicsBuiltins
         var atomics = new JsObject(intrinsics.ObjectPrototype);
         realm.DefineMethods(atomics, AtomicsMethods);
         atomics.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Atomics", PropertyFlags.Configurable);
-        intrinsics.AddGlobal("Atomics", atomics);
         return atomics;
     }
 

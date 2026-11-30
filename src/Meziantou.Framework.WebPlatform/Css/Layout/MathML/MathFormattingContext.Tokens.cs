@@ -123,7 +123,20 @@ internal sealed partial class MathFormattingContext
 
         var font = box.Style.Fonts.GetFontForCharacter(codePoint);
         var glyph = font.GetGlyph(codePoint);
-        return glyph == 0 ? null : (font, glyph, font.GetEmSize(layout.FontSize));
+        if (glyph == 0)
+            return null;
+
+        // The glyph substituted by the features of the math (ssty, dtls)
+        if (box.Style.ShapingOptions.Features is { } features && (features.GetValue(OpenTypeTag.ScriptStyleAlternates) is > 0 || features.GetValue(OpenTypeTag.DotlessForms) is > 0))
+        {
+            var shaped = TextShaper.Shape(new Rune(codePoint).ToString(), box.Style.Fonts, InlineLayoutAlgorithm.GetShapingOptions(box.Style, IsRightToLeft(box)));
+            if (shaped.Glyphs is [var substitute] && ReferenceEquals(shaped.Runs[0].Font, font))
+            {
+                glyph = substitute.GlyphId;
+            }
+        }
+
+        return (font, glyph, font.GetEmSize(layout.FontSize));
     }
 
     private static int? GetSingleCodePoint(string text)
@@ -148,14 +161,14 @@ internal sealed partial class MathFormattingContext
     }
 
     /// <summary>The operator glyph of an mo: the glyph of its single character in the first available font (mirrored in rtl), or null.</summary>
-    private static (MathFontParameters Parameters, ushort Glyph)? GetOperatorGlyph(ContainerBox box)
+    private static (MathFontParameters Parameters, ushort Glyph, int CodePoint)? GetOperatorGlyph(ContainerBox box)
     {
         // "If the content of the <mo> element is not made of a single character c then fall back to the layout algorithm of mtext"
         if (!MathLayoutBoxes.HasOnlyTextContent(box) || GetSingleCodePoint(MathLayoutBoxes.GetTokenText(box)) is not { } codePoint)
             return null;
 
         var parameters = MathFontParameters.Get(box.Style);
-        return MathStretchyGlyphs.TryGetGlyph(parameters.Font, codePoint, IsRightToLeft(box), out var glyph) ? (parameters, glyph) : null;
+        return MathStretchyGlyphs.TryGetGlyph(parameters.Font, codePoint, IsRightToLeft(box), out var glyph) ? (parameters, glyph, codePoint) : null;
     }
 
     /// <summary>
@@ -163,9 +176,9 @@ internal sealed partial class MathFormattingContext
     /// large operator in <c>math-style: normal</c> uses the size of DisplayOperatorMinHeight; the other operators are laid out as
     /// <c>mtext</c>.
     /// </summary>
-    private static MathContent LayoutOperator(LayoutContext context, ContainerBox box, MathStretchConstraint? stretch)
+    private static MathContent LayoutOperator(LayoutContext context, ContainerBox box, MathStretchConstraint? stretch, bool flattensAccent)
     {
-        if (GetOperatorGlyph(box) is not var (parameters, glyph))
+        if (GetOperatorGlyph(box) is not var (parameters, glyph, codePoint))
             return LayoutToken(context, box);
 
         var (_, properties) = GetOperator(box);
@@ -177,15 +190,15 @@ internal sealed partial class MathFormattingContext
         {
             if (properties.StretchAxis == MathStretchAxis.Inline)
             {
-                if (stretch is { Axis: MathStretchAxis.Inline } constraint && MathStretchyGlyphs.CanStretch(font, glyph, vertical: false))
+                if (stretch is { Axis: MathStretchAxis.Inline } constraint && MathStretchyGlyphs.CanStretch(font, glyph, codePoint, vertical: false))
                 {
-                    shaped = MathStretchyGlyphs.Shape(font, emSize, glyph, vertical: false, constraint.InlineSize);
+                    shaped = MathStretchyGlyphs.Shape(font, emSize, glyph, codePoint, vertical: false, constraint.InlineSize);
                 }
             }
-            else if (stretch is { Axis: MathStretchAxis.Block } constraint && MathStretchyGlyphs.CanStretch(font, glyph, vertical: true))
+            else if (stretch is { Axis: MathStretchAxis.Block } constraint && MathStretchyGlyphs.CanStretch(font, glyph, codePoint, vertical: true))
             {
                 var (targetAscent, targetDescent) = GetBlockStretchTarget(parameters, glyph, properties, constraint.Ascent, constraint.Descent);
-                shaped = MathStretchyGlyphs.Shape(font, emSize, glyph, vertical: true, targetAscent + targetDescent);
+                shaped = MathStretchyGlyphs.Shape(font, emSize, glyph, codePoint, vertical: true, targetAscent + targetDescent);
                 if (shaped is not null)
                 {
                     // The stretchy glyph is shifted towards the line-under so that its center aligns with the center of the target
@@ -193,13 +206,26 @@ internal sealed partial class MathFormattingContext
                 }
             }
         }
-        else if (properties.IsLargeOp && !IsCompact(box) && MathStretchyGlyphs.CanStretch(font, glyph, vertical: true))
+        else if (properties.IsLargeOp && !IsCompact(box))
         {
             // "Here we treat a non-stretchy largeop glyph as stretchy with target dimension DisplayOperatorMinHeight"
-            shaped = MathStretchyGlyphs.Shape(font, emSize, glyph, vertical: true, parameters.DisplayOperatorMinHeight);
+            shaped = ShapeLargeOperator(parameters, glyph, codePoint);
             if (shaped is not null && properties.IsSymmetric)
             {
                 delta = ((shaped.Ascent - shaped.Descent) - (2 * parameters.AxisHeight)) / 2;
+            }
+        }
+
+        // An accent over a tall base uses its flattened form
+        if (flattensAccent)
+        {
+            if (shaped is not null)
+            {
+                shaped = MathStretchyGlyphs.Substitute(shaped, OpenTypeTag.FlattenedAccentForms);
+            }
+            else if (MathStretchyGlyphs.ShapeGlyph(font, emSize, glyph) is var normal && MathStretchyGlyphs.Substitute(normal, OpenTypeTag.FlattenedAccentForms) is var flattened && !ReferenceEquals(normal, flattened))
+            {
+                shaped = flattened;
             }
         }
 
@@ -212,11 +238,18 @@ internal sealed partial class MathFormattingContext
             Ascent = shaped.Ascent - delta,
             Descent = shaped.Descent + delta,
             ItalicCorrection = shaped.ItalicCorrection,
+            TopAccentAttachment = flattensAccent && shaped.Glyphs is [var accent] ? font.Font.MathTable?.GetTopAccentAttachment(accent.Glyph) * parameters.Scale : null,
         };
         content.SetInkFromLine();
         content.AddItem(new MathItem(0, delta, shaped.Width, 0, shaped));
         return content;
     }
+
+    /// <summary>Shapes a large operator in <c>math-style: normal</c>, or returns null when the font cannot enlarge it.</summary>
+    private static MathShapedGlyph? ShapeLargeOperator(MathFontParameters parameters, ushort glyph, int codePoint)
+        => MathStretchyGlyphs.CanStretch(parameters.Font, glyph, codePoint, vertical: true)
+            ? MathStretchyGlyphs.Shape(parameters.Font, parameters.EmSize, glyph, codePoint, vertical: true, parameters.DisplayOperatorMinHeight)
+            : null;
 
     /// <summary>
     /// The target ascent and descent of an operator stretched along the block axis (https://w3c.github.io/mathml-core/#layout-of-operators):
@@ -263,14 +296,14 @@ internal sealed partial class MathFormattingContext
     /// </summary>
     private static IntrinsicSizes ComputeOperatorIntrinsicSizes(LayoutContext context, ContainerBox box, in IntrinsicSizingInput input)
     {
-        if (GetOperatorGlyph(box) is var (parameters, glyph))
+        if (GetOperatorGlyph(box) is var (parameters, glyph, codePoint))
         {
             var (_, properties) = GetOperator(box);
             var usesVariants = properties.IsStretchy
                 ? properties.StretchAxis == MathStretchAxis.Block
                 : properties.IsLargeOp && !IsCompact(box);
-            if (usesVariants && MathStretchyGlyphs.CanStretch(parameters.Font, glyph, vertical: true))
-                return IntrinsicSizes.FromSize(MathStretchyGlyphs.GetPreferredInlineSize(parameters.Font, parameters.EmSize, glyph));
+            if (usesVariants && MathStretchyGlyphs.CanStretch(parameters.Font, glyph, codePoint, vertical: true))
+                return IntrinsicSizes.FromSize(MathStretchyGlyphs.GetPreferredInlineSize(parameters.Font, parameters.EmSize, glyph, codePoint));
         }
 
         return ComputeTokenIntrinsicSizes(context, box, input);

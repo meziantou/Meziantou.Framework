@@ -15,7 +15,7 @@ frame. **It needs a seekable destination.**
 | Timing | Durations in sixtieths of a second (jiffies), exactly | Durations rounded to sixtieths of a second by default |
 | Play count | Always infinite | Infinite only |
 | Hotspots | Per frame | Per frame |
-| Metadata | Title and author | Title and author |
+| Metadata | Title and author, and the ICC profile of the PNG frames when they all have the same | Title and author |
 
 Frames load as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32), or as [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) for the whole animation when a PNG frame has 16-bit samples.
 
@@ -90,6 +90,11 @@ public static void SaveAnimatedCursor(string animationPath, string aniPath)
 - A frame is at most 256 pixels per side: resize larger animations first.
 - Only one `Title` and one `Author` text entry (Latin-1 text) are stored. Other text entries, an ICC profile, EXIF, XMP,
   a resolution or an orientation follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
+- An image has one color profile: PNG frames whose ICC profiles differ (a bitmap frame has none), or have a grayscale
+  profile, are an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Set
+  [DiscardIncompatibleColorProfile](cref:Meziantou.Framework.Imaging.PixelConversionOptions.DiscardIncompatibleColorProfile) in
+  [ImageDecodeOptions.Conversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.Conversion) to load the animation without profile. The other metadata of a PNG
+  frame (text, EXIF, XMP) is not read.
 - A still image is written as an animation of one step, and an ANI file always loads as an animation, even with one
   step.
 - [Dib](cref:Meziantou.Framework.Imaging.Formats.IconPayloadFormat.Dib) rejects 16-bit pixels instead of reducing them.

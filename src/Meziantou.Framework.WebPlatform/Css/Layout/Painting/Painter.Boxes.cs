@@ -296,7 +296,7 @@ internal sealed partial class Painter
     /// <summary>
     /// Paints the graphical items of a MathML box (https://w3c.github.io/mathml-core/#layout-algorithms): the rules (fraction
     /// bars, radical overbars) and the glyphs shaped by the math layout (stretched operators, radical symbols), in the color of
-    /// the box. The mirroring of the radical symbol in right-to-left math without <c>rtlm</c> glyph is not done.
+    /// the box. A radical symbol in right-to-left math without <c>rtlm</c> glyph is mirrored around the center of its box.
     /// </summary>
     private void PaintMath(BoxFragment fragment, PhysicalOffset offset)
     {
@@ -310,6 +310,23 @@ internal sealed partial class Painter
         foreach (var item in data.PaintItems)
         {
             var rect = item.Rect.Translate(offset);
+            if (item.Shape != MathEncloseShape.None)
+            {
+                if (item.IsMirrored)
+                {
+                    _builder.Save();
+                    _builder.Transform(new DisplayMatrix(-1, 0, 0, 1, (2 * rect.X) + rect.Width, 0));
+                }
+
+                PaintMathEnclosure(rect, item.Shape, item.Thickness, paint, fragment.Box.Element);
+                if (item.IsMirrored)
+                {
+                    _builder.Restore();
+                }
+
+                continue;
+            }
+
             if (item.Glyph is not { } glyph)
             {
                 _builder.Add(new DrawRectItem(rect, paint) { Source = fragment.Box.Element });
@@ -326,8 +343,155 @@ internal sealed partial class Painter
             }
 
             var run = new GlyphRun(DisplayFont.From(glyph.Font, glyph.EmSize), glyphs, positions, Text: "");
-            _builder.Add(new DrawGlyphsItem(run, paint) { Source = fragment.Box.Element });
+            if (glyph.IsMirrored)
+            {
+                _builder.Save();
+                _builder.Transform(new DisplayMatrix(-1, 0, 0, 1, (2 * rect.X) + rect.Width, 0));
+            }
+
+            AddGlyphRun(run, GetFontPalette(fragment.Box.Style, glyph.Font), paint, colorize: true, fragment.Box.Element);
+            if (glyph.IsMirrored)
+            {
+                _builder.Restore();
+            }
         }
+    }
+
+    /// <summary>Paints a notation of menclose that is not a rule, in its rectangle.</summary>
+    private void PaintMathEnclosure(PhysicalRect rect, MathEncloseShape shape, double thickness, DisplayPaint paint, Dom.Element? source)
+    {
+        var path = new DisplayPath();
+        var half = thickness / 2;
+        var (left, top, right, bottom) = (rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
+        var (centerX, centerY) = ((left + right) / 2, (top + bottom) / 2);
+        switch (shape)
+        {
+            case MathEncloseShape.RoundedBox:
+            case MathEncloseShape.Ellipse:
+                var inner = new PhysicalRect(left + half, top + half, Math.Max(0, rect.Width - thickness), Math.Max(0, rect.Height - thickness));
+                var radiusX = shape == MathEncloseShape.Ellipse ? inner.Width / 2 : Math.Min(5 * thickness, inner.Width / 2);
+                var radiusY = shape == MathEncloseShape.Ellipse ? inner.Height / 2 : Math.Min(5 * thickness, inner.Height / 2);
+                AddEllipticalBox(path, inner, radiusX, radiusY);
+                break;
+
+            case MathEncloseShape.UpDiagonal:
+                AddLine(left, bottom, right, top);
+                break;
+
+            case MathEncloseShape.DownDiagonal:
+                AddLine(left, top, right, bottom);
+                break;
+
+            case MathEncloseShape.PhasorAngle:
+                AddLine(left + half, bottom, right, top);
+                break;
+
+            case MathEncloseShape.LongDivision:
+                // The curve from the top to the bottom of the left side, which bulges towards the content
+                path.MoveTo(left + half, top);
+                path.QuadTo((2 * right) - left - thickness, centerY, left + half, bottom);
+                break;
+
+            case MathEncloseShape.NorthEastArrow:
+                AddArrow(left, bottom, right, top, bothEnds: false);
+                break;
+
+            case MathEncloseShape.SouthEastArrow:
+                AddArrow(left, top, right, bottom, bothEnds: false);
+                break;
+
+            case MathEncloseShape.NorthWestArrow:
+                AddArrow(right, bottom, left, top, bothEnds: false);
+                break;
+
+            case MathEncloseShape.SouthWestArrow:
+                AddArrow(right, top, left, bottom, bothEnds: false);
+                break;
+
+            case MathEncloseShape.NorthEastSouthWestArrow:
+                AddArrow(left, bottom, right, top, bothEnds: true);
+                break;
+
+            case MathEncloseShape.NorthWestSouthEastArrow:
+                AddArrow(right, bottom, left, top, bothEnds: true);
+                break;
+
+            case MathEncloseShape.UpArrow:
+                AddArrow(centerX, bottom, centerX, top, bothEnds: false);
+                break;
+
+            case MathEncloseShape.DownArrow:
+                AddArrow(centerX, top, centerX, bottom, bothEnds: false);
+                break;
+
+            case MathEncloseShape.LeftArrow:
+                AddArrow(right, centerY, left, centerY, bothEnds: false);
+                break;
+
+            case MathEncloseShape.RightArrow:
+                AddArrow(left, centerY, right, centerY, bothEnds: false);
+                break;
+
+            case MathEncloseShape.UpDownArrow:
+                AddArrow(centerX, bottom, centerX, top, bothEnds: true);
+                break;
+
+            case MathEncloseShape.LeftRightArrow:
+                AddArrow(right, centerY, left, centerY, bothEnds: true);
+                break;
+        }
+
+        _builder.Add(new DrawPathItem(path, paint with { Style = PaintStyle.Stroke, Stroke = new StrokeStyle(thickness) }) { Source = source });
+
+        void AddLine(double x1, double y1, double x2, double y2)
+        {
+            path.MoveTo(x1, y1);
+            path.LineTo(x2, y2);
+        }
+
+        void AddArrow(double x1, double y1, double x2, double y2, bool bothEnds)
+        {
+            AddLine(x1, y1, x2, y2);
+            AddHead(x1, y1, x2, y2);
+            if (bothEnds)
+            {
+                AddHead(x2, y2, x1, y1);
+            }
+        }
+
+        void AddHead(double x1, double y1, double x2, double y2)
+        {
+            var length = Math.Sqrt(((x2 - x1) * (x2 - x1)) + ((y2 - y1) * (y2 - y1)));
+            if (length <= 0)
+                return;
+
+            var head = Math.Min(6 * thickness, length / 2);
+            var dx = (x2 - x1) / length * head;
+            var dy = (y2 - y1) / length * head;
+            path.MoveTo(x2 - dx - (dy / 2), y2 - dy + (dx / 2));
+            path.LineTo(x2, y2);
+            path.LineTo(x2 - dx + (dy / 2), y2 - dy - (dx / 2));
+        }
+    }
+
+    /// <summary>Adds a rectangle whose corners are quarters of ellipses (an ellipse when the radii are half of its size).</summary>
+    private static void AddEllipticalBox(DisplayPath path, PhysicalRect rect, double radiusX, double radiusY)
+    {
+        // The distance from the corner to the control points of the cubic Bezier approximation of a quarter of circle
+        const double ControlDistance = 1 - 0.5522847498307936;
+        var controlX = radiusX * ControlDistance;
+        var controlY = radiusY * ControlDistance;
+        var (left, top, right, bottom) = (rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
+        path.MoveTo(left + radiusX, top);
+        path.LineTo(right - radiusX, top);
+        path.CubicTo(right - controlX, top, right, top + controlY, right, top + radiusY);
+        path.LineTo(right, bottom - radiusY);
+        path.CubicTo(right, bottom - controlY, right - controlX, bottom, right - radiusX, bottom);
+        path.LineTo(left + radiusX, bottom);
+        path.CubicTo(left + controlX, bottom, left, bottom - controlY, left, bottom - radiusY);
+        path.LineTo(left, top + radiusY);
+        path.CubicTo(left, top + controlY, left + controlX, top, left + radiusX, top);
+        path.Close();
     }
 
     private static Sides<double> Uniform(double value) => new(value, value, value, value);

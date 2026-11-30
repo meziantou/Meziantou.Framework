@@ -13,7 +13,6 @@ internal static class ProxyBuiltins
         // The Proxy constructor has no "prototype" property
         var constructor = realm.CreateBuiltinFunction("Proxy", 2, Construct, isConstructor: true);
         realm.DefineMethod(constructor, "revocable", 2, Revocable);
-        intrinsics.AddGlobal("Proxy", constructor);
         return constructor;
     }
 

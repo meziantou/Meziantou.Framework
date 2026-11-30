@@ -247,6 +247,9 @@ internal static class CssColorSyntax
             TokenKind.Percentage => token.Value * percentageScale,
             _ => 0,
         };
+
+        // The reference range of a percentage may be above 1: as CSS Values 4 does, clamp to the supported range
+        value = Math.Clamp(value, double.MinValue, double.MaxValue);
         return token.Kind is TokenKind.Number or TokenKind.Percentage or TokenKind.None;
     }
 
@@ -310,25 +313,36 @@ internal static class CssColorSyntax
                 var length = CountLetters(text[index..]);
                 var unit = text.Slice(index, length);
                 double degrees;
+                double fullTurn;
                 if (unit.Equals("deg", StringComparison.OrdinalIgnoreCase))
                 {
                     degrees = value;
+                    fullTurn = 360;
                 }
                 else if (unit.Equals("grad", StringComparison.OrdinalIgnoreCase))
                 {
                     degrees = value * 360 / 400;
+                    fullTurn = 400;
                 }
                 else if (unit.Equals("rad", StringComparison.OrdinalIgnoreCase))
                 {
                     degrees = value * 180 / Math.PI;
+                    fullTurn = 2 * Math.PI;
                 }
                 else if (unit.Equals("turn", StringComparison.OrdinalIgnoreCase))
                 {
                     degrees = value * 360;
+                    fullTurn = 1;
                 }
                 else
                 {
                     return false;
+                }
+
+                // An angle too large for degrees: without its full turns, its value in degrees is finite
+                if (!double.IsFinite(degrees))
+                {
+                    degrees = value % fullTurn / fullTurn * 360;
                 }
 
                 tokens[count++] = new Token(TokenKind.Angle, degrees);

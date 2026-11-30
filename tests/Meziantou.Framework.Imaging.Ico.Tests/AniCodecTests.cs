@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.Tests.Codecs;
@@ -196,6 +197,70 @@ public sealed class AniCodecTests
         var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(animated));
         Assert.Equal(ImageFormat.Ani, exception.Format);
         Assert.Contains("frame 0", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheColorProfileThatEveryFrameHasIsKept()
+    {
+        var profile = IccTestProfiles.RgbScanner();
+        var png = ProfiledPng(PixelsA, profile);
+        var other = ProfiledPng(PixelsB, profile);
+        var data = new AniFileBuilder { Sequence = [0, 1, 0] }.AddFrame(PngCursor(png)).AddFrame(PngCursor(other)).Build();
+        using var image = Image.Load<Rgba32>(data);
+        Assert.Equal(profile.Data.ToArray(), image.Metadata.IccProfile!.Data.ToArray());
+        Assert.Equal(PixelsA, Pixels(image, 2));
+        using var untyped = Image.Load(data);
+        Assert.Equal(profile.Data.ToArray(), untyped.Metadata.IccProfile!.Data.ToArray());
+
+        // An icon file keeps the profile of its PNG payload as well
+        using var icon = Image.Load(PngCursor(png));
+        Assert.Equal(profile.Data.ToArray(), icon.Metadata.IccProfile!.Data.ToArray());
+
+        // The profile cannot label gray pixels
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load<La16>(data).Dispose());
+        using var gray = Image.Load<La16>(data, DiscardProfile);
+        Assert.Null(gray.Metadata.IccProfile);
+    }
+
+    [Fact]
+    public void ColorProfilesThatDifferAreRejectedUnlessTheyMayBeDiscarded()
+    {
+        var first = PngCursor(ProfiledPng(PixelsA, IccTestProfiles.RgbScanner()));
+        var second = PngCursor(ProfiledPng(PixelsB, IccTestProfiles.Rgb(IccTestProfiles.SrgbColorants, IccTestProfiles.SrgbCurve())));
+        foreach (var frames in new[] { new[] { first, second }, [first, Cursor(PixelsB)], [Cursor(PixelsA), first] })
+        {
+            var data = new AniFileBuilder().AddFrame(frames[0]).AddFrame(frames[1]).Build();
+            var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose());
+            Assert.Equal(ImageFormat.Ani, exception.Format);
+            Assert.Contains("frame 1", exception.Message, StringComparison.Ordinal);
+            using var image = Image.Load<Rgba32>(data, DiscardProfile);
+            Assert.Equal(2, image.Frames.Count);
+            Assert.Null(image.Metadata.IccProfile);
+        }
+    }
+
+    [Fact]
+    public void AGrayscaleProfileIsRejectedUnlessItMayBeDiscarded()
+    {
+        using var gray = Image.ImportPixelData<Gray8>([new Gray8(1), new Gray8(2), new Gray8(3), new Gray8(4)], 2, 2);
+        gray.Metadata.IccProfile = IccTestProfiles.GrayPaper();
+        var stream = new MemoryStream();
+        gray.Save(stream, new PngEncoder());
+        var data = new AniFileBuilder().AddFrame(PngCursor(stream.ToArray())).Build();
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose());
+        using var image = Image.Load(data, DiscardProfile);
+        Assert.Null(image.Metadata.IccProfile);
+    }
+
+    private static ImageDecodeOptions DiscardProfile => new() { Conversion = new PixelConversionOptions { DiscardIncompatibleColorProfile = true } };
+
+    private static byte[] ProfiledPng(Rgba32[] pixels, IccProfile profile)
+    {
+        using var image = Image.ImportPixelData<Rgba32>(pixels, 2, 2);
+        image.Metadata.IccProfile = profile;
+        var stream = new MemoryStream();
+        image.Save(stream, new PngEncoder());
+        return stream.ToArray();
     }
 
     [Fact]

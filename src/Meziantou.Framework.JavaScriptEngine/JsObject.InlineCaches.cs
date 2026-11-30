@@ -147,6 +147,23 @@ public partial class JsObject
         GetPropertyTable(capacity).EnsureCapacity(capacity);
     }
 
+    /// <summary>Gives a property table to an object without properties, whose properties are created when the table is first read.</summary>
+    internal void UseLazyProperties(Intrinsics intrinsics)
+    {
+        Debug.Assert(_slots is null && _map is null or Shape { Count: 0 }, "The object has properties");
+        _map = new PropertyTable(intrinsics);
+    }
+
+    /// <summary>Starts the creation of the properties of an object that has lazy properties (<see cref="UseLazyProperties"/>): returns false when they were already created (or when their creation is in progress).</summary>
+    internal bool BeginLazyProperties() => ((PropertyTable)_map!).BeginLazyProperties();
+
+    /// <summary>Gives a copy of a table to an object without properties. The lazy properties get <paramref name="lazyCell"/>, with their position as the index.</summary>
+    internal void UsePropertyTableTemplate(PropertyTable template, LazyCell lazyCell)
+    {
+        Debug.Assert(_slots is null && _map is null or Shape { Count: 0 }, "The object has properties");
+        _map = new PropertyTable(template, lazyCell);
+    }
+
     /// <summary>Gives the properties of <paramref name="shape"/> to an object that has no property yet: <paramref name="slots"/> has their values, in order.</summary>
     internal void InitializeProperties(Shape shape, JsValue[] slots)
     {

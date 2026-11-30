@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.JavaScriptEngine.Compiler;
 
 namespace Meziantou.Framework.JavaScriptEngine.Interpreter;
@@ -145,8 +146,8 @@ internal sealed class FramePool
     // The frames beyond this number are left to the GC (a deep recursion does not keep its frames forever)
     private const int MaxFreeFrames = 128;
 
-    // A stack of free frames (an array: returning a frame writes one reference)
-    private readonly Frame?[] _free = new Frame?[MaxFreeFrames];
+    // A stack of free frames (an array: returning a frame writes one reference). It grows up to MaxFreeFrames: most scripts need a few frames.
+    private Frame?[] _free = new Frame?[8];
     private int _freeCount;
 
     public Frame Rent(FunctionTemplate code, JsRealm realm, Environment environment, ReadOnlySpan<JsValue> arguments)
@@ -173,9 +174,19 @@ internal sealed class FramePool
             return;
 
         frame.Clear();
-        if (_freeCount >= MaxFreeFrames)
+        if (_freeCount == _free.Length && !TryGrow())
             return;
 
         _free[_freeCount++] = frame;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryGrow()
+    {
+        if (_free.Length >= MaxFreeFrames)
+            return false;
+
+        Array.Resize(ref _free, _free.Length * 2);
+        return true;
     }
 }

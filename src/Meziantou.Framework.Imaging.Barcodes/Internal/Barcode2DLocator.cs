@@ -329,7 +329,7 @@ internal static class Barcode2DLocator
                     continue;
 
                 var modules = Sample(image, transform, size, size);
-                if (Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+                if (HasBullseye(modules) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
                     return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
 
                 if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
@@ -366,11 +366,38 @@ internal static class Barcode2DLocator
                 return null;
 
             var modules = Sample(image, transform, size, size);
-            if (Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+            if (HasBullseye(modules) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
                 return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Indicates whether the sampled modules have a bullseye at their center: the dark center and the 4 rings around it, 9x9
+    /// modules in a compact symbol as in a full-range one. The decoder does not read them, so without this check the data
+    /// of another symbol, whose modules only look like a bullseye along a row and a column, can be read as an Aztec symbol
+    /// that has few error correction codewords. A fifth of the modules can be wrong: the bullseye can be damaged.
+    /// </summary>
+    private static bool HasBullseye(bool[,] modules)
+    {
+        const int Radius = 4;
+        const int MaximumErrors = ((2 * Radius) + 1) * ((2 * Radius) + 1) / 5;
+        var center = modules.GetLength(0) / 2;
+        var errors = 0;
+        for (var y = -Radius; y <= Radius; y++)
+        {
+            for (var x = -Radius; x <= Radius; x++)
+            {
+                var isDark = Math.Max(Math.Abs(x), Math.Abs(y)) % 2 is 0;
+                if (modules[center + y, center + x] != isDark)
+                {
+                    errors++;
+                }
+            }
+        }
+
+        return errors <= MaximumErrors;
     }
 
     private static bool HasOrientationMarks(BinaryImage image, PointD center, PointD u, PointD v, double moduleSize, int radius)

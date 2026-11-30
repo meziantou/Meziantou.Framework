@@ -25,7 +25,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <c>jpx </c> or <c>jph </c>, as its brand or as a compatible one; the JP2 header box precedes the codestream box; a
 /// codestream header box or a compositing layer header box of a JPX file replaces the boxes of the JP2 header it
 /// holds; the first <c>uuid</c> box of an XMP packet and the first one of EXIF data are metadata, adopted when valid;
-/// every other box is skipped. A box whose size is 0 extends to the end of the input.
+/// every other box is skipped. A box whose size is 0 extends to the end of the input. Once the codestream is complete, zero
+/// bytes at the end of the input are padding, however few they are.
 /// </para>
 /// </remarks>
 internal sealed class Jpeg2000StructureParser : ImageParser<ImageInfo>
@@ -228,8 +229,9 @@ internal sealed class Jpeg2000StructureParser : ImageParser<ImageInfo>
             if (!_walker.IsComplete)
                 return ParseStatus.NeedMoreData(Jpeg2000Format.BoxHeaderLength);
 
-            // The codestream is complete: the boxes end with the input
-            if (remaining.IsEmpty && isEndOfInput)
+            // The codestream is complete: the boxes end with the input. Zero bytes are padding, like the eight that would make a
+            // box that extends to the end of the input; other bytes are the header of a box that is cut
+            if (isEndOfInput && !remaining.ContainsAnyExcept((byte)0))
                 return Finish();
 
             return isEndOfInput ? ParseStatus.NeedMoreData(Jpeg2000Format.BoxHeaderLength) : ParseStatus.NeedMoreDataOrEnd(Jpeg2000Format.BoxHeaderLength);

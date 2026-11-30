@@ -27,7 +27,6 @@ internal static class WeakMapBuiltins
         realm.DefineMethods(prototype, PrototypeMethods);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "WeakMap", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("WeakMap", constructor);
         return constructor;
     }
 
@@ -173,7 +172,6 @@ internal static class WeakSetBuiltins
         realm.DefineMethods(prototype, PrototypeMethods2);
         prototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "WeakSet", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("WeakSet", constructor);
         return constructor;
     }
 

@@ -191,7 +191,8 @@ public sealed class Jpeg2000DecoderConformanceTests
     public void AFileCutAfterItsCodestreamIsCompleteAndEveryOtherPrefixIsTruncated(string id)
     {
         // The boxes that follow the codestream are not needed to decode the image: the file that ends before any of them is
-        // a complete file. Every other proper prefix is a truncated file, a box that is cut included
+        // a complete file. Every other proper prefix is a truncated file, a box that is cut included, unless all that is
+        // left of the box is zero bytes (the first bytes of its size), which are padding
         var fixture = GoldenCorpus.Default.Get(id);
         var data = fixture.ReadInput();
         var file = ReferenceJpeg2000.Parse(data);
@@ -207,7 +208,10 @@ public sealed class Jpeg2000DecoderConformanceTests
             seenCodestream |= type == "jp2c";
             if (seenCodestream && position < data.Length)
             {
-                boundaries.Add(position);
+                for (var end = position; end == position || (end < data.Length && data[end - 1] == 0); end++)
+                {
+                    boundaries.Add(end);
+                }
             }
         }
 

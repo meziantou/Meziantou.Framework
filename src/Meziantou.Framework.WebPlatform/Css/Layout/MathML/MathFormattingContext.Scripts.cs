@@ -234,6 +234,7 @@ internal sealed partial class MathFormattingContext
 
         var children = new MathChild[boxes.Count];
         MeasureUnderOverChildren(context, box, boxes, children, stretch, mode);
+        FlattenAccent(context, box, children, mode);
         var under = kind == MathBoxKind.Over ? -1 : 1;
         var over = kind switch { MathBoxKind.Over => 1, MathBoxKind.UnderOver => 2, _ => -1 };
         return ArrangeUnderOver(box, children, under, over);
@@ -295,6 +296,36 @@ internal sealed partial class MathFormattingContext
         {
             children[i] = Measure(context, box, boxes[i], MathStretchConstraint.Inline(target), mode);
         }
+    }
+
+    /// <summary>
+    /// Measures again the operator that is the accent of a base taller than FlattenedAccentBaseHeight, with its flattened form
+    /// (the <c>flac</c> feature, https://learn.microsoft.com/typography/opentype/spec/math#mathconstants-table), stretched to the
+    /// same inline size.
+    /// </summary>
+    private static void FlattenAccent(LayoutContext context, ContainerBox box, MathChild[] children, MathMode mode)
+    {
+        ref var over = ref children[^1];
+        if (mode != MathMode.Layout || MathLayoutBoxes.GetKind(box) == MathBoxKind.Under || MathLayoutBoxes.GetKind(over.Box) != MathBoxKind.Operator
+            || box.Element?.GetAttributeValue("accent") is not { } accent || !InfraAscii.EqualsIgnoreAsciiCase(accent, "true")
+            || children[0].InkAscent <= MathFontParameters.Get(box.Style).FlattenedAccentBaseHeight)
+        {
+            return;
+        }
+
+        MathStretchConstraint? constraint = null;
+        if (over.Operator is { IsStretchy: true, StretchAxis: MathStretchAxis.Inline })
+        {
+            double target = 0;
+            for (var i = 0; i < children.Length - 1; i++)
+            {
+                target = Math.Max(target, children[i].InlineSize);
+            }
+
+            constraint = MathStretchConstraint.Inline(target);
+        }
+
+        over = Measure(context, box, over.Box, constraint, mode, flattensAccent: true);
     }
 
     /// <summary>Places the base, the underscript and the overscript (the scripts are -1 when absent).</summary>

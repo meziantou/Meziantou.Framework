@@ -15,8 +15,6 @@ internal sealed partial class Intrinsics
     /// <summary>%Date%</summary>
     public JsFunction Date => EnsureDate()._date!;
 
-    partial void InitializeDate() => AddLazyGlobal("Date", static intrinsics => intrinsics.Date);
-
     /// <summary>Creates the Date built-ins, if they are not created yet.</summary>
     private Intrinsics EnsureDate()
     {

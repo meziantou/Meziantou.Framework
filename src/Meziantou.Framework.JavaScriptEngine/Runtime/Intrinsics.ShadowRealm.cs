@@ -12,11 +12,6 @@ internal sealed partial class Intrinsics
     /// <summary>%ShadowRealm.prototype%</summary>
     public JsObject ShadowRealmPrototype => EnsureShadowRealm()._shadowRealmPrototype!;
 
-    partial void InitializeShadowRealm()
-    {
-        AddLazyGlobal("ShadowRealm", static intrinsics => intrinsics.ShadowRealm);
-    }
-
     /// <summary>Creates the ShadowRealm built-in, if it is not created yet.</summary>
     private Intrinsics EnsureShadowRealm()
     {

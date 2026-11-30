@@ -249,14 +249,26 @@ public sealed class DomTokenList : IReadOnlyList<string>
 /// <summary>Ordered sets (https://dom.spec.whatwg.org/#ordered-sets).</summary>
 internal static class OrderedSets
 {
+    private const int LinearSearchMaxCount = 16;
+
     /// <summary>https://dom.spec.whatwg.org/#concept-ordered-set-parser</summary>
     public static List<string> Parse(string input)
     {
         var tokens = new List<string>();
+        HashSet<string>? set = null;
         foreach (var range in input.AsSpan().SplitAny(" \t\n\f\r"))
         {
             var token = input[range];
-            if (token.Length > 0 && !tokens.Contains(token))
+            if (token.Length == 0)
+                continue;
+
+            // Most sets have a few tokens: a linear search is faster, and does not allocate
+            if (set is null && tokens.Count >= LinearSearchMaxCount)
+            {
+                set = new HashSet<string>(tokens, StringComparer.Ordinal);
+            }
+
+            if (set is null ? !tokens.Contains(token) : set.Add(token))
             {
                 tokens.Add(token);
             }

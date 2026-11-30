@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,137 | 30,158 | 80 | 94% |
+| [Stable](#stable-tests) | 28,143 | 30,158 | 74 | 94% |
 | [Tentative](#tentative-tests) | 1,752 | 3,073 | 174 | 60% |
 | [Reftests](#reftests) | 28,838 | 29,687 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,132 | 2,144 | 2 | 99.5% |
-| **All** | **60,859** | **65,062** | **326** | **94%** |
+| **All** | **60,865** | **65,062** | **320** | **94%** |
 
 ## Failure reasons
 
@@ -70,7 +70,6 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 - **TEST RUNNER**: 131
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
-- **PERFORMANCE**: 6
 
 ## Stable tests
 
@@ -205,7 +204,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`direct-sockets`](direct-sockets.md) | 0 | 4 | 0 | 0% |
 | [`document-picture-in-picture`](document-picture-in-picture.md) | 22 | 22 | 0 | 100% |
 | [`document-policy`](document-policy.md) | 6 | 7 | 0 | 86% |
-| [`dom`](dom.md) | 677 | 692 | 6 | 99% |
+| [`dom`](dom.md) | 683 | 692 | 0 | 99% |
 | [`domparsing`](domparsing.md) | 90 | 95 | 0 | 95% |
 | [`domxpath`](domxpath.md) | 29 | 29 | 0 | 100% |
 | [`dpub-aam`](dpub-aam.md) | 1 | 1 | 0 | 100% |
@@ -417,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,137** | **30,158** | **80** | **94%** |
+| **Total (341 sections)** | **28,143** | **30,158** | **74** | **94%** |
 
 ## Tentative tests
 

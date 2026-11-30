@@ -41,7 +41,6 @@ internal static class MapBuiltins
         realm.DefineEagerMethod(iteratorPrototype, "next", 0, static (_, thisValue, _, _) => CollectionIteratorNext(thisValue, isMapIterator: true)).IteratorStep = static (_, thisValue, out value) => CollectionIteratorStep(thisValue, isMapIterator: true, out value);
         iteratorPrototype.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Map Iterator", PropertyFlags.Configurable);
 
-        intrinsics.AddGlobal("Map", constructor);
         return constructor;
     }
 

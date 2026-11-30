@@ -17,7 +17,6 @@ internal static class BooleanBuiltins
         constructor.DefineBuiltIn("prototype", prototype, PropertyFlags.None);
         prototype.DefineBuiltIn("constructor", constructor);
         realm.DefineMethods(prototype, PrototypeMethods);
-        intrinsics.AddGlobal("Boolean", constructor);
         return constructor;
     }
 

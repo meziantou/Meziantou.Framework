@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.JavaScriptEngine;
@@ -35,6 +36,73 @@ internal sealed class PropertyTable : PropertyMap
         _entries = new Entry[capacity];
     }
 
+    // The properties are not created yet: the intrinsics create them when the table is first read
+    private Intrinsics? _lazyIntrinsics;
+
+    // Whether the index and the hash codes belong to a template: they are copied before the first change
+    private bool _isIndexShared;
+
+    /// <summary>Creates a table whose properties are created by the intrinsics when the table is first read (<see cref="Intrinsics.CreateLazyProperties"/>).</summary>
+    public PropertyTable(Intrinsics intrinsics)
+    {
+        _entries = [];
+        _lazyIntrinsics = intrinsics;
+    }
+
+    /// <summary>Creates a copy of a template (which has no deleted entry, and is never changed). The lazy properties get <paramref name="lazyCell"/>, with their position as the index.</summary>
+    public PropertyTable(PropertyTable template, LazyCell lazyCell)
+    {
+        Debug.Assert(template is { _deletedCount: 0, _sortedIndices: null, _lazyIntrinsics: null });
+        var count = template._count;
+
+        // The scripts usually declare a few globals
+        var entries = new Entry[count + 8];
+        Array.Copy(template._entries, entries, count);
+        for (var i = 0; i < count; i++)
+        {
+            ref var entry = ref entries[i];
+            if ((entry.Flags & PropertyFlags.Lazy) != 0)
+            {
+                entry.Value = new JsValue(lazyCell, i);
+            }
+        }
+
+        _entries = entries;
+        _count = count;
+        _index = template._index;
+        _hashes = template._hashes;
+        _isIndexShared = true;
+    }
+
+    /// <summary>Starts the creation of the lazy properties: returns false when they were already created (or when their creation is in progress).</summary>
+    public bool BeginLazyProperties()
+    {
+        if (_lazyIntrinsics is null)
+            return false;
+
+        _lazyIntrinsics = null;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CreateLazyProperties()
+    {
+        _lazyIntrinsics!.CreateLazyProperties(this);
+        Debug.Assert(_lazyIntrinsics is null);
+    }
+
+    private void UnshareIndex()
+    {
+        _isIndexShared = false;
+        _index = (int[]?)_index?.Clone();
+        if (_hashes is { } hashes)
+        {
+            // The hash codes have the length of the entries
+            _hashes = new int[_entries.Length];
+            Array.Copy(hashes, _hashes, _count);
+        }
+    }
+
     /// <summary>Gets or sets the table of built-in methods that learns the number of properties of the object (<see cref="BuiltinMethodTable.PropertyCount"/>).</summary>
     public BuiltinMethodTable? CapacityHint { get; set; }
 
@@ -42,7 +110,18 @@ internal sealed class PropertyTable : PropertyMap
     public int Compactions { get; private set; }
 
     /// <summary>Gets the number of properties.</summary>
-    public int Count => _count - _deletedCount;
+    public int Count
+    {
+        get
+        {
+            if (_lazyIntrinsics is not null)
+            {
+                CreateLazyProperties();
+            }
+
+            return _count - _deletedCount;
+        }
+    }
 
     /// <summary>Finds the position of a key, or -1.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -52,6 +131,9 @@ internal sealed class PropertyTable : PropertyMap
         if (_index is { } index)
             return FindIndexed(index, _hashes!, entries, key);
 
+        if (_lazyIntrinsics is not null)
+            return CreateLazyPropertiesAndFind(key);
+
         for (var i = 0; i < _count; i++)
         {
             ref var entry = ref entries[i];
@@ -60,6 +142,13 @@ internal sealed class PropertyTable : PropertyMap
         }
 
         return -1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int CreateLazyPropertiesAndFind(in PropertyKey key)
+    {
+        CreateLazyProperties();
+        return Find(key);
     }
 
     private static int FindIndexed(int[] index, int[] hashes, Entry[] entries, in PropertyKey key)
@@ -94,11 +183,32 @@ internal sealed class PropertyTable : PropertyMap
     public bool IsDeleted(int position) => _entries[position].IsDeleted;
 
     /// <summary>Gets the number of positions to enumerate (including the deleted ones: check <see cref="IsDeleted"/>).</summary>
-    public int Capacity => _count;
+    public int Capacity
+    {
+        get
+        {
+            if (_lazyIntrinsics is not null)
+            {
+                CreateLazyProperties();
+            }
+
+            return _count;
+        }
+    }
 
     /// <summary>Makes room for <paramref name="capacity"/> properties (the entries and the index are allocated once).</summary>
     public void EnsureCapacity(int capacity)
     {
+        if (_lazyIntrinsics is not null)
+        {
+            CreateLazyProperties();
+        }
+
+        if (_isIndexShared)
+        {
+            UnshareIndex();
+        }
+
         if (capacity > _entries.Length)
         {
             Array.Resize(ref _entries, capacity);
@@ -116,6 +226,16 @@ internal sealed class PropertyTable : PropertyMap
 
     public int Add(in PropertyKey key, JsValue value, PropertyFlags flags)
     {
+        if (_lazyIntrinsics is not null)
+        {
+            CreateLazyProperties();
+        }
+
+        if (_isIndexShared)
+        {
+            UnshareIndex();
+        }
+
         if (_count == _entries.Length)
         {
             if (_deletedCount > _count / 2)
@@ -126,7 +246,7 @@ internal sealed class PropertyTable : PropertyMap
 
             if (_count == _entries.Length)
             {
-                Array.Resize(ref _entries, _entries.Length * 2);
+                Array.Resize(ref _entries, Math.Max(4, _entries.Length * 2));
                 if (_hashes is not null)
                 {
                     Array.Resize(ref _hashes, _entries.Length);
@@ -170,6 +290,11 @@ internal sealed class PropertyTable : PropertyMap
 
     public void Remove(int position)
     {
+        if (_isIndexShared)
+        {
+            UnshareIndex();
+        }
+
         ref var entry = ref _entries[position];
         var key = PropertyKey.FromRaw(entry.KeyValue, entry.KeyIndex);
         if (_index is not null)
@@ -209,6 +334,11 @@ internal sealed class PropertyTable : PropertyMap
     /// <summary>Gets the keys that are array indices, in ascending order.</summary>
     public ReadOnlySpan<uint> GetSortedIndices()
     {
+        if (_lazyIntrinsics is not null)
+        {
+            CreateLazyProperties();
+        }
+
         if (_sortedIndices is null)
         {
             var count = 0;

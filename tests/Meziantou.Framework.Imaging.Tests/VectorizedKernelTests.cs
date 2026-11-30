@@ -5750,6 +5750,143 @@ public sealed class VectorizedKernelTests
         };
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1LevelsCostMatchesTheContextsOfTheSpecification()
+    {
+        var random = new Random(20261201);
+        for (var txSz = 0; txSz < Av1Constants.TxSizesAll; txSz++)
+        {
+            var adjTxSz = Av1Tables.AdjustedTxSize[txSz];
+            var bwl = (int)Av1Tables.TxWidthLog2[adjTxSz];
+            var width = 1 << bwl;
+            var height = (int)Av1Tables.TxHeight[adjTxSz];
+
+            // Any scan whose positions come after the ones above and on their left: the anti-diagonals
+            var scan = Enumerable.Range(0, width * height).OrderBy(pos => (pos >> bwl) + (pos & (width - 1))).ThenBy(pos => pos).Select(pos => (ushort)pos).ToArray();
+            for (var round = 0; round < 20; round++)
+            {
+                var eob = round < 4 ? round + 1 : random.Next(1, scan.Length + 1);
+                var levels = new int[eob];
+                for (var i = 0; i < eob; i++)
+                {
+                    levels[i] = random.Next(4) switch { 0 => 0, 1 => random.Next(-2, 3), 2 => random.Next(-20, 21), _ => random.Next(-5000, 5001) };
+                }
+
+                levels[^1] = levels[^1] is 0 ? -1 : levels[^1];
+                var baseEobCdf = RandomCdf(random, Av1CdfLayout.CoeffBaseEobSize, 1);
+                var baseCdf = RandomCdf(random, Av1CdfLayout.CoeffBaseSize, Av1Constants.SigCoefContexts);
+                var brCdf = RandomCdf(random, Av1CdfLayout.CoeffBrSize, Av1Constants.LevelContexts);
+
+                // get_coeff_base_ctx and the context of coeff_br (section 8.3.2), from the levels of the neighbors
+                var stride = width + 2;
+                var coded = new int[(height + 2) * stride];
+                var expected = 0;
+                for (var c = eob - 1; c >= 0; c--)
+                {
+                    var row = scan[c] >> bwl;
+                    var col = scan[c] & (width - 1);
+                    var level = Math.Min(Math.Abs(levels[c]), 15);
+                    if (c == eob - 1)
+                    {
+                        expected += Cost(baseEobCdf, 0, Math.Min(level, 3) - 1);
+                    }
+                    else
+                    {
+                        int[] neighbors = [coded[(row * stride) + col + 1], coded[((row + 1) * stride) + col], coded[((row + 1) * stride) + col + 1], coded[(row * stride) + col + 2], coded[((row + 2) * stride) + col]];
+                        var ctx = row == 0 && col == 0 ? 0 : Math.Min((neighbors.Sum(value => Math.Min(value, 3)) + 1) >> 1, 4) + Av1Tables.CoeffBaseCtxOffset[(((txSz * 5) + Math.Min(row, 4)) * 5) + Math.Min(col, 4)];
+                        expected += Cost(baseCdf, ctx * Av1CdfLayout.CoeffBaseSize, Math.Min(level, 3));
+                    }
+
+                    if (level > 2)
+                    {
+                        var mag = Math.Min((coded[(row * stride) + col + 1] + coded[((row + 1) * stride) + col] + coded[((row + 1) * stride) + col + 1] + 1) >> 1, 6);
+                        var ctx = row == 0 && col == 0 ? mag : row < 2 && col < 2 ? mag + 7 : mag + 14;
+                        var remaining = level - 3;
+                        for (var i = 0; i < 4; i++)
+                        {
+                            var symbol = Math.Min(remaining, 3);
+                            expected += Cost(brCdf, ctx * Av1CdfLayout.CoeffBrSize, symbol);
+                            remaining -= symbol;
+                            if (symbol < 3)
+                                break;
+                        }
+                    }
+
+                    coded[(row * stride) + col] = level;
+                }
+
+                var map = new byte[(height + Av1TileScratch.LevelMapPadding) * (width + Av1TileScratch.LevelMapPadding)];
+                Assert.Equal(expected, Av1TileCoder.GetLevelsCost2D<ushort>(baseEobCdf, baseCdf, brCdf, scan.AsSpan(0, eob), levels, map, Av1CoefficientContexts.GetPositions(txSz), bwl));
+            }
+        }
+
+        static int Cost(ushort[] cdf, int offset, int symbol) => Av1Cost.GetCost(cdf[offset + symbol] - (symbol == 0 ? 0 : cdf[offset + symbol - 1]));
+
+        static ushort[] RandomCdf(Random random, int size, int count)
+        {
+            var result = new ushort[size * count];
+            for (var i = 0; i < count; i++)
+            {
+                var values = Enumerable.Range(0, size - 2).Select(_ => (ushort)random.Next(1, 32768)).Order().Append((ushort)32768).ToArray();
+                values.CopyTo(result, i * size);
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void IncrementalWideSsimMatchesTheStatisticsOfWholeWindows()
+    {
+        var random = new Random(20261130);
+        foreach (var width in new[] { 1, 2, 3, 4, 5, 7, 8, 9, 13, 20, 64 })
+        {
+            foreach (var windowHeight in new[] { 1, 2, 5, 7 })
+            {
+                var windowWidth = Math.Min(7, width);
+                var rowLength = width * 4;
+                var expectedRing = Enumerable.Range(0, windowHeight * rowLength).Select(_ => NextValue(random)).ToArray();
+                var actualRing = expectedRing.Select(value => random.Next(3) == 0 ? value : NextValue(random)).ToArray();
+                var slid = new double[rowLength * 5];
+                WideSimilarityCalculator.ComputeColumnStatisticsScalar(expectedRing, actualRing, slid, windowRow: 0, windowHeight, rowLength);
+                var slidScalar = (double[])slid.Clone();
+                var whole = new double[rowLength * 5];
+                for (var windowRow = 1; windowRow < 20; windowRow++)
+                {
+                    var slot = (windowRow - 1) % windowHeight * rowLength;
+                    var expectedNext = Enumerable.Range(0, rowLength).Select(_ => NextValue(random)).ToArray();
+                    var actualNext = Enumerable.Range(0, rowLength).Select(_ => NextValue(random)).ToArray();
+                    WideSimilarityCalculator.SlideColumnStatistics(expectedRing.AsSpan(slot, rowLength), actualRing.AsSpan(slot, rowLength), expectedNext, actualNext, slid);
+                    WideSimilarityCalculator.SlideColumnStatisticsScalar(expectedRing.AsSpan(slot, rowLength), actualRing.AsSpan(slot, rowLength), expectedNext, actualNext, slidScalar);
+                    expectedNext.CopyTo(expectedRing, slot);
+                    actualNext.CopyTo(actualRing, slot);
+                    WideSimilarityCalculator.ComputeColumnStatisticsScalar(expectedRing, actualRing, whole, windowRow, windowHeight, rowLength);
+                    Assert.Equal(Array.ConvertAll(whole, BitConverter.DoubleToInt64Bits), Array.ConvertAll(slid, BitConverter.DoubleToInt64Bits));
+                    Assert.Equal(Array.ConvertAll(whole, BitConverter.DoubleToInt64Bits), Array.ConvertAll(slidScalar, BitConverter.DoubleToInt64Bits));
+
+                    var expectedSums = Enumerable.Range(0, 4).Select(_ => random.NextDouble() * 100).ToArray();
+                    var actualSums = (double[])expectedSums.Clone();
+                    var scalarSums = (double[])expectedSums.Clone();
+                    var colorRange = random.Next(2) == 0 ? 65535 : 4095;
+                    WideSimilarityCalculator.AccumulateWindowsScalar(whole, width, windowWidth, windowHeight, colorRange, 65535, expectedSums);
+                    WideSimilarityCalculator.AccumulateWindowsIncremental(whole, width, windowWidth, windowHeight, colorRange, 65535, actualSums);
+                    WideSimilarityCalculator.AccumulateWindowsIncrementalScalar(whole, width, windowWidth, windowHeight, colorRange, 65535, scalarSums);
+                    Assert.Equal(Array.ConvertAll(expectedSums, BitConverter.DoubleToInt64Bits), Array.ConvertAll(actualSums, BitConverter.DoubleToInt64Bits));
+                    Assert.Equal(Array.ConvertAll(expectedSums, BitConverter.DoubleToInt64Bits), Array.ConvertAll(scalarSums, BitConverter.DoubleToInt64Bits));
+                }
+            }
+        }
+
+        static double NextValue(Random random) => random.Next(5) switch
+        {
+            0 => 0,
+            1 => 65535,
+            _ => random.Next(65536),
+        };
+    }
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     private static float NextSimilarityValue(Random random) => random.Next(12) switch
     {

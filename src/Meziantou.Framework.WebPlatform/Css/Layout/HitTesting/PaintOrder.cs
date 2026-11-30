@@ -42,6 +42,12 @@ internal enum PaintItemPart : byte
     ReplacedContent,
 
     /// <summary>
+    /// The graphical items of a MathML box (the bars, the stretched glyphs), painted after its backgrounds and its text
+    /// (https://w3c.github.io/mathml-core/#stacking-contexts; only when the painting order is collected for the painting).
+    /// </summary>
+    MathItems,
+
+    /// <summary>
     /// The backplates of the text of the lines of a block container in forced colors mode
     /// (https://drafts.csswg.org/css-color-adjust-1/#forced), painted between the backgrounds of the blocks and the floats (only
     /// when the painting order is collected for the painting).
@@ -1378,6 +1384,12 @@ internal static class PaintOrder
             {
                 PaintChild(child);
             }
+        }
+
+        // https://w3c.github.io/mathml-core/#stacking-contexts: "The extra graphical items are painted after text and background"
+        if (markers && fragment is BoxFragment { MathData.PaintItems.Count: > 0 } math)
+        {
+            output.Add(new PaintItem(math) { Part = PaintItemPart.MathItems });
         }
 
         void PaintChild(Fragment child)

@@ -1293,6 +1293,29 @@ public sealed class ImageRendererTests
         Assert.Equal((Barcode2DType.DataMatrix, Barcode2DDecoder.Decode(barcode).Text), (result.Result.Type, result.Text));
     }
 
+    [Fact]
+    public void ReadBarcodes2D_PhotographOfADataMatrixWhoseDataLooksLikeAnAztecSymbol()
+    {
+        // A row and a column of this blurred 52x52 symbol, photographed at an angle, look like the bullseye of a compact
+        // Aztec symbol, but the modules around them do not (fuzz regression)
+        var text = "\uFFFD\uFFFDWW" + new string('\uFFFD', 50) + "WWWWWWWLORH;;";
+        var barcode = Barcode2D.CreateDataMatrix(text);
+        using var image = barcode.ToImage(new Barcode2DRenderOptions { ModuleSize = 3 });
+        var size = image.Width;
+        var offset = size / 5d;
+        var transform = ProjectiveTransform.CreateFromQuadrilateral(
+            new RectangleD(0, 0, size, size),
+            new PointD(offset, offset),
+            new PointD(size - offset, offset),
+            new PointD(size - (79 / 255d * offset), size - (82 / 255d * offset)),
+            new PointD(76 / 255d * offset, size - (68 / 255d * offset)));
+        image.Transform(transform, new TransformOptions { BackgroundColor = Rgba64.FromRgba32(Colors.White) });
+        image.GaussianBlur(87 / 255d * 3 * 0.6);
+
+        // The reader may not read the Data Matrix symbol of this photograph, but there is no Aztec symbol to read
+        Assert.DoesNotContain(image.ReadBarcodes2D(), result => result.Result.Type is Barcode2DType.Aztec);
+    }
+
     [Theory]
     [InlineData("Same label", "Same label", false)]
     [InlineData("Upper label", "Lower label", false)]

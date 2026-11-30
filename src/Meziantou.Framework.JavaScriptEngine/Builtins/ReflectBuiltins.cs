@@ -26,7 +26,6 @@ internal static class ReflectBuiltins
         var reflect = new JsObject(intrinsics.ObjectPrototype);
         realm.DefineMethods(reflect, ReflectMethods);
         reflect.DefineBuiltIn(WellKnownSymbols.ToStringTag, "Reflect", PropertyFlags.Configurable);
-        intrinsics.AddGlobal("Reflect", reflect);
         return reflect;
     }
 

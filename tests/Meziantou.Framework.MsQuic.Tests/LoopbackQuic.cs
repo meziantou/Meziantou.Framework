@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using TestUtilities;
 
 namespace Meziantou.Framework.MsQuic.Tests;
 
@@ -22,6 +23,7 @@ internal sealed class LoopbackQuic : IAsyncDisposable
 
     public static async Task<LoopbackQuic> StartAsync(Action<MsQuicServerConnectionOptions>? configureServer = null)
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         var certificate = CreateCertificate();

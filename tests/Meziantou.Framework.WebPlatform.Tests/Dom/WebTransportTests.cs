@@ -8,6 +8,7 @@ using Meziantou.Framework.MsQuic;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebTransport;
+using TestUtilities;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Dom;
 
@@ -56,6 +57,7 @@ public sealed class WebTransportTests : IDisposable
     [Fact]
     public async Task WebTransport_ExchangesStreamsAndDatagramsWithAServer()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -158,6 +160,7 @@ public sealed class WebTransportTests : IDisposable
     [Fact]
     public async Task WebTransport_CloseResetsTheOpenStreams()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

@@ -582,7 +582,7 @@ internal sealed partial class TableLayoutAlgorithm
         var result = new CellLayout(cell)
         {
             InlineSize = inlineSize,
-            Alignment = GetAlignment(cell.Box, cellStyle),
+            Alignment = GetAlignment(cell.Box, cellStyle) is var alignment && alignment == TableCellAlignment.Baseline ? MathTableAlignment.GetRowAlignment(cell) ?? alignment : alignment,
             IsUnsafeAlignment = cellStyle.Alignment.AlignContent is { Overflow: OverflowAlignment.Unsafe, Keyword: not AlignmentKeyword.Normal },
         };
         var space = GetCellSpace(cell, inlineSize, contentInlineSize) with { MeasuresIntrinsicBlockSize = true, IsRestrictedTableCell = isRestricted };

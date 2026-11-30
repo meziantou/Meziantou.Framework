@@ -37,6 +37,36 @@ Assert.Equal(300, sidebar.GetBoundingClientRect().Width);
 ```
 <!-- endref -->
 
+## Formulas
+
+The `math` elements are laid out with MathML Core, as in the browsers, and with these features of MathML that the
+browsers do not all have:
+
+- `menclose` draws its notations: `box`, `roundedbox`, `circle`, `longdiv`, `actuarial`, the sides, the strikes and the arrows.
+- `columnalign`, `rowalign` and `align` align the contents of an `mtable`.
+- `overflow="linebreak"` on a `math` element breaks a formula that is too wide before its operators (after them with
+  `linebreakstyle="after"`). `linebreak="newline"` on an `mo` or an `mspace` always starts a new line. Without these
+  attributes, a wide formula overflows its container.
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Css/Layout/MathLayoutTests.cs;region=WebPlatform_MathLineBreaking;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var context = new BrowsingContext();
+var document = context.Navigate("https://example.com/", _ => """
+    <!DOCTYPE html>
+    <div style="width: 100px">
+      <math display="block" overflow="linebreak">
+        <mtext>first term</mtext><mo>+</mo><mtext id="second">second term</mtext>
+      </math>
+    </div>
+    """);
+
+// The formula is too wide: the operator and the second term are on the next line
+var first = document.QuerySelector("mtext")!.GetBoundingClientRect();
+var second = document.GetElementById("second")!.GetBoundingClientRect();
+Assert.True(second.Top >= first.Bottom);
+```
+<!-- endref -->
+
 ## The geometry APIs
 
 | API | Returns |

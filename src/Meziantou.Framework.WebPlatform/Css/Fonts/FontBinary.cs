@@ -71,6 +71,10 @@ internal static class OpenTypeTag
     public const uint Halt = 0x68616C74; // halt
     public const uint Vhal = 0x7668616C; // vhal
     public const uint RightToLeftMirroredForms = 0x72746C6D; // rtlm
+    public const uint ScriptStyleAlternates = 0x73737479; // ssty
+    public const uint MathScript = 0x6D617468; // math
+    public const uint DotlessForms = 0x64746C73; // dtls
+    public const uint FlattenedAccentForms = 0x666C6163; // flac
 
     // The registered variation axes (https://learn.microsoft.com/typography/opentype/spec/dvaraxisreg)
     public const uint WeightAxis = 0x77676874; // wght

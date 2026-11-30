@@ -692,9 +692,9 @@ itself.
 - A stroke (`-webkit-text-stroke`, the `stroke` of an SVG text, `strokeText()`) does not draw the color glyphs, as in the
   browsers.
 
-The color glyphs are painted in the text fragments (with their emphasis marks), the SVG texts and the texts of the 2D
+The color glyphs are painted in the text fragments (with their emphasis marks), the MathML stretched glyphs, the SVG texts and the texts of the 2D
 canvases (with the default palette of the font: a canvas has no `font-palette`). They are not painted in the texts drawn by
-the native appearance of the form controls nor in the MathML stretched glyphs. The paint graphs of `COLR` version 1 and
+the native appearance of the form controls. The paint graphs of `COLR` version 1 and
 the bitmap and SVG color glyphs are not resolved by the painting: their glyphs are drawn as the other glyphs are (the
 Imaging backend draws the `COLR` version 1 and the bitmap glyphs with their colors, and the SVG glyphs as their outlines).
 

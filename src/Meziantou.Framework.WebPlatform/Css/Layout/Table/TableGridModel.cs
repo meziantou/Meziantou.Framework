@@ -324,6 +324,11 @@ internal sealed class TableGridModel
                 var (rowSpan, columnSpan) = GetSpans(cellBox);
                 rowSpan = rowSpan == 0 ? remainingRows : Math.Min(rowSpan, remainingRows);
                 var cell = new TableCell(cellBox, rowIndex, column, rowSpan, columnSpan);
+                if (cellBox.MathTableColumn != column && cellBox.Element is MathMLElement)
+                {
+                    cellBox.MathTableColumn = column;
+                }
+
                 model.Cells.Add(cell);
                 for (var i = column; i < column + columnSpan; i++)
                 {

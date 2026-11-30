@@ -491,6 +491,7 @@ namespace Meziantou.Framework.Fonts
         public bool HasLegacyKerning { get => throw null; }
         public bool HasMathConstants { get => throw null; }
         public bool HasMathTable { get => throw null; }
+        public bool HasMathVariants { get => throw null; }
         public bool HasOs2 { get => throw null; }
         public bool HasPost { get => throw null; }
         public bool HasSvgGlyphs { get => throw null; }
@@ -822,6 +823,7 @@ namespace Meziantou.Framework.Fonts
         public static readonly uint DefaultScript;
         public static (Meziantou.Framework.Fonts.GlyphPosition First, Meziantou.Framework.Fonts.GlyphPosition Second) GetPairAdjustment(Meziantou.Framework.Fonts.FontFace face, uint feature, int first, int second, uint scriptTag) => throw null;
         public static int GetSingleSubstitution(Meziantou.Framework.Fonts.FontFace face, uint feature, int glyph, uint scriptTag) => throw null;
+        public static int GetSingleSubstitution(Meziantou.Framework.Fonts.FontFace face, uint feature, int glyph, uint scriptTag, uint value) => throw null;
         public static bool HasFeature(Meziantou.Framework.Fonts.FontFace face, bool isPositioning, uint feature) => throw null;
         public static bool HasFeature(Meziantou.Framework.Fonts.FontFace face, bool isPositioning, Meziantou.Framework.UnicodeScript script, uint feature) => throw null;
         public static bool HasVerticalAlternate(Meziantou.Framework.Fonts.FontFace face, int glyph) => throw null;

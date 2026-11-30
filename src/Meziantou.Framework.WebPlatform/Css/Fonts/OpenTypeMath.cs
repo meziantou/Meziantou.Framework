@@ -20,6 +20,9 @@ internal sealed class OpenTypeMath
     /// <summary>Whether the table has the MathConstants subtable.</summary>
     public bool HasConstants => _face.HasMathConstants;
 
+    /// <summary>Whether the table has the MathVariants subtable.</summary>
+    public bool HasVariants => _face.HasMathVariants;
+
     /// <summary>The scale of the first level of scripts, as a percentage.</summary>
     public int ScriptPercentScaleDown => GetConstant(MathConstant.ScriptPercentScaleDown);
 

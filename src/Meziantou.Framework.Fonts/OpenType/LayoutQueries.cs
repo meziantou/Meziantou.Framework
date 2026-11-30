@@ -86,7 +86,19 @@ public static class LayoutQueries
     /// <param name="glyph">The glyph.</param>
     /// <param name="scriptTag">The OpenType tag of the script, whose default language system is used; else the one of <c>DFLT</c>, <c>dflt</c> or <c>latn</c>.</param>
     /// <exception cref="InvalidFontException">The <c>GSUB</c> table is malformed.</exception>
-    public static int GetSingleSubstitution(FontFace face, uint feature, int glyph, uint scriptTag)
+    public static int GetSingleSubstitution(FontFace face, uint feature, int glyph, uint scriptTag) => GetSingleSubstitution(face, feature, glyph, scriptTag, uint.MaxValue);
+
+    /// <summary>
+    /// Gets the glyph the lookups of a feature of the <c>GSUB</c> table substitute for a glyph, or the glyph itself when the
+    /// feature does not substitute it by one glyph.
+    /// </summary>
+    /// <param name="face">The font.</param>
+    /// <param name="feature">The tag of the feature.</param>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="scriptTag">The OpenType tag of the script, whose default language system is used; else the one of <c>DFLT</c>, <c>dflt</c> or <c>latn</c>.</param>
+    /// <param name="value">The value of the feature: the alternate an alternate substitution selects, counted from 1.</param>
+    /// <exception cref="InvalidFontException">The <c>GSUB</c> table is malformed.</exception>
+    public static int GetSingleSubstitution(FontFace face, uint feature, int glyph, uint scriptTag, uint value)
     {
         if (face.Gsub is not { } gsub)
             return glyph;
@@ -96,6 +108,7 @@ public static class LayoutQueries
             return glyph;
 
         var buffer = CreateBuffer(face, [glyph]);
+        buffer.Info[0].Mask = value;
         var applier = new LayoutApplier(buffer, face);
         applier.SetGlyphClasses();
         applier.Begin(gsub, face.GsubData, isPositioning: false, isRightToLeft: false);

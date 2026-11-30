@@ -21,7 +21,17 @@ internal readonly record struct MathStretchConstraint(MathStretchAxis Axis, doub
 /// <param name="Glyph">The shaped glyph, or null for a rule.</param>
 /// <param name="Baseline">The alphabetic baseline of the glyph, from the top of <paramref name="Rect"/>.</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct MathPaintItem(PhysicalRect Rect, MathShapedGlyph? Glyph, double Baseline);
+internal readonly record struct MathPaintItem(PhysicalRect Rect, MathShapedGlyph? Glyph, double Baseline)
+{
+    /// <summary>The notation of menclose drawn in <see cref="Rect"/>, or <see cref="MathEncloseShape.None"/> for a rule or a glyph.</summary>
+    public MathEncloseShape Shape { get; init; }
+
+    /// <summary>Whether <see cref="Shape"/> is drawn mirrored around the center of <see cref="Rect"/> (right-to-left math).</summary>
+    public bool IsMirrored { get; init; }
+
+    /// <summary>The thickness of the stroke of <see cref="Shape"/>.</summary>
+    public double Thickness { get; init; }
+}
 
 /// <summary>The metrics of a MathML box laid out by the math layout (see <see cref="BoxFragment.MathData"/>), for its border box.</summary>
 internal sealed class MathFragmentData
@@ -86,6 +96,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
     private sealed class MathLayoutState
     {
         public MathStretchConstraint? Stretch;
+        public bool FlattensAccent;
         public double? AvailableInlineSize;
         public MathContent? Content;
         public double ContentInlineStart;
@@ -123,7 +134,14 @@ internal sealed partial class MathFormattingContext : FormattingContext
 
     /// <summary>A graphical item of the math content: a rule (Glyph null) or a glyph, its inline offset and its block offset from the baseline (of the top of the rule, or of the baseline of the glyph).</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct MathItem(double InlineOffset, double BlockOffset, double InlineSize, double BlockSize, MathShapedGlyph? Glyph, bool SpansContentBox = false);
+    private readonly record struct MathItem(double InlineOffset, double BlockOffset, double InlineSize, double BlockSize, MathShapedGlyph? Glyph, bool SpansContentBox = false)
+    {
+        public MathEncloseShape Shape { get; init; }
+
+        public bool IsMirrored { get; init; }
+
+        public double Thickness { get; init; }
+    }
 
     /// <summary>The math content box of a box (https://w3c.github.io/mathml-core/#dfn-math-content-box).</summary>
     private sealed class MathContent
@@ -164,6 +182,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
         var state = box.LayoutState as MathLayoutState ?? new MathLayoutState();
         box.LayoutState = state;
         state.Stretch = space.MathStretch;
+        state.FlattensAccent = space.MathFlattensAccent;
         state.Content = null;
 
         // The available inline size of the children (the wrapping of the token elements): the one of the box, not its specified
@@ -243,7 +262,18 @@ internal sealed partial class MathFormattingContext : FormattingContext
         // https://w3c.github.io/mathml-core/#layout-algorithms: "the inline-start and block-start edges of the math content box are
         // aligned with the ones of the content box", or their middles for the centered contents (a safe centering for a block-level
         // math root, as in the browsers: the contents wider than the box are start-aligned, so that they can be reached by scrolling)
+        // The anonymous mrow of an mtd is aligned in its cell by columnalign
         var centering = math.Centered ? (content.InlineSize - math.InlineSize) / 2 : 0;
+        if (isBlockLevelRoot)
+        {
+            centering = MathTableAlignment.GetColumnAlignment(box) switch
+            {
+                MathColumnAlignment.Left => box.Style.Layout.Direction != Direction.Rtl ? 0 : 2 * centering,
+                MathColumnAlignment.Right => box.Style.Layout.Direction != Direction.Rtl ? 2 * centering : 0,
+                _ => centering,
+            };
+        }
+
         var inlineStart = content.Offset.Inline + (isBlockLevelRoot ? Math.Max(0, centering) : centering);
         var baseline = content.Offset.Block + math.Ascent;
         state.ContentInlineStart = inlineStart;
@@ -303,7 +333,8 @@ internal sealed partial class MathFormattingContext : FormattingContext
         return kind switch
         {
             MathBoxKind.Token => LayoutToken(context, box),
-            MathBoxKind.Operator => LayoutOperator(context, box, stretch),
+            MathBoxKind.Operator => LayoutOperator(context, box, stretch, flattensAccent: (box.LayoutState as MathLayoutState)?.FlattensAccent ?? false),
+            MathBoxKind.Enclose => LayoutEnclose(context, box, stretch, mode),
             MathBoxKind.Space => LayoutSpace(box),
             MathBoxKind.Fraction => LayoutFraction(context, box, stretch, mode),
             MathBoxKind.SquareRoot => LayoutSquareRoot(context, box, mode),
@@ -350,7 +381,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
     /// Measures a child: lays it out (with a stretch size constraint) in the layout mode, or uses its min-content or max-content
     /// contribution in the intrinsic modes. Returns the metrics of its margin box.
     /// </summary>
-    private static MathChild Measure(LayoutContext context, ContainerBox parent, ContainerBox child, MathStretchConstraint? stretch, MathMode mode)
+    private static MathChild Measure(LayoutContext context, ContainerBox parent, ContainerBox child, MathStretchConstraint? stretch, MathMode mode, bool flattensAccent = false)
     {
         var (core, properties) = GetOperator(child);
         var writingDirection = WritingDirection.FromStyle(parent.Style.Layout);
@@ -377,6 +408,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
             IsInlineSizeIndefinite = double.IsPositiveInfinity(available),
             AutoInlineSizeIsFitContent = true,
             MathStretch = stretch,
+            MathFlattensAccent = flattensAccent,
         };
 
         var fragment = context.LayoutBox(child, space);
@@ -384,11 +416,12 @@ internal sealed partial class MathFormattingContext : FormattingContext
         var size = writingDirection.ToLogical(fragment.Size);
 
         // The alphabetic baseline of a box that is not a MathML box is its first baseline (the block-end edge without baseline);
-        // the center of a table is aligned with the math axis (https://w3c.github.io/mathml-core/#table-or-matrix-mtable)
+        // the center of a table is aligned with the math axis (https://w3c.github.io/mathml-core/#table-or-matrix-mtable), unless
+        // its align attribute aligns something else
         double baseline;
         if (child.Kind == ContainerBoxKind.TableWrapper && child.Element is { NamespaceUri: Namespaces.MathML, LocalName: "mtable" })
         {
-            baseline = (size.Block / 2) + MathFontParameters.Get(child.Style).AxisHeight;
+            baseline = MathTableAlignment.GetBaseline(child, fragment, MathFontParameters.Get(child.Style).AxisHeight);
         }
         else
         {
@@ -433,6 +466,14 @@ internal sealed partial class MathFormattingContext : FormattingContext
         var kind = MathLayoutBoxes.GetKind(child);
         if (kind is not (MathBoxKind.Token or MathBoxKind.Operator))
             return 0;
+
+        // A large operator is drawn with the glyph of its display size, which has its own italic correction
+        if (kind == MathBoxKind.Operator && GetOperatorGlyph(child) is var (parameters, operatorGlyph, codePoint)
+            && GetOperator(child).Properties is { IsStretchy: false, IsLargeOp: true } && !IsCompact(child)
+            && ShapeLargeOperator(parameters, operatorGlyph, codePoint) is { } largeOperator)
+        {
+            return largeOperator.ItalicCorrection;
+        }
 
         return GetTokenGlyph(child) is var (font, glyph, emSize) && font.Font.MathTable?.GetItalicsCorrection(glyph) is { } italic ? italic * emSize / font.Font.UnitsPerEm : 0;
     }
@@ -503,7 +544,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
                 var top = item.Glyph is { } glyph ? state.BaselineOffset + item.BlockOffset - glyph.Ascent : state.BaselineOffset + item.BlockOffset;
                 var blockSize = item.Glyph is { } shaped ? shaped.Ascent + shaped.Descent : item.BlockSize;
                 var rect = writingDirection.ToPhysical(new LogicalRect(new LogicalOffset(inlineOffset, top), new LogicalSize(inlineSize, blockSize)), fragment.Size);
-                items.Add(new MathPaintItem(rect, item.Glyph, item.Glyph is { } g ? g.Ascent : 0));
+                items.Add(new MathPaintItem(rect, item.Glyph, item.Glyph is { } g ? g.Ascent : 0) { Shape = item.Shape, IsMirrored = item.IsMirrored, Thickness = item.Thickness });
             }
         }
 

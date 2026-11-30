@@ -38,7 +38,11 @@ internal sealed partial class ComputedStyle
         "font-size", "font-family", "zoom", "direction", "writing-mode", "text-orientation", "letter-spacing", "word-spacing", "font-kerning",
         "text-rendering", "font-feature-settings", "font-variant-ligatures", "font-variant-caps", "font-variant-numeric", "font-variant-east-asian",
         "font-variant-position", "font-variant-alternates", "font-language-override", "font-synthesis-small-caps", "font-synthesis-position",
-        "font-variant-emoji", "text-justify", "text-align-all", "text-align-last", "all",
+        "font-variant-emoji", "text-justify", "text-align-all", "text-align-last",
+
+        // The ssty and dtls features of the math (TextShapingOptions.GetMathFeatures): the user agent style sheet declares
+        // math-shift on the base of an accented mover or munderover
+        "math-depth", "math-shift", "all",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     private FontFallbackList? _fonts;

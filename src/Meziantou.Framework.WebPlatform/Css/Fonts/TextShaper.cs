@@ -577,6 +577,7 @@ internal static partial class TextShaper
         try
         {
             SharedTextShaper.Shape(buffer, face, script, languages, shapedRightToLeft, CollectionsMarshal.AsSpan(shapingFeatures), isVertical, workspace.Scratch, workspace.Cache, areCharactersMirrored: true);
+            SubstituteMathForms(buffer, font.Font, face, features);
             if (isVertical)
             {
                 // The shaper places an upright glyph by its vertical origin; the painting places it in the line itself (the
@@ -797,6 +798,35 @@ internal static partial class TextShaper
     /// control characters are rendered visibly, https://drafts.csswg.org/css-text-4/#white-space-processing).
     /// </summary>
     internal static bool IsLineSeparator(int codePoint) => codePoint is '\n' or 0x2028 or 0x2029;
+
+    /// <summary>
+    /// Applies the <c>ssty</c> and <c>dtls</c> features of the script <c>math</c> (the fonts usually define them in this script
+    /// only, which is the script of no character) to the glyphs of a run.
+    /// </summary>
+    private static void SubstituteMathForms(GlyphBuffer buffer, OpenTypeFont font, SharedFontFace face, FontFeatureList? features)
+    {
+        if (features is null)
+            return;
+
+        foreach (var feature in (ReadOnlySpan<uint>)[OpenTypeTag.DotlessForms, OpenTypeTag.ScriptStyleAlternates])
+        {
+            if (features.GetValue(feature) is not (> 0 and var value))
+                continue;
+
+            var info = buffer.Info;
+            var positions = buffer.Positions;
+            for (var i = 0; i < buffer.Length; i++)
+            {
+                var glyph = (ushort)info[i].Glyph;
+                var substitute = font.GetMathSubstitution(glyph, feature, Math.Min(value, 2));
+                if (substitute == glyph)
+                    continue;
+
+                info[i].Glyph = substitute;
+                positions[i].XAdvance += face.GetAdvanceWidth(substitute) - face.GetAdvanceWidth(glyph);
+            }
+        }
+    }
 
     /// <summary>Adds the features of a list to the features of a run, in their order.</summary>
     private static void AddFeatures(List<ShapingFeature> features, FontFeatureList? list)

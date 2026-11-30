@@ -33,7 +33,8 @@ Assert.True(robots.IsAllowed("MyCrawler", "/about"));
 ```
 <!-- endref -->
 
-The length is the length of the pattern as written in the file, wildcards included.
+The length is the number of UTF-8 octets of the pattern, wildcards included. A
+[percent-encoded](#percent-encoding) octet counts as one, so equivalent patterns have the same length.
 
 ## Prefixes, case and query strings
 
@@ -60,10 +61,43 @@ Assert.True(robots.IsAllowed("MyCrawler", new Uri("https://example.com/products"
 <!-- endref -->
 
 - `Disallow: /search` blocks `/search-results` too. End the pattern with `/` or `$` to block less.
-- The comparison is case-sensitive and character by character: the parser does not decode percent-encoded characters,
-  so write the path as your crawler requests it.
+- The comparison is case-sensitive. [Percent-encoding](#percent-encoding) is normalized first.
 - The query string is part of the path. With a `Uri`, [IsAllowed](cref:Meziantou.Framework.RobotsTxt.RobotsFile.IsAllowed) checks its path and query; with a relative `Uri`, it
   checks the original string.
+
+## Percent-encoding
+
+Rules and paths are normalized before they are compared, as
+[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.2.2) requires, so both can be written encoded or not:
+
+<!-- ref:../../tests/Meziantou.Framework.RobotsTxt.Tests/RobotsFileTests.cs;region=RobotsFile_PercentEncoding;format=md-fenced-code-block;dedent=true -->
+```csharp
+var robots = RobotsFile.Parse("""
+    User-agent: *
+    Disallow: /café
+    Disallow: /foo/bar/baz
+    Disallow: /a%2Fb
+    """);
+
+// Non-ASCII characters match their percent-encoded UTF-8 octets
+Assert.False(robots.IsAllowed("MyCrawler", "/caf%C3%A9"));
+Assert.False(robots.IsAllowed("MyCrawler", new Uri("https://example.com/café")));
+
+// Characters that do not need to be encoded match their encoded form
+Assert.False(robots.IsAllowed("MyCrawler", "/foo/bar/%62%61%7A"));
+
+// The case of the hexadecimal digits is not significant
+Assert.False(robots.IsAllowed("MyCrawler", "/a%2fb"));
+
+// An encoded slash is not a path separator
+Assert.True(robots.IsAllowed("MyCrawler", "/a/b"));
+```
+<!-- endref -->
+
+- `/`, `?`, `&` and `=` structure a URL: their encoded form is a different character. In the query of a path, `/` and
+  `?` are ordinary characters and match their encoded form.
+- Every other character matches its encoded form.
+- Write `%2A` to match a literal `*`, and `%24` to match a literal `$` at the end of a pattern.
 
 ## Wildcards and end anchors
 

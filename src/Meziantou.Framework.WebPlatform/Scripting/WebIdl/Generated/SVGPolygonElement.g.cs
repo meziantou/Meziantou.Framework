@@ -19,8 +19,8 @@ internal static class Binding_SVGPolygonElement<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_points(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPolygonElement>(t, Binding); return r.Wrap(o.Points); }
-    private static TValue Get_animatedPoints(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPolygonElement>(t, Binding); return r.Wrap(o.AnimatedPoints); }
+    private static TValue Get_points(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPolygonElement>(t, Binding); return r.WrapFor(o, t, o.Points); }
+    private static TValue Get_animatedPoints(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPolygonElement>(t, Binding); return r.WrapFor(o, t, o.AnimatedPoints); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "points", Get_points, null);

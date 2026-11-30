@@ -26,7 +26,7 @@ internal static class Binding_NavigationDestination<TAdapter, TValue> where TAda
     private static TValue Op_getState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationDestination>(t, Binding);
-        var result = o.GetState(); return r.ToJs((object?)result);
+        var result = o.GetState(); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

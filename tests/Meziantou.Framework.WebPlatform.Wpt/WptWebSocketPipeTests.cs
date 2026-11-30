@@ -17,8 +17,10 @@ public sealed class WptWebSocketPipeTests
         Assert.True(pipe.WaitForCloseFrameReadAsync().IsCompleted);
     }
 
-    [Fact]
-    public async Task CloseFrame_WaitsUntilTheWholeFrameIsRead()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CloseFrame_WaitsUntilTheFrameIsProcessed(bool readsMore)
     {
         var pipe = new WptWebSocketPipe();
         await pipe.WriteAsync(new byte[] { 1, 2, 3 }, CancellationToken);
@@ -30,7 +32,20 @@ public sealed class WptWebSocketPipeTests
         Assert.Equal(4, await pipe.ReadAsync(new byte[4], CancellationToken));
         Assert.False(waiting.IsCompleted);
 
+        // The frame is read, but its task is not queued yet
         Assert.Equal(1, await pipe.ReadAsync(new byte[4], CancellationToken));
+        Assert.False(waiting.IsCompleted);
+
+        if (readsMore)
+        {
+            var reading = pipe.ReadAsync(new byte[4], CancellationToken);
+            Assert.False(reading.IsCompleted);
+        }
+        else
+        {
+            pipe.OnCloseFrameProcessed();
+        }
+
         await waiting.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
         Assert.True(pipe.WaitForCloseFrameReadAsync().IsCompleted);
     }

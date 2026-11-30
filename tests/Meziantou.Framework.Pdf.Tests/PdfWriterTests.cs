@@ -342,6 +342,67 @@ public sealed class PdfWriterTests
     }
 
     [Fact]
+    public void SaveReplacesTheContentOfAnExistingFile()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("file.pdf");
+        var document = CreateRichDocument();
+        File.WriteAllBytes(path, new byte[1_000_000]);
+
+        document.Save(path);
+
+        Assert.Equal(document.ToByteArray(), File.ReadAllBytes(path));
+        Assert.Equal([path.Value], Directory.GetFiles(directory.FullPath));
+    }
+
+    [Fact]
+    public void SaveKeepsAFileThatCannotBeOpened()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("file.pdf");
+        File.WriteAllText(path, "content");
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            CreateRichDocument().Save(path);
+
+            // A privileged user of Unix can write to a read-only file
+            Assert.False(OperatingSystem.IsWindows());
+            Assert.True(Environment.IsPrivilegedProcess);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Assert.Equal("content", File.ReadAllText(path));
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveDeletesOnlyTheFileItCreatesWhenTheSerializationFails(bool exists)
+    {
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.GetFullPath("file.pdf");
+        if (exists)
+        {
+            File.WriteAllText(path, "content");
+        }
+
+        // The data of the streams of the document cannot be read anymore
+        var input = new MemoryStream(CreateRichDocument().ToByteArray(new PdfSaveOptions { UseObjectStreams = false }));
+        var document = PdfDocument.OpenSeekable(input);
+        input.Dispose();
+
+        Assert.ThrowsAny<Exception>(() => document.Save(path));
+
+        Assert.Equal(exists, File.Exists(path));
+    }
+
+    [Fact]
     public void LargeDocumentsAreWrittenThroughABoundedBuffer()
     {
         var document = new PdfDocument();

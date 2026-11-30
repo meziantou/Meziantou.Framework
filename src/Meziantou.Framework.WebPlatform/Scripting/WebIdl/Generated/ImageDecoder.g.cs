@@ -22,12 +22,12 @@ internal static class Binding_ImageDecoder<TAdapter, TValue> where TAdapter : st
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.FromString(o.Type); }
     private static TValue Get_complete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.FromBoolean(o.Complete); }
     private static TValue Get_completed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.ToPromise(o.Completed); }
-    private static TValue Get_tracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.Wrap(o.Tracks); }
+    private static TValue Get_tracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.WrapFor(o, t, o.Tracks); }
     private static TValue Op_decode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecodeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_ImageDecodeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_ImageDecodeOptions(r, a[0]);
-        var result = o.Decode(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_ImageDecodeResult(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.Decode(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_ImageDecodeResult(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_reset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

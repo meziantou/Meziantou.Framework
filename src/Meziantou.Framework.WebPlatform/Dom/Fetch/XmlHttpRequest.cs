@@ -182,7 +182,7 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
 
         method = FetchHeaders.NormalizeMethod(method);
         var environment = RelevantEnvironment;
-        var parsedUrl = (environment is null ? UrlParser.Parse(url, baseUrl: null) : Html.Reflection.EncodingParseUrl(environment, url))
+        var parsedUrl = (environment is null ? UrlParser.Parse(url, baseUrl: null) : Html.Reflection.EncodingParseUrl(environment, url))?.FromScript()
             ?? throw DomException.Syntax($"The URL '{url}' is invalid");
 
         if (setCredentials && parsedUrl.Host is not null)

@@ -1131,7 +1131,7 @@ internal sealed partial class ComputedStyle
             return value;
 
         const double Ratio = CssValueComputer.MonospaceMediumFontSize / CssValueComputer.MediumFontSize;
-        return CssValueComputer.FormatPixels(isMonospace ? pixels * Ratio : pixels / Ratio);
+        return CssValueComputer.FormatPixels(CssValueComputer.ClampFontSize(isMonospace ? pixels * Ratio : pixels / Ratio));
     }
 
     /// <summary>

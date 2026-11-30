@@ -18,13 +18,13 @@ internal static class Binding_AnimationTimeline<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_currentTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding); return r.ToJs((object?)o.CurrentTime); }
-    private static TValue Get_duration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding); return r.ToJs((object?)o.Duration); }
+    private static TValue Get_currentTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding); var result = o.CurrentTime; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_duration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding); var result = o.Duration; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_play(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)(global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)null : (r.IsNullOrUndefined(a[0]) ? (global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect>(a[0], "AnimationEffect"));
-        var result = o.Play(a0); return r.Wrap(result);
+        var result = o.Play(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

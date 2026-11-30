@@ -19,8 +19,8 @@ internal static class Binding_SVGFEDistantLightElement<TAdapter, TValue> where T
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_azimuth(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEDistantLightElement>(t, Binding); return r.Wrap(o.Azimuth); }
-    private static TValue Get_elevation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEDistantLightElement>(t, Binding); return r.Wrap(o.Elevation); }
+    private static TValue Get_azimuth(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEDistantLightElement>(t, Binding); return r.WrapFor(o, t, o.Azimuth); }
+    private static TValue Get_elevation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEDistantLightElement>(t, Binding); return r.WrapFor(o, t, o.Elevation); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "azimuth", Get_azimuth, null);

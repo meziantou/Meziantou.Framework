@@ -18,18 +18,18 @@ internal static class Binding_LayoutChild<TAdapter, TValue> where TAdapter : str
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_styleMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding); return r.Wrap(o.StyleMap); }
+    private static TValue Get_styleMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding); return r.WrapFor(o, t, o.StyleMap); }
     private static TValue Op_intrinsicSizes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding);
-        var result = o.IntrinsicSizes(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.IntrinsicSizes(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_layoutNextFragment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (global::Meziantou.Framework.WebPlatform.Dom.LayoutConstraintsOptions?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_LayoutConstraintsOptions(r, a[0]) : default;
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken?)(r.IsNullOrUndefined(a[1]) ? (global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken>(a[1], "ChildBreakToken")) : default;
-        var result = o.LayoutNextFragment((has0 ? a0 : (global::Meziantou.Framework.WebPlatform.Dom.LayoutConstraintsOptions?)null), (has1 ? a1 : (global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken?)null)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.LayoutNextFragment((has0 ? a0 : (global::Meziantou.Framework.WebPlatform.Dom.LayoutConstraintsOptions?)null), (has1 ? a1 : (global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken?)null)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

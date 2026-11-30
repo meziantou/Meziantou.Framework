@@ -26,14 +26,14 @@ internal static class Binding_USB<TAdapter, TValue> where TAdapter : struct, glo
     private static TValue Op_getDevices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Usb>(t, Binding);
-        var result = o.GetDevices(); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetDevices(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_requestDevice(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Usb>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("requestDevice", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_UsbDeviceRequestOptions(r, a[0]);
-        var result = o.RequestDevice(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestDevice(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

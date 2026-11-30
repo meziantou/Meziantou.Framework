@@ -24,7 +24,7 @@ internal static class Binding_CSSFunctionRule<TAdapter, TValue> where TAdapter :
     private static TValue Op_getParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFunctionRule>(t, Binding);
-        var result = o.GetParameters(); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_Om_CssFunctionParameter(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetParameters(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_Om_CssFunctionParameter(r, dictionaryValue) : r.Adapter.Null));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

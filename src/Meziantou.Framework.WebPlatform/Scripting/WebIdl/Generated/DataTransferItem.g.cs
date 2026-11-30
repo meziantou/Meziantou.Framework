@@ -30,17 +30,17 @@ internal static class Binding_DataTransferItem<TAdapter, TValue> where TAdapter 
     private static TValue Op_getAsFile(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DataTransferItem>(t, Binding);
-        var result = o.GetAsFile(); return r.Wrap(result);
+        var result = o.GetAsFile(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_webkitGetAsEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DataTransferItem>(t, Binding);
-        var result = o.WebkitGetAsEntry(); return r.Wrap(result);
+        var result = o.WebkitGetAsEntry(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getAsFileSystemHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DataTransferItem>(t, Binding);
-        var result = o.GetAsFileSystemHandle(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetAsFileSystemHandle(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

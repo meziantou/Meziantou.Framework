@@ -32,8 +32,8 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
     private static TValue Get_manufacturerName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.FromString(o.ManufacturerName); }
     private static TValue Get_productName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.FromString(o.ProductName); }
     private static TValue Get_serialNumber(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.FromString(o.SerialNumber); }
-    private static TValue Get_configuration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.Wrap(o.Configuration); }
-    private static TValue Get_configurations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.FromFrozenArray(o.Configurations, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_configuration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.WrapFor(o, t, o.Configuration); }
+    private static TValue Get_configurations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); var result = o.Configurations; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Get_opened(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbDevice>(t, Binding); return r.FromBoolean(o.Opened); }
     private static TValue Op_open(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -85,7 +85,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("controlTransferIn", 2, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_UsbControlTransferParameters(r, a[0]);
         var a1 = r.ToUnsignedShort(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.ControlTransferIn(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.ControlTransferIn(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_controlTransferOut(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -93,7 +93,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 1) throw r.NotEnoughArguments("controlTransferOut", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_UsbControlTransferParameters(r, a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (global::Meziantou.Framework.WebPlatform.Scripting.JsBufferSource?)r.ToBufferSource(a[1], 32765u, false, "(ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView))") : default;
-        var result = o.ControlTransferOut(a0, (has1 ? a1?.Bytes : default(global::System.ReadOnlyMemory<byte>?))); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.ControlTransferOut(a0, (has1 ? a1?.Bytes : default(global::System.ReadOnlyMemory<byte>?))); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_clearHalt(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -109,7 +109,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("transferIn", 2, a.Length);
         var a0 = r.ToOctet(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.TransferIn(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.TransferIn(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_transferOut(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -117,7 +117,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("transferOut", 2, a.Length);
         var a0 = r.ToOctet(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.ToBufferSource(a[1], 32765u, false, "(ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView))");
-        var result = o.TransferOut(a0, a1.Bytes); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.TransferOut(a0, a1.Bytes); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_isochronousTransferIn(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -125,7 +125,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("isochronousTransferIn", 2, a.Length);
         var a0 = r.ToOctet(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.ToSequence<uint>(a[1], static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
-        var result = o.IsochronousTransferIn(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.IsochronousTransferIn(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_isochronousTransferOut(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -134,7 +134,7 @@ internal static class Binding_USBDevice<TAdapter, TValue> where TAdapter : struc
         var a0 = r.ToOctet(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.ToBufferSource(a[1], 32765u, false, "(ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView))");
         var a2 = r.ToSequence<uint>(a[2], static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
-        var result = o.IsochronousTransferOut(a0, a1.Bytes, a2); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.IsochronousTransferOut(a0, a1.Bytes, a2); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_reset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

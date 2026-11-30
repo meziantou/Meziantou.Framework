@@ -19,7 +19,7 @@ internal static class Binding_FileSystem<TAdapter, TValue> where TAdapter : stru
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystem>(t, Binding); return r.FromString(o.Name); }
-    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystem>(t, Binding); return r.Wrap(o.Root); }
+    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystem>(t, Binding); return r.WrapFor(o, t, o.Root); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "name", Get_name, null);

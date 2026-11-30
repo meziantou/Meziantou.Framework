@@ -38,7 +38,7 @@ internal static class Binding_NavigationPreloadManager<TAdapter, TValue> where T
     private static TValue Op_getState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationPreloadManager>(t, Binding);
-        var result = o.GetState(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationPreloadState(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetState(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationPreloadState(r, dictionaryValue) : r.Adapter.Null));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

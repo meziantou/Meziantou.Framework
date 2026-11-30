@@ -23,37 +23,37 @@ internal static class Binding_CSSNumericValue<TAdapter, TValue> where TAdapter :
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Add(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Add(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_sub(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Sub(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Sub(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_mul(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Mul(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Mul(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_div(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Div(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Div(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_min(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Min(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Min(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_max(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<object?>(); for (var i = 0; i < a.Length; i++) { a0.Add(WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, a[i])); }
-        var result = o.Max(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.Wrap(result);
+        var result = o.Max(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, e))).ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_equals(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -66,18 +66,18 @@ internal static class Binding_CSSNumericValue<TAdapter, TValue> where TAdapter :
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("to", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.To(a0); return r.Wrap(result);
+        var result = o.To(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_toSum(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
         var a0 = new global::System.Collections.Generic.List<string>(); for (var i = 0; i < a.Length; i++) { a0.Add(r.ToUsvString(a[i])); }
-        var result = o.ToSum(a0.ToArray()); return r.Wrap(result);
+        var result = o.ToSum(a0.ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(t, Binding);
-        var result = o.Type(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_TypedOm_CssNumericType(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Type(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_TypedOm_CssNumericType(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_parse_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

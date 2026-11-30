@@ -22,7 +22,7 @@ internal static class Binding_CredentialsContainer<TAdapter, TValue> where TAdap
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CredentialsContainer>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.CredentialRequestOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CredentialRequestOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CredentialRequestOptions(r, a[0]);
-        var result = o.Get(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Get(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_store(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -35,7 +35,7 @@ internal static class Binding_CredentialsContainer<TAdapter, TValue> where TAdap
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CredentialsContainer>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.CredentialCreationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CredentialCreationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CredentialCreationOptions(r, a[0]);
-        var result = o.Create(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Create(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_preventSilentAccess(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

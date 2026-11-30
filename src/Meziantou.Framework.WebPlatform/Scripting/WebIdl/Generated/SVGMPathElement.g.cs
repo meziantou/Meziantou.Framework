@@ -19,7 +19,7 @@ internal static class Binding_SVGMPathElement<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgMPathElement>(t, Binding); return r.Wrap(o.Href); }
+    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgMPathElement>(t, Binding); return r.WrapFor(o, t, o.Href); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "href", Get_href, null);

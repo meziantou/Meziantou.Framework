@@ -22,7 +22,7 @@ internal static class Binding_ToggleEvent<TAdapter, TValue> where TAdapter : str
 
     private static TValue Get_oldState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ToggleEvent>(t, Binding); return r.FromString(o.OldState); }
     private static TValue Get_newState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ToggleEvent>(t, Binding); return r.FromString(o.NewState); }
-    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ToggleEvent>(t, Binding); return r.Wrap(o.Source); }
+    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ToggleEvent>(t, Binding); return r.WrapFor(o, t, o.Source); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "oldState", Get_oldState, null);

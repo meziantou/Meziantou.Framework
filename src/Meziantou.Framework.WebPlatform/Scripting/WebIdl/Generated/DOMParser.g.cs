@@ -25,8 +25,8 @@ internal static class Binding_DOMParser<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("parseFromString", 2, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_74895ea7(r, a[0]);
         var a1 = r.ToEnumerationValue(a[1], "DOMParserSupportedType", WebIdlHelpers<TAdapter, TValue>.Enum_DOMParserSupportedType_Values);
-        if ((a0 is null or string)) { var result = o.ParseFromString((string)a0!, WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_DomParserSupportedType(a1)); return r.Wrap(result); }
-        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)) { var result = o.ParseFromString((global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)a0!, WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_DomParserSupportedType(a1)); return r.Wrap(result); }
+        if ((a0 is null or string)) { var result = o.ParseFromString((string)a0!, WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_DomParserSupportedType(a1)); return r.WrapFor(o, t, result); }
+        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)) { var result = o.ParseFromString((global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)a0!, WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_DomParserSupportedType(a1)); return r.WrapFor(o, t, result); }
         throw r.CreateTypeError("Failed to execute 'parseFromString': the arguments are not supported");
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

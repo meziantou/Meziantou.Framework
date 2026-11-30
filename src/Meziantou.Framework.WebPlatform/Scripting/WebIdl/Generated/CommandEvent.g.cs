@@ -20,7 +20,7 @@ internal static class Binding_CommandEvent<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CommandEvent>(t, Binding); return r.Wrap(o.Source); }
+    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CommandEvent>(t, Binding); return r.WrapFor(o, t, o.Source); }
     private static TValue Get_command(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CommandEvent>(t, Binding); return r.FromString(o.Command); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

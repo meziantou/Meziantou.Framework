@@ -21,7 +21,7 @@ internal static class Binding_PaymentMethodChangeEvent<TAdapter, TValue> where T
     };
 
     private static TValue Get_methodName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentMethodChangeEvent>(t, Binding); return r.FromString(o.MethodName); }
-    private static TValue Get_methodDetails(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentMethodChangeEvent>(t, Binding); return r.ToJs((object?)o.MethodDetails); }
+    private static TValue Get_methodDetails(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentMethodChangeEvent>(t, Binding); var result = o.MethodDetails; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "methodName", Get_methodName, null);

@@ -20,13 +20,13 @@ internal static class Binding_DynamicsCompressorNode<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_threshold(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.Threshold); }
-    private static TValue Get_knee(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.Knee); }
-    private static TValue Get_ratio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.Ratio); }
+    private static TValue Get_threshold(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.Threshold); }
+    private static TValue Get_knee(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.Knee); }
+    private static TValue Get_ratio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.Ratio); }
     private static TValue Get_reduction(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.FromNumber((double)o.Reduction); }
-    private static TValue Get_attack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.Attack); }
-    private static TValue Get_release(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.Release); }
-    private static TValue Get_makeupGain(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.Wrap(o.MakeupGain); }
+    private static TValue Get_attack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.Attack); }
+    private static TValue Get_release(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.Release); }
+    private static TValue Get_makeupGain(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.DynamicsCompressorNode>(t, Binding); return r.WrapFor(o, t, o.MakeupGain); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "threshold", Get_threshold, null);

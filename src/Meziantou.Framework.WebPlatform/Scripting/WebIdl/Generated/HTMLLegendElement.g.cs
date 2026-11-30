@@ -19,7 +19,7 @@ internal static class Binding_HTMLLegendElement<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlLegendElement>(t, Binding); return r.Wrap(o.Form); }
+    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlLegendElement>(t, Binding); return r.WrapFor(o, t, o.Form); }
     private static TValue Get_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlLegendElement>(t, Binding); return r.FromString(o.Align); }
     private static void Set_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlLegendElement>(t, Binding); var x = r.ToDomString(v); o.Align = x; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

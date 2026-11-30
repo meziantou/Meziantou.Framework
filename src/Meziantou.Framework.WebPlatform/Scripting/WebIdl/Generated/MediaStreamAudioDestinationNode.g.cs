@@ -20,7 +20,7 @@ internal static class Binding_MediaStreamAudioDestinationNode<TAdapter, TValue> 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_stream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.MediaStreamAudioDestinationNode>(t, Binding); return r.Wrap(o.Stream); }
+    private static TValue Get_stream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.MediaStreamAudioDestinationNode>(t, Binding); return r.WrapFor(o, t, o.Stream); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "stream", Get_stream, null);

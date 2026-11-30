@@ -87,7 +87,16 @@ internal static class ImageFilters
         return result;
     }
 
-    private static byte[] Decode(ReadOnlySpan<byte> input, ImageFormat format, string filter, long limit)
+    /// <summary>Decodes the samples of an image with their precision: two bytes per component, the high byte first, when the image has more than 8 bits per component.</summary>
+    public static PdfImageSamples DecodeSamples(ReadOnlySpan<byte> input, PdfName filter, long limit)
+    {
+        var format = filter == PdfNames.DCTDecode ? ImageFormat.Jpeg : ImageFormat.Jpeg2000;
+        return Decode(input, format, filter.Value, limit, keepPrecision: true);
+    }
+
+    private static byte[] Decode(ReadOnlySpan<byte> input, ImageFormat format, string filter, long limit) => Decode(input, format, filter, limit, keepPrecision: false).DataArray;
+
+    private static PdfImageSamples Decode(ReadOnlySpan<byte> input, ImageFormat format, string filter, long limit, bool keepPrecision)
     {
         try
         {
@@ -100,16 +109,32 @@ internal static class ImageFilters
 
             var gray = info.ColorModel is ImageColorModel.Grayscale or ImageColorModel.GrayscaleAlpha;
             var components = gray ? 1 : 3;
-            var length = (long)info.Width * info.Height * components;
+            var isDeep = keepPrecision && info.BitsPerComponent > 8;
+            var length = (long)info.Width * info.Height * components * (isDeep ? 2 : 1);
             if (length > limit)
                 throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The decoded data of a stream exceeds {limit} bytes ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.MaxDecodedStreamLength)})"));
 
             if (length > Array.MaxLength)
                 throw new PdfResourceLimitException(string.Create(CultureInfo.InvariantCulture, $"The decoded data of the {filter} image ({length} bytes) exceeds the maximum length of an array"));
 
-            return gray
-                ? Load<Gray8>(input, info, (int)length, filter)
-                : Load<Rgb24>(input, info, (int)length, filter);
+            var data = (gray, isDeep) switch
+            {
+                (true, false) => Load<Gray8>(input, info, (int)length, filter),
+                (true, true) => Load<Gray16>(input, info, (int)length, filter),
+                (false, false) => Load<Rgb24>(input, info, (int)length, filter),
+                (false, true) => Load<Rgb48>(input, info, (int)length, filter),
+            };
+
+            // The samples of a PDF image have their high byte first (8.9.5.2)
+            if (isDeep && BitConverter.IsLittleEndian)
+            {
+                for (var i = 0; i + 1 < data.Length; i += 2)
+                {
+                    (data[i], data[i + 1]) = (data[i + 1], data[i]);
+                }
+            }
+
+            return new PdfImageSamples(info.Width, info.Height, components, isDeep ? 16 : 8, info.BitsPerComponent, data);
         }
         catch (ImageException ex) when (ex is not ImageResourceLimitException)
         {

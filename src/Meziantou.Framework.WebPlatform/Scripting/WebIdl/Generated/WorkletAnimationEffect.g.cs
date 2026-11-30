@@ -23,12 +23,12 @@ internal static class Binding_WorkletAnimationEffect<TAdapter, TValue> where TAd
     private static TValue Op_getTiming(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.WorkletAnimationEffect>(t, Binding);
-        var result = o.GetTiming(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_EffectTiming(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetTiming(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_EffectTiming(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_getComputedTiming(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.WorkletAnimationEffect>(t, Binding);
-        var result = o.GetComputedTiming(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_ComputedEffectTiming(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetComputedTiming(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_ComputedEffectTiming(r, dictionaryValue) : r.Adapter.Null);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -38,7 +38,9 @@ foreach (var page in document.Pages)
 - [GetName](cref:Meziantou.Framework.Pdf.Objects.PdfDictionary.GetName), [GetText](cref:Meziantou.Framework.Pdf.Objects.PdfDictionary.GetText), [GetNumber](cref:Meziantou.Framework.Pdf.Objects.PdfDictionary.GetNumber), [GetInteger](cref:Meziantou.Framework.Pdf.Objects.PdfDictionary.GetInteger) and [GetBoolean](cref:Meziantou.Framework.Pdf.Objects.PdfDictionary.GetBoolean) read the common values. A `string` converts to a
   [PdfName](cref:Meziantou.Framework.Pdf.Objects.PdfName), so `"Font"` is the name `/Font`.
 - [PdfPage.GetContentData](cref:Meziantou.Framework.Pdf.PdfPage.GetContentData) returns the decoded content of the page, and [PdfStream.GetDecodedData](cref:Meziantou.Framework.Pdf.Objects.PdfStream.GetDecodedData) the decoded data of
-  any stream.
+  any stream. The samples of a JPEG or JPEG 2000 image are converted to 8 bits per component:
+  [PdfStream.DecodeImageSamples](cref:Meziantou.Framework.Pdf.Objects.PdfStream.DecodeImageSamples) keeps their precision and gives their layout (16 bits per
+  component, the high byte first, when the image has more than 8).
 
 ## Change objects
 

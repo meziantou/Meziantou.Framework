@@ -21,9 +21,9 @@ internal static class Binding_Event<TAdapter, TValue> where TAdapter : struct, g
     };
 
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.FromString(o.Type); }
-    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.Wrap(o.Target); }
-    private static TValue Get_srcElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.Wrap(o.SrcElement); }
-    private static TValue Get_currentTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.Wrap(o.CurrentTarget); }
+    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.WrapFor(o, t, o.Target); }
+    private static TValue Get_srcElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.WrapFor(o, t, o.SrcElement); }
+    private static TValue Get_currentTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.WrapFor(o, t, o.CurrentTarget); }
     private static TValue Get_eventPhase(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.FromNumber((double)o.EventPhase); }
     private static TValue Get_cancelBubble(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); return r.FromBoolean(o.CancelBubble); }
     private static void Set_cancelBubble(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding); var x = r.ToBoolean(v); o.CancelBubble = x; }
@@ -38,7 +38,7 @@ internal static class Binding_Event<TAdapter, TValue> where TAdapter : struct, g
     private static TValue Op_composedPath(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding);
-        var result = o.ComposedPath(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.ComposedPath(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_stopPropagation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

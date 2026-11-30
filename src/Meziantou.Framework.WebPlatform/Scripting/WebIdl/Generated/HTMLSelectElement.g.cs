@@ -24,7 +24,7 @@ internal static class Binding_HTMLSelectElement<TAdapter, TValue> where TAdapter
     private static void Set_autocomplete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToDomString(v); o.Autocomplete = x; }
     private static TValue Get_disabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromBoolean(o.Disabled); }
     private static void Set_disabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToBoolean(v); o.Disabled = x; }
-    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.Wrap(o.Form); }
+    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.WrapFor(o, t, o.Form); }
     private static TValue Get_multiple(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromBoolean(o.Multiple); }
     private static void Set_multiple(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToBoolean(v); o.Multiple = x; }
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromString(o.Name); }
@@ -34,31 +34,31 @@ internal static class Binding_HTMLSelectElement<TAdapter, TValue> where TAdapter
     private static TValue Get_size(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromNumber((double)o.Size); }
     private static void Set_size(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToUnsignedLong(v, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None); o.Size = x; }
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromString(o.Type); }
-    private static TValue Get_options(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.Wrap(o.Options); }
+    private static TValue Get_options(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.WrapFor(o, t, o.Options); }
     private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromNumber((double)o.Length); }
     private static void Set_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToUnsignedLong(v, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None); o.Length = x; }
-    private static TValue Get_selectedOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.Wrap(o.SelectedOptions); }
+    private static TValue Get_selectedOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.WrapFor(o, t, o.SelectedOptions); }
     private static TValue Get_selectedIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromNumber((double)o.SelectedIndex); }
     private static void Set_selectedIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToLong(v, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None); o.SelectedIndex = x; }
     private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromString(o.Value); }
     private static void Set_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); var x = r.ToDomString(v); o.Value = x; }
     private static TValue Get_willValidate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromBoolean(o.WillValidate); }
-    private static TValue Get_validity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.Wrap(o.Validity); }
+    private static TValue Get_validity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.WrapFor(o, t, o.Validity); }
     private static TValue Get_validationMessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.FromString(o.ValidationMessage); }
-    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.Wrap(o.Labels); }
+    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding); return r.WrapFor(o, t, o.Labels); }
     private static TValue Op_item(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("item", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.Item(a0); return r.Wrap(result);
+        var result = o.Item(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_namedItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSelectElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("namedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.NamedItem(a0); return r.Wrap(result);
+        var result = o.NamedItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_add(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

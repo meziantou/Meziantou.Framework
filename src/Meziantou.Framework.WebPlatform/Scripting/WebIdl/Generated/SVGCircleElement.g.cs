@@ -19,9 +19,9 @@ internal static class Binding_SVGCircleElement<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_cx(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.Wrap(o.Cx); }
-    private static TValue Get_cy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.Wrap(o.Cy); }
-    private static TValue Get_r(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.Wrap(o.R); }
+    private static TValue Get_cx(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.WrapFor(o, t, o.Cx); }
+    private static TValue Get_cy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.WrapFor(o, t, o.Cy); }
+    private static TValue Get_r(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgCircleElement>(t, Binding); return r.WrapFor(o, t, o.R); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "cx", Get_cx, null);

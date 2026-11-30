@@ -20,7 +20,7 @@ internal static class Binding_MediaRecorder<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_stream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaRecorder>(t, Binding); return r.Wrap(o.Stream); }
+    private static TValue Get_stream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaRecorder>(t, Binding); return r.WrapFor(o, t, o.Stream); }
     private static TValue Get_mimeType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaRecorder>(t, Binding); return r.FromString(o.MimeType); }
     private static TValue Get_state(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaRecorder>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RecordingState(o.State)); }
     private static TValue Get_onstart(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "start");

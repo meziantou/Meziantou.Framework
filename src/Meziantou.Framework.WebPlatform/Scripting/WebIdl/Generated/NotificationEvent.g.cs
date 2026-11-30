@@ -20,7 +20,7 @@ internal static class Binding_NotificationEvent<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_notification(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NotificationEvent>(t, Binding); return r.Wrap(o.Notification); }
+    private static TValue Get_notification(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NotificationEvent>(t, Binding); return r.WrapFor(o, t, o.Notification); }
     private static TValue Get_action(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NotificationEvent>(t, Binding); return r.FromString(o.Action); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

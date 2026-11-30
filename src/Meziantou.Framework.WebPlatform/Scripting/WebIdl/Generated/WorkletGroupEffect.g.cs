@@ -21,7 +21,7 @@ internal static class Binding_WorkletGroupEffect<TAdapter, TValue> where TAdapte
     private static TValue Op_getChildren(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.WorkletGroupEffect>(t, Binding);
-        var result = o.GetChildren(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetChildren(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

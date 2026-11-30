@@ -19,7 +19,7 @@ internal static class Binding_SVGTransform<TAdapter, TValue> where TAdapter : st
     };
 
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(t, Binding); return r.FromNumber((double)o.Type); }
-    private static TValue Get_matrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(t, Binding); return r.Wrap(o.Matrix); }
+    private static TValue Get_matrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(t, Binding); return r.WrapFor(o, t, o.Matrix); }
     private static TValue Get_angle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(t, Binding); return r.FromNumber((double)o.Angle); }
     private static TValue Op_setMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

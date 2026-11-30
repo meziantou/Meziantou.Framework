@@ -293,7 +293,7 @@ public sealed class Location
     /// is not tracked in the promise jobs: the document of the current realm is used.
     /// </summary>
     private static UrlRecord? EncodingParseUrl(string url, Document relevantDocument)
-        => Html.Reflection.EncodingParseUrl(Document.EntryGlobalDocument ?? (relevantDocument.BrowsingContext?.Options.ScriptEngine?.GetCurrentGlobal() as Window)?.Document ?? relevantDocument, url);
+        => Html.Reflection.EncodingParseUrl(Document.EntryGlobalDocument ?? (relevantDocument.BrowsingContext?.Options.ScriptEngine?.GetCurrentGlobal() as Window)?.Document ?? relevantDocument, url)?.FromScript();
 
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/nav-history-apis.html#location-object-navigate: the source document is the

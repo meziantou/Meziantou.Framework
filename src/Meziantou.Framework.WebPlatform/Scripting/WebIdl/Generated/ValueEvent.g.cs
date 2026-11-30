@@ -20,7 +20,7 @@ internal static class Binding_ValueEvent<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ValueEvent>(t, Binding); return o.Value is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ValueEvent>(t, Binding); var result = o.Value; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "value", Get_value, null);

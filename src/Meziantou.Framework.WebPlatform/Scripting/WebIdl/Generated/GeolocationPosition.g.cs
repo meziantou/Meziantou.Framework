@@ -18,7 +18,7 @@ internal static class Binding_GeolocationPosition<TAdapter, TValue> where TAdapt
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_coords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.GeolocationPosition>(t, Binding); return r.Wrap(o.Coords); }
+    private static TValue Get_coords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.GeolocationPosition>(t, Binding); return r.WrapFor(o, t, o.Coords); }
     private static TValue Get_timestamp(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.GeolocationPosition>(t, Binding); return r.FromNumber((double)o.Timestamp); }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

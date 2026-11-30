@@ -120,7 +120,7 @@ public sealed class HtmlFormControlsCollection : HtmlCollection
 /// <summary>https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#radionodelist</summary>
 /// <seealso href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#radionodelist"/>
 [IdlInterface("RadioNodeList", "https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#radionodelist")]
-public sealed class RadioNodeList : NodeList
+public sealed class RadioNodeList : NodeList, IRealmBoundPlatformObject
 {
     private readonly Node _root;
     private readonly Func<List<Element>> _source;
@@ -137,6 +137,8 @@ public sealed class RadioNodeList : NodeList
         _source = source;
         _name = name;
     }
+
+    Window? IRealmBoundPlatformObject.RealmWindow => _root.CreationRealmWindow;
 
     private List<Element> Nodes => _source().FindAll(e => e.IdValue == _name || e.GetAttributeValue("name") == _name);
 

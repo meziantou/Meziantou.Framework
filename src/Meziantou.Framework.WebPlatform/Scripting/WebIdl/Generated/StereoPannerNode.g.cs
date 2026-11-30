@@ -20,7 +20,7 @@ internal static class Binding_StereoPannerNode<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_pan(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.StereoPannerNode>(t, Binding); return r.Wrap(o.Pan); }
+    private static TValue Get_pan(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.StereoPannerNode>(t, Binding); return r.WrapFor(o, t, o.Pan); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "pan", Get_pan, null);

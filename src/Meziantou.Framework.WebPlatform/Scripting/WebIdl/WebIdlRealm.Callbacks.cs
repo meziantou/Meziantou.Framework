@@ -193,7 +193,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (arrays.TryGetValue(attributeName, out var existing))
             return existing;
 
-        var getItemsFunction = Adapter.CreateFunction("getItems", 0, (_, _) => getItems(this));
+        var getItemsFunction = Adapter.CreateFunction("getItems", 0, (_, _) =>
+        {
+            using var scope = InRelevantRealm(target, GetWrapper(target));
+            return getItems(this);
+        });
         var setItemsFunction = Adapter.CreateFunction("setItems", 1, (_, arguments) =>
         {
             try

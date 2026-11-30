@@ -25,13 +25,13 @@ internal static class Binding_HTMLAllCollection<TAdapter, TValue> where TAdapter
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlAllCollection>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("namedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.NamedItem(a0); return r.ToJs((object?)result);
+        var result = o.NamedItem(a0); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_item(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlAllCollection>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (string?)r.ToDomString(a[0]) : default;
-        var result = o.Item((has0 ? a0 : (string?)null)); return r.ToJs((object?)result);
+        var result = o.Item((has0 ? a0 : (string?)null)); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

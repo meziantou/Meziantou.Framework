@@ -20,7 +20,7 @@ internal static class Binding_CSSPerspective<TAdapter, TValue> where TAdapter : 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssPerspective>(t, Binding); return r.ToJs((object?)o.Length); }
+    private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssPerspective>(t, Binding); var result = o.Length; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void Set_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssPerspective>(t, Binding); var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_72d087f4(r, v); o.Length = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssPerspectiveValue(r, x); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -26,13 +26,13 @@ internal static class Binding_Serial<TAdapter, TValue> where TAdapter : struct, 
     private static TValue Op_getPorts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Serial>(t, Binding);
-        var result = o.GetPorts(); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetPorts(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_requestPort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Serial>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.SerialPortRequestOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SerialPortRequestOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SerialPortRequestOptions(r, a[0]);
-        var result = o.RequestPort(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestPort(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

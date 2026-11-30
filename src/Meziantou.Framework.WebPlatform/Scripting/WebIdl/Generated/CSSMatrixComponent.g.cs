@@ -20,7 +20,7 @@ internal static class Binding_CSSMatrixComponent<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_matrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMatrixComponent>(t, Binding); return r.Wrap(o.Matrix); }
+    private static TValue Get_matrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMatrixComponent>(t, Binding); return r.WrapFor(o, t, o.Matrix); }
     private static void Set_matrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMatrixComponent>(t, Binding); var x = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(v, "DOMMatrix"); o.Matrix = x; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

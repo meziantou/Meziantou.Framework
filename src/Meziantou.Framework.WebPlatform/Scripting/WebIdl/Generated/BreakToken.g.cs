@@ -18,8 +18,8 @@ internal static class Binding_BreakToken<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_childBreakTokens(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BreakToken>(t, Binding); return r.FromFrozenArray(o.ChildBreakTokens, static (r, e) => r.Wrap(e)); }
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BreakToken>(t, Binding); return o.Data is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_childBreakTokens(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BreakToken>(t, Binding); var result = o.ChildBreakTokens; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BreakToken>(t, Binding); var result = o.Data; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "childBreakTokens", Get_childBreakTokens, null);

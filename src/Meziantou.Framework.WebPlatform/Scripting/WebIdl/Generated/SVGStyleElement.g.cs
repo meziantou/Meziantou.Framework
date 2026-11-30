@@ -27,7 +27,7 @@ internal static class Binding_SVGStyleElement<TAdapter, TValue> where TAdapter :
     private static void Set_title(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgStyleElement>(t, Binding); var x = r.ToDomString(v); o.Title = x; }
     private static TValue Get_disabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgStyleElement>(t, Binding); return r.FromBoolean(o.Disabled); }
     private static void Set_disabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgStyleElement>(t, Binding); var x = r.ToBoolean(v); o.Disabled = x; }
-    private static TValue Get_sheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgStyleElement>(t, Binding); return r.Wrap(o.Sheet); }
+    private static TValue Get_sheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgStyleElement>(t, Binding); return r.WrapFor(o, t, o.Sheet); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "type", Get_type, Set_type);

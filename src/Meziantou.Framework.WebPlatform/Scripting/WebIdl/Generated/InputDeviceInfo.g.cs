@@ -22,7 +22,7 @@ internal static class Binding_InputDeviceInfo<TAdapter, TValue> where TAdapter :
     private static TValue Op_getCapabilities(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputDeviceInfo>(t, Binding);
-        var result = o.GetCapabilities(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackCapabilities(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetCapabilities(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackCapabilities(r, dictionaryValue) : r.Adapter.Null);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

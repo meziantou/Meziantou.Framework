@@ -19,7 +19,7 @@ internal static class Binding_CSSFontFaceRule<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_style(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFaceRule>(t, Binding); return r.Wrap(o.Style); }
+    private static TValue Get_style(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssFontFaceRule>(t, Binding); return r.WrapFor(o, t, o.Style); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefinePutForwardsAttribute(instanceTarget, "style", Get_style, "cssText");

@@ -23,7 +23,7 @@ internal static class Binding_Permissions<TAdapter, TValue> where TAdapter : str
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Permissions>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("query", 1, a.Length);
         var a0 = r.ToObject(a[0]);
-        var result = o.Query(r.ToPermissionDescriptor(a0)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Query(r.ToPermissionDescriptor(a0)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

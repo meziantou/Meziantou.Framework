@@ -24,12 +24,12 @@ internal static class Binding_SerialPort<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_ondisconnect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "disconnect");
     private static void Set_ondisconnect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "disconnect", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_connected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding); return r.FromBoolean(o.Connected); }
-    private static TValue Get_readable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding); return r.ToJs((object?)o.Readable); }
-    private static TValue Get_writable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding); return r.ToJs((object?)o.Writable); }
+    private static TValue Get_readable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding); var result = o.Readable; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_writable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding); var result = o.Writable; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_getInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding);
-        var result = o.GetInfo(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SerialPortInfo(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetInfo(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SerialPortInfo(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_open(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -47,7 +47,7 @@ internal static class Binding_SerialPort<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_getSignals(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SerialPort>(t, Binding);
-        var result = o.GetSignals(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SerialInputSignals(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetSignals(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SerialInputSignals(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -19,8 +19,8 @@ internal static class Binding_ServiceWorkerContainer<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_controller(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.Wrap(o.Controller); }
-    private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.ToPromise(o.Ready, static (r, value) => r.Wrap(value)); }
+    private static TValue Get_controller(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.WrapFor(o, t, o.Controller); }
+    private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); var result = o.Ready; using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
     private static TValue Get_oncontrollerchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "controllerchange");
     private static void Set_oncontrollerchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "controllerchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onmessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "message");
@@ -33,20 +33,20 @@ internal static class Binding_ServiceWorkerContainer<TAdapter, TValue> where TAd
         if (a.Length < 1) throw r.NotEnoughArguments("register", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_ce1bca79(r, a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.RegistrationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RegistrationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RegistrationOptions(r, a[1]);
-        if ((a0 is null or string)) { var result = o.Register((string)a0!, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
-        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedScriptUrl)) { var result = o.Register((global::Meziantou.Framework.WebPlatform.Dom.TrustedScriptUrl)a0!, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
+        if ((a0 is null or string)) { var result = o.Register((string)a0!, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
+        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedScriptUrl)) { var result = o.Register((global::Meziantou.Framework.WebPlatform.Dom.TrustedScriptUrl)a0!, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
         throw r.CreateTypeError("Failed to execute 'register': the arguments are not supported");
     }
     private static TValue Op_getRegistration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (string)"" : r.ToUsvString(a[0]);
-        var result = o.GetRegistration(a0); return r.ToPromise(result, static (r, value) => value is null ? r.Adapter.Undefined : r.Wrap(value));
+        var result = o.GetRegistration(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => value is null ? r.Adapter.Undefined : r.Wrap(value));
     }
     private static TValue Op_getRegistrations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding);
-        var result = o.GetRegistrations(); return r.ToPromise(result, static (r, value) => r.FromFrozenArray(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetRegistrations(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromFrozenArray(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_startMessages(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

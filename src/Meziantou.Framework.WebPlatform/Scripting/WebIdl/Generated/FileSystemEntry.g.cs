@@ -22,7 +22,7 @@ internal static class Binding_FileSystemEntry<TAdapter, TValue> where TAdapter :
     private static TValue Get_isDirectory(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding); return r.FromBoolean(o.IsDirectory); }
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding); return r.FromString(o.Name); }
     private static TValue Get_fullPath(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding); return r.FromString(o.FullPath); }
-    private static TValue Get_filesystem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding); return r.Wrap(o.Filesystem); }
+    private static TValue Get_filesystem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding); return r.WrapFor(o, t, o.Filesystem); }
     private static TValue Op_getParent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemEntry>(t, Binding);

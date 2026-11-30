@@ -25,7 +25,7 @@ internal static class Binding_HIDDevice<TAdapter, TValue> where TAdapter : struc
     private static TValue Get_vendorId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding); return r.FromNumber((double)o.VendorId); }
     private static TValue Get_productId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding); return r.FromNumber((double)o.ProductId); }
     private static TValue Get_productName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding); return r.FromString(o.ProductName); }
-    private static TValue Get_collections(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding); return r.FromFrozenArray(o.Collections, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_HidCollectionInfo(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_collections(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding); var result = o.Collections; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_HidCollectionInfo(r, dictionaryValue) : r.Adapter.Null)); }
     private static TValue Op_open(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding);
@@ -62,7 +62,7 @@ internal static class Binding_HIDDevice<TAdapter, TValue> where TAdapter : struc
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidDevice>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("receiveFeatureReport", 1, a.Length);
         var a0 = r.ToOctet(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.ReceiveFeatureReport(a0); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
+        var result = o.ReceiveFeatureReport(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

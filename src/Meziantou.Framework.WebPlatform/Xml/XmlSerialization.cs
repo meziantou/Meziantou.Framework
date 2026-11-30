@@ -90,6 +90,9 @@ internal sealed class XmlSerialization
                 break;
 
             case CDataSection cdata:
+                if (_requireWellFormed && (!IsXmlChars(cdata.Data) || cdata.Data.Contains("]]>", StringComparison.Ordinal)))
+                    Fail("The CDATA section is not well-formed");
+
                 _output.Append("<![CDATA[").Append(cdata.Data).Append("]]>");
                 break;
 

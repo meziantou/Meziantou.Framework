@@ -221,4 +221,65 @@ public sealed class LegacyCollectionTests
         Assert.Equal(quad.P3.X, copy.P3.X);
         Assert.Equal(quad.P3.Y, copy.P3.Y);
     }
+
+    [Fact]
+    public void ChildNodes_EnumerationWhileMutating()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div><p>1</p><p>2</p><p>3</p></div><section><b></b></section>");
+        var div = document.QuerySelector("div")!;
+        var section = document.QuerySelector("section")!;
+        var moved = new List<string>();
+        foreach (var child in div.ChildNodes)
+        {
+            moved.Add(child.TextContent!);
+            section.InsertBefore(child, section.FirstChild);
+        }
+
+        Assert.Equal(["1", "2", "3"], moved);
+        Assert.Equal(0u, div.ChildNodes.Length);
+
+        var count = 0;
+        foreach (var child in section.ChildNodes)
+        {
+            count++;
+            section.RemoveChild(child);
+        }
+
+        Assert.Equal(4, count);
+        Assert.Null(section.FirstChild);
+    }
+
+    [Fact]
+    public void GetElementsByClassName_UsesTheModeOfTheCurrentDocument()
+    {
+        var quirks = HtmlDocumentParser.ParseDocument("<div><p class=Foo></p></div>");
+        var noQuirks = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+        var div = quirks.QuerySelector("div")!;
+        var list = div.GetElementsByClassName("foo");
+        Assert.Equal(1u, list.Length);
+        noQuirks.AdoptNode(div);
+        Assert.Equal(0u, list.Length);
+        quirks.AdoptNode(div);
+        Assert.Equal(1u, list.Length);
+    }
+
+    [Fact]
+    public void GetElementsBy_ReturnsTheSameCollection()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p class=a></p>");
+        var byName = document.GetElementsByTagName("p");
+        Assert.Same(byName, document.GetElementsByTagName("p"));
+        Assert.Same(document.GetElementsByTagNameNS(null, "p"), document.GetElementsByTagNameNS("", "p"));
+        Assert.Same(document.Body!.GetElementsByClassName("a"), document.Body.GetElementsByClassName("a"));
+        Assert.NotSame(byName, document.Body.GetElementsByTagName("p"));
+        Assert.NotSame(byName, document.GetElementsByClassName("p"));
+
+        // The entries of the collected collections are removed, not the ones of the collections that are alive
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.Equal(0u, document.GetElementsByTagName("x" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Length);
+        }
+
+        Assert.Same(byName, document.GetElementsByTagName("p"));
+    }
 }

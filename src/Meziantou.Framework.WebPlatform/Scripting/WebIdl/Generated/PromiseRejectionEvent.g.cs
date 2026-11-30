@@ -20,8 +20,8 @@ internal static class Binding_PromiseRejectionEvent<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_promise(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PromiseRejectionEvent>(t, Binding); return r.ToJs((object?)o.Promise); }
-    private static TValue Get_reason(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PromiseRejectionEvent>(t, Binding); return o.Reason is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_promise(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PromiseRejectionEvent>(t, Binding); var result = o.Promise; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_reason(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PromiseRejectionEvent>(t, Binding); var result = o.Reason; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "promise", Get_promise, null);

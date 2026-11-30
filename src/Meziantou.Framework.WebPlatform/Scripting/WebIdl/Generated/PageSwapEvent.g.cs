@@ -20,8 +20,8 @@ internal static class Binding_PageSwapEvent<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PageSwapEvent>(t, Binding); return r.Wrap(o.Activation); }
-    private static TValue Get_viewTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PageSwapEvent>(t, Binding); return r.Wrap(o.ViewTransition); }
+    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PageSwapEvent>(t, Binding); return r.WrapFor(o, t, o.Activation); }
+    private static TValue Get_viewTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PageSwapEvent>(t, Binding); return r.WrapFor(o, t, o.ViewTransition); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "activation", Get_activation, null);

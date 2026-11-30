@@ -21,7 +21,7 @@ internal static class Binding_Bluetooth<TAdapter, TValue> where TAdapter : struc
 
     private static TValue Get_onavailabilitychanged(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "availabilitychanged");
     private static void Set_onavailabilitychanged(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "availabilitychanged", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_referringDevice(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Bluetooth>(t, Binding); return r.Wrap(o.ReferringDevice); }
+    private static TValue Get_referringDevice(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Bluetooth>(t, Binding); return r.WrapFor(o, t, o.ReferringDevice); }
     private static TValue Get_onadvertisementreceived(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "advertisementreceived");
     private static void Set_onadvertisementreceived(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "advertisementreceived", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_ongattserverdisconnected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "gattserverdisconnected");
@@ -42,13 +42,13 @@ internal static class Binding_Bluetooth<TAdapter, TValue> where TAdapter : struc
     private static TValue Op_getDevices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Bluetooth>(t, Binding);
-        var result = o.GetDevices(); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetDevices(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_requestDevice(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Bluetooth>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.RequestDeviceOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RequestDeviceOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RequestDeviceOptions(r, a[0]);
-        var result = o.RequestDevice(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestDevice(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

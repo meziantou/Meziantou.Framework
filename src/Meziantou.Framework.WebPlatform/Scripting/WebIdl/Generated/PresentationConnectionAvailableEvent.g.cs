@@ -20,7 +20,7 @@ internal static class Binding_PresentationConnectionAvailableEvent<TAdapter, TVa
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_connection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionAvailableEvent>(t, Binding); return r.Wrap(o.Connection); }
+    private static TValue Get_connection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionAvailableEvent>(t, Binding); return r.WrapFor(o, t, o.Connection); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "connection", Get_connection, null);

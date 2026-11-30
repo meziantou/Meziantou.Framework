@@ -90,6 +90,13 @@ public static class PdfTableExtractor
         var top = rows[0];
         var bottom = rows[^1];
 
+        // The outer border is ruled from corner to corner: separate fragments are not a grid
+        if (!IsCovered(horizontal, top, left, right, tolerance) || !IsCovered(horizontal, bottom, left, right, tolerance)
+            || !IsCovered(vertical, left, bottom, top, tolerance) || !IsCovered(vertical, right, bottom, top, tolerance))
+        {
+            return Fail(PdfTableExtractionFailureKind.NoGrid, string.Create(CultureInfo.InvariantCulture, $"The outer border of the grid [{left:0.##} {bottom:0.##} {right:0.##} {top:0.##}] is not ruled entirely"));
+        }
+
         // Every edge between two cells must be ruled: a missing rule merges the cells
         for (var r = 0; r < rows.Count - 1; r++)
         {

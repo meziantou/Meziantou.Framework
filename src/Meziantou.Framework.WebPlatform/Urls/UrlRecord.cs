@@ -47,8 +47,20 @@ internal sealed class UrlRecord
     /// leading and trailing C0 controls and spaces are trimmed: the URL is likely made of dangling markup (e.g. an attribute
     /// whose quote is not closed, which captures the markup that follows it), and the fetches of its HTTP(S) URL are blocked
     /// (the dangling markup mitigation, https://github.com/whatwg/fetch/pull/519).
+    /// The URLs that a script gives to an API (a navigation, <c>fetch()</c>, a worker...) do not come from markup: the API
+    /// clears the flag (see <see cref="FromScript"/>).
     /// </summary>
     public bool PotentiallyDanglingMarkup { get; set; }
+
+    /// <summary>Whether the flag comes from the base URL (markup, such as the href of a base element): the URL depends on it.</summary>
+    public bool InheritsDanglingMarkup { get; set; }
+
+    /// <summary>Returns this URL, parsed from the argument of an API called by a script: it is not made of dangling markup, unless its base URL is.</summary>
+    public UrlRecord FromScript()
+    {
+        PotentiallyDanglingMarkup = InheritsDanglingMarkup;
+        return this;
+    }
 
     public bool HasOpaquePath => OpaquePath is not null;
 
@@ -73,6 +85,7 @@ internal sealed class UrlRecord
             Query = Query,
             Fragment = Fragment,
             PotentiallyDanglingMarkup = PotentiallyDanglingMarkup,
+            InheritsDanglingMarkup = InheritsDanglingMarkup,
         };
     }
 

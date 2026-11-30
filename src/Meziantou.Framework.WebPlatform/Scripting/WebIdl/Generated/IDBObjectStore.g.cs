@@ -20,9 +20,9 @@ internal static class Binding_IDBObjectStore<TAdapter, TValue> where TAdapter : 
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.FromString(o.Name); }
     private static void Set_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); var x = r.ToDomString(v); o.Name = x; }
-    private static TValue Get_keyPath(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return o.KeyPath is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
-    private static TValue Get_indexNames(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.Wrap(o.IndexNames); }
-    private static TValue Get_transaction(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.Wrap(o.Transaction); }
+    private static TValue Get_keyPath(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); var result = o.KeyPath; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_indexNames(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.WrapFor(o, t, o.IndexNames); }
+    private static TValue Get_transaction(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.WrapFor(o, t, o.Transaction); }
     private static TValue Get_autoIncrement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding); return r.FromBoolean(o.AutoIncrement); }
     private static TValue Op_put(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -30,7 +30,7 @@ internal static class Binding_IDBObjectStore<TAdapter, TValue> where TAdapter : 
         if (a.Length < 1) throw r.NotEnoughArguments("put", 1, a.Length);
         var a0 = r.ToAny(a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (object?)r.ToAny(a[1]) : default;
-        var result = o.Put(a0, (has1 ? a1 : (object?)null)); return r.Wrap(result);
+        var result = o.Put(a0, (has1 ? a1 : (object?)null)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_add(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -38,80 +38,80 @@ internal static class Binding_IDBObjectStore<TAdapter, TValue> where TAdapter : 
         if (a.Length < 1) throw r.NotEnoughArguments("add", 1, a.Length);
         var a0 = r.ToAny(a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (object?)r.ToAny(a[1]) : default;
-        var result = o.Add(a0, (has1 ? a1 : (object?)null)); return r.Wrap(result);
+        var result = o.Add(a0, (has1 ? a1 : (object?)null)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_delete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("delete", 1, a.Length);
         var a0 = r.ToAny(a[0]);
-        var result = o.Delete(a0); return r.Wrap(result);
+        var result = o.Delete(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_clear(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
-        var result = o.Clear(); return r.Wrap(result);
+        var result = o.Clear(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_get(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("get", 1, a.Length);
         var a0 = r.ToAny(a[0]);
-        var result = o.Get(a0); return r.Wrap(result);
+        var result = o.Get(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getKey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getKey", 1, a.Length);
         var a0 = r.ToAny(a[0]);
-        var result = o.GetKey(a0); return r.Wrap(result);
+        var result = o.GetKey(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getAll(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)r.ToAny(a[0]) : default;
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (uint?)r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
-        var result = o.GetAll((has0 ? a0 : (object?)null), (has1 ? a1 : default(uint?))); return r.Wrap(result);
+        var result = o.GetAll((has0 ? a0 : (object?)null), (has1 ? a1 : default(uint?))); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getAllKeys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)r.ToAny(a[0]) : default;
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (uint?)r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
-        var result = o.GetAllKeys((has0 ? a0 : (object?)null), (has1 ? a1 : default(uint?))); return r.Wrap(result);
+        var result = o.GetAllKeys((has0 ? a0 : (object?)null), (has1 ? a1 : default(uint?))); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getAllRecords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.IdbGetAllOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_IdbGetAllOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_IdbGetAllOptions(r, a[0]);
-        var result = o.GetAllRecords(a0); return r.Wrap(result);
+        var result = o.GetAllRecords(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_count(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)r.ToAny(a[0]) : default;
-        var result = o.Count((has0 ? a0 : (object?)null)); return r.Wrap(result);
+        var result = o.Count((has0 ? a0 : (object?)null)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_openCursor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)r.ToAny(a[0]) : default;
         var a1 = r.IsMissing(a, 1) ? (string)"next" : r.ToEnumerationValue(a[1], "IDBCursorDirection", WebIdlHelpers<TAdapter, TValue>.Enum_IDBCursorDirection_Values);
-        var result = o.OpenCursor((has0 ? a0 : (object?)null), WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_IdbCursorDirection(a1)); return r.Wrap(result);
+        var result = o.OpenCursor((has0 ? a0 : (object?)null), WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_IdbCursorDirection(a1)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_openKeyCursor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)r.ToAny(a[0]) : default;
         var a1 = r.IsMissing(a, 1) ? (string)"next" : r.ToEnumerationValue(a[1], "IDBCursorDirection", WebIdlHelpers<TAdapter, TValue>.Enum_IDBCursorDirection_Values);
-        var result = o.OpenKeyCursor((has0 ? a0 : (object?)null), WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_IdbCursorDirection(a1)); return r.Wrap(result);
+        var result = o.OpenKeyCursor((has0 ? a0 : (object?)null), WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_IdbCursorDirection(a1)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_index(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbObjectStore>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("index", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.Index(a0); return r.Wrap(result);
+        var result = o.Index(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -120,7 +120,7 @@ internal static class Binding_IDBObjectStore<TAdapter, TValue> where TAdapter : 
         var a0 = r.ToDomString(a[0]);
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_1d13fa2b(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.IdbIndexParameters)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_IdbIndexParameters(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_IdbIndexParameters(r, a[2]);
-        var result = o.CreateIndex(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateIndex(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

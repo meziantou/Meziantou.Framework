@@ -19,8 +19,8 @@ internal static class Binding_USBIsochronousInTransferResult<TAdapter, TValue> w
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferResult>(t, Binding); return r.ToJs((object?)o.DataView); }
-    private static TValue Get_packets(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferResult>(t, Binding); return r.FromFrozenArray(o.Packets, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferResult>(t, Binding); var result = o.DataView; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_packets(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferResult>(t, Binding); var result = o.Packets; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "data", Get_data, null);

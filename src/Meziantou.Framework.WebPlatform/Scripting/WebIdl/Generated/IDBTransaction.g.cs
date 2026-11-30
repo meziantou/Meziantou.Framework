@@ -19,11 +19,11 @@ internal static class Binding_IDBTransaction<TAdapter, TValue> where TAdapter : 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_objectStoreNames(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.Wrap(o.ObjectStoreNames); }
+    private static TValue Get_objectStoreNames(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.WrapFor(o, t, o.ObjectStoreNames); }
     private static TValue Get_mode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_IdbTransactionMode(o.Mode)); }
     private static TValue Get_durability(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_IdbTransactionDurability(o.Durability)); }
-    private static TValue Get_db(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.Wrap(o.Db); }
-    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.Wrap(o.Error); }
+    private static TValue Get_db(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.WrapFor(o, t, o.Db); }
+    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding); return r.WrapFor(o, t, o.Error); }
     private static TValue Get_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort");
     private static void Set_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_oncomplete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "complete");
@@ -35,7 +35,7 @@ internal static class Binding_IDBTransaction<TAdapter, TValue> where TAdapter : 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbTransaction>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("objectStore", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.ObjectStore(a0); return r.Wrap(result);
+        var result = o.ObjectStore(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_commit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

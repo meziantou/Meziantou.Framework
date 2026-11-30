@@ -200,7 +200,7 @@ public abstract partial class WorkerGlobalScope : GlobalScope
             var url = item is TrustedScriptUrl trustedScriptUrl
                 ? TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedScriptUrl, EnvironmentDocument, trustedScriptUrl, "WorkerGlobalScope importScripts")
                 : TrustedTypesAlgorithms.GetCompliantString(TrustedTypeName.TrustedScriptUrl, EnvironmentDocument, item as string ?? item?.ToString() ?? "", "WorkerGlobalScope importScripts");
-            var parsedUrl = UrlParser.Parse(url, ApiBaseUrl) ?? throw new DomException($"The URL '{url}' is invalid", "SyntaxError");
+            var parsedUrl = UrlParser.Parse(url, ApiBaseUrl)?.FromScript() ?? throw new DomException($"The URL '{url}' is invalid", "SyntaxError");
             parsedUrls.Add((parsedUrl, parsedUrl.Scheme == "blob" ? Dom.FileApi.BlobUrlStore.Get(EnvironmentDocument).Resolve(parsedUrl) : null));
         }
 

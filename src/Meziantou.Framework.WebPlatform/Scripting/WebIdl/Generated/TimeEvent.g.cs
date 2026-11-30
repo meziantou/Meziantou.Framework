@@ -19,7 +19,7 @@ internal static class Binding_TimeEvent<TAdapter, TValue> where TAdapter : struc
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_view(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TimeEvent>(t, Binding); return r.Wrap(o.View); }
+    private static TValue Get_view(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TimeEvent>(t, Binding); return r.WrapFor(o, t, o.View); }
     private static TValue Get_detail(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TimeEvent>(t, Binding); return r.FromNumber((double)o.Detail); }
     private static TValue Op_initTimeEvent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

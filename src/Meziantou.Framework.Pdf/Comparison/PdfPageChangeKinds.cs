@@ -28,7 +28,7 @@ public enum PdfPageChangeKinds
     /// <summary>Images were added, removed or changed.</summary>
     Images = 1 << 6,
 
-    /// <summary>The same images are painted at other places.</summary>
+    /// <summary>The same images are painted at other places, or rotated or reflected.</summary>
     ImagePlacements = 1 << 7,
 
     /// <summary>Paths were added, removed, moved or painted in another way.</summary>
@@ -36,4 +36,7 @@ public enum PdfPageChangeKinds
 
     /// <summary>Shadings were added, removed or changed.</summary>
     Shadings = 1 << 9,
+
+    /// <summary>The region of the page that is shown (the crop box, clipped to the media box) moved: it shows other parts of the content.</summary>
+    VisibleBox = 1 << 10,
 }

@@ -22,6 +22,13 @@ internal static partial class CssValueComputer
     /// <summary>The initial font size (medium), in px.</summary>
     public const double MediumFontSize = 16;
 
+    /// <summary>
+    /// The largest computed font size, in px: a larger size is clamped to it (an out-of-range value is
+    /// clamped to the range supported by the user agent, https://drafts.csswg.org/css-values-4/#numeric-ranges), so that the
+    /// lengths derived from the font size (line heights, font metrics, em) stay finite.
+    /// </summary>
+    public const double MaximumFontSize = 1_000_000;
+
     private static readonly ConcurrentDictionary<string, bool> ColorProperties = new(StringComparer.Ordinal);
 
     /// <summary>The initial values that are defined in prose by the specifications.</summary>
@@ -1192,8 +1199,11 @@ internal static partial class CssValueComputer
             result = EvaluateLength(value, context, percentageBasis: parent);
         }
 
-        return FormatPixels(Math.Max(0, result ?? parent));
+        return FormatPixels(ClampFontSize(result ?? parent));
     }
+
+    /// <summary>Clamps a font size to the range of the computed font sizes (from 0 to <see cref="MaximumFontSize"/>); NaN is 0.</summary>
+    public static double ClampFontSize(double value) => double.IsNaN(value) ? 0 : Math.Clamp(value, 0, MaximumFontSize);
 
     /// <summary>
     /// https://w3c.github.io/mathml-core/#the-math-script-level-property: auto-add adds 1 to the inherited value when the

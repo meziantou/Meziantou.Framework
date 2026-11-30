@@ -19,16 +19,16 @@ internal static class Binding_SVGImageElement<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.X); }
-    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.Y); }
-    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.Width); }
-    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.Height); }
-    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.PreserveAspectRatio); }
+    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.X); }
+    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.Y); }
+    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.Width); }
+    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.Height); }
+    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.PreserveAspectRatio); }
     private static TValue Get_crossOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.FromString(o.CrossOrigin); }
     private static void Set_crossOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (string?)null : r.ToDomString(v)); o.CrossOrigin = x; }
     private static TValue Get_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.FromString(o.ReferrerPolicy); }
     private static void Set_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); var x = r.ToDomString(v); o.ReferrerPolicy = x; }
-    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.Wrap(o.Href); }
+    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.Href); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x", Get_x, null);

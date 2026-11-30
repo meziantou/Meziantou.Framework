@@ -20,7 +20,7 @@ internal static class Binding_OfflineAudioCompletionEvent<TAdapter, TValue> wher
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_renderedBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.OfflineAudioCompletionEvent>(t, Binding); return r.Wrap(o.RenderedBuffer); }
+    private static TValue Get_renderedBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.OfflineAudioCompletionEvent>(t, Binding); return r.WrapFor(o, t, o.RenderedBuffer); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "renderedBuffer", Get_renderedBuffer, null);

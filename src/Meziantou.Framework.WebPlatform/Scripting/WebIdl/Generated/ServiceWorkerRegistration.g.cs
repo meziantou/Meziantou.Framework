@@ -19,20 +19,20 @@ internal static class Binding_ServiceWorkerRegistration<TAdapter, TValue> where 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_installing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.Installing); }
-    private static TValue Get_waiting(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.Waiting); }
-    private static TValue Get_active(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.Active); }
-    private static TValue Get_navigationPreload(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.NavigationPreload); }
+    private static TValue Get_installing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.Installing); }
+    private static TValue Get_waiting(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.Waiting); }
+    private static TValue Get_active(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.Active); }
+    private static TValue Get_navigationPreload(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.NavigationPreload); }
     private static TValue Get_scope(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.FromString(o.Scope); }
     private static TValue Get_updateViaCache(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_ServiceWorkerUpdateViaCache(o.UpdateViaCache)); }
     private static TValue Get_onupdatefound(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "updatefound");
     private static void Set_onupdatefound(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "updatefound", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_cookies(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.Cookies); }
-    private static TValue Get_paymentManager(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.Wrap(o.PaymentManager); }
+    private static TValue Get_cookies(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.Cookies); }
+    private static TValue Get_paymentManager(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding); return r.WrapFor(o, t, o.PaymentManager); }
     private static TValue Op_update(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding);
-        var result = o.Update(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Update(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_unregister(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -51,7 +51,7 @@ internal static class Binding_ServiceWorkerRegistration<TAdapter, TValue> where 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.GetNotificationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetNotificationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetNotificationOptions(r, a[0]);
-        var result = o.GetNotifications(a0); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetNotifications(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

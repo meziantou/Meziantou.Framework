@@ -40,7 +40,7 @@ internal static class Binding_URLPattern<TAdapter, TValue> where TAdapter : stru
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UrlPattern>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_8931bb7e(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_8931bb7e(r, a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (string?)r.ToUsvString(a[1]) : default;
-        var result = o.Exec(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_UrlPatternInput(r, a0), (has1 ? a1 : (string?)null)); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UrlPatternResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Exec(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_UrlPatternInput(r, a0), (has1 ? a1 : (string?)null)); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UrlPatternResult(r, dictionaryValue) : r.Adapter.Null);
     }
     #pragma warning disable WEBPLATEXP0015 // The binding exposes the experimental Web IDL member
     private static TValue Op_compareComponent_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

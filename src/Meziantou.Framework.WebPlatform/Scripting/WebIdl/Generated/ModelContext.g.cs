@@ -40,7 +40,7 @@ internal static class Binding_ModelContext<TAdapter, TValue> where TAdapter : st
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ModelContext>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.ModelContextGetToolOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextGetToolOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ModelContextGetToolOptions(r, a[0]);
-        var result = o.GetTools(a0); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetTools(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_executeTool(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

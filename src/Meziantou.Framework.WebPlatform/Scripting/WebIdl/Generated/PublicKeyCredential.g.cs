@@ -19,13 +19,13 @@ internal static class Binding_PublicKeyCredential<TAdapter, TValue> where TAdapt
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_rawId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.ToJs((object?)o.RawIdBuffer); }
-    private static TValue Get_response(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.Wrap(o.Response); }
+    private static TValue Get_rawId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); var result = o.RawIdBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_response(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.WrapFor(o, t, o.Response); }
     private static TValue Get_authenticatorAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.FromString(o.AuthenticatorAttachment); }
     private static TValue Op_getClientExtensionResults(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding);
-        var result = o.GetClientExtensionResults(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_AuthenticationExtensionsClientOutputs(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetClientExtensionResults(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_AuthenticationExtensionsClientOutputs(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_isConditionalMediationAvailable_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -34,7 +34,7 @@ internal static class Binding_PublicKeyCredential<TAdapter, TValue> where TAdapt
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding);
-        var result = o.ToJson(); return r.ToJs((object?)result);
+        var result = o.ToJson(); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_isUserVerifyingPlatformAuthenticatorAvailable_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

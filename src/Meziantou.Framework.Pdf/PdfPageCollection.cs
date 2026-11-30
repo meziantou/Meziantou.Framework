@@ -209,7 +209,12 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         }
 
         if (_pages.Count > 0 && _pages[^1].Dictionary[PdfNames.Parent] is PdfReference lastParent && PdfReference.ResolveIfReference(lastParent) is PdfDictionary lastParentDictionary)
-            return (lastParent, lastParentDictionary, Kids(lastParentDictionary).IndexOf(_pages[^1].Reference) + 1);
+        {
+            // The last page is the last kid of its node, unless the tree of the file has other kids after it
+            var kids = Kids(lastParentDictionary);
+            var lastReference = _pages[^1].Reference;
+            return (lastParent, lastParentDictionary, kids.Count > 0 && lastReference.Equals(kids[^1]) ? kids.Count : kids.IndexOf(lastReference) + 1);
+        }
 
         var root = GetOrCreateRoot();
         var rootDictionary = (PdfDictionary)PdfReference.ResolveIfReference(root);

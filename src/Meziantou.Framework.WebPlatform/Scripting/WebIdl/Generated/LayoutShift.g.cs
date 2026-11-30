@@ -22,7 +22,7 @@ internal static class Binding_LayoutShift<TAdapter, TValue> where TAdapter : str
     private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding); return r.FromNumber((double)o.Value); }
     private static TValue Get_hadRecentInput(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding); return r.FromBoolean(o.HadRecentInput); }
     private static TValue Get_lastInputTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding); return r.FromNumber((double)o.LastInputTime); }
-    private static TValue Get_sources(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding); return r.FromFrozenArray(o.Sources, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_sources(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding); var result = o.Sources; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShift>(t, Binding);

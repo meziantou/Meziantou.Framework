@@ -20,7 +20,7 @@ internal static class Binding_ChapterInformation<TAdapter, TValue> where TAdapte
 
     private static TValue Get_title(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChapterInformation>(t, Binding); return r.FromString(o.Title); }
     private static TValue Get_startTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChapterInformation>(t, Binding); return r.FromNumber((double)o.StartTime); }
-    private static TValue Get_artwork(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChapterInformation>(t, Binding); return r.FromFrozenArray(o.Artwork, static (r, e) => r.Freeze((e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaImage(r, dictionaryValue) : r.Adapter.Null))); }
+    private static TValue Get_artwork(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChapterInformation>(t, Binding); var result = o.Artwork; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Freeze((e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaImage(r, dictionaryValue) : r.Adapter.Null))); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "title", Get_title, null);

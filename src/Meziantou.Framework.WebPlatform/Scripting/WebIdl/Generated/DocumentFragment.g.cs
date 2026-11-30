@@ -20,16 +20,16 @@ internal static class Binding_DocumentFragment<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_children(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.Wrap(o.Children); }
-    private static TValue Get_firstElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.Wrap(o.FirstElementChild); }
-    private static TValue Get_lastElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.Wrap(o.LastElementChild); }
+    private static TValue Get_children(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.WrapFor(o, t, o.Children); }
+    private static TValue Get_firstElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.WrapFor(o, t, o.FirstElementChild); }
+    private static TValue Get_lastElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.WrapFor(o, t, o.LastElementChild); }
     private static TValue Get_childElementCount(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding); return r.FromNumber((double)o.ChildElementCount); }
     private static TValue Op_getElementById(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementById", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetElementById(a0); return r.Wrap(result);
+        var result = o.GetElementById(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_prepend(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -62,14 +62,14 @@ internal static class Binding_DocumentFragment<TAdapter, TValue> where TAdapter 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("querySelector", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.QuerySelector(a0); return r.Wrap(result);
+        var result = o.QuerySelector(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_querySelectorAll(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentFragment>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("querySelectorAll", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.QuerySelectorAll(a0); return r.Wrap(result);
+        var result = o.QuerySelectorAll(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

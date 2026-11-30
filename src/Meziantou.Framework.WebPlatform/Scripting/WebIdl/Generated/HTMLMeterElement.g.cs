@@ -31,7 +31,7 @@ internal static class Binding_HTMLMeterElement<TAdapter, TValue> where TAdapter 
     private static void Set_high(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMeterElement>(t, Binding); var x = r.ToDouble(v, restricted: true); o.High = x; }
     private static TValue Get_optimum(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMeterElement>(t, Binding); return r.FromNumber((double)o.Optimum); }
     private static void Set_optimum(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMeterElement>(t, Binding); var x = r.ToDouble(v, restricted: true); o.Optimum = x; }
-    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMeterElement>(t, Binding); return r.Wrap(o.Labels); }
+    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMeterElement>(t, Binding); return r.WrapFor(o, t, o.Labels); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "value", Get_value, Set_value);

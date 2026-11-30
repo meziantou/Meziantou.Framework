@@ -21,8 +21,8 @@ internal static class Binding_AudioProcessingEvent<TAdapter, TValue> where TAdap
     };
 
     private static TValue Get_playbackTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioProcessingEvent>(t, Binding); return r.FromNumber((double)o.PlaybackTime); }
-    private static TValue Get_inputBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioProcessingEvent>(t, Binding); return r.Wrap(o.InputBuffer); }
-    private static TValue Get_outputBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioProcessingEvent>(t, Binding); return r.Wrap(o.OutputBuffer); }
+    private static TValue Get_inputBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioProcessingEvent>(t, Binding); return r.WrapFor(o, t, o.InputBuffer); }
+    private static TValue Get_outputBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioProcessingEvent>(t, Binding); return r.WrapFor(o, t, o.OutputBuffer); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "playbackTime", Get_playbackTime, null);

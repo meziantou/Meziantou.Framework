@@ -25,7 +25,7 @@ internal static class Binding_HTMLFormControlsCollection<TAdapter, TValue> where
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlFormControlsCollection>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("namedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.NamedItem(a0); return r.ToJs((object?)result);
+        var result = o.NamedItem(a0); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -9,8 +9,8 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 378 | 409 | 1 | 93% |
-| [Tentative](#tentative-tests) | 48 | 78 | 0 | 62% |
+| [Stable](#stable-tests) | 379 | 409 | 1 | 93% |
+| [Tentative](#tentative-tests) | 47 | 78 | 0 | 60% |
 | [Reftests](#reftests) | 10 | 11 | 0 | 91% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
 | **All** | **440** | **502** | **1** | **88%** |
@@ -19,8 +19,7 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
-- **TEST BUG**: 32
+- **TEST BUG**: 33
 - **NOT IMPLEMENTED**: 25
 - **REQUIRES**: 1
   - `layout`: 1
@@ -427,7 +426,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`redirects/subresource-fragments.html`](https://wpt.fyi/results/fetch/redirects/subresource-fragments.html) | Pass | 4 / 4 |  |  |
 | [`security/1xx-response.any.js`](https://wpt.fyi/results/fetch/security/1xx-response.any.js) | Pass | 8 / 8 |  |  |
 | [`security/canvas-tainted-serviceworker-passthrough-redirect.https.html`](https://wpt.fyi/results/fetch/security/canvas-tainted-serviceworker-passthrough-redirect.https.html) | Pass | 1 / 1 |  |  |
-| [`security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html) | Fail | 3 / 10 | BUG | 7 of 10 subtests: the dangling markup mitigation (whatwg/fetch#519, not merged) blocks every request whose URL had a newline and a `<`, including the navigations (`window.open()`, `location.replace()`) and the requests of the APIs (XHR, `EventSource`, `fetch()`, `Worker`, `importScripts()`) that the test expects to be allowed: Chromium only blocks the requests of the elements (`Fetching.cs` checks `PotentiallyDanglingMarkup` for all the requests) |
+| [`security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html) | Pass | 10 / 10 |  |  |
 | [`security/dangling-markup/media.html`](https://wpt.fyi/results/fetch/security/dangling-markup/media.html) | Pass | 4 / 4 |  |  |
 | [`security/dangling-markup/option.html`](https://wpt.fyi/results/fetch/security/dangling-markup/option.html) | Fail | 0 / 6 | TEST BUG | the test waits for an `error` event at the form after the click on the submit button, which no specification defines: the form fires `submit` (the URL of the form is not dangling markup, the text of the dangling element is the data of the form) |
 | [`security/dangling-markup/textarea.html`](https://wpt.fyi/results/fetch/security/dangling-markup/textarea.html) | Fail | 0 / 3 | TEST BUG | the test waits for an `error` event at the form after the click on the submit button, which no specification defines: the form fires `submit` (the URL of the form is not dangling markup, the text of the dangling element is the data of the form) |
@@ -519,7 +518,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`orb/tentative/status.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.html) | Pass | 1 / 1 |  |  |
 | [`orb/tentative/unknown-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/unknown-mime-type.sub.any.js) | Pass | 12 / 12 |  |  |
 | [`security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html) | Fail | 8 / 14 | TEST BUG | the nested subtests expect the newlines of a `data:` URL to be kept (as in Chromium, whose URL parser does not remove the tabs and newlines of the URLs that start with `data:`), so that the `img` of the `data:` document has a URL with a newline and a `<`; the URL Standard removes them, and the URL of the `img` loads |
-| [`security/dangling-markup/dangling-markup-mitigation.tentative.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.html) | Pass | 31 / 31 |  |  |
+| [`security/dangling-markup/dangling-markup-mitigation.tentative.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.html) | Fail | 25 / 31 | TEST BUG | 6 of 31 subtests expect `fetch()` of a URL with a newline and a `<` to be blocked (as in Chromium), but `dangling-markup-mitigation-allowed-apis.https.html` expects it to be allowed, as in Firefox and Safari: the mitigation only applies to the URLs that come from markup |
 | [`security/dangling-markup/dangling-markup-mitigation.tentative.https.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation.tentative.https.html) | Pass | 1 / 1 |  |  |
 | [`security/embedded-credentials.tentative.sub.html`](https://wpt.fyi/results/fetch/security/embedded-credentials.tentative.sub.html) | Fail | 2 / 6 | NOT IMPLEMENTED | treating subresource and frame URLs with embedded credentials (`user:pass@`) as network errors |
 

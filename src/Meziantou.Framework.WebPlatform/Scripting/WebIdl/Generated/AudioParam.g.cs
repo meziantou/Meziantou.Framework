@@ -31,7 +31,7 @@ internal static class Binding_AudioParam<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("setValueAtTime", 2, a.Length);
         var a0 = r.ToFloat(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
-        var result = o.SetValueAtTime(a0, a1); return r.Wrap(result);
+        var result = o.SetValueAtTime(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_linearRampToValueAtTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -39,7 +39,7 @@ internal static class Binding_AudioParam<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("linearRampToValueAtTime", 2, a.Length);
         var a0 = r.ToFloat(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
-        var result = o.LinearRampToValueAtTime(a0, a1); return r.Wrap(result);
+        var result = o.LinearRampToValueAtTime(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_exponentialRampToValueAtTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -47,7 +47,7 @@ internal static class Binding_AudioParam<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("exponentialRampToValueAtTime", 2, a.Length);
         var a0 = r.ToFloat(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
-        var result = o.ExponentialRampToValueAtTime(a0, a1); return r.Wrap(result);
+        var result = o.ExponentialRampToValueAtTime(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setTargetAtTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -56,7 +56,7 @@ internal static class Binding_AudioParam<TAdapter, TValue> where TAdapter : stru
         var a0 = r.ToFloat(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
         var a2 = r.ToFloat(a[2], restricted: true);
-        var result = o.SetTargetAtTime(a0, a1, a2); return r.Wrap(result);
+        var result = o.SetTargetAtTime(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setValueCurveAtTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -65,21 +65,21 @@ internal static class Binding_AudioParam<TAdapter, TValue> where TAdapter : stru
         var a0 = r.ToSequence<float>(a[0], static (r, e) => r.ToFloat(e, restricted: true));
         var a1 = r.ToDouble(a[1], restricted: true);
         var a2 = r.ToDouble(a[2], restricted: true);
-        var result = o.SetValueCurveAtTime(a0, a1, a2); return r.Wrap(result);
+        var result = o.SetValueCurveAtTime(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_cancelScheduledValues(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioParam>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("cancelScheduledValues", 1, a.Length);
         var a0 = r.ToDouble(a[0], restricted: true);
-        var result = o.CancelScheduledValues(a0); return r.Wrap(result);
+        var result = o.CancelScheduledValues(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_cancelAndHoldAtTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioParam>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("cancelAndHoldAtTime", 1, a.Length);
         var a0 = r.ToDouble(a[0], restricted: true);
-        var result = o.CancelAndHoldAtTime(a0); return r.Wrap(result);
+        var result = o.CancelAndHoldAtTime(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

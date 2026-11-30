@@ -342,7 +342,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             var handle = (FileSystemDirectoryHandle)Unwrap(args[0])!;
             var pastResults = Agent.SerializedPlatformObjects.TryGetValue(args[1], out var value) ? (HashSet<string>)value! : [];
-            return ToPromise(handle.GetNextEntry(pastResults), static (realm, entry) => entry is { } pair
+            var next = handle.GetNextEntry(pastResults);
+            using var scope = InRelevantRealm(handle, args[0]);
+            return ToPromise(next, static (realm, entry) => entry is { } pair
                 ? realm.Adapter.CreateArray([realm.Adapter.FromString(pair.Key), realm.GetWrapper(pair.Value)])
                 : realm.Adapter.Undefined);
         });

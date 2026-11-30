@@ -32,7 +32,7 @@ internal static class Binding_DOMPointReadOnly<TAdapter, TValue> where TAdapter 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomPointReadOnly>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DomMatrixInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, a[0]);
-        var result = o.MatrixTransform(a0); return r.Wrap(result);
+        var result = o.MatrixTransform(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

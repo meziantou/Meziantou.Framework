@@ -58,6 +58,15 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal(20, GetRect(document, "d").Height);
     }
 
+    // A font size too large for a double is clamped to the largest font size: the line heights stay finite
+    [Fact]
+    public void LineHeight_HugeFontSize_IsFinite()
+    {
+        var document = Parse("<div id=d style='font: 1e400px/1 monospace'>X</div><div id=e style='font-size: 1e400px'><p style='font-size: 10em'>X</p></div>");
+        Assert.Equal(1_000_000, GetRect(document, "d").Height);
+        Assert.True(double.IsFinite(GetRect(document, "e").Height));
+    }
+
     [Fact]
     public void WhiteSpace_CollapsesAcrossInlineBoxes()
     {

@@ -25,19 +25,19 @@ internal static class Binding_PresentationRequest<TAdapter, TValue> where TAdapt
     private static TValue Op_start(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationRequest>(t, Binding);
-        var result = o.Start(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Start(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_reconnect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationRequest>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("reconnect", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.Reconnect(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Reconnect(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getAvailability(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationRequest>(t, Binding);
-        var result = o.GetAvailability(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetAvailability(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

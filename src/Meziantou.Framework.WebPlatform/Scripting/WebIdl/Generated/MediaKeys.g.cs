@@ -22,7 +22,7 @@ internal static class Binding_MediaKeys<TAdapter, TValue> where TAdapter : struc
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeys>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (string)"temporary" : r.ToEnumerationValue(a[0], "MediaKeySessionType", WebIdlHelpers<TAdapter, TValue>.Enum_MediaKeySessionType_Values);
-        var result = o.CreateSession(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_MediaKeySessionType(a0)); return r.Wrap(result);
+        var result = o.CreateSession(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_MediaKeySessionType(a0)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getStatusForPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

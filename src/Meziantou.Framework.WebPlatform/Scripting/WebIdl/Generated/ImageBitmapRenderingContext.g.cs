@@ -18,7 +18,7 @@ internal static class Binding_ImageBitmapRenderingContext<TAdapter, TValue> wher
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_canvas(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapRenderingContext>(t, Binding); return r.ToJs((object?)o.Canvas); }
+    private static TValue Get_canvas(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapRenderingContext>(t, Binding); var result = o.Canvas; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_transferFromImageBitmap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapRenderingContext>(t, Binding);

@@ -104,6 +104,15 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     /// <summary>Gets the realms.</summary>
     public IEnumerable<WebIdlRealm<TAdapter, TValue>> Realms => _realms.Values;
 
+    /// <summary>Whether a platform object can have a relevant realm that is not the current realm.</summary>
+    internal bool HasMultipleRealms => _realms.Count > 1;
+
+    /// <summary>
+    /// The realm of the JavaScript objects created for the platform objects nested in the result that is being converted
+    /// (e.g. the items of a sequence), or null for the realm that converts it (see <see cref="WebIdlRealm{TAdapter, TValue}.InRelevantRealm"/>).
+    /// </summary>
+    internal WebIdlRealm<TAdapter, TValue>? NestedWrapperRealm { get; set; }
+
     // The caches shared by the realms
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = CachesNeverCreateValues)]
     [field: UnconditionalSuppressMessage("Trimming", "IL2091", Justification = CachesNeverCreateValues)]

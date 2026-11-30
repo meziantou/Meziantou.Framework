@@ -19,6 +19,64 @@ internal class NodeRareData
     /// the caches that compare it are created with the rare data, so the nodes without rare data do not count.
     /// </summary>
     public int ChildrenVersion;
+
+    private NodeCollectionCache? _collections;
+
+    /// <summary>Returns the live collection of a <c>getElementsBy*()</c> method of the node (see <see cref="NodeCollectionCache"/>).</summary>
+    public HtmlCollection GetCollection(Node root, HtmlCollectionKind kind, string? @namespace, string name)
+        => (_collections ??= new()).Get(root, kind, @namespace, name);
+}
+
+/// <summary>The methods that return a live collection cached by its node.</summary>
+internal enum HtmlCollectionKind
+{
+    QualifiedName,
+    NamespaceAndLocalName,
+    ClassNames,
+}
+
+/// <summary>
+/// The live collections of the <c>getElementsBy*()</c> methods of a node: the methods return the same object while it is
+/// alive, as in the browsers (https://dom.spec.whatwg.org/#dom-document-getelementsbytagname).
+/// </summary>
+internal sealed class NodeCollectionCache
+{
+    private const int MinimumPruneCount = 16;
+
+    // The filter of the qualified names depends on whether the node document is an HTML document when the method is called
+    private readonly Dictionary<(HtmlCollectionKind Kind, bool IsHtmlDocument, string? Namespace, string Name), WeakReference<HtmlCollection>> _collections = [];
+    private int _pruneCount = MinimumPruneCount;
+
+    public HtmlCollection Get(Node root, HtmlCollectionKind kind, string? @namespace, string name)
+    {
+        var key = (kind, root.NodeDocument.IsHtmlDocument, @namespace, name);
+        if (_collections.TryGetValue(key, out var reference) && reference.TryGetTarget(out var collection))
+            return collection;
+
+        collection = kind switch
+        {
+            HtmlCollectionKind.QualifiedName => HtmlCollection.ByQualifiedName(root, name),
+            HtmlCollectionKind.NamespaceAndLocalName => HtmlCollection.ByNamespaceAndLocalName(root, @namespace, name),
+            _ => HtmlCollection.ByClassNames(root, name),
+        };
+
+        // The entries of the collected collections are removed when the number of entries doubles
+        if (_collections.Count >= _pruneCount)
+        {
+            foreach (var (entryKey, entry) in _collections)
+            {
+                if (!entry.TryGetTarget(out _))
+                {
+                    _collections.Remove(entryKey);
+                }
+            }
+
+            _pruneCount = Math.Max(MinimumPruneCount, _collections.Count * 2);
+        }
+
+        _collections[key] = new WeakReference<HtmlCollection>(collection);
+        return collection;
+    }
 }
 
 /// <summary>

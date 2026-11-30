@@ -22,20 +22,20 @@ internal static class Binding_XPathResult<TAdapter, TValue> where TAdapter : str
     private static TValue Get_numberValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.FromNumber((double)o.NumberValue); }
     private static TValue Get_stringValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.FromString(o.StringValue); }
     private static TValue Get_booleanValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.FromBoolean(o.BooleanValue); }
-    private static TValue Get_singleNodeValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.Wrap(o.SingleNodeValue); }
+    private static TValue Get_singleNodeValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.WrapFor(o, t, o.SingleNodeValue); }
     private static TValue Get_invalidIteratorState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.FromBoolean(o.InvalidIteratorState); }
     private static TValue Get_snapshotLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding); return r.FromNumber((double)o.SnapshotLength); }
     private static TValue Op_iterateNext(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding);
-        var result = o.IterateNext(); return r.Wrap(result);
+        var result = o.IterateNext(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_snapshotItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("snapshotItem", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.SnapshotItem(a0); return r.Wrap(result);
+        var result = o.SnapshotItem(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

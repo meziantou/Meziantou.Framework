@@ -20,7 +20,7 @@ internal static class Binding_KeyframeEffect<TAdapter, TValue> where TAdapter : 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.KeyframeEffect>(t, Binding); return r.Wrap(o.Target); }
+    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.KeyframeEffect>(t, Binding); return r.WrapFor(o, t, o.Target); }
     private static void Set_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.KeyframeEffect>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.Element?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(v, "Element")); o.Target = x; }
     private static TValue Get_pseudoElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.KeyframeEffect>(t, Binding); return r.FromString(o.PseudoElement); }
     private static void Set_pseudoElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.KeyframeEffect>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (string?)null : r.ToDomString(v)); o.PseudoElement = x; }

@@ -28,7 +28,7 @@ internal static class Binding_AudioBuffer<TAdapter, TValue> where TAdapter : str
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioBuffer>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getChannelData", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetChannelDataArray(a0); return r.ToJs((object?)result);
+        var result = o.GetChannelDataArray(a0); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_copyFromChannel(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

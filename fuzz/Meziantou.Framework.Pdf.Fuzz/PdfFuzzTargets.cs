@@ -80,6 +80,13 @@ public static class PdfFuzzTargets
     // Rows of bilevel pixels: white, black, alternating, and strokes
     private static readonly string[] Jbig2Tokens = ["\0", "\0\0\0\0", "\u00FF", "\u00FF\u00FF", "\u00AA", "\u0055", "\u000F", "\u00F0", "\u0018"];
 
+    // The markers of JPEG and JPEG 2000, and the names of the boxes of a JPEG 2000 file
+    private static readonly string[] ImageTokens =
+    [
+        "\u00FF\u00D8", "\u00FF\u00D9", "\u00FF\u00C0", "\u00FF\u00C1", "\u00FF\u00C2", "\u00FF\u00C4", "\u00FF\u00DA", "\u00FF\u00DB", "\u00FF\u00EE", "Adobe", "JFIF",
+        "\u00FF\u004F", "\u00FF\u0051", "\u00FF\u0052", "\u00FF\u005C", "\u00FF\u0090", "\u00FF\u0093", "jP  ", "ftyp", "jp2 ", "jp2h", "ihdr", "colr", "pclr", "cmap", "cdef", "jp2c",
+    ];
+
     private static readonly string[] CMapTokens =
     [
         "begincmap", "endcmap", "begincodespacerange", "endcodespacerange", "beginbfchar", "endbfchar", "beginbfrange", "endbfrange",
@@ -112,6 +119,9 @@ public static class PdfFuzzTargets
         new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
         new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
         new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens },
+        new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
+        new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
+        new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens },
     ];
 
     /// <summary>
@@ -831,6 +841,8 @@ public static class PdfFuzzTargets
             var self = PdfDocumentComparer.Compare(document, document);
             FuzzAssert.True(self.AreEquivalent, "A document differs from itself: " + self);
             var rewritten = PdfDocumentComparer.Compare(document, PdfDocument.Open(written, ReadOptions));
+            var uncompressed = PdfDocumentComparer.Compare(document, PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }), ReadOptions));
+            FuzzAssert.True(uncompressed.AreEquivalent, "A document differs from the document written without compression: " + uncompressed);
             FuzzAssert.True(rewritten.AreEquivalent, "A document differs from the document written: " + rewritten);
             FuzzAssert.Equal("", rewritten.ToString(), "The diff of equivalent documents is not empty");
         }
@@ -1265,6 +1277,199 @@ public static class PdfFuzzTargets
         yield return new FuzzSeed("partial-bytes", (byte[])[65, 40, .. Enumerable.Range(0, 400).Select(i => (byte)(i * 37))]);
         yield return new FuzzSeed("typical-rows", (byte[])[255, 9, .. new byte[38], .. Enumerable.Repeat((byte)0x3C, 38), .. Enumerable.Repeat((byte)0x3C, 38), .. new byte[38]]);
         yield return new FuzzSeed("strokes", (byte[])[120, 30, .. Enumerable.Range(0, 30 * 15).Select(i => (byte)((i % 15) % 4 == 1 ? 0x0F : 0))]);
+    }
+
+    /// <summary>
+    /// The elements of a page, matched by their places, as a scan of the elements left matches them: the first element at a
+    /// place is taken. The input is a byte of tolerance, then elements and places to find, of three bytes each (the kind and
+    /// two coordinates).
+    /// </summary>
+    private static void ElementMatcher(ReadOnlySpan<byte> data)
+    {
+        double[] tolerances = [0, 1e-9, 0.5, 2, 1e10, double.PositiveInfinity];
+        double[] special = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300, -1e12, 1e9];
+        var tolerance = FuzzInput.Pick(tolerances, FuzzInput.ReadByte(ref data));
+        var items = new List<(int Id, double X, double Y)>();
+        var searches = new List<(int Id, double X, double Y)>();
+        while (data.Length >= 3 && items.Count + searches.Count < 500)
+        {
+            var kind = FuzzInput.ReadByte(ref data);
+            var x = ReadCoordinate(ref data);
+            var y = ReadCoordinate(ref data);
+            (kind % 2 == 0 ? items : searches).Add((items.Count, x, y));
+        }
+
+        var matcher = new PdfElementMatcher<(int Id, double X, double Y)>(item => (item.X, item.Y, item.X, 0), IsAtSamePlace, tolerance);
+        items.ForEach(matcher.Add);
+        foreach (var search in searches)
+        {
+            var index = items.FindIndex(item => IsAtSamePlace(search, item));
+            FuzzAssert.Equal(index >= 0, matcher.TryTakeAtSamePlace(search), "An element at a place is not found, or another one is");
+            if (index >= 0)
+            {
+                items.RemoveAt(index);
+            }
+
+            FuzzAssert.True(matcher.GetRemaining().Select(item => item.Id).SequenceEqual(items.Select(item => item.Id)), "Another element than the first one at a place is taken");
+        }
+
+        bool IsAtSamePlace((int Id, double X, double Y) left, (int Id, double X, double Y) right) => AreClose(left.X, right.X) && AreClose(left.Y, right.Y);
+
+        bool AreClose(double left, double right) => left.Equals(right) || Math.Abs(left - right) <= tolerance;
+
+        double ReadCoordinate(ref ReadOnlySpan<byte> data)
+        {
+            var value = FuzzInput.ReadByte(ref data);
+            return value < special.Length ? special[value] : (value - 128) / 4.0;
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetElementMatcherSeeds()
+    {
+        for (byte tolerance = 0; tolerance < 6; tolerance++)
+        {
+            // Elements, then the places of the elements in the reverse order
+            yield return new FuzzSeed("reversed-" + tolerance.ToString(CultureInfo.InvariantCulture), (byte[])[tolerance, .. Enumerable.Range(0, 60).SelectMany(i => (byte[])[0, (byte)(i * 4), (byte)(i * 7)]), .. Enumerable.Range(0, 60).Reverse().SelectMany(i => (byte[])[1, (byte)(i * 4), (byte)(i * 7)])]);
+        }
+
+        yield return new FuzzSeed("special", (byte[])[2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), (byte)(i % 8), (byte)(i % 6)])]);
+        yield return new FuzzSeed("same-place", (byte[])[2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), 128, (byte)(128 + (i % 3))])]);
+    }
+
+    /// <summary>
+    /// The options of a list box and the values to choose: the input is a byte of number of options, then a byte per option
+    /// and per value. The values are refused when one is not an option; otherwise they are read back in their order, with
+    /// the indexes of their options in ascending order.
+    /// </summary>
+    private static void ChoiceSelection(ReadOnlySpan<byte> data)
+    {
+        var count = FuzzInput.ReadByte(ref data) % 32;
+        var options = new List<PdfChoiceOption>();
+        for (var i = 0; i < count; i++)
+        {
+            var value = (FuzzInput.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture);
+            options.Add(new PdfChoiceOption(value, "Option " + value));
+        }
+
+        var values = new List<string>();
+        while (!data.IsEmpty && values.Count < 32)
+        {
+            values.Add((FuzzInput.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture));
+        }
+
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(100, 100));
+        var field = document.Form.AddListBox(page, "list", new PdfRectangle(0, 0, 50, 50), options, new PdfChoiceFieldOptions { IsMultiSelect = true });
+        var isValid = values.All(value => options.Exists(option => option.Value == value));
+        try
+        {
+            field.SetSelectedValues(values);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(isValid, "Values that are options are refused");
+            return;
+        }
+
+        FuzzAssert.True(isValid, "A value that is not an option is accepted");
+        var read = (PdfChoiceField)PdfDocument.Open(document.ToByteArray()).Form.FindField("list")!;
+        FuzzAssert.True(values.SequenceEqual(read.SelectedValues), "The values read back are not the values chosen");
+        var expected = values.Select(value => (long)options.FindIndex(option => option.Value == value)).Distinct().Order();
+        var indexes = read.Dictionary.Get<PdfArray>(PdfName.Create("I"))?.Select(item => ((PdfInteger)item).Value) ?? [];
+        FuzzAssert.True(expected.SequenceEqual(indexes), "The indexes are not those of the options chosen, in ascending order");
+    }
+
+    private static IEnumerable<FuzzSeed> GetChoiceSelectionSeeds()
+    {
+        yield return new FuzzSeed("reversed", (byte[])[3, 10, 11, 12, 12, 10]);
+        yield return new FuzzSeed("duplicates", (byte[])[4, 1, 2, 3, 1, 3, 1, 3]);
+        yield return new FuzzSeed("one", (byte[])[2, 1, 2, 2]);
+        yield return new FuzzSeed("none", (byte[])[2, 1, 2]);
+        yield return new FuzzSeed("not-an-option", (byte[])[2, 1, 2, 3]);
+    }
+
+    /// <summary>
+    /// The input is a JPEG or a JPEG 2000 image. Its samples have the size their layout tells, and are the decoded data when
+    /// they have 8 bits; the decode array [1 0] of a gray JPEG image inverts its pixels.
+    /// </summary>
+    private static void ImageSamples(ReadOnlySpan<byte> data)
+    {
+        var isJpeg = data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8]);
+        var document = new PdfDocument();
+        var stream = new PdfStream(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.XObject,
+            [PdfNames.Subtype] = PdfNames.Image,
+            [PdfNames.Width] = PdfInteger.Get(1),
+            [PdfNames.Height] = PdfInteger.Get(1),
+        });
+        stream.SetEncodedData(data, isJpeg ? PdfNames.DCTDecode : PdfNames.JPXDecode);
+        stream.DecodeLimits = new Filters.PdfDecodeLimits(maxDecodedStreamLength: 1 << 20);
+        var page = document.Pages.Add(new PdfSize(10, 10));
+        page.Dictionary[PdfNames.Resources] = new PdfDictionary { [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Im1")] = document.Objects.Add(stream) } };
+        page.CreateContentBuilder().AppendRawContent("/Im1 Do"u8);
+        PdfImageSamples samples;
+        try
+        {
+            samples = stream.DecodeImageSamples();
+            FuzzAssert.Equal((long)samples.Width * samples.Height * samples.ComponentCount * samples.BitsPerComponent / 8, samples.Data.Length, "The samples do not have the size of their layout");
+            FuzzAssert.Equal(samples.SourceBitsPerComponent > 8, samples.BitsPerComponent == 16, "The samples do not have the precision of the image");
+            var decoded = stream.GetDecodedData();
+            FuzzAssert.Equal(samples.Data.Length / (samples.BitsPerComponent / 8), decoded.Length, "The decoded data does not have a byte per component");
+            FuzzAssert.True(samples.BitsPerComponent != 8 || samples.Data.Span.SequenceEqual(decoded), "The samples of 8 bits are not the decoded data");
+        }
+        catch (PdfException)
+        {
+            return;
+        }
+
+        if (!isJpeg || samples.ComponentCount != 1)
+            return;
+
+        try
+        {
+            using var image = page.GetImages()[0].Decode();
+            stream.Dictionary[PdfNames.Decode] = PdfArray.FromNumbers(1, 0);
+            using var inverted = page.GetImages()[0].Decode();
+            var pixels = new Imaging.Rgba32[image!.Width * image.Height];
+            var invertedPixels = new Imaging.Rgba32[pixels.Length];
+            image.Frames[0].CopyPixelDataTo(pixels);
+            inverted!.Frames[0].CopyPixelDataTo(invertedPixels);
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                FuzzAssert.Equal(255 - pixels[i].R, invertedPixels[i].R, "The decode array does not invert the pixels");
+            }
+        }
+        catch (Exception ex) when (ex is PdfException or Imaging.ImageException)
+        {
+        }
+    }
+
+    private static List<FuzzSeed> GetImageSamplesSeeds()
+    {
+        using var gray = Imaging.Image.ImportPixelData<Imaging.Gray8>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Gray8((byte)(i * 3)))], 8, 8);
+        using var rgb = Imaging.Image.ImportPixelData<Imaging.Rgb24>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Rgb24((byte)i, 128, 255))], 8, 8);
+        using var deepGray = Imaging.Image.ImportPixelData<Imaging.Gray16>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Gray16((ushort)(4096 + (i % 8))))], 8, 8);
+        using var deepRgb = Imaging.Image.ImportPixelData<Imaging.Rgb48>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Rgb48((ushort)(i * 1000), 1, 65535))], 8, 8);
+        var jpeg = new Imaging.Formats.JpegEncoder();
+        var jpeg2000 = new Imaging.Formats.Jpeg2000Encoder { Compression = Imaging.Formats.Jpeg2000Compression.Lossless };
+        List<FuzzSeed> seeds =
+        [
+            Create("gray.jpg", gray, jpeg),
+            Create("rgb.jpg", rgb, jpeg),
+            Create("gray.jp2", gray, jpeg2000),
+            Create("rgb.jp2", rgb, jpeg2000),
+            Create("gray16.jp2", deepGray, jpeg2000),
+            Create("rgb48.jp2", deepRgb, jpeg2000),
+        ];
+        return seeds;
+
+        static FuzzSeed Create(string name, Imaging.Image image, Imaging.Formats.ImageEncoder encoder)
+        {
+            using var stream = new MemoryStream();
+            image.Save(stream, encoder);
+            return new FuzzSeed(name, stream.ToArray());
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetCMapSeeds()

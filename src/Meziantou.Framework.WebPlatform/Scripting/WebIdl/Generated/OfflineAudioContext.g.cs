@@ -27,7 +27,7 @@ internal static class Binding_OfflineAudioContext<TAdapter, TValue> where TAdapt
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.OfflineAudioContext>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (uint?)(uint?)null : (r.IsNullOrUndefined(a[0]) ? (uint?)null : r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
-        var result = o.StartRendering(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.StartRendering(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_resume(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

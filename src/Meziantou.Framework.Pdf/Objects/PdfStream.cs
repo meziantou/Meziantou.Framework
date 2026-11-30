@@ -83,11 +83,31 @@ public sealed class PdfStream : PdfObject
     internal PdfDecodeLimits DecodeLimits { get; set; } = PdfDecodeLimits.Default;
 
     /// <summary>Decodes the data with the filters of the stream.</summary>
-    /// <returns>The decoded data. For an image filter (<c>DCTDecode</c>, <c>JPXDecode</c>), the samples of the image.</returns>
+    /// <returns>The decoded data. For an image filter (<c>DCTDecode</c>, <c>JPXDecode</c>), the samples of the image converted to 8 bits per component: one byte per pixel of a gray image, three (red, green and blue) otherwise. <see cref="DecodeImageSamples"/> keeps their precision.</returns>
     /// <exception cref="InvalidPdfContentException">The data is not valid for a filter, or a filter is unknown.</exception>
     /// <exception cref="UnsupportedPdfFeatureException">A filter is not supported.</exception>
     /// <exception cref="PdfResourceLimitException">The decoded data exceeds <see cref="PdfReadOptions.MaxDecodedStreamLength"/>.</exception>
     public byte[] GetDecodedData() => PdfFilterPipeline.Decode(this, stopBeforeImageFilters: false, out _);
+
+    /// <summary>Decodes the samples of a JPEG or JPEG 2000 image (a stream whose last filter is <c>DCTDecode</c> or <c>JPXDecode</c>) with their precision.</summary>
+    /// <returns>The samples and their layout: 16 bits per component when the image has more than 8, 8 bits per component otherwise.</returns>
+    /// <exception cref="InvalidOperationException">The last filter of the stream is neither <c>DCTDecode</c> nor <c>JPXDecode</c>.</exception>
+    /// <exception cref="InvalidPdfContentException">The data is not valid for a filter, or a filter is unknown.</exception>
+    /// <exception cref="UnsupportedPdfFeatureException">A filter is not supported.</exception>
+    /// <exception cref="PdfResourceLimitException">The samples exceed <see cref="PdfReadOptions.MaxDecodedStreamLength"/>.</exception>
+    public PdfImageSamples DecodeImageSamples()
+    {
+        var filters = PdfFilterPipeline.GetFilters(Dictionary);
+        var filter = filters.Count > 0 ? filters[^1].Name : null;
+        if (filter != PdfNames.DCTDecode && filter != PdfNames.JPXDecode)
+            throw new InvalidOperationException("The last filter of the stream is neither DCTDecode nor JPXDecode");
+
+        if (filters.SkipLast(1).Any(item => PdfFilterPipeline.IsImageFilter(item.Name)))
+            throw new InvalidPdfContentException("The stream has several image filters");
+
+        var data = PdfFilterPipeline.Decode(this, stopBeforeImageFilters: true, out _);
+        return ImageFilters.DecodeSamples(data, filter, DecodeLimits.MaxDecodedStreamLength);
+    }
 
     /// <summary>Replaces the data with data without filter, and removes the <c>/Filter</c> and <c>/DecodeParms</c> entries.</summary>
     /// <param name="data">The data.</param>

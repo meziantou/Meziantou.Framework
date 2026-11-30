@@ -22,7 +22,7 @@ internal static class Binding_FileSystemDirectoryEntry<TAdapter, TValue> where T
     private static TValue Op_createReader(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileSystemDirectoryEntry>(t, Binding);
-        var result = o.CreateReader(); return r.Wrap(result);
+        var result = o.CreateReader(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getFile(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

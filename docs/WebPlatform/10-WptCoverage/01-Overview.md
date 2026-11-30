@@ -49,18 +49,18 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,141 | 30,158 | 74 | 94% |
-| [Tentative](#tentative-tests) | 1,751 | 3,073 | 174 | 60% |
+| [Stable](#stable-tests) | 28,143 | 30,158 | 74 | 94% |
+| [Tentative](#tentative-tests) | 1,750 | 3,073 | 174 | 60% |
 | [Reftests](#reftests) | 28,838 | 29,687 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,132 | 2,144 | 2 | 99.5% |
-| **All** | **60,862** | **65,062** | **320** | **94%** |
+| **All** | **60,863** | **65,062** | **320** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 150
-- **TEST BUG**: 1,134
+- **BUG**: 148
+- **TEST BUG**: 1,135
 - **NOT IMPLEMENTED**: 2,679
 - **REQUIRES**: 185
   - `hardware`: 4
@@ -220,7 +220,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`eyedropper`](eyedropper.md) | 0 | 1 | 0 | 0% |
 | [`fedcm`](fedcm.md) | 59 | 68 | 0 | 87% |
 | [`fenced-frame`](fenced-frame.md) | 3 | 9 | 0 | 33% |
-| [`fetch`](fetch.md) | 378 | 409 | 1 | 93% |
+| [`fetch`](fetch.md) | 379 | 409 | 1 | 93% |
 | [`file-system-access`](file-system-access.md) | 1 | 5 | 0 | 20% |
 | [`FileAPI`](FileAPI.md) | 72 | 73 | 0 | 99% |
 | [`focus`](focus.md) | 31 | 39 | 0 | 79% |
@@ -392,7 +392,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
 | [`webgl`](webgl.md) | 0 | 24 | 0 | 0% |
 | [`webhid`](webhid.md) | 5 | 5 | 0 | 100% |
-| [`webidl`](webidl.md) | 43 | 46 | 0 | 93% |
+| [`webidl`](webidl.md) | 44 | 46 | 0 | 96% |
 | [`webmcp`](webmcp.md) | 42 | 80 | 26 | 78% |
 | [`webmessaging`](webmessaging.md) | 135 | 135 | 0 | 100% |
 | [`webmidi`](webmidi.md) | 1 | 1 | 0 | 100% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,141** | **30,158** | **74** | **94%** |
+| **Total (341 sections)** | **28,143** | **30,158** | **74** | **94%** |
 
 ## Tentative tests
 
@@ -494,7 +494,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-timing`](event-timing.md#tentative-tests) | 0 | 2 | 0 | 0% |
 | [`eyedropper`](eyedropper.md#tentative-tests) | 0 | 1 | 0 | 0% |
 | [`fedcm`](fedcm.md#tentative-tests) | 7 | 14 | 0 | 50% |
-| [`fetch`](fetch.md#tentative-tests) | 48 | 78 | 0 | 62% |
+| [`fetch`](fetch.md#tentative-tests) | 47 | 78 | 0 | 60% |
 | [`font-access`](font-access.md#tentative-tests) | 0 | 6 | 0 | 0% |
 | [`fs`](fs.md#tentative-tests) | 2 | 8 | 0 | 25% |
 | [`fullscreen`](fullscreen.md#tentative-tests) | 3 | 3 | 0 | 100% |
@@ -588,7 +588,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 3 | 8 | 0 | 38% |
 | [`xhr`](xhr.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 2 | 2 | 0 | 100% |
-| **Total (166 sections)** | **1,751** | **3,073** | **174** | **60%** |
+| **Total (166 sections)** | **1,750** | **3,073** | **174** | **60%** |
 
 ## Reftests
 

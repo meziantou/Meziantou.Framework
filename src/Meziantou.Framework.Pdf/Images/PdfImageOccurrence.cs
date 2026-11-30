@@ -108,10 +108,13 @@ public sealed class PdfImageOccurrence
         using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
         var decoded = _stream is not null
             ? PdfImageDecoder.Decode(_stream, _resources, cache)
-            : PdfImageDecoder.DecodeInline(_inlineDictionary!, EncodedData, _resources, Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default, cache);
+            : PdfImageDecoder.DecodeInline(_inlineDictionary!, EncodedData, _resources, DecodeLimits, cache);
         // The images the decoder creates belong to the cache: the caller gets a copy
         return decoded?.Image.CloneAs<Rgba32>();
     }
+
+    /// <summary>Gets the limits of the decoding of the data.</summary>
+    internal PdfDecodeLimits DecodeLimits => _stream?.DecodeLimits ?? Page.Document.Reader?.DecodeLimits ?? PdfDecodeLimits.Default;
 
     internal static PdfImageOccurrence FromXObject(PdfPage page, PdfMatrix matrix, PdfStream stream, string name, PdfReference? reference, PdfDictionary? resources)
     {

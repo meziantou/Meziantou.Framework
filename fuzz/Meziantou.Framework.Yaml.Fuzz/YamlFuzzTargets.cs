@@ -698,17 +698,36 @@ public static class YamlFuzzTargets
 
         FuzzAssert.Equal(yaml, stream.ToStringPreservingFormatting(), "An unchanged stream is not written as its text");
 
+        for (var addedCount = 0; addedCount <= 2; addedCount++)
+        {
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.None);
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.Scalar);
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.Next);
+        }
+
+        ModelPreservingFormattingDocument(yaml);
+        for (var kind = 0; kind <= 4; kind++)
+        {
+            ModelPreservingFormattingValues(yaml, kind);
+        }
+    }
+
+    /// <summary>
+    /// Values are replaced with a plain scalar, a block scalar, or a mapping that ends with a block scalar, whose value must not
+    /// include the lines and the comment that follow it.
+    /// </summary>
+    private static void ModelPreservingFormattingValues(string yaml, int kind)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
         var changed = 0;
         foreach (var document in stream)
         {
             if (document.Contents is not null)
             {
-                changed += ChangeScalars(document.Contents);
+                changed += ChangeScalars(document.Contents, kind);
             }
         }
 
-        ModelPreservingFormattingStructure(yaml);
-        ModelPreservingFormattingDocument(yaml);
         if (changed == 0)
             return;
 
@@ -726,7 +745,7 @@ public static class YamlFuzzTargets
         FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after a change loads to different nodes: {FuzzAssert.Format(written)}");
 
         // Every other untagged scalar value of a mapping becomes a new scalar
-        static int ChangeScalars(YamlNode node)
+        static int ChangeScalars(YamlNode node, int kind)
         {
             var count = 0;
             switch (node)
@@ -737,12 +756,12 @@ public static class YamlFuzzTargets
                     {
                         if (entry.Value is YamlValue { Tag: null } && index++ % 2 == 0)
                         {
-                            mapping[entry.Key] = new YamlValue("new value " + index.ToString(CultureInfo.InvariantCulture));
+                            mapping[entry.Key] = CreateValue(index, kind);
                             count++;
                         }
                         else if (entry.Value is not null)
                         {
-                            count += ChangeScalars(entry.Value);
+                            count += ChangeScalars(entry.Value, kind);
                         }
                     }
 
@@ -751,7 +770,7 @@ public static class YamlFuzzTargets
                 case YamlSequence sequence:
                     foreach (var item in sequence)
                     {
-                        count += ChangeScalars(item);
+                        count += ChangeScalars(item, kind);
                     }
 
                     break;
@@ -759,6 +778,15 @@ public static class YamlFuzzTargets
 
             return count;
         }
+
+        static YamlNode CreateValue(int index, int kind) => kind switch
+        {
+            0 => new YamlValue("new value " + index.ToString(CultureInfo.InvariantCulture)),
+            1 => new YamlValue("new\nvalue\n") { Style = ScalarStyle.Literal },
+            2 => new YamlValue("new\nvalue\n\n") { Style = ScalarStyle.Folded },
+            3 => new YamlMapping { { new YamlValue("first"), new YamlValue("one") }, { new YamlValue("last"), new YamlValue("new\n\n") { Style = ScalarStyle.Literal } } },
+            _ => new YamlMapping { { new YamlValue("last"), new YamlValue("new") { Style = ScalarStyle.Literal } } },
+        };
     }
 
     // The end marker and the %TAG directives of the first document change: they are written like WriteTo writes them
@@ -800,10 +828,10 @@ public static class YamlFuzzTargets
 
     /// <summary>
     /// Entries are added to the mappings, the entry after a nested collection is removed, and items are added to the
-    /// sequences: the edits of a collection and the ones of its parent can start at the same position of the text. The
+    /// sequences, and the first block scalar of a collection or the node after it is removed: the edits of a collection and the ones of its parent can start at the same position of the text. The
     /// text written after the changes loads to the same nodes.
     /// </summary>
-    private static void ModelPreservingFormattingStructure(string yaml)
+    private static void ModelPreservingFormattingStructure(string yaml, int addedCount, BlockScalarRemoval removal)
     {
         var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
         var visited = new HashSet<YamlNode>(ReferenceEqualityComparer.Instance);
@@ -812,7 +840,7 @@ public static class YamlFuzzTargets
         {
             if (document.Contents is not null)
             {
-                changed += ChangeStructure(document.Contents, visited);
+                changed += ChangeStructure(document.Contents, visited, addedCount, removal);
             }
         }
 
@@ -833,7 +861,7 @@ public static class YamlFuzzTargets
         FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the entries changed loads to different nodes: {FuzzAssert.Format(written)}");
 
         // The nested collections are changed first, then the entries of their parent
-        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited)
+        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited, int addedCount, BlockScalarRemoval removal)
         {
             if (!visited.Add(node))
                 return 0;
@@ -848,12 +876,18 @@ public static class YamlFuzzTargets
                     {
                         if (entries[i].Value is { } value)
                         {
-                            count += ChangeStructure(value, visited);
+                            count += ChangeStructure(value, visited, addedCount, removal);
                             if (removed is null && value is YamlContainer && i + 1 < entries.Count)
                             {
                                 removed = entries[i + 1].Key;
                             }
                         }
+                    }
+
+                    if (removal is not BlockScalarRemoval.None)
+                    {
+                        var index = FindRemoved([.. entries.Select(entry => entry.Value ?? entry.Key)], removal);
+                        removed = index < 0 ? null : entries[index].Key;
                     }
 
                     if (removed is not null)
@@ -862,22 +896,49 @@ public static class YamlFuzzTargets
                         count++;
                     }
 
-                    mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
-                    count++;
+                    for (var i = 0; i < addedCount; i++)
+                    {
+                        mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
+                        count++;
+                    }
+
                     break;
 
                 case YamlSequence sequence:
                     foreach (var item in sequence.ToList())
                     {
-                        count += ChangeStructure(item, visited);
+                        count += ChangeStructure(item, visited, addedCount, removal);
                     }
 
-                    sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
-                    count++;
+                    var removedIndex = FindRemoved([.. sequence], removal);
+                    if (removedIndex >= 0)
+                    {
+                        sequence.RemoveAt(removedIndex);
+                        count++;
+                    }
+
+                    for (var i = 0; i < addedCount; i++)
+                    {
+                        sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
+                        count++;
+                    }
+
                     break;
             }
 
             return count;
+        }
+
+        // The first block scalar, or the node after it. A collection whose last node is removed is not written as an empty one.
+        static int FindRemoved(List<YamlNode> nodes, BlockScalarRemoval removal)
+        {
+            var index = removal is BlockScalarRemoval.None || nodes.Count < 2 ? -1 : nodes.FindIndex(node => node is YamlValue { Style: ScalarStyle.Literal or ScalarStyle.Folded });
+            if (index >= 0 && removal is BlockScalarRemoval.Next)
+            {
+                index++;
+            }
+
+            return index < nodes.Count ? index : -1;
         }
 
         // A key that no scalar key of the mapping has: a duplicated key would not load back to the same nodes
@@ -891,6 +952,13 @@ public static class YamlFuzzTargets
 
             return key;
         }
+    }
+
+    private enum BlockScalarRemoval
+    {
+        None,
+        Scalar,
+        Next,
     }
 
     // The nodes of the scanner-based parser, in the format of ReadUtf8ReaderNodes
@@ -1422,8 +1490,9 @@ public static class YamlFuzzTargets
                 AssertSameResult(expected, fromStream, "The string and Stream overloads disagree");
                 AssertSameResult(fromString, Capture(() => YamlSerializer.Deserialize<object>(bytes.AsSpan(), options)), "The string and UTF-8 bytes overloads disagree");
 
-                // The same text in UTF-16 reads like in UTF-8, the characters cut between the reads of the stream included
-                if (yaml is not ['\uFEFF', ..])
+                // The same text in UTF-16 reads like in UTF-8, the characters cut between the reads of the stream included.
+                // A NUL after the UTF-16 little-endian byte order mark makes it the UTF-32 one.
+                if (yaml is not ['\uFEFF' or '\0', ..])
                 {
                     byte[] utf16 = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(yaml)];
                     AssertSameResult(fromStream, Capture(() => YamlSerializer.Deserialize<object>(new TrickleStream(utf16), options)), "The UTF-8 and UTF-16 streams disagree");

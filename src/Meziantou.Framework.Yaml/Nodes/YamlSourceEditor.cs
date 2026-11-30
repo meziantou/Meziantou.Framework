@@ -268,21 +268,40 @@ internal static class YamlSourceEditor
             builder.Append(source, position, edit.Start - position);
             var text = edit.Text;
 
-            // A replaced text that ends with a line break, such as a kept block scalar, is replaced by a text that ends with one
-            if (text.Length > 0 && edit.End > edit.Start && EndsLine(source.AsSpan(edit.Start, edit.End - edit.Start)))
+            // The comment on the last line of the edit would be part of the block scalar that ends the text
+            var replacedEndsLine = edit.End > edit.Start && EndsLine(source.AsSpan(edit.Start, edit.End - edit.Start));
+            var comment = edit.BlockEnd is BlockEnd.None || replacedEndsLine ? "" : CommentAfter(source, edit.End);
+            if (comment.Length > 0)
+            {
+                text = InsertComment(text, comment, Indentation(source, edit.Start));
+            }
+
+            position = edit.End + comment.Length;
+
+            // A replaced text that ends with a line break, such as a kept block scalar, is replaced by a text that ends with one,
+            // like at the end of the source, where a kept block scalar would lose its last line break
+            var addsLineBreak = replacedEndsLine
+                ? text.Length > 0
+                : text.Length > 0 && edit.BlockEnd is BlockEnd.Kept && source.AsSpan(position).IndexOfAnyExcept(' ', '\t') < 0;
+            if (addsLineBreak)
             {
                 text += "\n";
             }
 
+            // An addition at the end of a text without a last line break starts with one, unless the line before was removed
+            if (edit.Start == source.Length && text is ['\n', ..] && builder.EndsWithLineBreak)
+            {
+                text = text[1..];
+            }
+
             builder.Append(crlf ? text.Replace("\n", "\r\n", StringComparison.Ordinal) : text);
-            position = edit.End;
 
             // A text of several lines can end with a block scalar written again with a smaller indentation, which would read
             // the lines of spaces and the comments that follow as its content
-            if (text.Contains('\n', StringComparison.Ordinal))
+            if (text.Contains('\n', StringComparison.Ordinal) || edit.BlockEnd is not BlockEnd.None)
             {
                 var limit = i + 1 < edits.Count ? edits[i + 1].Start : source.Length;
-                position = AppendLinesAfterEdit(builder, source, position, limit, edit.Start - LineStart(source, edit.Start));
+                position = AppendLinesAfterEdit(builder, source, position, limit, edit.Start - LineStart(source, edit.Start), edit.BlockEnd, addsLineBreak);
             }
         }
 
@@ -292,7 +311,7 @@ internal static class YamlSourceEditor
         // Appends the lines of spaces and the comments that follow an edit, and returns the start of the first other line.
         // A line of spaces keeps only its line break, and a comment is moved left to the column of the next line with
         // content, or of the edited node when no such line follows: no block scalar of the edit is that far left.
-        static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column)
+        static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column, BlockEnd blockEnd, bool isAtLineStart)
         {
             var lines = new List<(int Start, int Content, int End)>();
             var target = column;
@@ -339,9 +358,17 @@ internal static class YamlSourceEditor
                 current = end;
             }
 
+            // The empty lines up to the first comment would be added to a kept block scalar
+            var isInKeptScalar = blockEnd is BlockEnd.Kept;
             foreach (var (start, content, end) in lines)
             {
-                if (content < end && source[content] == '#')
+                isAtLineStart |= start > 0 && source[start - 1] is '\r' or '\n';
+                var isComment = content < end && source[content] == '#';
+                if (isInKeptScalar && isAtLineStart && !isComment)
+                    continue;
+
+                isInKeptScalar &= !isComment;
+                if (isComment)
                 {
                     builder.Append(source, start, Math.Min(content - start, target));
                 }
@@ -379,9 +406,44 @@ internal static class YamlSourceEditor
             _length += value.Length;
         }
 
+        public bool EndsWithLineBreak => _length > 0 && _chars[_length - 1] is '\r' or '\n';
+
         public override string ToString() => new(_chars, 0, _length);
 
         public void Dispose() => ArrayPool<char>.Shared.Return(_chars);
+    }
+
+    // The spaces and the comment between a node and the end of its line, or an empty text when there is no comment
+    private static string CommentAfter(string source, int index)
+    {
+        // The line after a removal, or an insertion, is not the line of a node
+        if (LineStart(source, index) == index)
+            return "";
+
+        var text = source.AsSpan(index);
+        var lineBreak = text.IndexOfAny('\r', '\n');
+        var rest = lineBreak < 0 ? text : text[..lineBreak];
+        var trimmed = rest.TrimStart(" \t");
+        return trimmed is ['#', ..] && (trimmed.Length < rest.Length || source[index - 1] is ' ' or '\t') ? rest.ToString() : "";
+    }
+
+    private static string Indentation(string source, int index)
+    {
+        var line = source.AsSpan(LineStart(source, index)).TrimStart(ByteOrderMark);
+        return new string(' ', line.Length - line.TrimStart(' ').Length);
+    }
+
+    // Writes a comment on the first line of a text that ends with a block scalar, when that line is empty or the header of
+    // the scalar, or else on its own line after the text, at the left of the content of the scalar
+    private static string InsertComment(string text, string comment, string indentation)
+    {
+        var firstLineEnd = text.IndexOf('\n', StringComparison.Ordinal);
+        var firstLine = (firstLineEnd < 0 ? text : text.AsSpan(0, firstLineEnd)).Trim(' ');
+        var header = firstLine[(firstLine.LastIndexOf(' ') + 1)..];
+        if (firstLine.IsEmpty || (firstLine[0] is '|' or '>' or '&' or '!' && header is ['|' or '>', ..]))
+            return text.Insert(firstLineEnd < 0 ? text.Length : firstLineEnd, comment[0] == '#' ? " " + comment : comment);
+
+        return text + "\n" + indentation + comment.TrimStart(' ', '\t');
     }
 
     private static bool AddDocumentEdits(YamlStreamDocument document, string source, List<Edit> edits)
@@ -400,7 +462,7 @@ internal static class YamlSourceEditor
             if (SnapshotOf(snapshot.Contents) is not { } previous || document.Contents is null || previous.End.Index <= previous.Start.Index)
                 return false;
 
-            edits.Add(new Edit(previous.Start.Index, previous.End.Index, Emit(document.Contents, ColumnOf(source, previous.Start), inFlow: false)));
+            edits.Add(new Edit(previous.Start.Index, previous.End.Index, Emit(document.Contents, ColumnOf(source, previous.Start), inFlow: false), BlockEndOf(document.Contents, source)));
             return true;
         }
 
@@ -436,7 +498,7 @@ internal static class YamlSourceEditor
             case YamlValue value:
                 if (!ReferenceEquals(value.Scalar, snapshot.Header))
                 {
-                    edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(value, ColumnOf(source, snapshot.Start), inFlow)));
+                    edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(value, ColumnOf(source, snapshot.Start), inFlow), inFlow ? BlockEnd.None : BlockEndOf(value, source)));
                 }
 
                 return;
@@ -561,7 +623,7 @@ internal static class YamlSourceEditor
         // before its key.
         var column = ColumnOf(source, StartOf(keys[0]));
         var entryStarts = new int[keys.Length];
-        var previousEnd = snapshot.Start.Index;
+        var previousEntryEnd = snapshot.Start.Index;
         for (var k = 0; k < keys.Length; k++)
         {
             var key = keys[k];
@@ -569,8 +631,8 @@ internal static class YamlSourceEditor
             if (key.AliasStart is not null || !StartsLine(source, keyStart) || ColumnOf(source, StartOf(key)) != column)
                 return false;
 
-            entryStarts[k] = EntryStart(source, previousEnd, keyStart);
-            previousEnd = Math.Max(previousEnd, ValueEnd(keys, values, k));
+            entryStarts[k] = EntryStart(source, previousEntryEnd, keyStart);
+            previousEntryEnd = Math.Max(previousEntryEnd, ValueEnd(keys, values, k));
         }
 
         // The indentation of the mapping: a '?' can be at the left of the key on the next line
@@ -594,10 +656,21 @@ internal static class YamlSourceEditor
             }
         }
 
-        // Removed entries
+        // Removed entries: the lines after them follow the last kept entry before them
+        var previousEnd = BlockEnd.None;
+        var current = 0;
         for (var k = 0; k < keys.Length; k++)
         {
-            if (!isKept[k])
+            if (isKept[k])
+            {
+                while (originalIndexes[current] != k)
+                {
+                    current++;
+                }
+
+                previousEnd = BlockEndOf(mapping[current].Value ?? keys[k], source);
+            }
+            else
             {
                 // The '?' of the first entry of a nested mapping can follow the indicator of its parent, which stays. Without
                 // any line, the mapping would be read as a null.
@@ -605,20 +678,14 @@ internal static class YamlSourceEditor
                 if (isKeyOnNextLine && (mapping.Count == 0 || !StartsLine(source, entryStarts[k])))
                     return false;
 
-                // A block scalar that keeps its last line breaks ends at the start of the next line, which can be the '?' of
-                // the next entry
-                var end = ValueEnd(keys, values, k);
-                if (!isKeyOnNextLine || source[end - 1] is not ('\n' or '\r'))
-                {
-                    end = NextLineStart(source, end);
-                }
-
-                edits.Add(new Edit(LineStart(source, entryStarts[k]), end, ""));
+                var end = LineStartAfter(source, ValueEnd(keys, values, k));
+                edits.Add(new Edit(LineStart(source, entryStarts[k]), end, "", previousEnd));
             }
         }
 
         // Kept and added entries
         var pending = new StringBuilder();
+        var pendingEnd = BlockEnd.None;
         for (var i = 0; i < mapping.Count; i++)
         {
             var (key, value) = mapping[i];
@@ -626,6 +693,7 @@ internal static class YamlSourceEditor
             if (k < 0)
             {
                 pending.Append(' ', entryColumn).Append(EmitEntry(key, value, entryColumn)).Append('\n');
+                pendingEnd = BlockEndOf(value ?? key, source);
                 continue;
             }
 
@@ -635,7 +703,7 @@ internal static class YamlSourceEditor
                     return false;
 
                 var position = LineStart(source, entryStarts[k]);
-                edits.Add(new Edit(position, position, pending.ToString()));
+                edits.Add(new Edit(position, position, pending.ToString(), pendingEnd));
                 pending.Clear();
             }
 
@@ -656,14 +724,8 @@ internal static class YamlSourceEditor
 
         if (pending.Length > 0)
         {
-            var position = NextLineStart(source, snapshot.End.Index);
-            var text = pending.ToString();
-            if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
-            {
-                text = "\n" + text.TrimEnd('\n');
-            }
-
-            edits.Add(new Edit(position, position, text));
+            var position = LineStartAfter(source, snapshot.End.Index);
+            edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
         return true;
@@ -747,28 +809,36 @@ internal static class YamlSourceEditor
             }
         }
 
+        // Removed items: the lines after them follow the last kept item before them
+        var previousEnd = BlockEnd.None;
         for (var k = 0; k < items.Length; k++)
         {
-            if (!isKept[k])
+            if (isKept[k])
             {
-                edits.Add(new Edit(LineStart(source, StartOf(items[k]).Index), NextLineStart(source, EndOf(items[k]).Index), ""));
+                previousEnd = BlockEndOf(items[k], source);
+            }
+            else
+            {
+                edits.Add(new Edit(LineStart(source, StartOf(items[k]).Index), LineStartAfter(source, EndOf(items[k]).Index), "", previousEnd));
             }
         }
 
         var pending = new StringBuilder();
+        var pendingEnd = BlockEnd.None;
         for (var i = 0; i < sequence.Count; i++)
         {
             var k = originalIndexes[i];
             if (k < 0)
             {
                 pending.Append(' ', column).Append("- ").Append(Emit(sequence[i], column + 2, inFlow: false)).Append('\n');
+                pendingEnd = BlockEndOf(sequence[i], source);
                 continue;
             }
 
             if (pending.Length > 0)
             {
                 var position = LineStart(source, StartOf(items[k]).Index);
-                edits.Add(new Edit(position, position, pending.ToString()));
+                edits.Add(new Edit(position, position, pending.ToString(), pendingEnd));
                 pending.Clear();
             }
 
@@ -777,14 +847,8 @@ internal static class YamlSourceEditor
 
         if (pending.Length > 0)
         {
-            var position = NextLineStart(source, snapshot.End.Index);
-            var text = pending.ToString();
-            if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
-            {
-                text = "\n" + text.TrimEnd('\n');
-            }
-
-            edits.Add(new Edit(position, position, text));
+            var position = LineStartAfter(source, snapshot.End.Index);
+            edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
         return true;
@@ -839,14 +903,14 @@ internal static class YamlSourceEditor
             }
         }
 
-        edits.Add(new Edit(start, end, text));
+        edits.Add(new Edit(start, end, text, BlockEndOf(value, source)));
         return true;
     }
 
     private static void ReplaceNode(YamlNode node, string source, bool inFlow, List<Edit> edits)
     {
         var snapshot = SnapshotOf(node)!;
-        edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(node, ColumnOf(source, snapshot.Start), inFlow)));
+        edits.Add(new Edit(snapshot.Start.Index, snapshot.End.Index, Emit(node, ColumnOf(source, snapshot.Start), inFlow), inFlow ? BlockEnd.None : BlockEndOf(node, source)));
     }
 
     // Whether the node or one of its descendants changed since it was loaded
@@ -969,6 +1033,80 @@ internal static class YamlSourceEditor
         return source[position] == '\r' && position + 1 < source.Length && source[position + 1] == '\n' ? position + 2 : position + 1;
     }
 
+    // At the end of the source, the last line break of a kept block scalar is added when the edit is applied
+    private static Edit CreateAdditionAtEnd(string source, int position, string text, BlockEnd blockEnd)
+    {
+        if (position == source.Length)
+        {
+            var needsLineBreak = source.Length == 0 || source[^1] is not '\n';
+            if (blockEnd is BlockEnd.Kept)
+            {
+                text = text[..^1];
+            }
+            else if (needsLineBreak)
+            {
+                text = text.TrimEnd('\n');
+            }
+
+            if (needsLineBreak)
+            {
+                text = "\n" + text;
+            }
+        }
+
+        return new Edit(position, position, text, blockEnd);
+    }
+
+    // The start of the line after a node that ends at index. A block scalar that keeps its last line breaks, and the
+    // collections it ends, end at the start of that line, which can be the next entry or a document marker.
+    private static int LineStartAfter(string source, int index)
+    {
+        if (index > 0 && source[index - 1] is '\n' or '\r')
+            return index;
+
+        return NextLineStart(source, index);
+    }
+
+    // The block scalar that ends the text of a node, when the node is written in the block style
+    private static BlockEnd BlockEndOf(YamlNode? node, string source)
+    {
+        while (true)
+        {
+            switch (node)
+            {
+                case { AliasStart: not null }:
+                    return BlockEnd.None;
+
+                case YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } mapping:
+                    var (lastKey, lastValue) = mapping[mapping.Count - 1];
+                    node = lastValue ?? lastKey;
+                    break;
+
+                case YamlSequence { Style: not YamlStyle.Flow, Count: > 0 } sequence:
+                    node = sequence[sequence.Count - 1];
+                    break;
+
+                case YamlValue { Scalar: { Style: ScalarStyle.Literal or ScalarStyle.Folded } scalar } value:
+                    // The emitter keeps the last line breaks of a text that ends with an empty line
+                    if (scalar.Value is [.., '\n' or '\r', '\n' or '\r'] or ['\n' or '\r'])
+                        return BlockEnd.Kept;
+
+                    if (SnapshotOf(value) is { } snapshot && ReferenceEquals(snapshot.Header, scalar))
+                    {
+                        var text = source.AsSpan(snapshot.Start.Index, snapshot.End.Index - snapshot.Start.Index);
+                        var lineBreak = text.IndexOfAny('\r', '\n');
+                        if ((lineBreak < 0 ? text : text[..lineBreak]).Contains('+'))
+                            return BlockEnd.Kept;
+                    }
+
+                    return BlockEnd.Block;
+
+                default:
+                    return BlockEnd.None;
+            }
+        }
+    }
+
     private static string EmitEntry(YamlNode key, YamlNode? value, int column)
     {
         var mapping = new YamlMapping { { key.DeepCloneElement(), value?.DeepCloneElement() } };
@@ -987,6 +1125,13 @@ internal static class YamlSourceEditor
         var element = node.DeepCloneElement();
         element.ClearAliasSource();
         if (inFlow)
+        {
+            SetFlowStyle(element);
+        }
+
+        // The emitter writes the indentation of a block scalar that starts with a space or a line break in its header, from
+        // the column of its parent, which the column of the scalar is not
+        if (column > 0 && element is YamlValue { Scalar: { Style: ScalarStyle.Literal or ScalarStyle.Folded, Value: [var first, ..] } } && char.IsWhiteSpace(first))
         {
             SetFlowStyle(element);
         }
@@ -1111,5 +1256,18 @@ internal static class YamlSourceEditor
     private static YamlNode DeepCloneElement(this YamlNode element) => (YamlNode)element.DeepClone();
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Edit(int Start, int End, string Text);
+    private readonly record struct Edit(int Start, int End, string Text, BlockEnd BlockEnd = BlockEnd.None);
+
+    /// <summary>The block scalar that ends a text.</summary>
+    private enum BlockEnd
+    {
+        /// <summary>The text does not end with a block scalar.</summary>
+        None,
+
+        /// <summary>The empty lines after the text are not part of the value of the scalar that ends it.</summary>
+        Block,
+
+        /// <summary>The empty lines after the text are part of the value of the scalar that ends it.</summary>
+        Kept,
+    }
 }

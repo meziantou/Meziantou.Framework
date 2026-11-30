@@ -37,35 +37,21 @@ internal static class RegExpCaseFolding
         var classes = unicode ? s_unicodeClasses ?? CreateUnicodeClasses() : s_nonUnicodeClasses ?? CreateNonUnicodeClasses();
         var members = classes.Members;
         var result = set.Clone();
-        var marked = new bool[classes.Classes.Length];
-        var any = false;
 
-        // Both lists are sorted: walk the members and the ranges together
-        var rangeIndex = 0;
+        // Find the members of each range by a binary search in the sorted members: the cost depends on the size of the
+        // set, not on the number of members (a pattern can have thousands of characters, such as the strings of
+        // \p{RGI_Emoji}, and each one is a set of one character)
         var rangeCount = set.RangeCount;
-        for (var i = 0; i < members.Length && rangeIndex < rangeCount; i++)
+        var memberIndex = 0;
+        for (var rangeIndex = 0; rangeIndex < rangeCount && memberIndex < members.Length; rangeIndex++)
         {
-            var member = members[i];
-            while (rangeIndex < rangeCount && set.GetRangeEnd(rangeIndex) < member)
+            var start = set.GetRangeStart(rangeIndex);
+            var end = set.GetRangeEnd(rangeIndex);
+            var index = Array.BinarySearch(members, memberIndex, members.Length - memberIndex, start);
+            memberIndex = index >= 0 ? index : ~index;
+            for (; memberIndex < members.Length && members[memberIndex] <= end; memberIndex++)
             {
-                rangeIndex++;
-            }
-
-            if (rangeIndex < rangeCount && set.GetRangeStart(rangeIndex) <= member)
-            {
-                marked[classes.ClassOfMember[i]] = true;
-                any = true;
-            }
-        }
-
-        if (!any)
-            return result;
-
-        for (var i = 0; i < marked.Length; i++)
-        {
-            if (marked[i])
-            {
-                foreach (var value in classes.Classes[i])
+                foreach (var value in classes.Classes[classes.ClassOfMember[memberIndex]])
                 {
                     result.Add(value);
                 }

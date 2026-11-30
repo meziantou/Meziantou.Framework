@@ -1575,4 +1575,26 @@ public sealed class PdfPageTests
             return string.Join(" ", page.ExtractTextLayout().Lines.SelectMany(line => line.Words).Where(word => word.Bounds.Left >= crop.Left - 1 && word.Bounds.Right <= crop.Right + 1 && word.Bounds.Bottom >= crop.Bottom - 1 && word.Bounds.Top <= crop.Top + 1).Select(word => word.Text));
         }
     }
+
+    [Theory]
+    [InlineData("[3 0 R]", "Kids: 3 A B")]
+    [InlineData("[3 0 R 9 0 R]", "Kids: 3 A B 9")]
+    [InlineData("[3 0 R null]", "Kids: 3 A B null")]
+    public void AppendedPagesFollowTheLastPage(string kids, string expected)
+    {
+        // The kids after the last page that are not pages are kept
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids " + kids + " /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ToArray());
+        var a = document.Pages.Add(PdfSize.A4).Reference;
+        var b = document.Pages.Add(PdfSize.A4).Reference;
+
+        var names = document.Pages[0].Dictionary.Get<PdfDictionary>(PdfNames.Parent)!.Get<PdfArray>(PdfNames.Kids)!
+            .Select(kid => kid.Equals(a) ? "A" : kid.Equals(b) ? "B" : kid is PdfReference reference ? reference.ObjectNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null");
+        Assert.Equal(expected, "Kids: " + string.Join(' ', names));
+        Assert.Equal([a, b], document.Pages.Skip(1).Select(page => page.Reference));
+        Assert.HasCount(3, PdfDocument.Open(document.ToByteArray()).Pages);
+    }
 }

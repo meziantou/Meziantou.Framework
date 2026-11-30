@@ -3685,6 +3685,206 @@ public sealed class PdfDocumentTests
         Assert.Equal(PdfPageChangeKinds.None, PdfDocumentComparer.Compare(expected, PdfPageElements.Create(PdfDocument.Open(bytes).Pages[0])).Changes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ComparisonIgnoresTheLosslessCompressionOfImages(bool hasAlpha)
+    {
+        using Image pixels = hasAlpha
+            ? Image.ImportPixelData<Rgba32>([new Rgba32(255, 0, 0, 10), new Rgba32(0, 0, 255, 200)], 2, 1)
+            : Image.ImportPixelData<Rgb24>([new Rgb24(255, 0, 0), new Rgb24(0, 0, 255)], 2, 1);
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 0, 0, 20, 20);
+        var raw = PdfDocument.Open(document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        var compressed = PdfDocument.Open(document.ToByteArray());
+        Assert.Empty(raw.Pages[0].GetImages()[0].Filters);
+        Assert.HasCount(1, compressed.Pages[0].GetImages()[0].Filters);
+
+        var comparison = PdfDocumentComparer.Compare(raw, compressed);
+        Assert.True(comparison.AreEquivalent, comparison.ToString());
+
+        // Other samples, or samples shown in another way
+        var image = PdfReference.ResolveIfReference(compressed.Pages[0].GetImages()[0].Reference!);
+        var samples = ((PdfStream)image).GetDecodedData();
+        samples[0] = 254;
+        ((PdfStream)image).SetData(samples);
+        Assert.Equal(PdfPageChangeKinds.Images, PdfDocumentComparer.Compare(raw, compressed).Pages[0].Changes);
+
+        var inverted = PdfDocument.Open(document.ToByteArray());
+        inverted.Pages[0].GetImages()[0].Dictionary[PdfNames.Decode] = PdfArray.FromNumbers(1, 0, 1, 0, 1, 0);
+        Assert.Equal(PdfPageChangeKinds.Images, PdfDocumentComparer.Compare(raw, inverted).Pages[0].Changes);
+    }
+
+    [Fact]
+    public void ComparisonOfImagesThatCannotBeDecodedUsesTheirEncodedData()
+    {
+        static PdfPageElements Create(byte[] data, string filter)
+        {
+            var document = new PdfDocument();
+            using var pixels = new Image<Rgb24>(2, 1);
+            document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 0, 0, 20, 20);
+            var image = (PdfStream)PdfReference.ResolveIfReference(document.Pages[0].GetImages()[0].Reference!);
+            image.SetEncodedData(data, PdfName.Create(filter));
+            return PdfPageElements.Create(document.Pages[0]);
+        }
+
+        var expected = Create([1, 2, 3], "Unknown");
+        Assert.Equal(PdfPageChangeKinds.None, PdfDocumentComparer.Compare(expected, Create([1, 2, 3], "Unknown")).Changes);
+        Assert.Equal(PdfPageChangeKinds.Images, PdfDocumentComparer.Compare(expected, Create([1, 2, 4], "Unknown")).Changes);
+        Assert.Equal(PdfPageChangeKinds.Images, PdfDocumentComparer.Compare(expected, Create([1, 2, 3], "Other")).Changes);
+    }
+
+    [Fact]
+    public void ComparisonSeesTheReflectionsAndTheRotationsOfImages()
+    {
+        static PdfPageElements Create(PdfMatrix matrix)
+        {
+            using var pixels = Image.ImportPixelData<Rgb24>([new Rgb24(255, 0, 0), new Rgb24(0, 0, 255)], 2, 1);
+            var document = new PdfDocument();
+            document.Pages.Add(new PdfSize(100, 100)).CreateContentBuilder().Transform(matrix).DrawImage(PdfImage.FromImage(pixels), 0, 0, 20, 20);
+            return PdfPageElements.Create(document.Pages[0]);
+        }
+
+        var expected = Create(PdfMatrix.Identity);
+        foreach (var matrix in new[] { new PdfMatrix(-1, 0, 0, 1, 20, 0), new PdfMatrix(1, 0, 0, -1, 0, 20), new PdfMatrix(0, 1, -1, 0, 20, 0) })
+        {
+            var comparison = PdfDocumentComparer.Compare(expected, Create(matrix));
+            Assert.Equal(PdfPageChangeKinds.ImagePlacements, comparison.Changes);
+            Assert.Contains("matrix [20 0 0 20 0 0] -> ", Assert.Single(comparison.Details), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(PdfPageChangeKinds.None, PdfDocumentComparer.Compare(expected, Create(new PdfMatrix(1, 0, 0, 1, 0.4, -0.4))).Changes);
+    }
+
+    [Fact]
+    public void ComparisonSeesTheMovesOfTheVisibleBox()
+    {
+        static PdfPageElements Create(PdfRectangle crop)
+        {
+            var document = new PdfDocument();
+            var page = document.Pages.Add(new PdfSize(100, 100));
+            page.CreateContentBuilder().Rectangle(0, 0, 20, 20).Fill();
+            page.CropBox = crop;
+            return PdfPageElements.Create(page);
+        }
+
+        var expected = Create(new PdfRectangle(0, 0, 50, 50));
+        var moved = PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(50, 50, 100, 100)));
+        Assert.Equal(PdfPageChangeKinds.VisibleBox, moved.Changes);
+        Assert.Equal(["~ visible box [0 0 50 50] -> [50 50 100 100]"], moved.Details);
+        Assert.Equal(PdfPageChangeKinds.None, PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(0.4, 0.4, 50.4, 50.4))).Changes);
+        Assert.Equal(PdfPageChangeKinds.Size, PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(0, 0, 60, 50))).Changes);
+        Assert.Equal(PdfPageChangeKinds.Size | PdfPageChangeKinds.VisibleBox, PdfDocumentComparer.Compare(expected, Create(new PdfRectangle(10, 0, 50, 50))).Changes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.5)]
+    [InlineData(1e6)]
+    [InlineData(double.PositiveInfinity)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "The places are reproducible")]
+    public void ElementsAreMatchedInOrder(double tolerance)
+    {
+        var random = new Random(42);
+        double[] special = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300, -1e300, 1e12];
+        (double, double, double, double) CreatePlace() => (Next(), Next(), 0, 1);
+        double Next() => random.Next(20) == 0 ? special[random.Next(special.Length)] : random.Next(40) / 4.0;
+        bool AreClose(double left, double right) => left.Equals(right) || Math.Abs(left - right) <= tolerance;
+        for (var run = 0; run < 20; run++)
+        {
+            var items = Enumerable.Range(0, 100).Select(id => (Id: id, Place: CreatePlace())).ToList();
+            var matcher = new PdfElementMatcher<(int Id, (double, double, double, double) Place)>(item => item.Place, IsAtSamePlace, tolerance);
+            items.ForEach(matcher.Add);
+            for (var i = 0; i < 150; i++)
+            {
+                // The first element left at the place, as a scan of the elements finds it
+                var item = (Id: -1, Place: CreatePlace());
+                var index = items.FindIndex(candidate => IsAtSamePlace(item, candidate));
+                Assert.Equal(index >= 0, matcher.TryTakeAtSamePlace(item));
+                if (index >= 0)
+                {
+                    items.RemoveAt(index);
+                }
+
+                Assert.Equal(items.Select(value => value.Id), matcher.GetRemaining().Select(value => value.Id));
+            }
+
+            foreach (var item in items)
+            {
+                Assert.True(matcher.TryTakeFirst(out var first));
+                Assert.Equal(item.Id, first.Id);
+            }
+
+            Assert.False(matcher.TryTakeFirst(out _));
+        }
+
+        bool IsAtSamePlace((int Id, (double, double, double, double) Place) left, (int Id, (double, double, double, double) Place) right)
+        {
+            return AreClose(left.Place.Item1, right.Place.Item1) && AreClose(left.Place.Item2, right.Place.Item2) && AreClose(left.Place.Item3, right.Place.Item3) && AreClose(left.Place.Item4, right.Place.Item4);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheDecodeArrayMapsTheSamplesOfJpegImages(bool rgb)
+    {
+        using Image pixels = rgb
+            ? Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24(32, 128, 200), 64)], 8, 8)
+            : Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8(32), 64)], 8, 8);
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(8, 8)).CreateContentBuilder().DrawImage(PdfImage.FromImageAsJpeg(pixels), 0, 0, 8, 8);
+
+        Check(null, rgb ? (32, 128, 200) : (32, 32, 32));
+        Check([0, 1, 0, 1, 0, 1], rgb ? (32, 128, 200) : (32, 32, 32));
+        Check([1, 0, 1, 0, 1, 0], rgb ? (223, 127, 55) : (223, 223, 223));
+        Check([0, 0.5, 0, 1, 1, 1], rgb ? (16, 128, 255) : (16, 16, 16));
+
+        void Check(double[]? decode, (int R, int G, int B) expected)
+        {
+            var dictionary = document.Pages[0].GetImages()[0].Dictionary;
+            dictionary[PdfNames.Decode] = decode is null ? null : PdfArray.FromNumbers(decode.AsSpan(0, rgb ? 6 : 2));
+            var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+            using var extracted = page.GetImages()[0].Decode();
+            using var rendered = PdfRenderer.RenderPage(page, new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+            foreach (var pixel in new[] { GetPixel(extracted!), GetPixel(rendered) })
+            {
+                Assert.InRange(pixel.R, expected.R - 3, expected.R + 3);
+                Assert.InRange(pixel.G, expected.G - 3, expected.G + 3);
+                Assert.InRange(pixel.B, expected.B - 3, expected.B + 3);
+                Assert.Equal(255, pixel.A);
+            }
+        }
+
+        static Rgba32 GetPixel(Image image)
+        {
+            using var rgba = image.CloneAs<Rgba32>();
+            var values = new Rgba32[rgba.Width * rgba.Height];
+            rgba.Frames[0].CopyPixelDataTo(values);
+            return values[values.Length / 2];
+        }
+    }
+
+    [Fact]
+    public void TheDecodeArrayMapsTheValuesOfAJpegSoftMask()
+    {
+        using var pixels = Image.ImportPixelData<Rgba32>([.. Enumerable.Repeat(new Rgba32(10, 20, 30, 64), 64)], 8, 8);
+        using var gray = Image.ImportPixelData<Gray8>([.. Enumerable.Repeat(new Gray8(64), 64)], 8, 8);
+        using var jpeg = new MemoryStream();
+        gray.Save(jpeg, new Imaging.Formats.JpegEncoder());
+        var document = new PdfDocument();
+        document.Pages.Add(new PdfSize(8, 8)).CreateContentBuilder().DrawImage(PdfImage.FromImage(pixels), 0, 0, 8, 8);
+        var softMask = document.Pages[0].GetImages()[0].SoftMask!;
+        softMask.SetEncodedData(jpeg.ToArray(), PdfNames.DCTDecode);
+        softMask.Dictionary[PdfNames.Decode] = PdfArray.FromNumbers(1, 0);
+
+        using var image = PdfDocument.Open(document.ToByteArray()).Pages[0].GetImages()[0].Decode();
+
+        var values = new Rgba32[64];
+        image!.Frames[0].CopyPixelDataTo(values);
+        Assert.All(values, value => Assert.InRange(value.A, 191 - 2, 191 + 2));
+    }
+
     [Fact]
     public void FormsInheritTheColorsOfTheirCaller()
     {

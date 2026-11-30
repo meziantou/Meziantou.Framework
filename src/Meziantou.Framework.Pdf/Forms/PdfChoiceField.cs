@@ -79,17 +79,25 @@ public sealed class PdfChoiceField : PdfFormField
         if (list.Count > 1 && !IsMultiSelect)
             throw new ArgumentException($"The field '{FullName}' accepts one value", nameof(values));
 
+        // The first option of each value
         var options = Options;
-        var indexes = new PdfArray();
+        var optionIndexes = new Dictionary<string, int>(options.Count, StringComparer.Ordinal);
+        for (var i = 0; i < options.Count; i++)
+        {
+            optionIndexes.TryAdd(options[i].Value, i);
+        }
+
+        // The indexes are in ascending order, whatever the order of the values (12.7.5.4, table 234)
+        var selected = new SortedSet<int>();
         foreach (var value in list)
         {
-            var index = options.ToList().FindIndex(option => option.Value == value);
-            if (index < 0 && !(IsComboBox && IsEditable))
-                throw new ArgumentException($"'{value}' is not an option of the field '{FullName}'", nameof(values));
-
-            if (index >= 0)
+            if (optionIndexes.TryGetValue(value, out var index))
             {
-                indexes.Add(PdfInteger.Get(index));
+                selected.Add(index);
+            }
+            else if (!(IsComboBox && IsEditable))
+            {
+                throw new ArgumentException($"'{value}' is not an option of the field '{FullName}'", nameof(values));
             }
         }
 
@@ -99,7 +107,7 @@ public sealed class PdfChoiceField : PdfFormField
             1 => PdfString.FromText(list[0]),
             _ => new PdfArray(list.Select(PdfString.FromText)),
         };
-        Dictionary[IName] = indexes.Count > 0 ? indexes : null;
+        Dictionary[IName] = selected.Count > 0 ? new PdfArray(selected.Select(index => PdfInteger.Get(index))) : null;
         PdfFieldAppearance.Update(this);
     }
 }

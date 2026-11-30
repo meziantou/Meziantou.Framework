@@ -156,6 +156,28 @@ public sealed class PdfInteractiveFormTests
     }
 
     [Fact]
+    public void TheIndexesOfTheSelectedOptionsAreInAscendingOrder()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(new PdfSize(200, 200));
+        PdfChoiceOption[] choices = [new("a", "A"), new("b", "B"), new("c", "C"), new("a", "Again")];
+        document.Form.AddListBox(page, "created", new PdfRectangle(0, 0, 50, 50), choices, new PdfChoiceFieldOptions { IsMultiSelect = true, SelectedValues = ["c", "b"] });
+        document.Form.AddListBox(page, "set", new PdfRectangle(0, 100, 50, 150), choices, new PdfChoiceFieldOptions { IsMultiSelect = true }).SetSelectedValues(["c", "a", "c"]);
+
+        var form = PdfDocument.Open(document.ToByteArray()).Form;
+
+        Check("created", ["c", "b"], [1, 2]);
+        Check("set", ["c", "a", "c"], [0, 2]);
+
+        void Check(string name, string[] values, long[] indexes)
+        {
+            var field = (PdfChoiceField)form.FindField(name)!;
+            Assert.Equal(values, field.SelectedValues);
+            Assert.Equal(indexes, field.Dictionary.Get<PdfArray>(PdfName.Create("I"))!.Select(item => ((PdfInteger)item).Value));
+        }
+    }
+
+    [Fact]
     public void InvalidValuesAreRefused()
     {
         var form = PdfDocument.Open(CreateForm()).Form;

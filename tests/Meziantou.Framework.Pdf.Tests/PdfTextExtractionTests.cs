@@ -882,6 +882,31 @@ public sealed class PdfTextExtractionTests
         Assert.Equal(PdfTableExtractionFailureKind.ImageOnly, PdfTableExtractor.Extract(scanned, new PdfRectangle(0, 0, 595, 842)).Failure);
     }
 
+    [Theory]
+    [InlineData("20 20 m 30 20 l 90 100 m 100 100 l 20 20 m 20 30 l 100 90 m 100 100 l S", false)]
+    [InlineData("20 100 m 100 100 l 20 20 m 20 100 l 100 20 m 100 100 l 20 20 m 50 20 l S", false)]
+    [InlineData("20 20 m 100 20 l 20 100 m 100 100 l 20 20 m 20 100 l 100 60 m 100 100 l S", false)]
+    [InlineData("20 20 m 60 20 l 60.5 20 m 100 20 l 20 100 m 100 100 l 20 20 m 20 100 l 100 20 m 100 60 l 100 60 m 100 100 l S", true)]
+    public void TheOuterBorderOfATableIsRuled(string content, bool succeeded)
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().DrawText("Text", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10, 40, 60).AppendRawContent(System.Text.Encoding.ASCII.GetBytes(content));
+
+        var result = PdfTableExtractor.Extract(page, new PdfRectangle(10, 10, 120, 120));
+
+        Assert.Equal(succeeded, result.Succeeded);
+        if (succeeded)
+        {
+            Assert.Equal([["Text"]], result.Table!.Rows);
+        }
+        else
+        {
+            Assert.Equal(PdfTableExtractionFailureKind.NoGrid, result.Failure);
+            Assert.Contains("outer border", result.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TablesOfThinFilledRulesAreExtracted()
     {

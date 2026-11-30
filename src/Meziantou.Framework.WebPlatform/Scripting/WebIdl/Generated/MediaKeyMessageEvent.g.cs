@@ -21,7 +21,7 @@ internal static class Binding_MediaKeyMessageEvent<TAdapter, TValue> where TAdap
     };
 
     private static TValue Get_messageType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeyMessageEvent>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_MediaKeyMessageType(o.MessageType)); }
-    private static TValue Get_message(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeyMessageEvent>(t, Binding); return r.ToJs((object?)o.MessageBuffer); }
+    private static TValue Get_message(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeyMessageEvent>(t, Binding); var result = o.MessageBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "messageType", Get_messageType, null);

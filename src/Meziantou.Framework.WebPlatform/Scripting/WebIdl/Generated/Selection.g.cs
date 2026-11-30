@@ -61,7 +61,7 @@ internal static class Binding_Selection<TAdapter, TValue> where TAdapter : struc
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.GetComposedRangesOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetComposedRangesOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetComposedRangesOptions(r, a[0]);
-        var result = o.GetComposedRanges(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetComposedRanges(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_collapse(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

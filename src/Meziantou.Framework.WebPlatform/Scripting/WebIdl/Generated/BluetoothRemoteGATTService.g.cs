@@ -35,26 +35,26 @@ internal static class Binding_BluetoothRemoteGATTService<TAdapter, TValue> where
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getCharacteristic", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4de306de(r, a[0]);
-        var result = o.GetCharacteristic(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetCharacteristic(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getCharacteristics(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_4de306de(r, a[0]) : default;
-        var result = o.GetCharacteristics((has0 ? (a0 is null ? (global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)) : default(global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?))); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetCharacteristics((has0 ? (a0 is null ? (global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)) : default(global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?))); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_getIncludedService(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getIncludedService", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4de306de(r, a[0]);
-        var result = o.GetIncludedService(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetIncludedService(WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getIncludedServices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_4de306de(r, a[0]) : default;
-        var result = o.GetIncludedServices((has0 ? (a0 is null ? (global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)) : default(global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?))); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetIncludedServices((has0 ? (a0 is null ? (global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?)null : WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_BluetoothUuidName(r, a0)) : default(global::Meziantou.Framework.WebPlatform.Dom.BluetoothUuidName?))); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

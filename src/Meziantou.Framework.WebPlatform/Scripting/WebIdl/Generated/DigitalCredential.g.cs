@@ -20,7 +20,7 @@ internal static class Binding_DigitalCredential<TAdapter, TValue> where TAdapter
     };
 
     private static TValue Get_protocol(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DigitalCredential>(t, Binding); return r.FromString(o.Protocol); }
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DigitalCredential>(t, Binding); return r.ToJs((object?)o.Data); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DigitalCredential>(t, Binding); var result = o.Data; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         r.This<global::Meziantou.Framework.WebPlatform.Dom.DigitalCredential>(t, Binding);

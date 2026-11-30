@@ -32,7 +32,7 @@ internal static class Binding_ServiceWorkerRegistration<TAdapter, TValue> where 
     private static TValue Op_update(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding);
-        var result = o.Update(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Update(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_unregister(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -51,7 +51,7 @@ internal static class Binding_ServiceWorkerRegistration<TAdapter, TValue> where 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.GetNotificationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetNotificationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetNotificationOptions(r, a[0]);
-        var result = o.GetNotifications(a0); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.GetNotifications(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

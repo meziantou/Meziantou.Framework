@@ -43,7 +43,7 @@ internal static class Binding_CSSStyleSheet<TAdapter, TValue> where TAdapter : s
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("replace", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.Replace(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Replace(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_replaceSync(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -29,17 +29,17 @@ internal static class Binding_MediaStream<TAdapter, TValue> where TAdapter : str
     private static TValue Op_getAudioTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(t, Binding);
-        var result = o.GetAudioTracks(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetAudioTracks(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getVideoTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(t, Binding);
-        var result = o.GetVideoTracks(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetVideoTracks(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(t, Binding);
-        var result = o.GetTracks(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetTracks(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getTrackById(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

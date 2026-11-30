@@ -21,7 +21,7 @@ internal static class Binding_USBConfiguration<TAdapter, TValue> where TAdapter 
 
     private static TValue Get_configurationValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbConfiguration>(t, Binding); return r.FromNumber((double)o.ConfigurationValue); }
     private static TValue Get_configurationName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbConfiguration>(t, Binding); return r.FromString(o.ConfigurationName); }
-    private static TValue Get_interfaces(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbConfiguration>(t, Binding); return r.FromFrozenArray(o.Interfaces, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_interfaces(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbConfiguration>(t, Binding); var result = o.Interfaces; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "configurationValue", Get_configurationValue, null);

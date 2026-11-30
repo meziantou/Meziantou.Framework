@@ -48,19 +48,19 @@ internal static class Binding_Performance<TAdapter, TValue> where TAdapter : str
     private static TValue Op_measureUserAgentSpecificMemory(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding);
-        var result = o.MeasureUserAgentSpecificMemory(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MemoryMeasurement(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.MeasureUserAgentSpecificMemory(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MemoryMeasurement(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_getEntries(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding);
-        var result = o.GetEntries(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntries(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getEntriesByType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getEntriesByType", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetEntriesByType(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntriesByType(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getEntriesByName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -68,7 +68,7 @@ internal static class Binding_Performance<TAdapter, TValue> where TAdapter : str
         if (a.Length < 1) throw r.NotEnoughArguments("getEntriesByName", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (string?)r.ToDomString(a[1]) : default;
-        var result = o.GetEntriesByName(a0, (has1 ? a1 : (string?)null)); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntriesByName(a0, (has1 ? a1 : (string?)null)); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_clearResourceTimings(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

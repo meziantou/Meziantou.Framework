@@ -21,14 +21,14 @@ internal static class Binding_PerformanceObserverEntryList<TAdapter, TValue> whe
     private static TValue Op_getEntries(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceObserverEntryList>(t, Binding);
-        var result = o.GetEntries(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntries(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getEntriesByType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceObserverEntryList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getEntriesByType", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetEntriesByType(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntriesByType(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_getEntriesByName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -36,7 +36,7 @@ internal static class Binding_PerformanceObserverEntryList<TAdapter, TValue> whe
         if (a.Length < 1) throw r.NotEnoughArguments("getEntriesByName", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (string?)r.ToDomString(a[1]) : default;
-        var result = o.GetEntriesByName(a0, (has1 ? a1 : (string?)null)); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetEntriesByName(a0, (has1 ? a1 : (string?)null)); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

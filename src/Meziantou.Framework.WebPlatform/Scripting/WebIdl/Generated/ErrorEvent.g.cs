@@ -24,7 +24,7 @@ internal static class Binding_ErrorEvent<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_filename(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ErrorEvent>(t, Binding); return r.FromString(o.Filename); }
     private static TValue Get_lineno(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ErrorEvent>(t, Binding); return r.FromNumber((double)o.Lineno); }
     private static TValue Get_colno(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ErrorEvent>(t, Binding); return r.FromNumber((double)o.Colno); }
-    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ErrorEvent>(t, Binding); return o.Error is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ErrorEvent>(t, Binding); var result = o.Error; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "message", Get_message, null);

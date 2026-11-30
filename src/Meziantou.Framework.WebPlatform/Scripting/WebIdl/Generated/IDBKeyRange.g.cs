@@ -18,8 +18,8 @@ internal static class Binding_IDBKeyRange<TAdapter, TValue> where TAdapter : str
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_lower(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); return o.Lower is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
-    private static TValue Get_upper(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); return o.Upper is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_lower(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); var result = o.Lower; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_upper(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); var result = o.Upper; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static TValue Get_lowerOpen(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); return r.FromBoolean(o.LowerOpen); }
     private static TValue Get_upperOpen(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbKeyRange>(t, Binding); return r.FromBoolean(o.UpperOpen); }
     private static TValue Op_only_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

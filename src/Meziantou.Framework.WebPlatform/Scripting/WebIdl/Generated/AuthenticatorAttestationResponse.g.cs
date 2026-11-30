@@ -19,7 +19,7 @@ internal static class Binding_AuthenticatorAttestationResponse<TAdapter, TValue>
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_attestationObject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAttestationResponse>(t, Binding); return r.ToJs((object?)o.AttestationObjectBuffer); }
+    private static TValue Get_attestationObject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAttestationResponse>(t, Binding); var result = o.AttestationObjectBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_getTransports(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAttestationResponse>(t, Binding);

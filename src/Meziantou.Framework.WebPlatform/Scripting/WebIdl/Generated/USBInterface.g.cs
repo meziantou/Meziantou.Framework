@@ -21,7 +21,7 @@ internal static class Binding_USBInterface<TAdapter, TValue> where TAdapter : st
 
     private static TValue Get_interfaceNumber(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbInterface>(t, Binding); return r.FromNumber((double)o.InterfaceNumber); }
     private static TValue Get_alternate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbInterface>(t, Binding); return r.WrapFor(o, t, o.Alternate); }
-    private static TValue Get_alternates(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbInterface>(t, Binding); return r.FromFrozenArray(o.Alternates, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_alternates(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbInterface>(t, Binding); var result = o.Alternates; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Get_claimed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbInterface>(t, Binding); return r.FromBoolean(o.Claimed); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

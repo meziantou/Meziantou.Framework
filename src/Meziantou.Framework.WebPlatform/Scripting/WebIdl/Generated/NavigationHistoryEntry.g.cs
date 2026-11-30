@@ -29,7 +29,7 @@ internal static class Binding_NavigationHistoryEntry<TAdapter, TValue> where TAd
     private static TValue Op_getState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationHistoryEntry>(t, Binding);
-        var result = o.GetState(); return r.ToJs((object?)result);
+        var result = o.GetState(); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

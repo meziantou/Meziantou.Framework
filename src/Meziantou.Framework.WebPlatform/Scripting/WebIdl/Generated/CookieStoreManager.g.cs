@@ -28,7 +28,7 @@ internal static class Binding_CookieStoreManager<TAdapter, TValue> where TAdapte
     private static TValue Op_getSubscriptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CookieStoreManager>(t, Binding);
-        var result = o.GetSubscriptions(); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieStoreGetOptions(r, dictionaryValue) : r.Adapter.Null)));
+        var result = o.GetSubscriptions(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieStoreGetOptions(r, dictionaryValue) : r.Adapter.Null)));
     }
     private static TValue Op_unsubscribe(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

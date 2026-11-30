@@ -22,7 +22,7 @@ internal static class Binding_Sanitizer<TAdapter, TValue> where TAdapter : struc
     private static TValue Op_get(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Sanitizer>(t, Binding);
-        var result = o.Get(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SanitizerConfig(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Get(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SanitizerConfig(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_allowElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

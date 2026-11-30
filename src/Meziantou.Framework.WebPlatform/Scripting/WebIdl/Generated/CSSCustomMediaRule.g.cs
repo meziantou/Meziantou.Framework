@@ -20,7 +20,7 @@ internal static class Binding_CSSCustomMediaRule<TAdapter, TValue> where TAdapte
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssCustomMediaRule>(t, Binding); return r.FromString(o.Name); }
-    private static TValue Get_query(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssCustomMediaRule>(t, Binding); return r.ToJs((object?)o.Query); }
+    private static TValue Get_query(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssCustomMediaRule>(t, Binding); var result = o.Query; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "name", Get_name, null);

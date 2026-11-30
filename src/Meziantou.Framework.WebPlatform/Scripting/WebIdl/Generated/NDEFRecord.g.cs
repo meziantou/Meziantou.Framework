@@ -22,13 +22,13 @@ internal static class Binding_NDEFRecord<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_recordType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.FromString(o.RecordType); }
     private static TValue Get_mediaType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.FromString(o.MediaType); }
     private static TValue Get_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.FromString(o.Id); }
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.ToJs((object?)o.DataView); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); var result = o.DataView; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_encoding(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.FromString(o.Encoding); }
     private static TValue Get_lang(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding); return r.FromString(o.Lang); }
     private static TValue Op_toRecords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefRecord>(t, Binding);
-        var result = o.ToRecords(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.ToRecords(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

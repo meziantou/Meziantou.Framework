@@ -34,7 +34,7 @@ internal static class Binding_PaymentRequest<TAdapter, TValue> where TAdapter : 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (TValue?)a[0] : default;
-        var result = o.Show((has0 ? r.ToTask<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>(a0!, static (r, v) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PaymentDetailsUpdate(r, v)) : (global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>?)null)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Show((has0 ? r.ToTask<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>(a0!, static (r, v) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PaymentDetailsUpdate(r, v)) : (global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>?)null)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_abort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

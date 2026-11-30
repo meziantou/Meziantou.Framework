@@ -27,7 +27,7 @@ internal static class Binding_ImageDecoder<TAdapter, TValue> where TAdapter : st
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecodeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_ImageDecodeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_ImageDecodeOptions(r, a[0]);
-        var result = o.Decode(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_ImageDecodeResult(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.Decode(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_ImageDecodeResult(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_reset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

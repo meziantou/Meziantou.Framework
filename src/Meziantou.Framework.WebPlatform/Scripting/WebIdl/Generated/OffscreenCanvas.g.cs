@@ -34,7 +34,7 @@ internal static class Binding_OffscreenCanvas<TAdapter, TValue> where TAdapter :
         if (a.Length < 1) throw r.NotEnoughArguments("getContext", 1, a.Length);
         var a0 = r.ToEnumerationValue(a[0], "OffscreenRenderingContextId", WebIdlHelpers<TAdapter, TValue>.Enum_OffscreenRenderingContextId_Values);
         var a1 = r.IsMissing(a, 1) ? (object?)(object?)null : r.ToAny(a[1]);
-        var result = o.GetContext(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_OffscreenRenderingContextId(a0), (r.ToJs(a1) is var dictionaryValue && r.Adapter.IsObject(dictionaryValue) ? WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasRenderingContext2DSettings(r, dictionaryValue) : null)); return r.ToJs((object?)result);
+        var result = o.GetContext(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_OffscreenRenderingContextId(a0), (r.ToJs(a1) is var dictionaryValue && r.Adapter.IsObject(dictionaryValue) ? WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasRenderingContext2DSettings(r, dictionaryValue) : null)); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_transferToImageBitmap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -45,7 +45,7 @@ internal static class Binding_OffscreenCanvas<TAdapter, TValue> where TAdapter :
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageEncodeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageEncodeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageEncodeOptions(r, a[0]);
-        var result = o.ConvertToBlob(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.ConvertToBlob(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     #pragma warning disable WEBPLATEXP0023 // The binding exposes the experimental Web IDL member
     private static TValue Op_updateElementGeometry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -72,7 +72,7 @@ internal static class Binding_OffscreenCanvas<TAdapter, TValue> where TAdapter :
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementImageDefaultSize", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_19c91632(r, a[0]);
-        var result = o.GetElementImageDefaultSize(a0); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ElementImageDefaultSize(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetElementImageDefaultSize(a0); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ElementImageDefaultSize(r, dictionaryValue) : r.Adapter.Null);
     }
     #pragma warning restore WEBPLATEXP0023
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

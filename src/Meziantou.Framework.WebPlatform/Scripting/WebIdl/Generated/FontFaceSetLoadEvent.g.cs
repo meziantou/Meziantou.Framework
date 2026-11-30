@@ -20,7 +20,7 @@ internal static class Binding_FontFaceSetLoadEvent<TAdapter, TValue> where TAdap
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_fontfaces(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSetLoadEvent>(t, Binding); return r.FromFrozenArray(o.FontFaces, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_fontfaces(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSetLoadEvent>(t, Binding); var result = o.FontFaces; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "fontfaces", Get_fontfaces, null);

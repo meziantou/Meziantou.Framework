@@ -26,7 +26,7 @@ internal static class Binding_ClipboardItem<TAdapter, TValue> where TAdapter : s
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ClipboardItem>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getType", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetType(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetType(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_supports_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

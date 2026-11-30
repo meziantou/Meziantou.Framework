@@ -117,7 +117,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
                 if (a.Length < 1) throw r.NotEnoughArguments("createImageBitmap", 1, a.Length);
                 var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_09921dfc(r, a[0]);
                 var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[1]);
-                var result = o.CreateImageBitmap(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             case 1:
             {
@@ -128,7 +128,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
                 var a3 = r.ToLong(a[3], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a4 = r.ToLong(a[4], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a5 = r.IsMissing(a, 5) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[5]);
-                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -140,7 +140,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("structuredClone", 1, a.Length);
         var a0 = r.ToAny(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.StructuredSerializeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, a[1]);
-        var result = o.StructuredClone(a0, a1); return r.ToJs((object?)result);
+        var result = o.StructuredClone(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

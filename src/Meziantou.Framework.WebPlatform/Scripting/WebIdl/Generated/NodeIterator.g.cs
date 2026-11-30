@@ -22,7 +22,7 @@ internal static class Binding_NodeIterator<TAdapter, TValue> where TAdapter : st
     private static TValue Get_referenceNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding); return r.WrapFor(o, t, o.ReferenceNode); }
     private static TValue Get_pointerBeforeReferenceNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding); return r.FromBoolean(o.PointerBeforeReferenceNode); }
     private static TValue Get_whatToShow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding); return r.FromNumber((double)o.WhatToShow); }
-    private static TValue Get_filter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding); return r.ToJs((object?)o.Filter); }
+    private static TValue Get_filter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding); var result = o.Filter; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Op_nextNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NodeIterator>(t, Binding);

@@ -25,13 +25,13 @@ internal static class Binding_MediaDevices<TAdapter, TValue> where TAdapter : st
     private static TValue Op_enumerateDevices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaDevices>(t, Binding);
-        var result = o.EnumerateDevices(); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.EnumerateDevices(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_selectAudioOutput(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaDevices>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.AudioOutputOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AudioOutputOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AudioOutputOptions(r, a[0]);
-        var result = o.SelectAudioOutput(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.SelectAudioOutput(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_setCaptureHandleConfig(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -42,19 +42,19 @@ internal static class Binding_MediaDevices<TAdapter, TValue> where TAdapter : st
     private static TValue Op_getSupportedConstraints(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaDevices>(t, Binding);
-        var result = o.GetSupportedConstraints(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackSupportedConstraints(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetSupportedConstraints(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackSupportedConstraints(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_getUserMedia(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaDevices>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.MediaStreamConstraints)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MediaStreamConstraints(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MediaStreamConstraints(r, a[0]);
-        var result = o.GetUserMedia(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetUserMedia(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getDisplayMedia(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaDevices>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DisplayMediaStreamOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DisplayMediaStreamOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DisplayMediaStreamOptions(r, a[0]);
-        var result = o.GetDisplayMedia(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetDisplayMedia(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

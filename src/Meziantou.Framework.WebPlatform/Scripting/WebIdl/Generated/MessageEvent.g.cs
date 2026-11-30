@@ -20,11 +20,11 @@ internal static class Binding_MessageEvent<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); return r.ToJs((object?)o.Data); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); var result = o.Data; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_origin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); return r.FromString(o.Origin); }
     private static TValue Get_lastEventId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); return r.FromString(o.LastEventId); }
     private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); return r.WrapFor(o, t, o.Source); }
-    private static TValue Get_ports(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); return r.FromFrozenArray(o.Ports, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_ports(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding); var result = o.Ports; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Op_initMessageEvent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MessageEvent>(t, Binding);

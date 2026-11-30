@@ -100,7 +100,7 @@ internal static class Binding_ShadowRoot<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_getAnimations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ShadowRoot>(t, Binding);
-        var result = o.GetAnimations(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetAnimations(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     #pragma warning disable WEBPLATEXP0009 // The binding exposes the experimental Web IDL member
     private static TValue Op_getSelection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -126,7 +126,7 @@ internal static class Binding_ShadowRoot<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("elementsFromPoint", 2, a.Length);
         var a0 = r.ToDouble(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
-        var result = o.ElementsFromPoint(a0, a1); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.ElementsFromPoint(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     #pragma warning restore WEBPLATEXP0009
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

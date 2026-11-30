@@ -24,7 +24,7 @@ internal static class Binding_Scheduler<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 1) throw r.NotEnoughArguments("postTask", 1, a.Length);
         var a0 = r.ToCallbackFunction(a[0], "SchedulerPostTaskCallback", false)!;
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.SchedulerPostTaskOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SchedulerPostTaskOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SchedulerPostTaskOptions(r, a[1]);
-        var result = o.PostTask(WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_SchedulerPostTaskCallback(r, a0), a1); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
+        var result = o.PostTask(WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_SchedulerPostTaskCallback(r, a0), a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
     }
     private static TValue Op_yield(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

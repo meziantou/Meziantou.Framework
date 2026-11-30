@@ -46,7 +46,7 @@ internal static class Binding_TextMetrics<TAdapter, TValue> where TAdapter : str
         if (a.Length < 2) throw r.NotEnoughArguments("getSelectionRects", 2, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.GetSelectionRects(a0, a1); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetSelectionRects(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     #pragma warning restore WEBPLATEXP0024
     #pragma warning disable WEBPLATEXP0024 // The binding exposes the experimental Web IDL member
@@ -69,7 +69,7 @@ internal static class Binding_TextMetrics<TAdapter, TValue> where TAdapter : str
             case 0:
             {
                 var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.TextClusterOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TextClusterOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TextClusterOptions(r, a[0]);
-                var result = o.GetTextClusters(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+                var result = o.GetTextClusters(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
             }
             case 1:
             {
@@ -77,7 +77,7 @@ internal static class Binding_TextMetrics<TAdapter, TValue> where TAdapter : str
                 var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
                 var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
                 var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.TextClusterOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TextClusterOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TextClusterOptions(r, a[2]);
-                var result = o.GetTextClusters(a0, a1, a2); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+                var result = o.GetTextClusters(a0, a1, a2); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");

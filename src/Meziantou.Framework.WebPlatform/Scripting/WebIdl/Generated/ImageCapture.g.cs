@@ -24,22 +24,22 @@ internal static class Binding_ImageCapture<TAdapter, TValue> where TAdapter : st
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageCapture>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.PhotoSettings)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PhotoSettings(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PhotoSettings(r, a[0]);
-        var result = o.TakePhoto(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.TakePhoto(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getPhotoCapabilities(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageCapture>(t, Binding);
-        var result = o.GetPhotoCapabilities(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PhotoCapabilities(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetPhotoCapabilities(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PhotoCapabilities(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_getPhotoSettings(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageCapture>(t, Binding);
-        var result = o.GetPhotoSettings(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PhotoSettings(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetPhotoSettings(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PhotoSettings(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_grabFrame(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ImageCapture>(t, Binding);
-        var result = o.GrabFrame(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GrabFrame(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -18,7 +18,7 @@ internal static class Binding_AuthenticatorResponse<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_clientDataJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorResponse>(t, Binding); return r.ToJs((object?)o.ClientDataJsonBuffer); }
+    private static TValue Get_clientDataJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorResponse>(t, Binding); var result = o.ClientDataJsonBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "clientDataJSON", Get_clientDataJSON, null);

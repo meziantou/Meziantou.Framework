@@ -56,7 +56,7 @@ internal static class Binding_XSLTProcessor<TAdapter, TValue> where TAdapter : s
         if (a.Length < 2) throw r.NotEnoughArguments("getParameter", 2, a.Length);
         var a0 = r.ToDomString(a[0], legacyNullToEmptyString: true);
         var a1 = r.ToDomString(a[1]);
-        var result = o.GetParameter(a0, a1); return r.ToJs((object?)result);
+        var result = o.GetParameter(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_removeParameter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -18,7 +18,7 @@ internal static class Binding_NavigatorUAData<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_brands(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding); return r.FromFrozenArray(o.Brands, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigatorUABrandVersion(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_brands(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding); var result = o.Brands; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigatorUABrandVersion(r, dictionaryValue) : r.Adapter.Null)); }
     private static TValue Get_mobile(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding); return r.FromBoolean(o.Mobile); }
     private static TValue Get_platform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding); return r.FromString(o.Platform); }
     private static TValue Op_getHighEntropyValues(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -26,12 +26,12 @@ internal static class Binding_NavigatorUAData<TAdapter, TValue> where TAdapter :
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getHighEntropyValues", 1, a.Length);
         var a0 = r.ToSequence<string>(a[0], static (r, e) => r.ToDomString(e));
-        var result = o.GetHighEntropyValues(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UADataValues(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetHighEntropyValues(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UADataValues(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigatorUAData>(t, Binding);
-        var result = o.ToJson(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UALowEntropyJson(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.ToJson(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_UALowEntropyJson(r, dictionaryValue) : r.Adapter.Null);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

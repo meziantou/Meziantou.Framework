@@ -34,7 +34,7 @@ internal static class Binding_PerformanceObserver<TAdapter, TValue> where TAdapt
     private static TValue Op_takeRecords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceObserver>(t, Binding);
-        var result = o.TakeRecords(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.TakeRecords(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -69,7 +69,7 @@ internal static class Binding_Navigator<TAdapter, TValue> where TAdapter : struc
     private static TValue Op_getBattery(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding);
-        var result = o.GetBattery(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetBattery(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_sendBeacon(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -85,12 +85,12 @@ internal static class Binding_Navigator<TAdapter, TValue> where TAdapter : struc
         if (a.Length < 2) throw r.NotEnoughArguments("requestMediaKeySystemAccess", 2, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.MediaKeySystemConfiguration>(a[1], static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MediaKeySystemConfiguration(r, e));
-        var result = o.RequestMediaKeySystemAccess(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestMediaKeySystemAccess(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getGamepads(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding);
-        var result = o.GetGamepads(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetGamepads(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_vibrate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -117,7 +117,7 @@ internal static class Binding_Navigator<TAdapter, TValue> where TAdapter : struc
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.MidiOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MidiOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MidiOptions(r, a[0]);
-        var result = o.RequestMidiAccess(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestMidiAccess(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_setAppBadge(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

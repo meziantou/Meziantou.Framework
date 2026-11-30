@@ -31,12 +31,12 @@ internal static class Binding_CookieStore<TAdapter, TValue> where TAdapter : str
             {
                 if (a.Length < 1) throw r.NotEnoughArguments("get", 1, a.Length);
                 var a0 = r.ToUsvString(a[0]);
-                var result = o.Get(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null));
+                var result = o.Get(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null));
             }
             case 1:
             {
                 var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.CookieStoreGetOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CookieStoreGetOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CookieStoreGetOptions(r, a[0]);
-                var result = o.Get(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null));
+                var result = o.Get(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -52,12 +52,12 @@ internal static class Binding_CookieStore<TAdapter, TValue> where TAdapter : str
             {
                 if (a.Length < 1) throw r.NotEnoughArguments("getAll", 1, a.Length);
                 var a0 = r.ToUsvString(a[0]);
-                var result = o.GetAll(a0); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null)));
+                var result = o.GetAll(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null)));
             }
             case 1:
             {
                 var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.CookieStoreGetOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CookieStoreGetOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CookieStoreGetOptions(r, a[0]);
-                var result = o.GetAll(a0); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null)));
+                var result = o.GetAll(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CookieListItem(r, dictionaryValue) : r.Adapter.Null)));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");

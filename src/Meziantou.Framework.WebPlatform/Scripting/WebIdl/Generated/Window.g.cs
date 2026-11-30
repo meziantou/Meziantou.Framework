@@ -40,7 +40,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
     private static TValue Get_frames(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.Self); }
     private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.FromNumber((double)o.Length); }
     private static TValue Get_top(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.Top); }
-    private static TValue Get_opener(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.ToJs((object?)o.Opener); }
+    private static TValue Get_opener(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); var result = o.Opener; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void Set_opener(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); if (r.Adapter.IsNull(v)) { o.Opener = null; } else { r.CreateDataPropertyOrThrow(t, "opener", v); } }
     private static TValue Get_parent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.Parent); }
     private static TValue Get_frameElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.FrameElement); }
@@ -66,7 +66,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
     private static TValue Get_outerHeight(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.FromNumber((double)o.OuterHeight); }
     private static TValue Get_devicePixelRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.FromNumber((double)o.DevicePixelRatio); }
     private static TValue Get_documentPictureInPicture(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.DocumentPictureInPicture); }
-    private static TValue Get_event(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return o.Event is { } value ? r.Wrap(value) : r.Adapter.Undefined; }
+    private static TValue Get_event(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); var result = o.Event; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.Wrap(value) : r.Adapter.Undefined; }
     private static TValue Get_external(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.External); }
     private static TValue Get_ondeviceorientation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "deviceorientation");
     private static void Set_ondeviceorientation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "deviceorientation", v, isOnBeforeUnloadEventHandler: false);
@@ -565,7 +565,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
     private static TValue Op_getScreenDetails(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding);
-        var result = o.GetScreenDetails(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetScreenDetails(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_minimize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -658,7 +658,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
                 if (a.Length < 1) throw r.NotEnoughArguments("createImageBitmap", 1, a.Length);
                 var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_09921dfc(r, a[0]);
                 var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[1]);
-                var result = o.CreateImageBitmap(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             case 1:
             {
@@ -669,7 +669,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
                 var a3 = r.ToLong(a[3], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a4 = r.ToLong(a[4], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a5 = r.IsMissing(a, 5) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[5]);
-                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -681,7 +681,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
         if (a.Length < 1) throw r.NotEnoughArguments("structuredClone", 1, a.Length);
         var a0 = r.ToAny(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.StructuredSerializeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, a[1]);
-        var result = o.StructuredClone(a0, a1); return r.ToJs((object?)result);
+        var result = o.StructuredClone(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_requestAnimationFrame(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

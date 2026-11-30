@@ -33,7 +33,7 @@ internal static class Binding_Text<TAdapter, TValue> where TAdapter : struct, gl
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Text>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.BoxQuadOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, a[0]);
-        var result = o.GetBoxQuads(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetBoxQuads(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_convertQuadFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

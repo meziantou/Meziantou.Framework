@@ -20,7 +20,7 @@ internal static class Binding_PopStateEvent<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_state(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PopStateEvent>(t, Binding); return r.ToJs((object?)o.State); }
+    private static TValue Get_state(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PopStateEvent>(t, Binding); var result = o.State; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_hasUAVisualTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PopStateEvent>(t, Binding); return r.FromBoolean(o.HasUAVisualTransition); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

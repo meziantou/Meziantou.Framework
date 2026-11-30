@@ -23,14 +23,14 @@ internal static class Binding_MediaCapabilities<TAdapter, TValue> where TAdapter
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaCapabilities>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("decodingInfo", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MediaDecodingConfiguration(r, a[0]);
-        var result = o.DecodingInfo(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaCapabilitiesDecodingInfo(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.DecodingInfo(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaCapabilitiesDecodingInfo(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_encodingInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaCapabilities>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("encodingInfo", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_MediaEncodingConfiguration(r, a[0]);
-        var result = o.EncodingInfo(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaCapabilitiesEncodingInfo(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.EncodingInfo(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaCapabilitiesEncodingInfo(r, dictionaryValue) : r.Adapter.Null));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -25,7 +25,7 @@ internal static class Binding_FileSystemDirectoryHandle<TAdapter, TValue> where 
         if (a.Length < 1) throw r.NotEnoughArguments("getFileHandle", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.FileSystemGetFileOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_FileSystemGetFileOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_FileSystemGetFileOptions(r, a[1]);
-        var result = o.GetFileHandle(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetFileHandle(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_getDirectoryHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -33,7 +33,7 @@ internal static class Binding_FileSystemDirectoryHandle<TAdapter, TValue> where 
         if (a.Length < 1) throw r.NotEnoughArguments("getDirectoryHandle", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.FileSystemGetDirectoryOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_FileSystemGetDirectoryOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_FileSystemGetDirectoryOptions(r, a[1]);
-        var result = o.GetDirectoryHandle(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetDirectoryHandle(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_removeEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

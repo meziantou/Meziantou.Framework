@@ -25,13 +25,13 @@ internal static class Binding_HTMLSlotElement<TAdapter, TValue> where TAdapter :
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSlotElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.AssignedNodesOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AssignedNodesOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AssignedNodesOptions(r, a[0]);
-        var result = o.AssignedNodes(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.AssignedNodes(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_assignedElements(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlSlotElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.AssignedNodesOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AssignedNodesOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AssignedNodesOptions(r, a[0]);
-        var result = o.AssignedElements(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.AssignedElements(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_assign(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

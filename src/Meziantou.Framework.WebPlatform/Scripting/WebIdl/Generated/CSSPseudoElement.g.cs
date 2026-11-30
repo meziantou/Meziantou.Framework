@@ -20,7 +20,7 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
 
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.FromString(o.Type); }
     private static TValue Get_element(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.WrapFor(o, t, o.Element); }
-    private static TValue Get_parent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.ToJs((object?)o.Parent); }
+    private static TValue Get_parent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); var result = o.Parent; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_selectorText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.FromString(o.SelectorText); }
     private static TValue Op_pseudo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -33,7 +33,7 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.BoxQuadOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, a[0]);
-        var result = o.GetBoxQuads(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetBoxQuads(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_convertQuadFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

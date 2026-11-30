@@ -20,8 +20,8 @@ internal static class Binding_CSSParserQualifiedRule<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_prelude(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserQualifiedRule>(t, Binding); return r.FromFrozenArray(o.Prelude, static (r, e) => r.ToJs((object?)e)); }
-    private static TValue Get_body(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserQualifiedRule>(t, Binding); return r.FromFrozenArray(o.Body, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_prelude(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserQualifiedRule>(t, Binding); var result = o.Prelude; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.ToJs((object?)e)); }
+    private static TValue Get_body(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserQualifiedRule>(t, Binding); var result = o.Body; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Op_toString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a) => r.Adapter.FromString(r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserQualifiedRule>(t, Binding).ToString() ?? "");
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

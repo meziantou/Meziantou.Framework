@@ -38,7 +38,7 @@ internal static class Binding_Event<TAdapter, TValue> where TAdapter : struct, g
     private static TValue Op_composedPath(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Event>(t, Binding);
-        var result = o.ComposedPath(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.ComposedPath(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_stopPropagation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

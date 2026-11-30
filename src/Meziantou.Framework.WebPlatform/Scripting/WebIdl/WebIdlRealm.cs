@@ -805,7 +805,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var pairAtFunction = Adapter.CreateFunction("pairAt", 1, (thisValue, arguments) =>
         {
             var target = This(thisValue, binding);
-            return pairAt(this, target, (int)Adapter.ToNumber(arguments[0])) is ({ } key, { } value) ? Adapter.CreateArray([key, value]) : Adapter.Undefined;
+            var index = (int)Adapter.ToNumber(arguments[0]);
+            using var scope = InRelevantRealm(target, thisValue);
+            return pairAt(this, target, index) is ({ } key, { } value) ? Adapter.CreateArray([key, value]) : Adapter.Undefined;
         });
 
         // The default iterator objects (https://webidl.spec.whatwg.org/#es-default-iterator-object) keep an index into the
@@ -886,8 +888,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         });
         Set("values", 0, (thisValue, _) =>
         {
-            var enumerator = setlike.GetEnumerator(This(thisValue, binding));
-            return Adapter.CreateFunction("next", 0, (_, _) => enumerator.MoveNext() ? (enumerator.Current is string text ? Adapter.FromString(text) : ToJs(enumerator.Current)) : Adapter.Undefined);
+            var target = This(thisValue, binding);
+            var enumerator = setlike.GetEnumerator(target);
+            return Adapter.CreateFunction("next", 0, (_, _) =>
+            {
+                if (!enumerator.MoveNext())
+                    return Adapter.Undefined;
+
+                var current = enumerator.Current;
+                using var scope = InRelevantRealm(target, thisValue);
+                return current is string text ? Adapter.FromString(text) : ToJs(current);
+            });
         });
 
         if (setlike.Add is not null)
@@ -975,7 +986,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         Set("get", 1, (thisValue, arguments) =>
         {
             var key = ToKey(arguments);
-            return Invoke(thisValue, target => maplike.Get(target, key) is { } value ? ToJs(value) : Adapter.Undefined);
+            return Invoke(thisValue, target =>
+            {
+                var value = maplike.Get(target, key);
+                using var scope = InRelevantRealm(target, thisValue);
+                return value is null ? Adapter.Undefined : ToJs(value);
+            });
         });
         Set("has", 1, (thisValue, arguments) =>
         {
@@ -984,8 +1000,17 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         });
         Set("entries", 0, (thisValue, _) =>
         {
-            var enumerator = maplike.GetEnumerator(This(thisValue, binding));
-            return Adapter.CreateFunction("next", 0, (_, _) => enumerator.MoveNext() ? Adapter.CreateArray([Adapter.FromString(enumerator.Current.Key), ToJs(enumerator.Current.Value)]) : Adapter.Undefined);
+            var target = This(thisValue, binding);
+            var enumerator = maplike.GetEnumerator(target);
+            return Adapter.CreateFunction("next", 0, (_, _) =>
+            {
+                if (!enumerator.MoveNext())
+                    return Adapter.Undefined;
+
+                var (key, value) = enumerator.Current;
+                using var scope = InRelevantRealm(target, thisValue);
+                return Adapter.CreateArray([Adapter.FromString(key), ToJs(value)]);
+            });
         });
 
         // The set, delete and clear operations declared by the interface replace the ones of the maplike
@@ -1234,6 +1259,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     // Not in GetWrapper: the lambdas capture the new wrapper, and their closure would be allocated by each call of GetWrapper
     private TValue CreateWrapper(object target, TValue? prototype)
     {
+        if (Agent.NestedWrapperRealm is { } nestedRealm)
+        {
+            using var scope = new NestedWrapperScope(Agent, null);
+            return (prototype is null ? nestedRealm : this).CreateWrapper(target, prototype);
+        }
+
         // A node is created in the realm of its node document when it is created, which it keeps when it is adopted
         if (prototype is null && target is Node node && node.CreationRealmWindow is { } nodeWindow && !ReferenceEquals(nodeWindow, Window))
             return Agent.GetRealm(nodeWindow).GetWrapper(target);
@@ -1682,6 +1713,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (source.Value is TValue value)
             return value;
 
+        if (Agent.NestedWrapperRealm is { } nestedRealm && !ReferenceEquals(nestedRealm, this))
+            return nestedRealm.FromBufferSource(source);
+
         // A view of the buffer of another source (whose object is created first)
         var created = source.ViewOf is { } viewed
             ? Adapter.RunInRealm(EngineRealm, () => Adapter.CreateArrayBufferView(source.Kind, Adapter.Get(FromBufferSource(viewed), Adapter.FromString("buffer")), source.ViewOffset, source.Bytes.Length))
@@ -1799,6 +1833,31 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return TryGetExistingWrapper(value, out var wrapper) ? wrapper : GetOwnerRealm(owner, thisValue).GetWrapper(value);
     }
 
+    /// <summary>
+    /// Creates the JavaScript objects of the platform objects nested in a result (the items of a sequence, the value of a
+    /// promise, of a union or of <c>any</c>, the members of a dictionary) in the relevant realm of <paramref name="owner"/>,
+    /// until the scope is disposed. The sequences and the dictionaries themselves are created in the current realm. The result
+    /// is computed before: no author code runs in the scope (see <see cref="ToPromiseCore"/>).
+    /// </summary>
+    internal NestedWrapperScope InRelevantRealm(object owner, TValue thisValue)
+        => Agent.HasMultipleRealms ? new NestedWrapperScope(Agent, GetOwnerRealm(owner, thisValue)) : default;
+
+    /// <summary>Sets the realm of the nested platform objects, until it is disposed (see <see cref="InRelevantRealm"/>).</summary>
+    internal readonly ref struct NestedWrapperScope
+    {
+        private readonly WebIdlAgent<TAdapter, TValue>? _agent;
+        private readonly WebIdlRealm<TAdapter, TValue>? _previous;
+
+        public NestedWrapperScope(WebIdlAgent<TAdapter, TValue> agent, WebIdlRealm<TAdapter, TValue>? realm)
+        {
+            _agent = agent;
+            _previous = agent.NestedWrapperRealm;
+            agent.NestedWrapperRealm = realm;
+        }
+
+        public void Dispose() => _agent?.NestedWrapperRealm = _previous;
+    }
+
     private WebIdlRealm<TAdapter, TValue> GetOwnerRealm(object owner, TValue thisValue) => owner switch
     {
         GlobalScope global => Agent.TryGetRealm(global) ?? this,
@@ -1879,6 +1938,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     private TValue ToPromiseCore(Task task, Func<TValue> getResult)
     {
+        // The value is converted later when the task is pending, and author code can run when the promise is resolved (e.g. a
+        // "then" getter): only the conversion uses the realm of the nested platform objects
+        var nestedRealm = Agent.NestedWrapperRealm;
+        using var scope = new NestedWrapperScope(Agent, null);
+
         // The promise of a task that was converted while pending, or of a task that represents a promise slot of a platform
         // object (e.g. FontFace.loaded), is the same object at each conversion
         if (Agent.PendingPromises.TryGetValue(task, out var existing))
@@ -1899,7 +1963,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             }
             else
             {
-                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("resolve")), promiseConstructor, [getResult()]);
+                result = Adapter.Call(Adapter.Get(promiseConstructor, Key("resolve")), promiseConstructor, [ConvertResult()]);
             }
 
             if (PromiseSlots.Contains(task))
@@ -1944,10 +2008,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             }
             else
             {
-                Adapter.Call(resolve, Adapter.Undefined, [getResult()]);
+                Adapter.Call(resolve, Adapter.Undefined, [ConvertResult()]);
             }
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return promise;
+
+        TValue ConvertResult()
+        {
+            using var conversionScope = new NestedWrapperScope(Agent, nestedRealm);
+            return getResult();
+        }
     }
 
     /// <summary>https://webidl.spec.whatwg.org/#mark-a-promise-as-handled: a reaction that does nothing handles the rejection.</summary>

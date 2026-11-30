@@ -344,6 +344,55 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void NestedPlatformObjects_AreCreatedInTheRelevantRealm()
+    {
+        var document = Load("""
+            <body><iframe srcdoc="<!DOCTYPE html><p>text</p>"></iframe>
+            <script>
+              onload = () => {
+                const w = frames[0], d = w.document, p = d.querySelector('p');
+                const result = [];
+                const check = (name, value) => { if (!(value instanceof w.Object) || value instanceof Object) result.push(name); };
+
+                // A sequence: the array is created in the current realm, its items in the relevant realm
+                const observer = new w.MutationObserver(() => {});
+                observer.observe(p, { attributes: true });
+                p.id = 'a';
+                const records = MutationObserver.prototype.takeRecords.call(observer);
+                if (!(records instanceof Array)) result.push('array');
+                check('sequence', records[0]);
+
+                // A union, a pair iterator and a sequence of unions
+                const data = new w.FormData();
+                data.append('a', new w.Blob(['1']));
+                data.append('b', new w.Blob(['2']));
+                data.append('c', new w.Blob(['3']));
+                check('union', FormData.prototype.get.call(data, 'a'));
+                check('iterator', [...FormData.prototype.entries.call(data)][1][1]);
+                check('sequence of unions', FormData.prototype.getAll.call(data, 'c')[0]);
+
+                // any
+                const controller = new w.AbortController();
+                AbortController.prototype.abort.call(controller);
+                check('any', Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'reason').get.call(controller.signal));
+
+                // Promises. The code that runs when the promise is resolved is not affected by the realm of the value
+                let range;
+                Object.defineProperty(w.Object.prototype, 'then', { configurable: true, get() { range ??= document.createRange(); return undefined; } });
+                const promise = Permissions.prototype.query.call(w.navigator.permissions, { name: 'geolocation' });
+                promise.then(status => {
+                  delete w.Object.prototype.then;
+                  check('promise', status);
+                  if (range !== undefined && !(range instanceof Range)) result.push('then');
+                  document.title = 'done|' + result.join();
+                }, e => { document.title = 'rejected ' + e; });
+              };
+            </script>
+            """);
+        Assert.Equal("done|", document.Title);
+    }
+
+    [Fact]
     public void UserAgentEvents_AreCreatedInTheRealmOfTheirTarget()
     {
         var document = Load("""

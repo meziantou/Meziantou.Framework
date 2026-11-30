@@ -31,7 +31,7 @@ internal static class Binding_StylePropertyMapReadOnly<TAdapter, TValue> where T
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.StylePropertyMapReadOnly>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getAll", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.GetAll(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetAll(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_has(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

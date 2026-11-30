@@ -34,7 +34,7 @@ internal static class Binding_VideoFrame<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_metadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding);
-        var result = o.Metadata(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoFrameMetadata(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Metadata(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoFrameMetadata(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_allocationSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -48,7 +48,7 @@ internal static class Binding_VideoFrame<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 1) throw r.NotEnoughArguments("copyTo", 1, a.Length);
         var a0 = r.ToBufferSource(a[0], 32767u, true, "(ArrayBuffer or SharedArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView))");
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrameCopyToOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_VideoFrameCopyToOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebCodecs_VideoFrameCopyToOptions(r, a[1]);
-        var result = o.CopyTo(a0.Bytes, a1); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_PlaneLayout(r, dictionaryValue) : r.Adapter.Null)));
+        var result = o.CopyTo(a0.Bytes, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_PlaneLayout(r, dictionaryValue) : r.Adapter.Null)));
     }
     private static TValue Op_clone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

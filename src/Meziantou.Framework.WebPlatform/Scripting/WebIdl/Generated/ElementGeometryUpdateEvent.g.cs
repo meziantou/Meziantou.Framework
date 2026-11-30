@@ -22,7 +22,7 @@ internal static class Binding_ElementGeometryUpdateEvent<TAdapter, TValue> where
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_elements(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ElementGeometryUpdateEvent>(t, Binding); return r.FromFrozenArray(o.Elements, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_elements(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ElementGeometryUpdateEvent>(t, Binding); var result = o.Elements; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "elements", Get_elements, null);

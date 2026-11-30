@@ -22,12 +22,12 @@ internal static class Binding_MediaKeySystemAccess<TAdapter, TValue> where TAdap
     private static TValue Op_getConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeySystemAccess>(t, Binding);
-        var result = o.GetConfiguration(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaKeySystemConfiguration(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetConfiguration(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaKeySystemConfiguration(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_createMediaKeys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaKeySystemAccess>(t, Binding);
-        var result = o.CreateMediaKeys(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.CreateMediaKeys(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

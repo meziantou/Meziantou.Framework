@@ -472,7 +472,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
         if (a.Length < 2) throw r.NotEnoughArguments("elementsFromPoint", 2, a.Length);
         var a0 = r.ToDouble(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
-        var result = o.ElementsFromPoint(a0, a1); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.ElementsFromPoint(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_caretPositionFromPoint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -657,7 +657,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
             {
                 if (a.Length < 1) throw r.NotEnoughArguments("requestStorageAccess", 1, a.Length);
                 var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StorageAccessTypes(r, a[0]);
-                var result = o.RequestStorageAccess(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.RequestStorageAccess(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -667,7 +667,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.BoxQuadOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, a[0]);
-        var result = o.GetBoxQuads(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetBoxQuads(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_convertQuadFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -706,7 +706,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
     private static TValue Op_getAnimations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding);
-        var result = o.GetAnimations(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetAnimations(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_prepend(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

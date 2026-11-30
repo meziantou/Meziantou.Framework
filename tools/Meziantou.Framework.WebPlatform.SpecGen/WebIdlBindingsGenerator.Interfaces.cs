@@ -244,6 +244,14 @@ internal sealed partial class WebIdlBindingsGenerator
                 getterExpression = WrapInRelevantRealm(getterExpression);
             }
 
+            // The platform objects nested in the value too (the value is computed before the scope is entered)
+            var getterStatement = "";
+            if (!member.IsStatic && instance == "o" && type.Generic != "ObservableArray" && HasNestedPlatformObjects(getterExpression))
+            {
+                getterStatement = $"var result = {propertyExpression}; using var scope = r.InRelevantRealm(o, t); ";
+                getterExpression = System.Text.RegularExpressions.Regex.Replace(getterExpression, $@"(?<![\w.]){System.Text.RegularExpressions.Regex.Escape(propertyExpression)}\b", "result", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
+            }
+
             // The getter of a static attribute (e.g. CSS.highlights) runs with the window of its realm as the current global object
             if (member.IsStatic)
             {
@@ -255,7 +263,7 @@ internal sealed partial class WebIdlBindingsGenerator
             if (attributeExperimentalId is not null)
                 writer.Line($"#pragma warning disable {attributeExperimentalId} // The binding exposes the experimental Web IDL member");
 
-            writer.Line($"private static TValue {getterName}({Realm} r, TValue t) {{ {thisStatement}return {getterExpression}; }}");
+            writer.Line($"private static TValue {getterName}({Realm} r, TValue t) {{ {thisStatement}{getterStatement}return {getterExpression}; }}");
 
             // Setter
             string? setterStatement = null;
@@ -880,7 +888,9 @@ internal sealed partial class WebIdlBindingsGenerator
                     toJs = $"result is null ? r.Adapter.Undefined : {toJs}";
                 }
 
-                returnStatement = $"var result = {call}; return {toJs};";
+                // The platform objects nested in the result too (the result is computed before the scope is entered)
+                var scope = !isStatic && HasNestedPlatformObjects(toJs) ? "using var scope = r.InRelevantRealm(o, t); " : "";
+                returnStatement = $"var result = {call}; {scope}return {toJs};";
             }
 
             if (condition.Length == 0)
@@ -902,6 +912,10 @@ internal sealed partial class WebIdlBindingsGenerator
         const string Prefix = "r.Wrap(";
         return toJs.StartsWith(Prefix, StringComparison.Ordinal) ? "r.WrapFor(o, t, " + toJs[Prefix.Length..] : toJs;
     }
+
+    /// <summary>Whether a conversion can create the JavaScript objects of platform objects nested in the result.</summary>
+    private static bool HasNestedPlatformObjects(string toJs)
+        => toJs.Contains("r.Wrap(", StringComparison.Ordinal) || toJs.Contains("r.ToJs(", StringComparison.Ordinal) || toJs.Contains("FromDictionary_", StringComparison.Ordinal);
 
     /// <summary>
     /// Binds the natural values of the arguments to the parameters of a .NET method: <paramref name="condition"/> is the

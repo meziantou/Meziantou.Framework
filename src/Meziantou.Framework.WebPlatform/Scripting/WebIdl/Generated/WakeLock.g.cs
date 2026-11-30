@@ -22,7 +22,7 @@ internal static class Binding_WakeLock<TAdapter, TValue> where TAdapter : struct
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WakeLock>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (string)"screen" : r.ToEnumerationValue(a[0], "WakeLockType", WebIdlHelpers<TAdapter, TValue>.Enum_WakeLockType_Values);
-        var result = o.Request(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WakeLockType(a0)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Request(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WakeLockType(a0)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

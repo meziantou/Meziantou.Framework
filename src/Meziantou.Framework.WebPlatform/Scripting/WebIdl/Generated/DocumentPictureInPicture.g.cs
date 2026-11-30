@@ -26,7 +26,7 @@ internal static class Binding_DocumentPictureInPicture<TAdapter, TValue> where T
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DocumentPictureInPicture>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DocumentPictureInPictureOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DocumentPictureInPictureOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DocumentPictureInPictureOptions(r, a[0]);
-        var result = o.RequestWindow(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestWindow(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -26,6 +26,7 @@ internal sealed class CsvParser<T> : IDisposable
     where T : unmanaged, IBinaryInteger<T>
 {
     private const int MaxBatchRows = 128;
+    private const int MaxDetectionLength = 64 * 1024;
 
     private static readonly ConcurrentDictionary<int, SearchValues<T>> SpecialValuesCache = new();
     private static readonly T Cr = T.CreateTruncating('\r');
@@ -54,6 +55,9 @@ internal sealed class CsvParser<T> : IDisposable
     private byte _separatorByte;
     private byte _quoteByte;
     private bool _detectSeparator;
+    private DetectState _detectState;
+    private int _detectPosition; // Relative to _scanRowStart
+    private readonly int[] _detectCounts = []; // The number of occurrences of each of SeparatorCandidates
     private SearchValues<T> _specialValues;
 
     // Data: the valid elements are _data[.._dataEnd]. In streaming mode, _data is _buffer.
@@ -148,7 +152,12 @@ internal sealed class CsvParser<T> : IDisposable
         FormatProvider = options.FormatProvider ?? CultureInfo.InvariantCulture;
 
         _detectSeparator = options.Separator is null;
-        SetSeparator(options.Separator ?? CsvReaderOptions.DefaultSeparator);
+        if (_detectSeparator)
+        {
+            _detectCounts = new int[SeparatorCandidates.Length];
+        }
+
+        SetSeparator(options.Separator ?? FallbackSeparator);
 
         if (source is null)
         {
@@ -228,6 +237,16 @@ internal sealed class CsvParser<T> : IDisposable
         Scanning,
     }
 
+    private enum DetectState
+    {
+        RecordStart,
+        Comment,
+        ValueStart,
+        Value,
+        Quoted,
+        QuoteInQuoted,
+    }
+
     // The state at the end of a block for ScanRecords: its last element is a closing quote, is a separator or a line terminator outside the quoted
     // values, or is in a quoted value
     private const ulong CarryClosingQuote = 1;
@@ -240,6 +259,11 @@ internal sealed class CsvParser<T> : IDisposable
         NeedMoreData,
         EndOfData,
     }
+
+    private static ReadOnlySpan<char> SeparatorCandidates => [',', ';', '\t', '|'];
+
+    // The separator when none is detected: a separator is never the quote character
+    private char FallbackSeparator => _hasQuote && ToChar(_quote) is CsvReaderOptions.DefaultSeparator ? ';' : CsvReaderOptions.DefaultSeparator;
 
     public IFormatProvider FormatProvider { get; }
 
@@ -461,7 +485,7 @@ internal sealed class CsvParser<T> : IDisposable
                     return _endOfData ? ParseStatus.EndOfData : ParseStatus.NeedMoreData;
 
                 if (!TryDetectSeparator(data))
-                    return ParseStatus.NeedMoreData;
+                    return _endOfData ? ParseStatus.EndOfData : ParseStatus.NeedMoreData;
             }
         }
 
@@ -536,7 +560,7 @@ internal sealed class CsvParser<T> : IDisposable
             _dataEnd = dataStart + rowLength;
         }
 
-        _batchRows[_batchRowCount++] = new BatchRow(dataStart, rowLength, columnStart, source._columnCount, source._lineNumber, source._recordIndex, source.Position, source._rowIsPlain);
+        _batchRows[_batchRowCount++] = new BatchRow(dataStart, rowLength, columnStart, source._columnCount, source._lineNumber, source._recordIndex, source.Position, source._rowIsPlain, source._rowIsAscii, source._rowSimpleQuotedColumns);
     }
 
     private void CopyRow(ReadOnlySpan<T> row, int dataStart)
@@ -566,6 +590,8 @@ internal sealed class CsvParser<T> : IDisposable
         _recordIndex = row.RecordIndex;
         _bufferOffset = row.Position - row.Start;
         _rowIsPlain = row.IsPlain;
+        _rowIsAscii = row.IsAscii;
+        _rowSimpleQuotedColumns = row.SimpleQuotedColumns;
         _rowVersion++;
         _scratchUsed = 0;
     }
@@ -607,60 +633,138 @@ internal sealed class CsvParser<T> : IDisposable
         return true;
     }
 
+    /// <summary>Detects the separator from the first record that is not skipped, from the saved detection state.</summary>
+    /// <remarks>
+    /// The comments and the empty lines that the scan would skip are consumed here. The positions are relative to the start of the line or of the record
+    /// being read: they stay valid when the buffer moves, so each element is read once, whatever the size of the reads.
+    /// </remarks>
+    /// <returns><see langword="false"/> when more data is needed, or when there is no record before the end of the data.</returns>
     private bool TryDetectSeparator(ReadOnlySpan<T> data)
     {
-        const int MaxDetectionLength = 64 * 1024;
-        var line = data[_scanRowStart..];
-        var lineEnd = line.IndexOfAny(Cr, Lf);
-        if (lineEnd < 0 && !_endOfData && line.Length < MaxDetectionLength)
+        if (!TrySkipLinesBeforeFirstRecord(data))
             return false;
 
-        if (lineEnd >= 0)
+        var record = data[_scanRowStart..];
+        var length = Math.Min(record.Length, MaxDetectionLength);
+        var ended = false;
+        while (_detectPosition < length)
         {
-            line = line[..lineEnd];
-        }
+            var value = record[_detectPosition++];
+            if (_detectState is DetectState.Quoted)
+            {
+                if (value == _quote)
+                {
+                    _detectState = DetectState.QuoteInQuoted;
+                }
 
-        ReadOnlySpan<char> candidates = [',', ';', '\t', '|'];
-        Span<int> counts = unsafe(stackalloc int[candidates.Length]);
-        counts.Clear();
-        var inQuote = false;
-        foreach (var value in line)
-        {
+                continue;
+            }
+
             if (_hasQuote && value == _quote)
             {
-                inQuote = !inQuote;
-                continue;
-            }
-
-            if (inQuote)
-                continue;
-
-            for (var i = 0; i < candidates.Length; i++)
-            {
-                if (value == T.CreateTruncating(candidates[i]))
+                // As in the scan: a quote opens a value at its start only, and continues the quoted value after another quote
+                if (_detectState is not DetectState.Value)
                 {
-                    counts[i]++;
+                    _detectState = DetectState.Quoted;
                 }
-            }
-        }
 
-        var best = 0;
-        for (var i = 1; i < candidates.Length; i++)
-        {
-            if (counts[i] > counts[best])
+                continue;
+            }
+
+            if (value == Cr || value == Lf)
             {
-                best = i;
+                ended = true;
+                break;
+            }
+
+            var candidate = SeparatorCandidates.IndexOf(ToChar(value));
+            if (candidate >= 0)
+            {
+                _detectCounts[candidate]++;
+                _detectState = DetectState.ValueStart;
+            }
+            else if (!(_trimOuter && _detectState is DetectState.ValueStart && value == Space))
+            {
+                _detectState = DetectState.Value;
             }
         }
 
-        var separator = candidates[best];
-        if (_hasQuote && T.CreateTruncating(separator) == _quote)
+        if (!ended && !_endOfData && record.Length < MaxDetectionLength)
+            return false;
+
+        // The quote character is never counted, so it is never selected
+        var separator = FallbackSeparator;
+        var best = 0;
+        for (var i = 0; i < SeparatorCandidates.Length; i++)
         {
-            separator = CsvReaderOptions.DefaultSeparator;
+            if (_detectCounts[i] > best)
+            {
+                best = _detectCounts[i];
+                separator = SeparatorCandidates[i];
+            }
         }
 
         SetSeparator(separator);
         _detectSeparator = false;
+        return true;
+    }
+
+    private bool TrySkipLinesBeforeFirstRecord(ReadOnlySpan<T> data)
+    {
+        while (_detectState is DetectState.RecordStart or DetectState.Comment)
+        {
+            if (_scanRowStart >= data.Length)
+                return false;
+
+            var line = data[_scanRowStart..];
+            if (_detectState is DetectState.RecordStart)
+            {
+                if (_hasComment && line[0] == _comment)
+                {
+                    _detectState = DetectState.Comment;
+                }
+                else if (!_skipEmptyLines || (line[0] != Cr && line[0] != Lf))
+                {
+                    _detectState = DetectState.ValueStart;
+                    return true;
+                }
+            }
+
+            var lineEnd = line[_detectPosition..].IndexOfAny(Cr, Lf);
+            if (lineEnd < 0)
+            {
+                _detectPosition = line.Length;
+                if (!_endOfData)
+                    return false;
+
+                // A comment at the end of the data, without line terminator
+                _scanRowStart = data.Length;
+            }
+            else
+            {
+                _detectPosition += lineEnd;
+                var next = _detectPosition + 1;
+                if (line[_detectPosition] == Cr)
+                {
+                    if (next < line.Length)
+                    {
+                        next += line[next] == Lf ? 1 : 0;
+                    }
+                    else if (!_endOfData)
+                    {
+                        return false;
+                    }
+                }
+
+                _scanRowStart += next;
+                _nextLineNumber++;
+            }
+
+            _scanPosition = _scanRowStart;
+            _detectPosition = 0;
+            _detectState = DetectState.RecordStart;
+        }
+
         return true;
     }
 
@@ -1429,7 +1533,7 @@ internal sealed class CsvParser<T> : IDisposable
         var buffer = _buffer!;
         var shift = _scanRowStart;
         var pending = _dataEnd - shift;
-        if (pending >= _maxRowLength)
+        if (IsPendingRecordTooLong(pending))
             throw CreateScanException($"The record is longer than the maximum row length ({_maxRowLength.ToString(CultureInfo.InvariantCulture)}).", shift, _nextLineNumber, columnIndex: null);
 
         if (shift > 0)
@@ -1454,6 +1558,18 @@ internal sealed class CsvParser<T> : IDisposable
         }
 
         return true;
+    }
+
+    // A record of the maximum length is accepted: only reading more data tells whether it ends. The carriage return that waits for a line feed, and the
+    // start of a byte order mark, are not part of the record.
+    private bool IsPendingRecordTooLong(int pending)
+    {
+        if (pending <= _maxRowLength || !_bomChecked)
+            return false;
+
+        var position = _detectSeparator ? _scanRowStart + _detectPosition : _scanPosition;
+        var endsWithTerminator = position == _dataEnd - 1 && !_scanInQuote && _buffer![position] == Cr;
+        return !endsWithTerminator || pending - 1 > _maxRowLength;
     }
 
     private void CompleteFill(int read)
@@ -1789,7 +1905,7 @@ internal sealed class CsvParser<T> : IDisposable
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct BatchRow(int Start, int Length, int ColumnStart, int ColumnCount, long LineNumber, long RecordIndex, long Position, bool IsPlain);
+    private readonly record struct BatchRow(int Start, int Length, int ColumnStart, int ColumnCount, long LineNumber, long RecordIndex, long Position, bool IsPlain, bool IsAscii, int SimpleQuotedColumns);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct UnescapedValue(int Version, int Start, int Length);

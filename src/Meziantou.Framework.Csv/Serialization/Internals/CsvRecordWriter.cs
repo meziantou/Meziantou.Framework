@@ -28,7 +28,10 @@ internal static class CsvRecordWriter
 
         if (typeInfo.HasOnSerializing)
         {
-            ((ICsvOnSerializing)value).OnSerializing();
+            // A struct is boxed: the record to write is the one the callback changed
+            object boxed = value;
+            ((ICsvOnSerializing)boxed).OnSerializing();
+            value = (T)boxed;
         }
 
         foreach (var property in typeInfo.WrittenLayout)

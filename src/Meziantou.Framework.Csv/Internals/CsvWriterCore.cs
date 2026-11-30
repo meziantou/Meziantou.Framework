@@ -200,7 +200,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         // When every value is quoted, the value is escaped while it is copied
         if (_alwaysQuote && _canQuote)
         {
-            if (!(isText && _escapeFormulas))
+            if (!IsEscapedFormula(value, isText))
             {
                 WriteQuoted(value);
                 return;
@@ -223,7 +223,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         // is copied, or searched before it is copied: reading the copy right after writing it is slower.
         var destination = BeginField(value.Length, out var start);
         _lastFieldLength = value.Length;
-        if (!(isText && _escapeFormulas))
+        if (!IsEscapedFormula(value, isText))
         {
             if (_canCopyPlain)
             {
@@ -276,9 +276,11 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             return;
         }
 
+        var isFormula = _escapeFormulas && !value.IsEmpty && IsFormulaStart(value[0]);
+
         // When every value is quoted, a value without a quote to double is converted between the quotes. The quote is ASCII: it is the same byte in UTF-8.
         // The space of ASCII text is reserved first: 3 bytes per character only when the text is not ASCII.
-        if (_alwaysQuote && _canQuote && !_escapeFormulas && !value.Contains((char)ushort.CreateTruncating(_quote)))
+        if (_alwaysQuote && _canQuote && !isFormula && !value.Contains((char)ushort.CreateTruncating(_quote)))
         {
             var quoted = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(checked(value.Length + 2), out var quotedStart)));
             if (Ascii.FromUtf16(value, quoted[1..], out var length) is not OperationStatus.Done)
@@ -297,7 +299,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         // Most values are ASCII and need neither quotes nor an escaped formula: they are checked while they are converted. The space of ASCII text is
         // reserved first: 3 bytes per character only when the text is not ASCII, so that a long ASCII value does not grow the buffer 3 times its size.
         var destination = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(value.Length, out var start)));
-        if (_canCopyPlain && !_escapeFormulas && !_alwaysQuote && CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
+        if (_canCopyPlain && !isFormula && !_alwaysQuote && CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
         {
             _lastFieldLength = value.Length;
             _position = start + value.Length;
@@ -306,7 +308,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
         // When the characters that require quotes are ASCII, they are the same bytes in UTF-8: the text is searched before it is converted, as
         // WriteFieldAsNeeded searches before it copies, and the converted text is not read again.
-        var isPlain = _utf16SpecialValues is not null && !_escapeFormulas && !_alwaysQuote && !(_canQuote && value.ContainsAny(_utf16SpecialValues));
+        var isPlain = _utf16SpecialValues is not null && !isFormula && !_alwaysQuote && !(_canQuote && value.ContainsAny(_utf16SpecialValues));
 
         // Most text is ASCII, which is converted faster than UTF-8 in general
         if (Ascii.FromUtf16(value, destination, out var bytesWritten) is not OperationStatus.Done)
@@ -493,7 +495,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
         // Most values need neither quotes nor an escaped formula: they stay where the caller wrote them
         var needsQuote = _canQuote && (_alwaysQuote || _buffer.AsSpan(start, length).ContainsAny(_specialValues));
-        if (!needsQuote && !(isText && _escapeFormulas))
+        if (!needsQuote && !IsEscapedFormula(_buffer.AsSpan(start, length), isText))
         {
             _position = start + length;
             return;
@@ -528,7 +530,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
     private bool NeedsEscaping(ReadOnlySpan<T> value, bool isText, out bool formula, out bool quote)
     {
-        formula = isText && _escapeFormulas && !value.IsEmpty && IsFormulaStart(value[0]);
+        formula = IsEscapedFormula(value, isText);
 
         // When the quote character is the apostrophe, the prefix of an escaped formula would open a quoted value: the value is quoted, and the
         // prefix is doubled as any quote
@@ -536,10 +538,11 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         return formula || quote;
     }
 
-    private static bool IsFormulaStart(T value)
-    {
-        return value == T.CreateTruncating('=') || value == T.CreateTruncating('+') || value == T.CreateTruncating('-') || value == T.CreateTruncating('@') || value == T.CreateTruncating('\t') || value == T.CreateTruncating('\r');
-    }
+    // Only the first character decides: the other text values are written as without EscapeFormulas
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsEscapedFormula(ReadOnlySpan<T> value, bool isText) => isText && _escapeFormulas && !value.IsEmpty && IsFormulaStart((char)ushort.CreateTruncating(value[0]));
+
+    private static bool IsFormulaStart(char value) => value is '=' or '+' or '-' or '@' or '\t' or '\r';
 
     private void WriteContent(ReadOnlySpan<T> value, bool isText)
     {

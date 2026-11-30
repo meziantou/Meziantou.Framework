@@ -188,6 +188,10 @@ Assert.Equal("Mouse", products[0].Name);
 [CsvNamingPolicy](cref:Meziantou.Framework.Csv.Serialization.CsvNamingPolicy) has camel case, Pascal case, snake case and kebab case policies. A name set with [CsvPropertyNameAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvPropertyNameAttribute) is
 not converted.
 
+When several members have the same column name, because of the naming policy or of explicit names, the columns with this
+name are read into these members in the order the serializer writes them. With [PropertyNameCaseInsensitive](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PropertyNameCaseInsensitive), names that
+only differ by case are told apart by their exact name first.
+
 ## Separators, cultures and other dialects
 
 [CsvSerializerOptions](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions) has the options of the readers and the writers: [Separator](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Separator), [Quote](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Quote), [NewLine](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.NewLine), [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim),
@@ -339,7 +343,8 @@ converted: to skip records by their values, such as a total line at the end of a
 ## Callbacks
 
 A type that implements [ICsvOnDeserializing](cref:Meziantou.Framework.Csv.Serialization.ICsvOnDeserializing), [ICsvOnDeserialized](cref:Meziantou.Framework.Csv.Serialization.ICsvOnDeserialized), [ICsvOnSerializing](cref:Meziantou.Framework.Csv.Serialization.ICsvOnSerializing) or [ICsvOnSerialized](cref:Meziantou.Framework.Csv.Serialization.ICsvOnSerialized) is notified before and
-after its members are read or written, for instance to validate a record.
+after its members are read or written, for instance to validate a record. The changes a callback makes to a struct apply to
+the record that is read or written: the instance passed to the serializer is a copy, which does not change.
 
 ## Convert the records in parallel
 

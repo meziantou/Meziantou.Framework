@@ -54,6 +54,9 @@ public static partial class CsvFuzzTargets
     [
         new("csv-reader", Reader) { Seeds = GetReaderSeeds, Dictionary = Tokens },
         new("csv-reader-bad-data", ReaderBadData) { Seeds = GetReaderBadDataSeeds, Dictionary = Tokens },
+        new("csv-detect-separator", DetectSeparator) { Seeds = GetDetectSeparatorSeeds, Dictionary = [.. Tokens, "#", "# a,b\n"] },
+        new("csv-max-row-length", MaxRowLength) { Seeds = GetMaxRowLengthSeeds, Dictionary = Tokens },
+        new("csv-duplicate-names", DuplicateNames) { Seeds = GetDuplicateNamesSeeds },
         new("csv-roundtrip", RoundTrip) { Seeds = GetRoundTripSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "=1+1"] },
         new("csv-writer", Writer) { Seeds = GetWriterSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "\t", "=1+1"] },
         new("csv-serializer-roundtrip", SerializerRoundTrip) { Seeds = GetSerializerRoundTripSeeds, Dictionary = Tokens },
@@ -213,6 +216,249 @@ public static partial class CsvFuzzTargets
         static string DescribeErrors(List<BadData> errors) => string.Join("\n", errors);
 
         static string DescribeWithoutPositions(List<BadData> errors) => string.Join("\n", errors.Select(e => e with { Position = 0, Exception = "" }));
+    }
+
+    /// <summary>
+    /// <c>dialect, chunks, text</c>: <c>dialect</c> picks the quote (bits 0-1), and whether <c>#</c> starts comment lines (bit 2), the empty lines are skipped
+    /// (bit 3) and the spaces around the values are trimmed (bit 4). The readers detect the separator that a reference detector finds in the first record,
+    /// which is never the quote, whatever the encoding and the chunks, and read the records that an explicit separator gives.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
+    private static void DetectSeparator(ReadOnlySpan<byte> data)
+    {
+        var dialect = FuzzInput.ReadByte(ref data);
+        var chunks = FuzzInput.ReadByte(ref data);
+        var text = FuzzInput.ReadText(data);
+        char? quote = (dialect & 0x03) switch { 0 => '"', 1 => ',', 2 => ';', _ => null };
+        var options = new CsvReaderOptions
+        {
+            Separator = null,
+            Quote = quote,
+            HasHeaderRow = false,
+            CommentCharacter = (dialect & 0x04) != 0 ? '#' : null,
+            SkipEmptyLines = (dialect & 0x08) != 0,
+            Trim = (dialect & 0x10) != 0 ? CsvTrimOptions.Outer : CsvTrimOptions.None,
+            BufferSize = 1 + (chunks % 17),
+        };
+
+        // The limit of the detection is in elements of the encoding
+        if (text.Length > 16 * 1024)
+            return;
+
+        var separator = DetectSeparator(text is ['\uFEFF', ..] ? text[1..] : text, options);
+        FuzzAssert.True(separator != quote, "The separator is the quote character");
+        var expected = ReadUtf16(CsvReader.CreateFromString(text, options with { Separator = separator }));
+        Check(CsvReader.CreateFromString(text, options), expected);
+        Check(CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), options), expected);
+
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var expectedUtf8 = ReadUtf8(Utf8CsvReader.Create(bytes, options with { Separator = separator }));
+        CheckUtf8(Utf8CsvReader.Create(bytes, options), expectedUtf8);
+        CheckUtf8(Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), options), expectedUtf8);
+
+        void Check(CsvReader reader, string expected)
+        {
+            FuzzAssert.Equal(expected, ReadUtf16(reader), "The records are not the ones of the detected separator");
+            FuzzAssert.Equal(separator, reader.Separator, "The separator is not the one of the first record");
+        }
+
+        void CheckUtf8(Utf8CsvReader reader, string expected)
+        {
+            FuzzAssert.Equal(expected, ReadUtf8(reader), "The UTF-8 records are not the ones of the detected separator");
+            FuzzAssert.Equal(separator, reader.Separator, "The UTF-8 separator is not the one of the first record");
+        }
+    }
+
+    // Finds the first record, then counts the candidates outside its quoted values
+    private static char DetectSeparator(string text, CsvReaderOptions options)
+    {
+        const string Candidates = ",;\t|";
+        var start = 0;
+        while (start < text.Length)
+        {
+            var isComment = text[start] == options.CommentCharacter;
+            if (!isComment && !(options.SkipEmptyLines && text[start] is '\r' or '\n'))
+                break;
+
+            var lineEnd = text.IndexOfAny(['\r', '\n'], start);
+            if (lineEnd < 0)
+            {
+                start = text.Length;
+                break;
+            }
+
+            start = lineEnd + (text.AsSpan(lineEnd).StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1);
+        }
+
+        var unquoted = new StringBuilder();
+        var value = "";
+        for (var i = start; i < text.Length && text[i] is not ('\r' or '\n'); i++)
+        {
+            var c = text[i];
+            if (c == options.Quote && (value.Length == 0 || (options.Trim is CsvTrimOptions.Outer && value.Trim(' ').Length == 0)))
+            {
+                var end = i + 1;
+                while (end < text.Length)
+                {
+                    if (text[end] != c)
+                    {
+                        end++;
+                    }
+                    else if (end + 1 < text.Length && text[end + 1] == c)
+                    {
+                        end += 2;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                i = end;
+                value = "quoted";
+            }
+            else if (c != options.Quote && Candidates.Contains(c, StringComparison.Ordinal))
+            {
+                unquoted.Append(c);
+                value = "";
+            }
+            else
+            {
+                value += c;
+            }
+        }
+
+        var found = unquoted.ToString();
+        var best = Candidates.OrderByDescending(candidate => found.Count(c => c == candidate)).First();
+        return found.Length > 0 ? best : options.Quote is ',' ? ';' : ',';
+    }
+
+    /// <summary>
+    /// <c>limit, chunks, text</c>: reading the text in chunks with a maximum row length returns the records up to the first one that is longer than the
+    /// limit, whose length does not count its line terminator, then throws. It does not throw when there is no such record.
+    /// </summary>
+    private static void MaxRowLength(ReadOnlySpan<byte> data)
+    {
+        var limit = 1 + FuzzInput.ReadByte(ref data);
+        var chunks = FuzzInput.ReadByte(ref data);
+        var text = FuzzInput.ReadText(data);
+        var options = new CsvReaderOptions { HasHeaderRow = false, BufferSize = 1 + (chunks % 17) };
+        var limited = options with { MaxRowLength = limit };
+
+        using (var memory = new CsvParser<char>(options, source: null, text.AsMemory()))
+        using (var reader = CsvReader.Create(new ChunkedTextReader(text, new ChunkSizer(chunks)), limited))
+        {
+            FuzzAssert.Equal(Read(() => memory.Read() ? memory.RowSpan.Length : null, limit), Read(() => reader.Read() ? reader.Current.ToStringArray().Length : null), "The UTF-16 reader does not apply the maximum row length");
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(text);
+        using (var memory = new CsvParser<byte>(options, source: null, bytes))
+        using (var reader = Utf8CsvReader.Create(new ChunkedStream(bytes, new ChunkSizer(chunks)), limited))
+        {
+            FuzzAssert.Equal(Read(() => memory.Read() ? memory.RowSpan.Length : null, limit), Read(() => reader.Read() ? reader.Current.ToStringArray().Length : null), "The UTF-8 reader does not apply the maximum row length");
+        }
+
+        // Returns the number of records before the error, and whether there is an error
+        static string Read(Func<int?> read, int limit = int.MaxValue)
+        {
+            var count = 0;
+            try
+            {
+                while (read() is { } length)
+                {
+                    if (length > limit)
+                        return string.Create(CultureInfo.InvariantCulture, $"{count} error");
+
+                    count++;
+                }
+            }
+            catch (CsvException)
+            {
+                return string.Create(CultureInfo.InvariantCulture, $"{count} error");
+            }
+
+            return string.Create(CultureInfo.InvariantCulture, $"{count}");
+        }
+    }
+
+    /// <summary>
+    /// <c>options, values</c>: the records of a struct whose members have names that collide, with callbacks that change them, are read back as they were
+    /// written, with the generated metadata and with reflection, as UTF-16 and as UTF-8. <c>options</c> picks the naming policy (bit 0), whether the case is
+    /// ignored (bit 1), the fields are included (bit 2) and the records are converted in parallel (bit 3).
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    private static void DuplicateNames(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var includeFields = (flags & 0x04) != 0;
+        var options = new CsvSerializerOptions
+        {
+            PropertyNamingPolicy = (flags & 0x01) != 0 ? CsvNamingPolicy.CamelCase : null,
+            PropertyNameCaseInsensitive = (flags & 0x02) != 0,
+            IncludeFields = includeFields,
+            MaxDegreeOfParallelism = (flags & 0x08) != 0 ? 2 : 1,
+        };
+
+        var records = new List<FuzzDuplicateNames>();
+        while (data.Length >= 5)
+        {
+            records.Add(new FuzzDuplicateNames { Value = data[0], value = data[1], First = data[2], Second = data[3], Field = data[4] });
+            data = data[5..];
+        }
+
+        var expected = string.Join("\n", records.Select(record => Describe(record with { Field = includeFields ? record.Field : 0 })));
+        var generated = new FuzzCsvContext(options).FuzzDuplicateNames;
+        var reflection = options.GetTypeInfo<FuzzDuplicateNames>();
+        var text = CsvSerializer.Serialize(records, generated);
+        FuzzAssert.Equal(text, CsvSerializer.Serialize(records, reflection), "The generated metadata and the reflection write different text");
+        foreach (var typeInfo in new[] { generated, reflection })
+        {
+            FuzzAssert.Equal(expected, string.Join("\n", CsvSerializer.Deserialize(text, typeInfo).Select(Describe)), "The records read back are not the records written; text: " + FuzzAssert.Format(text));
+            FuzzAssert.Equal(expected, string.Join("\n", CsvSerializer.Deserialize(CsvSerializer.SerializeToUtf8Bytes(records, typeInfo), typeInfo).Select(Describe)), "The UTF-8 records read back are not the records written");
+        }
+
+        static string Describe(FuzzDuplicateNames record) => string.Create(CultureInfo.InvariantCulture, $"{record.Value} {record.value} {record.First} {record.Second} {record.Field}");
+    }
+
+    private static IEnumerable<FuzzSeed> GetDetectSeparatorSeeds()
+    {
+        var index = 0;
+        foreach (var (name, text) in GetTexts())
+        {
+            yield return FuzzSeed.FromText("detect-" + name, [(byte)(index % 32), (byte)(index % 3 is 0 ? 0 : 0x13)], text);
+            index++;
+        }
+
+        string[] texts = [",hello,\n", "# metadata\nName;Age\nAlice;30", "\n\n# x,y,z\r\n\r\na;b", "\"a,\n,,\n\";b\nc,d,e,f", "a\",b;c;d", "a; \",,,,\"", "# only,a,comment\r", "a;\"b"];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("detect-line-" + i.ToString(CultureInfo.InvariantCulture), [(byte)(i is 0 ? 1 : 0x1C), 1], texts[i]);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetMaxRowLengthSeeds()
+    {
+        var index = 0;
+        foreach (var (name, text) in GetTexts())
+        {
+            yield return FuzzSeed.FromText("max-row-" + name, [(byte)(index % 40), (byte)(index % 3 is 0 ? 0 : 0x13)], text);
+            index++;
+        }
+
+        string[] texts = ["0123456789", "0123456789\n", "0123456789\r\nb", "\uFEFF0123456789\r", "01234567890\r\n", "\"01234567\r\n\"", "\"01234567\""];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            yield return FuzzSeed.FromText("max-row-boundary-" + i.ToString(CultureInfo.InvariantCulture), [9, 0x10], texts[i]);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetDuplicateNamesSeeds()
+    {
+        for (var flags = 0; flags < 16; flags++)
+        {
+            yield return new FuzzSeed("duplicate-names-" + flags.ToString(CultureInfo.InvariantCulture), (byte[])[(byte)flags, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        }
     }
 
     private static void CheckErrors(int length, List<string[]> records, List<BadData> errors)

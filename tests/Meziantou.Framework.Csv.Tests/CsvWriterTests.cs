@@ -131,6 +131,54 @@ public class CsvWriterTests
         #endregion
     }
 
+    [Fact]
+    public void EscapeFormulas_SameAsReference()
+    {
+        // Only the first character makes a value a formula: the other values take the paths of the plain text
+        string[] values = ["", .. new[] { "=", "+", "-", "@", "\t", "\r", "\n", "'", "a", "é", "Ľ", "\u013D", "\u2212", "😀" }.SelectMany(prefix => new[] { "", "b", "=b", "b,c", "b\"c", "b'c", "é", new string('b', 40) }.Select(suffix => prefix + suffix))];
+        foreach (var quoteMode in Enum.GetValues<CsvQuoteMode>())
+        {
+            foreach (var quote in (char?[])['"', '\'', '=', null])
+            {
+                foreach (var newLine in (string[])["\n", "\r\n", "|\n"])
+                {
+                    var options = new CsvWriterOptions { EscapeFormulas = true, QuoteMode = quoteMode, Quote = quote, NewLine = newLine };
+                    foreach (var value in values)
+                    {
+                        string[] row = [value, value];
+                        var expected = Reference(row, options);
+
+                        var output = new StringBuilder();
+                        using (var writer = CsvWriter.Create(output, options))
+                        {
+                            writer.WriteRow(row);
+                        }
+
+                        Assert.Equal(expected, output.ToString());
+
+                        var buffer = new ArrayBufferWriter<byte>();
+                        using (var writer = Utf8CsvWriter.Create(buffer, options))
+                        {
+                            writer.WriteRow(row);
+                        }
+
+                        Assert.Equal(expected, Encoding.UTF8.GetString(buffer.WrittenSpan));
+
+                        buffer.ResetWrittenCount();
+                        using (var writer = Utf8CsvWriter.Create(buffer, options))
+                        {
+                            writer.WriteField(Encoding.UTF8.GetBytes(value));
+                            writer.WriteField(Encoding.UTF8.GetBytes(value));
+                            writer.EndRow();
+                        }
+
+                        Assert.Equal(expected, Encoding.UTF8.GetString(buffer.WrittenSpan));
+                    }
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData(CsvQuoteMode.AsNeeded, false)]
     [InlineData(CsvQuoteMode.AsNeeded, true)]

@@ -62,6 +62,22 @@ public sealed class PdfRedactionResult
         return result;
     }
 
+    /// <summary>Indicates whether a value is a stream whose content is removed from the page, or a reference to one.</summary>
+    internal bool IsSource(PdfObject value)
+    {
+        if (_sources.Count == 0)
+            return false;
+
+        try
+        {
+            return PdfReference.ResolveIfReference(value) is PdfStream stream && _sources.Contains(stream);
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Adds a stream whose content is removed from the page: the page uses a copy instead.</summary>
     internal void AddSource(PdfStream? stream)
     {

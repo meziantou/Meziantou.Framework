@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
@@ -12,12 +11,17 @@ namespace Meziantou.Framework.Pdf.Redaction;
 /// <summary>
 /// Rewrites a content stream without what it paints in the areas of a redaction: the glyphs whose box or painted outline touches an area,
 /// the subpaths that lie inside one (the paths that cross one are clipped), the pixels of the images under them, and the
-/// same in the forms it paints, which are replaced by redacted copies. The replacement texts of the marked-content
+/// same in the forms it paints, which are replaced by redacted copies. A form whose bounding box touches no area paints
+/// nothing in the areas, but the text extraction reads its text wherever it is, and its images are found: only its glyphs
+/// whose box touches an area are removed, and the pixels of its images. The replacement texts of the marked-content
 /// sequences that lose content are removed with it.
 /// </summary>
 internal sealed class ContentRedactor : IDisposable
 {
     private const int MaxFormDepth = 16;
+
+    // The forms whose bounding box touches no area: as deep as the images are found
+    private const int MaxClippedFormDepth = 32;
 
     // The work of a page, as for the text extraction: four bytes of content, an operator or a glyph
     private const long MaxOperations = 200_000_000;
@@ -29,6 +33,10 @@ internal sealed class ContentRedactor : IDisposable
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
     private readonly RenderCache _renderCache;
     private readonly PaintedGlyphBounds _glyphBounds;
+    // The decoded data of the forms, null when it cannot be decoded: a form can be painted many times
+    private readonly Dictionary<PdfStream, byte[]?> _formData = new(ReferenceEqualityComparer.Instance);
+    // The contents of the copies of the forms, and their resources: the copies are completed once all that is removed is known
+    private readonly List<(RedactedContent Content, PdfDictionary Resources)> _copies = [];
     private long _operations;
 
     /// <param name="document">The document of the page.</param>
@@ -55,13 +63,50 @@ internal sealed class ContentRedactor : IDisposable
     /// <param name="matrix">The transformation matrix at the start of the content, to the default user space of the page.</param>
     /// <param name="depth">The number of forms that paint the content.</param>
     /// <returns>The new content, or <see langword="null"/> when nothing of the content is in the areas.</returns>
-    public RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix matrix, int depth) => Redact(content, resources, new GraphicsState { Ctm = matrix }, depth);
-
-    private RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, GraphicsState state, int depth)
+    public RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix matrix, int depth)
     {
-        var run = new ContentRun(this, resources, state, depth);
+        var run = new ContentRun(this, resources, new GraphicsState { Ctm = matrix }, depth, isClippedOut: false);
         run.Execute(content);
-        return run.Changed ? run.Build() : null;
+        UnclosedSaveCount = run.UnclosedSaveCount;
+        var result = run.Changed || run.HasUnmatchedRestore ? run.Build() : null;
+        BalancedData = result?.Data;
+        if (!run.Changed)
+            return null;
+
+        foreach (var (copyContent, copyResources) in _copies)
+        {
+            copyContent.ReplaceSources(copyResources, _result);
+            copyContent.ApplyTo(copyResources);
+        }
+
+        result!.ReplaceSources(resources, _result);
+        return result;
+    }
+
+    /// <summary>Gets the number of <c>q</c> operators of the content that no <c>Q</c> ends.</summary>
+    public int UnclosedSaveCount { get; private set; }
+
+    /// <summary>Gets the content without its <c>Q</c> operators that end no <c>q</c>, or <see langword="null"/> when it does not change.</summary>
+    public byte[]? BalancedData { get; private set; }
+
+    /// <summary>Gets the data of a form, or <see langword="null"/> when it cannot be decoded and the form paints nothing in the areas.</summary>
+    private byte[]? GetFormData(PdfStream form, bool isClippedOut)
+    {
+        if (_formData.TryGetValue(form, out var data) && (data is not null || isClippedOut))
+            return data;
+
+        try
+        {
+            data = form.GetDecodedData();
+        }
+        catch (Exception ex) when (isClippedOut && ex is (InvalidPdfContentException or UnsupportedPdfFeatureException))
+        {
+            // The text extraction does not read it either
+            data = null;
+        }
+
+        _formData[form] = data;
+        return data;
     }
 
     internal static bool Intersects(PdfRectangle box, PdfRectangle area) => box.Left < area.Right && box.Right > area.Left && box.Bottom < area.Top && box.Top > area.Bottom;
@@ -181,11 +226,15 @@ internal sealed class ContentRedactor : IDisposable
         private static readonly PdfName Lw = PdfName.Create("LW");
         private static readonly PdfName Ml = PdfName.Create("ML");
         private static readonly PdfName FontKey = PdfName.Create("Font");
+        private static readonly PdfName G = PdfName.Create("G");
         private static readonly PdfName E = PdfName.Create("E");
 
         private readonly ContentRedactor _owner;
         private readonly PdfDictionary? _resources;
         private readonly int _depth;
+
+        // The bounding box of a form that contains the content touches no area: nothing is painted in the areas
+        private readonly bool _isClippedOut;
         private readonly List<ContentOp> _ops = [];
         private readonly Stack<GraphicsState> _states = new();
         private readonly List<Subpath> _subpaths = [];
@@ -200,18 +249,35 @@ internal sealed class ContentRedactor : IDisposable
         private string? _pendingClip;
         private int _nextName = 1;
 
-        // A form kept as it is that has no resources uses those of the content: the resources replaced stay
-        private bool _keepReplaced;
+        // A form kept as it is that has no resources uses those of the content
+        private readonly HashSet<(PdfName Category, PdfName Name)> _usedByForms = [];
 
-        public ContentRun(ContentRedactor owner, PdfDictionary? resources, GraphicsState state, int depth)
+        // Something that cannot be read uses the resources of the content: they all stay
+        private bool _hasUnknownUse;
+
+        public ContentRun(ContentRedactor owner, PdfDictionary? resources, GraphicsState state, int depth, bool isClippedOut)
         {
             _owner = owner;
             _resources = resources;
             _depth = depth;
+            _isClippedOut = isClippedOut;
             _state = state;
         }
 
+        public int UnclosedSaveCount => _states.Count;
+
+        /// <summary>Gets a value indicating whether a <c>Q</c> that ends no <c>q</c> is removed.</summary>
+        public bool HasUnmatchedRestore { get; private set; }
+
+        /// <summary>Gets a value indicating whether the content lost something of the areas.</summary>
         public bool Changed { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether a form that paints one of the forms that contain it, outside the areas, is
+        /// removed. It shows nothing, but it would show the original in a copy of that form, so it matters only when a form
+        /// that contains it changes.
+        /// </summary>
+        public bool HasRecursionRemoved { get; private set; }
 
         public void Execute(ReadOnlyMemory<byte> content)
         {
@@ -257,11 +323,14 @@ internal sealed class ContentRedactor : IDisposable
                     _states.Push(_state);
                     break;
                 case "Q":
-                    if (_states.Count > 0)
+                    // The readers ignore a Q without a q: in the new content, it would end the q written before it
+                    if (_states.Count == 0)
                     {
-                        _state = _states.Pop();
+                        HasUnmatchedRestore = true;
+                        return;
                     }
 
+                    _state = _states.Pop();
                     break;
                 case "cm" when operands.Count >= 6:
                     _state.Ctm = ReadOperandMatrix(operands) * _state.Ctm;
@@ -363,6 +432,12 @@ internal sealed class ContentRedactor : IDisposable
         {
             if (_resources?.Get<PdfDictionary>(PdfNames.ExtGState)?.Get<PdfDictionary>(name) is not { } state)
                 return;
+
+            // The group of a soft mask without resources uses those of the content
+            if (state.GetResolved(PdfNames.SMask) is PdfDictionary softMask && softMask.GetResolved(G) is PdfStream group && group.Dictionary.Get<PdfDictionary>(PdfNames.Resources) is null)
+            {
+                _hasUnknownUse = true;
+            }
 
             if (state.GetResolved(Lw) is PdfNumber lineWidth)
             {
@@ -489,6 +564,13 @@ internal sealed class ContentRedactor : IDisposable
 
         private void PaintPath(string paint)
         {
+            if (_isClippedOut)
+            {
+                FlushUnpaintedPath();
+                Emit(paint);
+                return;
+            }
+
             var stroke = paint is "S" or "s" or "B" or "B*" or "b" or "b*";
             var expansion = stroke ? GetStrokeExpansion() : 0;
             var removed = new bool[_subpaths.Count];
@@ -670,7 +752,20 @@ internal sealed class ContentRedactor : IDisposable
                 MoveText(0, -_state.Leading);
             }
 
+            // The glyphs of a Type 3 font without resources use those of the content
+            if (_state.FontDictionary is { } fontDictionary && fontDictionary.GetName(PdfNames.Subtype) == PdfNames.Type3 && fontDictionary.Get<PdfDictionary>(PdfNames.Resources) is null)
+            {
+                _hasUnknownUse = true;
+            }
+
             var font = _state.Font;
+            if (font is null && _isClippedOut)
+            {
+                // Nothing is painted in the areas, and the text extraction ignores a text without a font
+                _ops.Add(original);
+                return;
+            }
+
             if (font is null)
             {
                 // Without a font, the position of the glyphs is unknown: the text is removed, and the operator still
@@ -831,7 +926,7 @@ internal sealed class ContentRedactor : IDisposable
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsAny(bounds) || IsPaintedInAreas(font, code, x, y))
+                if (_owner.IntersectsAny(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
                 {
                     if (position > keptStart)
                     {
@@ -938,8 +1033,18 @@ internal sealed class ContentRedactor : IDisposable
                     return;
                 }
 
-                var decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache);
-                if (ReplaceImage(name, decoded, stream.Dictionary, operands))
+                DecodedImage? decoded;
+                try
+                {
+                    decoded = PdfImageDecoder.Decode(stream, _resources, _owner._renderCache);
+                }
+                catch (PdfException) when (_isClippedOut)
+                {
+                    Emit("Do", operands);
+                    return;
+                }
+
+                if (ReplaceImage(name, decoded, stream.Dictionary, new ContentOp("Do", [.. operands])))
                 {
                     _owner._result.AddSource(stream);
                     _owner._result.AddSource(stream.Dictionary.GetResolved(PdfNames.SMask) as PdfStream);
@@ -959,40 +1064,59 @@ internal sealed class ContentRedactor : IDisposable
         {
             var matrix = ReadMatrix(form.Dictionary.Get<PdfArray>(PdfNames.Matrix)) * _state.Ctm;
             var ownResources = form.Dictionary.Get<PdfDictionary>(PdfNames.Resources);
-            var intersects = !PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) || _owner.IntersectsAny(Transform(matrix, bbox));
-            if (!intersects)
-            {
-                _keepReplaced |= ownResources is null;
-                Emit("Do", operands);
-                return;
-            }
-
+            var isClippedOut = _isClippedOut || (PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) && !_owner.IntersectsAny(Transform(matrix, bbox)));
             if (_owner._activeForms.Contains(form))
             {
-                // A form that paints itself: the readers stop the recursion, the redaction removes it
-                MarkRemoval();
+                // A form that paints itself: the readers stop the recursion, the redaction removes it, with the resource
+                // that would keep the original in the file
+                _replaced.Add((PdfNames.XObject, name));
+                if (isClippedOut)
+                {
+                    HasRecursionRemoved = true;
+                }
+                else
+                {
+                    MarkRemoval();
+                }
+
                 return;
             }
 
-            if (_depth >= MaxFormDepth)
+            if (_depth >= MaxFormDepth && !isClippedOut)
                 throw new PdfResourceLimitException($"The forms of the page are nested more than {MaxFormDepth} levels deep");
 
+            // The text extraction and the search of the images do not read the forms nested deeper, nor those that cannot be decoded
+            var data = _depth < MaxClippedFormDepth ? _owner.GetFormData(form, isClippedOut) : null;
             var formResources = ownResources ?? _resources;
-            RedactedContent? content;
-            _owner._activeForms.Add(form);
-            try
+            RedactedContent? content = null;
+            ContentRun? run = null;
+            var isRemoval = false;
+            if (data is not null)
             {
-                // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
-                content = _owner.Redact(form.GetDecodedData(), formResources, _state with { Ctm = matrix }, _depth + 1);
-            }
-            finally
-            {
-                _owner._activeForms.Remove(form);
+                _owner._activeForms.Add(form);
+                try
+                {
+                    // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
+                    run = new ContentRun(_owner, formResources, _state with { Ctm = matrix }, _depth + 1, isClippedOut);
+                    run.Execute(data);
+
+                    // The recursion a form loses matters only in a copy of a form that contains it
+                    isRemoval = run.Changed;
+                    content = run.Changed || (run.HasRecursionRemoved && _depth > 0) ? run.Build() : null;
+                }
+                finally
+                {
+                    _owner._activeForms.Remove(form);
+                }
             }
 
             if (content is null)
             {
-                _keepReplaced |= ownResources is null;
+                if (ownResources is null)
+                {
+                    AddUses(run);
+                }
+
                 Emit("Do", operands);
                 return;
             }
@@ -1000,42 +1124,89 @@ internal sealed class ContentRedactor : IDisposable
             // A copy of the form: the form can be painted elsewhere, outside the areas
             var dictionary = form.Dictionary.CloneShallow();
             var resources = CloneResources(formResources);
-            content.ApplyTo(resources);
+            _owner._copies.Add((content, resources));
             dictionary[PdfNames.Resources] = resources;
             var copy = new PdfStream(dictionary);
             copy.SetData(content.Data);
             var reference = _owner._document.Objects.Add(copy);
             ReplaceXObject(name, reference, operands);
-            _owner._result.AddSource(form);
-            MarkRemoval();
+            if (isRemoval)
+            {
+                _owner._result.AddSource(form);
+                MarkRemoval();
+            }
+            else
+            {
+                HasRecursionRemoved = true;
+            }
+        }
+
+        /// <summary>Adds the resources that a form kept as it is uses, with what the redaction of a copy of it would not use.</summary>
+        private void AddUses(ContentRun? form)
+        {
+            if (form is null || form._hasUnknownUse)
+            {
+                _hasUnknownUse = true;
+                return;
+            }
+
+            _owner.Charge(form._ops.Count + form._replaced.Count + form._usedByForms.Count);
+            foreach (var op in form._ops)
+            {
+                AddUse(_usedByForms, op);
+            }
+
+            _usedByForms.UnionWith(form._replaced);
+            _usedByForms.UnionWith(form._usedByForms);
+        }
+
+        private static void AddUse(HashSet<(PdfName Category, PdfName Name)> used, ContentOp op)
+        {
+            if (op.Name == "Do" && op.Operands is [.., PdfName xobject])
+            {
+                used.Add((PdfNames.XObject, xobject));
+            }
+            else if (op.Name is "BDC" or "DP" && op.Operands is [_, PdfName properties, ..])
+            {
+                used.Add((PdfNames.Properties, properties));
+            }
         }
 
         private void PaintInlineImage(PdfDictionary inline, PdfString data)
         {
             var bounds = Transform(_state.Ctm, new PdfRectangle(0, 0, 1, 1));
+            var original = new ContentOp("BI", [inline], data.Bytes);
             if (!_owner.IntersectsAny(bounds))
             {
-                _ops.Add(new ContentOp("BI", [inline], data.Bytes));
+                _ops.Add(original);
                 return;
             }
 
             var limits = _owner._document.Reader?.DecodeLimits ?? Filters.PdfDecodeLimits.Default;
-            var decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner._renderCache);
-            ReplaceImage(name: null, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), operands: null);
+            DecodedImage? decoded;
+            try
+            {
+                decoded = PdfImageDecoder.DecodeInline(inline, data.Bytes, _resources, limits, _owner._renderCache);
+            }
+            catch (PdfException) when (_isClippedOut)
+            {
+                _ops.Add(original);
+                return;
+            }
+
+            ReplaceImage(name: null, decoded, PdfImageOccurrence.ExpandInlineDictionary(inline), original);
         }
 
         /// <summary>Replaces an image by a copy without its pixels in the areas, painted as an image XObject.</summary>
         /// <returns>Whether the image lost pixels.</returns>
-        private bool ReplaceImage(PdfName? name, DecodedImage? decoded, PdfDictionary dictionary, List<PdfObject>? operands)
+        private bool ReplaceImage(PdfName? name, DecodedImage? decoded, PdfDictionary dictionary, ContentOp original)
         {
             var (kind, reference) = ImageRedactor.Redact(_owner._document, decoded, dictionary, _state.Ctm, _owner._areas);
             switch (kind)
             {
-                case ImageRedactionKind.Unchanged when operands is not null:
-                    Emit("Do", operands);
-                    return false;
                 case ImageRedactionKind.Unchanged:
-                    throw new UnreachableException();
+                    _ops.Add(original);
+                    return false;
                 case ImageRedactionKind.Removed:
                     _owner._result.RedactedImageCount++;
                     MarkRemoval();
@@ -1048,12 +1219,12 @@ internal sealed class ContentRedactor : IDisposable
                 default:
                     _owner._result.RedactedImageCount++;
                     MarkRemoval();
-                    ReplaceXObject(name, reference!, operands);
+                    ReplaceXObject(name, reference!, original.Name == "Do" ? original.Operands : []);
                     return true;
             }
         }
 
-        private void ReplaceXObject(PdfName? name, PdfReference reference, List<PdfObject>? operands)
+        private void ReplaceXObject(PdfName? name, PdfReference reference, IEnumerable<PdfObject> operands)
         {
             var newName = AddResource(PdfNames.XObject, reference);
             if (name is not null)
@@ -1062,8 +1233,7 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             // The operands before the name, if any, are kept: they are not valid, and the readers ignore them as before
-            var newOperands = operands is null ? [newName] : operands.Take(operands.Count - 1).Append(newName).ToArray();
-            Emit("Do", newOperands);
+            _ops.Add(new ContentOp("Do", [.. operands.SkipLast(1), newName]));
         }
 
         private PdfName AddResource(PdfName category, PdfObject value)
@@ -1101,21 +1271,14 @@ internal sealed class ContentRedactor : IDisposable
         {
             RemoveReplacementTexts();
             var writer = new PdfByteWriter(4096);
-            var used = new HashSet<(PdfName Category, PdfName Name)>();
+            var used = new HashSet<(PdfName Category, PdfName Name)>(_usedByForms);
             foreach (var op in _ops)
             {
                 ContentStreamWriter.Write(writer, op.Name, op.Operands, op.InlineData.Span);
-                if (op.Name == "Do" && op.Operands is [.., PdfName xobject])
-                {
-                    used.Add((PdfNames.XObject, xobject));
-                }
-                else if (op.Name == "BDC" && op.Operands is [_, PdfName properties, ..])
-                {
-                    used.Add((PdfNames.Properties, properties));
-                }
+                AddUse(used, op);
             }
 
-            return new RedactedContent(writer.ToArray(), _added, _keepReplaced ? [] : _replaced, used);
+            return new RedactedContent(writer.ToArray(), _added, _hasUnknownUse ? null : _replaced, used);
         }
 
         /// <summary>

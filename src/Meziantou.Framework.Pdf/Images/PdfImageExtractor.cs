@@ -47,14 +47,15 @@ internal static class PdfImageExtractor
                 case "Q" when states.Count > 0:
                     ctm = states.Pop();
                     break;
-                case "cm" when operands.Count == 6 && operands.TrueForAll(operand => operand is PdfNumber):
-                    double Get(int index) => ((PdfNumber)operands[index]).DoubleValue;
+                case "cm" when operands.Count >= 6:
+                    // The last operands, as the renderer and the text extraction read them when there are too many
+                    double Get(int index) => operands[operands.Count - 6 + index] is PdfNumber number ? number.DoubleValue : 0;
                     ctm = new PdfMatrix(Get(0), Get(1), Get(2), Get(3), Get(4), Get(5)) * ctm;
                     break;
                 case "BI" when operands.Count == 2 && operands[0] is PdfDictionary inline && operands[1] is PdfString data:
                     Add(result, PdfImageOccurrence.FromInline(page, ctm, inline, data.Bytes, resources).WithOperation(operation));
                     break;
-                case "Do" when operands.Count == 1 && operands[0] is PdfName xobjectName:
+                case "Do" when operands.Count >= 1 && operands[^1] is PdfName xobjectName:
                     var value = resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobjectName];
                     if (value is null || PdfReference.ResolveIfReference(value) is not PdfStream stream)
                         break;

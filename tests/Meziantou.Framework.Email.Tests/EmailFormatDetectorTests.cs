@@ -65,6 +65,29 @@ public sealed class EmailFormatDetectorTests
         Assert.Equal(expected, EmailFormatDetector.Detect(Encoding.UTF8.GetBytes(content)));
     }
 
+    [Theory]
+    [InlineData("From: a@b.c\nX-Long: ", "\nnot a header\n", 0, EmailFileFormat.Eml)]
+    [InlineData("12\nFrom: a@b.c\nX-Long: ", "\nnot a header\n", 0, EmailFileFormat.Emlx)]
+    [InlineData("X-Custom: ", "\nFrom: a@b.c\n\nbody", 0, EmailFileFormat.Unknown)]
+    [InlineData("From: a@b.c\nX-Long: ", "\nX-Other: value\n\nbody", 4, EmailFileFormat.Eml)]
+    [InlineData("12\nFrom: a@b.c\nX-Long: ", "\nX-Other: value\n\nbody", 4, EmailFileFormat.Emlx)]
+    [InlineData("\uFEFFFrom: a@b.c\nX-Long: ", "\nX-Other: value\n\nbody", 4, EmailFileFormat.Eml)]
+    [InlineData("From: a@b.c\nX-Long: ", "\n\r\nbody", 2, EmailFileFormat.Eml)]
+    [InlineData("From: a@b.c\nX-Long: ", "\nnot a header\n", 5, EmailFileFormat.Unknown)]
+    public void HeaderLargerThanTheDetectionLimit(string start, string end, int endLengthInLimit, EmailFileFormat expected)
+    {
+        // The text formats are detected from the first 64 KB: the end of the content starts just before this limit, or at the limit
+        const int Limit = 64 * 1024;
+        var padding = new string('a', Limit - Encoding.UTF8.GetByteCount(start) - endLengthInLimit);
+        var data = Encoding.UTF8.GetBytes(start + padding + end);
+        using var stream = new MemoryStream(data);
+
+        Assert.Equal(expected, EmailFormatDetector.Detect(data));
+        Assert.Equal(expected, EmailFormatDetector.Detect(data.AsSpan(0, Limit)));
+        Assert.Equal(expected, EmailFormatDetector.Detect(stream));
+        Assert.Equal(0, stream.Position);
+    }
+
     [Fact]
     public void CompoundFileThatIsNotAnItem()
     {

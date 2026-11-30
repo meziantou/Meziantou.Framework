@@ -17,8 +17,9 @@ public sealed class PdfPageElements
     private const int MaxFormDepth = 16;
     private const int MaxOperations = 2_000_000;
 
-    private PdfPageElements(double width, double height, int rotation, IReadOnlyList<PdfTextElement> text, IReadOnlyList<PdfImageElement> images, IReadOnlyList<PdfPathElement> paths, IReadOnlyList<PdfShadingElement> shadings)
+    private PdfPageElements(PdfRectangle visibleBox, double width, double height, int rotation, IReadOnlyList<PdfTextElement> text, IReadOnlyList<PdfImageElement> images, IReadOnlyList<PdfPathElement> paths, IReadOnlyList<PdfShadingElement> shadings)
     {
+        VisibleBox = visibleBox;
         Width = width;
         Height = height;
         Rotation = rotation;
@@ -33,6 +34,9 @@ public sealed class PdfPageElements
 
     /// <summary>Gets the height of the crop box of the page.</summary>
     public double Height { get; }
+
+    /// <summary>Gets the region of the page that is shown, in default user space: the crop box, clipped to the media box.</summary>
+    public PdfRectangle VisibleBox { get; }
 
     /// <summary>Gets the rotation of the page, in degrees.</summary>
     public int Rotation { get; }
@@ -73,12 +77,20 @@ public sealed class PdfPageElements
         {
         }
 
+        // An image painted several times is decoded once
         var images = new List<PdfImageElement>();
+        var digests = new Dictionary<PdfDictionary, string>(ReferenceEqualityComparer.Instance);
         try
         {
             foreach (var image in page.GetImages())
             {
-                images.Add(new PdfImageElement(image.Bounds, image.Width, image.Height, GetImageDigest(image)));
+                if (!digests.TryGetValue(image.Dictionary, out var digest))
+                {
+                    digest = GetImageDigest(image);
+                    digests.Add(image.Dictionary, digest);
+                }
+
+                images.Add(new PdfImageElement(image.Bounds, image.Width, image.Height, digest) { Matrix = image.Matrix });
             }
         }
         catch (PdfException)
@@ -94,26 +106,28 @@ public sealed class PdfPageElements
         {
         }
 
-        return new PdfPageElements(crop.Width, crop.Height, page.Rotation, text, images, walker.Paths, walker.Shadings);
+        return new PdfPageElements(page.VisibleBox, crop.Width, crop.Height, page.Rotation, text, images, walker.Paths, walker.Shadings);
     }
 
     /// <summary>
-    /// The digest of the data of an image and of the entries of its dictionary that change what it shows, with the objects
-    /// they refer to: its metadata, its name or the order of its entries do not change it.
+    /// The digest of the samples of an image (the file of a JPEG or JPEG 2000 image) and of the entries of its dictionary
+    /// that change what it shows, with the objects they refer to: its lossless compression, its metadata, its name or the
+    /// order of its entries do not change it. When the data cannot be decoded, the encoded data and its filters are used.
     /// </summary>
     private static string GetImageDigest(PdfImageOccurrence image)
     {
+        var isDecoded = ObjectDigest.TryDecode(image.EncodedData, image.Dictionary, image.DecodeLimits, out var data);
         var display = new PdfDictionary();
         foreach (var key in ImageDisplayKeys)
         {
-            if (image.Dictionary[key] is { } value)
+            if (image.Dictionary[key] is { } value && !(isDecoded && (key == PdfNames.Filter || key == PdfNames.DecodeParms || key == PdfNames.DP)))
             {
                 display[key] = value;
             }
         }
 
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(image.EncodedData.Span);
+        hash.AppendData(data.Span);
         hash.AppendData(Encoding.ASCII.GetBytes(ObjectDigest.Compute(display)));
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }

@@ -1,10 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using Meziantou.Framework.Pdf.Filters;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf;
 
-/// <summary>A digest of an object and of the objects it refers to, independent of their object numbers.</summary>
+/// <summary>
+/// A digest of an object and of the objects it refers to, independent of their object numbers and of the lossless
+/// compression of their streams.
+/// </summary>
 internal static class ObjectDigest
 {
     private const int MaxDepth = 32;
@@ -52,15 +56,18 @@ internal static class ObjectDigest
 
             case PdfStream stream:
                 hash.AppendData("S"u8);
-                AppendDictionary(hash, stream.Dictionary, depth, visited, ref count);
+                ReadOnlyMemory<byte> encoded = default;
                 try
                 {
-                    hash.AppendData(stream.EncodedData.Span);
+                    encoded = stream.EncodedData;
                 }
                 catch (PdfException)
                 {
                 }
 
+                var isDecoded = TryDecode(encoded, stream.Dictionary, stream.DecodeLimits, out var data);
+                AppendDictionary(hash, stream.Dictionary, depth, visited, ref count, skipFilters: isDecoded);
+                hash.AppendData(data.Span);
                 break;
 
             case PdfArray array:
@@ -85,14 +92,44 @@ internal static class ObjectDigest
         }
     }
 
-    private static void AppendDictionary(IncrementalHash hash, PdfDictionary dictionary, int depth, HashSet<PdfObject> visited, ref int count)
+    /// <summary>
+    /// Decodes the lossless filters of data, so that the data does not depend on the compression a writer chose. The data of
+    /// a JPEG or JPEG 2000 image, which can be lossy, is the file of the image after the name of its filter.
+    /// </summary>
+    /// <returns><see langword="true"/> when the filters are decoded; otherwise the data is the encoded data, and its filters must be compared too.</returns>
+    public static bool TryDecode(ReadOnlyMemory<byte> encoded, PdfDictionary dictionary, PdfDecodeLimits limits, out ReadOnlyMemory<byte> data)
+    {
+        data = encoded;
+        try
+        {
+            var filters = PdfFilterPipeline.GetFilters(dictionary);
+            if (filters.Count == 0)
+                return true;
+
+            // An image filter is the last one; the data of several of them is not decoded
+            if (filters.SkipLast(1).Any(filter => PdfFilterPipeline.IsImageFilter(filter.Name)))
+                return false;
+
+            var last = filters[^1].Name;
+            var isImageFile = last == PdfNames.DCTDecode || last == PdfNames.JPXDecode;
+            var decoded = PdfFilterPipeline.Decode(encoded, dictionary, limits, stopBeforeImageFilters: isImageFile, out _);
+            data = isImageFile ? (byte[])[.. Encoding.ASCII.GetBytes(last.Value + " "), .. decoded] : decoded;
+            return true;
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
+    }
+
+    private static void AppendDictionary(IncrementalHash hash, PdfDictionary dictionary, int depth, HashSet<PdfObject> visited, ref int count, bool skipFilters = false)
     {
         hash.AppendData("<"u8);
         // In the order of the keys: the order a writer chose does not change the object
         foreach (var (key, item) in dictionary.OrderBy(entry => entry.Key.Value, StringComparer.Ordinal))
         {
             // The length depends on the filters a writer chose, not on the object
-            if (key == PdfNames.Length)
+            if (key == PdfNames.Length || (skipFilters && (key == PdfNames.Filter || key == PdfNames.DecodeParms || key == PdfNames.DP || key == PdfNames.DL)))
                 continue;
 
             hash.AppendData(Encoding.UTF8.GetBytes("/" + key.Value + " "));

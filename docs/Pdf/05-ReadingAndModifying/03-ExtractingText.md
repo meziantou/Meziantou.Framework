@@ -132,7 +132,7 @@ if (result.Succeeded)
 
 | [PdfTableExtractionFailureKind](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind) | Reason |
 | --- | --- |
-| [NoGrid](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind.NoGrid) | Fewer than two horizontal or two vertical rules: a table without rules, laid out with spaces |
+| [NoGrid](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind.NoGrid) | Fewer than two horizontal or two vertical rules, such as a table laid out with spaces, or rules that do not cover the outer border |
 | [MergedCells](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind.MergedCells) | A cell spans several rows or columns: a rule between two cells is missing |
 | [NonHorizontalText](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind.NonHorizontalText) | Text of the region is rotated or written vertically |
 | [ImageOnly](cref:Meziantou.Framework.Pdf.PdfTableExtractionFailureKind.ImageOnly) | The region has images but no text, such as a scanned table |

@@ -126,7 +126,9 @@ var web = document.ToByteArray(new PdfSaveOptions { Linearize = true });
 
 `Save` writes the file to the stream or the file as it is serialized, through a buffer of bounded size, so that a
 large document is not held in memory as one array; when the save fails, the stream may contain the beginning of the
-file (`Save(path)` deletes the incomplete file). `SaveAsync` serializes the document on the calling thread into blocks
+file. When `Save(path)` fails, it deletes the incomplete file it created; a file that already existed is not deleted, but
+its content is lost unless it could not be opened. To replace a file only when the save succeeds, save to another file,
+then move it. `SaveAsync` serializes the document on the calling thread into blocks
 of memory, then writes them asynchronously: its cancellation token is observed between the objects and between the
 blocks. The data a document read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable) has not loaded is not copied into these blocks: it is read
 from the stream of the document when the blocks are written.

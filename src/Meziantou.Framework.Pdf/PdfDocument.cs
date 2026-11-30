@@ -516,18 +516,24 @@ public sealed partial class PdfDocument
     /// <summary>Writes the whole document to a file.</summary>
     /// <param name="path">The path of the file. An existing file is replaced.</param>
     /// <param name="options">The options, or <see langword="null"/> for <see cref="PdfSaveOptions.Default"/>.</param>
-    /// <remarks>The file is written as the document is serialized; when the save fails, the incomplete file is deleted.</remarks>
+    /// <remarks>
+    /// The file is written as the document is serialized. When the save fails, a file that did not exist is deleted, and an
+    /// existing file is kept: its content is unchanged when the file cannot be opened for writing, and incomplete otherwise.
+    /// To replace a file only when the save succeeds, save to another file, then move it.
+    /// </remarks>
     public void Save(string path, PdfSaveOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         options = PrepareSave(options, incremental: false);
+        var exists = File.Exists(path);
+        using var stream = File.Create(path);
         try
         {
-            using var stream = File.Create(path);
             WriteSave(new PdfByteWriter(new StreamOutputSink(stream)), options, incremental: false, CancellationToken.None);
         }
-        catch
+        catch when (!exists)
         {
+            stream.Dispose();
             File.Delete(path);
             throw;
         }

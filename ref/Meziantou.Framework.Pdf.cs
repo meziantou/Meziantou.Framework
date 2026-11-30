@@ -1129,6 +1129,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfRectangle Bounds { get => throw null; init { } }
         public string Digest { get => throw null; init { } }
         public int Height { get => throw null; init { } }
+        public Meziantou.Framework.Pdf.PdfMatrix Matrix { get => throw null; init { } }
         public int Width { get => throw null; init { } }
         public PdfImageElement(Meziantou.Framework.Pdf.PdfRectangle Bounds, int Width, int Height, string Digest) { }
         public void Deconstruct(out Meziantou.Framework.Pdf.PdfRectangle Bounds, out int Width, out int Height, out string Digest) => throw null;
@@ -1586,6 +1587,7 @@ namespace Meziantou.Framework.Pdf
         ImagePlacements = 128,
         Paths = 256,
         Shadings = 512,
+        VisibleBox = 1024,
     }
 
     public sealed class PdfPageCollection : System.Collections.Generic.IEnumerable<Meziantou.Framework.Pdf.PdfPage>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.Pdf.PdfPage>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfPage>, System.Collections.IEnumerable
@@ -1621,6 +1623,7 @@ namespace Meziantou.Framework.Pdf
         public int Rotation { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfShadingElement> Shadings { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.Pdf.PdfTextElement> Text { get => throw null; }
+        public Meziantou.Framework.Pdf.PdfRectangle VisibleBox { get => throw null; }
         public double Width { get => throw null; }
         public static Meziantou.Framework.Pdf.PdfPageElements Create(Meziantou.Framework.Pdf.PdfPage page) => throw null;
     }
@@ -2723,6 +2726,16 @@ namespace Meziantou.Framework.Pdf.Objects
         public bool TryGetResolved<T>(Meziantou.Framework.Pdf.Objects.PdfName key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value) where T : Meziantou.Framework.Pdf.Objects.PdfObject => throw null;
     }
 
+    public sealed class PdfImageSamples
+    {
+        public int BitsPerComponent { get => throw null; }
+        public int ComponentCount { get => throw null; }
+        public System.ReadOnlyMemory<byte> Data { get => throw null; }
+        public int Height { get => throw null; }
+        public int SourceBitsPerComponent { get => throw null; }
+        public int Width { get => throw null; }
+    }
+
     public sealed class PdfIndirectObjectCollection
     {
         public int Count { get => throw null; }
@@ -2821,6 +2834,7 @@ namespace Meziantou.Framework.Pdf.Objects
         public override Meziantou.Framework.Pdf.Objects.PdfObjectKind Kind { get => throw null; }
         public PdfStream(Meziantou.Framework.Pdf.Objects.PdfDictionary dictionary) { }
         public PdfStream(Meziantou.Framework.Pdf.Objects.PdfDictionary dictionary, System.ReadOnlySpan<byte> data) { }
+        public Meziantou.Framework.Pdf.Objects.PdfImageSamples DecodeImageSamples() => throw null;
         public byte[] GetDecodedData() => throw null;
         public void SetData(System.ReadOnlySpan<byte> data) { }
         public void SetEncodedData(System.ReadOnlySpan<byte> data) { }

@@ -1164,6 +1164,52 @@ public sealed class PdfFilterTests
         Assert.Throws<PdfResourceLimitException>(() => ImageFilters.DecodeJpx(jpx.ToArray(), expected.Length - 1));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImageSamplesKeepTheirPrecision(bool gray)
+    {
+        var components = gray ? 1 : 3;
+        var values = Enumerable.Range(0, 8 * 8 * components).Select(i => (ushort)(4096 + (i / components % 8))).ToArray();
+        using Image image = gray
+            ? Image.ImportPixelData<Gray16>([.. values.Select(value => new Gray16(value))], 8, 8)
+            : Image.ImportPixelData<Rgb48>([.. values.Chunk(3).Select(rgb => new Rgb48(rgb[0], rgb[1], rgb[2]))], 8, 8);
+        using var jpx = new MemoryStream();
+        image.Save(jpx, new Imaging.Formats.Jpeg2000Encoder { Compression = Imaging.Formats.Jpeg2000Compression.Lossless });
+        var stream = new PdfStream();
+        stream.SetEncodedData(jpx.ToArray(), PdfNames.JPXDecode);
+
+        var samples = stream.DecodeImageSamples();
+
+        Assert.Equal(8, samples.Width);
+        Assert.Equal(8, samples.Height);
+        Assert.Equal(components, samples.ComponentCount);
+        Assert.Equal(16, samples.BitsPerComponent);
+        Assert.Equal(16, samples.SourceBitsPerComponent);
+        Assert.Equal(values.SelectMany(value => new[] { (byte)(value >> 8), (byte)value }), samples.Data.ToArray());
+        Assert.HasCount(8 * 8 * components, stream.GetDecodedData());
+
+        // The limit applies to the samples returned
+        Assert.HasCount(8 * 8 * components * 2, ImageFilters.DecodeSamples(jpx.ToArray(), PdfNames.JPXDecode, 8 * 8 * components * 2).Data.ToArray());
+        Assert.Throws<PdfResourceLimitException>(() => ImageFilters.DecodeSamples(jpx.ToArray(), PdfNames.JPXDecode, (8 * 8 * components * 2) - 1));
+    }
+
+    [Fact]
+    public void ImageSamplesOf8BitsAreTheDecodedData()
+    {
+        var stream = new PdfStream();
+        stream.SetEncodedData(CreateJpeg(10, 20, 30), PdfNames.DCTDecode);
+        var samples = stream.DecodeImageSamples();
+        Assert.Equal(8, samples.BitsPerComponent);
+        Assert.Equal(3, samples.ComponentCount);
+        Assert.Equal(stream.GetDecodedData(), samples.Data.ToArray());
+
+        stream.SetData([1, 2, 3]);
+        Assert.Throws<InvalidOperationException>(() => stream.DecodeImageSamples());
+        stream.Dictionary[PdfNames.Filter] = new PdfArray(PdfNames.DCTDecode, PdfNames.JPXDecode);
+        Assert.Throws<InvalidPdfContentException>(() => stream.DecodeImageSamples());
+    }
+
     private static byte[] CreateJpeg(byte r, byte g, byte b)
     {
         using var image = Image.ImportPixelData<Rgb24>([.. Enumerable.Repeat(new Rgb24(r, g, b), 64)], 8, 8);

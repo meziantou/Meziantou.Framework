@@ -4,7 +4,7 @@ namespace Meziantou.Framework.Pdf;
 
 /// <summary>
 /// Compares what the pages of two documents show (<see cref="PdfPageElements"/>): the pages added or removed, their
-/// size and rotation, their text and its position, the images, the paths and the shadings they paint. The pages are
+/// size, visible region and rotation, their text and its position, the images, the paths and the shadings they paint. The pages are
 /// compared in order: the page n of a document with the page n of the other one.
 /// </summary>
 /// <remarks>
@@ -72,6 +72,14 @@ public static class PdfDocumentComparer
             details.Add(string.Create(CultureInfo.InvariantCulture, $"~ size {expected.Width:0.##} x {expected.Height:0.##} -> {actual.Width:0.##} x {actual.Height:0.##}"));
         }
 
+        // The size is another change: the region moved when its origin did
+        if (!AreClose(expected.VisibleBox.Left, actual.VisibleBox.Left, tolerance) || !AreClose(expected.VisibleBox.Bottom, actual.VisibleBox.Bottom, tolerance)
+            || (!changes.HasFlag(PdfPageChangeKinds.Size) && !AreClose(expected.VisibleBox, actual.VisibleBox, tolerance)))
+        {
+            changes |= PdfPageChangeKinds.VisibleBox;
+            details.Add($"~ visible box {expected.VisibleBox} -> {actual.VisibleBox}");
+        }
+
         if (expected.Rotation != actual.Rotation)
         {
             changes |= PdfPageChangeKinds.Rotation;
@@ -79,9 +87,9 @@ public static class PdfDocumentComparer
         }
 
         changes |= CompareText(expected.Text, actual.Text, tolerance, options.MaxDetails, details);
-        changes |= CompareElements(expected.Images, actual.Images, image => (image.Width, image.Height, image.Digest), image => image.Bounds, tolerance, options.MaxDetails, details, PdfPageChangeKinds.Images, PdfPageChangeKinds.ImagePlacements);
-        changes |= CompareElements(expected.Paths, actual.Paths, path => (path.Paint, path.FillColor, path.StrokeColor), path => path.Bounds, tolerance, options.MaxDetails, details, PdfPageChangeKinds.Paths, PdfPageChangeKinds.Paths);
-        changes |= CompareElements(expected.Shadings, actual.Shadings, shading => (shading.ShadingType, shading.Digest), (e, a) => AreClose(e.Matrix, a.Matrix, tolerance), shading => shading.Matrix.ToString(), options.MaxDetails, details, PdfPageChangeKinds.Shadings, PdfPageChangeKinds.Shadings);
+        changes |= CompareElements(expected.Images, actual.Images, image => (image.Width, image.Height, image.Digest), image => GetPlace(image.Bounds), (e, a) => HaveCloseCorners(e.Matrix, a.Matrix, tolerance), (e, a) => AreClose(e.Bounds, a.Bounds, tolerance) ? $"{a.Bounds}, matrix {e.Matrix} -> {a.Matrix}" : a.Bounds.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Images, PdfPageChangeKinds.ImagePlacements);
+        changes |= CompareElements(expected.Paths, actual.Paths, path => (path.Paint, path.FillColor, path.StrokeColor), path => GetPlace(path.Bounds), (e, a) => AreClose(e.Bounds, a.Bounds, tolerance), (_, a) => a.Bounds.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Paths, PdfPageChangeKinds.Paths);
+        changes |= CompareElements(expected.Shadings, actual.Shadings, shading => (shading.ShadingType, shading.Digest), shading => (shading.Matrix.A, shading.Matrix.D, shading.Matrix.E, shading.Matrix.F), (e, a) => AreClose(e.Matrix, a.Matrix, tolerance), (_, a) => a.Matrix.ToString(), tolerance, options.MaxDetails, details, PdfPageChangeKinds.Shadings, PdfPageChangeKinds.Shadings);
         return new PdfPageComparison(expectedIndex, actualIndex, changes, details);
     }
 
@@ -224,40 +232,28 @@ public static class PdfDocumentComparer
     /// Compares two lists of elements: an element of the first list matches an element of the second one with the same key
     /// at the same place; the elements left with the same key are moved; the others are removed or added.
     /// </summary>
-    private static PdfPageChangeKinds CompareElements<T, TKey>(IReadOnlyList<T> expected, IReadOnlyList<T> actual, Func<T, TKey> getKey, Func<T, PdfRectangle> getBounds, double tolerance, int maxDetails, List<string> details, PdfPageChangeKinds contentChange, PdfPageChangeKinds placementChange)
+    private static PdfPageChangeKinds CompareElements<T, TKey>(IReadOnlyList<T> expected, IReadOnlyList<T> actual, Func<T, TKey> getKey, Func<T, (double, double, double, double)> getPlace, Func<T, T, bool> isAtSamePlace, Func<T, T, string> getPlacement, double tolerance, int maxDetails, List<string> details, PdfPageChangeKinds contentChange, PdfPageChangeKinds placementChange)
         where T : notnull
         where TKey : notnull
     {
-        return CompareElements(expected, actual, getKey, (e, a) => AreClose(getBounds(e), getBounds(a), tolerance), item => getBounds(item).ToString(), maxDetails, details, contentChange, placementChange);
-    }
-
-    /// <summary>Matches the elements of the same key, at the same place first.</summary>
-    private static PdfPageChangeKinds CompareElements<T, TKey>(IReadOnlyList<T> expected, IReadOnlyList<T> actual, Func<T, TKey> getKey, Func<T, T, bool> isAtSamePlace, Func<T, string> getPlacement, int maxDetails, List<string> details, PdfPageChangeKinds contentChange, PdfPageChangeKinds placementChange)
-        where T : notnull
-        where TKey : notnull
-    {
-        var remaining = new Dictionary<TKey, List<T>>();
+        var remaining = new Dictionary<TKey, PdfElementMatcher<T>>();
         foreach (var item in actual)
         {
             var key = getKey(item);
-            if (!remaining.TryGetValue(key, out var list))
+            if (!remaining.TryGetValue(key, out var matcher))
             {
-                list = [];
-                remaining.Add(key, list);
+                matcher = new PdfElementMatcher<T>(getPlace, isAtSamePlace, tolerance);
+                remaining.Add(key, matcher);
             }
 
-            list.Add(item);
+            matcher.Add(item);
         }
 
         // The elements at the same place first, then those that moved
         var unmatched = new List<T>();
         foreach (var item in expected)
         {
-            if (remaining.TryGetValue(getKey(item), out var candidates) && candidates.FindIndex(candidate => isAtSamePlace(item, candidate)) is >= 0 and var index)
-            {
-                candidates.RemoveAt(index);
-            }
-            else
+            if (!remaining.TryGetValue(getKey(item), out var candidates) || !candidates.TryTakeAtSamePlace(item))
             {
                 unmatched.Add(item);
             }
@@ -267,11 +263,9 @@ public static class PdfDocumentComparer
         var removed = new List<string>();
         foreach (var item in unmatched)
         {
-            if (remaining.TryGetValue(getKey(item), out var candidates) && candidates.Count > 0)
+            if (remaining.TryGetValue(getKey(item), out var candidates) && candidates.TryTakeFirst(out var candidate))
             {
-                var candidate = candidates[0];
-                candidates.RemoveAt(0);
-                moved.Add($"~ {item} -> {getPlacement(candidate)}");
+                moved.Add($"~ {item} -> {getPlacement(item, candidate)}");
             }
             else
             {
@@ -279,7 +273,7 @@ public static class PdfDocumentComparer
             }
         }
 
-        var added = remaining.Values.SelectMany(list => list).Select(item => "+ " + item).ToList();
+        var added = remaining.Values.SelectMany(candidates => candidates.GetRemaining()).Select(item => "+ " + item).ToList();
         var changes = PdfPageChangeKinds.None;
         if (removed.Count > 0 || added.Count > 0)
         {
@@ -306,15 +300,33 @@ public static class PdfDocumentComparer
         }
     }
 
+    private static (double, double, double, double) GetPlace(PdfRectangle bounds) => (bounds.Left, bounds.Bottom, bounds.Right, bounds.Top);
+
+    /// <summary>Compares the corners of the unit square transformed by two matrices: a rotation or a reflection can keep their bounding box.</summary>
+    private static bool HaveCloseCorners(PdfMatrix expected, PdfMatrix actual, double tolerance)
+    {
+        return IsCornerClose(0, 0) && IsCornerClose(1, 0) && IsCornerClose(0, 1) && IsCornerClose(1, 1);
+
+        bool IsCornerClose(double x, double y)
+        {
+            var e = expected.Transform(x, y);
+            var a = actual.Transform(x, y);
+            return AreClose(e.X, a.X, tolerance) && AreClose(e.Y, a.Y, tolerance);
+        }
+    }
+
     private static bool AreClose(PdfMatrix expected, PdfMatrix actual, double tolerance)
     {
-        return Math.Abs(expected.A - actual.A) <= tolerance && Math.Abs(expected.B - actual.B) <= tolerance && Math.Abs(expected.C - actual.C) <= tolerance
-            && Math.Abs(expected.D - actual.D) <= tolerance && Math.Abs(expected.E - actual.E) <= tolerance && Math.Abs(expected.F - actual.F) <= tolerance;
+        return AreClose(expected.A, actual.A, tolerance) && AreClose(expected.B, actual.B, tolerance) && AreClose(expected.C, actual.C, tolerance)
+            && AreClose(expected.D, actual.D, tolerance) && AreClose(expected.E, actual.E, tolerance) && AreClose(expected.F, actual.F, tolerance);
     }
 
     private static bool AreClose(PdfRectangle left, PdfRectangle right, double tolerance)
     {
-        return Math.Abs(left.Left - right.Left) <= tolerance && Math.Abs(left.Bottom - right.Bottom) <= tolerance
-            && Math.Abs(left.Right - right.Right) <= tolerance && Math.Abs(left.Top - right.Top) <= tolerance;
+        return AreClose(left.Left, right.Left, tolerance) && AreClose(left.Bottom, right.Bottom, tolerance)
+            && AreClose(left.Right, right.Right, tolerance) && AreClose(left.Top, right.Top, tolerance);
     }
+
+    /// <summary>Compares coordinates: those that are not finite are only close to themselves.</summary>
+    private static bool AreClose(double left, double right, double tolerance) => left.Equals(right) || Math.Abs(left - right) <= tolerance;
 }

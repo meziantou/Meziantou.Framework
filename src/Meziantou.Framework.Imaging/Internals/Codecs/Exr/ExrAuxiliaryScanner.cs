@@ -8,13 +8,18 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal static class ExrAuxiliaryScanner
 {
     /// <summary>Lists the images of the part and the channels the configuration selects.</summary>
+    /// <param name="collection">The collection.</param>
+    /// <param name="data">The file.</param>
+    /// <param name="scope">The scope of the collection, which the pixels of the preview image are charged to.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The images, or none when the image itself cannot be decoded with the configuration.</returns>
     /// <exception cref="InvalidImageContentException">The header is malformed.</exception>
-    public static List<AuxiliaryImage> Scan(AuxiliaryImageCollection collection, byte[] data, ImageConfiguration configuration, CancellationToken cancellationToken)
+    public static List<AuxiliaryImage> Scan(AuxiliaryImageCollection collection, byte[] data, AllocationScope scope, ImageConfiguration configuration, CancellationToken cancellationToken)
     {
         var context = new ImageCodecContext(configuration, "AuxiliaryImages", cancellationToken);
         ExrHeader header;
-        using (var parser = new ExrStructureParser(context, StructureWalk.Header, level: (0, 0)))
+        using (var parser = new ExrStructureParser(context, StructureWalk.Header, level: (0, 0), previewScope: scope))
         {
             try
             {
@@ -30,9 +35,9 @@ internal static class ExrAuxiliaryScanner
         }
 
         var images = new List<AuxiliaryImage>();
-        if (header.Preview is var (width, height, pixels))
+        if (header.Preview is var (previewSize, pixels))
         {
-            images.Add(new AuxiliaryImage(collection, AuxiliaryImageKind.Thumbnail, auxiliaryType: null, new Size(width, height)) { OpenExrPreview = pixels });
+            images.Add(new AuxiliaryImage(collection, AuxiliaryImageKind.Thumbnail, auxiliaryType: null, previewSize) { OpenExrPreview = pixels });
         }
 
         if (header.IsTiled && header.LevelMode != ExrLevelMode.OneLevel)

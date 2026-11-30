@@ -127,7 +127,7 @@ internal sealed class Ktx2LevelData : IDisposable
 
         try
         {
-            using var input = new MemoryStream(stored.RawBuffer, 0, stored.Length, writable: false);
+            using var input = new ZlibInputStream(stored.RawBuffer, stored.Length);
             using var zlib = new ZLibStream(input, CompressionMode.Decompress);
             var written = 0;
             while (written < destination.Length)
@@ -142,14 +142,67 @@ internal sealed class Ktx2LevelData : IDisposable
             Span<byte> extra = stackalloc byte[1];
             if (zlib.Read(extra) != 0)
                 throw Ktx2Format.Invalid(string.Create(CultureInfo.InvariantCulture, $"the ZLIB data of the level {_level} produce more than {destination.Length} bytes."));
+
+            // The stream needs its whole checksum to end: when it ends before the last byte, other bytes follow it
+            if (!input.IsRead)
+                throw Ktx2Format.Invalid(string.Create(CultureInfo.InvariantCulture, $"the ZLIB data of the level {_level} are followed by other bytes."));
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException)
         {
             throw new InvalidImageContentException(string.Create(CultureInfo.InvariantCulture, $"The KTX 2.0 file is invalid: the ZLIB data of the level {_level} are malformed."), ImageFormat.Ktx2, exception);
         }
 
-        // ZLibStream reports a truncated stream as a clean end and does not tell where the stream ends: the checksum must be its last four bytes
+        // ZLibStream reports a truncated stream as a clean end: the checksum must be its last four bytes
         if (Adler32.Compute(destination) != BinaryPrimitives.ReadUInt32BigEndian(compressed[^4..]))
             throw Ktx2Format.Invalid(string.Create(CultureInfo.InvariantCulture, $"the ZLIB data of the level {_level} are truncated, followed by other bytes, or do not match their checksum."));
+    }
+
+    /// <summary>
+    /// The compressed bytes of a level, whose last bytes are given one at a time: a ZLIB stream that ends before the last
+    /// one leaves it unread, whatever the size of the reads of <see cref="ZLibStream"/>.
+    /// </summary>
+    private sealed class ZlibInputStream(byte[] data, int length) : Stream
+    {
+        private const int ChecksumLength = 4;
+
+        private int _position;
+
+        /// <summary>Gets a value indicating whether every byte was read.</summary>
+        public bool IsRead => _position == length;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            var available = Math.Max(length - ChecksumLength - _position, Math.Min(1, length - _position));
+            var count = Math.Min(available, buffer.Length);
+            data.AsSpan(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

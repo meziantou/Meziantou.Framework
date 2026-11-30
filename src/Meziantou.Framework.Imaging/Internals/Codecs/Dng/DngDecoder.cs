@@ -219,7 +219,7 @@ internal static class DngDecoder
     }
 
     /// <summary>Reports the errors of the TIFF reader as errors of the DNG format.</summary>
-    private static T Translate<T>(Func<T> action)
+    internal static T Translate<T>(Func<T> action)
     {
         try
         {

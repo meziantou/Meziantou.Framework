@@ -173,19 +173,19 @@ internal static class JpegAuxiliaryScanner
             {
                 xmp = payload[XmpSignature.Length..];
             }
-            else if (marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC) && payload.Length >= 5)
+            else if (size.IsEmpty && marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC) && payload.Length >= 5)
             {
                 var height = BinaryPrimitives.ReadUInt16BigEndian(payload[1..]);
                 var width = BinaryPrimitives.ReadUInt16BigEndian(payload[3..]);
                 if (width is 0 || height is 0)
                     return false;
 
+                // The metadata segments may follow the frame header, up to the first scan
                 size = new Size(width, height);
-                return true;
             }
         }
 
-        return false;
+        return !size.IsEmpty;
     }
 
     // A marker segment before the first scan: its marker, and its payload after the length field

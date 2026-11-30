@@ -306,6 +306,10 @@ internal static class ColorConversionKernels
         Span<ulong> cachedColors = stackalloc ulong[CacheSize];
         Span<uint> cachedResults = stackalloc uint[CacheSize];
         Span<byte> pendingSlots = stackalloc byte[CacheSize];
+
+        // The memory of the stack is not always zeroed: the cache must start empty
+        cachedColors.Clear();
+        pendingSlots.Clear();
         Span<double> components = stackalloc double[IccPipeline.MaxChannels * BatchSize];
         Span<byte> batchSlots = stackalloc byte[BatchSize];
         Span<uint> batchResults = stackalloc uint[BatchSize];

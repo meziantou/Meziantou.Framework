@@ -2582,6 +2582,46 @@ public sealed class JpegDecoderTests
         Assert.Equal(new Size(64, 48), image.Size);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GainMapMetadataMayFollowTheFrameHeader(bool useXmp)
+    {
+        // The metadata segment is moved between the frame header and the scan: the length of the file does not change
+        var data = GainMapTestFiles.Read(GainMapDirectory + "ultrahdr-downscaled.jpg");
+        if (useXmp)
+        {
+            data = ReplaceGainMapImage(data, image => Insert(RemoveIsoSegment(image), 2, XmpSegment("""
+                <x:xmpmeta xmlns:x="adobe:ns:meta/">
+                  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                    <rdf:Description xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" hdrgm:GainMapMin="0" hdrgm:GainMapMax="5.62237644195556640625" hdrgm:Gamma="1" hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" hdrgm:HDRCapacityMax="5.62237644195556640625"/>
+                  </rdf:RDF>
+                </x:xmpmeta>
+                """)));
+        }
+
+        var moved = ReplaceGainMapImage(data, image =>
+        {
+            var signature = useXmp ? "http://ns.adobe.com/xap/1.0/\0"u8 : "urn:iso:std:iso:ts:21496:-1\0"u8;
+            var start = image.AsSpan().IndexOf(signature) - 4;
+            var segment = image.AsSpan(start, 2 + ((image[start + 2] << 8) | image[start + 3])).ToArray();
+            var without = Remove(image, start, segment.Length);
+            var scan = 2;
+            while (without[scan + 1] != 0xDA)
+            {
+                scan += 2 + ((without[scan + 2] << 8) | without[scan + 3]);
+            }
+
+            return Insert(without, scan, segment);
+        });
+        Assert.HasCount(data.Length, moved);
+        Assert.NotEqual(data, moved);
+        var gainMap = Assert.Single(AuxiliaryImageCollection.Load(moved));
+        Assert.Equal(AuxiliaryImageKind.GainMap, gainMap.Kind);
+        Assert.Equal(new Size(32, 24), gainMap.Size);
+        Assert.Equal(UltraHdrMetadata, gainMap.GainMapMetadata);
+    }
+
     [Fact]
     public void UltraHdrXmpMetadataReadsSequencesElementsDefaultsAndHdrBaseRenditions()
     {

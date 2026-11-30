@@ -46,13 +46,14 @@ internal ref struct Etc1SBitReader
         while (true)
         {
             var chunk = ReadBits(chunkBits + 1);
-            value |= (chunk & ((1u << chunkBits) - 1)) << shift;
+            var bits = chunk & ((1u << chunkBits) - 1);
+            if (shift >= 32 || bits > uint.MaxValue >> shift)
+                throw Ktx2Format.Invalid("a variable-length value of the BasisLZ data is longer than 32 bits.");
+
+            value |= bits << shift;
             shift += chunkBits;
             if ((chunk & (1u << chunkBits)) == 0)
                 return value;
-
-            if (shift >= 32)
-                throw Ktx2Format.Invalid("a variable-length value of the BasisLZ data is longer than 32 bits.");
         }
     }
 }

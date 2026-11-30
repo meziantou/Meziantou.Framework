@@ -18,10 +18,11 @@ public sealed class FilterChain : Filter
         }
 
         _filters = filters.ToArray();
+        Filters = Array.AsReadOnly(_filters);
     }
 
     /// <summary>Gets the filters, in the order they are applied.</summary>
-    public IReadOnlyList<Filter> Filters => _filters;
+    public IReadOnlyList<Filter> Filters { get; }
 
     internal override void Apply(FilterProcessor processor, FilterSurface surface)
     {

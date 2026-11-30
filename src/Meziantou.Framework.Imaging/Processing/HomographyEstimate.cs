@@ -3,12 +3,10 @@ namespace Meziantou.Framework.Imaging;
 /// <summary>The result of <see cref="ProjectiveTransform.EstimateHomographyRobust(ReadOnlySpan{PointD}, ReadOnlySpan{PointD}, HomographyRansacOptions?)"/>: the homography and the correspondences it explains.</summary>
 public sealed class HomographyEstimate
 {
-    private readonly bool[] _inliers;
-
     internal HomographyEstimate(ProjectiveTransform transform, bool[] inliers, int inlierCount, double rootMeanSquareError)
     {
         Transform = transform;
-        _inliers = inliers;
+        Inliers = Array.AsReadOnly(inliers);
         InlierCount = inlierCount;
         RootMeanSquareError = rootMeanSquareError;
     }
@@ -17,7 +15,7 @@ public sealed class HomographyEstimate
     public ProjectiveTransform Transform { get; }
 
     /// <summary>Gets, for each correspondence, whether it is an inlier: its source point lands within the threshold of its destination point.</summary>
-    public IReadOnlyList<bool> Inliers => _inliers;
+    public IReadOnlyList<bool> Inliers { get; }
 
     /// <summary>Gets the number of inliers.</summary>
     public int InlierCount { get; }

@@ -76,7 +76,7 @@ internal sealed class IccProfileModel
             throw new InvalidImageContentException($"The {role} ICC profile is invalid: {error}", ImageFormat.Unknown);
 
         _ = IccHeader.TryRead(data.Span, out var header);
-        if (header.Version.Major > 5)
+        if (header.Version.Major is not (2 or 4 or 5))
             throw CreateUnsupported(role, string.Create(CultureInfo.InvariantCulture, $"has version {header.Version.Major}.{header.Version.Minor}; only versions 2, 4 and 5 (iccMAX) are supported."), "ICC profile version");
 
         if (header.Version.Major == 5)

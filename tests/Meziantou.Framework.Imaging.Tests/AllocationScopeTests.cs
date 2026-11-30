@@ -381,4 +381,28 @@ public sealed class AllocationScopeTests
             Assert.Equal(0, scope.GetLiveBytes(kind));
         }
     }
+
+    [Fact]
+    public void AnArrayOfAnotherLengthIsReturnedToTheAllocatorEvenWhenItIsEmpty()
+    {
+        foreach (var length in new[] { 0, 1, 11 })
+        {
+            var allocator = new FixedLengthAllocator(length);
+            var scope = AllocationScope.Create(new ImageConfiguration { BufferAllocator = allocator });
+            Assert.Throws<InvalidOperationException>(() => scope.Rent(10, AllocationKind.Temporary));
+            Assert.Equal(0, scope.LiveBytes);
+            Assert.Same(allocator.Buffer, Assert.Single(allocator.Returned));
+        }
+    }
+
+    private sealed class FixedLengthAllocator(int length) : ImageBufferAllocator
+    {
+        public byte[] Buffer { get; } = length == 0 ? Array.Empty<byte>() : new byte[length];
+
+        public List<byte[]> Returned { get; } = [];
+
+        public override byte[] Rent(int length) => Buffer;
+
+        public override void Return(byte[] buffer) => Returned.Add(buffer);
+    }
 }

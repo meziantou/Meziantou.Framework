@@ -1342,4 +1342,34 @@ public sealed class ImageSimilarityTests
             return (value * pixel.A + 127) / 255;
         }
     }
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(1e200)]
+    [InlineData(1e80)]
+    [InlineData(1e-80)]
+    [InlineData(1e-200)]
+    [InlineData(double.Epsilon)]
+    public void AnyDataRangeGivesAScore(double range)
+    {
+        var options = new ImageSimilarityOptions { Precision = SimilarityPrecision.FloatingPoint, DataRange = range };
+        using var expected = new Image<RgbaFloat>(9, 8, new RgbaFloat(0, 0, 0, 1));
+        using var same = new Image<RgbaFloat>(9, 8, new RgbaFloat(0, 0, 0, 1));
+        Assert.Equal(1, ImageSimilarity.ComputeSsim(expected.Frames[0], same.Frames[0], options, Ct));
+        Assert.Equal(double.PositiveInfinity, ImageSimilarity.ComputePsnr(expected.Frames[0], same.Frames[0], options, Ct));
+
+        // One color sample differs by 0.5: the mean squared error is 0.25 / (3 * 72)
+        using var other = new Image<RgbaFloat>(9, 8, new RgbaFloat(0, 0, 0, 1));
+        other.Frames[0][4, 4] = new RgbaFloat(0.5f, 0, 0, 1);
+        var ssim = ImageSimilarity.ComputeSsim(expected.Frames[0], other.Frames[0], options, Ct);
+        Assert.InRange(ssim, -1, 1);
+        if (range < 1)
+        {
+            // The windows that hold the sample (3 x 2 of them, all of them) score about 0 in red
+            Assert.Equal(2.0 / 3, ssim, 1e-6);
+        }
+
+        var psnr = ImageSimilarity.ComputePsnr(expected.Frames[0], other.Frames[0], options, Ct);
+        Assert.Equal((20 * Math.Log10(range)) - (10 * Math.Log10(0.25 / (3 * 72))), psnr, 1e-6);
+    }
 }

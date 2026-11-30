@@ -58,6 +58,7 @@ public sealed class GainMapMetadata : IEquatable<GainMapMetadata>
         BaseHdrHeadroom = baseHdrHeadroom;
         AlternateHdrHeadroom = alternateHdrHeadroom;
         _channels = values;
+        Channels = Array.AsReadOnly(_channels);
         UseBaseColorSpace = useBaseColorSpace;
     }
 
@@ -68,7 +69,7 @@ public sealed class GainMapMetadata : IEquatable<GainMapMetadata>
     public double AlternateHdrHeadroom { get; }
 
     /// <summary>Gets the parameters of the channels: one, for the three color channels, or three (red, green and blue).</summary>
-    public IReadOnlyList<GainMapChannel> Channels => _channels;
+    public IReadOnlyList<GainMapChannel> Channels { get; }
 
     /// <summary>
     /// Gets a value indicating whether the gain applies to the linear colors of the base image (<see langword="true"/>),

@@ -660,4 +660,19 @@ public sealed class PsdDecoderTests
         var bytes = GetBytes(image);
         return [.. Enumerable.Range(0, bytes.Length / 4).Select(i => BitConverter.ToSingle(bytes, i * 4))];
     }
+
+    [Theory]
+    [InlineData(new byte[0])]
+    [InlineData(new byte[] { 7 })]
+    [InlineData(new byte[] { 0, 7, 0 })]
+    [InlineData(new byte[] { 1, 0 })]
+    [InlineData(new byte[] { 0xFF, 0xFF })]
+    public void MalformedTransparencyIndexesAreRejected(byte[] resource)
+    {
+        var builder = new PsdFileBuilder(2, 2, 8, Indexed, [[0, 7, 255, 7]]) { ColorModeData = new byte[768], Compression = 1 };
+        builder.AddResource(1047, resource);
+        var data = builder.Build();
+        Assert.Equal(ImageFormat.Psd, Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Format);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+    }
 }

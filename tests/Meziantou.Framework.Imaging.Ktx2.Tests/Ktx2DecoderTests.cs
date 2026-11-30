@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Ktx2;
 
@@ -561,6 +562,73 @@ public sealed class Ktx2DecoderTests
         builder.UncompressedLengths[0] = (ulong)Pixels.Length;
         builder.Levels[0] = Ktx2FileBuilder.Zlib(Pixels.AsSpan(0, 20));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(builder.Build()));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(4, false)]
+    [InlineData(100, false)]
+    [InlineData(20_000, false)]
+    public void BytesAfterAZlibStreamAreRejected(int extraLength, bool isValid)
+    {
+        var builder = new Ktx2FileBuilder { VkFormat = R8G8B8A8Unorm, PixelWidth = 3, PixelHeight = 2, SupercompressionScheme = 3, Dfd = Ktx2FileBuilder.Rgba8Dfd(false, 0, 1, 2, 15) };
+        var stream = Ktx2FileBuilder.Zlib(Pixels);
+
+        // The last four bytes are the checksum of the level, as if they were those of the stream
+        builder.Levels.Add(extraLength == 0 ? stream : [.. stream, .. new byte[extraLength - Math.Min(4, extraLength)], .. stream.AsSpan(stream.Length - Math.Min(4, extraLength))]);
+        builder.UncompressedLengths.Add((ulong)Pixels.Length);
+        var data = builder.Build();
+        if (isValid)
+        {
+            using var image = Image.Load<Rgba32>(data);
+            Assert.Equal(new Rgba32(50, 60, 70, 80), image.Frames[0][1, 1]);
+        }
+        else
+        {
+            Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { 0x7F, 0x7F, 0x7F, 0x7F, 0x0F }, uint.MaxValue)]
+    [InlineData(new[] { 0x7F, 0x7F, 0x7F, 0x7F, 0x1F }, null)] // the 33rd bit
+    [InlineData(new[] { 0x01, 0x00, 0x00, 0x00, 0x70 }, null)]
+    [InlineData(new[] { 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 }, null)] // a sixth chunk
+    [InlineData(new[] { 0x55 }, 0x55u)]
+    public void VariableLengthValuesThatOverflowAreRejected(int[] chunks, uint? expected)
+    {
+        // Chunks of 7 bits and a continuation bit: one byte each
+        var bytes = new byte[chunks.Length];
+        for (var i = 0; i < chunks.Length; i++)
+        {
+            bytes[i] = (byte)(chunks[i] | (i == chunks.Length - 1 ? 0 : 0x80));
+        }
+
+        if (expected is { } value)
+        {
+            Assert.Equal(value, new Etc1SBitReader(bytes).ReadVariableLength(7));
+        }
+        else
+        {
+            Assert.Throws<InvalidImageContentException>(() => new Etc1SBitReader(bytes).ReadVariableLength(7));
+        }
+    }
+
+    [Fact]
+    public void DecodingAnAstcSequenceDoesNotAllocate()
+    {
+        var values = new int[16];
+        AstcBlockDecoder.DecodeSequence(UInt128.MaxValue, 0, 10, trits: 1, quints: 0, bitCount: 2, values);
+        AstcBlockDecoder.DecodeSequence(UInt128.MaxValue, 0, 9, trits: 0, quints: 1, bitCount: 2, values);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            AstcBlockDecoder.DecodeSequence(UInt128.MaxValue, 0, 10, trits: 1, quints: 0, bitCount: 2, values);
+            AstcBlockDecoder.DecodeSequence(UInt128.MaxValue, 0, 9, trits: 0, quints: 1, bitCount: 2, values);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [Theory]

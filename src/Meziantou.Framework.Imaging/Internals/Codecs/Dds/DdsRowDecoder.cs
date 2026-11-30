@@ -58,6 +58,53 @@ internal sealed class DdsRowDecoder
     /// <param name="rows">The rows, <see cref="SourceRowLength"/> bytes each, one after the other.</param>
     public void Decode(ReadOnlySpan<byte> stored, Span<byte> rows)
     {
+        DecodeStored(stored, rows);
+        if (_layout.HasAlpha && _layout.IsOpaque)
+        {
+            SetOpaque(rows[..(RowsPerStoredRow * SourceRowLength)]);
+        }
+    }
+
+    /// <summary>Makes the pixels of rows of the source layout opaque (a layout with alpha has rows of RGBA pixels).</summary>
+    private void SetOpaque(Span<byte> rows)
+    {
+        switch (_layout.SourcePixelFormat)
+        {
+            case PixelFormat.Rgba32:
+                for (var i = 3; i < rows.Length; i += 4)
+                {
+                    rows[i] = byte.MaxValue;
+                }
+
+                break;
+            case PixelFormat.Rgba64:
+                for (var i = 6; i < rows.Length; i += 8)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(rows[i..], ushort.MaxValue);
+                }
+
+                break;
+            case PixelFormat.RgbaHalf:
+                for (var i = 6; i < rows.Length; i += 8)
+                {
+                    BinaryPrimitives.WriteHalfLittleEndian(rows[i..], Half.One);
+                }
+
+                break;
+            case PixelFormat.RgbaFloat:
+                for (var i = 12; i < rows.Length; i += 16)
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(rows[i..], 1f);
+                }
+
+                break;
+            default:
+                throw new InvalidOperationException($"The DDS source layout {_layout.SourcePixelFormat} has no alpha.");
+        }
+    }
+
+    private void DecodeStored(ReadOnlySpan<byte> stored, Span<byte> rows)
+    {
         if (_layout.IsBlockCompressed)
         {
             DecodeBlocks(stored, rows);

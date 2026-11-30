@@ -46,7 +46,7 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
             ImageFormat.Heic => HeifAuxiliaryScanner.Scan(this, data, HeicBinding.Instance, cancellationToken),
             ImageFormat.Avif => HeifAuxiliaryScanner.Scan(this, data, AvifBinding.Instance, cancellationToken),
             ImageFormat.Jpeg => JpegAuxiliaryScanner.Scan(this, data),
-            ImageFormat.OpenExr => ExrAuxiliaryScanner.Scan(this, data, configuration, cancellationToken),
+            ImageFormat.OpenExr => ExrAuxiliaryScanner.Scan(this, data, scope, configuration, cancellationToken),
             ImageFormat.Dng => DngAuxiliaryScanner.Scan(this, data, configuration, cancellationToken),
             _ => [],
         };

@@ -449,20 +449,92 @@ public sealed class TgaCodecTests
     }
 
     [Fact]
-    public async Task TheTrailerIsTheOnlyPartOfTheFileThatIsBuffered()
+    public async Task TheTrailerIsNotBuffered()
     {
         using var source = CreateImage(512, 256, seed: 4);
         var image = Save(source, new TgaEncoder { Compression = TgaCompression.RunLength });
         var end = image.Length - 26;
-        byte[] data = [.. image.AsSpan(0, end), .. Trailer(end, attributesType: 3, developerAreaLength: 100_000)];
+        byte[] data = [.. image.AsSpan(0, end), .. Trailer(end, attributesType: 3, developerAreaLength: 1_000_000)];
         await using var stream = new TestInputStream(data) { Seekable = false, MaxBytesPerRead = 1024 };
         using var loaded = await Image.LoadAsync<Rgba32>(stream, cancellationToken: XunitCancellationToken);
         Assert.Equal(data.Length, stream.BytesRead);
         var scope = loaded.Owner.Scope;
         Assert.Equal(0, scope.GetLiveBytes(AllocationKind.DecoderState));
         var state = scope.GetDiagnostics().PeakLiveBytes - scope.GetLiveBytes(AllocationKind.ImagePixels);
-        Assert.True(state >= 100_000 + 495 + 26, $"Peak decoder state and input buffer {state} bytes for a {data.Length - end}-byte trailer.");
-        Assert.True(state < 3 * (data.Length - end), $"Peak decoder state and input buffer {state} bytes for a {data.Length - end}-byte trailer of a {data.Length}-byte input.");
+        Assert.True(state < 100_000, $"Peak decoder state and input buffer {state} bytes for a {data.Length - end}-byte trailer of a {data.Length}-byte input.");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3_000)]
+    [InlineData(32_768)]
+    [InlineData(150_001)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheExtensionAreaIsFoundInALargeTrailer(int extensionPosition)
+    {
+        // The area is in bytes that are not kept, in those that are, and followed by others, whatever the bytes around it
+        var image = Tga(2, 1, 32, 2, [0x30, 0x20, 0x10, 0x40, 0x33, 0x22, 0x11, 0x00], descriptor: 0x08);
+        foreach (var random in new[] { false, true })
+        {
+            foreach (var (attributesType, extensionSize) in new[] { (3, 495), (4, 495), (3, 494), (4, 600), (4, 0) })
+            {
+                var before = new byte[extensionPosition];
+                var after = new byte[90_000];
+                if (random)
+                {
+                    new Random(1).NextBytes(before);
+                    new Random(2).NextBytes(after);
+                }
+
+                var trailer = Trailer(image.Length, attributesType, extensionSize: extensionSize, extensionOffset: image.Length + extensionPosition);
+                byte[] data = [.. image, .. before, .. trailer.AsSpan(0, 495), .. after, .. trailer.AsSpan(495)];
+                foreach (var bytesPerRead in new[] { 777, int.MaxValue })
+                {
+                    using var stream = new TestInputStream(data) { Seekable = false, MaxBytesPerRead = bytesPerRead };
+                    var exception = Record.Exception(() => Image.Load(stream).Dispose());
+                    var expected = Record.Exception(() => Image.Load(data).Dispose());
+                    Assert.Equal(extensionSize < 495 ? typeof(InvalidImageContentException) : attributesType == 4 ? typeof(UnsupportedImageFeatureException) : null, exception?.GetType());
+                    Assert.Equal(expected?.Message, exception?.Message);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ImagesLargerThanTheHeaderCanDescribeAreRejected()
+    {
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 70_000, MaxHeight = 70_000 } };
+        foreach (var (width, height) in new[] { (65536, 1), (1, 65536) })
+        {
+            using var image = new Image<Gray8>(width, height, configuration);
+            using var stream = new MemoryStream();
+            Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new TgaEncoder())).Feature);
+            Assert.Equal(0, stream.Length);
+        }
+
+        using var largest = new Image<Gray8>(65535, 1, configuration);
+        Assert.Equal([0xFF, 0xFF, 1, 0], Save(largest, new TgaEncoder())[12..16]);
+    }
+
+    [Fact]
+    public void TheAlphaOfGrayPixelsIsKept()
+    {
+        using var source = new Image<La16>(3, 1);
+        source.Frames[0][0, 0] = new La16(10, 200);
+        source.Frames[0][1, 0] = new La16(250, 0);
+        source.Frames[0][2, 0] = new La16(0, 255);
+        foreach (var format in new[] { PixelFormat.La16, PixelFormat.La32, PixelFormat.LaHalf, PixelFormat.LaFloat })
+        {
+            foreach (var compression in new[] { TgaCompression.None, TgaCompression.RunLength })
+            {
+                using var image = source.CloneAs(format, null);
+                using var decoded = Image.Load<La16>(Save(image, new TgaEncoder { AllowBitDepthReduction = true, Compression = compression, FloatingPointConversion = new PixelConversionOptions() }));
+                for (var x = 0; x < 3; x++)
+                {
+                    Assert.Equal(source.Frames[0][x, 0], decoded.Frames[0][x, 0]);
+                }
+            }
+        }
     }
 
     [Fact]

@@ -103,7 +103,14 @@ public sealed class StructuringElement
     /// <param name="dx">The horizontal offset, positive to the right.</param>
     /// <param name="dy">The vertical offset, positive downward.</param>
     /// <returns><see langword="true"/> when the pixel at this offset is part of the neighborhood.</returns>
-    public bool Contains(int dx, int dy) => Math.Abs(dy) <= RadiusY && Math.Abs(dx) <= _halfWidths[dy + RadiusY];
+    public bool Contains(int dx, int dy)
+    {
+        if (dy < -RadiusY || dy > RadiusY)
+            return false;
+
+        var halfWidth = _halfWidths[dy + RadiusY];
+        return dx >= -halfWidth && dx <= halfWidth;
+    }
 
     /// <summary>Gets the number of pixels on each side of the center of the row at offset <paramref name="dy"/>, from <c>-RadiusY</c> to <c>RadiusY</c>.</summary>
     internal int GetHalfWidth(int dy) => _halfWidths[dy + RadiusY];

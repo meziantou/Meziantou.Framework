@@ -4959,7 +4959,8 @@ public static IReadOnlyList<AuxiliaryImageKind> SaveHdrRendition(string photoPat
 
 Detection is content-based (never by extension); `Image.DetectFormat` needs at most
 `Image.FormatDetectionPrefixLength` (18) bytes, because TGA has no signature and is recognized from a strictly plausible
-18-byte header, consulted last. `Load` exists in synchronous and asynchronous, path, stream and span, typed and untyped
+18-byte header, consulted last (an AVIF or HEIC file whose file type box has a 64-bit size and a generic brand, which no
+known writer makes, is `Unknown` until the whole box is given; `Load` reads it). `Load` exists in synchronous and asynchronous, path, stream and span, typed and untyped
 forms, with identical results and error categories. `Identify` returns an `ImageInfo` without decoding pixels: `Header`
 mode reads up to the first pixel data, `FullScan` walks the whole structure (chunks, blocks, markers, CRCs, rows). Unknown
 values stay `null` and are never guessed (a GIF header never yields a frame count).
@@ -5869,7 +5870,8 @@ and checked last; give `DetectFormat` 18 bytes (`Image.FormatDetectionPrefixLeng
 
 The TGA 2.0 footer is the last 26 bytes of the file and locates the extension area, so a TGA is read to the end of its
 input: a stream is consumed to its end (nothing can follow a TGA on the same stream), and the bytes after the image data
-are buffered until then, bounded by `MaxEncodedBytes` and `MaxLiveAllocationBytes`. When the file ends with a footer, the
+are not kept, only the last ones and at most 2 bits for each of the others, bounded by `MaxEncodedBytes` and
+`MaxLiveAllocationBytes`. When the file ends with a footer, the
 extension area it locates must lie between the image data and the footer and hold its 495 bytes
 (`InvalidImageContentException` otherwise), and its attributes type is read: premultiplied alpha (type 4) for an image
 with declared alpha bits is `UnsupportedImageFeatureException`, because pixels are stored with straight alpha and are never
@@ -6655,7 +6657,7 @@ information resource, 1057, says it has no real merged data) is identified, and 
 | Feature | Decoding |
 | --- | --- |
 | Files | Version 1 (PSD, at most 30,000 pixels per side) and version 2 (PSB, at most 300,000 pixels per side, with 8-byte section lengths, 4-byte lengths of the RLE rows and 8-byte lengths of the tagged blocks that have them); one image. `Identify` reads the sections up to the layer count, a full scan decompresses every row |
-| Color modes | Bitmap (1 bit, 1 is black) → `Gray8`; grayscale of 8, 16 and 32 bits; duotone of 8 and 16 bits, read as its grayscale samples (the duotone specification of the color mode data is not used); indexed (8-bit indexes into the 768-byte color table) → `Rgb24`, or `Rgba32` when the transparency index resource (1047) makes one index transparent; RGB of 8, 16 and 32 bits; CMYK of 8 and 16 bits; Lab of 8 bits. Multichannel documents, 32-bit CMYK, 16 and 32-bit Lab and 32-bit duotone are `UnsupportedImageFeatureException`, also from `Identify` |
+| Color modes | Bitmap (1 bit, 1 is black) → `Gray8`; grayscale of 8, 16 and 32 bits; duotone of 8 and 16 bits, read as its grayscale samples (the duotone specification of the color mode data is not used); indexed (8-bit indexes into the 768-byte color table) → `Rgb24`, or `Rgba32` when the transparency index resource (1047) makes one index transparent (a resource that is not 2 bytes, or an index above 255, is `InvalidImageContentException`); RGB of 8, 16 and 32 bits; CMYK of 8 and 16 bits; Lab of 8 bits. Multichannel documents, 32-bit CMYK, 16 and 32-bit Lab and 32-bit duotone are `UnsupportedImageFeatureException`, also from `Identify` |
 | Pixel formats | The smallest one that holds the samples: `Gray8`, `Gray16`, `La16`, `La32`, `Rgb24`, `Rgb48`, `Rgba32` or `Rgba64`; 32-bit samples → `RgbaFloat` (a gray sample is repeated in the three colors, and an image without alpha is opaque), labeled `ColorTransferFunction.Linear` unless an ICC profile describes them |
 | CMYK | The samples are stored inverted (the largest value is no ink). Loaded as `Cmyk32` or `Cmyk64` pixels (`Image.Load<Cmyk32>`), or converted to RGB with `CmykConversion` (see [Color management](#color-management)), which a document with transparency needs; an untyped load without it is `UnsupportedImageFeatureException` (`CMYK samples without color conversion`). `Identify` reports `ImageColorModel.Cmyk` |
 | Lab | L\* from 0 to 255 for 0 to 100, a\* and b\* offset by 128, relative to D50: loaded only with `CieLabConversion`, which converts them to its RGB profile → `Rgb24` or `Rgba32`; an embedded profile is not used. `Identify` reports `ImageColorModel.CieLab` |
@@ -6839,7 +6841,7 @@ public static IReadOnlyList<string> ExportCubeFaces(string ddsPath, string outpu
 | Precision of the blocks | BC7 (integer interpolation) and BC6H (half-float bit patterns) are exact. The specification defines BC1 to BC5 as real numbers: they are rounded once to the precision of the format, 8 bits for the unsigned ones (halves up) and multiples of 1/127 for the signed ones. DirectXTex gives the same values except for the midpoints of the three-color mode of BC1 that are exactly halfway between two 8-bit values, which its single-precision arithmetic rounds either way |
 | Structure | Mipmaps; cube maps (`DDSCAPS2_CUBEMAP` with the faces it stores, or `DDS_RESOURCE_MISC_TEXTURECUBE` and an array of cube maps); texture arrays; volume textures (`DDSCAPS2_VOLUME` or `DDS_DIMENSION_TEXTURE3D`, `dwDepth` slices, halved with each level); 1D textures. The entries of the collection are the surfaces in file order (`ImageCollectionKind.TextureSurfaces`, `ImageCollectionEntry.TextureSurface`) |
 | Sizes | The size of a surface is computed, never read: rows of `max(1, (width + 3) / 4)` blocks, or of `(width × bits + 7) / 8` bytes. `dwPitchOrLinearSize` must agree with it when its flag is set, and is ignored by [lenient decoding](#lenient-decoding) |
-| Alpha | The alpha mode of the DX10 header: unknown, straight, opaque and custom keep the stored alpha; premultiplied (and `DXT2`, `DXT4`) is `UnsupportedImageFeatureException` |
+| Alpha | The alpha mode of the DX10 header: unknown, straight and custom keep the stored alpha; opaque ignores it (every pixel is opaque, and `MayHaveTransparency` is `false`); premultiplied (and `DXT2`, `DXT4`) is `UnsupportedImageFeatureException` |
 | Colors | The `_SRGB` formats are labeled with the CICP description of sRGB (primaries 1, transfer characteristics 13), the floating-point formats `ColorTransferFunction.Linear`; the other formats are untagged. Nothing is converted |
 | Limits | Each surface is a frame of the limits of its decode (`MaxWidth`, `MaxHeight`, `MaxFramePixels`); the surfaces of a collection count against `MaxFrames`, and a header whose data could not fit in a file is rejected before anything is allocated |
 

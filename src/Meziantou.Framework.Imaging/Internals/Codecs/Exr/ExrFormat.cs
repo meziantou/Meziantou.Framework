@@ -49,6 +49,9 @@ internal static class ExrFormat
     /// <summary>The first four bytes of every OpenEXR file: the magic number 20000630 in little-endian order.</summary>
     public static ReadOnlySpan<byte> Magic => [0x76, 0x2F, 0x31, 0x01];
 
+    /// <summary>The number of bytes of the width and the height at the start of a <c>preview</c> attribute.</summary>
+    public const int PreviewSizeLength = 8;
+
     /// <summary>Gets the number of scan lines of a chunk of a scan-line image (section 0 of the compression notes).</summary>
     public static int GetLinesPerChunk(ExrCompressionMethod compression) => compression switch
     {

@@ -64,14 +64,18 @@ public static class ColorDifference
     /// </summary>
     /// <param name="reference">The first color.</param>
     /// <param name="sample">The second color.</param>
-    /// <param name="lightnessWeight">The parametric factor kL of the viewing conditions. Defaults to 1.</param>
-    /// <param name="chromaWeight">The parametric factor kC of the viewing conditions. Defaults to 1.</param>
-    /// <param name="hueWeight">The parametric factor kH of the viewing conditions. Defaults to 1.</param>
+    /// <param name="lightnessWeight">The parametric factor kL of the viewing conditions, positive and finite. Defaults to 1.</param>
+    /// <param name="chromaWeight">The parametric factor kC of the viewing conditions, positive and finite. Defaults to 1.</param>
+    /// <param name="hueWeight">The parametric factor kH of the viewing conditions, positive and finite. Defaults to 1.</param>
     /// <returns>The difference. It is symmetric.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A parametric factor is not positive and finite: the factors are divisors.</exception>
     public static double DeltaE2000(CieLab reference, CieLab sample, double lightnessWeight = 1, double chromaWeight = 1, double hueWeight = 1)
     {
         const double Pow25To7 = 6103515625; // 25^7
         const double DegreesToRadians = Math.PI / 180;
+        ValidateWeight(lightnessWeight, nameof(lightnessWeight));
+        ValidateWeight(chromaWeight, nameof(chromaWeight));
+        ValidateWeight(hueWeight, nameof(hueWeight));
 
         // Equations 2 to 7: the a axis is stretched near the neutral axis, which gives new chromas and hues
         var chroma1 = Math.Sqrt((reference.A * reference.A) + (reference.B * reference.B));
@@ -171,5 +175,11 @@ public static class ColorDifference
         var deltaA = reference.A - sample.A;
         var deltaB = reference.B - sample.B;
         return Math.Sqrt((deltaL * deltaL) + (deltaA * deltaA) + (deltaB * deltaB));
+    }
+
+    private static void ValidateWeight(double value, string paramName)
+    {
+        if (!(value > 0 && double.IsFinite(value)))
+            throw new ArgumentOutOfRangeException(paramName, value, "The parametric factor must be positive and finite.");
     }
 }

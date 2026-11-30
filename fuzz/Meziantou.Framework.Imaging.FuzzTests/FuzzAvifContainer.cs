@@ -19,7 +19,7 @@ internal static class FuzzAvifContainer
     public static byte[] Wrap(ReadOnlySpan<byte> stream, int width, int height, int bitDepth, string subsampling)
     {
         var units = SplitTemporalUnits(stream);
-        var configuration = WriteBox("av1C", [0x81, 0x00, GetConfigurationFlags(bitDepth, subsampling), 0x00]);
+        var configuration = WriteBox("av1C", [0x81, GetConfigurationProfile(bitDepth, subsampling), GetConfigurationFlags(bitDepth, subsampling), 0x00]);
         return units.Count is 1 ? WrapStill(stream, width, height, configuration) : WrapSequence(stream, units, width, height, configuration);
     }
 
@@ -112,6 +112,10 @@ internal static class FuzzAvifContainer
 
         return units;
     }
+
+    // The profile is in the three high bits, the level in the others
+    private static byte GetConfigurationProfile(int bitDepth, string subsampling)
+        => (byte)((bitDepth is 12 || subsampling is "4:2:2" ? 2 : subsampling is "4:4:4" ? 1 : 0) << 5);
 
     private static byte GetConfigurationFlags(int bitDepth, string subsampling)
     {

@@ -1381,4 +1381,16 @@ public sealed class GifEncoderTests
             _ => wide.CloneAs<Gray16>(),
         };
     }
+
+    [Theory]
+    [InlineData(65536, 1)]
+    [InlineData(1, 65536)]
+    public void CanvasesLargerThanTheLogicalScreenAreRejected(int width, int height)
+    {
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 70_000, MaxHeight = 70_000 } };
+        using var image = new Image<Rgb24>(width, height, configuration);
+        using var stream = new MemoryStream();
+        Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new GifEncoder())).Feature);
+        Assert.Equal(0, stream.Length);
+    }
 }

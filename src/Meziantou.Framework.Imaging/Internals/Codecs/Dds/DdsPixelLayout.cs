@@ -49,6 +49,12 @@ internal sealed class DdsPixelLayout
     /// <summary>Gets a value indicating whether the format stores alpha.</summary>
     public bool HasAlpha { get; }
 
+    /// <summary>Gets or sets a value indicating whether the stored alpha is ignored, every pixel being opaque (<c>DDS_ALPHA_MODE_OPAQUE</c>).</summary>
+    public bool IsOpaque { get; set; }
+
+    /// <summary>Gets a value indicating whether a decoded pixel can be transparent.</summary>
+    public bool MayHaveTransparency => HasAlpha && !IsOpaque;
+
     /// <summary>Gets a value indicating whether the colors are sRGB encoded (an <c>_SRGB</c> DXGI format).</summary>
     public bool IsSrgb { get; }
 

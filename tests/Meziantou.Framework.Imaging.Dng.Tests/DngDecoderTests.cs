@@ -563,4 +563,205 @@ public sealed class DngDecoderTests
         using var b = Image.Load<RgbaFloat>(actual);
         Assert.Equal(GetPixels(a), GetPixels(b));
     }
+
+    [Theory]
+    [InlineData(50706, 7, true)] // DNGVersion
+    [InlineData(50706, 2, true)]
+    [InlineData(50707, 7, true)] // DNGBackwardVersion
+    [InlineData(33422, 7, false)] // CFAPattern
+    [InlineData(33422, 6, false)]
+    [InlineData(50710, 7, false)] // CFAPlaneColor
+    [InlineData(51009, 1, false)] // OpcodeList2, which is UNDEFINED
+    [InlineData(51009, 2, false)]
+    public void ByteArraysOfAnotherTypeAreMalformed(int tag, int type, bool isInIfd0)
+    {
+        byte[] value = tag switch
+        {
+            50706 or 50707 => [1, 4, 0, 0],
+            33422 => [0, 1, 1, 2],
+            50710 => [0, 1, 2],
+            _ => new DngOpcodeWriter().ToArray(),
+        };
+        var builder = Variant(DngScenes.Get("bayer-rggb"));
+        (isInIfd0 ? builder.ExtraIfd0Tags : builder.ExtraRawTags).Add(new DngTag((ushort)tag, (ushort)type, value.Length, value));
+        var data = builder.Build();
+        Assert.Equal(ImageFormat.Dng, Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Format);
+        Assert.Throws<InvalidImageContentException>(() => DngRawImage.Load(data));
+
+        var valid = Variant(DngScenes.Get("bayer-rggb"));
+        (isInIfd0 ? valid.ExtraIfd0Tags : valid.ExtraRawTags).Add(new DngTag((ushort)tag, (ushort)(tag == 51009 ? 7 : 1), value.Length, value));
+        Assert.Equal(ImageFormat.Dng, Image.Identify(valid.Build()).Format);
+    }
+
+    [Fact]
+    public void BytesAfterTheLastOpcodeAreMalformed()
+    {
+        foreach (var list in new[] { new DngOpcodeWriter().ToArray(), new DngOpcodeWriter().PerLine(12, new DngOpcodeArea(0, 0, 1, 48), [1f]).ToArray() })
+        {
+            Assert.Equal(ImageFormat.Dng, Image.Identify(Variant(DngScenes.Get("bayer-rggb"), opcodeList2: list).Build()).Format);
+            var data = Variant(DngScenes.Get("bayer-rggb"), opcodeList2: [.. list, 0]).Build();
+            Assert.Contains("after its last opcode", Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnUnsupportedBlockOfTheRawImageIsReportedForDng()
+    {
+        // A DHP segment, which has the syntax of the frame header, makes the block a hierarchical image
+        using var source = new Image<Rgb24>(32, 16);
+        using var stream = new MemoryStream();
+        source.Save(stream, new JpegEncoder());
+        var jpeg = stream.ToArray();
+        var frame = jpeg.AsSpan().IndexOf((byte[])[0xFF, 0xC0]);
+        var hierarchy = jpeg.AsSpan(frame, 2 + ((jpeg[frame + 2] << 8) | jpeg[frame + 3])).ToArray();
+        hierarchy[1] = 0xDE;
+        jpeg = [.. jpeg.AsSpan(0, frame), .. hierarchy, .. jpeg.AsSpan(frame)];
+        var data = new DngFileBuilder
+        {
+            Width = 32,
+            Height = 16,
+            Photometric = 34892,
+            SamplesPerPixel = 3,
+            BitsPerSample = 8,
+            Samples = new double[32 * 16 * 3],
+            Compression = 34892,
+            EncodedBlocks = [jpeg],
+            WhiteLevel = [255, 255, 255],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+        Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Format);
+        Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => DngRawImage.Load(data)).Format);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheBlackLevelDeltasAreChargedToTheLimits(bool isHorizontal)
+    {
+        // A value per column or per row: 20,000 values take 160,000 bytes
+        const int Length = 20_000;
+        var builder = new DngFileBuilder
+        {
+            Width = isHorizontal ? Length : 2,
+            Height = isHorizontal ? 2 : Length,
+            Samples = new double[Length * 2],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+            BlackLevelDeltaH = isHorizontal ? new double[Length] : null,
+            BlackLevelDeltaV = isHorizontal ? null : new double[Length],
+        };
+        var data = builder.Build();
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Identify(new ImageResourceLimits { MaxMetadataBytes = (Length * 8) - 1 })).Kind);
+
+        // The values are charged besides the bytes of the tag, which take as many
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => Identify(new ImageResourceLimits { MaxLiveAllocationBytes = (2 * Length * 8) - 1 })).Kind);
+        Assert.Equal(ImageFormat.Dng, Identify(new ImageResourceLimits { MaxLiveAllocationBytes = 1024 * 1024 }).Format);
+
+        ImageInfo Identify(ImageResourceLimits limits) => Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = limits } });
+    }
+
+    [Fact]
+    public void InterleavedRawImagesAllocateNothingOutsideOfTheScope()
+    {
+        // A value per column of a wide image: the order of the lines is not an array of the size of the image
+        const int Width = 400_000;
+        var builder = new DngFileBuilder { Width = Width, Height = 2, Samples = new double[Width * 2], ColorMatrix1 = DngScenes.CameraMatrixD65 };
+        builder.ExtraRawTags.Add(DngTag.Shorts(52547, 4));
+        for (var i = 0; i < builder.Samples.Length; i++)
+        {
+            builder.Samples[i] = i % 60_000;
+        }
+
+        var data = builder.Build();
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = Width } };
+        using (DngRawImage.Load(data, configuration))
+        {
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var raw = DngRawImage.Load(data, configuration);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < Width * sizeof(int), "The order of the columns was allocated.");
+        var row = new float[Width];
+        raw.CopyStoredRow(0, row);
+
+        // Field f holds the columns f, f + 4, f + 8, ...: the second field starts at a quarter of the stored row
+        Assert.Equal([0f, 100_000 % 60_000, 200_000 % 60_000, 300_000 % 60_000, 1f], row[..5]);
+    }
+
+    [Theory]
+    [InlineData("polynomial")]
+    [InlineData("vignette")]
+    [InlineData("clip")]
+    public void AnOpcodeIsCanceledWithinItsPass(string opcode)
+    {
+        // Another thread cancels the operation once the first sample is written: the rest of the image takes far longer
+        using var cancellation = new CancellationTokenSource();
+        var context = new ImageCodecContext(ImageConfiguration.Default, "Test", cancellation.Token);
+        using var image = DngPlanes.Create(context, 4096, 4096, 1);
+        image.Samples.Fill(opcode == "clip" ? 2f : 0.25f);
+        var writer = opcode switch
+        {
+            "polynomial" => new DngOpcodeWriter().Add(8, Polynomial()),
+            "vignette" => new DngOpcodeWriter().Add(3, Vignette()),
+            _ => new DngOpcodeWriter().Add(13, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]),
+        };
+        var list = DngOpcodeList.Parse(writer.ToArray(), 2, isLenient: false);
+        var initial = image.Samples[0];
+        var canceler = new Thread(() =>
+        {
+            while (Volatile.Read(ref image.Samples[0]) == initial)
+            {
+                Thread.SpinWait(1);
+            }
+
+            cancellation.Cancel();
+        }) { IsBackground = true };
+        canceler.Start();
+        Assert.Throws<OperationCanceledException>(() => list.Apply(image, DngSampleValues.Linear, context));
+        canceler.Join();
+
+        static byte[] Area() => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+        static byte[] Polynomial() => [.. Area(), 0, 0, 0, 1, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0];
+
+        static byte[] Vignette() => [0x3F, 0xE0, 0, 0, 0, 0, 0, 0, .. new byte[32], 0x3F, 0xE0, 0, 0, 0, 0, 0, 0, 0x3F, 0xE0, 0, 0, 0, 0, 0, 0];
+    }
+
+    [Fact]
+    public void TheRepairOfBadPixelsIsCanceled()
+    {
+        // The mask of the bad pixels is rented by the opcode: the operation is canceled there
+        using var cancellation = new CancellationTokenSource();
+        var allocator = new CancelingAllocator();
+        var context = new ImageCodecContext(new ImageConfiguration { BufferAllocator = allocator }, "Test", cancellation.Token);
+        using var image = DngPlanes.Create(context, 64, 64, 1);
+        allocator.Cancellation = cancellation;
+        foreach (var list in new[] { new DngOpcodeWriter().FixBadPixelsList(0, [], [(0, 0, 64, 64)]), new DngOpcodeWriter().FixBadPixelsList(0, [(0, 0)], []) })
+        {
+            Assert.Throws<OperationCanceledException>(() => DngOpcodeList.Parse(list.ToArray(), 1, isLenient: false).Apply(image, DngSampleValues.StoredFloats, context));
+        }
+
+        Assert.Equal(1, allocator.Rentals);
+    }
+
+    private sealed class CancelingAllocator : ImageBufferAllocator
+    {
+        public CancellationTokenSource? Cancellation { get; set; }
+
+        public int Rentals { get; private set; }
+
+        public override byte[] Rent(int length)
+        {
+            if (Cancellation is { } cancellation)
+            {
+                Rentals++;
+                cancellation.Cancel();
+            }
+
+            return new byte[length];
+        }
+
+        public override void Return(byte[] buffer)
+        {
+        }
+    }
 }

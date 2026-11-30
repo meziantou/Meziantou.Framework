@@ -65,7 +65,7 @@ internal sealed class DdsCollectionReader : ImageCollectionReader
                 layout.DefaultPixelFormat,
                 layout.ColorModel,
                 layout.BitsPerComponent,
-                layout.HasAlpha,
+                layout.MayHaveTransparency,
                 PayloadFormat: ImageFormat.Dds,
                 Hotspot: null,
                 header.CreateMetadata(),

@@ -10,7 +10,7 @@ public sealed class FontColorPalette
 {
     internal FontColorPalette(Rgba32[] colors, bool isForLightBackground, bool isForDarkBackground)
     {
-        Colors = colors;
+        Colors = Array.AsReadOnly(colors);
         IsForLightBackground = isForLightBackground;
         IsForDarkBackground = isForDarkBackground;
     }

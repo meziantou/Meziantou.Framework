@@ -3,6 +3,7 @@ using System.IO.Compression;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Exr;
+using Meziantou.Framework.Imaging.TestHarness.Streams;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -743,6 +744,62 @@ public sealed class ExrDecoderTests
         // A preview whose pixels are not those of its size is malformed
         var malformed = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("R")).AddScanLineChunk(0, ExrFileBuilder.Halves(1f)).Set("preview", "preview", [.. ExrFileBuilder.UInts(2, 2), 1, 2, 3, 4]).Build();
         Assert.Throws<InvalidImageContentException>(() => Image.Identify(malformed));
+    }
+
+    [Fact]
+    public void ThePixelsOfThePreviewAreOnlyKeptForTheAuxiliaryImages()
+    {
+        const int Side = 512;
+        var pixels = new byte[Side * Side * 4];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = (byte)(i * 31);
+        }
+
+        var data = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("R")).AddScanLineChunk(0, ExrFileBuilder.Halves(1f)).Set("preview", "preview", [.. ExrFileBuilder.UInts(Side, Side), .. pixels]).Build();
+
+        // The attribute is neither buffered nor copied by the other operations
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 256 * 1024 } };
+        using (var stream = new TestInputStream(data) { Seekable = false, MaxBytesPerRead = 4096 })
+        {
+            Assert.Equal(new Size(1, 1), Image.Identify(stream, new ImageIdentifyOptions { Configuration = configuration, Mode = ImageIdentifyMode.FullScan }).Size);
+        }
+
+        using (var stream = new TestInputStream(data) { Seekable = false, MaxBytesPerRead = 4096 })
+        using (var image = Image.Load(stream, new ImageDecodeOptions { Configuration = configuration }))
+        {
+            Assert.Equal(new Size(1, 1), image.Size);
+        }
+
+        _ = Image.Identify(data);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _ = Image.Identify(data);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < pixels.Length, "The pixels of the preview were copied.");
+
+        var thumbnail = Assert.Single(AuxiliaryImageCollection.Load(data));
+        using var preview = thumbnail.Decode<Rgba32>();
+        var actual = new byte[pixels.Length];
+        preview.Frames[0].CopyPixelBytesTo(actual);
+        Assert.Equal(pixels, actual);
+
+        // The copy is charged, with the copy of the file
+        var limit = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = data.Length + pixels.Length + 8 } };
+        Assert.Single(AuxiliaryImageCollection.Load(data, limit));
+        var tooSmall = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = data.Length + pixels.Length + 7 } };
+        Assert.Throws<ImageResourceLimitException>(() => AuxiliaryImageCollection.Load(data, tooSmall));
+    }
+
+    [Theory]
+    [InlineData("string", new byte[] { 1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 4 })]
+    [InlineData("preview", new byte[] { 1, 0, 0, 0 })]
+    [InlineData("preview", new byte[] { 1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3 })]
+    [InlineData("preview", new byte[] { 0, 0, 0, 0, 1, 0, 0, 0 })]
+    public void MalformedPreviewsAreRejectedByEveryOperation(string type, byte[] value)
+    {
+        var data = ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("R")).AddScanLineChunk(0, ExrFileBuilder.Halves(1f)).Set("preview", type, value).Build();
+        Assert.Throws<InvalidImageContentException>(() => Image.Identify(data));
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        Assert.Throws<InvalidImageContentException>(() => AuxiliaryImageCollection.Load(data));
     }
 
     [Fact]

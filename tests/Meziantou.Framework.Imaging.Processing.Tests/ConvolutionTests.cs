@@ -3548,4 +3548,30 @@ public sealed class ConvolutionTests
         // frame is transformed as it is
         Assert.Equal(expected, WienerDeconvolver.GetPaddedLength(length, radius, edgeMode));
     }
+
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(int.MaxValue - 1)]
+    [InlineData(1000)]
+    [InlineData(4)]
+    public void ABlockLargerThanTheImageIsTheMeanOfTheImage(int size)
+    {
+        using var image = new Image<Gray8>(3, 4);
+        for (var y = 0; y < 4; y++)
+        {
+            for (var x = 0; x < 3; x++)
+            {
+                image.Frames[0][x, y] = new Gray8((byte)(10 * ((y * 3) + x)));
+            }
+        }
+
+        image.Pixelate(size, TestContext.Current.CancellationToken);
+        for (var y = 0; y < 4; y++)
+        {
+            for (var x = 0; x < 3; x++)
+            {
+                Assert.Equal(55, image.Frames[0][x, y].Value);
+            }
+        }
+    }
 }

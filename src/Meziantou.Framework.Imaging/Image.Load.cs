@@ -17,7 +17,8 @@ public abstract partial class Image
     /// <param name="prefix">
     /// The first bytes of the data. Provide at least <see cref="FormatDetectionPrefixLength"/> bytes; a prefix shorter than 8
     /// bytes is reported as <see cref="ImageFormat.Unknown"/>, as no valid supported image is that short, WebP is only
-    /// recognized from 12 bytes and TGA only from 18.
+    /// recognized from 12 bytes and TGA only from 18. An AVIF or HEIC file whose file type box has a 64-bit size and a generic
+    /// brand is reported as <see cref="ImageFormat.Unknown"/> until the prefix holds the whole box.
     /// </param>
     /// <returns>The detected format, or <see cref="ImageFormat.Unknown"/> if the signature is not recognized. APNG files are reported as <see cref="ImageFormat.Png"/>.</returns>
     public static ImageFormat DetectFormat(ReadOnlySpan<byte> prefix)

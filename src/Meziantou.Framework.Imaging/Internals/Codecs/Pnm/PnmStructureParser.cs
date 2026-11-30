@@ -300,9 +300,11 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
                 throw PnmFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The Netpbm header contains the byte 0x{value:X2}, which is neither a digit, white space nor a comment."));
 
             _inNumber = true;
-            _tokenValue = (_tokenValue * 10) + (value - '0');
-            if (_tokenValue > int.MaxValue / 10)
+            var digit = value - '0';
+            if (_tokenValue > (int.MaxValue - digit) / 10)
                 throw PnmFormat.Invalid("A Netpbm header token is larger than 2147483647.");
+
+            _tokenValue = (_tokenValue * 10) + digit;
         }
 
         return ParseStatus.Complete;

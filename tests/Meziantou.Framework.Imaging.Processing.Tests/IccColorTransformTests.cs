@@ -633,7 +633,13 @@ public sealed class IccColorTransformTests
     public void UnsupportedProfilesAreReportedAsUnsupported()
     {
         var gray = IccTestProfiles.BuildBytes("GRAY", "XYZ ", [("kTRC", IccTestProfiles.Curve())]);
-        AssertUnsupported(Modify(gray, data => data[8] = 6));
+        foreach (byte version in new byte[] { 0, 1, 3, 6, 255 })
+        {
+            AssertUnsupported(Modify(gray, data => data[8] = version));
+            var named = Modify(IccTestProfiles.NamedColorLabV2().Data.ToArray(), data => data[8] = version);
+            Assert.Equal("ICC profile version", Assert.Throws<UnsupportedImageFeatureException>(() => IccNamedColorCollection.Create(named)).Feature);
+        }
+
         foreach (var profileClass in new[] { "link", "abst", "nmcl", "zzzz" })
         {
             AssertUnsupported(Modify(gray, data => Encoding.ASCII.GetBytes(profileClass).CopyTo(data, 12)));

@@ -350,9 +350,9 @@ public sealed class DdsDecoderTests
     }
 
     [Fact]
-    public void AlphaModesOtherThanPremultipliedKeepTheStoredAlpha()
+    public void AlphaModesOtherThanPremultipliedAndOpaqueKeepTheStoredAlpha()
     {
-        foreach (var mode in new uint[] { 0, 1, 3, 4 })
+        foreach (var mode in new uint[] { 0, 1, 4 })
         {
             var builder = DdsFileBuilder.Dx10(1, 1, 28, new byte[] { 10, 20, 30, 40 });
             builder.MiscFlags2 = mode;
@@ -393,5 +393,56 @@ public sealed class DdsDecoderTests
     public void DdsHasOneFileExtension()
     {
         Assert.Equal(new[] { ".dds" }, ImageFormatInfo.Get(ImageFormat.Dds).FileExtensions.ToArray());
+    }
+
+    [Theory]
+    [InlineData(28u, 4)] // R8G8B8A8_UNORM
+    [InlineData(24u, 4)] // R10G10B10A2_UNORM
+    [InlineData(11u, 8)] // R16G16B16A16_UNORM
+    [InlineData(10u, 8)] // R16G16B16A16_FLOAT
+    [InlineData(2u, 16)] // R32G32B32A32_FLOAT
+    [InlineData(65u, 1)] // A8_UNORM
+    [InlineData(71u, 0)] // BC1_UNORM
+    [InlineData(74u, 0)] // BC2_UNORM
+    [InlineData(77u, 0)] // BC3_UNORM
+    [InlineData(98u, 0)] // BC7_UNORM
+    public void TheOpaqueAlphaModeIgnoresTheStoredAlpha(uint dxgiFormat, int bytesPerPixel)
+    {
+        // Zeros are transparent pixels in every format (the transparent color of the BC1 block is its index 3; the BC7 mode 6
+        // block has zeros as endpoints)
+        var length = bytesPerPixel > 0 ? 5 * 3 * bytesPerPixel : 2 * (dxgiFormat == 71 ? 8 : 16);
+        var data = new byte[length];
+        if (dxgiFormat == 71)
+        {
+            data.AsSpan(4, 4).Fill(0xFF);
+            data.AsSpan(12, 4).Fill(0xFF);
+        }
+        else if (dxgiFormat == 98)
+        {
+            data[0] = 0x40;
+            data[16] = 0x40;
+        }
+
+        var builder = DdsFileBuilder.Dx10(5, 3, dxgiFormat, data);
+        using (var transparent = Image.Load<RgbaFloat>(builder.Build()))
+        {
+            Assert.Equal(0, transparent.Frames[0][4, 2].A);
+        }
+
+        builder.MiscFlags2 = 3;
+        var file = builder.Build();
+        Assert.Equal(false, Image.Identify(file).MayHaveTransparency);
+        using var image = Image.Load<RgbaFloat>(file);
+        for (var y = 0; y < 3; y++)
+        {
+            for (var x = 0; x < 5; x++)
+            {
+                Assert.Equal(1, image.Frames[0][x, y].A);
+            }
+        }
+
+        using var collection = ImageCollection.Load(file);
+        using var entry = collection.Entries[0].Decode<RgbaFloat>();
+        Assert.Equal(1, entry.Frames[0][4, 2].A);
     }
 }

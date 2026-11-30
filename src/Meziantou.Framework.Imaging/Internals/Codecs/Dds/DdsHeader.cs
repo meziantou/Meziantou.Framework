@@ -175,6 +175,7 @@ internal sealed class DdsHeader
                 throw DdsFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The DX10 header of the DDS file has the alpha mode {alphaMode}; 0 to 4 are defined."));
 
             layout = DdsPixelLayout.FromDxgi(dxgiFormat);
+            layout.IsOpaque = alphaMode == DdsFormat.AlphaModeOpaque;
         }
         else
         {

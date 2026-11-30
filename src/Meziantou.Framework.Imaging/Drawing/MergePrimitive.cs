@@ -13,10 +13,11 @@ public sealed class MergePrimitive : FilterPrimitive
     public MergePrimitive(params ReadOnlySpan<FilterInput> inputs)
     {
         _inputs = inputs.ToArray();
+        Inputs = Array.AsReadOnly(_inputs);
     }
 
     /// <summary>Gets the inputs, from the bottom to the top.</summary>
-    public IReadOnlyList<FilterInput> Inputs => _inputs;
+    public IReadOnlyList<FilterInput> Inputs { get; }
 
     internal override int InputCount => _inputs.Length;
 

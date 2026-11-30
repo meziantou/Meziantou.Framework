@@ -121,6 +121,9 @@ internal sealed class DngOpcodeList
             opcodes.Add(ParseOpcode((int)id, parameters, name));
         }
 
+        if (position != data.Length)
+            throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The {name} of the DNG file has {data.Length - position} bytes after its last opcode."));
+
         return new DngOpcodeList(number, opcodes) { SkippedOpcodeIds = skipped };
     }
 
@@ -159,11 +162,15 @@ internal sealed class DngOpcodeList
 
             // The values are clipped to the logical range of the list after each opcode, and stored integers stay integers. A
             // value the opcode cannot compute (its parameters overflow, as a polynomial whose huge terms cancel out) is 0
-            var samples = image.Samples;
-            for (var i = 0; i < samples.Length; i++)
+            for (var y = 0; y < image.Height; y++)
             {
-                var value = float.IsNaN(samples[i]) ? 0f : Math.Clamp(samples[i], 0f, 1f);
-                samples[i] = values == DngSampleValues.StoredIntegers ? (float)(Math.Round(value * 65535.0, MidpointRounding.AwayFromZero) / 65535.0) : value;
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var samples = image.GetRow(y);
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    var value = float.IsNaN(samples[i]) ? 0f : Math.Clamp(samples[i], 0f, 1f);
+                    samples[i] = values == DngSampleValues.StoredIntegers ? (float)(Math.Round(value * 65535.0, MidpointRounding.AwayFromZero) / 65535.0) : value;
+                }
             }
         }
     }
@@ -356,6 +363,7 @@ internal sealed class DngOpcodeList
             var (cx, cy, m) = GetCenter(image, centerX, centerY);
             for (var y = 0; y < image.Height; y++)
             {
+                context.CancellationToken.ThrowIfCancellationRequested();
                 var row = image.GetRow(y);
                 for (var x = 0; x < image.Width; x++)
                 {
@@ -421,6 +429,7 @@ internal sealed class DngOpcodeList
                 var marked = values == DngSampleValues.StoredFloats ? value : (float)(value / 65535.0);
                 for (var y = 0; y < height; y++)
                 {
+                    context.CancellationToken.ThrowIfCancellationRequested();
                     var row = image.GetRow(y);
                     for (var x = 0; x < width; x++)
                     {
@@ -444,6 +453,7 @@ internal sealed class DngOpcodeList
             {
                 for (var y = rectangle.Top; y < Math.Min(rectangle.Bottom, height); y++)
                 {
+                    context.CancellationToken.ThrowIfCancellationRequested();
                     for (var x = rectangle.Left; x < Math.Min(rectangle.Right, width); x++)
                     {
                         Mark(mask, x, y);
@@ -456,6 +466,7 @@ internal sealed class DngOpcodeList
 
             for (var y = 0; y < height; y++)
             {
+                context.CancellationToken.ThrowIfCancellationRequested();
                 for (var x = 0; x < width; x++)
                 {
                     if (!IsMarked(mask, x, y))
@@ -542,7 +553,7 @@ internal sealed class DngOpcodeList
             {
                 var index = (int)Math.Clamp(Math.Round(value * 65535.0, MidpointRounding.AwayFromZero), 0, table.Length - 1);
                 return table[index] / 65535.0;
-            });
+            }, context.CancellationToken);
     }
 
     private sealed class MapPolynomial(Area area, double[] coefficients) : Opcode(MapPolynomialId)
@@ -575,7 +586,7 @@ internal sealed class DngOpcodeList
                 }
 
                 return result;
-            });
+            }, context.CancellationToken);
     }
 
     private sealed class GainMap(Area area, int pointsV, int pointsH, double spacingV, double spacingH, double originV, double originH, int mapPlanes, float[] gains) : Opcode(GainMapId)
@@ -623,7 +634,7 @@ internal sealed class DngOpcodeList
                 return value * ((top * (1 - fy)) + (bottom * fy));
 
                 double Gain(int r, int c) => gains[(((r * pointsH) + c) * mapPlanes) + mapPlane];
-            });
+            }, context.CancellationToken);
     }
 
     private sealed class PerLine(Area area, float[] lineValues, bool isRow, bool isScale, int id) : Opcode(id)
@@ -651,15 +662,16 @@ internal sealed class DngOpcodeList
             {
                 var line = isRow ? (y - area.Top) / area.RowPitch : (x - area.Left) / area.ColumnPitch;
                 return isScale ? value * lineValues[line] : value + lineValues[line];
-            });
+            }, context.CancellationToken);
     }
 
     /// <summary>Applies a function to the samples of the area of an opcode, of the planes it selects, every pitch.</summary>
-    private static void ForEachSample(DngPlanes image, Area area, Func<int, int, int, double, double> map)
+    private static void ForEachSample(DngPlanes image, Area area, Func<int, int, int, double, double> map, CancellationToken cancellationToken)
     {
         var (top, left, bottom, right, planeEnd) = area.Clip(image);
         for (var y = top; y < bottom; y++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if ((y - area.Top) % area.RowPitch != 0)
                 continue;
 

@@ -37,7 +37,7 @@ internal sealed class AllocatorBufferPool(ImageBufferAllocator allocator) : IBuf
         var buffer = Allocator.Rent(length);
         if (buffer is null || buffer.Length != capacity)
         {
-            if (buffer is { Length: > 0 })
+            if (buffer is not null)
             {
                 Allocator.Return(buffer);
             }

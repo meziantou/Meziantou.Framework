@@ -118,7 +118,7 @@ public sealed class Jpeg2000Encoder : ImageEncoder
                     throw new ArgumentException("Only the last quality layer can be Jpeg2000QualityLayer.Complete.", nameof(value));
             }
 
-            field = layers;
+            field = Array.AsReadOnly(layers);
         }
     } = [];
 
@@ -237,7 +237,7 @@ public sealed class Jpeg2000Encoder : ImageEncoder
                     throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The precinct size {size.Width}x{size.Height} is not valid: the width and the height are powers of two from 2 to 32768."), nameof(value));
             }
 
-            field = sizes;
+            field = Array.AsReadOnly(sizes);
         }
     } = [];
 

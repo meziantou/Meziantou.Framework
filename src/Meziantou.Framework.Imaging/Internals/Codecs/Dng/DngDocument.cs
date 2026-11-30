@@ -106,12 +106,12 @@ internal sealed class DngDocument
         ArgumentNullException.ThrowIfNull(ifd0);
         ArgumentNullException.ThrowIfNull(context);
         ifd0.CachesValues = true;
-        var version = DngTagReader.TryReadBytes(ifd0, DngFormat.DngVersionTag, "DNGVersion", 4)
+        var version = DngTagReader.TryReadBytes(ifd0, DngFormat.DngVersionTag, "DNGVersion", TiffFieldType.Byte, 4)
             ?? throw DngFormat.Invalid("The first image file directory of the DNG file has no DNGVersion tag.");
         if (version.Length != 4 || version[0] == 0)
             throw DngFormat.Invalid("The DNGVersion tag of the DNG file does not hold a four-tier version number.");
 
-        var backward = DngTagReader.TryReadBytes(ifd0, DngFormat.DngBackwardVersionTag, "DNGBackwardVersion", 4) ?? [version[0], version[1], 0, 0];
+        var backward = DngTagReader.TryReadBytes(ifd0, DngFormat.DngBackwardVersionTag, "DNGBackwardVersion", TiffFieldType.Byte, 4) ?? [version[0], version[1], 0, 0];
         if (backward.Length != 4)
             throw DngFormat.Invalid("The DNGBackwardVersion tag of the DNG file does not hold a four-tier version number.");
 

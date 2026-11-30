@@ -87,8 +87,8 @@ internal sealed class ExrHeader
     /// <summary>Gets the index in the offset table of the first chunk of the level that is decoded.</summary>
     public long LevelFirstChunk { get; private set; }
 
-    /// <summary>Gets the <c>preview</c> attribute: its size and its 8-bit RGBA pixels, or <see langword="null"/>.</summary>
-    public (int Width, int Height, byte[] Pixels)? Preview { get; private set; }
+    /// <summary>Gets the <c>preview</c> attribute: its size and its 8-bit RGBA pixels, or <see langword="null"/> when the file has none or the pixels are not kept.</summary>
+    public (Size Size, byte[] Pixels)? Preview { get; private set; }
 
     public ExrBox DisplayWindow => _displayWindow ?? default;
 
@@ -158,9 +158,7 @@ internal sealed class ExrHeader
     /// <param name="value">The value, or an empty span when <see cref="IsRead"/> is <see langword="false"/> for the name.</param>
     public void ReadAttribute(string name, string type, ReadOnlySpan<byte> value)
     {
-        if (!_names.Add(name))
-            throw ExrFormat.Invalid($"the header has two attributes named '{name}'.");
-
+        AddName(name);
         switch (name)
         {
             case "channels":
@@ -231,7 +229,7 @@ internal sealed class ExrHeader
 
             case "preview":
                 ExpectType(name, type, "preview");
-                Preview = ReadPreview(value);
+                Preview = (GetPreviewSize(value, value.Length), value[8..].ToArray());
                 break;
 
             case "chunkCount":
@@ -243,7 +241,7 @@ internal sealed class ExrHeader
     }
 
     /// <summary>Determines whether the value of an attribute is read (the structure parser skips the other values).</summary>
-    public static bool IsRead(string name) => name is "channels" or "compression" or "dataWindow" or "displayWindow" or "lineOrder" or "tiles" or "chromaticities" or "type" or "chunkCount" or "name" or "version" or "preview";
+    public static bool IsRead(string name) => name is "channels" or "compression" or "dataWindow" or "displayWindow" or "lineOrder" or "tiles" or "chromaticities" or "type" or "chunkCount" or "name" or "version";
 
     /// <summary>Checks the header once every attribute is read and computes the geometry of the chunks.</summary>
     /// <param name="limits">The resource limits of the operation.</param>
@@ -643,18 +641,35 @@ internal sealed class ExrHeader
             throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the chunkCount attribute is {declared}, but the image has {ChunkCount} chunks."));
     }
 
-    /// <summary>Reads the value of a <c>preview</c> attribute: its width and height, then its RGBA bytes.</summary>
-    private static (int Width, int Height, byte[] Pixels) ReadPreview(ReadOnlySpan<byte> value)
+    /// <summary>Validates the value of a <c>preview</c> attribute (its width and height, then its RGBA bytes) without its pixels.</summary>
+    /// <param name="name">The name of the attribute.</param>
+    /// <param name="type">The type of the attribute.</param>
+    /// <param name="value">The first bytes of the value: 8, or the whole value when it is shorter.</param>
+    /// <param name="length">The length of the value.</param>
+    public void ReadSkippedPreview(string name, string type, ReadOnlySpan<byte> value, int length)
     {
-        if (value.Length < 8)
+        AddName(name);
+        ExpectType(name, type, "preview");
+        _ = GetPreviewSize(value, length);
+    }
+
+    private void AddName(string name)
+    {
+        if (!_names.Add(name))
+            throw ExrFormat.Invalid($"the header has two attributes named '{name}'.");
+    }
+
+    private static Size GetPreviewSize(ReadOnlySpan<byte> value, int length)
+    {
+        if (length < 8)
             throw ExrFormat.Invalid("the preview attribute is too short.");
 
         var width = BinaryPrimitives.ReadUInt32LittleEndian(value);
         var height = BinaryPrimitives.ReadUInt32LittleEndian(value[4..]);
-        if (width is 0 or > int.MaxValue || height is 0 or > int.MaxValue || (ulong)width * height * 4 != (ulong)(value.Length - 8))
-            throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the preview attribute of {value.Length} bytes does not hold an image of {width}x{height} pixels."));
+        if (width is 0 or > int.MaxValue || height is 0 or > int.MaxValue || (ulong)width * height * 4 != (ulong)(length - 8))
+            throw ExrFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the preview attribute of {length} bytes does not hold an image of {width}x{height} pixels."));
 
-        return ((int)width, (int)height, value[8..].ToArray());
+        return new Size((int)width, (int)height);
     }
 
     private void ComputeChunks()

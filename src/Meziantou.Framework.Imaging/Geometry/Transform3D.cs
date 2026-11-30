@@ -211,10 +211,19 @@ public readonly struct Transform3D : IEquatable<Transform3D>
         if (!double.IsFinite(degrees))
             throw new ArgumentException("The value must be a finite number.", nameof(degrees));
 
-        var length = Math.Sqrt((axisX * axisX) + (axisY * axisY) + (axisZ * axisZ));
-        if (!(length > 0) || !double.IsFinite(length))
+        var largest = Math.Max(Math.Max(Math.Abs(axisX), Math.Abs(axisY)), Math.Abs(axisZ));
+        if (largest == 0)
             return Identity;
 
+        // The squares of these components overflow or lose their precision: only the direction matters
+        if (largest is > 1e150 or < 1e-140)
+        {
+            axisX /= largest;
+            axisY /= largest;
+            axisZ /= largest;
+        }
+
+        var length = Math.Sqrt((axisX * axisX) + (axisY * axisY) + (axisZ * axisZ));
         var x = axisX / length;
         var y = axisY / length;
         var z = axisZ / length;

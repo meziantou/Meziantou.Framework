@@ -50,10 +50,11 @@ public sealed class FilterGraph : Filter
         }
 
         _primitives = primitives.ToArray();
+        Primitives = Array.AsReadOnly(_primitives);
     }
 
     /// <summary>Gets the primitives, in the order they are computed.</summary>
-    public IReadOnlyList<FilterPrimitive> Primitives => _primitives;
+    public IReadOnlyList<FilterPrimitive> Primitives { get; }
 
     /// <summary>
     /// Gets the rectangle of the drawing the filter draws in (the filter region of SVG), or <see langword="null"/> (the

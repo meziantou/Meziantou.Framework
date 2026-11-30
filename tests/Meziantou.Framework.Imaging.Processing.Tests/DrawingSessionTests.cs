@@ -6043,4 +6043,21 @@ public sealed class DrawingSessionTests
 
     private static int[][] CopyAll(Image<Rgba32> image)
         => [DrawingTestSupport.ReadSamples(image.Frames[0]), DrawingTestSupport.ReadSamples(image.Frames[1]), DrawingTestSupport.ReadSamples(image.PosterFrame!)];
+
+    [Fact]
+    public void TheListsOfTheFiltersCannotBeChanged()
+    {
+        AssertReadOnly(new ConvolveMatrixPrimitive(1, 1, [2]).Kernel);
+        AssertReadOnly(new FilterChain(new FilterGraph(new FloodPrimitive(new Rgba32(255, 0, 0)))).Filters);
+        AssertReadOnly(new FilterGraph(new FloodPrimitive(new Rgba32(255, 0, 0))).Primitives);
+        AssertReadOnly(new MergePrimitive(FilterInput.SourceGraphic).Inputs);
+        AssertReadOnly(TransferFunction.CreateTable(0, 1).Values);
+        AssertReadOnly(new GainMapMetadata(0, 1, [new GainMapChannel(0, 1, 1, 0, 0)]).Channels);
+
+        static void AssertReadOnly<T>(IReadOnlyList<T> list)
+        {
+            Assert.IsNotAssignableTo<T[]>(list);
+            Assert.Throws<NotSupportedException>(() => ((IList<T>)list)[0] = list[0]);
+        }
+    }
 }

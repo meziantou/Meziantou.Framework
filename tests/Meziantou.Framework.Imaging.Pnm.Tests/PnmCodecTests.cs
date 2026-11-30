@@ -745,4 +745,23 @@ public sealed class PnmCodecTests
 
         return Image.ImportPixelData<Rgba32>(pixels, width, height);
     }
+
+    [Theory]
+    [InlineData("2147483648 1\n255")]
+    [InlineData("2147483649 1\n255")]
+    [InlineData("21474836481 1\n255")] // 1 modulo 2^32
+    [InlineData("1 21474836481\n255")]
+    [InlineData("1 1\n4294967551")] // 255 modulo 2^32
+    [InlineData("1 1\n21474836735")]
+    public void HeaderTokensThatOverflowAreRejected(string header)
+    {
+        foreach (var magic in new[] { "P2", "P3", "P5", "P6" })
+        {
+            Assert.Contains("larger than 2147483647", Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes(magic + "\n" + header + "\n", [1, 2, 3]))).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheLargestHeaderTokenIsRead()
+        => Assert.Equal(ImageResourceLimitKind.Width, Assert.Throws<ImageResourceLimitException>(() => Image.Load(Bytes("P5\n2147483647 1\n255\n", [1]))).Kind);
 }

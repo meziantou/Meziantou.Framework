@@ -719,13 +719,16 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
             }
 
             case PsdFormat.ResourceTransparencyIndex:
-                if (Mode == PsdFormat.ModeIndexed && data.Length >= 2)
+                if (Mode == PsdFormat.ModeIndexed)
                 {
+                    if (data.Length != 2)
+                        throw PsdFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the transparency index resource has {data.Length} bytes; 2 are expected."));
+
                     var index = BinaryPrimitives.ReadUInt16BigEndian(data);
-                    if (index < 256)
-                    {
-                        TransparentIndex = index;
-                    }
+                    if (index > byte.MaxValue)
+                        throw PsdFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the transparency index is {index}; it must be 0 to 255."));
+
+                    TransparentIndex = index;
                 }
 
                 break;

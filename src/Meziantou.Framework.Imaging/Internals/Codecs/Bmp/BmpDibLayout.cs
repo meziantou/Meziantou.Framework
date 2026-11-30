@@ -73,6 +73,9 @@ internal sealed class BmpDibLayout
         {
             if (redMask == 0 || greenMask == 0 || blueMask == 0)
                 throw BmpFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The BMP declares explicit color masks but the red, green or blue mask is zero (0x{redMask:X8}, 0x{greenMask:X8}, 0x{blueMask:X8})."));
+
+            if (header.Compression == BmpDibCompression.AlphaBitFields && alphaMask == 0)
+                throw BmpFormat.Invalid("The BMP declares an explicit alpha mask (BI_ALPHABITFIELDS) but the alpha mask is zero or missing.");
         }
         else
         {

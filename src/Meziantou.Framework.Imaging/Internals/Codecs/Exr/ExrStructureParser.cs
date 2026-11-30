@@ -64,12 +64,17 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
     private PooledBuffer? _order;
     private ImageInfo? _result;
     private readonly (int X, int Y)? _level;
+    private readonly AllocationScope? _previewScope;
 
     /// <param name="context">The state of the operation.</param>
     /// <param name="walk">How far the input is walked.</param>
     /// <param name="decoder">The decoder of the chunks, for <see cref="StructureWalk.Decode"/>.</param>
     /// <param name="level">The level that is decoded instead of the one the options select, or <see langword="null"/>.</param>
-    public ExrStructureParser(ImageCodecContext context, StructureWalk walk, ExrDecoder? decoder = null, (int X, int Y)? level = null)
+    /// <param name="previewScope">
+    /// The scope the pixels of the <c>preview</c> attribute are charged to when they are kept, or <see langword="null"/> to
+    /// skip them: only the list of the auxiliary images needs them, and it keeps the charge with them.
+    /// </param>
+    public ExrStructureParser(ImageCodecContext context, StructureWalk walk, ExrDecoder? decoder = null, (int X, int Y)? level = null, AllocationScope? previewScope = null)
         : base(ImageFormat.OpenExr)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -82,6 +87,7 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
         _walk = walk;
         _decoder = walk == StructureWalk.Decode ? decoder : null;
         _level = level;
+        _previewScope = previewScope;
         _metadata = new DecodedMetadataBuilder(context.Tracker, ImageFormat.OpenExr);
     }
 
@@ -341,10 +347,23 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
             _chargedAttribute = _position;
         }
 
-        if (!ExrHeader.IsRead(name))
+        var isPreview = name is "preview";
+        if (isPreview ? _previewScope is null : !ExrHeader.IsRead(name))
         {
-            // The values the library does not read are skipped as they arrive
-            _current.ReadAttribute(name, type, default);
+            // The values the library does not read are skipped as they arrive; the size of a preview is validated
+            if (isPreview)
+            {
+                var sizeLength = Math.Min(size, ExrFormat.PreviewSizeLength);
+                if (remaining.Length < headerLength + sizeLength)
+                    return ParseStatus.NeedMoreData(headerLength + sizeLength);
+
+                _current.ReadSkippedPreview(name, type, remaining.Slice(headerLength, sizeLength), size);
+            }
+            else
+            {
+                _current.ReadAttribute(name, type, default);
+            }
+
             Advance(ref consumed, headerLength);
             _skip = size;
             _state = State.SkipAttribute;
@@ -357,10 +376,18 @@ internal sealed class ExrStructureParser : ImageParser<ImageInfo>
         if (remaining.Length < headerLength + size)
             return ParseStatus.NeedMoreData(headerLength + size);
 
+        if (isPreview)
+        {
+            ChargePreview(_previewScope!, size);
+        }
+
         _current.ReadAttribute(name, type, remaining.Slice(headerLength, size));
         Advance(ref consumed, headerLength + size);
         return ParseStatus.Complete;
     }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The collection that lists the preview keeps its pixels and their charge, with the scope, until it is collected.")]
+    private static void ChargePreview(AllocationScope scope, int size) => _ = scope.Charge(size, AllocationKind.Metadata);
 
     /// <returns><see langword="true"/> when the walk stops here (header walk, or a yield to a sequential reader).</returns>
     private bool OnHeaderEnd()

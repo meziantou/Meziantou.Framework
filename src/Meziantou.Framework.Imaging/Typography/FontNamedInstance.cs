@@ -7,7 +7,7 @@ public sealed class FontNamedInstance
     {
         Name = name;
         PostScriptName = postScriptName;
-        Settings = settings;
+        Settings = Array.AsReadOnly(settings);
     }
 
     /// <summary>Gets the name of the instance; empty when the font gives none.</summary>

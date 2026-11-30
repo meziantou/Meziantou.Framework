@@ -56,7 +56,8 @@ recognize or that is malformed.
 ## Detect the format from the first bytes
 
 [Image.DetectFormat](cref:Meziantou.Framework.Imaging.Image.DetectFormat) only looks at the signature. It needs at most [Image.FormatDetectionPrefixLength](cref:Meziantou.Framework.Imaging.Image.FormatDetectionPrefixLength) (18) bytes, and
-returns [ImageFormat.Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown) when nothing matches:
+returns [ImageFormat.Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown) when nothing matches. An AVIF or HEIC file whose file type box has a 64-bit size and a generic brand (no
+known writer makes one) is the exception: `DetectFormat` needs the whole box to tell the two formats apart.
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/LoadingExamples.cs;region=Imaging_DetectFormat;format=md-fenced-code-block;dedent=true -->
 ```csharp

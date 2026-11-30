@@ -52,7 +52,8 @@ public sealed class RobotsGroup
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The most specific (longest <see cref="RobotsRule.Value"/>) matching rule wins.
+    /// The most specific (longest <see cref="RobotsRule.Value"/>) matching rule wins. The length is in UTF-8 octets,
+    /// and a percent-encoded octet counts as one.
     /// When two matching rules have equal specificity, <see cref="RobotsRuleKind.Allow"/> takes precedence.
     /// </para>
     /// <para>
@@ -73,6 +74,7 @@ public sealed class RobotsGroup
     /// </summary>
     public bool IsAllowed(ReadOnlySpan<char> path)
     {
+        var normalizedPath = RobotsPath.NormalizePath(path);
         RobotsRule? bestMatch = null;
         var bestLength = -1;
 
@@ -82,10 +84,10 @@ public sealed class RobotsGroup
             if (rule.Kind == RobotsRuleKind.Disallow && rule.Value.Length == 0)
                 continue;
 
-            if (!rule.Matches(path))
+            if (!rule.MatchesNormalized(normalizedPath))
                 continue;
 
-            var len = rule.Value.Length;
+            var len = rule.Specificity;
             if (len > bestLength || (len == bestLength && rule.Kind == RobotsRuleKind.Allow))
             {
                 bestMatch = rule;

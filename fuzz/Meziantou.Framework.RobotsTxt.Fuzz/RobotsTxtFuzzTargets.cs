@@ -10,7 +10,8 @@ namespace Meziantou.Framework.RobotsTxt.Fuzz;
 /// overload and both <c>ParseAsync</c> overloads read the same file, which matches the one a straightforward reference
 /// parser reads, and the reported errors point at lines of the input. Access checks never throw and agree with a reference
 /// implementation of RFC 9309: the groups naming the agent (case-insensitively) are merged, or else the <c>*</c> groups,
-/// the longest matching pattern wins, <c>Allow</c> wins a tie, and <c>*</c> and a trailing <c>$</c> are the only wildcards.
+/// the longest matching pattern wins, <c>Allow</c> wins a tie, and <c>*</c> and a trailing <c>$</c> are the only wildcards,
+/// and percent-encoding is normalized before comparing.
 /// </summary>
 public static partial class RobotsTxtFuzzTargets
 {
@@ -29,7 +30,7 @@ public static partial class RobotsTxtFuzzTargets
     [
         "User-agent:", "user-agent:", "USER-AGENT: ", "Allow:", "allow:", "Disallow:", "disallow:", "Crawl-delay:", "crawl-delay:", "Sitemap:", "sitemap:", "Host:", "Clean-param:",
         "User-agent: *\n", "Disallow: /\n", "Allow: /\n", "Disallow:\n", "Crawl-delay: 10\n",
-        "*", "$", "*$", "/*", "/*.php$", "/", "?", "&", "=", "%2F", "%7E", "~", ".", "#", ":", " ", "\t", "\n", "\r", "\r\n", "\n\n", "\uFEFF", "\u0000",
+        "*", "$", "*$", "/*", "/*.php$", "/", "?", "&", "=", "%2F", "%2f", "%7E", "%3F", "%26", "%3D", "%25", "%2A", "%24", "%62", "%C3%A9", "é", "%", "~", ".", "#", ":", " ", "\t", "\n", "\r", "\r\n", "\n\n", "\uFEFF", "\u0000",
         "Googlebot", "googlebot", "Bingbot", "FuzzBot", "Googlebot-Image", "Googlebot/2.1",
         "0", "1", "1.5", "-1", "1e3", "1E20", "922337203685", "922337203686", "NaN", "Infinity", "-Infinity", ".5", "1,000",
         "https://example.com/sitemap.xml",
@@ -139,12 +140,28 @@ public static partial class RobotsTxtFuzzTargets
             var expected = ReferenceMatches(pattern, path);
             FuzzAssert.Equal(expected, rule.Matches(path), $"Matches(string) and the reference matcher disagree on {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
             FuzzAssert.Equal(expected, rule.Matches(path.AsSpan()), $"Matches(ReadOnlySpan<char>) and the reference matcher disagree on {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
+
+            if (!path.Contains('%', StringComparison.Ordinal))
+            {
+                FuzzAssert.Equal(expected, rule.Matches(PercentEncode(path)), $"Percent-encoding the path changes the match of {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
+            }
+
+            if (!pattern.Contains('%', StringComparison.Ordinal))
+            {
+                var isAnchored = pattern.EndsWith('$', StringComparison.Ordinal);
+                var encodedPattern = PercentEncode(isAnchored ? pattern[..^1] : pattern, keep: '*') + (isAnchored ? "$" : "");
+                FuzzAssert.Equal(expected, new RobotsRule(RobotsRuleKind.Disallow, encodedPattern).Matches(path), $"Percent-encoding the pattern changes the match of {FuzzAssert.Format(pattern)} and {FuzzAssert.Format(path)}");
+            }
         }
 
         // '*' matches any text, the empty text included, and '$' only anchors the end
         var literal = pattern.EndsWith('$', StringComparison.Ordinal) ? pattern[..^1] : pattern;
         foreach (var replacement in (string[])["", "*", "x/y"])
         {
+            // Removing a wildcard can join the parts of an escape or of a surrogate pair
+            if (replacement.Length is 0 && literal.Any(c => c is '%' || char.IsSurrogate(c)))
+                continue;
+
             var path = literal.Replace("*", replacement, StringComparison.Ordinal);
             FuzzAssert.True(ReferenceMatches(pattern, path), $"The reference matcher does not match {FuzzAssert.Format(pattern)} with {FuzzAssert.Format(path)}");
             FuzzAssert.True(rule.Matches(path), $"{FuzzAssert.Format(pattern)} does not match {FuzzAssert.Format(path)}, the pattern with its wildcards replaced by {FuzzAssert.Format(replacement)}");
@@ -153,6 +170,28 @@ public static partial class RobotsTxtFuzzTargets
                 FuzzAssert.True(rule.Matches(path + "/z"), $"{FuzzAssert.Format(pattern)} matches {FuzzAssert.Format(path)} but not a path it prefixes");
             }
         }
+    }
+
+    /// <summary>Percent-encodes every character of a text that holds no escape, except the URL delimiters and the kept characters.</summary>
+    private static string PercentEncode(string text, char? keep = null)
+    {
+        var sb = new StringBuilder();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var value = rune.ToString();
+            if (value is "/" or "?" or "&" or "=" || (keep is { } c && rune.Value == c))
+            {
+                sb.Append(value);
+                continue;
+            }
+
+            foreach (var octet in Encoding.UTF8.GetBytes(value))
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"%{octet:x2}");
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static void CheckQuery(RobotsFile robots, string userAgent, string path)
@@ -419,13 +458,14 @@ public static partial class RobotsTxtFuzzTargets
             if (!ReferenceMatches(rule.Value, path))
                 continue;
 
-            // The longest pattern wins, and Allow wins a tie
-            if (rule.Value.Length > bestLength)
+            // The longest pattern, in octets, wins, and Allow wins a tie
+            var length = ReferenceOctets(rule.Value).Count;
+            if (length > bestLength)
             {
-                bestLength = rule.Value.Length;
+                bestLength = length;
                 isAllowed = rule.Kind is RobotsRuleKind.Allow;
             }
-            else if (rule.Value.Length == bestLength && rule.Kind is RobotsRuleKind.Allow)
+            else if (length == bestLength && rule.Kind is RobotsRuleKind.Allow)
             {
                 isAllowed = true;
             }
@@ -446,15 +486,17 @@ public static partial class RobotsTxtFuzzTargets
             pattern = pattern[..^1];
         }
 
-        var matched = new bool[path.Length + 1];
+        var pathOctets = ReferenceOctets(path);
+        var queryIndex = pathOctets.IndexOf("?");
+        var matched = new bool[pathOctets.Count + 1];
         matched[0] = true;
-        foreach (var c in pattern)
+        foreach (var octet in ReferenceOctets(pattern))
         {
-            var next = new bool[path.Length + 1];
-            if (c is '*')
+            var next = new bool[pathOctets.Count + 1];
+            if (octet is "*")
             {
                 var any = false;
-                for (var length = 0; length <= path.Length; length++)
+                for (var length = 0; length <= pathOctets.Count; length++)
                 {
                     any |= matched[length];
                     next[length] = any;
@@ -462,16 +504,65 @@ public static partial class RobotsTxtFuzzTargets
             }
             else
             {
-                for (var length = 0; length < path.Length; length++)
+                for (var length = 0; length < pathOctets.Count; length++)
                 {
-                    next[length + 1] = matched[length] && path[length] == c;
+                    next[length + 1] = matched[length] && OctetMatches(octet, length);
                 }
             }
 
             matched = next;
         }
 
-        return isAnchored ? matched[path.Length] : matched.Contains(true);
+        return isAnchored ? matched[pathOctets.Count] : matched.Contains(true);
+
+        bool OctetMatches(string octet, int index)
+        {
+            var pathOctet = pathOctets[index];
+
+            // The encoding of '/' and '?' is only significant before the query
+            if (queryIndex >= 0 && index > queryIndex)
+                return ToEncoded(ToLiteral(octet)) == ToEncoded(ToLiteral(pathOctet));
+
+            return ToLiteral(octet) == ToLiteral(pathOctet);
+        }
+
+        static string ToEncoded(string octet) => octet switch { "/" => "%2F", "?" => "%3F", _ => octet };
+
+        // A wildcard of the pattern is only a literal in the path
+        static string ToLiteral(string octet) => octet is "*" ? "%2A" : octet;
+    }
+
+    /// <summary>
+    /// Splits a text into octets: <c>%XX</c>, except for the URL delimiters and <c>*</c>, which are kept as is when the text
+    /// does not encode them.
+    /// </summary>
+    private static List<string> ReferenceOctets(string text)
+    {
+        var octets = new List<string>();
+        while (text.Length > 0)
+        {
+            var escape = EscapeRegex().Match(text);
+            if (escape.Success)
+            {
+                octets.Add(escape.Value.ToUpperInvariant());
+                text = text[3..];
+                continue;
+            }
+
+            _ = Rune.DecodeFromUtf16(text, out var rune, out var length);
+            if (rune.Value is '/' or '?' or '&' or '=' or '*')
+            {
+                octets.Add(rune.ToString());
+            }
+            else
+            {
+                octets.AddRange(Encoding.UTF8.GetBytes(rune.ToString()).Select(octet => string.Create(CultureInfo.InvariantCulture, $"%{octet:X2}")));
+            }
+
+            text = text[length..];
+        }
+
+        return octets;
     }
 
     private static List<(string? Agent, string Path)> ReadQueries(string text)
@@ -588,6 +679,8 @@ public static partial class RobotsTxtFuzzTargets
         yield return FuzzSeed.FromText("anchored", "/*.php$\n/index.php\n/index.php?x=1\n/a/b.php\n.php");
         yield return FuzzSeed.FromText("stars", "/a*b*c\n/abc\n/aXbYc\n/acb\n/a**b**c/d");
         yield return FuzzSeed.FromText("dollar-inside", "/a$b\n/a$b\n/a$bc\n/ab");
+        yield return FuzzSeed.FromText("encoded-query", "/*https://\n/r?u=https%3a%2F%2fexample.com\n/r?u=https://x\n/https%3A%2F%2Fx\n/a%3Fb?c?d%3Fe&f%26g");
+        yield return FuzzSeed.FromText("encoded-literals", "/é%2A*%24$\n/%c3%a9*x$\n/é*$\n/%\n/%4\n/%2562");
         yield return FuzzSeed.FromText("only-dollar", "$\n\n/");
         yield return FuzzSeed.FromText("backtracking", "/*aa*ab$\n/aaaaaaaaaaaaaaaaab\n/aaaaaaaaaaaaaaaaaa\n/ab");
     }
@@ -626,6 +719,9 @@ public static partial class RobotsTxtFuzzTargets
 
     [GeneratedRegex("""Parse\(\s*(?<!\$)\"{3}[ \t]*\r?\n(?<body>[\s\S]*?)\r?\n(?<indent>[ \t]*)\"{3}(?!\")""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex RawStringRegex();
+
+    [GeneratedRegex("^%[0-9A-Fa-f]{2}", RegexOptions.None, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex EscapeRegex();
 
     [GeneratedRegex("""Parse\("(?<value>(?:[^"\\]|\\.)*)"\)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex StringLiteralRegex();

@@ -9,13 +9,30 @@ namespace Meziantou.Framework.RobotsTxt;
 ///   <item><description><c>*</c> matches any sequence of characters (zero or more).</description></item>
 ///   <item><description><c>$</c> at the end of the pattern anchors the match to the end of the path.</description></item>
 /// </list>
+/// <para>
+/// The pattern and the path are compared after normalizing their percent-encoding, as required by RFC 9309
+/// section 2.2.2, so <c>/caf%C3%A9</c> and <c>/café</c> are equivalent. An encoded <c>/</c>, <c>?</c>,
+/// <c>&amp;</c> or <c>=</c> differs from the unencoded character, except <c>/</c> and <c>?</c> in the query.
+/// Use <c>%2A</c> and <c>%24</c> to match a literal <c>*</c> and a final <c>$</c>.
+/// </para>
 /// </remarks>
 public sealed class RobotsRule
 {
+    private readonly ushort[] _pattern;
+    private readonly bool _endAnchor;
+
     public RobotsRule(RobotsRuleKind kind, string value)
     {
         Kind = kind;
         Value = value;
+
+        // Strip the trailing '$' before decoding, so an encoded '$' is never an anchor.
+        var pattern = value.AsSpan();
+        _endAnchor = pattern.EndsWith('$');
+        if (_endAnchor)
+            pattern = pattern[..^1];
+
+        _pattern = RobotsPath.NormalizePattern(pattern);
     }
 
     /// <summary>Gets whether this rule allows or disallows access.</summary>
@@ -23,6 +40,9 @@ public sealed class RobotsRule
 
     /// <summary>Gets the raw path pattern as it appears in the <c>robots.txt</c> file.</summary>
     public string Value { get; }
+
+    /// <summary>Gets the number of octets of the pattern, where a percent-encoded octet counts as one.</summary>
+    internal int Specificity => _pattern.Length + (_endAnchor ? 1 : 0);
 
     /// <summary>
     /// Determines whether the given <paramref name="path"/> matches this rule's pattern,
@@ -33,44 +53,37 @@ public sealed class RobotsRule
     public bool Matches(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return MatchesPattern(Value.AsSpan(), path.AsSpan());
+        return Matches(path.AsSpan());
     }
 
     /// <summary>
     /// Determines whether the given <paramref name="path"/> matches this rule's pattern,
     /// using Google's wildcard semantics (<c>*</c> and <c>$</c>).
     /// </summary>
-    public bool Matches(ReadOnlySpan<char> path) => MatchesPattern(Value.AsSpan(), path);
+    public bool Matches(ReadOnlySpan<char> path) => MatchesNormalized(RobotsPath.NormalizePath(path));
 
-    internal static bool MatchesPattern(ReadOnlySpan<char> pattern, ReadOnlySpan<char> path)
+    // An empty Disallow means "allow everything"; callers handle the semantic,
+    // but an empty pattern still matches the empty prefix (all paths start with "").
+    internal bool MatchesNormalized(ReadOnlySpan<ushort> path) => WildcardMatch(_pattern, path, _endAnchor);
+
+    // Iterative wildcard matcher supporting '*' (any sequence) and an end anchor.
+    private static bool WildcardMatch(ReadOnlySpan<ushort> pattern, ReadOnlySpan<ushort> path, bool endAnchor)
     {
-        // An empty Disallow means "allow everything"; callers handle the semantic,
-        // but an empty pattern still matches the empty prefix (all paths start with "").
-        return WildcardMatch(pattern, path);
-    }
-
-    // Iterative wildcard matcher supporting '*' (any sequence) and '$' (end-anchor when last char).
-    private static bool WildcardMatch(ReadOnlySpan<char> pattern, ReadOnlySpan<char> path)
-    {
-        // Strip trailing '$' and remember whether end-anchoring is required.
-        var endAnchor = false;
-        if (pattern.Length > 0 && pattern[^1] == '$')
-        {
-            endAnchor = true;
-            pattern = pattern[..^1];
-        }
-
         // Fast path: no wildcards.
-        if (!pattern.Contains('*'))
+        if (!pattern.Contains(RobotsPath.Wildcard))
         {
-            if (endAnchor)
-                return path.Equals(pattern, StringComparison.Ordinal);
+            if (endAnchor ? path.Length != pattern.Length : path.Length < pattern.Length)
+                return false;
 
-            return path.StartsWith(pattern, StringComparison.Ordinal);
+            for (var i = 0; i < pattern.Length; i++)
+            {
+                if (!RobotsPath.TokenEquals(pattern[i], path[i]))
+                    return false;
+            }
+
+            return true;
         }
 
-        // dp[i] = true  →  pattern[0..i) matches some prefix of path.
-        // We use two alternating arrays to stay O(pattern * path) in space.
         var pLen = pattern.Length;
         var sLen = path.Length;
 
@@ -83,9 +96,9 @@ public sealed class RobotsRule
 
         while (si < sLen)
         {
-            if (pi < pLen && pattern[pi] != '*')
+            if (pi < pLen && pattern[pi] != RobotsPath.Wildcard)
             {
-                if (pattern[pi] == path[si])
+                if (RobotsPath.TokenEquals(pattern[pi], path[si]))
                 {
                     pi++;
                     si++;
@@ -102,7 +115,7 @@ public sealed class RobotsRule
                     return false;
                 }
             }
-            else if (pi < pLen && pattern[pi] == '*')
+            else if (pi < pLen && pattern[pi] == RobotsPath.Wildcard)
             {
                 starPatternIdx = pi;
                 starPathIdx = si;
@@ -127,7 +140,7 @@ public sealed class RobotsRule
         }
 
         // Consume any trailing '*' in the pattern.
-        while (pi < pLen && pattern[pi] == '*')
+        while (pi < pLen && pattern[pi] == RobotsPath.Wildcard)
             pi++;
 
         var fullPatternConsumed = pi == pLen;

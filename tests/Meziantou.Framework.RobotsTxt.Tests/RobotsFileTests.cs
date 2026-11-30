@@ -221,6 +221,32 @@ public sealed class RobotsFileTests
     }
 
     [Fact]
+    public void Documentation_PercentEncoding()
+    {
+        #region RobotsFile_PercentEncoding
+        var robots = RobotsFile.Parse("""
+            User-agent: *
+            Disallow: /café
+            Disallow: /foo/bar/baz
+            Disallow: /a%2Fb
+            """);
+
+        // Non-ASCII characters match their percent-encoded UTF-8 octets
+        Assert.False(robots.IsAllowed("MyCrawler", "/caf%C3%A9"));
+        Assert.False(robots.IsAllowed("MyCrawler", new Uri("https://example.com/café")));
+
+        // Characters that do not need to be encoded match their encoded form
+        Assert.False(robots.IsAllowed("MyCrawler", "/foo/bar/%62%61%7A"));
+
+        // The case of the hexadecimal digits is not significant
+        Assert.False(robots.IsAllowed("MyCrawler", "/a%2fb"));
+
+        // An encoded slash is not a path separator
+        Assert.True(robots.IsAllowed("MyCrawler", "/a/b"));
+        #endregion
+    }
+
+    [Fact]
     public void Documentation_InspectRules()
     {
         #region RobotsFile_InspectRules
@@ -1127,6 +1153,62 @@ public sealed class RobotsFileTests
     {
         var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
         Assert.Equal(expected, rule.Matches(path));
+    }
+
+    [Theory]
+    // RFC 9309 section 2.2.2
+    [InlineData("/foo/bar?baz=quz", "/foo/bar?baz=quz", true)]
+    [InlineData("/foo/bar?baz=https://foo.bar", "/foo/bar?baz=https%3A%2F%2Ffoo.bar", true)]
+    [InlineData("/foo/bar?baz=https%3A%2F%2Ffoo.bar", "/foo/bar?baz=https://foo.bar", true)]
+    [InlineData("/foo/bar/ツ", "/foo/bar/%E3%83%84", true)]
+    [InlineData("/foo/bar/%E3%83%84", "/foo/bar/ツ", true)]
+    [InlineData("/foo/bar/%e3%83%84", "/foo/bar/%E3%83%84", true)]
+    [InlineData("/foo/bar/baz", "/foo/bar/%62%61%7A", true)]
+    [InlineData("/foo/bar/%62%61%7A", "/foo/bar/baz", true)]
+    [InlineData("/😀$", "/%F0%9F%98%80", true)]
+    [InlineData("/é", "/%C3%A8", false)]
+    // RFC 9309 section 2.2.3
+    [InlineData("/path/file-with-a-%2A.html", "/path/file-with-a-*.html", true)]
+    [InlineData("/path/file-with-a-%2A.html", "/path/file-with-a-b.html", false)]
+    [InlineData("/path/foo-%24", "/path/foo-$", true)]
+    [InlineData("/path/foo-%24", "/path/foo-", false)]
+    [InlineData("/path/foo-%24", "/path/foo-$bar", true)]
+    [InlineData("/*.php$", "/index%2Ephp", true)]
+    // The URL delimiters are significant
+    [InlineData("/a/b", "/a%2Fb", false)]
+    [InlineData("/a%2Fb", "/a/b", false)]
+    [InlineData("/a?b", "/a%3Fb", false)]
+    [InlineData("/a%3Fb", "/a?b", false)]
+    [InlineData("/a?b=c&d=e", "/a?b=c%26d%3De", false)]
+    [InlineData("/*https://", "/redirect?url=https%3A%2F%2Fexample.com", true)]
+    [InlineData("/*https://", "/redirect?url=https://example.com", true)]
+    [InlineData("/a?b?c", "/a?b%3Fc", true)]
+    // Spaces, invalid escapes, and text that must be decoded only once
+    [InlineData("/a b", "/a%20b", true)]
+    [InlineData("/100%", "/100%25", true)]
+    [InlineData("/a%zz", "/a%25zz", true)]
+    [InlineData("/%2562", "/%62", false)]
+    [InlineData("/%2562", "/%2562", true)]
+    [InlineData("/%", "/%41", false)]
+    [InlineData("/%4", "/%41", false)]
+    public void RobotsRule_Matches_PercentEncoding(string pattern, string path, bool expected)
+    {
+        var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
+        Assert.Equal(expected, rule.Matches(path));
+        Assert.Equal(expected, rule.Matches(path.AsSpan()));
+    }
+
+    [Theory]
+    [InlineData("/café", "/caf%C3%A9")]
+    [InlineData("/baz", "/%62%61%7A")]
+    [InlineData("/caf%C3%A9", "/café")]
+    public void IsAllowed_EquivalentEncodings_AllowWins(string allow, string disallow)
+    {
+        var robots = RobotsFile.Parse($"User-agent: *\nDisallow: {disallow}\nAllow: {allow}");
+
+        Assert.Equal(disallow, robots.Groups[0].Rules[0].Value);
+        Assert.True(robots.IsAllowed("Bot", allow));
+        Assert.True(robots.IsAllowed("Bot", disallow));
     }
 
     // -------------------------------------------------------------------------

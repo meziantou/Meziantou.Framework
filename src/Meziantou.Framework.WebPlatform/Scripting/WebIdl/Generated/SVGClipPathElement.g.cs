@@ -19,8 +19,8 @@ internal static class Binding_SVGClipPathElement<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_clipPathUnits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgClipPathElement>(t, Binding); return r.Wrap(o.ClipPathUnits); }
-    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgClipPathElement>(t, Binding); return r.Wrap(o.Transform); }
+    private static TValue Get_clipPathUnits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgClipPathElement>(t, Binding); return r.WrapFor(o, t, o.ClipPathUnits); }
+    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgClipPathElement>(t, Binding); return r.WrapFor(o, t, o.Transform); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "clipPathUnits", Get_clipPathUnits, null);

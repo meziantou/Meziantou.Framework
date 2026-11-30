@@ -26,7 +26,7 @@ internal static class Binding_CSSTransformValue<TAdapter, TValue> where TAdapter
     private static TValue Op_toMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssTransformValue>(t, Binding);
-        var result = o.ToMatrix(); return r.Wrap(result);
+        var result = o.ToMatrix(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

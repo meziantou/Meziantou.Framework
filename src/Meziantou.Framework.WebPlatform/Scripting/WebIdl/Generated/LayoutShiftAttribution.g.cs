@@ -18,9 +18,9 @@ internal static class Binding_LayoutShiftAttribution<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_node(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.Wrap(o.Node); }
-    private static TValue Get_previousRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.Wrap(o.PreviousRect); }
-    private static TValue Get_currentRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.Wrap(o.CurrentRect); }
+    private static TValue Get_node(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.WrapFor(o, t, o.Node); }
+    private static TValue Get_previousRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.WrapFor(o, t, o.PreviousRect); }
+    private static TValue Get_currentRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutShiftAttribution>(t, Binding); return r.WrapFor(o, t, o.CurrentRect); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "node", Get_node, null);

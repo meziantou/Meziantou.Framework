@@ -24,14 +24,14 @@ internal static class Binding_IDBFactory<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 1) throw r.NotEnoughArguments("open", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (ulong?)r.ToUnsignedLongLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
-        var result = o.Open(a0, (has1 ? a1 : default(ulong?))); return r.Wrap(result);
+        var result = o.Open(a0, (has1 ? a1 : default(ulong?))); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteDatabase(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdbFactory>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("deleteDatabase", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.DeleteDatabase(a0); return r.Wrap(result);
+        var result = o.DeleteDatabase(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_databases(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

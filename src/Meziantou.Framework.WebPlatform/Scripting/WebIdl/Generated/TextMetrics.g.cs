@@ -56,7 +56,7 @@ internal static class Binding_TextMetrics<TAdapter, TValue> where TAdapter : str
         if (a.Length < 2) throw r.NotEnoughArguments("getActualBoundingBox", 2, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.GetActualBoundingBox(a0, a1); return r.Wrap(result);
+        var result = o.GetActualBoundingBox(a0, a1); return r.WrapFor(o, t, result);
     }
     #pragma warning restore WEBPLATEXP0024
     private static readonly global::Meziantou.Framework.WebPlatform.Scripting.OverloadInfo[] Op_getTextClusters_Overloads = [new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] { new("TextClusterOptions", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Dictionary, new global::System.Type[] {  }, true, false) }), new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] { new("unsigned long", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unsigned long", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("TextClusterOptions", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Dictionary, new global::System.Type[] {  }, true, false) })];

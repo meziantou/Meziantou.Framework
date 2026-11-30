@@ -21,7 +21,7 @@ internal static class Binding_NDEFReadingEvent<TAdapter, TValue> where TAdapter 
     };
 
     private static TValue Get_serialNumber(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefReadingEvent>(t, Binding); return r.FromString(o.SerialNumber); }
-    private static TValue Get_message(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefReadingEvent>(t, Binding); return r.Wrap(o.Message); }
+    private static TValue Get_message(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NdefReadingEvent>(t, Binding); return r.WrapFor(o, t, o.Message); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "serialNumber", Get_serialNumber, null);

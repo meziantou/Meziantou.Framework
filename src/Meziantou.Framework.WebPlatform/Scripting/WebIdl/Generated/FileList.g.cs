@@ -25,7 +25,7 @@ internal static class Binding_FileList<TAdapter, TValue> where TAdapter : struct
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileApi.FileList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("item", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.Item(a0); return r.Wrap(result);
+        var result = o.Item(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

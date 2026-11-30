@@ -31,14 +31,14 @@ internal static class Binding_SVGTransformList<TAdapter, TValue> where TAdapter 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("initialize", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(a[0], "SVGTransform");
-        var result = o.Initialize(a0); return r.Wrap(result);
+        var result = o.Initialize(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getItem", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetItem(a0); return r.Wrap(result);
+        var result = o.GetItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_insertItemBefore(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -46,7 +46,7 @@ internal static class Binding_SVGTransformList<TAdapter, TValue> where TAdapter 
         if (a.Length < 2) throw r.NotEnoughArguments("insertItemBefore", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(a[0], "SVGTransform");
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.InsertItemBefore(a0, a1); return r.Wrap(result);
+        var result = o.InsertItemBefore(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_replaceItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -54,32 +54,32 @@ internal static class Binding_SVGTransformList<TAdapter, TValue> where TAdapter 
         if (a.Length < 2) throw r.NotEnoughArguments("replaceItem", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(a[0], "SVGTransform");
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.ReplaceItem(a0, a1); return r.Wrap(result);
+        var result = o.ReplaceItem(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_removeItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("removeItem", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.RemoveItem(a0); return r.Wrap(result);
+        var result = o.RemoveItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_appendItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("appendItem", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgTransform>(a[0], "SVGTransform");
-        var result = o.AppendItem(a0); return r.Wrap(result);
+        var result = o.AppendItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGTransformFromMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DomMatrix2DInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrix2DInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrix2DInit(r, a[0]);
-        var result = o.CreateSvgTransformFromMatrix(a0); return r.Wrap(result);
+        var result = o.CreateSvgTransformFromMatrix(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_consolidate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTransformList>(t, Binding);
-        var result = o.Consolidate(); return r.Wrap(result);
+        var result = o.Consolidate(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

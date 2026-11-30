@@ -20,8 +20,8 @@ internal static class Binding_CSSImportRule<TAdapter, TValue> where TAdapter : s
     };
 
     private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.FromString(o.Href); }
-    private static TValue Get_media(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.Wrap(o.Media); }
-    private static TValue Get_styleSheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.Wrap(o.StyleSheet); }
+    private static TValue Get_media(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.WrapFor(o, t, o.Media); }
+    private static TValue Get_styleSheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.WrapFor(o, t, o.StyleSheet); }
     private static TValue Get_layerName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.FromString(o.LayerName); }
     private static TValue Get_supportsText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssImportRule>(t, Binding); return r.FromString(o.SupportsText); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

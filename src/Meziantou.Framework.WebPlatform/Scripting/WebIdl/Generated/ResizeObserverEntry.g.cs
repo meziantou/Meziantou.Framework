@@ -18,8 +18,8 @@ internal static class Binding_ResizeObserverEntry<TAdapter, TValue> where TAdapt
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.Wrap(o.Target); }
-    private static TValue Get_contentRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.Wrap(o.ContentRect); }
+    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.WrapFor(o, t, o.Target); }
+    private static TValue Get_contentRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.WrapFor(o, t, o.ContentRect); }
     private static TValue Get_borderBoxSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.FromFrozenArray(o.BorderBoxSize, static (r, e) => r.Wrap(e)); }
     private static TValue Get_contentBoxSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.FromFrozenArray(o.ContentBoxSize, static (r, e) => r.Wrap(e)); }
     private static TValue Get_devicePixelContentBoxSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverEntry>(t, Binding); return r.FromFrozenArray(o.DevicePixelContentBoxSize, static (r, e) => r.Wrap(e)); }

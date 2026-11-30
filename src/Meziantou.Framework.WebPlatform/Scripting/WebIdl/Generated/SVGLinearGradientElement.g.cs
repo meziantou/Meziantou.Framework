@@ -19,10 +19,10 @@ internal static class Binding_SVGLinearGradientElement<TAdapter, TValue> where T
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.Wrap(o.X1); }
-    private static TValue Get_y1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.Wrap(o.Y1); }
-    private static TValue Get_x2(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.Wrap(o.X2); }
-    private static TValue Get_y2(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.Wrap(o.Y2); }
+    private static TValue Get_x1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.WrapFor(o, t, o.X1); }
+    private static TValue Get_y1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.WrapFor(o, t, o.Y1); }
+    private static TValue Get_x2(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.WrapFor(o, t, o.X2); }
+    private static TValue Get_y2(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgLinearGradientElement>(t, Binding); return r.WrapFor(o, t, o.Y2); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x1", Get_x1, null);

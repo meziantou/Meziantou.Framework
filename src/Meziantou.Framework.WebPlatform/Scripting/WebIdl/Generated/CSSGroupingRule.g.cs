@@ -19,7 +19,7 @@ internal static class Binding_CSSGroupingRule<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssGroupingRule>(t, Binding); return r.Wrap(o.CssRules); }
+    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssGroupingRule>(t, Binding); return r.WrapFor(o, t, o.CssRules); }
     private static TValue Op_insertRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssGroupingRule>(t, Binding);

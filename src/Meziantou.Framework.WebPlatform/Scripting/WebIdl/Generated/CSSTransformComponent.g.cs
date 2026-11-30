@@ -23,7 +23,7 @@ internal static class Binding_CSSTransformComponent<TAdapter, TValue> where TAda
     private static TValue Op_toMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssTransformComponent>(t, Binding);
-        var result = o.ToMatrix(); return r.Wrap(result);
+        var result = o.ToMatrix(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_toString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a) => r.Adapter.FromString(r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssTransformComponent>(t, Binding).ToString() ?? "");
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

@@ -20,9 +20,9 @@ internal static class Binding_ViewTimeline<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_subject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.Wrap(o.Subject); }
-    private static TValue Get_startOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.Wrap(o.StartOffset); }
-    private static TValue Get_endOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.Wrap(o.EndOffset); }
+    private static TValue Get_subject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.WrapFor(o, t, o.Subject); }
+    private static TValue Get_startOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.WrapFor(o, t, o.StartOffset); }
+    private static TValue Get_endOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ViewTimeline>(t, Binding); return r.WrapFor(o, t, o.EndOffset); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "subject", Get_subject, null);

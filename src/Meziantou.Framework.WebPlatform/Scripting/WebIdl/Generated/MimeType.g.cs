@@ -21,7 +21,7 @@ internal static class Binding_MimeType<TAdapter, TValue> where TAdapter : struct
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginMimeType>(t, Binding); return r.FromString(o.Type); }
     private static TValue Get_description(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginMimeType>(t, Binding); return r.FromString(o.Description); }
     private static TValue Get_suffixes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginMimeType>(t, Binding); return r.FromString(o.Suffixes); }
-    private static TValue Get_enabledPlugin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginMimeType>(t, Binding); return r.Wrap(o.EnabledPlugin); }
+    private static TValue Get_enabledPlugin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginMimeType>(t, Binding); return r.WrapFor(o, t, o.EnabledPlugin); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "type", Get_type, null);

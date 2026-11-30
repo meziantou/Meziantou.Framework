@@ -238,6 +238,12 @@ internal sealed partial class WebIdlBindingsGenerator
                 getterExpression = EmitToJs(attribute.Property.PropertyType, type, propertyExpression);
             }
 
+            // The platform objects returned by an attribute are created in the relevant realm of this
+            if (!member.IsStatic && instance == "o")
+            {
+                getterExpression = WrapInRelevantRealm(getterExpression);
+            }
+
             // The getter of a static attribute (e.g. CSS.highlights) runs with the window of its realm as the current global object
             if (member.IsStatic)
             {
@@ -830,17 +836,14 @@ internal sealed partial class WebIdlBindingsGenerator
         }
 
         // The .NET methods that can take the arguments
-        var candidates = new List<(string Condition, string Call, Type ReturnType, bool InRelevantRealm)>();
+        var candidates = new List<(string Condition, string Call, Type ReturnType, bool IsStatic)>();
         foreach (var method in clrMethods.OrderBy(m => m.GetParameters().Length))
         {
             if (TryBindMethod(method, naturals, defaultArguments, out var condition, out var call))
             {
                 var returnType = method is MethodInfo methodInfo ? methodInfo.ReturnType : method.DeclaringType!;
                 var target = isConstructor ? $"new {TypeName(method.DeclaringType!)}" : method.IsStatic ? $"{TypeName(method.DeclaringType!)}.{method.Name}" : $"o.{method.Name}";
-                // The result of an operation annotated with IdlResultInRelevantRealmAttribute (internal) is created in the relevant
-                // realm of this
-                var inRelevantRealm = !isConstructor && !method.IsStatic && method.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "IdlResultInRelevantRealmAttribute");
-                candidates.Add((condition, $"{target}({call})", returnType, inRelevantRealm));
+                candidates.Add((condition, $"{target}({call})", returnType, method.IsStatic));
             }
         }
 
@@ -850,7 +853,7 @@ internal sealed partial class WebIdlBindingsGenerator
             return null;
         }
 
-        foreach (var (condition, call, returnType, inRelevantRealm) in candidates)
+        foreach (var (condition, call, returnType, isStatic) in candidates)
         {
             string returnStatement;
             if (isConstructor)
@@ -865,9 +868,11 @@ internal sealed partial class WebIdlBindingsGenerator
             {
                 var returnIdlType = overload.Type ?? new IdlType { Name = "any" };
                 var toJs = EmitToJs(returnType, returnIdlType, "result");
-                if (inRelevantRealm && toJs == "r.Wrap(result)")
+
+                // The platform objects returned by an operation are created in the relevant realm of this
+                if (!isStatic)
                 {
-                    toJs = "r.GetRelevantRealm(t).Wrap(result)";
+                    toJs = WrapInRelevantRealm(toJs);
                 }
 
                 if (returnIdlType.Union && returnIdlType.Subtypes.Exists(t => t.Name == "undefined"))
@@ -889,6 +894,13 @@ internal sealed partial class WebIdlBindingsGenerator
 
         statements.Add($"throw r.CreateTypeError({Literal($"Failed to execute '{operation.Name}': the arguments are not supported")});");
         return statements;
+    }
+
+    /// <summary>Wraps a result in the relevant realm of this, when the result is converted by <c>Wrap</c> (a platform object or null).</summary>
+    private static string WrapInRelevantRealm(string toJs)
+    {
+        const string Prefix = "r.Wrap(";
+        return toJs.StartsWith(Prefix, StringComparison.Ordinal) ? "r.WrapFor(o, t, " + toJs[Prefix.Length..] : toJs;
     }
 
     /// <summary>

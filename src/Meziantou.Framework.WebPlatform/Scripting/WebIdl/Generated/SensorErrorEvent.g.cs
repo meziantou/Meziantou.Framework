@@ -20,7 +20,7 @@ internal static class Binding_SensorErrorEvent<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SensorErrorEvent>(t, Binding); return r.Wrap(o.Error); }
+    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SensorErrorEvent>(t, Binding); return r.WrapFor(o, t, o.Error); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "error", Get_error, null);

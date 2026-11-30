@@ -32,7 +32,7 @@ internal static class Binding_AudioTrackList<TAdapter, TValue> where TAdapter : 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrackList>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getTrackById", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetTrackById(a0); return r.Wrap(result);
+        var result = o.GetTrackById(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

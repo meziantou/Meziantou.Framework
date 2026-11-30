@@ -24,7 +24,7 @@ internal static class Binding_StorageEvent<TAdapter, TValue> where TAdapter : st
     private static TValue Get_oldValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding); return r.FromString(o.OldValue); }
     private static TValue Get_newValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding); return r.FromString(o.NewValue); }
     private static TValue Get_url(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding); return r.FromString(o.Url); }
-    private static TValue Get_storageArea(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding); return r.Wrap(o.StorageArea); }
+    private static TValue Get_storageArea(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding); return r.WrapFor(o, t, o.StorageArea); }
     private static TValue Op_initStorageEvent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageEvent>(t, Binding);

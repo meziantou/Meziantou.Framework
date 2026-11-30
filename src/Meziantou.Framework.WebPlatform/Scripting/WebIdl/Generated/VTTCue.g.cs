@@ -20,7 +20,7 @@ internal static class Binding_VTTCue<TAdapter, TValue> where TAdapter : struct, 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_region(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding); return r.Wrap(o.Region); }
+    private static TValue Get_region(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding); return r.WrapFor(o, t, o.Region); }
     private static void Set_region(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.VttRegion?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.VttRegion>(v, "VTTRegion")); o.Region = x; }
     private static TValue Get_vertical(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_DirectionSetting(o.Vertical)); }
     private static void Set_vertical(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding); var s = r.ToDomString(v); if (global::System.Array.IndexOf(WebIdlHelpers<TAdapter, TValue>.Enum_DirectionSetting_Values, s) < 0) return; v = r.Adapter.FromString(s); var x = r.ToEnumerationValueOrNull(v, WebIdlHelpers<TAdapter, TValue>.Enum_DirectionSetting_Values); if (x is null) return; o.Vertical = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_DirectionSetting(x); }
@@ -43,7 +43,7 @@ internal static class Binding_VTTCue<TAdapter, TValue> where TAdapter : struct, 
     private static TValue Op_getCueAsHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VttCue>(t, Binding);
-        var result = o.GetCueAsHtml(); return r.Wrap(result);
+        var result = o.GetCueAsHtml(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

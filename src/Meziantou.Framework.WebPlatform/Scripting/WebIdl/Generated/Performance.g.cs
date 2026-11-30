@@ -20,10 +20,10 @@ internal static class Binding_Performance<TAdapter, TValue> where TAdapter : str
     };
 
     private static TValue Get_timeOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.FromNumber((double)o.TimeOrigin); }
-    private static TValue Get_eventCounts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.Wrap(o.EventCounts); }
+    private static TValue Get_eventCounts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.WrapFor(o, t, o.EventCounts); }
     private static TValue Get_interactionCount(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.FromNumber((double)o.InteractionCount); }
-    private static TValue Get_timing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.Wrap(o.Timing); }
-    private static TValue Get_navigation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.Wrap(o.Navigation); }
+    private static TValue Get_timing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.WrapFor(o, t, o.Timing); }
+    private static TValue Get_navigation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Performance>(t, Binding); return r.WrapFor(o, t, o.Navigation); }
     private static TValue Get_onresourcetimingbufferfull(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "resourcetimingbufferfull");
     private static void Set_onresourcetimingbufferfull(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "resourcetimingbufferfull", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Op_now(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -88,7 +88,7 @@ internal static class Binding_Performance<TAdapter, TValue> where TAdapter : str
         if (a.Length < 1) throw r.NotEnoughArguments("mark", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.PerformanceMarkOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PerformanceMarkOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PerformanceMarkOptions(r, a[1]);
-        var result = o.Mark(a0, a1); return r.Wrap(result);
+        var result = o.Mark(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_clearMarks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -103,7 +103,7 @@ internal static class Binding_Performance<TAdapter, TValue> where TAdapter : str
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_eddcf589(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_eddcf589(r, a[1]);
         var has2 = !r.IsMissing(a, 2); var a2 = has2 ? (string?)r.ToDomString(a[2]) : default;
-        var result = o.Measure(a0, a1, (has2 ? a2 : (string?)null)); return r.Wrap(result);
+        var result = o.Measure(a0, a1, (has2 ? a2 : (string?)null)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_clearMeasures(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

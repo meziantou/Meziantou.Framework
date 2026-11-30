@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of webidl, and why the tests
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 43 | 46 | 0 | 93% |
+| [Stable](#stable-tests) | 44 | 46 | 0 | 96% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **43** | **46** | **0** | **93%** |
+| **All** | **44** | **46** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 1
 
@@ -27,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`current-realm.html`](https://wpt.fyi/results/webidl/current-realm.html) | Fail | 22 / 33 | BUG | the platform objects that are not nodes (`NodeList`, `Event`, `Range`, `NodeIterator`, `TreeWalker`, `ImageData`, `HTMLCollection`) are wrapped in the current realm (the realm of the called function, e.g. `Document.prototype.querySelectorAll` of the top-level window called on the document of the iframe), with one wrapper per realm, instead of once in their relevant realm (the realm of the iframe): 11 subtests get an object of the top-level realm, and `getElementsByTagName()` called through the two realms returns two different wrappers of the same collection |
+| [`current-realm.html`](https://wpt.fyi/results/webidl/current-realm.html) | Pass | 33 / 33 |  |  |
 | [`ecmascript-binding/allow-resizable.html`](https://wpt.fyi/results/webidl/ecmascript-binding/allow-resizable.html) | Pass | 2 / 2 |  |  |
 | [`ecmascript-binding/allow-shared.https.html`](https://wpt.fyi/results/webidl/ecmascript-binding/allow-shared.https.html) | Fail | 0 / 1 | TEST BUG, NOT IMPLEMENTED | the test expects `new ImageDecoder({ data, type: "invalid" })` not to throw, but the constructor throws a TypeError when the type is not a valid image MIME type (https://w3c.github.io/webcodecs/#valid-imagedecoderinit, step 1); `MIDIMessageEvent` (Web MIDI) |
 | [`ecmascript-binding/attributes-accessors-unique-function-objects.html`](https://wpt.fyi/results/webidl/ecmascript-binding/attributes-accessors-unique-function-objects.html) | Pass | 1 / 1 |  |  |

@@ -18,16 +18,16 @@ internal static class Binding_TrustedTypePolicyFactory<TAdapter, TValue> where T
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_emptyHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.Wrap(o.EmptyHtml); }
-    private static TValue Get_emptyScript(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.Wrap(o.EmptyScript); }
-    private static TValue Get_defaultPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.Wrap(o.DefaultPolicy); }
+    private static TValue Get_emptyHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.WrapFor(o, t, o.EmptyHtml); }
+    private static TValue Get_emptyScript(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.WrapFor(o, t, o.EmptyScript); }
+    private static TValue Get_defaultPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding); return r.WrapFor(o, t, o.DefaultPolicy); }
     private static TValue Op_createPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyFactory>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createPolicy", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicyOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TrustedTypePolicyOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_TrustedTypePolicyOptions(r, a[1]);
-        var result = o.CreatePolicy(a0, a1); return r.Wrap(result);
+        var result = o.CreatePolicy(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_isHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

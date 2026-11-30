@@ -42,7 +42,7 @@ internal static class Binding_MediaStreamTrack<TAdapter, TValue> where TAdapter 
     private static TValue Op_clone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.Clone(); return r.Wrap(result);
+        var result = o.Clone(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_stop(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

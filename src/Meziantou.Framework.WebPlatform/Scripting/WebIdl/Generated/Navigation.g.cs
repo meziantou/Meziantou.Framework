@@ -19,9 +19,9 @@ internal static class Binding_Navigation<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_currentEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.CurrentEntry); }
-    private static TValue Get_transition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.Transition); }
-    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.Activation); }
+    private static TValue Get_currentEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.CurrentEntry); }
+    private static TValue Get_transition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.Transition); }
+    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.Activation); }
     private static TValue Get_canGoBack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.FromBoolean(o.CanGoBack); }
     private static TValue Get_canGoForward(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.FromBoolean(o.CanGoForward); }
     private static TValue Get_onnavigate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "navigate");

@@ -18,9 +18,9 @@ internal static class Binding_Selection<TAdapter, TValue> where TAdapter : struc
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_anchorNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.Wrap(o.AnchorNode); }
+    private static TValue Get_anchorNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.WrapFor(o, t, o.AnchorNode); }
     private static TValue Get_anchorOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.FromNumber((double)o.AnchorOffset); }
-    private static TValue Get_focusNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.Wrap(o.FocusNode); }
+    private static TValue Get_focusNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.WrapFor(o, t, o.FocusNode); }
     private static TValue Get_focusOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.FromNumber((double)o.FocusOffset); }
     private static TValue Get_isCollapsed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.FromBoolean(o.IsCollapsed); }
     private static TValue Get_rangeCount(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding); return r.FromNumber((double)o.RangeCount); }
@@ -31,7 +31,7 @@ internal static class Binding_Selection<TAdapter, TValue> where TAdapter : struc
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Selection>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getRangeAt", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetRangeAt(a0); return r.Wrap(result);
+        var result = o.GetRangeAt(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_addRange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

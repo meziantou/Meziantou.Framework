@@ -20,7 +20,7 @@ internal static class Binding_CSSSkewY<TAdapter, TValue> where TAdapter : struct
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_ay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssSkewY>(t, Binding); return r.Wrap(o.Ay); }
+    private static TValue Get_ay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssSkewY>(t, Binding); return r.WrapFor(o, t, o.Ay); }
     private static void Set_ay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssSkewY>(t, Binding); var x = r.ToInterface<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(v, "CSSNumericValue"); o.Ay = x; }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

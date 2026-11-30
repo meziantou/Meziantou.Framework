@@ -19,11 +19,11 @@ internal static class Binding_SVGTextPositioningElement<TAdapter, TValue> where 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.Wrap(o.X); }
-    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.Wrap(o.Y); }
-    private static TValue Get_dx(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.Wrap(o.Dx); }
-    private static TValue Get_dy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.Wrap(o.Dy); }
-    private static TValue Get_rotate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.Wrap(o.Rotate); }
+    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.WrapFor(o, t, o.X); }
+    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.WrapFor(o, t, o.Y); }
+    private static TValue Get_dx(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.WrapFor(o, t, o.Dx); }
+    private static TValue Get_dy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.WrapFor(o, t, o.Dy); }
+    private static TValue Get_rotate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPositioningElement>(t, Binding); return r.WrapFor(o, t, o.Rotate); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x", Get_x, null);

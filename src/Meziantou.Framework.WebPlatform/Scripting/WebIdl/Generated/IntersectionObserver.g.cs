@@ -19,7 +19,7 @@ internal static class Binding_IntersectionObserver<TAdapter, TValue> where TAdap
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.Wrap(o.Root); }
+    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.WrapFor(o, t, o.Root); }
     private static TValue Get_rootMargin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromString(o.RootMargin); }
     private static TValue Get_scrollMargin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromString(o.ScrollMargin); }
     private static TValue Get_thresholds(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromFrozenArray(o.Thresholds, static (r, e) => r.FromNumber((double)e)); }

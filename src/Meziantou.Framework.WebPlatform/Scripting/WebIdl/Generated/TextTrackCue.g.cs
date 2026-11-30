@@ -19,7 +19,7 @@ internal static class Binding_TextTrackCue<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TextTrackCue>(t, Binding); return r.Wrap(o.Track); }
+    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TextTrackCue>(t, Binding); return r.WrapFor(o, t, o.Track); }
     private static TValue Get_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TextTrackCue>(t, Binding); return r.FromString(o.Id); }
     private static void Set_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TextTrackCue>(t, Binding); var x = r.ToDomString(v); o.Id = x; }
     private static TValue Get_startTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TextTrackCue>(t, Binding); return r.FromNumber((double)o.StartTime); }

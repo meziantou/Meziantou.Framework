@@ -1247,6 +1247,16 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (prototype is null && target is IRealmBoundPlatformObject { RealmWindow: { } realmWindow } && !ReferenceEquals(realmWindow, Window))
             return Agent.GetRealm(realmWindow).GetWrapper(target);
 
+        // An event created by the user agent is created in the relevant realm of its target
+        // (https://dom.spec.whatwg.org/#concept-event-create), whichever realm has the listener that gets it first, unless its
+        // realm is explicit: the two rules would otherwise send the event to each other's realm
+        if (prototype is null && target is Event { Target: { } eventTarget } and not IRealmBoundPlatformObject { RealmWindow: not null } && Agent.HasMultipleRealms
+            && (eventTarget switch { GlobalScope scope => scope, Node n => n.CreationRealmWindow, _ => eventTarget.RelevantGlobal }) is { } eventGlobal
+            && !ReferenceEquals(eventGlobal, GlobalScope) && Agent.TryGetRealm(eventGlobal) is { } eventRealm)
+        {
+            return eventRealm.GetWrapper(target);
+        }
+
         var binding = WebIdlBindings<TAdapter, TValue>.GetInterface(target.GetType()) ?? throw new InvalidOperationException($"The type '{target.GetType()}' is not an IDL interface");
         prototype ??= EnsureInterfaceObject(binding).Prototype;
         var wrapper = target switch
@@ -1771,6 +1781,30 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
     /// <summary>Returns the JavaScript object of a platform object, or null.</summary>
     internal TValue Wrap(object? value) => value is null ? Adapter.Null : GetWrapper(value);
+
+    /// <summary>
+    /// Returns the JavaScript object of a platform object returned by a member of <paramref name="owner"/>, whose JavaScript
+    /// object is <paramref name="thisValue"/>, or null. A new object is created in the relevant realm of the owner
+    /// (https://html.spec.whatwg.org/multipage/webappapis.html#concept-relevant-realm) rather than in the current realm, which
+    /// is the realm of the function (e.g. <c>Document.prototype.createRange</c> called on the document of a frame).
+    /// </summary>
+    internal TValue WrapFor(object owner, TValue thisValue, object? value)
+    {
+        if (value is null)
+            return Adapter.Null;
+
+        if (!Agent.HasMultipleRealms || value is Window)
+            return GetWrapper(value);
+
+        return TryGetExistingWrapper(value, out var wrapper) ? wrapper : GetOwnerRealm(owner, thisValue).GetWrapper(value);
+    }
+
+    private WebIdlRealm<TAdapter, TValue> GetOwnerRealm(object owner, TValue thisValue) => owner switch
+    {
+        GlobalScope global => Agent.TryGetRealm(global) ?? this,
+        Node { CreationRealmWindow: { } window } => Agent.TryGetRealm(window) ?? this,
+        _ => GetRelevantRealm(thisValue),
+    };
 
     internal TValue FromString(string? value) => value is null ? Adapter.Null : Adapter.FromString(value);
 

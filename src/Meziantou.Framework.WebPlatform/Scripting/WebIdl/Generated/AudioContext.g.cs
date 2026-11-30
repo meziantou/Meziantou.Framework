@@ -27,7 +27,7 @@ internal static class Binding_AudioContext<TAdapter, TValue> where TAdapter : st
     private static void Set_onsinkchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "sinkchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "error");
     private static void Set_onerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "error", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_playbackStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding); return r.Wrap(o.PlaybackStats); }
+    private static TValue Get_playbackStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding); return r.WrapFor(o, t, o.PlaybackStats); }
     private static TValue Op_getOutputTimestamp(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding);
@@ -60,26 +60,26 @@ internal static class Binding_AudioContext<TAdapter, TValue> where TAdapter : st
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createMediaElementSource", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(a[0], "HTMLMediaElement");
-        var result = o.CreateMediaElementSource(a0); return r.Wrap(result);
+        var result = o.CreateMediaElementSource(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createMediaStreamSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createMediaStreamSource", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(a[0], "MediaStream");
-        var result = o.CreateMediaStreamSource(a0); return r.Wrap(result);
+        var result = o.CreateMediaStreamSource(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createMediaStreamTrackSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createMediaStreamTrackSource", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(a[0], "MediaStreamTrack");
-        var result = o.CreateMediaStreamTrackSource(a0); return r.Wrap(result);
+        var result = o.CreateMediaStreamTrackSource(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createMediaStreamDestination(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioContext>(t, Binding);
-        var result = o.CreateMediaStreamDestination(); return r.Wrap(result);
+        var result = o.CreateMediaStreamDestination(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

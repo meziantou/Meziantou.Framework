@@ -20,8 +20,8 @@ internal static class Binding_SnapEvent<TAdapter, TValue> where TAdapter : struc
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_snapTargetBlock(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.SnapEvent>(t, Binding); return r.Wrap(o.SnapTargetBlock); }
-    private static TValue Get_snapTargetInline(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.SnapEvent>(t, Binding); return r.Wrap(o.SnapTargetInline); }
+    private static TValue Get_snapTargetBlock(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.SnapEvent>(t, Binding); return r.WrapFor(o, t, o.SnapTargetBlock); }
+    private static TValue Get_snapTargetInline(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.SnapEvent>(t, Binding); return r.WrapFor(o, t, o.SnapTargetInline); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "snapTargetBlock", Get_snapTargetBlock, null);

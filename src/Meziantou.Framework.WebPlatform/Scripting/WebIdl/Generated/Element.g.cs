@@ -27,14 +27,14 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
     private static void Set_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = r.ToDomString(v); o.Id = x; }
     private static TValue Get_className(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromString(o.ClassName); }
     private static void Set_className(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = r.ToDomString(v); o.ClassName = x; }
-    private static TValue Get_classList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.ClassList); }
+    private static TValue Get_classList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.ClassList); }
     private static TValue Get_slot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromString(o.Slot); }
     private static void Set_slot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = r.ToDomString(v); o.Slot = x; }
-    private static TValue Get_attributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.Attributes); }
-    private static TValue Get_shadowRoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.ShadowRoot); }
-    private static TValue Get_customElementRegistry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.CustomElementRegistry); }
-    private static TValue Get_part(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.Part); }
-    private static TValue Get_activeViewTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.ActiveViewTransition); }
+    private static TValue Get_attributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.Attributes); }
+    private static TValue Get_shadowRoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.ShadowRoot); }
+    private static TValue Get_customElementRegistry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.CustomElementRegistry); }
+    private static TValue Get_part(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.Part); }
+    private static TValue Get_activeViewTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.ActiveViewTransition); }
     private static TValue Get_scrollTop(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromNumber((double)o.ScrollTop); }
     private static void Set_scrollTop(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = r.ToDouble(v, restricted: false); o.ScrollTop = x; }
     private static TValue Get_scrollLeft(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromNumber((double)o.ScrollLeft); }
@@ -56,16 +56,16 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
     private static void Set_innerHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); if (r.Unwrap(v) is global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml platformObject0) { o.SetInnerHtml(platformObject0); return; } var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_3b9b89b1(r, v); if (!(x is null or string)) throw r.CreateTypeError("Cannot convert the value to String"); o.InnerHtml = (string)x!; }
     private static TValue Get_outerHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromString(o.OuterHtml); }
     private static void Set_outerHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); if (r.Unwrap(v) is global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml platformObject0) { o.SetOuterHtml(platformObject0); return; } var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_3b9b89b1(r, v); if (!(x is null or string)) throw r.CreateTypeError("Cannot convert the value to String"); o.OuterHtml = (string)x!; }
-    private static TValue Get_children(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.Children); }
-    private static TValue Get_firstElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.FirstElementChild); }
-    private static TValue Get_lastElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.LastElementChild); }
+    private static TValue Get_children(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.Children); }
+    private static TValue Get_firstElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.FirstElementChild); }
+    private static TValue Get_lastElementChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.LastElementChild); }
     private static TValue Get_childElementCount(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromNumber((double)o.ChildElementCount); }
-    private static TValue Get_previousElementSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.PreviousElementSibling); }
-    private static TValue Get_nextElementSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.NextElementSibling); }
-    private static TValue Get_assignedSlot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.AssignedSlot); }
+    private static TValue Get_previousElementSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.PreviousElementSibling); }
+    private static TValue Get_nextElementSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.NextElementSibling); }
+    private static TValue Get_assignedSlot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.AssignedSlot); }
     private static TValue Get_role(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromString(o.Role); }
     private static void Set_role(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (string?)null : r.ToDomString(v)); o.Role = x; }
-    private static TValue Get_ariaActiveDescendantElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.Wrap(o.AriaActiveDescendantElement); }
+    private static TValue Get_ariaActiveDescendantElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.WrapFor(o, t, o.AriaActiveDescendantElement); }
     private static void Set_ariaActiveDescendantElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.Element?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(v, "Element")); o.AriaActiveDescendantElement = x; }
     private static TValue Get_ariaAtomic(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); return r.FromString(o.AriaAtomic); }
     private static void Set_ariaAtomic(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (string?)null : r.ToDomString(v)); o.AriaAtomic = x; }
@@ -256,7 +256,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getAttributeNode", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetAttributeNode(a0); return r.Wrap(result);
+        var result = o.GetAttributeNode(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getAttributeNodeNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -264,42 +264,42 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         if (a.Length < 2) throw r.NotEnoughArguments("getAttributeNodeNS", 2, a.Length);
         var a0 = (r.IsNullOrUndefined(a[0]) ? (string?)null : r.ToDomString(a[0]));
         var a1 = r.ToDomString(a[1]);
-        var result = o.GetAttributeNodeNS(a0, a1); return r.Wrap(result);
+        var result = o.GetAttributeNodeNS(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setAttributeNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("setAttributeNode", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Attr>(a[0], "Attr");
-        var result = o.SetAttributeNode(a0); return r.Wrap(result);
+        var result = o.SetAttributeNode(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setAttributeNodeNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("setAttributeNodeNS", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Attr>(a[0], "Attr");
-        var result = o.SetAttributeNodeNS(a0); return r.Wrap(result);
+        var result = o.SetAttributeNodeNS(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_removeAttributeNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("removeAttributeNode", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Attr>(a[0], "Attr");
-        var result = o.RemoveAttributeNode(a0); return r.Wrap(result);
+        var result = o.RemoveAttributeNode(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_attachShadow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("attachShadow", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ShadowRootInit(r, a[0]);
-        var result = o.AttachShadow(a0); return r.Wrap(result);
+        var result = o.AttachShadow(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_closest(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("closest", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.Closest(a0); return r.Wrap(result);
+        var result = o.Closest(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_matches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -320,7 +320,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementsByTagName", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetElementsByTagName(a0); return r.Wrap(result);
+        var result = o.GetElementsByTagName(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getElementsByTagNameNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -328,14 +328,14 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         if (a.Length < 2) throw r.NotEnoughArguments("getElementsByTagNameNS", 2, a.Length);
         var a0 = (r.IsNullOrUndefined(a[0]) ? (string?)null : r.ToDomString(a[0]));
         var a1 = r.ToDomString(a[1]);
-        var result = o.GetElementsByTagNameNS(a0, a1); return r.Wrap(result);
+        var result = o.GetElementsByTagNameNS(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getElementsByClassName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementsByClassName", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetElementsByClassName(a0); return r.Wrap(result);
+        var result = o.GetElementsByClassName(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_insertAdjacentElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -343,7 +343,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         if (a.Length < 2) throw r.NotEnoughArguments("insertAdjacentElement", 2, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(a[1], "Element");
-        var result = o.InsertAdjacentElement(a0, a1); return r.Wrap(result);
+        var result = o.InsertAdjacentElement(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_insertAdjacentText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -358,37 +358,37 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("matchContainer", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.MatchContainer(a0); return r.Wrap(result);
+        var result = o.MatchContainer(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_pseudo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("pseudo", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.Pseudo(a0); return r.Wrap(result);
+        var result = o.Pseudo(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_computedStyleMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
-        var result = o.ComputedStyleMap(); return r.Wrap(result);
+        var result = o.ComputedStyleMap(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_startViewTransition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_7834526b(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_7834526b(r, a[0]);
-        if ((a0 is global::Meziantou.Framework.WebPlatform.Scripting.JsFunctionValue<TValue>)) { var result = o.StartViewTransition(WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_ViewTransitionUpdateCallback(r, ((global::Meziantou.Framework.WebPlatform.Scripting.JsFunctionValue<TValue>)a0!).Function)); return r.Wrap(result); }
-        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions)) { var result = o.StartViewTransition((global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions)a0!); return r.Wrap(result); }
+        if ((a0 is global::Meziantou.Framework.WebPlatform.Scripting.JsFunctionValue<TValue>)) { var result = o.StartViewTransition(WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_ViewTransitionUpdateCallback(r, ((global::Meziantou.Framework.WebPlatform.Scripting.JsFunctionValue<TValue>)a0!).Function)); return r.WrapFor(o, t, result); }
+        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions)) { var result = o.StartViewTransition((global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions)a0!); return r.WrapFor(o, t, result); }
         throw r.CreateTypeError("Failed to execute 'startViewTransition': the arguments are not supported");
     }
     private static TValue Op_getClientRects(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
-        var result = o.GetClientRects(); return r.Wrap(result);
+        var result = o.GetClientRects(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getBoundingClientRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
-        var result = o.GetBoundingClientRect(); return r.Wrap(result);
+        var result = o.GetBoundingClientRect(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_checkVisibility(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -587,7 +587,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomQuadInit(r, a[0]);
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertQuadFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertQuadFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_convertRectFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -596,7 +596,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DomRectReadOnly>(a[0], "DOMRectReadOnly");
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertRectFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertRectFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_convertPointFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -605,7 +605,7 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomPointInit(r, a[0]);
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertPointFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertPointFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_prepend(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -638,14 +638,14 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("querySelector", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.QuerySelector(a0); return r.Wrap(result);
+        var result = o.QuerySelector(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_querySelectorAll(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Element>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("querySelectorAll", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.QuerySelectorAll(a0); return r.Wrap(result);
+        var result = o.QuerySelectorAll(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_beforeHTML(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -738,8 +738,8 @@ internal static class Binding_Element<TAdapter, TValue> where TAdapter : struct,
         if (a.Length < 1) throw r.NotEnoughArguments("animate", 1, a.Length);
         var a0 = (r.IsNullOrUndefined(a[0]) ? (TValue?)null : r.ToObject(a[0]));
         var a1 = r.IsMissing(a, 1) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_ab78efec(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_ab78efec(r, a[1]);
-        if ((a1 is double)) { var result = o.Animate(r.ToKeyframes(a0), (double)a1!); return r.Wrap(result); }
-        if ((a1 is null or global::Meziantou.Framework.WebPlatform.Dom.KeyframeAnimationOptions)) { var result = o.Animate(r.ToKeyframes(a0), (global::Meziantou.Framework.WebPlatform.Dom.KeyframeAnimationOptions)a1!); return r.Wrap(result); }
+        if ((a1 is double)) { var result = o.Animate(r.ToKeyframes(a0), (double)a1!); return r.WrapFor(o, t, result); }
+        if ((a1 is null or global::Meziantou.Framework.WebPlatform.Dom.KeyframeAnimationOptions)) { var result = o.Animate(r.ToKeyframes(a0), (global::Meziantou.Framework.WebPlatform.Dom.KeyframeAnimationOptions)a1!); return r.WrapFor(o, t, result); }
         throw r.CreateTypeError("Failed to execute 'animate': the arguments are not supported");
     }
     private static TValue Op_getAnimations(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

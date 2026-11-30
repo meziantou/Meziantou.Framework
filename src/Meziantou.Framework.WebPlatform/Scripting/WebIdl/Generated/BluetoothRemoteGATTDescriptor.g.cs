@@ -18,7 +18,7 @@ internal static class Binding_BluetoothRemoteGATTDescriptor<TAdapter, TValue> wh
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_characteristic(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattDescriptor>(t, Binding); return r.Wrap(o.Characteristic); }
+    private static TValue Get_characteristic(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattDescriptor>(t, Binding); return r.WrapFor(o, t, o.Characteristic); }
     private static TValue Get_uuid(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattDescriptor>(t, Binding); return r.FromString(o.Uuid); }
     private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattDescriptor>(t, Binding); return r.ToJs((object?)o.ValueView); }
     private static TValue Op_readValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

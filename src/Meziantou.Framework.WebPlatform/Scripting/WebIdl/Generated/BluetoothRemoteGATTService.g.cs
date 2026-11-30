@@ -19,7 +19,7 @@ internal static class Binding_BluetoothRemoteGATTService<TAdapter, TValue> where
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding); return r.Wrap(o.Device); }
+    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding); return r.WrapFor(o, t, o.Device); }
     private static TValue Get_uuid(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding); return r.FromString(o.Uuid); }
     private static TValue Get_isPrimary(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattService>(t, Binding); return r.FromBoolean(o.IsPrimary); }
     private static TValue Get_oncharacteristicvaluechanged(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "characteristicvaluechanged");

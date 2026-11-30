@@ -18,10 +18,10 @@ internal static class Binding_StorageAccessHandle<TAdapter, TValue> where TAdapt
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_sessionStorage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.Wrap(o.SessionStorage); }
-    private static TValue Get_localStorage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.Wrap(o.LocalStorage); }
-    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.Wrap(o.IndexedDB); }
-    private static TValue Get_locks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.Wrap(o.Locks); }
+    private static TValue Get_sessionStorage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.WrapFor(o, t, o.SessionStorage); }
+    private static TValue Get_localStorage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.WrapFor(o, t, o.LocalStorage); }
+    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.WrapFor(o, t, o.IndexedDB); }
+    private static TValue Get_locks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding); return r.WrapFor(o, t, o.Locks); }
     private static TValue Op_getDirectory(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding);
@@ -53,7 +53,7 @@ internal static class Binding_StorageAccessHandle<TAdapter, TValue> where TAdapt
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("BroadcastChannel", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.CreateBroadcastChannel(a0); return r.Wrap(result);
+        var result = o.CreateBroadcastChannel(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_SharedWorker(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -61,8 +61,8 @@ internal static class Binding_StorageAccessHandle<TAdapter, TValue> where TAdapt
         if (a.Length < 1) throw r.NotEnoughArguments("SharedWorker", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_f2a21dfd(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToUnion_f2a21dfd(r, a[1]);
-        if ((a1 is null or string)) { var result = o.CreateSharedWorker(a0, (string)a1!); return r.Wrap(result); }
-        if ((a1 is null or global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions)) { var result = o.CreateSharedWorker(a0, (global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions)a1!); return r.Wrap(result); }
+        if ((a1 is null or string)) { var result = o.CreateSharedWorker(a0, (string)a1!); return r.WrapFor(o, t, result); }
+        if ((a1 is null or global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions)) { var result = o.CreateSharedWorker(a0, (global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions)a1!); return r.WrapFor(o, t, result); }
         throw r.CreateTypeError("Failed to execute 'SharedWorker': the arguments are not supported");
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

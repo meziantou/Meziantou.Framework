@@ -23,14 +23,14 @@ internal static class Binding_Node<TAdapter, TValue> where TAdapter : struct, gl
     private static TValue Get_nodeName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.FromString(o.NodeName); }
     private static TValue Get_baseURI(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.FromString(o.BaseUri); }
     private static TValue Get_isConnected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.FromBoolean(o.IsConnected); }
-    private static TValue Get_ownerDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.OwnerDocument); }
-    private static TValue Get_parentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.ParentNode); }
-    private static TValue Get_parentElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.ParentElement); }
-    private static TValue Get_childNodes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.ChildNodes); }
-    private static TValue Get_firstChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.FirstChild); }
-    private static TValue Get_lastChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.LastChild); }
-    private static TValue Get_previousSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.PreviousSibling); }
-    private static TValue Get_nextSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.Wrap(o.NextSibling); }
+    private static TValue Get_ownerDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.OwnerDocument); }
+    private static TValue Get_parentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.ParentNode); }
+    private static TValue Get_parentElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.ParentElement); }
+    private static TValue Get_childNodes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.ChildNodes); }
+    private static TValue Get_firstChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.FirstChild); }
+    private static TValue Get_lastChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.LastChild); }
+    private static TValue Get_previousSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.PreviousSibling); }
+    private static TValue Get_nextSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.WrapFor(o, t, o.NextSibling); }
     private static TValue Get_nodeValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.FromString(o.NodeValue); }
     private static void Set_nodeValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (string?)null : r.ToDomString(v)); o.NodeValue = x; }
     private static TValue Get_textContent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding); return r.FromString(o.TextContent); }
@@ -39,7 +39,7 @@ internal static class Binding_Node<TAdapter, TValue> where TAdapter : struct, gl
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.GetRootNodeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetRootNodeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_GetRootNodeOptions(r, a[0]);
-        var result = o.GetRootNode(a0); return r.Wrap(result);
+        var result = o.GetRootNode(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_hasChildNodes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -55,7 +55,7 @@ internal static class Binding_Node<TAdapter, TValue> where TAdapter : struct, gl
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (bool)false : r.ToBoolean(a[0]);
-        var result = o.CloneNode(a0); return r.Wrap(result);
+        var result = o.CloneNode(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_isEqualNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -112,14 +112,14 @@ internal static class Binding_Node<TAdapter, TValue> where TAdapter : struct, gl
         if (a.Length < 2) throw r.NotEnoughArguments("insertBefore", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
         var a1 = (r.IsNullOrUndefined(a[1]) ? (global::Meziantou.Framework.WebPlatform.Dom.Node?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[1], "Node"));
-        var result = o.InsertBefore(a0, a1); return r.Wrap(result);
+        var result = o.InsertBefore(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_appendChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("appendChild", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
-        var result = o.AppendChild(a0); return r.Wrap(result);
+        var result = o.AppendChild(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_replaceChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -127,14 +127,14 @@ internal static class Binding_Node<TAdapter, TValue> where TAdapter : struct, gl
         if (a.Length < 2) throw r.NotEnoughArguments("replaceChild", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
         var a1 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[1], "Node");
-        var result = o.ReplaceChild(a0, a1); return r.Wrap(result);
+        var result = o.ReplaceChild(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_removeChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Node>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("removeChild", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
-        var result = o.RemoveChild(a0); return r.Wrap(result);
+        var result = o.RemoveChild(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

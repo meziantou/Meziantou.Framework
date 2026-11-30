@@ -21,7 +21,7 @@ internal static class Binding_CSSKeyframeRule<TAdapter, TValue> where TAdapter :
 
     private static TValue Get_keyText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframeRule>(t, Binding); return r.FromString(o.KeyText); }
     private static void Set_keyText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframeRule>(t, Binding); var x = r.ToDomString(v); o.KeyText = x; }
-    private static TValue Get_style(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframeRule>(t, Binding); return r.Wrap(o.Style); }
+    private static TValue Get_style(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframeRule>(t, Binding); return r.WrapFor(o, t, o.Style); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "keyText", Get_keyText, Set_keyText);

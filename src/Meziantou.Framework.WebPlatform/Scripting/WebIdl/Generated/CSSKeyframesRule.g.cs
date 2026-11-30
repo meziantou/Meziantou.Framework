@@ -22,7 +22,7 @@ internal static class Binding_CSSKeyframesRule<TAdapter, TValue> where TAdapter 
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding); return r.FromString(o.Name); }
     private static void Set_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding); var x = r.ToDomString(v); o.Name = x; }
-    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding); return r.Wrap(o.CssRules); }
+    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding); return r.WrapFor(o, t, o.CssRules); }
     private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding); return r.FromNumber((double)o.Length); }
     private static TValue Op_appendRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -43,7 +43,7 @@ internal static class Binding_CSSKeyframesRule<TAdapter, TValue> where TAdapter 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssKeyframesRule>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("findRule", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.FindRule(a0); return r.Wrap(result);
+        var result = o.FindRule(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

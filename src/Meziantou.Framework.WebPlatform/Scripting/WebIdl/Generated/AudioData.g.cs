@@ -43,7 +43,7 @@ internal static class Binding_AudioData<TAdapter, TValue> where TAdapter : struc
     private static TValue Op_clone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.AudioData>(t, Binding);
-        var result = o.Clone(); return r.Wrap(result);
+        var result = o.Clone(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -20,7 +20,7 @@ internal static class Binding_Range<TAdapter, TValue> where TAdapter : struct, g
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_commonAncestorContainer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding); return r.Wrap(o.CommonAncestorContainer); }
+    private static TValue Get_commonAncestorContainer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding); return r.WrapFor(o, t, o.CommonAncestorContainer); }
     private static TValue Op_setStart(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
@@ -101,12 +101,12 @@ internal static class Binding_Range<TAdapter, TValue> where TAdapter : struct, g
     private static TValue Op_extractContents(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
-        var result = o.ExtractContents(); return r.Wrap(result);
+        var result = o.ExtractContents(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_cloneContents(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
-        var result = o.CloneContents(); return r.Wrap(result);
+        var result = o.CloneContents(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_insertNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -125,7 +125,7 @@ internal static class Binding_Range<TAdapter, TValue> where TAdapter : struct, g
     private static TValue Op_cloneRange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
-        var result = o.CloneRange(); return r.Wrap(result);
+        var result = o.CloneRange(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_detach(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -158,20 +158,20 @@ internal static class Binding_Range<TAdapter, TValue> where TAdapter : struct, g
     private static TValue Op_getClientRects(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
-        var result = o.GetClientRects(); return r.Wrap(result);
+        var result = o.GetClientRects(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getBoundingClientRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
-        var result = o.GetBoundingClientRect(); return r.Wrap(result);
+        var result = o.GetBoundingClientRect(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createContextualFragment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createContextualFragment", 1, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_74895ea7(r, a[0]);
-        if ((a0 is null or string)) { var result = o.CreateContextualFragment((string)a0!); return r.Wrap(result); }
-        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)) { var result = o.CreateContextualFragment((global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)a0!); return r.Wrap(result); }
+        if ((a0 is null or string)) { var result = o.CreateContextualFragment((string)a0!); return r.WrapFor(o, t, result); }
+        if ((a0 is null or global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)) { var result = o.CreateContextualFragment((global::Meziantou.Framework.WebPlatform.Dom.TrustedHtml)a0!); return r.WrapFor(o, t, result); }
         throw r.CreateTypeError("Failed to execute 'createContextualFragment': the arguments are not supported");
     }
     private static TValue Op_toString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a) => r.Adapter.FromString(r.This<global::Meziantou.Framework.WebPlatform.Dom.Range>(t, Binding).ToString() ?? "");

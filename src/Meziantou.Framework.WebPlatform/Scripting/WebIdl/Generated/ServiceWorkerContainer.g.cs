@@ -19,7 +19,7 @@ internal static class Binding_ServiceWorkerContainer<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_controller(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.Wrap(o.Controller); }
+    private static TValue Get_controller(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.WrapFor(o, t, o.Controller); }
     private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerContainer>(t, Binding); return r.ToPromise(o.Ready, static (r, value) => r.Wrap(value)); }
     private static TValue Get_oncontrollerchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "controllerchange");
     private static void Set_oncontrollerchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "controllerchange", v, isOnBeforeUnloadEventHandler: false);

@@ -127,7 +127,7 @@ public sealed class ServiceWorkerContainer : EventTarget
         }
 
         var promise = new TaskCompletionSource<ServiceWorkerRegistration>();
-        var parsedScriptUrl = UrlParser.Parse(compliantScriptUrl, _global.ApiBaseUrl);
+        var parsedScriptUrl = UrlParser.Parse(compliantScriptUrl, _global.ApiBaseUrl)?.FromScript();
         var scopeUrl = options.Scope is { } scope ? UrlParser.Parse(scope, _global.ApiBaseUrl) : null;
         StartRegister(options.Scope is not null, scopeUrl, parsedScriptUrl, promise, options.Type, options.UpdateViaCache);
         return promise.Task;

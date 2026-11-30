@@ -28,7 +28,7 @@ internal static class Binding_GlyphRun<TAdapter, TValue> where TAdapter : struct
     private static TValue Op_textMetrics(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CanvasGlyphRun>(t, Binding);
-        var result = o.GetTextMetrics(); return r.Wrap(result);
+        var result = o.GetTextMetrics(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

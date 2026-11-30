@@ -18,7 +18,7 @@ internal static class Binding_LayoutChild<TAdapter, TValue> where TAdapter : str
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_styleMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding); return r.Wrap(o.StyleMap); }
+    private static TValue Get_styleMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding); return r.WrapFor(o, t, o.StyleMap); }
     private static TValue Op_intrinsicSizes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutChild>(t, Binding);

@@ -25,7 +25,7 @@ internal static class Binding_LayoutFragment<TAdapter, TValue> where TAdapter : 
     private static TValue Get_blockOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutFragment>(t, Binding); return r.FromNumber((double)o.BlockOffset); }
     private static void Set_blockOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutFragment>(t, Binding); var x = r.ToDouble(v, restricted: true); o.BlockOffset = x; }
     private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutFragment>(t, Binding); return o.Data is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
-    private static TValue Get_breakToken(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutFragment>(t, Binding); return r.Wrap(o.BreakToken); }
+    private static TValue Get_breakToken(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LayoutFragment>(t, Binding); return r.WrapFor(o, t, o.BreakToken); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "inlineSize", Get_inlineSize, null);

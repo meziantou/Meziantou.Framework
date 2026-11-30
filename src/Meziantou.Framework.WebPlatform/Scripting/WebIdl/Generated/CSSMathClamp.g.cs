@@ -20,9 +20,9 @@ internal static class Binding_CSSMathClamp<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_lower(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.Wrap(o.Lower); }
-    private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.Wrap(o.Value); }
-    private static TValue Get_upper(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.Wrap(o.Upper); }
+    private static TValue Get_lower(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.WrapFor(o, t, o.Lower); }
+    private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.WrapFor(o, t, o.Value); }
+    private static TValue Get_upper(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssMathClamp>(t, Binding); return r.WrapFor(o, t, o.Upper); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "lower", Get_lower, null);

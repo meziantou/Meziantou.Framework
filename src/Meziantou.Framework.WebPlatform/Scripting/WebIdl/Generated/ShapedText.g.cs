@@ -61,7 +61,7 @@ internal static class Binding_ShapedText<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("actualBoundingBox", 2, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.ActualBoundingBox(a0, a1); return r.Wrap(result);
+        var result = o.ActualBoundingBox(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_advanceToPosition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

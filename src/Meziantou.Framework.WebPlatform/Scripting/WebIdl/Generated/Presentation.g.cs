@@ -18,9 +18,9 @@ internal static class Binding_Presentation<TAdapter, TValue> where TAdapter : st
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_defaultRequest(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Presentation>(t, Binding); return r.Wrap(o.DefaultRequest); }
+    private static TValue Get_defaultRequest(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Presentation>(t, Binding); return r.WrapFor(o, t, o.DefaultRequest); }
     private static void Set_defaultRequest(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Presentation>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.PresentationRequest?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.PresentationRequest>(v, "PresentationRequest")); o.DefaultRequest = x; }
-    private static TValue Get_receiver(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Presentation>(t, Binding); return r.Wrap(o.Receiver); }
+    private static TValue Get_receiver(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Presentation>(t, Binding); return r.WrapFor(o, t, o.Receiver); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "defaultRequest", Get_defaultRequest, Set_defaultRequest);

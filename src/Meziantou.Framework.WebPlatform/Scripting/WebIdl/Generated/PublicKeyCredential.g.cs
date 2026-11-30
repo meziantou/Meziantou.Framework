@@ -20,7 +20,7 @@ internal static class Binding_PublicKeyCredential<TAdapter, TValue> where TAdapt
     };
 
     private static TValue Get_rawId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.ToJs((object?)o.RawIdBuffer); }
-    private static TValue Get_response(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.Wrap(o.Response); }
+    private static TValue Get_response(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.WrapFor(o, t, o.Response); }
     private static TValue Get_authenticatorAttachment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredential>(t, Binding); return r.FromString(o.AuthenticatorAttachment); }
     private static TValue Op_getClientExtensionResults(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

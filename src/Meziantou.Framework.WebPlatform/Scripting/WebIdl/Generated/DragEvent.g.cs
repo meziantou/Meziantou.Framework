@@ -20,7 +20,7 @@ internal static class Binding_DragEvent<TAdapter, TValue> where TAdapter : struc
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_dataTransfer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DragEvent>(t, Binding); return r.Wrap(o.DataTransfer); }
+    private static TValue Get_dataTransfer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DragEvent>(t, Binding); return r.WrapFor(o, t, o.DataTransfer); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "dataTransfer", Get_dataTransfer, null);

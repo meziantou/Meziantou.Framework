@@ -357,7 +357,7 @@ public sealed partial class Window : GlobalScope
         Urls.UrlRecord? urlRecord = null;
         if (url.Length > 0)
         {
-            urlRecord = Html.Reflection.EncodingParseUrl(sourceDocument, url) ?? throw DomException.Syntax($"The URL '{url}' is invalid");
+            urlRecord = Html.Reflection.EncodingParseUrl(sourceDocument, url)?.FromScript() ?? throw DomException.Syntax($"The URL '{url}' is invalid");
         }
 
         if (target.Length == 0)

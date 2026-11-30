@@ -21,7 +21,7 @@ internal static class Binding_NavigationCurrentEntryChangeEvent<TAdapter, TValue
     };
 
     private static TValue Get_navigationType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationCurrentEntryChangeEvent>(t, Binding); return (o.NavigationType.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_NavigationType(o.NavigationType.GetValueOrDefault())) : r.Adapter.Null); }
-    private static TValue Get_from(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationCurrentEntryChangeEvent>(t, Binding); return r.Wrap(o.From); }
+    private static TValue Get_from(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationCurrentEntryChangeEvent>(t, Binding); return r.WrapFor(o, t, o.From); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "navigationType", Get_navigationType, null);

@@ -20,9 +20,9 @@ internal static class Binding_DeviceMotionEvent<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_acceleration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.Wrap(o.Acceleration); }
-    private static TValue Get_accelerationIncludingGravity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.Wrap(o.AccelerationIncludingGravity); }
-    private static TValue Get_rotationRate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.Wrap(o.RotationRate); }
+    private static TValue Get_acceleration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.WrapFor(o, t, o.Acceleration); }
+    private static TValue Get_accelerationIncludingGravity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.WrapFor(o, t, o.AccelerationIncludingGravity); }
+    private static TValue Get_rotationRate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.WrapFor(o, t, o.RotationRate); }
     private static TValue Get_interval(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceMotionEvent>(t, Binding); return r.FromNumber((double)o.Interval); }
     private static TValue Op_requestPermission_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

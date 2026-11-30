@@ -20,7 +20,7 @@ internal static class Binding_CSSHWB<TAdapter, TValue> where TAdapter : struct, 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_h(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssHwb>(t, Binding); return r.Wrap(o.H); }
+    private static TValue Get_h(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssHwb>(t, Binding); return r.WrapFor(o, t, o.H); }
     private static void Set_h(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssHwb>(t, Binding); var x = r.ToInterface<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssNumericValue>(v, "CSSNumericValue"); o.H = x; }
     private static TValue Get_w(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssHwb>(t, Binding); return r.ToJs((object?)o.W); }
     private static void Set_w(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssHwb>(t, Binding); var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_d6b8dadd(r, v); o.W = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Css_TypedOm_CssNumberish(r, x); }

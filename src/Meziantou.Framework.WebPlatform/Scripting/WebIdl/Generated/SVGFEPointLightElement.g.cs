@@ -19,9 +19,9 @@ internal static class Binding_SVGFEPointLightElement<TAdapter, TValue> where TAd
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.Wrap(o.X); }
-    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.Wrap(o.Y); }
-    private static TValue Get_z(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.Wrap(o.Z); }
+    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.WrapFor(o, t, o.X); }
+    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.WrapFor(o, t, o.Y); }
+    private static TValue Get_z(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEPointLightElement>(t, Binding); return r.WrapFor(o, t, o.Z); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x", Get_x, null);

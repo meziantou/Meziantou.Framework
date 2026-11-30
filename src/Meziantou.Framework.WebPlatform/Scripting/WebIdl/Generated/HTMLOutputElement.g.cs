@@ -19,8 +19,8 @@ internal static class Binding_HTMLOutputElement<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_htmlFor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.Wrap(o.HtmlFor); }
-    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.Wrap(o.Form); }
+    private static TValue Get_htmlFor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.WrapFor(o, t, o.HtmlFor); }
+    private static TValue Get_form(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.WrapFor(o, t, o.Form); }
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.FromString(o.Name); }
     private static void Set_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); var x = r.ToDomString(v); o.Name = x; }
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.FromString(o.Type); }
@@ -29,9 +29,9 @@ internal static class Binding_HTMLOutputElement<TAdapter, TValue> where TAdapter
     private static TValue Get_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.FromString(o.Value); }
     private static void Set_value(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); var x = r.ToDomString(v); o.Value = x; }
     private static TValue Get_willValidate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.FromBoolean(o.WillValidate); }
-    private static TValue Get_validity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.Wrap(o.Validity); }
+    private static TValue Get_validity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.WrapFor(o, t, o.Validity); }
     private static TValue Get_validationMessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.FromString(o.ValidationMessage); }
-    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.Wrap(o.Labels); }
+    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding); return r.WrapFor(o, t, o.Labels); }
     private static TValue Op_checkValidity(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlOutputElement>(t, Binding);

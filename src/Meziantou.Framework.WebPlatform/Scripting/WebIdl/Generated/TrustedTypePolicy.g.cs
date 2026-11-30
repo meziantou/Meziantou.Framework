@@ -25,7 +25,7 @@ internal static class Binding_TrustedTypePolicy<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("createHTML", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = new global::System.Collections.Generic.List<object?>(); for (var i = 1; i < a.Length; i++) { a1.Add(r.ToAny(a[i])); }
-        var result = o.CreateHtml(a0, a1.ToArray()); return r.Wrap(result);
+        var result = o.CreateHtml(a0, a1.ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createScript(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -33,7 +33,7 @@ internal static class Binding_TrustedTypePolicy<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("createScript", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = new global::System.Collections.Generic.List<object?>(); for (var i = 1; i < a.Length; i++) { a1.Add(r.ToAny(a[i])); }
-        var result = o.CreateScript(a0, a1.ToArray()); return r.Wrap(result);
+        var result = o.CreateScript(a0, a1.ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createScriptURL(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -41,14 +41,14 @@ internal static class Binding_TrustedTypePolicy<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("createScriptURL", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = new global::System.Collections.Generic.List<object?>(); for (var i = 1; i < a.Length; i++) { a1.Add(r.ToAny(a[i])); }
-        var result = o.CreateScriptUrl(a0, a1.ToArray()); return r.Wrap(result);
+        var result = o.CreateScriptUrl(a0, a1.ToArray()); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createParserOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TrustedTypePolicy>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.SetHtmlUnsafeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SetHtmlUnsafeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SetHtmlUnsafeOptions(r, a[0]);
         var a1 = new global::System.Collections.Generic.List<object?>(); for (var i = 1; i < a.Length; i++) { a1.Add(r.ToAny(a[i])); }
-        var result = o.CreateParserOptions(a0, a1.ToArray()); return r.Wrap(result);
+        var result = o.CreateParserOptions(a0, a1.ToArray()); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

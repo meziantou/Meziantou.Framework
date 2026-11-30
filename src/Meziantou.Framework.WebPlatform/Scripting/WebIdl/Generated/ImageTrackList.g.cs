@@ -22,7 +22,7 @@ internal static class Binding_ImageTrackList<TAdapter, TValue> where TAdapter : 
     private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageTrackList>(t, Binding); return r.ToPromise(o.Ready); }
     private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageTrackList>(t, Binding); return r.FromNumber((double)o.Length); }
     private static TValue Get_selectedIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageTrackList>(t, Binding); return r.FromNumber((double)o.SelectedIndex); }
-    private static TValue Get_selectedTrack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageTrackList>(t, Binding); return r.Wrap(o.SelectedTrack); }
+    private static TValue Get_selectedTrack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageTrackList>(t, Binding); return r.WrapFor(o, t, o.SelectedTrack); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "ready", Get_ready, null, returnsPromise: true);

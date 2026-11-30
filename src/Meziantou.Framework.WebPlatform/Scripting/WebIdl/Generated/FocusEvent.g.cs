@@ -20,7 +20,7 @@ internal static class Binding_FocusEvent<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_relatedTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FocusEvent>(t, Binding); return r.Wrap(o.RelatedTarget); }
+    private static TValue Get_relatedTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FocusEvent>(t, Binding); return r.WrapFor(o, t, o.RelatedTarget); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "relatedTarget", Get_relatedTarget, null);

@@ -19,7 +19,7 @@ internal static class Binding_InteractionContentfulPaint<TAdapter, TValue> where
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_largestContentfulPaint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InteractionContentfulPaint>(t, Binding); return r.Wrap(o.LargestContentfulPaint); }
+    private static TValue Get_largestContentfulPaint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InteractionContentfulPaint>(t, Binding); return r.WrapFor(o, t, o.LargestContentfulPaint); }
     private static TValue Get_interactionId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InteractionContentfulPaint>(t, Binding); return r.FromNumber((double)o.InteractionId); }
     private static TValue Get_paintTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InteractionContentfulPaint>(t, Binding); return r.FromNumber((double)o.PaintTime); }
     private static TValue Get_presentationTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InteractionContentfulPaint>(t, Binding); return (o.PresentationTime.HasValue ? r.FromNumber((double)o.PresentationTime.GetValueOrDefault()) : r.Adapter.Null); }

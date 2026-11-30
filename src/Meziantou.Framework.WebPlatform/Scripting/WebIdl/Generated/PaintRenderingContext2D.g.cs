@@ -108,7 +108,7 @@ internal static class Binding_PaintRenderingContext2D<TAdapter, TValue> where TA
     private static TValue Op_getTransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaintRenderingContext2D>(t, Binding);
-        var result = o.GetTransform(); return r.Wrap(result);
+        var result = o.GetTransform(); return r.WrapFor(o, t, result);
     }
     private static readonly global::Meziantou.Framework.WebPlatform.Scripting.OverloadInfo[] Op_setTransform_Overloads = [new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] { new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unrestricted double", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false) }), new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] { new("DOMMatrix2DInit", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Dictionary, new global::System.Type[] {  }, true, false) })];
     private static TValue Op_setTransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -149,7 +149,7 @@ internal static class Binding_PaintRenderingContext2D<TAdapter, TValue> where TA
         var a1 = r.ToDouble(a[1], restricted: true);
         var a2 = r.ToDouble(a[2], restricted: true);
         var a3 = r.ToDouble(a[3], restricted: true);
-        var result = o.CreateLinearGradient(a0, a1, a2, a3); return r.Wrap(result);
+        var result = o.CreateLinearGradient(a0, a1, a2, a3); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createRadialGradient(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -161,7 +161,7 @@ internal static class Binding_PaintRenderingContext2D<TAdapter, TValue> where TA
         var a3 = r.ToDouble(a[3], restricted: true);
         var a4 = r.ToDouble(a[4], restricted: true);
         var a5 = r.ToDouble(a[5], restricted: true);
-        var result = o.CreateRadialGradient(a0, a1, a2, a3, a4, a5); return r.Wrap(result);
+        var result = o.CreateRadialGradient(a0, a1, a2, a3, a4, a5); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createConicGradient(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -170,7 +170,7 @@ internal static class Binding_PaintRenderingContext2D<TAdapter, TValue> where TA
         var a0 = r.ToDouble(a[0], restricted: true);
         var a1 = r.ToDouble(a[1], restricted: true);
         var a2 = r.ToDouble(a[2], restricted: true);
-        var result = o.CreateConicGradient(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateConicGradient(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createPattern(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -178,7 +178,7 @@ internal static class Binding_PaintRenderingContext2D<TAdapter, TValue> where TA
         if (a.Length < 2) throw r.NotEnoughArguments("createPattern", 2, a.Length);
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_b083e7a4(r, a[0]);
         var a1 = r.ToDomString(a[1], legacyNullToEmptyString: true);
-        var result = o.CreatePattern(a0, a1); return r.Wrap(result);
+        var result = o.CreatePattern(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_clearRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

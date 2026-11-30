@@ -39,7 +39,7 @@ internal static class Binding_OffscreenCanvas<TAdapter, TValue> where TAdapter :
     private static TValue Op_transferToImageBitmap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas>(t, Binding);
-        var result = o.TransferToImageBitmap(); return r.Wrap(result);
+        var result = o.TransferToImageBitmap(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_convertToBlob(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

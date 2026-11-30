@@ -32,7 +32,7 @@ internal static class Binding_FontFaceSet<TAdapter, TValue> where TAdapter : str
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSet>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("add", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Css.Om.FontFace>(a[0], "FontFace");
-        var result = o.Add(a0); return r.Wrap(result);
+        var result = o.Add(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_delete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

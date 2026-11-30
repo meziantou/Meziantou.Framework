@@ -251,7 +251,18 @@ public static partial class WebPlatformFuzzTargets
         foreach (var context in new[] { "body", "template", "table", "select", "svg", "textarea" })
         {
             var element = context == "svg" ? document.CreateElementNS("http://www.w3.org/2000/svg", "svg") : document.CreateElement(context);
-            _ = parser.ParseFragment(input, element).ChildNodes.Length;
+            var fragment = parser.ParseFragment(input, element);
+
+            // The children can be removed while they are enumerated
+            var childCount = fragment.ChildNodes.Count;
+            foreach (var child in fragment.ChildNodes)
+            {
+                fragment.RemoveChild(child);
+                childCount--;
+            }
+
+            FuzzAssert.Equal(0, childCount, "The enumeration does not return each child");
+            FuzzAssert.True(fragment.FirstChild is null, "The enumeration does not return each child");
         }
 
         // The tag id of each element is the one of a linear search of the well-known names (the parser looks up the name in a
@@ -445,6 +456,27 @@ public static partial class WebPlatformFuzzTargets
 
         Serialize(new DomParser().ParseFromString(input, DomParserSupportedType.ApplicationXml));
         Serialize(new DomParser().ParseFromString(input, DomParserSupportedType.ImageSvgXml));
+
+        // A CDATA section that the well-formed serialization accepts is parsed as the same text, except its newlines
+        var cdataDocument = XmlDocumentParser.ParseDocument("<root/>");
+        var cdata = cdataDocument.CreateCDataSection("");
+        cdata.Data = input;
+        cdataDocument.DocumentElement!.AppendChild(cdata);
+        string? markup = null;
+        try
+        {
+            markup = cdataDocument.DocumentElement.OuterHtml;
+        }
+        catch (DomException)
+        {
+            // The data has "]]>" or characters that are not allowed in XML
+        }
+
+        if (markup is not null)
+        {
+            var expected = input.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            FuzzAssert.Equal(expected, XmlDocumentParser.ParseDocument(markup).DocumentElement!.TextContent, $"The CDATA section of {FuzzAssert.Format(input)}");
+        }
 
         static void Serialize(Document document)
         {

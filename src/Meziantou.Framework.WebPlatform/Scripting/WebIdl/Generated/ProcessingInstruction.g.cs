@@ -21,7 +21,7 @@ internal static class Binding_ProcessingInstruction<TAdapter, TValue> where TAda
     };
 
     private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ProcessingInstruction>(t, Binding); return r.FromString(o.Target); }
-    private static TValue Get_sheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ProcessingInstruction>(t, Binding); return r.Wrap(o.Sheet); }
+    private static TValue Get_sheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ProcessingInstruction>(t, Binding); return r.WrapFor(o, t, o.Sheet); }
     private static TValue Op_hasAttributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ProcessingInstruction>(t, Binding);

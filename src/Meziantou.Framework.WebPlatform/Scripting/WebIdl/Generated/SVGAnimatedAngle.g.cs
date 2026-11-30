@@ -18,8 +18,8 @@ internal static class Binding_SVGAnimatedAngle<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_baseVal(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgAnimatedAngle>(t, Binding); return r.Wrap(o.BaseVal); }
-    private static TValue Get_animVal(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgAnimatedAngle>(t, Binding); return r.Wrap(o.AnimVal); }
+    private static TValue Get_baseVal(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgAnimatedAngle>(t, Binding); return r.WrapFor(o, t, o.BaseVal); }
+    private static TValue Get_animVal(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgAnimatedAngle>(t, Binding); return r.WrapFor(o, t, o.AnimVal); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "baseVal", Get_baseVal, null);

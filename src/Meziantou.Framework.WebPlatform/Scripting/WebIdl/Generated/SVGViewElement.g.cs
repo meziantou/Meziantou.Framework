@@ -19,8 +19,8 @@ internal static class Binding_SVGViewElement<TAdapter, TValue> where TAdapter : 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_viewBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgViewElement>(t, Binding); return r.Wrap(o.ViewBox); }
-    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgViewElement>(t, Binding); return r.Wrap(o.PreserveAspectRatio); }
+    private static TValue Get_viewBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgViewElement>(t, Binding); return r.WrapFor(o, t, o.ViewBox); }
+    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgViewElement>(t, Binding); return r.WrapFor(o, t, o.PreserveAspectRatio); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "viewBox", Get_viewBox, null);

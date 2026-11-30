@@ -26,7 +26,7 @@ internal static class Binding_PerformanceSoftNavigation<TAdapter, TValue> where 
     private static TValue Op_getLargestInteractionContentfulPaint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceSoftNavigation>(t, Binding);
-        var result = o.GetLargestInteractionContentfulPaint(); return r.Wrap(result);
+        var result = o.GetLargestInteractionContentfulPaint(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_toJSON(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

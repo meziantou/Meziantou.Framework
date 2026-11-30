@@ -25,7 +25,7 @@ internal static class Binding_DOMImplementation<TAdapter, TValue> where TAdapter
         var a0 = r.ToDomString(a[0]);
         var a1 = r.ToDomString(a[1]);
         var a2 = r.ToDomString(a[2]);
-        var result = o.CreateDocumentType(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateDocumentType(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -34,13 +34,13 @@ internal static class Binding_DOMImplementation<TAdapter, TValue> where TAdapter
         var a0 = (r.IsNullOrUndefined(a[0]) ? (string?)null : r.ToDomString(a[0]));
         var a1 = r.ToDomString(a[1], legacyNullToEmptyString: true);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.DocumentType?)(global::Meziantou.Framework.WebPlatform.Dom.DocumentType?)null : (r.IsNullOrUndefined(a[2]) ? (global::Meziantou.Framework.WebPlatform.Dom.DocumentType?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DocumentType>(a[2], "DocumentType"));
-        var result = o.CreateDocument(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateDocument(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createHTMLDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomImplementation>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (string?)r.ToDomString(a[0]) : default;
-        var result = o.CreateHtmlDocument((has0 ? a0 : (string?)null)); return r.Wrap(result);
+        var result = o.CreateHtmlDocument((has0 ? a0 : (string?)null)); return r.WrapFor(o, t, result);
     }
     private static TValue Op_hasFeature(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

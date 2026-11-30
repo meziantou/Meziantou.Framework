@@ -32,14 +32,14 @@ internal static class Binding_XSLTProcessor<TAdapter, TValue> where TAdapter : s
         if (a.Length < 2) throw r.NotEnoughArguments("transformToFragment", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
         var a1 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Document>(a[1], "Document");
-        var result = o.TransformToFragment(a0, a1); return r.Wrap(result);
+        var result = o.TransformToFragment(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_transformToDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XsltProcessor>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("transformToDocument", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
-        var result = o.TransformToDocument(a0); return r.Wrap(result);
+        var result = o.TransformToDocument(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setParameter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -31,13 +31,13 @@ internal static class Binding_DataTransferItemList<TAdapter, TValue> where TAdap
                 if (a.Length < 2) throw r.NotEnoughArguments("add", 2, a.Length);
                 var a0 = r.ToDomString(a[0]);
                 var a1 = r.ToDomString(a[1]);
-                var result = o.Add(a0, a1); return r.Wrap(result);
+                var result = o.Add(a0, a1); return r.WrapFor(o, t, result);
             }
             case 1:
             {
                 if (a.Length < 1) throw r.NotEnoughArguments("add", 1, a.Length);
                 var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.FileApi.File>(a[0], "File");
-                var result = o.Add(a0); return r.Wrap(result);
+                var result = o.Add(a0); return r.WrapFor(o, t, result);
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");

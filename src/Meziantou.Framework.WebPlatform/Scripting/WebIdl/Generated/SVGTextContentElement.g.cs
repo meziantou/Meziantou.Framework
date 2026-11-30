@@ -19,8 +19,8 @@ internal static class Binding_SVGTextContentElement<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_textLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding); return r.Wrap(o.TextLength); }
-    private static TValue Get_lengthAdjust(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding); return r.Wrap(o.LengthAdjust); }
+    private static TValue Get_textLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding); return r.WrapFor(o, t, o.TextLength); }
+    private static TValue Get_lengthAdjust(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding); return r.WrapFor(o, t, o.LengthAdjust); }
     private static TValue Op_getNumberOfChars(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding);
@@ -44,21 +44,21 @@ internal static class Binding_SVGTextContentElement<TAdapter, TValue> where TAda
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getStartPositionOfChar", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetStartPositionOfChar(a0); return r.Wrap(result);
+        var result = o.GetStartPositionOfChar(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getEndPositionOfChar(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getEndPositionOfChar", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetEndPositionOfChar(a0); return r.Wrap(result);
+        var result = o.GetEndPositionOfChar(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getExtentOfChar(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextContentElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getExtentOfChar", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.GetExtentOfChar(a0); return r.Wrap(result);
+        var result = o.GetExtentOfChar(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getRotationOfChar(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

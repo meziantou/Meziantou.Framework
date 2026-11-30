@@ -20,7 +20,7 @@ internal static class Binding_ConvolverNode<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_buffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.ConvolverNode>(t, Binding); return r.Wrap(o.Buffer); }
+    private static TValue Get_buffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.ConvolverNode>(t, Binding); return r.WrapFor(o, t, o.Buffer); }
     private static void Set_buffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.ConvolverNode>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.WebAudio.AudioBuffer?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.WebAudio.AudioBuffer>(v, "AudioBuffer")); o.Buffer = x; }
     private static TValue Get_normalize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.ConvolverNode>(t, Binding); return r.FromBoolean(o.Normalize); }
     private static void Set_normalize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.ConvolverNode>(t, Binding); var x = r.ToBoolean(v); o.Normalize = x; }

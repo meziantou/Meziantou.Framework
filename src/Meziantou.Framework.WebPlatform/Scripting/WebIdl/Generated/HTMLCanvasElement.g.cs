@@ -58,13 +58,13 @@ internal static class Binding_HTMLCanvasElement<TAdapter, TValue> where TAdapter
     private static TValue Op_transferControlToOffscreen(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement>(t, Binding);
-        var result = o.TransferControlToOffscreen(); return r.Wrap(result);
+        var result = o.TransferControlToOffscreen(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_captureStream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (double?)r.ToDouble(a[0], restricted: true) : default;
-        var result = o.CaptureStream((has0 ? a0 : default(double?))); return r.Wrap(result);
+        var result = o.CaptureStream((has0 ? a0 : default(double?))); return r.WrapFor(o, t, result);
     }
     #pragma warning disable WEBPLATEXP0023 // The binding exposes the experimental Web IDL member
     private static TValue Op_requestPaint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -79,7 +79,7 @@ internal static class Binding_HTMLCanvasElement<TAdapter, TValue> where TAdapter
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("captureElementImage", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(a[0], "Element");
-        var result = o.CaptureElementImage(a0); return r.Wrap(result);
+        var result = o.CaptureElementImage(a0); return r.WrapFor(o, t, result);
     }
     #pragma warning restore WEBPLATEXP0023
     #pragma warning disable WEBPLATEXP0023 // The binding exposes the experimental Web IDL member
@@ -116,7 +116,7 @@ internal static class Binding_HTMLCanvasElement<TAdapter, TValue> where TAdapter
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementTransform", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Element>(a[0], "Element");
-        var result = o.GetElementTransform(a0); return r.Wrap(result);
+        var result = o.GetElementTransform(a0); return r.WrapFor(o, t, result);
     }
     #pragma warning restore WEBPLATEXP0023
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

@@ -30,7 +30,7 @@ internal static class Binding_HTMLTrackElement<TAdapter, TValue> where TAdapter 
     private static TValue Get_default(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTrackElement>(t, Binding); return r.FromBoolean(o.Default); }
     private static void Set_default(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTrackElement>(t, Binding); var x = r.ToBoolean(v); o.Default = x; }
     private static TValue Get_readyState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTrackElement>(t, Binding); return r.FromNumber((double)o.ReadyState); }
-    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTrackElement>(t, Binding); return r.Wrap(o.Track); }
+    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTrackElement>(t, Binding); return r.WrapFor(o, t, o.Track); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineConstant(interfaceObject, prototype, "NONE", r.Adapter.FromNumber(0d));

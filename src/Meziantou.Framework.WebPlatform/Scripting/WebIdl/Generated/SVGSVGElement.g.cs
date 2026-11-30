@@ -19,15 +19,15 @@ internal static class Binding_SVGSVGElement<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.X); }
-    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.Y); }
-    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.Width); }
-    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.Height); }
+    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.X); }
+    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.Y); }
+    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.Width); }
+    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.Height); }
     private static TValue Get_currentScale(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.FromNumber((double)o.CurrentScale); }
     private static void Set_currentScale(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); var x = r.ToFloat(v, restricted: true); o.CurrentScale = x; }
-    private static TValue Get_currentTranslate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.CurrentTranslate); }
-    private static TValue Get_viewBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.ViewBox); }
-    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.Wrap(o.PreserveAspectRatio); }
+    private static TValue Get_currentTranslate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.CurrentTranslate); }
+    private static TValue Get_viewBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.ViewBox); }
+    private static TValue Get_preserveAspectRatio(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding); return r.WrapFor(o, t, o.PreserveAspectRatio); }
     private static TValue Get_onafterprint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "afterprint");
     private static void Set_onafterprint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "afterprint", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onbeforeprint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "beforeprint");
@@ -74,7 +74,7 @@ internal static class Binding_SVGSVGElement<TAdapter, TValue> where TAdapter : s
         if (a.Length < 2) throw r.NotEnoughArguments("getIntersectionList", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DomRect>(a[0], "DOMRect");
         var a1 = (r.IsNullOrUndefined(a[1]) ? (global::Meziantou.Framework.WebPlatform.Dom.SvgElement?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgElement>(a[1], "SVGElement"));
-        var result = o.GetIntersectionList(a0, a1); return r.Wrap(result);
+        var result = o.GetIntersectionList(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getEnclosureList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -82,7 +82,7 @@ internal static class Binding_SVGSVGElement<TAdapter, TValue> where TAdapter : s
         if (a.Length < 2) throw r.NotEnoughArguments("getEnclosureList", 2, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DomRect>(a[0], "DOMRect");
         var a1 = (r.IsNullOrUndefined(a[1]) ? (global::Meziantou.Framework.WebPlatform.Dom.SvgElement?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SvgElement>(a[1], "SVGElement"));
-        var result = o.GetEnclosureList(a0, a1); return r.Wrap(result);
+        var result = o.GetEnclosureList(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_checkIntersection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -108,50 +108,50 @@ internal static class Binding_SVGSVGElement<TAdapter, TValue> where TAdapter : s
     private static TValue Op_createSVGNumber(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgNumber(); return r.Wrap(result);
+        var result = o.CreateSvgNumber(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgLength(); return r.Wrap(result);
+        var result = o.CreateSvgLength(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGAngle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgAngle(); return r.Wrap(result);
+        var result = o.CreateSvgAngle(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGPoint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgPoint(); return r.Wrap(result);
+        var result = o.CreateSvgPoint(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgMatrix(); return r.Wrap(result);
+        var result = o.CreateSvgMatrix(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgRect(); return r.Wrap(result);
+        var result = o.CreateSvgRect(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGTransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
-        var result = o.CreateSvgTransform(); return r.Wrap(result);
+        var result = o.CreateSvgTransform(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createSVGTransformFromMatrix(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DomMatrix2DInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrix2DInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrix2DInit(r, a[0]);
-        var result = o.CreateSvgTransformFromMatrix(a0); return r.Wrap(result);
+        var result = o.CreateSvgTransformFromMatrix(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getElementById(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgSvgElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getElementById", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetElementById(a0); return r.Wrap(result);
+        var result = o.GetElementById(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_suspendRedraw(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

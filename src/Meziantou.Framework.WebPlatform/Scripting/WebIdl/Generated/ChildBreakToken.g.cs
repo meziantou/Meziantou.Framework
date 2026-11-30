@@ -19,7 +19,7 @@ internal static class Binding_ChildBreakToken<TAdapter, TValue> where TAdapter :
     };
 
     private static TValue Get_breakType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_BreakType(o.BreakType)); }
-    private static TValue Get_child(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken>(t, Binding); return r.Wrap(o.Child); }
+    private static TValue Get_child(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.ChildBreakToken>(t, Binding); return r.WrapFor(o, t, o.Child); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "breakType", Get_breakType, null);

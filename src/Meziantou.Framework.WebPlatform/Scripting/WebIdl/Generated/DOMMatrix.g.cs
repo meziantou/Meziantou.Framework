@@ -85,13 +85,13 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DomMatrixInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, a[0]);
-        var result = o.MultiplySelf(a0); return r.Wrap(result);
+        var result = o.MultiplySelf(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_preMultiplySelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.DomMatrixInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomMatrixInit(r, a[0]);
-        var result = o.PreMultiplySelf(a0); return r.Wrap(result);
+        var result = o.PreMultiplySelf(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_translateSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -99,7 +99,7 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
         var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: false);
         var a1 = r.IsMissing(a, 1) ? (double)(double)(0d) : r.ToDouble(a[1], restricted: false);
         var a2 = r.IsMissing(a, 2) ? (double)(double)(0d) : r.ToDouble(a[2], restricted: false);
-        var result = o.TranslateSelf(a0, a1, a2); return r.Wrap(result);
+        var result = o.TranslateSelf(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_scaleSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -110,7 +110,7 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
         var a3 = r.IsMissing(a, 3) ? (double)(double)(0d) : r.ToDouble(a[3], restricted: false);
         var a4 = r.IsMissing(a, 4) ? (double)(double)(0d) : r.ToDouble(a[4], restricted: false);
         var a5 = r.IsMissing(a, 5) ? (double)(double)(0d) : r.ToDouble(a[5], restricted: false);
-        var result = o.ScaleSelf(a0, (has1 ? a1 : default(double?)), a2, a3, a4, a5); return r.Wrap(result);
+        var result = o.ScaleSelf(a0, (has1 ? a1 : default(double?)), a2, a3, a4, a5); return r.WrapFor(o, t, result);
     }
     private static TValue Op_scale3dSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -119,7 +119,7 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
         var a1 = r.IsMissing(a, 1) ? (double)(double)(0d) : r.ToDouble(a[1], restricted: false);
         var a2 = r.IsMissing(a, 2) ? (double)(double)(0d) : r.ToDouble(a[2], restricted: false);
         var a3 = r.IsMissing(a, 3) ? (double)(double)(0d) : r.ToDouble(a[3], restricted: false);
-        var result = o.Scale3dSelf(a0, a1, a2, a3); return r.Wrap(result);
+        var result = o.Scale3dSelf(a0, a1, a2, a3); return r.WrapFor(o, t, result);
     }
     private static TValue Op_rotateSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -127,14 +127,14 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
         var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: false);
         var has1 = !r.IsMissing(a, 1); var a1 = has1 ? (double?)r.ToDouble(a[1], restricted: false) : default;
         var has2 = !r.IsMissing(a, 2); var a2 = has2 ? (double?)r.ToDouble(a[2], restricted: false) : default;
-        var result = o.RotateSelf(a0, (has1 ? a1 : default(double?)), (has2 ? a2 : default(double?))); return r.Wrap(result);
+        var result = o.RotateSelf(a0, (has1 ? a1 : default(double?)), (has2 ? a2 : default(double?))); return r.WrapFor(o, t, result);
     }
     private static TValue Op_rotateFromVectorSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: false);
         var a1 = r.IsMissing(a, 1) ? (double)(double)(0d) : r.ToDouble(a[1], restricted: false);
-        var result = o.RotateFromVectorSelf(a0, a1); return r.Wrap(result);
+        var result = o.RotateFromVectorSelf(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_rotateAxisAngleSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -143,31 +143,31 @@ internal static class Binding_DOMMatrix<TAdapter, TValue> where TAdapter : struc
         var a1 = r.IsMissing(a, 1) ? (double)(double)(0d) : r.ToDouble(a[1], restricted: false);
         var a2 = r.IsMissing(a, 2) ? (double)(double)(0d) : r.ToDouble(a[2], restricted: false);
         var a3 = r.IsMissing(a, 3) ? (double)(double)(0d) : r.ToDouble(a[3], restricted: false);
-        var result = o.RotateAxisAngleSelf(a0, a1, a2, a3); return r.Wrap(result);
+        var result = o.RotateAxisAngleSelf(a0, a1, a2, a3); return r.WrapFor(o, t, result);
     }
     private static TValue Op_skewXSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: false);
-        var result = o.SkewXSelf(a0); return r.Wrap(result);
+        var result = o.SkewXSelf(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_skewYSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: false);
-        var result = o.SkewYSelf(a0); return r.Wrap(result);
+        var result = o.SkewYSelf(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_invertSelf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
-        var result = o.InvertSelf(); return r.Wrap(result);
+        var result = o.InvertSelf(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setMatrixValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DomMatrix>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("setMatrixValue", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.SetMatrixValue(a0); return r.Wrap(result);
+        var result = o.SetMatrixValue(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

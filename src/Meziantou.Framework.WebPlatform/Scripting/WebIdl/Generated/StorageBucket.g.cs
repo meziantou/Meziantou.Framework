@@ -19,7 +19,7 @@ internal static class Binding_StorageBucket<TAdapter, TValue> where TAdapter : s
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.FromString(o.Name); }
-    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.Wrap(o.IndexedDB); }
+    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.WrapFor(o, t, o.IndexedDB); }
     private static TValue Op_persist(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding);

@@ -23,7 +23,7 @@ internal static class Binding_InputEvent<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding); return r.FromString(o.Data); }
     private static TValue Get_isComposing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding); return r.FromBoolean(o.IsComposing); }
     private static TValue Get_inputType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding); return r.FromString(o.InputType); }
-    private static TValue Get_dataTransfer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding); return r.Wrap(o.DataTransfer); }
+    private static TValue Get_dataTransfer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding); return r.WrapFor(o, t, o.DataTransfer); }
     private static TValue Op_getTargetRanges(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.InputEvent>(t, Binding);

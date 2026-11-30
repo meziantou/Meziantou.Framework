@@ -19,24 +19,24 @@ internal static class Binding_SVGGraphicsElement<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.Wrap(o.Transform); }
-    private static TValue Get_requiredExtensions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.Wrap(o.RequiredExtensions); }
-    private static TValue Get_systemLanguage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.Wrap(o.SystemLanguage); }
+    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.WrapFor(o, t, o.Transform); }
+    private static TValue Get_requiredExtensions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.WrapFor(o, t, o.RequiredExtensions); }
+    private static TValue Get_systemLanguage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding); return r.WrapFor(o, t, o.SystemLanguage); }
     private static TValue Op_getBBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.SvgBoundingBoxOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SvgBoundingBoxOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SvgBoundingBoxOptions(r, a[0]);
-        var result = o.GetBBox(a0); return r.Wrap(result);
+        var result = o.GetBBox(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getCTM(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding);
-        var result = o.GetCtm(); return r.Wrap(result);
+        var result = o.GetCtm(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getScreenCTM(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGraphicsElement>(t, Binding);
-        var result = o.GetScreenCtm(); return r.Wrap(result);
+        var result = o.GetScreenCtm(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -18,7 +18,7 @@ internal static class Binding_BluetoothRemoteGATTServer<TAdapter, TValue> where 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattServer>(t, Binding); return r.Wrap(o.Device); }
+    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattServer>(t, Binding); return r.WrapFor(o, t, o.Device); }
     private static TValue Get_connected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.BluetoothRemoteGattServer>(t, Binding); return r.FromBoolean(o.Connected); }
     private static TValue Op_connect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

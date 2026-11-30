@@ -19,8 +19,8 @@ internal static class Binding_NavigationTransition<TAdapter, TValue> where TAdap
     };
 
     private static TValue Get_navigationType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_NavigationType(o.NavigationType)); }
-    private static TValue Get_from(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.Wrap(o.From); }
-    private static TValue Get_to(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.Wrap(o.To); }
+    private static TValue Get_from(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.WrapFor(o, t, o.From); }
+    private static TValue Get_to(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.WrapFor(o, t, o.To); }
     private static TValue Get_committed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.ToPromise(o.Committed); }
     private static TValue Get_finished(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NavigationTransition>(t, Binding); return r.ToPromise(o.Finished); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

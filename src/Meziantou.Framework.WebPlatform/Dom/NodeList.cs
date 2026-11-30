@@ -112,10 +112,15 @@ internal sealed class ChildNodeList(Node parent) : NodeList
 
     public override IEnumerator<Node> GetEnumerator()
     {
+        // A snapshot of the children, as HtmlCollection: the consumer can remove or move the nodes while it enumerates them
+        var nodes = new Node[parent.ChildCount];
+        var index = 0;
         for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
-            yield return node;
+            nodes[index++] = node;
         }
+
+        return ((IEnumerable<Node>)nodes).GetEnumerator();
     }
 }
 

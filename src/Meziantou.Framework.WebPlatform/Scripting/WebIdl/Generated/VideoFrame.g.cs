@@ -22,15 +22,15 @@ internal static class Binding_VideoFrame<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_format(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return (o.Format.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebCodecs_VideoPixelFormat(o.Format.GetValueOrDefault())) : r.Adapter.Null); }
     private static TValue Get_codedWidth(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.CodedWidth); }
     private static TValue Get_codedHeight(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.CodedHeight); }
-    private static TValue Get_codedRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.Wrap(o.CodedRect); }
-    private static TValue Get_visibleRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.Wrap(o.VisibleRect); }
+    private static TValue Get_codedRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.WrapFor(o, t, o.CodedRect); }
+    private static TValue Get_visibleRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.WrapFor(o, t, o.VisibleRect); }
     private static TValue Get_rotation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.Rotation); }
     private static TValue Get_flip(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromBoolean(o.Flip); }
     private static TValue Get_displayWidth(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.DisplayWidth); }
     private static TValue Get_displayHeight(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.DisplayHeight); }
     private static TValue Get_duration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return (o.Duration.HasValue ? r.FromNumber((double)o.Duration.GetValueOrDefault()) : r.Adapter.Null); }
     private static TValue Get_timestamp(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.FromNumber((double)o.Timestamp); }
-    private static TValue Get_colorSpace(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.Wrap(o.ColorSpace); }
+    private static TValue Get_colorSpace(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding); return r.WrapFor(o, t, o.ColorSpace); }
     private static TValue Op_metadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding);
@@ -53,7 +53,7 @@ internal static class Binding_VideoFrame<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_clone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame>(t, Binding);
-        var result = o.Clone(); return r.Wrap(result);
+        var result = o.Clone(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

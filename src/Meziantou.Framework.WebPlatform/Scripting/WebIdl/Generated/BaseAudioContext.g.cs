@@ -19,24 +19,24 @@ internal static class Binding_BaseAudioContext<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_destination(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.Wrap(o.Destination); }
+    private static TValue Get_destination(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.WrapFor(o, t, o.Destination); }
     private static TValue Get_sampleRate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.FromNumber((double)o.SampleRate); }
     private static TValue Get_currentTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.FromNumber((double)o.CurrentTime); }
-    private static TValue Get_listener(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.Wrap(o.Listener); }
+    private static TValue Get_listener(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.WrapFor(o, t, o.Listener); }
     private static TValue Get_state(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebAudio_AudioContextState(o.State)); }
     private static TValue Get_renderQuantumSize(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.FromNumber((double)o.RenderQuantumSize); }
-    private static TValue Get_audioWorklet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.Wrap(o.AudioWorklet); }
+    private static TValue Get_audioWorklet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding); return r.WrapFor(o, t, o.AudioWorklet); }
     private static TValue Get_onstatechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "statechange");
     private static void Set_onstatechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "statechange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Op_createAnalyser(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateAnalyser(); return r.Wrap(result);
+        var result = o.CreateAnalyser(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createBiquadFilter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateBiquadFilter(); return r.Wrap(result);
+        var result = o.CreateBiquadFilter(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -45,50 +45,50 @@ internal static class Binding_BaseAudioContext<TAdapter, TValue> where TAdapter 
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a2 = r.ToFloat(a[2], restricted: true);
-        var result = o.CreateBuffer(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateBuffer(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createBufferSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateBufferSource(); return r.Wrap(result);
+        var result = o.CreateBufferSource(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createChannelMerger(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (uint)(uint)(6d) : r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.CreateChannelMerger(a0); return r.Wrap(result);
+        var result = o.CreateChannelMerger(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createChannelSplitter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (uint)(uint)(6d) : r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.CreateChannelSplitter(a0); return r.Wrap(result);
+        var result = o.CreateChannelSplitter(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createConstantSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateConstantSource(); return r.Wrap(result);
+        var result = o.CreateConstantSource(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createConvolver(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateConvolver(); return r.Wrap(result);
+        var result = o.CreateConvolver(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createDelay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (double)(double)(1d) : r.ToDouble(a[0], restricted: true);
-        var result = o.CreateDelay(a0); return r.Wrap(result);
+        var result = o.CreateDelay(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createDynamicsCompressor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateDynamicsCompressor(); return r.Wrap(result);
+        var result = o.CreateDynamicsCompressor(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createGain(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateGain(); return r.Wrap(result);
+        var result = o.CreateGain(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createIIRFilter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -96,17 +96,17 @@ internal static class Binding_BaseAudioContext<TAdapter, TValue> where TAdapter 
         if (a.Length < 2) throw r.NotEnoughArguments("createIIRFilter", 2, a.Length);
         var a0 = r.ToSequence<double>(a[0], static (r, e) => r.ToDouble(e, restricted: true));
         var a1 = r.ToSequence<double>(a[1], static (r, e) => r.ToDouble(e, restricted: true));
-        var result = o.CreateIIRFilter(a0, a1); return r.Wrap(result);
+        var result = o.CreateIIRFilter(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createOscillator(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateOscillator(); return r.Wrap(result);
+        var result = o.CreateOscillator(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createPanner(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreatePanner(); return r.Wrap(result);
+        var result = o.CreatePanner(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createPeriodicWave(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -115,7 +115,7 @@ internal static class Binding_BaseAudioContext<TAdapter, TValue> where TAdapter 
         var a0 = r.ToSequence<float>(a[0], static (r, e) => r.ToFloat(e, restricted: true));
         var a1 = r.ToSequence<float>(a[1], static (r, e) => r.ToFloat(e, restricted: true));
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.WebAudio.PeriodicWaveConstraints)WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebAudio_PeriodicWaveConstraints(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_WebAudio_PeriodicWaveConstraints(r, a[2]);
-        var result = o.CreatePeriodicWave(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreatePeriodicWave(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createScriptProcessor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -123,17 +123,17 @@ internal static class Binding_BaseAudioContext<TAdapter, TValue> where TAdapter 
         var a0 = r.IsMissing(a, 0) ? (uint)(uint)(0d) : r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a1 = r.IsMissing(a, 1) ? (uint)(uint)(2d) : r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a2 = r.IsMissing(a, 2) ? (uint)(uint)(2d) : r.ToUnsignedLong(a[2], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.CreateScriptProcessor(a0, a1, a2); return r.Wrap(result);
+        var result = o.CreateScriptProcessor(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createStereoPanner(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateStereoPanner(); return r.Wrap(result);
+        var result = o.CreateStereoPanner(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createWaveShaper(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.BaseAudioContext>(t, Binding);
-        var result = o.CreateWaveShaper(); return r.Wrap(result);
+        var result = o.CreateWaveShaper(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_decodeAudioData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

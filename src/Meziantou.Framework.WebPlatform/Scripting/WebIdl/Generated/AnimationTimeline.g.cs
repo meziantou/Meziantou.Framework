@@ -24,7 +24,7 @@ internal static class Binding_AnimationTimeline<TAdapter, TValue> where TAdapter
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationTimeline>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)(global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)null : (r.IsNullOrUndefined(a[0]) ? (global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Animations.AnimationEffect>(a[0], "AnimationEffect"));
-        var result = o.Play(a0); return r.Wrap(result);
+        var result = o.Play(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

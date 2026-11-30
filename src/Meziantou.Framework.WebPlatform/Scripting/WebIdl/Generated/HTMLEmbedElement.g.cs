@@ -38,7 +38,7 @@ internal static class Binding_HTMLEmbedElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_getSVGDocument(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlEmbedElement>(t, Binding);
-        var result = o.GetSvgDocument(); return r.Wrap(result);
+        var result = o.GetSvgDocument(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

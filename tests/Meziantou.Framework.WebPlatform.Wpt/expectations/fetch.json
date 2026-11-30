@@ -2989,16 +2989,7 @@
     "total": 1
   },
   "fetch/security/dangling-markup/dangling-markup-mitigation-allowed-apis.https.html": {
-    "total": 10,
-    "failures": {
-      "Does not block EventSource": "FAIL",
-      "Does not block Worker": "FAIL",
-      "Does not block fetch": "FAIL",
-      "Does not block importScripts": "FAIL",
-      "Does not block location.replace(`resources/empty.html?\n<`)": "FAIL",
-      "Does not block window.open(`resources/empty.html?\n<`,'_self')": "FAIL",
-      "Does not block xhr": "FAIL"
-    }
+    "total": 10
   },
   "fetch/security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html": {
     "total": 14,
@@ -3012,7 +3003,15 @@
     }
   },
   "fetch/security/dangling-markup/dangling-markup-mitigation.tentative.html": {
-    "total": 31
+    "total": 31,
+    "failures": {
+      "Fetch: /images/gre\\nen-1x1.png?img=<": "FAIL",
+      "Fetch: /images/gre\\ren-1x1.png?img=<": "FAIL",
+      "Fetch: /images/gre\\ten-1x1.png?img=<": "FAIL",
+      "Fetch: /images/green-1x1.png?<\\n=block": "FAIL",
+      "Fetch: /images/green-1x1.png?<\\r=block": "FAIL",
+      "Fetch: /images/green-1x1.png?<\\t=block": "FAIL"
+    }
   },
   "fetch/security/dangling-markup/dangling-markup-mitigation.tentative.https.html": {
     "total": 1

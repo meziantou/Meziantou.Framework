@@ -20,9 +20,9 @@ internal static class Binding_CSSStyleSheet<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_ownerRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.Wrap(o.OwnerRule); }
-    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.Wrap(o.CssRules); }
-    private static TValue Get_rules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.Wrap(o.Rules); }
+    private static TValue Get_ownerRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.WrapFor(o, t, o.OwnerRule); }
+    private static TValue Get_cssRules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.WrapFor(o, t, o.CssRules); }
+    private static TValue Get_rules(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding); return r.WrapFor(o, t, o.Rules); }
     private static TValue Op_insertRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleSheet>(t, Binding);

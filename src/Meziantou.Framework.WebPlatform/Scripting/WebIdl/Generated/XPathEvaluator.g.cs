@@ -25,14 +25,14 @@ internal static class Binding_XPathEvaluator<TAdapter, TValue> where TAdapter : 
         if (a.Length < 1) throw r.NotEnoughArguments("createExpression", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)(global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)null : (r.IsNullOrUndefined(a[1]) ? (global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)null : r.ToCallbackInterface(a[1], "XPathNSResolver"));
-        var result = o.CreateExpression(a0, a1); return r.Wrap(result);
+        var result = o.CreateExpression(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_createNSResolver(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.XPathEvaluator>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("createNSResolver", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
-        var result = o.CreateNSResolver(a0); return r.Wrap(result);
+        var result = o.CreateNSResolver(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_evaluate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -43,7 +43,7 @@ internal static class Binding_XPathEvaluator<TAdapter, TValue> where TAdapter : 
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)(global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)null : (r.IsNullOrUndefined(a[2]) ? (global::Meziantou.Framework.WebPlatform.Scripting.JsCallbackInterface<TAdapter, TValue>?)null : r.ToCallbackInterface(a[2], "XPathNSResolver"));
         var a3 = r.IsMissing(a, 3) ? (ushort)(ushort)(0d) : r.ToUnsignedShort(a[3], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a4 = r.IsMissing(a, 4) ? (global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)(global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)null : (r.IsNullOrUndefined(a[4]) ? (global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(a[4], "XPathResult"));
-        var result = o.Evaluate(a0, a1, a2, a3, a4); return r.Wrap(result);
+        var result = o.Evaluate(a0, a1, a2, a3, a4); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

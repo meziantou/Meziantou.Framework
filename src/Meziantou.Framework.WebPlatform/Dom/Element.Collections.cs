@@ -67,7 +67,7 @@ public partial class Element
     public HtmlCollection GetElementsByTagName(string qualifiedName)
     {
         ArgumentNullException.ThrowIfNull(qualifiedName);
-        return HtmlCollection.ByQualifiedName(this, qualifiedName);
+        return RareData.GetCollection(this, HtmlCollectionKind.QualifiedName, null, qualifiedName);
     }
 
     /// <summary>Returns a live collection of the descendant elements with the given namespace and local name.</summary>
@@ -76,7 +76,7 @@ public partial class Element
     public HtmlCollection GetElementsByTagNameNS(string? @namespace, string localName)
     {
         ArgumentNullException.ThrowIfNull(localName);
-        return HtmlCollection.ByNamespaceAndLocalName(this, @namespace, localName);
+        return RareData.GetCollection(this, HtmlCollectionKind.NamespaceAndLocalName, @namespace is { Length: 0 } ? null : @namespace, localName);
     }
 
     /// <summary>Returns a live collection of the descendant elements that have all the given class names.</summary>
@@ -85,7 +85,7 @@ public partial class Element
     public HtmlCollection GetElementsByClassName(string classNames)
     {
         ArgumentNullException.ThrowIfNull(classNames);
-        return HtmlCollection.ByClassNames(this, classNames);
+        return RareData.GetCollection(this, HtmlCollectionKind.ClassNames, null, classNames);
     }
 
     /// <summary>https://dom.spec.whatwg.org/#insert-adjacent</summary>

@@ -22,7 +22,7 @@ internal static class Binding_ImageDecoder<TAdapter, TValue> where TAdapter : st
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.FromString(o.Type); }
     private static TValue Get_complete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.FromBoolean(o.Complete); }
     private static TValue Get_completed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.ToPromise(o.Completed); }
-    private static TValue Get_tracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.Wrap(o.Tracks); }
+    private static TValue Get_tracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding); return r.WrapFor(o, t, o.Tracks); }
     private static TValue Op_decode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.WebCodecs.ImageDecoder>(t, Binding);

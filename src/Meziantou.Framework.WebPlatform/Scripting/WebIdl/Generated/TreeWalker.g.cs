@@ -18,45 +18,45 @@ internal static class Binding_TreeWalker<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.Wrap(o.Root); }
+    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.WrapFor(o, t, o.Root); }
     private static TValue Get_whatToShow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.FromNumber((double)o.WhatToShow); }
     private static TValue Get_filter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.ToJs((object?)o.Filter); }
-    private static TValue Get_currentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.Wrap(o.CurrentNode); }
+    private static TValue Get_currentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); return r.WrapFor(o, t, o.CurrentNode); }
     private static void Set_currentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding); var x = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(v, "Node"); o.CurrentNode = x; }
     private static TValue Op_parentNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.ParentNode(); return r.Wrap(result);
+        var result = o.ParentNode(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_firstChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.FirstChild(); return r.Wrap(result);
+        var result = o.FirstChild(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_lastChild(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.LastChild(); return r.Wrap(result);
+        var result = o.LastChild(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_previousSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.PreviousSibling(); return r.Wrap(result);
+        var result = o.PreviousSibling(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_nextSibling(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.NextSibling(); return r.Wrap(result);
+        var result = o.NextSibling(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_previousNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.PreviousNode(); return r.Wrap(result);
+        var result = o.PreviousNode(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_nextNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TreeWalker>(t, Binding);
-        var result = o.NextNode(); return r.Wrap(result);
+        var result = o.NextNode(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

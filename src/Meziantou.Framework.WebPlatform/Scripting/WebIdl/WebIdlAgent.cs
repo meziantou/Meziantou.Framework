@@ -104,6 +104,9 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     /// <summary>Gets the realms.</summary>
     public IEnumerable<WebIdlRealm<TAdapter, TValue>> Realms => _realms.Values;
 
+    /// <summary>Whether a platform object can have a relevant realm that is not the current realm.</summary>
+    internal bool HasMultipleRealms => _realms.Count > 1;
+
     // The caches shared by the realms
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = CachesNeverCreateValues)]
     [field: UnconditionalSuppressMessage("Trimming", "IL2091", Justification = CachesNeverCreateValues)]

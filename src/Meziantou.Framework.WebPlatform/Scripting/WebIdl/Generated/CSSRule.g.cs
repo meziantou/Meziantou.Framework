@@ -20,8 +20,8 @@ internal static class Binding_CSSRule<TAdapter, TValue> where TAdapter : struct,
 
     private static TValue Get_cssText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.FromString(o.CssText); }
     private static void Set_cssText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); var x = r.ToDomString(v); o.CssText = x; }
-    private static TValue Get_parentRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.Wrap(o.ParentRule); }
-    private static TValue Get_parentStyleSheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.Wrap(o.ParentStyleSheet); }
+    private static TValue Get_parentRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.WrapFor(o, t, o.ParentRule); }
+    private static TValue Get_parentStyleSheet(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.WrapFor(o, t, o.ParentStyleSheet); }
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssRule>(t, Binding); return r.FromNumber((double)o.Type); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -141,7 +141,7 @@ public sealed class Worker : EventTarget
         SetRelevantGlobalCore(owner);
 
         // https://html.spec.whatwg.org/multipage/workers.html#dom-worker (step 5): the URL is encoding-parsed relative to the outside settings
-        var url = Html.Reflection.EncodingParseUrl(owner.EnvironmentDocument, scriptUrl) ?? throw new DomException($"The URL '{scriptUrl}' is invalid", "SyntaxError");
+        var url = Html.Reflection.EncodingParseUrl(owner.EnvironmentDocument, scriptUrl)?.FromScript() ?? throw new DomException($"The URL '{scriptUrl}' is invalid", "SyntaxError");
 
         // The outside port of the worker is entangled with the inside port of its global object; the messages of the outside
         // port are fired at the worker object
@@ -321,7 +321,7 @@ public sealed class SharedWorker : EventTarget
         ArgumentNullException.ThrowIfNull(scriptUrl);
         options ??= new SharedWorkerOptions();
         SetRelevantGlobalCore(owner);
-        var url = Html.Reflection.EncodingParseUrl(owner.EnvironmentDocument, scriptUrl) ?? throw new DomException($"The URL '{scriptUrl}' is invalid", "SyntaxError");
+        var url = Html.Reflection.EncodingParseUrl(owner.EnvironmentDocument, scriptUrl)?.FromScript() ?? throw new DomException($"The URL '{scriptUrl}' is invalid", "SyntaxError");
         Port = new MessagePort();
         Port.SetRelevantGlobalCore(owner);
         SharedWorkerManager.Connect(owner, this, url, options, firstParty);

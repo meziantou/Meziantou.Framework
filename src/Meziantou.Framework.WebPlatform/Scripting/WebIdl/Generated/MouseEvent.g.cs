@@ -32,7 +32,7 @@ internal static class Binding_MouseEvent<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_metaKey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromBoolean(o.MetaKey); }
     private static TValue Get_button(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.Button); }
     private static TValue Get_buttons(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.Buttons); }
-    private static TValue Get_relatedTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.Wrap(o.RelatedTarget); }
+    private static TValue Get_relatedTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.WrapFor(o, t, o.RelatedTarget); }
     private static TValue Get_pageX(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.PageX); }
     private static TValue Get_pageY(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.PageY); }
     private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.X); }
@@ -42,10 +42,10 @@ internal static class Binding_MouseEvent<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_movementX(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.MovementX); }
     private static TValue Get_movementY(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.FromNumber((double)o.MovementY); }
     #pragma warning disable WEBPLATEXP0029 // The binding exposes the experimental Web IDL member
-    private static TValue Get_fromElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.Wrap(o.FromElement); }
+    private static TValue Get_fromElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.WrapFor(o, t, o.FromElement); }
     #pragma warning restore WEBPLATEXP0029
     #pragma warning disable WEBPLATEXP0029 // The binding exposes the experimental Web IDL member
-    private static TValue Get_toElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.Wrap(o.ToElement); }
+    private static TValue Get_toElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MouseEvent>(t, Binding); return r.WrapFor(o, t, o.ToElement); }
     #pragma warning restore WEBPLATEXP0029
     private static TValue Op_getModifierState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -19,7 +19,7 @@ internal static class Binding_IdentityCredential<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_token(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdentityCredential>(t, Binding); return o.Token is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_token(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdentityCredential>(t, Binding); var result = o.Token; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static TValue Get_isAutoSelected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdentityCredential>(t, Binding); return r.FromBoolean(o.IsAutoSelected); }
     private static TValue Get_configURL(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IdentityCredential>(t, Binding); return r.FromString(o.ConfigUrl); }
     private static TValue Op_disconnect_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

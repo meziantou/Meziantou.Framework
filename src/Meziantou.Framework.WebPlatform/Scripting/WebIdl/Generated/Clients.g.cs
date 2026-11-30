@@ -23,20 +23,20 @@ internal static class Binding_Clients<TAdapter, TValue> where TAdapter : struct,
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Clients>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("get", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.Get(a0); return r.ToPromise(result, static (r, value) => value is null ? r.Adapter.Undefined : r.Wrap(value));
+        var result = o.Get(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => value is null ? r.Adapter.Undefined : r.Wrap(value));
     }
     private static TValue Op_matchAll(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Clients>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.ClientQueryOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ClientQueryOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ClientQueryOptions(r, a[0]);
-        var result = o.MatchAll(a0); return r.ToPromise(result, static (r, value) => r.FromFrozenArray(value, static (r, e) => r.Wrap(e)));
+        var result = o.MatchAll(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromFrozenArray(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_openWindow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Clients>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("openWindow", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.OpenWindow(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.OpenWindow(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_claim(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

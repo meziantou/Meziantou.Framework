@@ -21,7 +21,7 @@ internal static class Binding_CSSVariableReferenceValue<TAdapter, TValue> where 
 
     private static TValue Get_variable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssVariableReferenceValue>(t, Binding); return r.FromString(o.Variable); }
     private static void Set_variable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssVariableReferenceValue>(t, Binding); var x = r.ToUsvString(v); o.Variable = x; }
-    private static TValue Get_fallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssVariableReferenceValue>(t, Binding); return r.Wrap(o.Fallback); }
+    private static TValue Get_fallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.TypedOm.CssVariableReferenceValue>(t, Binding); return r.WrapFor(o, t, o.Fallback); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "variable", Get_variable, Set_variable);

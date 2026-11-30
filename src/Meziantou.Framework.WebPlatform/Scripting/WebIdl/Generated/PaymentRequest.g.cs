@@ -21,7 +21,7 @@ internal static class Binding_PaymentRequest<TAdapter, TValue> where TAdapter : 
     };
 
     private static TValue Get_id(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding); return r.FromString(o.Id); }
-    private static TValue Get_shippingAddress(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding); return r.Wrap(o.ShippingAddress); }
+    private static TValue Get_shippingAddress(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding); return r.WrapFor(o, t, o.ShippingAddress); }
     private static TValue Get_shippingOption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding); return r.FromString(o.ShippingOption); }
     private static TValue Get_shippingType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding); return (o.ShippingType.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PaymentShippingType(o.ShippingType.GetValueOrDefault())) : r.Adapter.Null); }
     private static TValue Get_onshippingaddresschange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "shippingaddresschange");
@@ -34,7 +34,7 @@ internal static class Binding_PaymentRequest<TAdapter, TValue> where TAdapter : 
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequest>(t, Binding);
         var has0 = !r.IsMissing(a, 0); var a0 = has0 ? (TValue?)a[0] : default;
-        var result = o.Show((has0 ? r.ToTask<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>(a0!, static (r, v) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PaymentDetailsUpdate(r, v)) : (global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>?)null)); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Show((has0 ? r.ToTask<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>(a0!, static (r, v) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_PaymentDetailsUpdate(r, v)) : (global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PaymentDetailsUpdate>?)null)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_abort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

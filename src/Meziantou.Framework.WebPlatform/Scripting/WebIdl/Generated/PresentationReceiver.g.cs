@@ -18,7 +18,7 @@ internal static class Binding_PresentationReceiver<TAdapter, TValue> where TAdap
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_connectionList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationReceiver>(t, Binding); return r.ToPromise(o.ConnectionList, static (r, value) => r.Wrap(value)); }
+    private static TValue Get_connectionList(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationReceiver>(t, Binding); var result = o.ConnectionList; using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "connectionList", Get_connectionList, null, returnsPromise: true);

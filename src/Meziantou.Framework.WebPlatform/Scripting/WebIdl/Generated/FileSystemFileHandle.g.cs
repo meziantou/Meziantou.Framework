@@ -22,12 +22,12 @@ internal static class Binding_FileSystemFileHandle<TAdapter, TValue> where TAdap
     private static TValue Op_getFile(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileSystemFileHandle>(t, Binding);
-        var result = o.GetFile(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetFile(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_createSyncAccessHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FileSystemFileHandle>(t, Binding);
-        var result = o.CreateSyncAccessHandle(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.CreateSyncAccessHandle(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

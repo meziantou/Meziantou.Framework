@@ -19,14 +19,14 @@ internal static class Binding_HTMLTableElement<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_caption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.Wrap(o.Caption); }
+    private static TValue Get_caption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.WrapFor(o, t, o.Caption); }
     private static void Set_caption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.HtmlTableCaptionElement?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableCaptionElement>(v, "HTMLTableCaptionElement")); o.Caption = x; }
-    private static TValue Get_tHead(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.Wrap(o.THead); }
+    private static TValue Get_tHead(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.WrapFor(o, t, o.THead); }
     private static void Set_tHead(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(v, "HTMLTableSectionElement")); o.THead = x; }
-    private static TValue Get_tFoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.Wrap(o.TFoot); }
+    private static TValue Get_tFoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.WrapFor(o, t, o.TFoot); }
     private static void Set_tFoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(v, "HTMLTableSectionElement")); o.TFoot = x; }
-    private static TValue Get_tBodies(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.Wrap(o.TBodies); }
-    private static TValue Get_rows(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.Wrap(o.Rows); }
+    private static TValue Get_tBodies(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.WrapFor(o, t, o.TBodies); }
+    private static TValue Get_rows(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.WrapFor(o, t, o.Rows); }
     private static TValue Get_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.FromString(o.Align); }
     private static void Set_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); var x = r.ToDomString(v); o.Align = x; }
     private static TValue Get_border(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding); return r.FromString(o.Border); }
@@ -48,7 +48,7 @@ internal static class Binding_HTMLTableElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_createCaption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding);
-        var result = o.CreateCaption(); return r.Wrap(result);
+        var result = o.CreateCaption(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteCaption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -58,7 +58,7 @@ internal static class Binding_HTMLTableElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_createTHead(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding);
-        var result = o.CreateTHead(); return r.Wrap(result);
+        var result = o.CreateTHead(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteTHead(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -68,7 +68,7 @@ internal static class Binding_HTMLTableElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_createTFoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding);
-        var result = o.CreateTFoot(); return r.Wrap(result);
+        var result = o.CreateTFoot(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteTFoot(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -78,13 +78,13 @@ internal static class Binding_HTMLTableElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_createTBody(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding);
-        var result = o.CreateTBody(); return r.Wrap(result);
+        var result = o.CreateTBody(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_insertRow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (int)(int)(-1d) : r.ToLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.InsertRow(a0); return r.Wrap(result);
+        var result = o.InsertRow(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteRow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -21,7 +21,7 @@ internal static class Binding_MediaEncryptedEvent<TAdapter, TValue> where TAdapt
     };
 
     private static TValue Get_initDataType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaEncryptedEvent>(t, Binding); return r.FromString(o.InitDataType); }
-    private static TValue Get_initData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaEncryptedEvent>(t, Binding); return r.ToJs((object?)o.InitDataBuffer); }
+    private static TValue Get_initData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaEncryptedEvent>(t, Binding); var result = o.InitDataBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "initDataType", Get_initDataType, null);

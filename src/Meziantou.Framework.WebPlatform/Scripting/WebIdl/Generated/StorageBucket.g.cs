@@ -19,7 +19,7 @@ internal static class Binding_StorageBucket<TAdapter, TValue> where TAdapter : s
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.FromString(o.Name); }
-    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.Wrap(o.IndexedDB); }
+    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding); return r.WrapFor(o, t, o.IndexedDB); }
     private static TValue Op_persist(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding);
@@ -33,7 +33,7 @@ internal static class Binding_StorageBucket<TAdapter, TValue> where TAdapter : s
     private static TValue Op_estimate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding);
-        var result = o.Estimate(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StorageEstimate(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.Estimate(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StorageEstimate(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_setExpires(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -50,7 +50,7 @@ internal static class Binding_StorageBucket<TAdapter, TValue> where TAdapter : s
     private static TValue Op_getDirectory(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageBucket>(t, Binding);
-        var result = o.GetDirectory(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetDirectory(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

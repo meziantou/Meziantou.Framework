@@ -36,7 +36,7 @@ internal static class Binding_Location<TAdapter, TValue> where TAdapter : struct
     private static void Set_search(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding); var x = r.ToUsvString(v); o.Search = x; }
     private static TValue Get_hash(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding); return r.FromString(o.Hash); }
     private static void Set_hash(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding); var x = r.ToUsvString(v); o.Hash = x; }
-    private static TValue Get_ancestorOrigins(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding); return r.Wrap(o.AncestorOrigins); }
+    private static TValue Get_ancestorOrigins(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding); return r.WrapFor(o, t, o.AncestorOrigins); }
     private static TValue Op_assign(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Location>(t, Binding);

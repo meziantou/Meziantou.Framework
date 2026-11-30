@@ -20,7 +20,7 @@ internal static class Binding_ScrollTimeline<TAdapter, TValue> where TAdapter : 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ScrollTimeline>(t, Binding); return r.Wrap(o.Source); }
+    private static TValue Get_source(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ScrollTimeline>(t, Binding); return r.WrapFor(o, t, o.Source); }
     private static TValue Get_axis(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.ScrollTimeline>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Animations_ScrollAxis(o.Axis)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

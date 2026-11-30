@@ -132,7 +132,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             // The environment settings object of the realm (https://html.spec.whatwg.org/multipage/webappapis.html#environment-settings-object)
             Define("parseUrl", 1, (_, args) =>
             {
-                if (UrlParser.Parse(Adapter.ToString(args[0]), GlobalScope.ApiBaseUrl) is not { } url)
+                if (UrlParser.Parse(Adapter.ToString(args[0]), GlobalScope.ApiBaseUrl)?.FromScript() is not { } url)
                     return adapter.Null;
 
                 var result = CreateObject();

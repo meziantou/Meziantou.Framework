@@ -20,7 +20,7 @@ internal static class Binding_HIDConnectionEvent<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidConnectionEvent>(t, Binding); return r.Wrap(o.Device); }
+    private static TValue Get_device(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HidConnectionEvent>(t, Binding); return r.WrapFor(o, t, o.Device); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "device", Get_device, null);

@@ -24,7 +24,7 @@ internal static class Binding_StorageBucketManager<TAdapter, TValue> where TAdap
         if (a.Length < 1) throw r.NotEnoughArguments("open", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.StorageBucketOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StorageBucketOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StorageBucketOptions(r, a[1]);
-        var result = o.Open(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Open(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_keys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

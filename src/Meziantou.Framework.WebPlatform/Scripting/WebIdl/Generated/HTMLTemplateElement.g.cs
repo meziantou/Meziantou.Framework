@@ -19,7 +19,7 @@ internal static class Binding_HTMLTemplateElement<TAdapter, TValue> where TAdapt
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_content(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTemplateElement>(t, Binding); return r.Wrap(o.Content); }
+    private static TValue Get_content(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTemplateElement>(t, Binding); return r.WrapFor(o, t, o.Content); }
     private static TValue Get_htmlFor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTemplateElement>(t, Binding); return r.FromString(o.HtmlFor); }
     private static void Set_htmlFor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTemplateElement>(t, Binding); var x = r.ToDomString(v); o.HtmlFor = x; }
     private static TValue Get_shadowRootMode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTemplateElement>(t, Binding); return r.FromString(o.ShadowRootMode); }

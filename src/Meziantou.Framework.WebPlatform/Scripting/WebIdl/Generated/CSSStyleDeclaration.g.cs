@@ -22,7 +22,7 @@ internal static class Binding_CSSStyleDeclaration<TAdapter, TValue> where TAdapt
     private static TValue Get_cssText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding); return r.FromString(o.CssText); }
     private static void Set_cssText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding); var x = r.ToDomString(v); o.CssText = x; }
     private static TValue Get_length(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding); return r.FromNumber((double)o.Length); }
-    private static TValue Get_parentRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding); return r.Wrap(o.ParentRule); }
+    private static TValue Get_parentRule(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding); return r.WrapFor(o, t, o.ParentRule); }
     private static TValue Op_item(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssStyleDeclaration>(t, Binding);

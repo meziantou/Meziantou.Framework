@@ -19,10 +19,10 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.Error); }
+    private static TValue Get_error(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.Error); }
     private static TValue Get_src(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.Src); }
     private static void Set_src(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToUsvString(v); o.Src = x; }
-    private static TValue Get_srcObject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.ToJs((object?)o.SrcObject); }
+    private static TValue Get_srcObject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var result = o.SrcObject; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void Set_srcObject(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_52f1c25c(r, v); o.SrcObject = x; }
     private static TValue Get_currentSrc(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.CurrentSrc); }
     private static TValue Get_crossOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.CrossOrigin); }
@@ -30,7 +30,7 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
     private static TValue Get_networkState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromNumber((double)o.NetworkState); }
     private static TValue Get_preload(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.Preload); }
     private static void Set_preload(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToDomString(v); o.Preload = x; }
-    private static TValue Get_buffered(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.Buffered); }
+    private static TValue Get_buffered(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.Buffered); }
     private static TValue Get_readyState(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromNumber((double)o.ReadyState); }
     private static TValue Get_seeking(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromBoolean(o.Seeking); }
     private static TValue Get_currentTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromNumber((double)o.CurrentTime); }
@@ -43,8 +43,8 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
     private static void Set_playbackRate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToDouble(v, restricted: true); o.PlaybackRate = x; }
     private static TValue Get_preservesPitch(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromBoolean(o.PreservesPitch); }
     private static void Set_preservesPitch(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToBoolean(v); o.PreservesPitch = x; }
-    private static TValue Get_played(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.Played); }
-    private static TValue Get_seekable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.Seekable); }
+    private static TValue Get_played(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.Played); }
+    private static TValue Get_seekable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.Seekable); }
     private static TValue Get_ended(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromBoolean(o.Ended); }
     private static TValue Get_autoplay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromBoolean(o.Autoplay); }
     private static void Set_autoplay(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToBoolean(v); o.Autoplay = x; }
@@ -60,11 +60,11 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
     private static void Set_defaultMuted(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToBoolean(v); o.DefaultMuted = x; }
     private static TValue Get_loading(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.Loading); }
     private static void Set_loading(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToDomString(v); o.Loading = x; }
-    private static TValue Get_audioTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.AudioTracks); }
-    private static TValue Get_videoTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.VideoTracks); }
-    private static TValue Get_textTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.TextTracks); }
+    private static TValue Get_audioTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.AudioTracks); }
+    private static TValue Get_videoTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.VideoTracks); }
+    private static TValue Get_textTracks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.TextTracks); }
     private static TValue Get_sinkId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromString(o.SinkId); }
-    private static TValue Get_mediaKeys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.Wrap(o.MediaKeys); }
+    private static TValue Get_mediaKeys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.MediaKeys); }
     private static TValue Get_onencrypted(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "encrypted");
     private static void Set_onencrypted(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "encrypted", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onwaitingforkey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "waitingforkey");
@@ -110,7 +110,7 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
         var a0 = r.ToEnumerationValue(a[0], "TextTrackKind", WebIdlHelpers<TAdapter, TValue>.Enum_TextTrackKind_Values);
         var a1 = r.IsMissing(a, 1) ? (string)"" : r.ToDomString(a[1]);
         var a2 = r.IsMissing(a, 2) ? (string)"" : r.ToDomString(a[2]);
-        var result = o.AddTextTrack(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_TextTrackKind(a0), a1, a2); return r.Wrap(result);
+        var result = o.AddTextTrack(WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_TextTrackKind(a0), a1, a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setSinkId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -129,7 +129,7 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_captureStream(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding);
-        var result = o.CaptureStream(); return r.Wrap(result);
+        var result = o.CaptureStream(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

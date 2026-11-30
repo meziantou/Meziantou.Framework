@@ -24,7 +24,7 @@ internal static class Binding_HTMLProgressElement<TAdapter, TValue> where TAdapt
     private static TValue Get_max(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlProgressElement>(t, Binding); return r.FromNumber((double)o.Max); }
     private static void Set_max(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlProgressElement>(t, Binding); var x = r.ToDouble(v, restricted: true); o.Max = x; }
     private static TValue Get_position(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlProgressElement>(t, Binding); return r.FromNumber((double)o.Position); }
-    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlProgressElement>(t, Binding); return r.Wrap(o.Labels); }
+    private static TValue Get_labels(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlProgressElement>(t, Binding); return r.WrapFor(o, t, o.Labels); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "value", Get_value, Set_value);

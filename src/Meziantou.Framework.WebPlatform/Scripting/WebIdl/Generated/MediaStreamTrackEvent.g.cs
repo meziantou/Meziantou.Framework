@@ -20,7 +20,7 @@ internal static class Binding_MediaStreamTrackEvent<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackEvent>(t, Binding); return r.Wrap(o.Track); }
+    private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackEvent>(t, Binding); return r.WrapFor(o, t, o.Track); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "track", Get_track, null);

@@ -38,12 +38,12 @@ internal static class Binding_HTMLVideoElement<TAdapter, TValue> where TAdapter 
     private static TValue Op_getVideoPlaybackQuality(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement>(t, Binding);
-        var result = o.GetVideoPlaybackQuality(); return r.Wrap(result);
+        var result = o.GetVideoPlaybackQuality(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_requestPictureInPicture(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement>(t, Binding);
-        var result = o.RequestPictureInPicture(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.RequestPictureInPicture(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_requestVideoFrameCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

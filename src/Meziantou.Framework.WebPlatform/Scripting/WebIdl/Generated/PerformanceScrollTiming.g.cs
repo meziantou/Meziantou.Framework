@@ -32,7 +32,7 @@ internal static class Binding_PerformanceScrollTiming<TAdapter, TValue> where TA
     private static TValue Get_deltaX(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceScrollTiming>(t, Binding); return r.FromNumber((double)o.DeltaX); }
     private static TValue Get_deltaY(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceScrollTiming>(t, Binding); return r.FromNumber((double)o.DeltaY); }
     private static TValue Get_scrollSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceScrollTiming>(t, Binding); return r.FromString(o.ScrollSource); }
-    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceScrollTiming>(t, Binding); return r.Wrap(o.Target); }
+    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PerformanceScrollTiming>(t, Binding); return r.WrapFor(o, t, o.Target); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "entryType", Get_entryType, null);

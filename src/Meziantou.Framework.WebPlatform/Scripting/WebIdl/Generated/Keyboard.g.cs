@@ -35,7 +35,7 @@ internal static class Binding_Keyboard<TAdapter, TValue> where TAdapter : struct
     private static TValue Op_getLayoutMap(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Keyboard>(t, Binding);
-        var result = o.GetLayoutMap(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetLayoutMap(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

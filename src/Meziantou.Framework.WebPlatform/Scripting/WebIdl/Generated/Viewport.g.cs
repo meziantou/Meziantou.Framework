@@ -18,7 +18,7 @@ internal static class Binding_Viewport<TAdapter, TValue> where TAdapter : struct
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_segments(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Viewport>(t, Binding); return r.FromFrozenArray(o.Segments, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_segments(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Viewport>(t, Binding); var result = o.Segments; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "segments", Get_segments, null);

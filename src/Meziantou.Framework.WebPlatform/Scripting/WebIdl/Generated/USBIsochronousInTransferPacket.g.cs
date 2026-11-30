@@ -19,7 +19,7 @@ internal static class Binding_USBIsochronousInTransferPacket<TAdapter, TValue> w
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferPacket>(t, Binding); return r.ToJs((object?)o.DataView); }
+    private static TValue Get_data(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferPacket>(t, Binding); var result = o.DataView; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_status(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousInTransferPacket>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_UsbTransferStatus(o.Status)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

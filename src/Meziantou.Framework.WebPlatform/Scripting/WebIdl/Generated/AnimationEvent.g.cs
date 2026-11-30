@@ -23,7 +23,7 @@ internal static class Binding_AnimationEvent<TAdapter, TValue> where TAdapter : 
     private static TValue Get_animationName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationEvent>(t, Binding); return r.FromString(o.AnimationName); }
     private static TValue Get_elapsedTime(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationEvent>(t, Binding); return r.FromNumber((double)o.ElapsedTime); }
     private static TValue Get_pseudoElement(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationEvent>(t, Binding); return r.FromString(o.PseudoElement); }
-    private static TValue Get_animation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationEvent>(t, Binding); return r.Wrap(o.Animation); }
+    private static TValue Get_animation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Animations.AnimationEvent>(t, Binding); return r.WrapFor(o, t, o.Animation); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "animationName", Get_animationName, null);

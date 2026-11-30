@@ -88,7 +88,7 @@ public sealed class EventSource : EventTarget
 
         // Step 3: the URL is encoding-parsed relative to the settings object
         var urlRecord = _global is null ? UrlParser.Parse(url, baseUrl: null) : Html.Reflection.EncodingParseUrl(_global.EnvironmentDocument, url);
-        _url = urlRecord ?? throw DomException.Syntax("The URL is not valid: " + url);
+        _url = urlRecord?.FromScript() ?? throw DomException.Syntax("The URL is not valid: " + url);
         WithCredentials = eventSourceInitDict?.WithCredentials ?? false;
         if (_global is null || _eventLoop is null)
         {

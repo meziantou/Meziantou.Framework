@@ -21,7 +21,7 @@ internal static class Binding_HTMLTableRowElement<TAdapter, TValue> where TAdapt
 
     private static TValue Get_rowIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.FromNumber((double)o.RowIndex); }
     private static TValue Get_sectionRowIndex(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.FromNumber((double)o.SectionRowIndex); }
-    private static TValue Get_cells(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.Wrap(o.Cells); }
+    private static TValue Get_cells(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.WrapFor(o, t, o.Cells); }
     private static TValue Get_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.FromString(o.Align); }
     private static void Set_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); var x = r.ToDomString(v); o.Align = x; }
     private static TValue Get_ch(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding); return r.FromString(o.Ch); }
@@ -36,7 +36,7 @@ internal static class Binding_HTMLTableRowElement<TAdapter, TValue> where TAdapt
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableRowElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (int)(int)(-1d) : r.ToLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.InsertCell(a0); return r.Wrap(result);
+        var result = o.InsertCell(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteCell(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

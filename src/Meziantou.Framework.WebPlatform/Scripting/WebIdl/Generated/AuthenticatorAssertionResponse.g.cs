@@ -19,9 +19,9 @@ internal static class Binding_AuthenticatorAssertionResponse<TAdapter, TValue> w
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_authenticatorData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); return r.ToJs((object?)o.AuthenticatorDataBuffer); }
-    private static TValue Get_signature(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); return r.ToJs((object?)o.SignatureBuffer); }
-    private static TValue Get_userHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); return r.ToJs((object?)o.UserHandleBuffer); }
+    private static TValue Get_authenticatorData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); var result = o.AuthenticatorDataBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_signature(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); var result = o.SignatureBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_userHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AuthenticatorAssertionResponse>(t, Binding); var result = o.UserHandleBuffer; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "authenticatorData", Get_authenticatorData, null);

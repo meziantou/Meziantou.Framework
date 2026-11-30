@@ -24,7 +24,7 @@ internal static class Binding_ShapedText<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_glyphRuns(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CanvasShapedText>(t, Binding);
-        var result = o.GlyphRuns(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GlyphRuns(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static readonly global::Meziantou.Framework.WebPlatform.Scripting.OverloadInfo[] Op_glyphClusters_Overloads = [new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] {  }), new(new global::Meziantou.Framework.WebPlatform.Scripting.OverloadArgument[] { new("unsigned long", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false), new("unsigned long", global::Meziantou.Framework.WebPlatform.Scripting.OverloadTypeKinds.Numeric, new global::System.Type[] {  }, false, false) })];
     private static TValue Op_glyphClusters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
@@ -34,14 +34,14 @@ internal static class Binding_ShapedText<TAdapter, TValue> where TAdapter : stru
         {
             case 0:
             {
-                var result = o.GlyphClusters(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+                var result = o.GlyphClusters(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
             }
             case 1:
             {
                 if (a.Length < 2) throw r.NotEnoughArguments("glyphClusters", 2, a.Length);
                 var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
                 var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-                var result = o.GlyphClusters(a0, a1); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+                var result = o.GlyphClusters(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -53,7 +53,7 @@ internal static class Binding_ShapedText<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("selectionRects", 2, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.SelectionRects(a0, a1); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.SelectionRects(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_actualBoundingBox(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -61,7 +61,7 @@ internal static class Binding_ShapedText<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 2) throw r.NotEnoughArguments("actualBoundingBox", 2, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
         var a1 = r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var result = o.ActualBoundingBox(a0, a1); return r.Wrap(result);
+        var result = o.ActualBoundingBox(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_advanceToPosition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

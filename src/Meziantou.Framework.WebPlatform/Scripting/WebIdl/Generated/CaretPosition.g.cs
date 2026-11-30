@@ -18,12 +18,12 @@ internal static class Binding_CaretPosition<TAdapter, TValue> where TAdapter : s
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_offsetNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CaretPosition>(t, Binding); return r.Wrap(o.OffsetNode); }
+    private static TValue Get_offsetNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CaretPosition>(t, Binding); return r.WrapFor(o, t, o.OffsetNode); }
     private static TValue Get_offset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CaretPosition>(t, Binding); return r.FromNumber((double)o.Offset); }
     private static TValue Op_getClientRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.CaretPosition>(t, Binding);
-        var result = o.GetClientRect(); return r.Wrap(result);
+        var result = o.GetClientRect(); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

@@ -20,9 +20,9 @@ internal static class Binding_TouchEvent<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_touches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.Wrap(o.Touches); }
-    private static TValue Get_targetTouches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.Wrap(o.TargetTouches); }
-    private static TValue Get_changedTouches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.Wrap(o.ChangedTouches); }
+    private static TValue Get_touches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.WrapFor(o, t, o.Touches); }
+    private static TValue Get_targetTouches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.WrapFor(o, t, o.TargetTouches); }
+    private static TValue Get_changedTouches(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.WrapFor(o, t, o.ChangedTouches); }
     private static TValue Get_altKey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.FromBoolean(o.AltKey); }
     private static TValue Get_metaKey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.FromBoolean(o.MetaKey); }
     private static TValue Get_ctrlKey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.TouchEvent>(t, Binding); return r.FromBoolean(o.CtrlKey); }

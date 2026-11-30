@@ -56,14 +56,14 @@ internal static class Binding_FormData<TAdapter, TValue> where TAdapter : struct
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FormData>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("get", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.Get(a0); return r.ToJs((object?)result);
+        var result = o.Get(a0); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static TValue Op_getAll(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.FormData>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getAll", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.GetAll(a0); return r.FromSequence(result, static (r, e) => r.ToJs((object?)e));
+        var result = o.GetAll(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.ToJs((object?)e));
     }
     private static TValue Op_has(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

@@ -45,7 +45,8 @@ internal static class UrlParser
         // A URL resolved against a URL made of dangling markup (e.g. the href of a base element) keeps its flag when it depends
         // on it (e.g. an empty href is the base URL itself, and "https:" copies its path and query): parsed without the base,
         // the input fails or gives another URL
-        url.PotentiallyDanglingMarkup = IsPotentiallyDanglingMarkup(input) || (baseUrl is { PotentiallyDanglingMarkup: true } && UsesBaseUrl(input, encoding, url));
+        url.InheritsDanglingMarkup = baseUrl is { PotentiallyDanglingMarkup: true } && UsesBaseUrl(input, encoding, url);
+        url.PotentiallyDanglingMarkup = url.InheritsDanglingMarkup || IsPotentiallyDanglingMarkup(input);
         return url;
     }
 

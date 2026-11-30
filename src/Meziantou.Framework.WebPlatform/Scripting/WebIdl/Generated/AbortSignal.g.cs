@@ -20,7 +20,7 @@ internal static class Binding_AbortSignal<TAdapter, TValue> where TAdapter : str
     };
 
     private static TValue Get_aborted(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AbortSignal>(t, Binding); return r.FromBoolean(o.Aborted); }
-    private static TValue Get_reason(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AbortSignal>(t, Binding); return o.Reason is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
+    private static TValue Get_reason(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AbortSignal>(t, Binding); var result = o.Reason; using var scope = r.InRelevantRealm(o, t); return result is { } value ? r.ToJs(value) : r.Adapter.Undefined; }
     private static TValue Get_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort");
     private static void Set_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Op_abort_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)

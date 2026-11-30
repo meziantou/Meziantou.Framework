@@ -202,10 +202,11 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
-    public void Fetch_DanglingMarkup_IsANetworkError()
+    public void Fetch_DanglingMarkup_ScriptApisAreAllowed()
     {
         _loader.Responses["https://example.com/data?%3C"] = new DocumentResource("brace");
         _loader.Responses["https://example.com/data"] = new DocumentResource("newline");
+        _loader.Responses["https://example.com/data?%3Cx"] = new DocumentResource("tab");
         var document = Load("""
             <script>
               Promise.all([
@@ -218,7 +219,7 @@ public sealed class FetchTests : IDisposable
               ]).then(results => { document.title = results.join('|'); });
             </script>
             """);
-        Assert.Equal("brace|newline|newline|TypeError|TypeError|TypeError", document.Title);
+        Assert.Equal("brace|newline|newline|resolved|resolved|resolved", document.Title);
     }
 
     [Fact]
@@ -256,6 +257,155 @@ public sealed class FetchTests : IDisposable
                 "https://evil.example/module?allowed=%3C",
             ],
             requested);
+    }
+
+    [Fact]
+    public void DanglingMarkup_NavigationsAndScriptRequestsAreAllowed()
+    {
+        _loader.Handler = request => request.Url.StartsWith("https://example.com/api", StringComparison.Ordinal) ? new DocumentResource("") : null;
+        Load("""
+            <iframe name="open"></iframe>
+            <iframe name="replace"></iframe>
+            <iframe name="navigate"></iframe>
+            <script>
+              const xhr = new XMLHttpRequest();
+              xhr.open('GET', 'api-xhr?\n<');
+              xhr.send();
+              new EventSource('api-eventsource?\n<');
+              navigator.sendBeacon('api-beacon?\n<');
+              window.open('api-open?\n<', 'open');
+              frames[1].location.replace(new String('api-replace?\n<'));
+              frames[2].location.href = 'api-href?\n<';
+            </script>
+            <iframe src="api-iframe?
+            <secret>"></iframe>
+            <a href="api-link?
+            <secret>">link</a>
+            <script>document.querySelector('a').click();</script>
+            """);
+
+        var requested = _loader.Requests.Select(request => request.Url).Where(url => url.Contains("/api-", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        Assert.Equal(
+            [
+                "https://example.com/api-beacon?%3C",
+                "https://example.com/api-eventsource?%3C",
+                "https://example.com/api-href?%3C",
+                "https://example.com/api-open?%3C",
+                "https://example.com/api-replace?%3C",
+                "https://example.com/api-xhr?%3C",
+            ],
+            requested);
+    }
+
+    [Fact]
+    public void PlatformObjects_AreCreatedInTheRelevantRealm()
+    {
+        var document = Load("""
+            <body><iframe srcdoc="<!DOCTYPE html><p class=x>text</p><form><input type=radio name=r><input type=radio name=r></form>"></iframe>
+            <script>
+              onload = () => {
+                const w = frames[0], d = w.document, range = d.createRange();
+                const getter = (type, name) => Object.getOwnPropertyDescriptor(type.prototype, name).get;
+                const objects = {
+                  querySelectorAll: Document.prototype.querySelectorAll.call(d, 'p'),
+                  createEvent: Document.prototype.createEvent.call(d, 'Event'),
+                  createRange: Document.prototype.createRange.call(d),
+                  createNodeIterator: Document.prototype.createNodeIterator.call(d, d),
+                  createTreeWalker: Document.prototype.createTreeWalker.call(d, d),
+                  cloneRange: Range.prototype.cloneRange.call(range),
+                  childNodes: getter(Node, 'childNodes').call(d.body),
+                  classList: getter(Element, 'classList').call(d.querySelector('p')),
+                  namedItem: HTMLFormControlsCollection.prototype.namedItem.call(d.forms[0].elements, 'r'),
+                };
+                const wrong = Object.keys(objects).filter(name => !(objects[name] instanceof w.Object) || objects[name] instanceof Object);
+                const same = [['getElementsByTagName', 'p'], ['getElementsByTagNameNS', null, 'p'], ['getElementsByClassName', 'x']]
+                  .every(([name, ...args]) => { const list = Document.prototype[name].call(d, ...args); return list === d[name](...args) && list instanceof w.HTMLCollection; });
+                document.title = wrong.join() + '|' + same + '|' + (new w.Document().createRange() instanceof w.Range);
+              };
+            </script>
+            """);
+        Assert.Equal("|true|true", document.Title);
+    }
+
+    [Fact]
+    public void UserAgentEvents_ExplicitRealmIsNotTheRealmOfTheirTarget()
+    {
+        var document = Load("""
+            <body><iframe srcdoc="<!DOCTYPE html><p></p>"></iframe>
+            <script>
+              onload = () => {
+                const p = document.body.appendChild(document.adoptNode(frames[0].document.querySelector("p")));
+                p.addEventListener("animationend", event => { document.title = (p instanceof Node) + "|" + (event instanceof Event); });
+              };
+            </script>
+            """);
+        document.QuerySelector("p")!.DispatchEvent(new Meziantou.Framework.WebPlatform.Animations.AnimationEvent("animationend") { RealmWindow = document.DefaultView });
+        Assert.Equal("false|true", document.Title);
+    }
+
+    [Fact]
+    public void NestedPlatformObjects_AreCreatedInTheRelevantRealm()
+    {
+        var document = Load("""
+            <body><iframe srcdoc="<!DOCTYPE html><p>text</p>"></iframe>
+            <script>
+              onload = () => {
+                const w = frames[0], d = w.document, p = d.querySelector('p');
+                const result = [];
+                const check = (name, value) => { if (!(value instanceof w.Object) || value instanceof Object) result.push(name); };
+
+                // A sequence: the array is created in the current realm, its items in the relevant realm
+                const observer = new w.MutationObserver(() => {});
+                observer.observe(p, { attributes: true });
+                p.id = 'a';
+                const records = MutationObserver.prototype.takeRecords.call(observer);
+                if (!(records instanceof Array)) result.push('array');
+                check('sequence', records[0]);
+
+                // A union, a pair iterator and a sequence of unions
+                const data = new w.FormData();
+                data.append('a', new w.Blob(['1']));
+                data.append('b', new w.Blob(['2']));
+                data.append('c', new w.Blob(['3']));
+                check('union', FormData.prototype.get.call(data, 'a'));
+                check('iterator', [...FormData.prototype.entries.call(data)][1][1]);
+                check('sequence of unions', FormData.prototype.getAll.call(data, 'c')[0]);
+
+                // any
+                const controller = new w.AbortController();
+                AbortController.prototype.abort.call(controller);
+                check('any', Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'reason').get.call(controller.signal));
+
+                // Promises. The code that runs when the promise is resolved is not affected by the realm of the value
+                let range;
+                Object.defineProperty(w.Object.prototype, 'then', { configurable: true, get() { range ??= document.createRange(); return undefined; } });
+                const promise = Permissions.prototype.query.call(w.navigator.permissions, { name: 'geolocation' });
+                promise.then(status => {
+                  delete w.Object.prototype.then;
+                  check('promise', status);
+                  if (range !== undefined && !(range instanceof Range)) result.push('then');
+                  document.title = 'done|' + result.join();
+                }, e => { document.title = 'rejected ' + e; });
+              };
+            </script>
+            """);
+        Assert.Equal("done|", document.Title);
+    }
+
+    [Fact]
+    public void UserAgentEvents_AreCreatedInTheRealmOfTheirTarget()
+    {
+        var document = Load("""
+            <body><iframe srcdoc="<!DOCTYPE html><p></p>"></iframe>
+            <script>
+              onload = () => {
+                const w = frames[0], p = w.document.querySelector('p');
+                p.addEventListener('click', event => { document.title = (event instanceof w.Event) + '|' + (event instanceof Event); });
+                p.click();
+              };
+            </script>
+            """);
+        Assert.Equal("true|false", document.Title);
     }
 
     [Fact]

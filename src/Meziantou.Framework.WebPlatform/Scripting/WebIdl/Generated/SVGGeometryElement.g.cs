@@ -19,7 +19,7 @@ internal static class Binding_SVGGeometryElement<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_pathLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGeometryElement>(t, Binding); return r.Wrap(o.PathLength); }
+    private static TValue Get_pathLength(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGeometryElement>(t, Binding); return r.WrapFor(o, t, o.PathLength); }
     private static TValue Op_isPointInFill(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGeometryElement>(t, Binding);
@@ -42,7 +42,7 @@ internal static class Binding_SVGGeometryElement<TAdapter, TValue> where TAdapte
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGeometryElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getPointAtLength", 1, a.Length);
         var a0 = r.ToFloat(a[0], restricted: true);
-        var result = o.GetPointAtLength(a0); return r.Wrap(result);
+        var result = o.GetPointAtLength(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

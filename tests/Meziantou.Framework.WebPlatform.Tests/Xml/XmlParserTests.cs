@@ -413,4 +413,22 @@ public sealed class XmlParserTests
             return 0;
         }
     }
+
+    [Theory]
+    [InlineData("a]]>b")]
+    [InlineData("a\u0001b")]
+    [InlineData("a{surrogate}b")]
+    public void Serialize_CDataSection_RequireWellFormed(string data)
+    {
+        // A lone surrogate is not kept by the serialization of the test cases
+        data = data.Replace("{surrogate}", "\uD800", StringComparison.Ordinal);
+        var document = XmlDocumentParser.ParseDocument("<root><a/></root>");
+        var cdata = document.CreateCDataSection("a");
+        document.DocumentElement!.AppendChild(cdata);
+        Assert.Equal("<a/><![CDATA[a]]>", document.DocumentElement.InnerHtml);
+
+        cdata.Data = data;
+        Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => document.DocumentElement.InnerHtml).Name);
+        Assert.Equal("<root><a/><![CDATA[" + data + "]]></root>", new XmlSerializer().SerializeToString(document));
+    }
 }

@@ -19,11 +19,11 @@ internal static class Binding_SVGFEMergeElement<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.Wrap(o.X); }
-    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.Wrap(o.Y); }
-    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.Wrap(o.Width); }
-    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.Wrap(o.Height); }
-    private static TValue Get_result(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.Wrap(o.Result); }
+    private static TValue Get_x(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.WrapFor(o, t, o.X); }
+    private static TValue Get_y(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.WrapFor(o, t, o.Y); }
+    private static TValue Get_width(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.WrapFor(o, t, o.Width); }
+    private static TValue Get_height(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.WrapFor(o, t, o.Height); }
+    private static TValue Get_result(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeElement>(t, Binding); return r.WrapFor(o, t, o.Result); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x", Get_x, null);

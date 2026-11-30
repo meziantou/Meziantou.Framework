@@ -29,7 +29,7 @@ internal static class Binding_ContactsManager<TAdapter, TValue> where TAdapter :
         if (a.Length < 1) throw r.NotEnoughArguments("select", 1, a.Length);
         var a0 = r.ToSequence<string>(a[0], static (r, e) => r.ToEnumerationValue(e, "ContactProperty", WebIdlHelpers<TAdapter, TValue>.Enum_ContactProperty_Values));
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.ContactsSelectOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ContactsSelectOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ContactsSelectOptions(r, a[1]);
-        var result = o.Select(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_ContactProperty(e))), a1); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ContactInfo(r, dictionaryValue) : r.Adapter.Null)));
+        var result = o.Select(global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(a0!, e => WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_ContactProperty(e))), a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ContactInfo(r, dictionaryValue) : r.Adapter.Null)));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

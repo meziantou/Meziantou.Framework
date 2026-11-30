@@ -25,7 +25,7 @@ internal static class Binding_XPathExpression<TAdapter, TValue> where TAdapter :
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Node>(a[0], "Node");
         var a1 = r.IsMissing(a, 1) ? (ushort)(ushort)(0d) : r.ToUnsignedShort(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)(global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)null : (r.IsNullOrUndefined(a[2]) ? (global::Meziantou.Framework.WebPlatform.Dom.XPathResult?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.XPathResult>(a[2], "XPathResult"));
-        var result = o.Evaluate(a0, a1, a2); return r.Wrap(result);
+        var result = o.Evaluate(a0, a1, a2); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

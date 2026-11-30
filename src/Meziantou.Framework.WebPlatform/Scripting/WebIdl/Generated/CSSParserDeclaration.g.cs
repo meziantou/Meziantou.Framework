@@ -21,7 +21,7 @@ internal static class Binding_CSSParserDeclaration<TAdapter, TValue> where TAdap
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserDeclaration>(t, Binding); return r.FromString(o.Name); }
-    private static TValue Get_body(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserDeclaration>(t, Binding); return r.FromFrozenArray(o.Body, static (r, e) => r.ToJs((object?)e)); }
+    private static TValue Get_body(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserDeclaration>(t, Binding); var result = o.Body; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.ToJs((object?)e)); }
     private static TValue Op_toString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a) => r.Adapter.FromString(r.This<global::Meziantou.Framework.WebPlatform.Css.ParserApi.CssParserDeclaration>(t, Binding).ToString() ?? "");
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

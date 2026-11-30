@@ -23,17 +23,17 @@ internal static class Binding_PaymentRequestEvent<TAdapter, TValue> where TAdapt
     private static TValue Get_topOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromString(o.TopOrigin); }
     private static TValue Get_paymentRequestOrigin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromString(o.PaymentRequestOrigin); }
     private static TValue Get_paymentRequestId(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromString(o.PaymentRequestId); }
-    private static TValue Get_methodData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromFrozenArray(o.MethodData, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentMethodData(r, dictionaryValue) : r.Adapter.Null)); }
-    private static TValue Get_total(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.ToJs((object?)o.Total); }
-    private static TValue Get_modifiers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromFrozenArray(o.Modifiers, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentDetailsModifier(r, dictionaryValue) : r.Adapter.Null)); }
-    private static TValue Get_paymentOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.ToJs((object?)o.PaymentOptions); }
-    private static TValue Get_shippingOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); return r.FromFrozenArray(o.ShippingOptions, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentShippingOption(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_methodData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); var result = o.MethodData; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentMethodData(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_total(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); var result = o.Total; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_modifiers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); var result = o.Modifiers; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentDetailsModifier(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_paymentOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); var result = o.PaymentOptions; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
+    private static TValue Get_shippingOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding); var result = o.ShippingOptions; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentShippingOption(r, dictionaryValue) : r.Adapter.Null)); }
     private static TValue Op_openWindow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("openWindow", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.OpenWindow(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.OpenWindow(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_changePaymentMethod(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -41,20 +41,20 @@ internal static class Binding_PaymentRequestEvent<TAdapter, TValue> where TAdapt
         if (a.Length < 1) throw r.NotEnoughArguments("changePaymentMethod", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (TValue?)(TValue?)null : (r.IsNullOrUndefined(a[1]) ? (TValue?)null : r.ToObject(a[1]));
-        var result = o.ChangePaymentMethod(a0, a1); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.ChangePaymentMethod(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_changeShippingAddress(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.AddressInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AddressInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AddressInit(r, a[0]);
-        var result = o.ChangeShippingAddress(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.ChangeShippingAddress(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_changeShippingOption(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEvent>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("changeShippingOption", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.ChangeShippingOption(a0); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.ChangeShippingOption(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestDetailsUpdate(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_respondWith(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

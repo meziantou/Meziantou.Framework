@@ -476,7 +476,9 @@ internal static class Fetching
                 return true;
 
             // The dangling markup mitigation (https://github.com/whatwg/fetch/pull/519): a URL whose input had a tab or a
-            // newline and a "<" is likely made of the markup that follows an attribute whose quote is not closed
+            // newline and a "<" is likely made of the markup that follows an attribute whose quote is not closed. The
+            // navigations and the requests started by the script APIs, whose URL does not come from markup, are not blocked
+            // (see UrlRecord.FromScript)
             if (url.PotentiallyDanglingMarkup)
                 return true;
 

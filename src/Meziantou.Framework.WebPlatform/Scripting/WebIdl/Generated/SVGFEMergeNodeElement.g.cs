@@ -19,7 +19,7 @@ internal static class Binding_SVGFEMergeNodeElement<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_in1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeNodeElement>(t, Binding); return r.Wrap(o.In1); }
+    private static TValue Get_in1(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgFEMergeNodeElement>(t, Binding); return r.WrapFor(o, t, o.In1); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "in1", Get_in1, null);

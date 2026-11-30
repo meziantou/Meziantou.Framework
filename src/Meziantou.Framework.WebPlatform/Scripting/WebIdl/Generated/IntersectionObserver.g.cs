@@ -19,7 +19,7 @@ internal static class Binding_IntersectionObserver<TAdapter, TValue> where TAdap
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.Wrap(o.Root); }
+    private static TValue Get_root(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.WrapFor(o, t, o.Root); }
     private static TValue Get_rootMargin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromString(o.RootMargin); }
     private static TValue Get_scrollMargin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromString(o.ScrollMargin); }
     private static TValue Get_thresholds(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding); return r.FromFrozenArray(o.Thresholds, static (r, e) => r.FromNumber((double)e)); }
@@ -47,7 +47,7 @@ internal static class Binding_IntersectionObserver<TAdapter, TValue> where TAdap
     private static TValue Op_takeRecords(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.IntersectionObserver>(t, Binding);
-        var result = o.TakeRecords(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.TakeRecords(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

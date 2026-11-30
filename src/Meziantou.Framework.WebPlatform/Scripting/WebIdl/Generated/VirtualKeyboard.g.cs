@@ -19,7 +19,7 @@ internal static class Binding_VirtualKeyboard<TAdapter, TValue> where TAdapter :
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_boundingRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VirtualKeyboard>(t, Binding); return r.Wrap(o.BoundingRect); }
+    private static TValue Get_boundingRect(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VirtualKeyboard>(t, Binding); return r.WrapFor(o, t, o.BoundingRect); }
     private static TValue Get_overlaysContent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VirtualKeyboard>(t, Binding); return r.FromBoolean(o.OverlaysContent); }
     private static void Set_overlaysContent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VirtualKeyboard>(t, Binding); var x = r.ToBoolean(v); o.OverlaysContent = x; }
     private static TValue Get_ongeometrychange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "geometrychange");

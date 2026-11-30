@@ -30,14 +30,14 @@ internal static class Binding_PluginArray<TAdapter, TValue> where TAdapter : str
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginArray>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("item", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.Item(a0); return r.Wrap(result);
+        var result = o.Item(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_namedItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PluginArray>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("namedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.NamedItem(a0); return r.Wrap(result);
+        var result = o.NamedItem(a0); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

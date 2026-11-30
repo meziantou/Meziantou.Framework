@@ -34,7 +34,7 @@ internal static class Binding_MediaStreamTrack<TAdapter, TValue> where TAdapter 
     private static void Set_onended(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "ended", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_oncapturehandlechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "capturehandlechange");
     private static void Set_oncapturehandlechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "capturehandlechange", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_stats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding); return r.ToJs((object?)o.Stats); }
+    private static TValue Get_stats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding); var result = o.Stats; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_onconfigurationchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "configurationchange");
     private static void Set_onconfigurationchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "configurationchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_contentHint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding); return r.FromString(o.ContentHint); }
@@ -42,7 +42,7 @@ internal static class Binding_MediaStreamTrack<TAdapter, TValue> where TAdapter 
     private static TValue Op_clone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.Clone(); return r.Wrap(result);
+        var result = o.Clone(); return r.WrapFor(o, t, result);
     }
     private static TValue Op_stop(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -52,17 +52,17 @@ internal static class Binding_MediaStreamTrack<TAdapter, TValue> where TAdapter 
     private static TValue Op_getCapabilities(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.GetCapabilities(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackCapabilities(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetCapabilities(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackCapabilities(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_getConstraints(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.GetConstraints(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackConstraints(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetConstraints(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackConstraints(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_getSettings(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.GetSettings(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackSettings(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetSettings(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_MediaTrackSettings(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_applyConstraints(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -73,7 +73,7 @@ internal static class Binding_MediaStreamTrack<TAdapter, TValue> where TAdapter 
     private static TValue Op_getCaptureHandle(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(t, Binding);
-        var result = o.GetCaptureHandle(); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CaptureHandle(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetCaptureHandle(); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CaptureHandle(r, dictionaryValue) : r.Adapter.Null);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

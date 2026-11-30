@@ -24,7 +24,7 @@ internal static class Binding_VideoTrack<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_language(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VideoTrack>(t, Binding); return r.FromString(o.Language); }
     private static TValue Get_selected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VideoTrack>(t, Binding); return r.FromBoolean(o.Selected); }
     private static void Set_selected(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VideoTrack>(t, Binding); var x = r.ToBoolean(v); o.Selected = x; }
-    private static TValue Get_sourceBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VideoTrack>(t, Binding); return r.Wrap(o.SourceBuffer); }
+    private static TValue Get_sourceBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.VideoTrack>(t, Binding); return r.WrapFor(o, t, o.SourceBuffer); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "id", Get_id, null);

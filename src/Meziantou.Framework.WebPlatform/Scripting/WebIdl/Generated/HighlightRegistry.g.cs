@@ -25,7 +25,7 @@ internal static class Binding_HighlightRegistry<TAdapter, TValue> where TAdapter
         var a0 = r.ToFloat(a[0], restricted: true);
         var a1 = r.ToFloat(a[1], restricted: true);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Css.Om.HighlightsFromPointOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Css_Om_HighlightsFromPointOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Css_Om_HighlightsFromPointOptions(r, a[2]);
-        var result = o.HighlightsFromPoint(a0, a1, a2); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_Om_HighlightHitResult(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.HighlightsFromPoint(a0, a1, a2); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Css_Om_HighlightHitResult(r, dictionaryValue) : r.Adapter.Null));
     }
     private static readonly global::Meziantou.Framework.WebPlatform.Scripting.MaplikeBinding Maplike = new()
     {

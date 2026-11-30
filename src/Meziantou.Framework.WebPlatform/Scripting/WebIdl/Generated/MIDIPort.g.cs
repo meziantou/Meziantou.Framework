@@ -31,12 +31,12 @@ internal static class Binding_MIDIPort<TAdapter, TValue> where TAdapter : struct
     private static TValue Op_open(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MidiPort>(t, Binding);
-        var result = o.Open(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Open(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MidiPort>(t, Binding);
-        var result = o.Close(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Close(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

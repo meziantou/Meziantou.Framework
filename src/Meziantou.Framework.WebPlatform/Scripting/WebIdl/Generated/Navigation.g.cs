@@ -19,9 +19,9 @@ internal static class Binding_Navigation<TAdapter, TValue> where TAdapter : stru
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_currentEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.CurrentEntry); }
-    private static TValue Get_transition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.Transition); }
-    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.Wrap(o.Activation); }
+    private static TValue Get_currentEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.CurrentEntry); }
+    private static TValue Get_transition(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.Transition); }
+    private static TValue Get_activation(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.WrapFor(o, t, o.Activation); }
     private static TValue Get_canGoBack(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.FromBoolean(o.CanGoBack); }
     private static TValue Get_canGoForward(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding); return r.FromBoolean(o.CanGoForward); }
     private static TValue Get_onnavigate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "navigate");
@@ -35,7 +35,7 @@ internal static class Binding_Navigation<TAdapter, TValue> where TAdapter : stru
     private static TValue Op_entries(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding);
-        var result = o.Entries(); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.Entries(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_updateCurrentEntry(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -50,13 +50,13 @@ internal static class Binding_Navigation<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 1) throw r.NotEnoughArguments("navigate", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.NavigationNavigateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationNavigateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationNavigateOptions(r, a[1]);
-        var result = o.Navigate(a0, a1); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Navigate(a0, a1); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_reload(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.NavigationReloadOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationReloadOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationReloadOptions(r, a[0]);
-        var result = o.Reload(a0); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Reload(a0); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_traverseTo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -64,19 +64,19 @@ internal static class Binding_Navigation<TAdapter, TValue> where TAdapter : stru
         if (a.Length < 1) throw r.NotEnoughArguments("traverseTo", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.NavigationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, a[1]);
-        var result = o.TraverseTo(a0, a1); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.TraverseTo(a0, a1); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_back(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.NavigationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, a[0]);
-        var result = o.Back(a0); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Back(a0); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_forward(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigation>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.NavigationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_NavigationOptions(r, a[0]);
-        var result = o.Forward(a0); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.Forward(a0); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_NavigationResult(r, dictionaryValue) : r.Adapter.Null);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

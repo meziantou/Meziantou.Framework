@@ -475,6 +475,34 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Claim_TheControllerIsExposedAfterTheActiveWorkerOfTheRegistration()
+    {
+        // The scripts run while the worker claims the page from its own thread: they must not get the controller before the
+        // tasks that set registration.active and fire controllerchange
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('install', () => self.skipWaiting());
+            self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+            """);
+        var document = Load("""
+            <script>
+              let changed = false;
+              navigator.serviceWorker.oncontrollerchange = () => { changed = true; };
+              navigator.serviceWorker.register('sw.js').then(registration => {
+                const poll = () => {
+                  const end = performance.now() + 100;
+                  while (navigator.serviceWorker.controller === null && performance.now() < end) { }
+                  if (navigator.serviceWorker.controller === null) setTimeout(poll);
+                  else document.title = changed + ' ' + (registration.active === navigator.serviceWorker.controller);
+                };
+                poll();
+              });
+            </script>
+            """);
+
+        Assert.Equal("true true", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task ClientsMatchAll_AndPostMessage()
     {
         AddScript("https://example.com/dir/sw.js", """

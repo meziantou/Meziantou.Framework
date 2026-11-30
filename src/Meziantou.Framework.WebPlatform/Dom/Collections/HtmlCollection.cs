@@ -15,6 +15,7 @@ public class HtmlCollection : IReadOnlyList<Element>, ISupportedPropertyNames
     private List<Element>? _cache;
     private Document? _cacheDocument;
     private int _cacheVersion = -1;
+    private DocumentMode _cacheMode;
 
     // The first element of each supported property name, for a version of the elements and of their id and name attributes
     // (see GetNamedItems)
@@ -59,7 +60,7 @@ public class HtmlCollection : IReadOnlyList<Element>, ISupportedPropertyNames
         {
             var document = _root.NodeDocument;
             var version = !_structural || _populate is not null ? document.DomVersion : _childrenOnly ? _root.ChildrenVersion : document.TreeVersion;
-            if (_cache is not null && _cacheVersion == version && ReferenceEquals(_cacheDocument, document))
+            if (_cache is not null && _cacheVersion == version && ReferenceEquals(_cacheDocument, document) && _cacheMode == document.Mode)
                 return _cache;
 
             var result = _cache ?? [];
@@ -92,6 +93,7 @@ public class HtmlCollection : IReadOnlyList<Element>, ISupportedPropertyNames
             _cache = result;
             _cacheDocument = document;
             _cacheVersion = version;
+            _cacheMode = document.Mode;
             return result;
         }
     }
@@ -282,9 +284,10 @@ public class HtmlCollection : IReadOnlyList<Element>, ISupportedPropertyNames
         if (classes.Count == 0)
             return new HtmlCollection(root, static _ => false);
 
-        var quirks = root.NodeDocument.Mode == DocumentMode.Quirks;
         return new HtmlCollection(root, element =>
         {
+            // The mode of the current node document of the root, which changes when the root is adopted
+            var quirks = root.NodeDocument.Mode == DocumentMode.Quirks;
             var elementClasses = element.GetClassNames();
             foreach (var className in classes)
             {

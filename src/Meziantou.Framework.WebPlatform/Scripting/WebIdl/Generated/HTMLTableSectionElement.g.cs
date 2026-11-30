@@ -19,7 +19,7 @@ internal static class Binding_HTMLTableSectionElement<TAdapter, TValue> where TA
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_rows(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding); return r.Wrap(o.Rows); }
+    private static TValue Get_rows(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding); return r.WrapFor(o, t, o.Rows); }
     private static TValue Get_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding); return r.FromString(o.Align); }
     private static void Set_align(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding); var x = r.ToDomString(v); o.Align = x; }
     private static TValue Get_ch(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding); return r.FromString(o.Ch); }
@@ -32,7 +32,7 @@ internal static class Binding_HTMLTableSectionElement<TAdapter, TValue> where TA
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlTableSectionElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (int)(int)(-1d) : r.ToLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.InsertRow(a0); return r.Wrap(result);
+        var result = o.InsertRow(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_deleteRow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

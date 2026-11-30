@@ -19,7 +19,7 @@ internal static class Binding_AudioNode<TAdapter, TValue> where TAdapter : struc
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_context(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(t, Binding); return r.Wrap(o.Context); }
+    private static TValue Get_context(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(t, Binding); return r.WrapFor(o, t, o.Context); }
     private static TValue Get_numberOfInputs(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(t, Binding); return r.FromNumber((double)o.NumberOfInputs); }
     private static TValue Get_numberOfOutputs(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(t, Binding); return r.FromNumber((double)o.NumberOfOutputs); }
     private static TValue Get_channelCount(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(t, Binding); return r.FromNumber((double)o.ChannelCount); }
@@ -40,7 +40,7 @@ internal static class Binding_AudioNode<TAdapter, TValue> where TAdapter : struc
                 var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.WebAudio.AudioNode>(a[0], "AudioNode");
                 var a1 = r.IsMissing(a, 1) ? (uint)(uint)(0d) : r.ToUnsignedLong(a[1], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a2 = r.IsMissing(a, 2) ? (uint)(uint)(0d) : r.ToUnsignedLong(a[2], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-                var result = o.Connect(a0, a1, a2); return r.Wrap(result);
+                var result = o.Connect(a0, a1, a2); return r.WrapFor(o, t, result);
             }
             case 1:
             {

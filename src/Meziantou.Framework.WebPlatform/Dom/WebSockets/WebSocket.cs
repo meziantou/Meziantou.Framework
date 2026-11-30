@@ -692,6 +692,7 @@ public sealed class WebSocket : EventTarget
                     var status = observer.LastCloseFrameHasStatusCode ? webSocket.CloseStatus : null;
                     var description = webSocket.CloseStatusDescription;
                     _eventLoop!.QueueTask(() => OnCloseFrameReceived(webSocket, status, description));
+                    _flowControl?.OnCloseFrameQueued();
                     return;
                 }
 
@@ -1149,4 +1150,7 @@ internal interface IWebSocketReceiveFlowControl
 {
     /// <summary>The WebSocket stops (true) or resumes (false) reading the connection.</summary>
     void SetReceivePaused(bool paused);
+
+    /// <summary>Called once the task that processes the Close frame of the server is queued: the tasks of the later events run after it.</summary>
+    void OnCloseFrameQueued();
 }

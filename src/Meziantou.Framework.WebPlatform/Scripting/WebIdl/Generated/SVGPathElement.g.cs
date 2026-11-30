@@ -24,13 +24,13 @@ internal static class Binding_SVGPathElement<TAdapter, TValue> where TAdapter : 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPathElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getPathSegmentAtLength", 1, a.Length);
         var a0 = r.ToFloat(a[0], restricted: true);
-        var result = o.GetPathSegmentAtLength(a0); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SvgPathSegment(r, dictionaryValue) : r.Adapter.Null);
+        var result = o.GetPathSegmentAtLength(a0); using var scope = r.InRelevantRealm(o, t); return (result is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SvgPathSegment(r, dictionaryValue) : r.Adapter.Null);
     }
     private static TValue Op_getPathData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgPathElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.SvgPathDataSettings)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SvgPathDataSettings(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_SvgPathDataSettings(r, a[0]);
-        var result = o.GetPathData(a0); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SvgPathSegment(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.GetPathData(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SvgPathSegment(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_setPathData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

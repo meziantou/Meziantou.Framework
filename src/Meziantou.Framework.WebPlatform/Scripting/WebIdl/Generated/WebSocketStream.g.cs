@@ -22,7 +22,7 @@ internal static class Binding_WebSocketStream<TAdapter, TValue> where TAdapter :
     };
 
     private static TValue Get_url(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WebSocketStream>(t, Binding); return r.FromString(o.Url); }
-    private static TValue Get_closed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WebSocketStream>(t, Binding); return r.ToPromise(o.Closed, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebSocketCloseInfo(r, dictionaryValue) : r.Adapter.Null)); }
+    private static TValue Get_closed(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WebSocketStream>(t, Binding); var result = o.Closed; using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebSocketCloseInfo(r, dictionaryValue) : r.Adapter.Null)); }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WebSocketStream>(t, Binding);

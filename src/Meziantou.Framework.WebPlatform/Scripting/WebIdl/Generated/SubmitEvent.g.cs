@@ -20,7 +20,7 @@ internal static class Binding_SubmitEvent<TAdapter, TValue> where TAdapter : str
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_submitter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SubmitEvent>(t, Binding); return r.Wrap(o.Submitter); }
+    private static TValue Get_submitter(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SubmitEvent>(t, Binding); return r.WrapFor(o, t, o.Submitter); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "submitter", Get_submitter, null);

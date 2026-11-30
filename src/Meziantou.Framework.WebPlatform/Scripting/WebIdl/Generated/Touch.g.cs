@@ -20,7 +20,7 @@ internal static class Binding_Touch<TAdapter, TValue> where TAdapter : struct, g
     };
 
     private static TValue Get_identifier(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.FromNumber((double)o.Identifier); }
-    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.Wrap(o.Target); }
+    private static TValue Get_target(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.WrapFor(o, t, o.Target); }
     private static TValue Get_screenX(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.FromNumber((double)o.ScreenX); }
     private static TValue Get_screenY(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.FromNumber((double)o.ScreenY); }
     private static TValue Get_clientX(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Touch>(t, Binding); return r.FromNumber((double)o.ClientX); }

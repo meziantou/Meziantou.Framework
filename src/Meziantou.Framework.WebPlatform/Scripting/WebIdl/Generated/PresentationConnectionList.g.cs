@@ -19,7 +19,7 @@ internal static class Binding_PresentationConnectionList<TAdapter, TValue> where
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_connections(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionList>(t, Binding); return r.FromFrozenArray(o.Connections, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_connections(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionList>(t, Binding); var result = o.Connections; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static TValue Get_onconnectionavailable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "connectionavailable");
     private static void Set_onconnectionavailable(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "connectionavailable", v, isOnBeforeUnloadEventHandler: false);
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)

@@ -19,10 +19,10 @@ internal static class Binding_SVGGradientElement<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_gradientUnits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.Wrap(o.GradientUnits); }
-    private static TValue Get_gradientTransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.Wrap(o.GradientTransform); }
-    private static TValue Get_spreadMethod(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.Wrap(o.SpreadMethod); }
-    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.Wrap(o.Href); }
+    private static TValue Get_gradientUnits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.WrapFor(o, t, o.GradientUnits); }
+    private static TValue Get_gradientTransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.WrapFor(o, t, o.GradientTransform); }
+    private static TValue Get_spreadMethod(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.WrapFor(o, t, o.SpreadMethod); }
+    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgGradientElement>(t, Binding); return r.WrapFor(o, t, o.Href); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineConstant(interfaceObject, prototype, "SVG_SPREADMETHOD_UNKNOWN", r.Adapter.FromNumber(0d));

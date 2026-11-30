@@ -19,11 +19,11 @@ internal static class Binding_SVGTextPathElement<TAdapter, TValue> where TAdapte
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_startOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.Wrap(o.StartOffset); }
-    private static TValue Get_method(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.Wrap(o.Method); }
-    private static TValue Get_spacing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.Wrap(o.Spacing); }
-    private static TValue Get_side(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.Wrap(o.Side); }
-    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.Wrap(o.Href); }
+    private static TValue Get_startOffset(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.WrapFor(o, t, o.StartOffset); }
+    private static TValue Get_method(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.WrapFor(o, t, o.Method); }
+    private static TValue Get_spacing(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.WrapFor(o, t, o.Spacing); }
+    private static TValue Get_side(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.WrapFor(o, t, o.Side); }
+    private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgTextPathElement>(t, Binding); return r.WrapFor(o, t, o.Href); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineConstant(interfaceObject, prototype, "TEXTPATH_METHODTYPE_UNKNOWN", r.Adapter.FromNumber(0d));

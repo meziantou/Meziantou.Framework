@@ -19,7 +19,7 @@ internal static class Binding_USBIsochronousOutTransferResult<TAdapter, TValue> 
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_packets(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousOutTransferResult>(t, Binding); return r.FromFrozenArray(o.Packets, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_packets(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.UsbIsochronousOutTransferResult>(t, Binding); var result = o.Packets; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "packets", Get_packets, null);

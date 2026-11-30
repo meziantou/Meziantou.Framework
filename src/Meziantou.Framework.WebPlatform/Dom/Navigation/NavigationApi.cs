@@ -265,7 +265,7 @@ public sealed class Navigation : EventTarget
         ArgumentNullException.ThrowIfNull(url);
         options ??= new NavigationNavigateOptions();
         var document = Window.Document;
-        if (UrlParser.Parse(url, document.DocumentBaseUrl) is not { } urlRecord)
+        if (UrlParser.Parse(url, document.DocumentBaseUrl)?.FromScript() is not { } urlRecord)
             return EarlyErrorResult(CreateException($"'{url}' is not a valid URL", "SyntaxError"));
 
         if (urlRecord.Scheme == "javascript")
@@ -1480,7 +1480,7 @@ public sealed class NavigationPrecommitController
 
         var navigation = _event.Navigation!;
         var document = navigation.Window.Document;
-        var destinationUrl = UrlParser.Parse(url, document.DocumentBaseUrl) ?? throw new DomException($"'{url}' is not a valid URL", "SyntaxError");
+        var destinationUrl = UrlParser.Parse(url, document.DocumentBaseUrl)?.FromScript() ?? throw new DomException($"'{url}' is not a valid URL", "SyntaxError");
         if (!History.CanHaveUrlRewritten(document.UrlRecord, destinationUrl))
             throw new DomException("The URL of the document cannot be rewritten to this URL", "SecurityError");
 

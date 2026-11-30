@@ -25,14 +25,14 @@ internal static class Binding_WindowClient<TAdapter, TValue> where TAdapter : st
     private static TValue Op_focus(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WindowClient>(t, Binding);
-        var result = o.Focus(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Focus(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static TValue Op_navigate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WindowClient>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("navigate", 1, a.Length);
         var a0 = r.ToUsvString(a[0]);
-        var result = o.Navigate(a0); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.Navigate(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

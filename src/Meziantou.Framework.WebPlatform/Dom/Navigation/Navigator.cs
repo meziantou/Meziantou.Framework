@@ -307,7 +307,7 @@ public sealed partial class Navigator
 
         // Steps 1 to 3: the URL is parsed with the API base URL (and UTF-8)
         var document = _window.Document;
-        var parsedUrl = UrlParser.Parse(url, document.DocumentBaseUrl);
+        var parsedUrl = UrlParser.Parse(url, document.DocumentBaseUrl)?.FromScript();
         if (parsedUrl is null || parsedUrl.Scheme is not ("http" or "https"))
             throw new TypeErrorException($"'{url}' is not a valid http or https URL");
 

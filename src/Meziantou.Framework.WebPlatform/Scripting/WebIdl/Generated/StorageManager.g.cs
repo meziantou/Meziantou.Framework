@@ -31,12 +31,12 @@ internal static class Binding_StorageManager<TAdapter, TValue> where TAdapter : 
     private static TValue Op_estimate(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageManager>(t, Binding);
-        var result = o.Estimate(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StorageEstimate(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.Estimate(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StorageEstimate(r, dictionaryValue) : r.Adapter.Null));
     }
     private static TValue Op_getDirectory(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.StorageManager>(t, Binding);
-        var result = o.GetDirectory(); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+        var result = o.GetDirectory(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

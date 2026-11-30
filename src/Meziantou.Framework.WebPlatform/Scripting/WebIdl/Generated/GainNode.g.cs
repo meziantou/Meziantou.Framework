@@ -20,7 +20,7 @@ internal static class Binding_GainNode<TAdapter, TValue> where TAdapter : struct
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_gain(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.GainNode>(t, Binding); return r.Wrap(o.Gain); }
+    private static TValue Get_gain(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.WebAudio.GainNode>(t, Binding); return r.WrapFor(o, t, o.Gain); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "gain", Get_gain, null);

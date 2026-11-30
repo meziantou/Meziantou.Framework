@@ -72,6 +72,7 @@ public static partial class WebPlatformFuzzTargets
             {
                 FuzzAssert.Equal(UrlParser.IsPotentiallyDanglingMarkup(input), url.PotentiallyDanglingMarkup, $"The dangling markup flag of the URL {FuzzAssert.Format(input)}");
                 FuzzAssert.Equal(url.PotentiallyDanglingMarkup, url.Clone().PotentiallyDanglingMarkup, $"The dangling markup flag of the clone of the URL {FuzzAssert.Format(input)}");
+                FuzzAssert.True(!url.Clone().FromScript().PotentiallyDanglingMarkup, "The URL given by a script is made of dangling markup");
             }
         }
 
@@ -82,6 +83,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(danglingBase.PotentiallyDanglingMarkup, "The base URL made of dangling markup is not flagged");
         if (UrlParser.Parse(input, danglingBase) is { } relative)
         {
+            FuzzAssert.Equal(relative.InheritsDanglingMarkup, relative.Clone().FromScript().PotentiallyDanglingMarkup, "The URL given by a script must only keep the flag of its base URL");
             if (UrlParser.IsPotentiallyDanglingMarkup(input))
             {
                 FuzzAssert.True(relative.PotentiallyDanglingMarkup, $"The URL {FuzzAssert.Format(input)} made of dangling markup is not flagged");

@@ -25,14 +25,14 @@ internal static class Binding_NamedNodeMap<TAdapter, TValue> where TAdapter : st
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NamedNodeMap>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("item", 1, a.Length);
         var a0 = r.ToUnsignedLong(a[0], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
-        var result = o.Item(a0); return r.Wrap(result);
+        var result = o.Item(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getNamedItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NamedNodeMap>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("getNamedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.GetNamedItem(a0); return r.Wrap(result);
+        var result = o.GetNamedItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getNamedItemNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -40,28 +40,28 @@ internal static class Binding_NamedNodeMap<TAdapter, TValue> where TAdapter : st
         if (a.Length < 2) throw r.NotEnoughArguments("getNamedItemNS", 2, a.Length);
         var a0 = (r.IsNullOrUndefined(a[0]) ? (string?)null : r.ToDomString(a[0]));
         var a1 = r.ToDomString(a[1]);
-        var result = o.GetNamedItemNS(a0, a1); return r.Wrap(result);
+        var result = o.GetNamedItemNS(a0, a1); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setNamedItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NamedNodeMap>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("setNamedItem", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Attr>(a[0], "Attr");
-        var result = o.SetNamedItem(a0); return r.Wrap(result);
+        var result = o.SetNamedItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_setNamedItemNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NamedNodeMap>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("setNamedItemNS", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Attr>(a[0], "Attr");
-        var result = o.SetNamedItemNS(a0); return r.Wrap(result);
+        var result = o.SetNamedItemNS(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_removeNamedItem(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.NamedNodeMap>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("removeNamedItem", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.RemoveNamedItem(a0); return r.Wrap(result);
+        var result = o.RemoveNamedItem(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_removeNamedItemNS(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -69,7 +69,7 @@ internal static class Binding_NamedNodeMap<TAdapter, TValue> where TAdapter : st
         if (a.Length < 2) throw r.NotEnoughArguments("removeNamedItemNS", 2, a.Length);
         var a0 = (r.IsNullOrUndefined(a[0]) ? (string?)null : r.ToDomString(a[0]));
         var a1 = r.ToDomString(a[1]);
-        var result = o.RemoveNamedItemNS(a0, a1); return r.Wrap(result);
+        var result = o.RemoveNamedItemNS(a0, a1); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

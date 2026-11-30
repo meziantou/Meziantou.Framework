@@ -24,7 +24,7 @@ internal static class Binding_AudioTrack<TAdapter, TValue> where TAdapter : stru
     private static TValue Get_language(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrack>(t, Binding); return r.FromString(o.Language); }
     private static TValue Get_enabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrack>(t, Binding); return r.FromBoolean(o.Enabled); }
     private static void Set_enabled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrack>(t, Binding); var x = r.ToBoolean(v); o.Enabled = x; }
-    private static TValue Get_sourceBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrack>(t, Binding); return r.Wrap(o.SourceBuffer); }
+    private static TValue Get_sourceBuffer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.AudioTrack>(t, Binding); return r.WrapFor(o, t, o.SourceBuffer); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "id", Get_id, null);

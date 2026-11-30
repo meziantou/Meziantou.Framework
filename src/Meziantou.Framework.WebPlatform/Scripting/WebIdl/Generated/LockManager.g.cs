@@ -29,7 +29,7 @@ internal static class Binding_LockManager<TAdapter, TValue> where TAdapter : str
                 if (a.Length < 2) throw r.NotEnoughArguments("request", 2, a.Length);
                 var a0 = r.ToDomString(a[0]);
                 var a1 = r.ToCallbackFunction(a[1], "LockGrantedCallback", false)!;
-                var result = o.Request(a0, WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_LockGrantedCallback(r, a1)); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
+                var result = o.Request(a0, WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_LockGrantedCallback(r, a1)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
             }
             case 1:
             {
@@ -37,7 +37,7 @@ internal static class Binding_LockManager<TAdapter, TValue> where TAdapter : str
                 var a0 = r.ToDomString(a[0]);
                 var a1 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_LockOptions(r, a[1]);
                 var a2 = r.ToCallbackFunction(a[2], "LockGrantedCallback", false)!;
-                var result = o.Request(a0, a1, WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_LockGrantedCallback(r, a2)); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
+                var result = o.Request(a0, a1, WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_LockGrantedCallback(r, a2)); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.ToJs((object?)value));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -46,7 +46,7 @@ internal static class Binding_LockManager<TAdapter, TValue> where TAdapter : str
     private static TValue Op_query(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.LockManager>(t, Binding);
-        var result = o.Query(); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_LockManagerSnapshot(r, dictionaryValue) : r.Adapter.Null));
+        var result = o.Query(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => (value is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_LockManagerSnapshot(r, dictionaryValue) : r.Adapter.Null));
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

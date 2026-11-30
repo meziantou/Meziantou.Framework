@@ -20,7 +20,7 @@ internal static class Binding_PictureInPictureEvent<TAdapter, TValue> where TAda
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_pictureInPictureWindow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PictureInPictureEvent>(t, Binding); return r.Wrap(o.PictureInPictureWindow); }
+    private static TValue Get_pictureInPictureWindow(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.PictureInPictureEvent>(t, Binding); return r.WrapFor(o, t, o.PictureInPictureWindow); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "pictureInPictureWindow", Get_pictureInPictureWindow, null);

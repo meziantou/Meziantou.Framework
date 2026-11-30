@@ -145,7 +145,7 @@ public sealed class Clients
     public Task<WindowClient?> OpenWindow(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
-        if (UrlParser.Parse(url, _global.ApiBaseUrl) is not { } parsedUrl)
+        if (UrlParser.Parse(url, _global.ApiBaseUrl)?.FromScript() is not { } parsedUrl)
             return Task.FromException<WindowClient?>(new TypeErrorException("The URL is invalid"));
 
         if (parsedUrl.Serialize() == "about:blank")
@@ -240,13 +240,11 @@ public sealed class Clients
                 if (environment.ActiveServiceWorker != worker)
                 {
                     var previousRegistration = environment.ActiveServiceWorker?.Registration;
-                    environment.ActiveServiceWorker = worker;
+                    ServiceWorkerRegistry.ChangeController(client, environment, worker, workerState);
                     if (previousRegistration is not null && previousRegistration != registration)
                     {
                         registry.OnClientStoppedUsing(previousRegistration);
                     }
-
-                    ServiceWorkerRegistry.NotifyControllerChange(client, worker, workerState);
                 }
             }
 
@@ -399,7 +397,7 @@ public sealed class WindowClient : Client
     public Task<WindowClient?> Navigate(string url)
     {
         ArgumentNullException.ThrowIfNull(url);
-        if (UrlParser.Parse(url, Global.ApiBaseUrl) is not { } parsedUrl)
+        if (UrlParser.Parse(url, Global.ApiBaseUrl)?.FromScript() is not { } parsedUrl)
             return Task.FromException<WindowClient?>(new TypeErrorException("The URL is invalid"));
 
         if (parsedUrl.Serialize() == "about:blank")

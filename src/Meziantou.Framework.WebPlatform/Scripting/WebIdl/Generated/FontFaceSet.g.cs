@@ -25,14 +25,14 @@ internal static class Binding_FontFaceSet<TAdapter, TValue> where TAdapter : str
     private static void Set_onloadingdone(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "loadingdone", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onloadingerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "loadingerror");
     private static void Set_onloadingerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "loadingerror", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSet>(t, Binding); return r.ToPromise(o.Ready, static (r, value) => r.Wrap(value)); }
+    private static TValue Get_ready(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSet>(t, Binding); var result = o.Ready; using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value)); }
     private static TValue Get_status(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSet>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Css_Om_FontFaceSetLoadStatus(o.Status)); }
     private static TValue Op_add(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.FontFaceSet>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("add", 1, a.Length);
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Css.Om.FontFace>(a[0], "FontFace");
-        var result = o.Add(a0); return r.Wrap(result);
+        var result = o.Add(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_delete(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -52,7 +52,7 @@ internal static class Binding_FontFaceSet<TAdapter, TValue> where TAdapter : str
         if (a.Length < 1) throw r.NotEnoughArguments("load", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
         var a1 = r.IsMissing(a, 1) ? (string)" " : r.ToDomString(a[1]);
-        var result = o.Load(a0, a1); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
+        var result = o.Load(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.FromSequence(value, static (r, e) => r.Wrap(e)));
     }
     private static TValue Op_check(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {

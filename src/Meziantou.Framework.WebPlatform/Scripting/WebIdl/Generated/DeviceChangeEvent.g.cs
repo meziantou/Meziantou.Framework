@@ -20,8 +20,8 @@ internal static class Binding_DeviceChangeEvent<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_devices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceChangeEvent>(t, Binding); return r.FromFrozenArray(o.Devices, static (r, e) => r.Wrap(e)); }
-    private static TValue Get_userInsertedDevices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceChangeEvent>(t, Binding); return r.FromFrozenArray(o.UserInsertedDevices, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_devices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceChangeEvent>(t, Binding); var result = o.Devices; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
+    private static TValue Get_userInsertedDevices(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DeviceChangeEvent>(t, Binding); var result = o.UserInsertedDevices; using var scope = r.InRelevantRealm(o, t); return r.FromFrozenArray(result, static (r, e) => r.Wrap(e)); }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "devices", Get_devices, null);

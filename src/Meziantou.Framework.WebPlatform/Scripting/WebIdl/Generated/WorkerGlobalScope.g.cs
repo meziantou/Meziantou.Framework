@@ -19,9 +19,9 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
         DefineMembers = DefineMembers,
     };
 
-    private static TValue Get_self(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Self); }
-    private static TValue Get_location(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Location); }
-    private static TValue Get_navigator(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Navigator); }
+    private static TValue Get_self(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Self); }
+    private static TValue Get_location(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Location); }
+    private static TValue Get_navigator(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Navigator); }
     private static TValue Get_onerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "error");
     private static void Set_onerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "error", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onlanguagechange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "languagechange");
@@ -34,14 +34,14 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
     private static void Set_onrejectionhandled(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "rejectionhandled", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onunhandledrejection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "unhandledrejection");
     private static void Set_onunhandledrejection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "unhandledrejection", v, isOnBeforeUnloadEventHandler: false);
-    private static TValue Get_fonts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Fonts); }
+    private static TValue Get_fonts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Fonts); }
     private static TValue Get_origin(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.FromString(o.Origin); }
     private static TValue Get_isSecureContext(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.FromBoolean(o.IsSecureContext); }
     private static TValue Get_crossOriginIsolated(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.FromBoolean(o.CrossOriginIsolated); }
-    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.IndexedDB); }
-    private static TValue Get_performance(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Performance); }
-    private static TValue Get_scheduler(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.Scheduler); }
-    private static TValue Get_trustedTypes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.Wrap(o.TrustedTypes); }
+    private static TValue Get_indexedDB(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.IndexedDB); }
+    private static TValue Get_performance(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Performance); }
+    private static TValue Get_scheduler(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.Scheduler); }
+    private static TValue Get_trustedTypes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding); return r.WrapFor(o, t, o.TrustedTypes); }
     private static TValue Op_importScripts(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.WorkerGlobalScope>(t, Binding);
@@ -117,7 +117,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
                 if (a.Length < 1) throw r.NotEnoughArguments("createImageBitmap", 1, a.Length);
                 var a0 = WebIdlHelpers<TAdapter, TValue>.ToUnion_09921dfc(r, a[0]);
                 var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[1]);
-                var result = o.CreateImageBitmap(a0, a1); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             case 1:
             {
@@ -128,7 +128,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
                 var a3 = r.ToLong(a[3], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a4 = r.ToLong(a[4], global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
                 var a5 = r.IsMissing(a, 5) ? (global::Meziantou.Framework.WebPlatform.Dom.ImageBitmapOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ImageBitmapOptions(r, a[5]);
-                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+                var result = o.CreateImageBitmap(a0, a1, a2, a3, a4, a5); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
             }
             default:
                 throw new global::System.InvalidOperationException("Unexpected overload");
@@ -140,7 +140,7 @@ internal static class Binding_WorkerGlobalScope<TAdapter, TValue> where TAdapter
         if (a.Length < 1) throw r.NotEnoughArguments("structuredClone", 1, a.Length);
         var a0 = r.ToAny(a[0]);
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.StructuredSerializeOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_StructuredSerializeOptions(r, a[1]);
-        var result = o.StructuredClone(a0, a1); return r.ToJs((object?)result);
+        var result = o.StructuredClone(a0, a1); using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

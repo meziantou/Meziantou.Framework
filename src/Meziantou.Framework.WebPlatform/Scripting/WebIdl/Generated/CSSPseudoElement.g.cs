@@ -19,21 +19,21 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
     };
 
     private static TValue Get_type(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.FromString(o.Type); }
-    private static TValue Get_element(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.Wrap(o.Element); }
-    private static TValue Get_parent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.ToJs((object?)o.Parent); }
+    private static TValue Get_element(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.WrapFor(o, t, o.Element); }
+    private static TValue Get_parent(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); var result = o.Parent; using var scope = r.InRelevantRealm(o, t); return r.ToJs((object?)result); }
     private static TValue Get_selectorText(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding); return r.FromString(o.SelectorText); }
     private static TValue Op_pseudo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding);
         if (a.Length < 1) throw r.NotEnoughArguments("pseudo", 1, a.Length);
         var a0 = r.ToDomString(a[0]);
-        var result = o.Pseudo(a0); return r.Wrap(result);
+        var result = o.Pseudo(a0); return r.WrapFor(o, t, result);
     }
     private static TValue Op_getBoxQuads(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Css.Om.CssPseudoElement>(t, Binding);
         var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.BoxQuadOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_BoxQuadOptions(r, a[0]);
-        var result = o.GetBoxQuads(a0); return r.FromSequence(result, static (r, e) => r.Wrap(e));
+        var result = o.GetBoxQuads(a0); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => r.Wrap(e));
     }
     private static TValue Op_convertQuadFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -42,7 +42,7 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomQuadInit(r, a[0]);
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertQuadFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertQuadFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_convertRectFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -51,7 +51,7 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
         var a0 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.DomRectReadOnly>(a[0], "DOMRectReadOnly");
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertRectFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertRectFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static TValue Op_convertPointFromNode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -60,7 +60,7 @@ internal static class Binding_CSSPseudoElement<TAdapter, TValue> where TAdapter 
         var a0 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_DomPointInit(r, a[0]);
         var a1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_4dee98ea(r, a[1]);
         var a2 = r.IsMissing(a, 2) ? (global::Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_ConvertCoordinateOptions(r, a[2]);
-        var result = o.ConvertPointFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.Wrap(result);
+        var result = o.ConvertPointFromNode(a0, WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_GeometryNode(r, a1), a2); return r.WrapFor(o, t, result);
     }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {

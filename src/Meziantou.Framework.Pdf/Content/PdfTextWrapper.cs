@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.Fonts;
 
 namespace Meziantou.Framework.Pdf;
 
@@ -14,6 +15,9 @@ internal static class PdfTextWrapper
     private const char SoftHyphen = '\u00AD';
     private const string Hyphen = "-";
 
+    // The first prefix of a candidate line that is measured before the whole line: the next ones are twice as long
+    private const int MinPrefixLength = 32;
+
     /// <summary>A line: the text to show (without the spaces around it, with a hyphen when a word is broken), the position of its first character in the text, and whether it ends a paragraph.</summary>
     internal readonly record struct Line(string Text, int Start, bool EndsParagraph);
 
@@ -24,9 +28,21 @@ internal static class PdfTextWrapper
     /// <see langword="false"/>, the text of each candidate line is measured even if the font has the widths of the
     /// characters, to check that both give the same lines.
     /// </summary>
-    internal static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths)
+    /// <param name="text">The text.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="fontSize">The font size.</param>
+    /// <param name="width">The width of the lines.</param>
+    /// <param name="hyphenator">The hyphenator, or <see langword="null"/>.</param>
+    /// <param name="useCharacterWidths">Whether the widths of the characters are added, when the font has them.</param>
+    /// <param name="usePrefixes">
+    /// Whether a text whose start is wider than two lines is known not to fit, without measuring the rest of it, when the
+    /// font shapes the text. The lines are those of the whole texts, unless what follows such a start makes the text
+    /// narrower than a line.
+    /// </param>
+    /// <param name="maxLines">The number of lines that are used: the text after them may not be broken.</param>
+    internal static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths, bool usePrefixes = true, int maxLines = int.MaxValue)
     {
-        var context = new WrapContext(text, font, fontSize, width, hyphenator, font.CanEncode(Hyphen), useCharacterWidths);
+        var context = new WrapContext(text, font, fontSize, width, hyphenator, font.CanEncode(Hyphen), useCharacterWidths, usePrefixes, maxLines);
         if (text.Length == 0)
         {
             context.Lines.Add(new Line("", 0, EndsParagraph: true));
@@ -50,6 +66,9 @@ internal static class PdfTextWrapper
             }
 
             context.WrapParagraph(paragraphStart, paragraphEnd, opportunities);
+            if (context.HasEnoughLines)
+                break;
+
             opportunities.Clear();
             paragraphStart = lineBreak.Index;
         }
@@ -253,10 +272,26 @@ internal static class PdfTextWrapper
         }
     }
 
-    private sealed class WrapContext(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool canShowHyphen, bool useCharacterWidths)
+    private sealed class WrapContext(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool canShowHyphen, bool useCharacterWidths, bool usePrefixes, int maxLines)
     {
         // Without them, each line of a word longer than the line measures the rest of the word
         private readonly CharacterWidths? _characterWidths = useCharacterWidths && font.HasCharacterWidths ? new CharacterWidths(text, font) : null;
+
+        // A prefix wider than two lines is wider than one line whatever follows it only when the lines have a width
+        private readonly bool _usePrefixes = usePrefixes && !font.HasCharacterWidths && fontSize > 0 && double.IsFinite(fontSize) && width >= 0 && double.IsFinite(width);
+
+        // The prefixes measured from the start of a line: the end of one wider than two lines, or -1, and the length of the
+        // next one to measure, or 0 when there is none
+        private int _prefixStart = -1;
+        private int _wideEnd;
+        private int _nextPrefixLength;
+
+        // Whether the font has the characters of the current paragraph, once a candidate line needs it, and the end of the
+        // text measured
+        private bool? _canEncode;
+        private int _paragraphStart;
+        private int _paragraphEnd;
+        private int _measuredEnd;
 
         // The last word found to hyphenate, as each line of a long word looks for the end of the word: the characters
         // from _wordScanStart to _wordStart are not letters, the ones from _wordStart to _wordEnd are
@@ -268,8 +303,12 @@ internal static class PdfTextWrapper
 
         public List<Line> Lines { get; } = [];
 
+        // One more line than what is used, as the line before the end of a paragraph may become its last line
+        public bool HasEnoughLines => Lines.Count > maxLines;
+
         public void WrapParagraph(int start, int end, List<int> opportunities)
         {
+            (_paragraphStart, _paragraphEnd, _canEncode) = (start, end, null);
             var first = Lines.Count;
             var lineStart = start;
             while (lineStart < end && IsSpace(text[lineStart]))
@@ -294,6 +333,9 @@ internal static class PdfTextWrapper
             var index = 0;
             while (index < candidates.Count)
             {
+                if (HasEnoughLines)
+                    return;
+
                 var candidate = candidates[index];
                 if (Fits(lineStart, candidate))
                 {
@@ -348,8 +390,83 @@ internal static class PdfTextWrapper
                     return isEmpty || PdfFont.ScaleWidth(glyphUnits, fontSize) <= width;
             }
 
+            if (IsWiderThanTwoLines(start, end))
+                return false;
+
             var lineText = GetLineText(text, start, end, hyphenAtSoftHyphen: canShowHyphen);
-            return lineText.Length == 0 || font.GetTextWidth(lineText, fontSize) <= width;
+            var result = lineText.Length == 0 || font.GetTextWidth(lineText, fontSize) <= width;
+            _measuredEnd = Math.Max(_measuredEnd, end);
+            return result;
+        }
+
+        /// <summary>
+        /// Indicates whether a prefix of the text of a candidate line is wider than two lines, so that the text is not
+        /// measured: the rest of a long word is shaped again for each line otherwise. <see langword="false"/> when it is not
+        /// known: the text must be measured.
+        /// </summary>
+        private bool IsWiderThanTwoLines(int start, int end)
+        {
+            if (!_usePrefixes || end - start <= MinPrefixLength || !HasGlyphs(end))
+                return false;
+
+            if (_prefixStart != start)
+            {
+                (_prefixStart, _wideEnd, _nextPrefixLength) = (start, -1, MinPrefixLength);
+            }
+
+            while (_wideEnd < 0 && _nextPrefixLength > 0)
+            {
+                var prefixEnd = GetPrefixEnd(start, end);
+                if (prefixEnd < 0)
+                    return false;
+
+                _nextPrefixLength = (int)Math.Min(2L * _nextPrefixLength, int.MaxValue);
+                try
+                {
+                    if (font.GetTextWidth(GetLineText(text, start, prefixEnd, hyphenAtSoftHyphen: false), fontSize) > width + Math.Max(width, fontSize))
+                    {
+                        _wideEnd = prefixEnd;
+                    }
+                }
+                catch (Exception ex) when (ex is ArgumentException or FontException)
+                {
+                    // The errors are those of the whole text
+                    _nextPrefixLength = 0;
+                }
+            }
+
+            return _wideEnd >= 0 && end >= _wideEnd;
+        }
+
+        // A character without glyph is an error of the first candidate line that has it: the texts that may have one are measured
+        private bool HasGlyphs(int end)
+        {
+            if (end <= _measuredEnd)
+                return true;
+
+            _canEncode ??= font.CanEncode(text[_paragraphStart.._paragraphEnd]);
+            return _canEncode.Value;
+        }
+
+        // The end of the first grapheme cluster of a text after the length of the prefix, or -1 when the prefix would be the whole text
+        private int GetPrefixEnd(int start, int end)
+        {
+            if (end - start <= _nextPrefixLength)
+                return -1;
+
+            var span = text.AsSpan(start, end - start);
+            foreach (var cluster in Unicode.EnumerateGraphemeClusters(span))
+            {
+                var length = cluster.End.GetOffset(span.Length);
+                if (length == span.Length)
+                    break;
+
+                // The soft hyphens are removed from the lines: the characters around them can be a surrogate pair or a cluster
+                if (length >= _nextPrefixLength && span[length - 1] != SoftHyphen && span[length] != SoftHyphen && !char.IsHighSurrogate(span[length - 1]))
+                    return start + length;
+            }
+
+            return -1;
         }
 
         // The end of the longest run of grapheme clusters from the start that fits, at least one cluster
@@ -443,6 +560,10 @@ internal static class PdfTextWrapper
 
                 var candidate = wordStart + position;
                 if (candidate <= lineStart)
+                    continue;
+
+                // A part of a word the font cannot show is an error
+                if (_canEncode is true && !char.IsLowSurrogate(text[candidate]) && IsWiderThanTwoLines(lineStart, candidate))
                     continue;
 
                 if (GetHyphenatedWidth(lineStart, candidate) <= width)

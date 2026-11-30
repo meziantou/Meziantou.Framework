@@ -77,6 +77,8 @@ if (remaining.Length > 0)
 - The first baseline is below the top of the rectangle by the ascent of the font. The lines that do not fit in the
   height of the rectangle are not drawn: the overload with `out remainingText` returns their text, to continue in
   another rectangle or on the next page.
+- An embedded font shapes the text, so a text can be narrower than its start (a ligature, kerning): when the start of a
+  text is already wider than two lines, the text is broken, even if what follows would make it fit one line.
 - The text is laid out before anything is written: a character the font cannot show throws `ArgumentException` and
   leaves the content unchanged.
 

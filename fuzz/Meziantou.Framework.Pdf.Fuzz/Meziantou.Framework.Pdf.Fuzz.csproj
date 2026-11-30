@@ -10,6 +10,9 @@
     <!-- The FDF and XFDF inputs of the unit tests, the document of the overprint tests, and the fixtures of the document structures -->
     <EmbeddedResource Include="Seeds\*.fdf;Seeds\*.xfdf;Seeds\*.pdf" LogicalName="%(FileName)%(Extension)" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Pdf.Fixtures\structure\*.pdf" LogicalName="%(FileName)%(Extension)" Link="Seeds\%(FileName)%(Extension)" />
+
+    <!-- The fonts the texts are broken into lines with -->
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans\NotoSans-Regular.subset.ttf;..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-naskh-arabic\NotoNaskhArabic-Regular.subset.ttf" LogicalName="%(FileName)%(Extension)" Link="Fonts\%(FileName)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -145,7 +145,7 @@ internal static class PdfFieldAppearance
         if (field.IsMultiline)
         {
             var options = new PdfTextBoxOptions { Alignment = alignment switch { 1 => PdfTextAlignment.Center, 2 => PdfTextAlignment.Right, _ => PdfTextAlignment.Left }, LineHeight = 1.15 };
-            builder.DrawTextBox(text, font, fontSize > 0 ? fontSize : DefaultFontSize, box, options);
+            builder.DrawVisibleTextBox(text, font, fontSize > 0 ? fontSize : DefaultFontSize, box, options);
             return;
         }
 

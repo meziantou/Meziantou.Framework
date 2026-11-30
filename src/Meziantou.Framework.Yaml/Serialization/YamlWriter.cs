@@ -2446,8 +2446,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
 
         // A boolean or a number has no inner space, such as the one of an address: only the values of the schema, such as
         // a timestamp of the extended schema, can have one. The number parsers remove the underscores first, which can leave
-        // a space at the end of the text ("1 _" is 1).
-        if (hasNoSurroundingWhiteSpace && value.Contains(' ') && !value.Contains('_'))
+        // a space at the end of the text ("1 _" is 1), and .NET ignores the NUL characters at the end, after the white space.
+        if (hasNoSurroundingWhiteSpace && value.Contains(' ') && !value.Contains('_') && value[^1] is not '\0')
             return YamlScalar.ResolvesToNonString(value, Options.Schema);
 
         // Without white space before it, a text that does not start with a letter is not a boolean, and is a number or a value
@@ -2485,8 +2485,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
     }
 
     // The characters of the numbers that YamlScalar and .NET read: digits, signs, '.', underscores, the exponent, the prefixes
-    // and digits of the bases, the letters of "Infinity" and "NaN", and the white space that the parsers ignore
-    private static readonly SearchValues<char> NumberCharacters = SearchValues.Create("0123456789+-._~<xXoObBabcdefABCDEFinftyINFTYa \t\n\v\f\r");
+    // and digits of the bases, the letters of "Infinity" and "NaN", the white space that the parsers ignore, and the NUL
+    // characters that .NET ignores at the end of a number
+    private static readonly SearchValues<char> NumberCharacters = SearchValues.Create("0123456789+-._~<xXoObBabcdefABCDEFinftyINFTYa \t\n\v\f\r\0");
 
     private static bool RequiresExplicitKey(ReadOnlySpan<char> value, ScalarStyle style)
     {

@@ -1731,11 +1731,15 @@ public static class YamlFuzzTargets
     /// The shortcuts of <see cref="Yaml.Serialization.YamlScalar.ResolvesToNonString"/>, which skip the rules of a schema for
     /// most texts, give the result of the rules for every text: the text is a value of another type than a string when a
     /// rule of the schema reads it as such. The shortcuts of the writer, which quotes a string that reads as a boolean, a
-    /// number or another value, give the result of the parsers.
+    /// number or another value, give the result of the parsers. The writer rejects an unpaired surrogate, with the same error
+    /// and the same text before it, whichever way it writes the text.
     /// </summary>
     private static void ScalarResolution(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
+
+        // YAML cannot represent an unpaired surrogate, which the writer rejects, and it writes every other text
+        var expectedError = ContainsUnpairedSurrogate(text) ? "YamlException: A scalar contains an unpaired UTF-16 surrogate." : null;
         var kinds = (YamlSchemaKind[])[YamlSchemaKind.Json, YamlSchemaKind.Core, YamlSchemaKind.Extended];
         for (var i = 0; i < kinds.Length; i++)
         {
@@ -1763,47 +1767,97 @@ public static class YamlFuzzTargets
                     FuzzAssert.Equal(ScalarStyle.Plain, keyWriter.GetKeyStyle(text, ScalarStyle.Any), $"The key {FuzzAssert.Format(text)} is not plain with the {kinds[i]} schema");
                 }
 
-                FuzzAssert.Equal(WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: true), WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: false), $"The dictionary key {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
-                FuzzAssert.Equal(WriteEncodedName(text, keyOptions, writesInFull: true), WriteEncodedName(text, keyOptions, writesInFull: false), $"The encoded name {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
+                var dictionaryKey = WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: true);
+                FuzzAssert.Equal(expectedError, dictionaryKey.Error, $"The error of the dictionary key {FuzzAssert.Format(text)} with the {kinds[i]} schema");
+                FuzzAssert.Equal(dictionaryKey, WriteDictionaryKey(text, keyOptions, writesEveryKeyInFull: false), $"The dictionary key {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
+
+                var encodedName = WriteEncodedName(text, keyOptions, writesInFull: true);
+                FuzzAssert.Equal(expectedError, encodedName.Error, $"The error of the encoded name {FuzzAssert.Format(text)} with the {kinds[i]} schema");
+                FuzzAssert.Equal(encodedName, WriteEncodedName(text, keyOptions, writesInFull: false), $"The encoded name {FuzzAssert.Format(text)} is written differently with the {kinds[i]} schema");
+
+                var encodedNameValue = WriteEncodedNameValue(text, keyOptions, writesInFull: true);
+                FuzzAssert.Equal(expectedError, encodedNameValue.Error, $"The error of the value {FuzzAssert.Format(text)} of an encoded name with the {kinds[i]} schema");
+                FuzzAssert.Equal(encodedNameValue, WriteEncodedNameValue(text, keyOptions, writesInFull: false), $"The value {FuzzAssert.Format(text)} of an encoded name is written differently with the {kinds[i]} schema");
             }
         }
 
         // The text as an encoded name, and as its string value
-        static string WriteEncodedName(string text, YamlSerializerOptions options, bool writesInFull)
+        static (string Output, string? Error) WriteEncodedName(string text, YamlSerializerOptions options, bool writesInFull)
         {
             var name = new Yaml.Serialization.YamlEncodedName(text);
             var builder = new StringBuilder();
             var writer = new Yaml.Serialization.YamlWriter(builder, options) { WritesEveryEncodedNameInFull = writesInFull };
-            writer.UseBufferedOutput();
-            writer.WriteStartSequence();
-            writer.WriteStartMapping();
-            writer.WriteString(name, text);
-            writer.WritePropertyName(name);
-            writer.WriteNullValue();
-            writer.WriteScalar(name, text.Length);
-            writer.WriteScalar(name, -(long)text.Length);
-            writer.WriteScalar(name, text.Length % 2 == 0);
-            writer.WriteEndMapping();
-            writer.WriteEndSequence();
-            writer.CompleteBufferedOutput();
-            return builder.ToString();
+            return WriteMapping(builder, writer, w =>
+            {
+                w.WriteString(name, text);
+                w.WritePropertyName(name);
+                w.WriteNullValue();
+                w.WriteScalar(name, text.Length);
+                w.WriteScalar(name, -(long)text.Length);
+                w.WriteScalar(name, text.Length % 2 == 0);
+            });
         }
 
-        static string WriteDictionaryKey(string key, YamlSerializerOptions options, bool writesEveryKeyInFull)
+        // The text as the string value of a name that is plain whatever the text is: the value of a text that cannot be
+        // written is reached
+        static (string Output, string? Error) WriteEncodedNameValue(string text, YamlSerializerOptions options, bool writesInFull)
+        {
+            var name = new Yaml.Serialization.YamlEncodedName("name");
+            var builder = new StringBuilder();
+            var writer = new Yaml.Serialization.YamlWriter(builder, options) { WritesEveryEncodedNameInFull = writesInFull };
+            return WriteMapping(builder, writer, w =>
+            {
+                w.WriteString(name, text);
+                w.WriteString(name, text);
+            });
+        }
+
+        static (string Output, string? Error) WriteDictionaryKey(string key, YamlSerializerOptions options, bool writesEveryKeyInFull)
         {
             var builder = new StringBuilder();
             var writer = new Yaml.Serialization.YamlWriter(builder, options) { WritesEveryDictionaryKeyInFull = writesEveryKeyInFull };
+            return WriteMapping(builder, writer, w =>
+            {
+                w.WriteDictionaryPropertyName(key);
+                w.WriteString("v");
+                w.WriteDictionaryPropertyName(key);
+                w.WriteNullValue();
+            });
+        }
+
+        // Writes a mapping in a sequence: what is written, up to the error when there is one, and the error
+        static (string Output, string? Error) WriteMapping(StringBuilder builder, Yaml.Serialization.YamlWriter writer, Action<Yaml.Serialization.YamlWriter> writeEntries)
+        {
+            string? error = null;
             writer.UseBufferedOutput();
-            writer.WriteStartSequence();
-            writer.WriteStartMapping();
-            writer.WriteDictionaryPropertyName(key);
-            writer.WriteString("v");
-            writer.WriteDictionaryPropertyName(key);
-            writer.WriteNullValue();
-            writer.WriteEndMapping();
-            writer.WriteEndSequence();
+            try
+            {
+                writer.WriteStartSequence();
+                writer.WriteStartMapping();
+                writeEntries(writer);
+                writer.WriteEndMapping();
+                writer.WriteEndSequence();
+            }
+            catch (YamlException ex)
+            {
+                error = $"{ex.GetType().Name}: {ex.Message}";
+            }
+
             writer.CompleteBufferedOutput();
-            return builder.ToString();
+            return (builder.ToString(), error);
+        }
+
+        static bool ContainsUnpairedSurrogate(ReadOnlySpan<char> text)
+        {
+            while (!text.IsEmpty)
+            {
+                if (Rune.DecodeFromUtf16(text, out _, out var consumed) is not OperationStatus.Done)
+                    return true;
+
+                text = text[consumed..];
+            }
+
+            return false;
         }
     }
 
@@ -1814,6 +1868,7 @@ public static class YamlFuzzTargets
             "0", "-1", "+1", "007", "1.5", ".5", "1e5", "1E+5", "-.5e3", "0x1F", "0o17", "0b101", "0xZZ", ".inf", "-.INF", ".NaN", "~", "",
             "null", "True", "yes", "off", "1_000", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
             "12:30", "1,000", "0.5%", "name", "a b", "app.kubernetes.io/name", "a: b", "a #b", "a:b", "tier", "a ", "a\tb",
+            "\ud83d\ude00", "\ud800", "a\udc00", "a\ud800b", "\ude00\ud83d", "a\u0001", "1.5\0", "1.5 \0", "a\u0085b", "k" + new string('x', 1024), "k" + new string('\t', 512),
         ];
 
         for (var i = 0; i < texts.Length; i++)

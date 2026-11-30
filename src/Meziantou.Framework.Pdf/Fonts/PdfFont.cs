@@ -102,10 +102,28 @@ public abstract class PdfFont
     public double GetTextWidth(string text, double fontSize)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return GetTextWidthInGlyphUnits(text) * fontSize / 1000;
+        return ScaleWidth(GetTextWidthInGlyphUnits(text), fontSize);
     }
 
     private protected abstract double GetTextWidthInGlyphUnits(string text);
+
+    /// <summary>
+    /// Gets a value indicating whether the width of a text is the sum of the widths of its characters
+    /// (<see cref="TryGetCharacterWidth"/>), whatever the characters around them. The widths are integers, so that the
+    /// sum does not depend on the order of the additions.
+    /// </summary>
+    internal virtual bool HasCharacterWidths => false;
+
+    /// <summary>Gets the width of a character in glyph space units, when the font has a glyph for it.</summary>
+    /// <remarks>Only when <see cref="HasCharacterWidths"/> is <see langword="true"/>. A surrogate has no width.</remarks>
+    internal virtual bool TryGetCharacterWidth(char character, out int width)
+    {
+        width = 0;
+        return false;
+    }
+
+    /// <summary>Scales a width in glyph space units to a font size, as <see cref="GetTextWidth"/> does.</summary>
+    internal static double ScaleWidth(double glyphUnits, double fontSize) => glyphUnits * fontSize / 1000;
 
     /// <summary>Encodes a text into the bytes of a string of a content stream.</summary>
     /// <exception cref="ArgumentException">A character of the text has no glyph in the font.</exception>

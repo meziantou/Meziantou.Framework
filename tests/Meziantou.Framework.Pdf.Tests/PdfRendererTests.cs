@@ -304,6 +304,7 @@ public sealed class PdfRendererTests
     [InlineData("/W 2 /H 1 /BPC 8 /CS /G /F /AHx", "00FF>", 0, 0, 0, 255, 255, 255)]
     [InlineData("/W 2 /H 1 /BPC 8 /CS /RGB /Mask [0 10 0 0 0 0] /F /AHx", "0A0000C80000>", 255, 255, 255, 200, 0, 0)]
     [InlineData("/W 2 /H 1 /BPC 4 /CS /G /Mask [0 5]", "\u0038", 255, 255, 255, 136, 136, 136)]
+    [InlineData("/W 2 /H 1 /BPC 8 /CS /G /Fo#00o 1", "\u0000\u00FF", 0, 0, 0, 255, 255, 255)]
     public void InlineImages(string dictionary, string data, int r1, int g1, int b1, int r2, int g2, int b2)
     {
         var document = new PdfDocument();
@@ -1131,6 +1132,19 @@ public sealed class PdfRendererTests
                 "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
                 HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]"),
             ]);
+
+        Assert.True(CountPixels(image, pixel => pixel.R > 200 && pixel.G < 64) > 100);
+    }
+
+    [Fact]
+    public void AppearancesAreGeneratedForTextFieldsWhoseFontNameHasANullCharacter()
+    {
+        // The font of the default appearance cannot be a name (it has a null character): the text is drawn in Helvetica
+        using var image = RenderHandWritten(
+            "",
+            pageEntries: "/Annots [5 0 R]",
+            catalogEntries: "/AcroForm << /Fields [5 0 R] /DR << /Font << >> >> >>",
+            objects: "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /V (HHHH) /DA (/He\\000lv 40 Tf 1 0 0 rg) /Rect [0 0 100 100] >>");
 
         Assert.True(CountPixels(image, pixel => pixel.R > 200 && pixel.G < 64) > 100);
     }

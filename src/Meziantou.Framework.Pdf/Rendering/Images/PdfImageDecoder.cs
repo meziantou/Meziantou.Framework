@@ -43,6 +43,7 @@ internal static class PdfImageDecoder
         var dictionary = new PdfDictionary();
         foreach (var (key, value) in inline)
         {
+            // A key that is not abbreviated is kept as read: its text can have a null character, which PdfName.Create rejects (fuzz regression)
             var name = key.Value switch
             {
                 "W" => "Width",
@@ -54,9 +55,9 @@ internal static class PdfImageDecoder
                 "F" => "Filter",
                 "IM" => "ImageMask",
                 "I" => "Interpolate",
-                _ => key.Value,
+                _ => null,
             };
-            dictionary[PdfName.Create(name)] = value;
+            dictionary[name is null ? key : PdfName.Create(name)] = value;
         }
 
         var filters = PdfFilterPipeline.GetFilterNames(dictionary);

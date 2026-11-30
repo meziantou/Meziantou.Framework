@@ -856,8 +856,10 @@ internal static class AppearanceGenerator
             fontSize = Math.Clamp(availableHeight * 0.75, 4, 12);
         }
 
-        // The font of the resources of the form, the standard font the name designates, or Helvetica
-        var font = form?.Get<PdfDictionary>(PdfName.Create("DR"))?.Get<PdfDictionary>(PdfNames.Font)?.GetResolved(PdfName.Create(fontName))
+        // The font of the resources of the form, the standard font the name designates, or Helvetica. A name with a null
+        // character cannot be a key of the resources: PdfName.Create rejects it (fuzz regression)
+        var resourceFonts = fontName.Contains('\0', StringComparison.Ordinal) ? null : form?.Get<PdfDictionary>(PdfName.Create("DR"))?.Get<PdfDictionary>(PdfNames.Font);
+        var font = resourceFonts?.GetResolved(PdfName.Create(fontName))
             ?? StandardFontDictionary(StandardFonts.TryGetValue(fontName, out var standard) && standard is not (PdfStandardFont.Symbol or PdfStandardFont.ZapfDingbats) ? fontName : "Helvetica");
         resources[PdfNames.Font] = new PdfDictionary { [PdfName.Create("F0")] = font };
 

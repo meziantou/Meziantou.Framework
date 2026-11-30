@@ -472,6 +472,152 @@ public sealed class PdfContentBuilderTests
     }
 
     [Fact]
+    public void TextBoxBreaksALongWord()
+    {
+        const int Length = 1 << 20;
+        var (_, builder) = Create();
+
+        // 10 characters per line: the 3 lines of the box, then the rest of the word
+        builder.DrawTextBox(new string('x', Length), PdfFont.GetStandardFont(PdfStandardFont.Courier), 10, new PdfRectangle(0, 0, 60, 36), options: null, out var remaining);
+
+        Assert.HasCount(Length - 30, remaining);
+    }
+
+    [Theory]
+    [InlineData("x", 1 << 20, 60, 10)]
+    [InlineData("x", 1 << 18, 0, 1)]
+    [InlineData("x", 1 << 20, 60_000, 10_000)]
+    [InlineData("\u2014", 1 << 18, 120, 20)]
+    [InlineData("a-", 1 << 20, 1e12, 1 << 20)]
+    public void LongTextsAreBrokenIntoLines(string repeated, int length, double width, int charactersPerLine)
+    {
+        var text = string.Concat(Enumerable.Repeat(repeated, length / repeated.Length));
+        var lines = PdfTextWrapper.Wrap(text, PdfFont.GetStandardFont(PdfStandardFont.Courier), 10, width);
+
+        // The font of 600 units per character
+        Assert.HasCount((length + charactersPerLine - 1) / charactersPerLine, lines);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var start = i * charactersPerLine;
+            if (lines[i].Start != start || lines[i].EndsParagraph != (i == lines.Count - 1) || lines[i].Text.Length != Math.Min(charactersPerLine, length - start))
+            {
+                Assert.Fail($"The line {i} is not expected: {lines[i].Start}, {lines[i].Text.Length}, {lines[i].EndsParagraph}");
+            }
+        }
+
+        Assert.Equal(text, string.Concat(lines.Select(line => line.Text)));
+    }
+
+    [Fact]
+    public void LongRunsOfSpacesAndSoftHyphensAreBrokenIntoLines()
+    {
+        const int Length = 1 << 18;
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Courier);
+
+        // The spaces are at the ends of the lines, where they are not shown
+        var lines = PdfTextWrapper.Wrap(new string('x', Length) + new string(' ', Length) + "y", font, 10, 60);
+        Assert.HasCount((Length / 10) + 2, lines);
+        Assert.Equal(new PdfTextWrapper.Line("y", 2 * Length, EndsParagraph: true), lines[^1]);
+
+        // A line of 9 letters, and a hyphen
+        lines = PdfTextWrapper.Wrap(string.Concat(Enumerable.Repeat("abc\u00AD", Length)), font, 10, 60);
+        Assert.HasCount((Length / 3) + 1, lines);
+        Assert.Equal(new PdfTextWrapper.Line("abcabcabc-", 12, EndsParagraph: false), lines[1]);
+
+        lines = PdfTextWrapper.Wrap(new string('\u00AD', Length), font, 10, 60);
+        Assert.Equal([new PdfTextWrapper.Line("", 0, EndsParagraph: true)], lines);
+
+        lines = PdfTextWrapper.Wrap(string.Concat(Enumerable.Repeat("\u200B\t", Length)), font, 10, 60);
+        Assert.Equal([new PdfTextWrapper.Line("", 2 * Length, EndsParagraph: true)], lines);
+    }
+
+    [Fact]
+    public void LongWordIsHyphenated()
+    {
+        const int Length = 1 << 16;
+        var hyphenator = new EveryFourLettersHyphenator();
+        var lines = PdfTextWrapper.Wrap("1 " + new string('x', Length) + "1yy", PdfFont.GetStandardFont(PdfStandardFont.Courier), 10, 60, hyphenator);
+
+        Assert.HasCount((Length / 8) + 1, lines);
+        Assert.Equal(new PdfTextWrapper.Line("1 xxxx-", 0, EndsParagraph: false), lines[0]);
+        Assert.Equal(new PdfTextWrapper.Line("xxxxxxxx-", 6, EndsParagraph: false), lines[1]);
+
+        // The word to hyphenate is the rest of the word, for each line
+        Assert.Equal([Length, .. Enumerable.Range(0, (Length / 8) - 1).Select(line => Length - 4 - (line * 8))], hyphenator.WordLengths);
+    }
+
+    [Theory]
+    [MemberData(nameof(StandardFonts))]
+    public void LinesDoNotDependOnTheMeasureOfTheTexts(PdfStandardFont standardFont)
+    {
+        string[] texts =
+        [
+            "", " ", "\n", "x", "\u00AD", "-", "Hello world", "  leading and trailing  ", "supercalifragilistic\u00ADexpialidocious\u00AD",
+            "a\u00ADb\u00ADc\u00AD\u00AD d\u00AD ", "a\r\nb\n\nc\u2028d\v\fe\u0085", "non\u00A0breaking\u00A0spaces here", "a\u200Bb", "a \u200B\t\u2003 b", "one-two-three \u2014 four/five",
+            "tab\tin a word", "(\u20AC12.50)   ) \u00E9t\u00E9", "\uD83D\uDE00", "a\uD83D\u00AD\uDE00b", "word \uD83D", "\u65E5\u672C\u8A9E word", "e\u0301e\u0301", "\u2714\u2708 \u275D", "\u03B1\u03B2\u00AD\u2211 \u221E",
+        ];
+        double[] sizes = [10, 7.3, 0, -3, 1e300, double.Epsilon, double.PositiveInfinity, double.NaN];
+        var font = PdfFont.GetStandardFont(standardFont);
+        Assert.True(font.HasCharacterWidths);
+        foreach (var text in texts)
+        {
+            foreach (var size in sizes)
+            {
+                // The widths around those of the starts of the text, where rounding could change a line
+                var widths = new List<double> { 0, -1, 12, 60, 1e9, double.PositiveInfinity, double.NaN };
+                for (var i = 1; i <= text.Length; i += 3)
+                {
+                    if (font.CanEncode(text[..i]))
+                    {
+                        var width = font.GetTextWidth(text[..i], size);
+                        widths.AddRange([width, Math.BitIncrement(width), Math.BitDecrement(width)]);
+                    }
+                }
+
+                foreach (var width in widths)
+                {
+                    foreach (var hyphenate in (bool[])[false, true])
+                    {
+                        Assert.Equal(Wrap(text, font, size, width, hyphenate, useCharacterWidths: false), Wrap(text, font, size, width, hyphenate, useCharacterWidths: true));
+                    }
+                }
+            }
+        }
+    }
+
+    public static TheoryData<PdfStandardFont> StandardFonts => [.. Enum.GetValues<PdfStandardFont>()];
+
+    /// <summary>Gets the lines, the words the hyphenator receives and the message of the error.</summary>
+    private static string Wrap(string text, PdfFont font, double fontSize, double width, bool hyphenate, bool useCharacterWidths)
+    {
+        var result = new StringBuilder();
+        var hyphenator = hyphenate ? new RecordingHyphenator(result) : null;
+        try
+        {
+            result.AppendJoin('\n', PdfTextWrapper.Wrap(text, font, fontSize, width, hyphenator, useCharacterWidths));
+        }
+        catch (ArgumentException ex)
+        {
+            result.Append(ex.Message);
+        }
+
+        return result.ToString();
+    }
+
+    private sealed class RecordingHyphenator(StringBuilder words) : IPdfHyphenator
+    {
+        public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
+        {
+            words.Append(word).Append('/');
+            Assert.HasCount(word.Length, breakPositions);
+            Assert.True(breakPositions.IndexOfAnyExcept(0) < 0);
+            breakPositions.Fill(word.Length - 1);
+            breakPositions[0] = word.Length / 2;
+            return (word.Length + 1) / 2;
+        }
+    }
+
+    [Fact]
     public void TextBoxBreaksBetweenIdeographs()
     {
         var font = PdfFont.Load(File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans-cjk" / "NotoSansCJKjp-Regular.subset.otf"));
@@ -726,8 +872,11 @@ public sealed class PdfContentBuilderTests
 
     private sealed class EveryFourLettersHyphenator : IPdfHyphenator
     {
+        public List<int> WordLengths { get; } = [];
+
         public int Hyphenate(ReadOnlySpan<char> word, Span<int> breakPositions)
         {
+            WordLengths.Add(word.Length);
             var count = 0;
             for (var i = 4; i < word.Length; i += 4)
             {

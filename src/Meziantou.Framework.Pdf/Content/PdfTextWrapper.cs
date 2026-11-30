@@ -17,9 +17,16 @@ internal static class PdfTextWrapper
     /// <summary>A line: the text to show (without the spaces around it, with a hyphen when a word is broken), the position of its first character in the text, and whether it ends a paragraph.</summary>
     internal readonly record struct Line(string Text, int Start, bool EndsParagraph);
 
-    public static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator = null)
+    public static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator = null) => Wrap(text, font, fontSize, width, hyphenator, useCharacterWidths: true);
+
+    /// <summary>
+    /// Breaks a text into lines. <paramref name="useCharacterWidths"/> does not change the lines: when it is
+    /// <see langword="false"/>, the text of each candidate line is measured even if the font has the widths of the
+    /// characters, to check that both give the same lines.
+    /// </summary>
+    internal static List<Line> Wrap(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool useCharacterWidths)
     {
-        var context = new WrapContext(text, font, fontSize, width, hyphenator, font.CanEncode(Hyphen));
+        var context = new WrapContext(text, font, fontSize, width, hyphenator, font.CanEncode(Hyphen), useCharacterWidths);
         if (text.Length == 0)
         {
             context.Lines.Add(new Line("", 0, EndsParagraph: true));
@@ -122,8 +129,143 @@ internal static class PdfTextWrapper
         UnicodeCategory.NonSpacingMark or
         UnicodeCategory.SpacingCombiningMark;
 
-    private sealed class WrapContext(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool canShowHyphen)
+    /// <summary>The sums of the widths of the characters of a text, to measure a candidate line without reading its characters.</summary>
+    private sealed class CharacterWidths
     {
+        private readonly string _text;
+        private readonly int _hyphenWidth;
+
+        // The sum of the widths of the characters before each position, without the soft hyphens
+        private readonly long[] _widths;
+
+        // The number of soft hyphens, and of characters without width, before each position; null when the text has none
+        private readonly int[]? _softHyphens;
+        private readonly int[]? _unknowns;
+
+        // The spaces found by the last trims: the same ends are trimmed for many candidate lines
+        private int _leadingSpacesStart = -1;
+        private int _leadingSpacesEnd = -1;
+        private int _trailingSpacesStart;
+        private int _trailingSpacesEnd;
+
+        public CharacterWidths(string text, PdfFont font)
+        {
+            _text = text;
+            _widths = new long[text.Length + 1];
+            font.TryGetCharacterWidth('-', out _hyphenWidth);
+            var sum = 0L;
+            var softHyphens = 0;
+            var unknowns = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] == SoftHyphen)
+                {
+                    _softHyphens ??= new int[text.Length + 1];
+                    softHyphens++;
+                }
+                else if (font.TryGetCharacterWidth(text[i], out var characterWidth))
+                {
+                    sum += characterWidth;
+                }
+                else
+                {
+                    _unknowns ??= new int[text.Length + 1];
+                    unknowns++;
+                }
+
+                _widths[i + 1] = sum;
+                if (_softHyphens is not null)
+                {
+                    _softHyphens[i + 1] = softHyphens;
+                }
+
+                if (_unknowns is not null)
+                {
+                    _unknowns[i + 1] = unknowns;
+                }
+            }
+        }
+
+        public double HyphenWidth => _hyphenWidth;
+
+        /// <summary>Gets the width of the text <see cref="GetLineText"/> returns for a range whose ends are trimmed, in glyph space units; <see langword="null"/> when the font must measure the text, because it has a surrogate or a character without glyph.</summary>
+        public double? GetWidth(int start, int end, bool hyphenAtSoftHyphen, out bool isEmpty)
+        {
+            isEmpty = start == end;
+            if (isEmpty)
+                return 0;
+
+            if (_unknowns is not null && _unknowns[end] != _unknowns[start])
+                return null;
+
+            var result = _widths[end] - _widths[start];
+            if (hyphenAtSoftHyphen && _text[end - 1] == SoftHyphen)
+            {
+                result += _hyphenWidth;
+            }
+            else
+            {
+                isEmpty = _softHyphens is not null && _softHyphens[end] - _softHyphens[start] == end - start;
+            }
+
+            return result;
+        }
+
+        /// <summary>Gets the position after the spaces at the start of a line.</summary>
+        public int TrimStart(int start, int end)
+        {
+            if (start < _leadingSpacesStart || start > _leadingSpacesEnd)
+            {
+                var position = start;
+                while (position < _text.Length && IsSpace(_text[position]))
+                {
+                    position++;
+                }
+
+                (_leadingSpacesStart, _leadingSpacesEnd) = (start, position);
+            }
+
+            return Math.Min(_leadingSpacesEnd, end);
+        }
+
+        /// <summary>Gets the position before the spaces and the mandatory breaks at the end of a line.</summary>
+        public int TrimEnd(int start, int end)
+        {
+            if (end < _trailingSpacesStart || end > _trailingSpacesEnd)
+            {
+                var position = end;
+                while (position > 0 && (IsSpace(_text[position - 1]) || IsMandatoryBreak(_text[position - 1])))
+                {
+                    position--;
+
+                    // The ends of the candidate lines increase: the spaces before the last one are known
+                    if (position == _trailingSpacesEnd)
+                    {
+                        position = _trailingSpacesStart;
+                        break;
+                    }
+                }
+
+                (_trailingSpacesStart, _trailingSpacesEnd) = (position, end);
+            }
+
+            return Math.Max(_trailingSpacesStart, start);
+        }
+    }
+
+    private sealed class WrapContext(string text, PdfFont font, double fontSize, double width, IPdfHyphenator? hyphenator, bool canShowHyphen, bool useCharacterWidths)
+    {
+        // Without them, each line of a word longer than the line measures the rest of the word
+        private readonly CharacterWidths? _characterWidths = useCharacterWidths && font.HasCharacterWidths ? new CharacterWidths(text, font) : null;
+
+        // The last word found to hyphenate, as each line of a long word looks for the end of the word: the characters
+        // from _wordScanStart to _wordStart are not letters, the ones from _wordStart to _wordEnd are
+        private int _wordScanStart = -1;
+        private int _wordStart;
+        private int _wordEnd;
+        private int _wordSegmentEnd;
+        private int[] _hyphenPositions = [];
+
         public List<Line> Lines { get; } = [];
 
         public void WrapParagraph(int start, int end, List<int> opportunities)
@@ -198,6 +340,14 @@ internal static class PdfTextWrapper
 
         private bool Fits(int start, int end)
         {
+            if (_characterWidths is not null)
+            {
+                var trimmedStart = _characterWidths.TrimStart(start, end);
+                var trimmedEnd = _characterWidths.TrimEnd(trimmedStart, end);
+                if (_characterWidths.GetWidth(trimmedStart, trimmedEnd, canShowHyphen, out var isEmpty) is { } glyphUnits)
+                    return isEmpty || PdfFont.ScaleWidth(glyphUnits, fontSize) <= width;
+            }
+
             var lineText = GetLineText(text, start, end, hyphenAtSoftHyphen: canShowHyphen);
             return lineText.Length == 0 || font.GetTextWidth(lineText, fontSize) <= width;
         }
@@ -207,16 +357,58 @@ internal static class PdfTextWrapper
         {
             var span = text.AsSpan(start, end - start);
             var result = -1;
+            var trimmedStart = _characterWidths?.TrimStart(start, end) ?? start;
+            var trimmedEnd = start;
+            var position = start;
             foreach (var cluster in Unicode.EnumerateGraphemeClusters(span))
             {
                 var clusterEnd = start + cluster.End.GetOffset(span.Length);
-                if (result >= 0 && font.GetTextWidth(GetLineText(text, start, clusterEnd, hyphenAtSoftHyphen: false), fontSize) > width)
+                if (_characterWidths is not null)
+                {
+                    for (; position < clusterEnd; position++)
+                    {
+                        if (!IsSpace(text[position]) && !IsMandatoryBreak(text[position]))
+                        {
+                            trimmedEnd = position + 1;
+                        }
+                    }
+                }
+
+                if (result >= 0 && GetClustersWidth(start, trimmedStart, trimmedEnd, clusterEnd) > width)
                     break;
 
                 result = clusterEnd;
             }
 
             return result < 0 ? end : result;
+        }
+
+        private double GetClustersWidth(int start, int trimmedStart, int trimmedEnd, int end)
+        {
+            var textStart = Math.Min(trimmedStart, end);
+            return _characterWidths?.GetWidth(textStart, Math.Max(textStart, trimmedEnd), hyphenAtSoftHyphen: false, out _) is { } glyphUnits
+                ? PdfFont.ScaleWidth(glyphUnits, fontSize)
+                : font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false), fontSize);
+        }
+
+        // The width of the text of a line, with a hyphen at its end
+        private double GetHyphenatedWidth(int start, int end)
+        {
+            if (_characterWidths is not null)
+            {
+                // The end is in a word: there are no spaces to trim before it
+                var trimmedStart = _characterWidths.TrimStart(start, end);
+                var trimmedEnd = end;
+                while (trimmedEnd > trimmedStart && (IsSpace(text[trimmedEnd - 1]) || IsMandatoryBreak(text[trimmedEnd - 1])))
+                {
+                    trimmedEnd--;
+                }
+
+                if (_characterWidths.GetWidth(trimmedStart, trimmedEnd, hyphenAtSoftHyphen: false, out _) is { } glyphUnits)
+                    return PdfFont.ScaleWidth(glyphUnits + _characterWidths.HyphenWidth, fontSize);
+            }
+
+            return font.GetTextWidth(GetLineText(text, start, end, hyphenAtSoftHyphen: false) + Hyphen, fontSize);
         }
 
         // Finds the last position of the word of a segment where the line, ended by a hyphen, still fits
@@ -226,23 +418,19 @@ internal static class PdfTextWrapper
             if (hyphenator is null || !canShowHyphen)
                 return false;
 
-            var wordStart = segmentStart;
-            while (wordStart < segmentEnd && !IsWordCharacterAt(wordStart))
-            {
-                wordStart++;
-            }
-
-            var wordEnd = wordStart;
-            while (wordEnd < segmentEnd && IsWordCharacterAt(wordEnd))
-            {
-                wordEnd += char.IsHighSurrogate(text[wordEnd]) && wordEnd + 1 < segmentEnd ? 2 : 1;
-            }
-
+            var (wordStart, wordEnd) = FindWord(segmentStart, segmentEnd);
             if (wordEnd - wordStart < 2)
                 return false;
 
             var word = text.AsSpan(wordStart, wordEnd - wordStart);
-            var positions = new int[word.Length];
+            if (_hyphenPositions.Length < word.Length)
+            {
+                _hyphenPositions = new int[word.Length];
+            }
+
+            // The array is reused: the rest of a long word is hyphenated for each line
+            var positions = _hyphenPositions.AsSpan(0, word.Length);
+            positions.Clear();
             var count = hyphenator.Hyphenate(word, positions);
             if (count < 0 || count > positions.Length)
                 throw new InvalidOperationException("The hyphenator returned an invalid number of positions");
@@ -257,7 +445,7 @@ internal static class PdfTextWrapper
                 if (candidate <= lineStart)
                     continue;
 
-                if (font.GetTextWidth(GetLineText(text, lineStart, candidate, hyphenAtSoftHyphen: false) + Hyphen, fontSize) <= width)
+                if (GetHyphenatedWidth(lineStart, candidate) <= width)
                 {
                     hyphenIndex = candidate;
                     return true;
@@ -265,6 +453,35 @@ internal static class PdfTextWrapper
             }
 
             return false;
+        }
+
+        // Finds the first word of a segment: an empty range at the end of the segment when it has no letter
+        private (int Start, int End) FindWord(int segmentStart, int segmentEnd)
+        {
+            if (_wordScanStart >= 0 && segmentEnd == _wordSegmentEnd && segmentStart >= _wordScanStart && segmentStart < _wordEnd)
+            {
+                if (segmentStart <= _wordStart)
+                    return (_wordStart, _wordEnd);
+
+                // The rest of the known word, unless the segment starts in the middle of a surrogate pair
+                if (IsWordCharacterAt(segmentStart))
+                    return (segmentStart, _wordEnd);
+            }
+
+            var wordStart = segmentStart;
+            while (wordStart < segmentEnd && !IsWordCharacterAt(wordStart))
+            {
+                wordStart++;
+            }
+
+            var wordEnd = wordStart;
+            while (wordEnd < segmentEnd && IsWordCharacterAt(wordEnd))
+            {
+                wordEnd += char.IsHighSurrogate(text[wordEnd]) && wordEnd + 1 < segmentEnd ? 2 : 1;
+            }
+
+            (_wordScanStart, _wordStart, _wordEnd, _wordSegmentEnd) = (segmentStart, wordStart, wordEnd, segmentEnd);
+            return (wordStart, wordEnd);
         }
 
         private bool IsWordCharacterAt(int index) => Rune.TryGetRuneAt(text, index, out var rune) && IsWordCharacter(rune);

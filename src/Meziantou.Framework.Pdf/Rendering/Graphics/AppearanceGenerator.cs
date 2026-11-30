@@ -597,8 +597,7 @@ internal static class AppearanceGenerator
     private static List<string> WrapText(string text, PdfFont font, double fontSize, double width, double height)
     {
         // Only the text that can show in the box is wrapped: the lines that fit its height, of at most the characters of
-        // the narrowest glyphs (a fifth of the font size) that fit its width. The text of a file is not bounded, and
-        // wrapping a long word measures its rest for each line
+        // the narrowest glyphs (a fifth of the font size) that fit its width. The text of a file is not bounded
         var maxLines = (int)Math.Clamp(Math.Ceiling(height / (fontSize * 1.2)) + 1, 1, 1024);
         var maxCharacters = (int)Math.Clamp(Math.Ceiling(Math.Max(width, fontSize) / (fontSize * 0.2)) + 1, 1, 4096);
         // A run of spaces longer than a line is a line break, as the wrapper drops the spaces at the end and at the start of

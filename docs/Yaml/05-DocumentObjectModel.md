@@ -197,6 +197,9 @@ Assert.Equal("""
 - A changed scalar replaces the text of the scalar; the comment after it stays.
 - An entry added to a block mapping, or an item added to a block sequence, is written on new lines at the indentation
   of the others. A removed entry or item removes its lines.
+- The lines after a change that would become part of the block scalar before them, such as the ones after a removed
+  item, are adjusted: the empty lines are removed and the comments are moved left. A block scalar that starts with a
+  space or a line break is written in double quotes when it is written again by itself.
 - A change the text cannot take in place, such as entries in a new order or a change in a flow collection, rewrites the
   smallest node that contains it, in the style of [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
 - A node written again uses the `%TAG` handles of its document. A new tag that needs a directive the document does

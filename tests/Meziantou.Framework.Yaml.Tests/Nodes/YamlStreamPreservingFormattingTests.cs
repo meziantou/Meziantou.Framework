@@ -573,6 +573,87 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.Equal(expected, stream.ToStringPreservingFormatting());
     }
 
+    [Theory]
+    [InlineData("- |\n  a\n- x\n  # c\n", "- |\n  a\n# c\n")]
+    [InlineData("- |\n  a\n- x\n\n- z\n", "- |\n  a\n\n- z\n")]
+    [InlineData("- |+\n  a\n- x\n\n- z\n", "- |+\n  a\n- z\n")]
+    [InlineData("- |+\n  a\n- x\n\n  # c\n\n- z\n", "- |+\n  a\n# c\n\n- z\n")]
+    [InlineData("- |+\r\n  a\r\n- x\r\n\r\n- z\r\n", "- |+\r\n  a\r\n- z\r\n")]
+    [InlineData("- |+\r  a\r- x\r\r- z\r", "- |+\r  a\r- z\r")]
+    [InlineData("- a\n- x\n\n- z\n", "- a\n\n- z\n")]
+    public void ToStringPreservingFormatting_ItemRemovedAfterBlockScalar(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        ((YamlSequence)stream[0].Contents!).RemoveAt(1);
+
+        Assert.Equal(expected, stream.ToStringPreservingFormatting());
+    }
+
+    [Theory]
+    [InlineData("k: |\n  a\nx: 1\n  # c\n", "k: |\n  a\n# c\n")]
+    [InlineData("k: |+\n  a\nx: 1\n\nz: 1\n", "k: |+\n  a\nz: 1\n")]
+    [InlineData("k:\n  - |+\n    a\nx: 1\n\nz: 1\n", "k:\n  - |+\n    a\nz: 1\n")]
+    [InlineData("k: |+\r\n  a\r\nx: 1\r\n\r\nz: 1\r\n", "k: |+\r\n  a\r\nz: 1\r\n")]
+    [InlineData("k: |+\r  a\rx: 1\r\rz: 1\r", "k: |+\r  a\rz: 1\r")]
+    public void ToStringPreservingFormatting_EntryRemovedAfterBlockScalar(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        Root(stream).Remove("x");
+
+        Assert.Equal(expected, stream.ToStringPreservingFormatting());
+    }
+
+    [Theory]
+    [InlineData("- |+\n- x", "- |+\n- new\n- n2")]
+    [InlineData("- |+\r\n- x", "- |+\r\n- new\r\n- n2")]
+    public void ToStringPreservingFormatting_LastItemReplacedByTwoItemsWithoutLastLineBreak(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        var sequence = (YamlSequence)stream[0].Contents!;
+        sequence.RemoveAt(1);
+        sequence.Add(new YamlValue("new"));
+        sequence.Add(new YamlValue("n2"));
+
+        Assert.Equal(expected, stream.ToStringPreservingFormatting());
+    }
+
+    [Fact]
+    public void ToStringPreservingFormatting_LastEntryReplacedByTwoEntriesWithoutLastLineBreak()
+    {
+        var stream = Load("k: |+\nx: 1");
+        var root = Root(stream);
+        root.Remove("x");
+        root.Add(new YamlValue("y"), new YamlValue("2"));
+        root.Add(new YamlValue("z"), new YamlValue("3"));
+
+        Assert.Equal("k: |+\ny: 2\nz: 3", stream.ToStringPreservingFormatting());
+    }
+
+    [Theory]
+    [InlineData("\n# c\n")]
+    [InlineData("  a\nb\n")]
+    [InlineData("a\n\n")]
+    public void ToStringPreservingFormatting_BlockScalarReplacingAnItem_KeepsItsValue(string text)
+    {
+        foreach (var yaml in new[] { "- x", "- x\n", "- x\n\n- z\n", "- x\r\n\r\n- z\r\n" })
+        {
+            var stream = Load(yaml);
+            ((YamlSequence)stream[0].Contents!)[0] = new YamlValue(text) { Style = ScalarStyle.Literal };
+
+            var reloaded = (YamlSequence)Load(stream.ToStringPreservingFormatting())[0].Contents!;
+            Assert.Equal(text, ((YamlValue)reloaded[0]).Value);
+        }
+    }
+
+    [Fact]
+    public void ToStringPreservingFormatting_KeptBlockScalarAddedWithoutLastLineBreak_KeepsItsValue()
+    {
+        var stream = Load("- x");
+        ((YamlSequence)stream[0].Contents!).Add(new YamlValue("a\n\n") { Style = ScalarStyle.Literal });
+
+        Assert.Equal("- x\n- |+\n    a\n\n", stream.ToStringPreservingFormatting());
+    }
+
     // The text written again is reused until a node of a model changes, in any thread: every change gives the text of the change
     [Fact]
     public void ToStringPreservingFormatting_AfterEachChange_WritesTheChange()

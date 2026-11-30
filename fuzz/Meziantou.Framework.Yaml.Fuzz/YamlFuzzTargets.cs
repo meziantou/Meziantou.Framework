@@ -707,7 +707,13 @@ public static class YamlFuzzTargets
             }
         }
 
-        ModelPreservingFormattingStructure(yaml);
+        for (var addedCount = 0; addedCount <= 2; addedCount++)
+        {
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.None);
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.Scalar);
+            ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.Next);
+        }
+
         ModelPreservingFormattingDocument(yaml);
         if (changed == 0)
             return;
@@ -800,10 +806,10 @@ public static class YamlFuzzTargets
 
     /// <summary>
     /// Entries are added to the mappings, the entry after a nested collection is removed, and items are added to the
-    /// sequences: the edits of a collection and the ones of its parent can start at the same position of the text. The
+    /// sequences, and the first block scalar of a collection or the node after it is removed: the edits of a collection and the ones of its parent can start at the same position of the text. The
     /// text written after the changes loads to the same nodes.
     /// </summary>
-    private static void ModelPreservingFormattingStructure(string yaml)
+    private static void ModelPreservingFormattingStructure(string yaml, int addedCount, BlockScalarRemoval removal)
     {
         var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
         var visited = new HashSet<YamlNode>(ReferenceEqualityComparer.Instance);
@@ -812,7 +818,7 @@ public static class YamlFuzzTargets
         {
             if (document.Contents is not null)
             {
-                changed += ChangeStructure(document.Contents, visited);
+                changed += ChangeStructure(document.Contents, visited, addedCount, removal);
             }
         }
 
@@ -833,7 +839,7 @@ public static class YamlFuzzTargets
         FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the entries changed loads to different nodes: {FuzzAssert.Format(written)}");
 
         // The nested collections are changed first, then the entries of their parent
-        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited)
+        static int ChangeStructure(YamlNode node, HashSet<YamlNode> visited, int addedCount, BlockScalarRemoval removal)
         {
             if (!visited.Add(node))
                 return 0;
@@ -848,12 +854,18 @@ public static class YamlFuzzTargets
                     {
                         if (entries[i].Value is { } value)
                         {
-                            count += ChangeStructure(value, visited);
+                            count += ChangeStructure(value, visited, addedCount, removal);
                             if (removed is null && value is YamlContainer && i + 1 < entries.Count)
                             {
                                 removed = entries[i + 1].Key;
                             }
                         }
+                    }
+
+                    if (removal is not BlockScalarRemoval.None)
+                    {
+                        var index = FindRemoved([.. entries.Select(entry => entry.Value ?? entry.Key)], removal);
+                        removed = index < 0 ? null : entries[index].Key;
                     }
 
                     if (removed is not null)
@@ -862,22 +874,49 @@ public static class YamlFuzzTargets
                         count++;
                     }
 
-                    mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
-                    count++;
+                    for (var i = 0; i < addedCount; i++)
+                    {
+                        mapping.Add(new YamlValue(CreateAddedKey(mapping, visited.Count)), new YamlValue("value"));
+                        count++;
+                    }
+
                     break;
 
                 case YamlSequence sequence:
                     foreach (var item in sequence.ToList())
                     {
-                        count += ChangeStructure(item, visited);
+                        count += ChangeStructure(item, visited, addedCount, removal);
                     }
 
-                    sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
-                    count++;
+                    var removedIndex = FindRemoved([.. sequence], removal);
+                    if (removedIndex >= 0)
+                    {
+                        sequence.RemoveAt(removedIndex);
+                        count++;
+                    }
+
+                    for (var i = 0; i < addedCount; i++)
+                    {
+                        sequence.Add(new YamlValue("added " + visited.Count.ToString(CultureInfo.InvariantCulture)));
+                        count++;
+                    }
+
                     break;
             }
 
             return count;
+        }
+
+        // The first block scalar, or the node after it. A collection whose last node is removed is not written as an empty one.
+        static int FindRemoved(List<YamlNode> nodes, BlockScalarRemoval removal)
+        {
+            var index = removal is BlockScalarRemoval.None || nodes.Count < 2 ? -1 : nodes.FindIndex(node => node is YamlValue { Style: ScalarStyle.Literal or ScalarStyle.Folded });
+            if (index >= 0 && removal is BlockScalarRemoval.Next)
+            {
+                index++;
+            }
+
+            return index < nodes.Count ? index : -1;
         }
 
         // A key that no scalar key of the mapping has: a duplicated key would not load back to the same nodes
@@ -891,6 +930,13 @@ public static class YamlFuzzTargets
 
             return key;
         }
+    }
+
+    private enum BlockScalarRemoval
+    {
+        None,
+        Scalar,
+        Next,
     }
 
     // The nodes of the scanner-based parser, in the format of ReadUtf8ReaderNodes

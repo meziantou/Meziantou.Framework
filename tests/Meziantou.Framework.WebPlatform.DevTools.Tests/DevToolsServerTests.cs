@@ -448,16 +448,17 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
         var (context, page) = await fixture.NewPageAsync();
         await using var _ = context;
         var console = new List<string>();
-        var errors = new List<string>();
+        var pageError = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         page.Console += (_, message) => console.Add(message.Type + ":" + message.Text);
-        page.PageError += (_, error) => errors.Add(error);
+        page.PageError += (_, error) => pageError.TrySetResult(error);
 
         await page.SetContentAsync("<script>console.log('hello', 1); console.warn('careful'); setTimeout(() => { throw new Error('oops'); }, 0);</script>");
-        await page.WaitForTimeoutAsync(200);
 
+        // The error is thrown by a timer, after the console messages: they are received once the error is
+        var error = await pageError.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         Assert.Contains("log:hello 1", console);
         Assert.Contains("warning:careful", console);
-        Assert.Contains(errors, error => error.Contains("oops", StringComparison.Ordinal));
+        Assert.Contains("oops", error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/rendering, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 147 | 154 | 0 | 95% |
+| [Stable](#stable-tests) | 148 | 154 | 0 | 96% |
 | [Tentative](#tentative-tests) | 4 | 7 | 0 | 57% |
 | [Reftests](#reftests) | 326 | 346 | 0 | 94% |
 | [Crash tests](#crash-tests) | 25 | 25 | 0 | 100% |
-| **All** | **502** | **532** | **0** | **94%** |
+| **All** | **503** | **532** | **0** | **95%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 13
+- **NOT IMPLEMENTED**: 12
 - **OUT OF SCOPE**: 2
 
 ## Stable tests
@@ -107,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`non-replaced-elements/the-frameset-and-frame-elements/large-rows-relsize.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-frameset-and-frame-elements/large-rows-relsize.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-hr-element-0/hr.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-hr-element-0/hr.html) | Pass | 18 / 18 |  |  |
 | [`non-replaced-elements/the-hr-element-0/setting-overflow-visible.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-hr-element-0/setting-overflow-visible.html) | Pass | 2 / 2 |  |  |
-| [`non-replaced-elements/the-page/body-link-attributes-system-colors.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-link-attributes-system-colors.html) | Fail | 1 / 7 | NOT IMPLEMENTED | the `link`, `vlink` and `alink` attributes of the body do not set the `LinkText`, `VisitedText` and `ActiveText` system colors (https://github.com/whatwg/html/issues/13252) |
+| [`non-replaced-elements/the-page/body-link-attributes-system-colors.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-link-attributes-system-colors.html) | Pass | 7 / 7 |  |  |
 | [`non-replaced-elements/the-page/body-margin-3a.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-margin-3a.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-page/body-margin-3b.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/body-margin-3b.html) | Pass | 1 / 1 |  |  |
 | [`non-replaced-elements/the-page/iframe-body-margin-attributes.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/iframe-body-margin-attributes.html) | Pass | 3 / 3 |  |  |

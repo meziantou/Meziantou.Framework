@@ -179,10 +179,7 @@
     "total": 3
   },
   "webmcp/imperative/register_tool_description_validation.https.html": {
-    "total": 2,
-    "failures": {
-      "Empty or ASCII-whitespace-only descriptions throw InvalidStateError.": "FAIL"
-    }
+    "total": 2
   },
   "webmcp/imperative/register_tool_invalid_json_schema.https.html": {
     "total": 8

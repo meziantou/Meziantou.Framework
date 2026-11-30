@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Css.Cascade;
@@ -21,6 +22,12 @@ internal sealed class CssMixinApplication
 
     /// <summary>The root of the tree of the style sheet of the @apply rule (the calling context of an application that has no <see cref="Parent"/>).</summary>
     public required Node? TreeScope { get; init; }
+
+    /// <summary>
+    /// The selectors of the style rule that contains the @apply rule, which match the elements where the mixin is applied (their
+    /// descendants inherit the parameters), or null when the element that uses the parameters is the one where it is applied.
+    /// </summary>
+    public SelectorList? HostSelectors { get; init; }
 
     /// <summary>The application of the mixin whose body contains the @apply rule (the calling context), or null.</summary>
     public CssMixinApplication? Parent { get; init; }

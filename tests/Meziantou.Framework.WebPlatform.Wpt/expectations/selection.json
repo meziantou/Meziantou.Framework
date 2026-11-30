@@ -346,11 +346,7 @@
     "total": 29
   },
   "selection/longpress-selection.html": {
-    "total": 4,
-    "failures": {
-      "Gesture long-press with layout shift during selectstart should select target word": "FAIL",
-      "Gesture long-press with pending user-select change to text should select target word": "FAIL"
-    }
+    "total": 4
   },
   "selection/modify-extend-word-trailing-inline-block.tentative.html": {
     "total": 1

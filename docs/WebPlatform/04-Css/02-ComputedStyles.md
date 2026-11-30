@@ -76,6 +76,8 @@ button { @apply --bordered(red) { color: red; } }
 
 - The body of a mixin is written like the body of a style rule: its declarations apply to the elements of the rule that
   applies it, and its nested rules (`&:hover`, `.icon`) are relative to that rule.
+- The parameters are computed on the elements of the rule that applies the mixin, and their descendants inherit them. A
+  parameter used by another element (`& + .next`) is invalid: `var()` uses its fallback.
 - `@contents` inserts the block of the `@apply` rule, or its own fallback block when the `@apply` rule has none.
 - The private properties are experimental, like their proposal: [CssPrivateRule](cref:Meziantou.Framework.WebPlatform.Css.Om.CssPrivateRule) is marked with the `WEBPLATEXP0004`
   diagnostic.

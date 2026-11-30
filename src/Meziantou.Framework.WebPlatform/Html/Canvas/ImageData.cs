@@ -84,7 +84,8 @@ public sealed class ImageData : IStructuredSerializable
     /// <param name="sw">The width in pixels.</param>
     /// <param name="sh">The height in pixels.</param>
     /// <param name="settings">The color space and the format of the pixels.</param>
-    /// <exception cref="DomException">An <c>IndexSizeError</c> when the width or the height is 0 or the pixels are too large.</exception>
+    /// <exception cref="DomException">An <c>IndexSizeError</c> when the width or the height is 0.</exception>
+    /// <exception cref="RangeErrorException">The pixels are too large.</exception>
     /// <seealso href="https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#dom-imagedata"/>
     [IdlMember("constructor", "https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#dom-imagedata")]
     public ImageData(uint sw, uint sh, ImageDataSettings? settings = null)
@@ -95,7 +96,7 @@ public sealed class ImageData : IStructuredSerializable
         var pixelFormat = settings?.PixelFormat ?? ImageDataPixelFormat.RgbaUnorm8;
         var elementSize = pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 2 : 1;
         if ((double)sw * sh * 4 * elementSize > MaxByteLength)
-            throw new DomException("The image data is too large", "IndexSizeError");
+            throw new RangeErrorException("The image data is too large");
 
         var length = (long)sw * sh * 4 * elementSize;
 

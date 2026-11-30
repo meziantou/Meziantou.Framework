@@ -904,10 +904,7 @@
     "total": 1
   },
   "css/css-values/inherit-function-basic.html": {
-    "total": 9,
-    "failures": {
-      "inherit() on root element for registered properties uses initial values": "FAIL"
-    }
+    "total": 9
   },
   "css/css-values/inherit-function-invalidation.html": {
     "total": 4
@@ -1088,14 +1085,7 @@
     "total": 1
   },
   "css/css-values/random-computed.tentative.html": {
-    "total": 177,
-    "failures": {
-      "random() in typed attr() is indexed separately from the rest of the declaration": "FAIL",
-      "random() in typed attr() is substituted into the final property declaration": "FAIL",
-      "random() in typed attr() uses ua-early indices that increase across the declaration": "FAIL",
-      "random() shared by property in chained typed attr()": "FAIL",
-      "random() shared by property in typed attr() uses a distinct ua-early prefix": "FAIL"
-    }
+    "total": 177
   },
   "css/css-values/random-in-animations.tentative.html": {
     "total": 37
@@ -1110,14 +1100,7 @@
     "total": 4
   },
   "css/css-values/random-in-ident.html": {
-    "total": 5,
-    "failures": {
-      "random() in ident() is indexed across all the ident() functions in a property": "FAIL",
-      "random() in ident() is indexed across all the ident() functions in a shorthand": "FAIL",
-      "random() in ident() is indexed separately from the other random() functions in a property": "FAIL",
-      "random() in ident() is indexed separately from the other random() functions in a shorthand": "FAIL",
-      "random() in ident() shares its value with an explicit ua-early- <random-ua-ident>": "FAIL"
-    }
+    "total": 5
   },
   "css/css-values/random-in-if.tentative.html": {
     "total": 14
@@ -1129,12 +1112,7 @@
     "total": 4
   },
   "css/css-values/random-in-shorthand.html": {
-    "total": 7,
-    "failures": {
-      "random(auto, ...) in ident() in a shorthand gives every longhand the same value": "FAIL",
-      "random(element-scoped property-index-scoped, ...) in ident() in a shorthand gives every longhand the same value": "FAIL",
-      "random(property-scoped, ...) in ident() in a shorthand gives every longhand the same value": "FAIL"
-    }
+    "total": 7
   },
   "css/css-values/random-invalid.tentative.html": {
     "total": 39
@@ -1149,21 +1127,13 @@
     "total": 1
   },
   "css/css-values/random-item-in-shorthand.html": {
-    "total": 8,
-    "failures": {
-      "random-item() functions in a shorthand are indexed before the shorthand is expanded": "FAIL",
-      "random-item() in a longhand is not shared with random-item() in its shorthand": "FAIL",
-      "random-item(property-scoped) in a longhand is not shared with random-item(property-scoped) in its shorthand": "FAIL"
-    }
+    "total": 8
   },
   "css/css-values/random-item-invalid.html": {
     "total": 14
   },
   "css/css-values/random-item-nested.html": {
-    "total": 5,
-    "failures": {
-      "auto random-item() nested inside auto random-item() have independent random base values": "FAIL"
-    }
+    "total": 5
   },
   "css/css-values/random-item-serialize.html": {
     "total": 15
@@ -1178,11 +1148,7 @@
     "total": 71
   },
   "css/css-values/random-ua-ident-custom-property.html": {
-    "total": 4,
-    "failures": {
-      "random() in a typed attr() in a custom property is named ua-early---a-1": "FAIL",
-      "ua-early---c-1 names the 1st random() in a typed attr() whose syntax has several types": "FAIL"
-    }
+    "total": 4
   },
   "css/css-values/random-unresolvable-argument.tentative.html": {
     "total": 3
@@ -1460,7 +1426,7 @@
     "total": 1
   },
   "css/css-values/urls/integrity/url-font-integrity-no-cors-negative.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-font-integrity-same-origin-negative.html": {
     "reftest": "PASS"

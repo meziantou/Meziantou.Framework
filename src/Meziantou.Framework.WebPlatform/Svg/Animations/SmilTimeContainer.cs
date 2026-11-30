@@ -143,6 +143,7 @@ internal sealed class SmilTimeContainer(SvgSvgElement owner)
             // Seeking backwards: the intervals are resolved again from the begin of the timeline
             foreach (var element in elements)
             {
+                element.RemoveDynamicInstanceTimes(target);
                 element.ResetTiming(keepInstanceTimes: true);
             }
 

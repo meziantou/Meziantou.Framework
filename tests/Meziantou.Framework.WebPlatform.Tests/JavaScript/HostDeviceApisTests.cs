@@ -1001,7 +1001,7 @@ public sealed class HostDeviceApisTests : IDisposable
         Run(document, "request()");
 
         Assert.Equal(0, acquired);
-        Assert.Equal("locked screen|release true|NotAllowedError", Run(document, "done()"));
+        Assert.Equal("locked screen|release true|InvalidStateError", Run(document, "done()"));
     }
 
     [Fact]
@@ -1018,6 +1018,17 @@ public sealed class HostDeviceApisTests : IDisposable
 
         Assert.Equal("released", Run(document, "document.querySelector('iframe').remove()"));
         Assert.Equal(0, acquired);
+    }
+
+    [Fact]
+    public void WakeLock_RemovedIframe_AbortsThePendingRequests()
+    {
+        var document = Load("""<iframe srcdoc="<p>"></iframe>""", new BrowsingContextOptions { Permissions = GrantedPermissions("screen-wake-lock") });
+        Assert.Equal("AbortError", Run(document, """
+            const iframe = document.querySelector('iframe');
+            iframe.contentWindow.navigator.wakeLock.request().catch(e => document.title = e.name);
+            iframe.remove();
+            """));
     }
 
     // Keyboard Lock
@@ -3192,9 +3203,9 @@ public sealed class HostDeviceApisTests : IDisposable
         var document = Load("<script>" + DigitalCredentialsScript + "</script>");
 
         // Without user activation, then without wallet (the user cancels)
-        Assert.Equal("NotAllowedError", Run(document, "go(navigator.credentials.get(request('openid4vp-v1-unsigned', {})))"));
+        Assert.Equal("NotAllowedError", Run(document, "go(navigator.credentials.get(request('openid4vp-v1-unsigned', { response_mode: 'dc_api.jwt' })))"));
         Activate(document);
-        Assert.Equal("NotAllowedError", Run(document, "go(navigator.credentials.get(request('openid4vp-v1-unsigned', {})))"));
+        Assert.Equal("NotAllowedError", Run(document, "go(navigator.credentials.get(request('openid4vp-v1-unsigned', { response_mode: 'dc_api.jwt' })))"));
     }
 
     [Fact]
@@ -3206,7 +3217,32 @@ public sealed class HostDeviceApisTests : IDisposable
         // The protocols that the user agent does not allow are filtered out, and the data must be serializable to JSON
         Assert.Equal("TypeError", Run(document, "go(navigator.credentials.get(request('unknown', {})))"));
         Assert.Equal("TypeError", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', { n: 1n })))"));
+        Activate(document);
+        Assert.Equal("TypeError", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', { toJSON: () => null })))"));
+        Activate(document);
+        Assert.Equal("RangeError", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', { toJSON() { throw new RangeError() } })))"));
         Assert.Equal("true|false|true", Run(document, "document.title = [DigitalCredential.userAgentAllowsProtocol('org-iso-mdoc'), DigitalCredential.userAgentAllowsProtocol('unknown'), DigitalCredential.userAgentAllowsProtocol('openid4vci-v1')].join('|')"));
+    }
+
+    [Theory]
+    [InlineData("openid4vp-v1-unsigned", "{ response_mode: 'dc_api.jwt' }", true)]
+    [InlineData("openid4vp-v1-unsigned", "{ response_mode: 'dc_api' }", false)]
+    [InlineData("openid4vp-v1-unsigned", "{ response_mode: 123 }", false)]
+    [InlineData("openid4vp-v1-unsigned", "{}", false)]
+    [InlineData("openid4vp-v1-signed", "{ request: 'eyJ9.' + btoa('{\"response_mode\":\"dc_api.jwt\"}').replaceAll('=', '') + '.AA' }", true)]
+    [InlineData("openid4vp-v1-signed", "{ request: 'eyJ9.' + btoa('[]') + '.AA' }", false)]
+    [InlineData("openid4vp-v1-signed", "{ request: 'eyJ9..AA' }", false)]
+    [InlineData("openid4vp-v1-signed", "{ request: 'not-a-jws' }", false)]
+    [InlineData("openid4vp-v1-multisigned", "{ payload: btoa('{\"response_mode\":\"dc_api.jwt\"}').replaceAll('=', '') }", true)]
+    [InlineData("openid4vp-v1-multisigned", "{ payload: '' }", false)]
+    [InlineData("openid4vp-v1-multisigned", "{ payload: btoa('not json') }", false)]
+    public void DigitalCredential_ValidatesTheDataOfTheOpenId4VPRequests(string protocol, string data, bool isValid)
+    {
+        var document = Load("<script>" + DigitalCredentialsScript + "</script>");
+        Activate(document);
+
+        // The valid requests are canceled, as there is no wallet
+        Assert.Equal(isValid ? "NotAllowedError" : "TypeError", Run(document, $"go(navigator.credentials.get(request('{protocol}', {data})))"));
     }
 
     [Fact]

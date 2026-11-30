@@ -1296,21 +1296,38 @@ internal sealed partial class ComputedStyle
     /// Returns the context of the substitution of a cascaded value: the element, or the frame of the application of the mixin
     /// of the declaration, whose variables are its parameters and its local variables.
     /// </summary>
-    private SubstitutionContext GetSubstitutionContext(CascadedValue cascaded) => cascaded.Mixin is { } mixin ? GetMixinFrame(mixin).Context : new SubstitutionContext(this, cascaded.TreeScope, AttrElement: cascaded.OriginatingElement, NamespacePrefixes: cascaded.NamespacePrefixes);
+    private SubstitutionContext GetSubstitutionContext(CascadedValue cascaded) => cascaded.Mixin is { } mixin ? GetMixinFrame(mixin).Context with { Style = this } : new SubstitutionContext(this, cascaded.TreeScope, AttrElement: cascaded.OriginatingElement, NamespacePrefixes: cascaded.NamespacePrefixes);
 
     /// <summary>Returns the frame of the application of a mixin for the element (created on first use).</summary>
     private CssFunctionFrame GetMixinFrame(CssMixinApplication mixin)
+    {
+        if (mixin.HostSelectors is { } hostSelectors)
+        {
+            var root = mixin.TreeScope ?? Element.GetRoot();
+            var selectorContext = new Selectors.SelectorContext(root, (root as ShadowRoot)?.Host);
+            for (var style = this; style is not null; style = style.Parent)
+            {
+                if (style.PseudoElement is null && Selectors.SelectorMatcher.Matches(hostSelectors, style.Element, selectorContext))
+                    return style.GetMixinFrame(mixin, inScope: true);
+            }
+
+            // The parameters are only visible in the subtree of the element where the mixin is applied
+            if (ReferenceEquals(Element.GetRoot(), root))
+                return GetMixinFrame(mixin, inScope: false);
+        }
+
+        return GetMixinFrame(mixin, inScope: true);
+    }
+
+    private CssFunctionFrame GetMixinFrame(CssMixinApplication mixin, bool inScope)
     {
         var mixinFrames = Rare.MixinFrames ??= new(ReferenceEqualityComparer.Instance);
         if (mixinFrames.TryGetValue(mixin, out var frame))
             return frame;
 
-        // The frame is registered before its initialization: a reference to the application while its arguments are resolved
-        // sees the parameters that are not resolved yet as the guaranteed-invalid value
         var callerContext = mixin.Parent is { } parent ? GetMixinFrame(parent).Context : new SubstitutionContext(this, mixin.TreeScope);
-        frame = CssFunctionFrame.CreateMixin(mixin, callerContext);
+        frame = CssFunctionFrame.CreateMixin(mixin, callerContext, inScope);
         mixinFrames[mixin] = frame;
-        frame.InitializeMixin();
         return frame;
     }
 
@@ -1405,6 +1422,8 @@ internal sealed partial class ComputedStyle
     /// <summary>Substitutes the functions of the value of a shorthand (a pending-substitution value) and returns the value of the longhand.</summary>
     private string? SubstituteShorthand(string shorthand, string text, string longhand, SubstitutionContext context)
     {
+        CssSubstitution.BeginRandomCaching(shorthand);
+
         // The longhands of the declaration share the substitution (the value does not depend on the longhand being computed,
         // unless it invokes a custom function or random(), or a registered custom property may depend on the property)
         List<CssLonghandValue>? longhands;
@@ -1735,7 +1754,7 @@ internal sealed partial class ComputedStyle
     private string? GetUnsetValue(string name, CustomPropertyRegistration registration) =>
         (registration.Inherits || IsHighlight) && Parent is { } parent ? InheritCustomPropertyValue(parent, name) : GetRegisteredInitialValue(registration);
 
-    private string? GetRegisteredInitialValue(CustomPropertyRegistration? registration)
+    internal string? GetRegisteredInitialValue(CustomPropertyRegistration? registration)
     {
         if (registration?.InitialValue is not { } initial)
             return null;

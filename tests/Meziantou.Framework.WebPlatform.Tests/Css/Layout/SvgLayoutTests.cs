@@ -360,7 +360,6 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(0, width.Value);
         Assert.Equal(0, width.ValueInSpecifiedUnits);
         Assert.Equal("var(--w)", width.ValueAsString);
-        Assert.Throws<DomException>(() => width.ConvertToSpecifiedUnits(SvgLength.SvgLengthTypeCm));
         Assert.Equal("var(--w)", rect.GetAttribute("width"));
 
         // The substitution is rendered: the rectangle is 100px wide
@@ -371,12 +370,16 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(SvgLength.SvgLengthTypeNumber, width.UnitType);
         Assert.Equal("120", rect.GetAttribute("width"));
 
-        // A standalone length accepts a substitution too, but not a function whose name ends with var
+        // The value of a substitution is 0: it is converted to 0
+        width.ValueAsString = " var(--w) ";
+        Assert.Equal("var(--w)", width.ValueAsString);
+        width.ConvertToSpecifiedUnits(SvgLength.SvgLengthTypeCm);
+        Assert.Equal("0cm", width.ValueAsString);
+        Assert.Throws<DomException>(() => width.ValueAsString = "my-var(--w)");
+
+        // A standalone length does not accept a substitution
         var standalone = rect.OwnerSvgElement!.CreateSvgLength();
-        standalone.ValueAsString = " var(--w) ";
-        Assert.Equal(SvgLength.SvgLengthTypeUnknown, standalone.UnitType);
-        Assert.Equal("var(--w)", standalone.ValueAsString);
-        Assert.Throws<DomException>(() => standalone.ValueAsString = "my-var(--w)");
+        Assert.Throws<DomException>(() => standalone.ValueAsString = "var(--w)");
     }
 
     [Fact]

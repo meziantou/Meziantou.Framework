@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of screen-wake-lock, and why
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 14 | 18 | 0 | 78% |
+| [Stable](#stable-tests) | 17 | 18 | 0 | 94% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **14** | **18** | **0** | **78%** |
+| **All** | **17** | **18** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 3
 
 ## Stable tests
 
@@ -28,10 +27,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|
 | [`chrome-bug-1348019.https.html`](https://wpt.fyi/results/screen-wake-lock/chrome-bug-1348019.https.html) | Pass | 1 / 1 |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/screen-wake-lock/idlharness.https.window.js) | Pass | 42 / 42 |  |  |
-| [`wakelock-active-document.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-active-document.https.window.js) | Fail | 0 / 3 | NOT IMPLEMENTED | `WakeLock.request()` rejects with a `NotAllowedError` when the document is not fully active or is hidden, while the test expects an `InvalidStateError` |
+| [`wakelock-active-document.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-active-document.https.window.js) | Pass | 3 / 3 |  |  |
 | [`wakelock-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-disabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
-| [`wakelock-document-detached-while-pending.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-detached-while-pending.https.window.js) | Timeout | 0 / 1 | NOT IMPLEMENTED | `WakeLock.request()` does not reject its promise with an `AbortError` when the document stops being fully active: the task that settles the promise is queued on the window of the removed iframe, so the test times out |
-| [`wakelock-document-hidden.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-hidden.https.html) | Fail | 1 / 2 | NOT IMPLEMENTED | `WakeLock.request()` rejects with a `NotAllowedError` when the document is not fully active or is hidden, while the test expects an `InvalidStateError` |
+| [`wakelock-document-detached-while-pending.https.window.js`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-detached-while-pending.https.window.js) | Pass | 1 / 1 |  |  |
+| [`wakelock-document-hidden.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-document-hidden.https.html) | Pass | 2 / 2 |  |  |
 | [`wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
 | [`wakelock-enabled-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
 | [`wakelock-enabled-by-permissions-policy.https.html`](https://wpt.fyi/results/screen-wake-lock/wakelock-enabled-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |

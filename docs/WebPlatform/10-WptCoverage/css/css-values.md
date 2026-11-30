@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 254 | 275 | 0 | 92% |
-| [Tentative](#tentative-tests) | 20 | 22 | 0 | 91% |
-| [Reftests](#reftests) | 226 | 230 | 0 | 98% |
+| [Stable](#stable-tests) | 260 | 275 | 0 | 95% |
+| [Tentative](#tentative-tests) | 21 | 22 | 0 | 95% |
+| [Reftests](#reftests) | 227 | 230 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **522** | **549** | **0** | **95%** |
+| **All** | **530** | **549** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 8
+- **BUG**: 2
 - **TEST BUG**: 13
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 3
 - **REQUIRES**: 1
   - `layout`: 1
 
@@ -168,7 +168,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`if-media-invalidation.html`](https://wpt.fyi/results/css/css-values/if-media-invalidation.html) | Pass | 1 / 1 |  |  |
 | [`if-style-invalidation.html`](https://wpt.fyi/results/css/css-values/if-style-invalidation.html) | Pass | 1 / 1 |  |  |
 | [`if-supports-quirks.html`](https://wpt.fyi/results/css/css-values/if-supports-quirks.html) | Pass | 1 / 1 |  |  |
-| [`inherit-function-basic.html`](https://wpt.fyi/results/css/css-values/inherit-function-basic.html) | Fail | 8 / 9 | BUG | 1 of 9 subtests: `inherit()` on the root element uses its fallback (`CssSubstitution.ReplaceInherit` returns no value without a parent) instead of the initial value of the registered custom property |
+| [`inherit-function-basic.html`](https://wpt.fyi/results/css/css-values/inherit-function-basic.html) | Pass | 9 / 9 |  |  |
 | [`inherit-function-invalidation.html`](https://wpt.fyi/results/css/css-values/inherit-function-invalidation.html) | Pass | 4 / 4 |  |  |
 | [`inherit-function-parsing.html`](https://wpt.fyi/results/css/css-values/inherit-function-parsing.html) | Pass | 8 / 8 |  |  |
 | [`inherit-function-rule-recovery.html`](https://wpt.fyi/results/css/css-values/inherit-function-rule-recovery.html) | Pass | 6 / 6 |  |  |
@@ -205,18 +205,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`progress-computed.html`](https://wpt.fyi/results/css/css-values/progress-computed.html) | Pass | 36 / 36 |  |  |
 | [`progress-invalid.html`](https://wpt.fyi/results/css/css-values/progress-invalid.html) | Pass | 35 / 35 |  |  |
 | [`progress-serialize.html`](https://wpt.fyi/results/css/css-values/progress-serialize.html) | Pass | 68 / 68 |  |  |
-| [`random-in-ident.html`](https://wpt.fyi/results/css/css-values/random-in-ident.html) | Fail | 0 / 5 | BUG | `random()` in `ident()` is not rounded to an integer: the fraction of the random number is part of the identifier (`a622215\.048264`) |
+| [`random-in-ident.html`](https://wpt.fyi/results/css/css-values/random-in-ident.html) | Pass | 5 / 5 |  |  |
 | [`random-in-keyframe.html`](https://wpt.fyi/results/css/css-values/random-in-keyframe.html) | Pass | 1 / 1 |  |  |
-| [`random-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-in-shorthand.html) | Fail | 4 / 7 | BUG | `random()` in `ident()` is not rounded to an integer: the fraction of the random number is part of the identifier (`a622215\.048264`) |
+| [`random-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-in-shorthand.html) | Pass | 7 / 7 |  |  |
 | [`random-item-computed.html`](https://wpt.fyi/results/css/css-values/random-item-computed.html) | Pass | 37 / 37 |  |  |
 | [`random-item-in-keyframe.html`](https://wpt.fyi/results/css/css-values/random-item-in-keyframe.html) | Pass | 1 / 1 |  |  |
-| [`random-item-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-item-in-shorthand.html) | Fail | 5 / 8 | BUG | 3 of 8 subtests: the random cache name of `random-item()` is built from the key and the number of items (`CssSubstitution.ReplaceRandomItem`), not from the property and the index of the function (https://drafts.csswg.org/css-values-5/#random-caching), so the functions with the same number of items share their random base value |
+| [`random-item-in-shorthand.html`](https://wpt.fyi/results/css/css-values/random-item-in-shorthand.html) | Pass | 8 / 8 |  |  |
 | [`random-item-invalid.html`](https://wpt.fyi/results/css/css-values/random-item-invalid.html) | Pass | 14 / 14 |  |  |
-| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Fail | 4 / 5 | BUG | 1 of 5 subtests: the random cache name of `random-item(auto, ...)` is built from the key and the number of items (`ua-random-item-auto-2` in `CssSubstitution.ReplaceRandomItem`), not from the property and the index of the function (`auto` is `element-scoped property-index-scoped`, https://drafts.csswg.org/css-values-5/#random-caching), so nested `random-item(auto, ...)` with the same number of items share their random base value and only `one` is produced |
+| [`random-item-nested.html`](https://wpt.fyi/results/css/css-values/random-item-nested.html) | Pass | 5 / 5 |  |  |
 | [`random-item-serialize.html`](https://wpt.fyi/results/css/css-values/random-item-serialize.html) | Pass | 15 / 15 |  |  |
 | [`random-item-unresolvable-argument.html`](https://wpt.fyi/results/css/css-values/random-item-unresolvable-argument.html) | Pass | 3 / 3 |  |  |
 | [`random-item-valid.html`](https://wpt.fyi/results/css/css-values/random-item-valid.html) | Pass | 21 / 21 |  |  |
-| [`random-ua-ident-custom-property.html`](https://wpt.fyi/results/css/css-values/random-ua-ident-custom-property.html) | Fail | 2 / 4 | NOT IMPLEMENTED | 2 of 4 subtests: the `ua-early-` prefix of the cache keys of the `random()` functions evaluated during the substitution of a typed `attr()` (https://drafts.csswg.org/css-values-5/#random-caching) |
+| [`random-ua-ident-custom-property.html`](https://wpt.fyi/results/css/css-values/random-ua-ident-custom-property.html) | Pass | 4 / 4 |  |  |
 | [`rcap-invalidation.html`](https://wpt.fyi/results/css/css-values/rcap-invalidation.html) | Pass | 1 / 1 |  |  |
 | [`rch-invalidation.html`](https://wpt.fyi/results/css/css-values/rch-invalidation.html) | Pass | 1 / 1 |  |  |
 | [`rem-unit-root-element.html`](https://wpt.fyi/results/css/css-values/rem-unit-root-element.html) | Pass | 4 / 4 |  |  |
@@ -317,7 +317,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position/position-invalid.tentative.html`](https://wpt.fyi/results/css/css-values/position/position-invalid.tentative.html) | Pass | 21 / 21 |  |  |
 | [`position/position-valid.tentative.html`](https://wpt.fyi/results/css/css-values/position/position-valid.tentative.html) | Pass | 34 / 34 |  |  |
 | [`random-alias-property.tentative.html`](https://wpt.fyi/results/css/css-values/random-alias-property.tentative.html) | Pass | 1 / 1 |  |  |
-| [`random-computed.tentative.html`](https://wpt.fyi/results/css/css-values/random-computed.tentative.html) | Fail | 172 / 177 | NOT IMPLEMENTED | 5 of 177 subtests: the `ua-early-` prefix of the cache keys of the `random()` functions evaluated during the substitution of an arbitrary substitution function (a typed `attr()`, https://drafts.csswg.org/css-values-5/#random-caching), with their own index that increases across the substitutions of the declaration: they get the `ua-` keys of the other `random()` functions of the property |
+| [`random-computed.tentative.html`](https://wpt.fyi/results/css/css-values/random-computed.tentative.html) | Pass | 177 / 177 |  |  |
 | [`random-in-animations.tentative.html`](https://wpt.fyi/results/css/css-values/random-in-animations.tentative.html) | Pass | 37 / 37 |  |  |
 | [`random-in-container-query.tentative.html`](https://wpt.fyi/results/css/css-values/random-in-container-query.tentative.html) | Pass | 13 / 13 |  |  |
 | [`random-in-custom-function.tentative.html`](https://wpt.fyi/results/css/css-values/random-in-custom-function.tentative.html) | Pass | 63 / 63 |  |  |
@@ -506,7 +506,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`urls/cross-origin/url-svg-filter-cross-origin-use-credentials-negative.sub.html`](https://wpt.fyi/results/css/css-values/urls/cross-origin/url-svg-filter-cross-origin-use-credentials-negative.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/cross-origin/url-svg-filter-cross-origin-use-credentials.sub.html`](https://wpt.fyi/results/css/css-values/urls/cross-origin/url-svg-filter-cross-origin-use-credentials.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-font-integrity-after-load-without-integrity-negative.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-font-integrity-after-load-without-integrity-negative.html) | Pass | 1 / 1 |  |  |
-| [`urls/integrity/url-font-integrity-no-cors-negative.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-font-integrity-no-cors-negative.sub.html) | Fail | 0 / 1 | BUG | a cross-origin font with a matching `integrity()` modifier and no `cross-origin()` modifier is loaded, while the test expects it not to be |
+| [`urls/integrity/url-font-integrity-no-cors-negative.sub.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-font-integrity-no-cors-negative.sub.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-font-integrity-same-origin-negative.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-font-integrity-same-origin-negative.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-font-integrity-same-origin.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-font-integrity-same-origin.html) | Pass | 1 / 1 |  |  |
 | [`urls/integrity/url-image-integrity-after-load-without-integrity-negative.html`](https://wpt.fyi/results/css/css-values/urls/integrity/url-image-integrity-after-load-without-integrity-negative.html) | Pass | 1 / 1 |  |  |

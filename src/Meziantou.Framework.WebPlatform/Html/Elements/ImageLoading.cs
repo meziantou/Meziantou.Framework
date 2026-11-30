@@ -1054,10 +1054,9 @@ public partial class HtmlImageElement
         var environment = StyleEngine.CreateEnvironment(environmentDocument);
         if (SelectSourceElement(environment) is ({ } source, { } candidates))
         {
-            // https://html.spec.whatwg.org/multipage/embedded-content.html#attr-source-sizes: when the img element allows
-            // auto-sizes, a source element without sizes attribute is equivalent to sizes=auto
-            var sizes = source.GetAttributeValue("sizes") ?? (SrcsetParser.AllowsAutoSizes(this) ? "auto" : null);
-            return Normalize(candidates, SrcsetParser.ParseSizes(sizes, environment, this));
+            // https://html.spec.whatwg.org/multipage/embedded-content.html#attr-source-sizes: a source element without sizes
+            // attribute uses the one of the img element
+            return Normalize(candidates, SrcsetParser.ParseSizes(source.GetAttributeValue("sizes") ?? GetAttributeValue("sizes"), environment, this));
         }
 
         var imgCandidates = GetAttributeValue("srcset") is { } srcset ? SrcsetParser.Parse(srcset) : [];
@@ -1400,8 +1399,8 @@ internal static class SrcsetParser
                 return size;
             }
 
-            // A <media-condition> (not a media query: "print" or "not print" are invalid)
-            if (MediaQueryEvaluator.MatchesCondition(values, environment) && !(isAuto && autoSize is null))
+            // A <media-condition> (not a media query: "print" or "not print" are invalid), which auto cannot have
+            if (!isAuto && MediaQueryEvaluator.MatchesCondition(values, environment))
                 return size;
         }
 

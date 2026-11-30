@@ -164,7 +164,7 @@ public sealed class CredentialsContainer
     private readonly HashSet<string> _activeCredentialTypes = new(StringComparer.Ordinal);
 
     /// <summary>https://w3c-fedid.github.io/digital-credentials/#dfn-request-coordinator</summary>
-    private readonly DigitalCredential.Coordinator _digitalCredentials = new();
+    private DigitalCredential.Coordinator DigitalCredentials => field ??= _window.Document.BrowsingContext?.Top.DigitalCredentialCoordinator ?? new();
 
     internal CredentialsContainer(Window window)
     {
@@ -249,7 +249,7 @@ public sealed class CredentialsContainer
             return Task.FromException<Credential?>(DomException.NotAllowed("The document is not allowed to use the digital-credentials-get feature"));
 
         var requests = options.Digital!.Requests.Select(request => (request.Protocol, request.Data));
-        return DigitalCredential.Request(_window, _digitalCredentials, DigitalCredentialRequestKind.Presentation, requests, options.Signal);
+        return DigitalCredential.Request(_window, DigitalCredentials, DigitalCredentialRequestKind.Presentation, requests, options.Signal);
     }
 
     /// <summary>The [[type]] of the relevant credential interface objects of the options, in the order of the options.</summary>
@@ -366,6 +366,14 @@ public sealed class CredentialsContainer
         if (signal is null)
         {
             cancellationToken = default;
+            return;
+        }
+
+        // The serialization of the options can run script that aborts the signal
+        if (signal.Aborted)
+        {
+            cancellationToken = new CancellationToken(canceled: true);
+            result.TrySetException(WebAuthenticationClient.ToException(signal.Reason));
             return;
         }
 
@@ -520,7 +528,7 @@ public sealed class CredentialsContainer
         if (options.Digital is { } digital)
         {
             var requests = digital.Requests.Select(request => (request.Protocol, request.Data));
-            return DigitalCredential.Request(_window, _digitalCredentials, DigitalCredentialRequestKind.Issuance, requests, options.Signal);
+            return DigitalCredential.Request(_window, DigitalCredentials, DigitalCredentialRequestKind.Issuance, requests, options.Signal);
         }
 
         if (options.PublicKey is null)

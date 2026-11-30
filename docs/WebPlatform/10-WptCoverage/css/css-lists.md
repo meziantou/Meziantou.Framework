@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-lists, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 38 | 38 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 194 | 203 | 0 | 96% |
+| [Reftests](#reftests) | 195 | 203 | 0 | 96% |
 | [Crash tests](#crash-tests) | 17 | 17 | 0 | 100% |
-| **All** | **249** | **258** | **0** | **97%** |
+| **All** | **250** | **258** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 8
 
 ## Stable tests
@@ -260,7 +259,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`outside-marker-nested-align-content.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-align-content.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-nested-line-root-padding.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-line-root-padding.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-nested-shared-container.html`](https://wpt.fyi/results/css/css-lists/outside-marker-nested-shared-container.html) | Pass | 1 / 1 |  |  |
-| [`outside-marker-on-line-in-other-direction.html`](https://wpt.fyi/results/css/css-lists/outside-marker-on-line-in-other-direction.html) | Fail | 0 / 1 | BUG | an outside marker is placed on the inline-start side of the block that contains its line, in the direction of that block, instead of the inline-start side of the list item (`marker-side: match-self`) |
+| [`outside-marker-on-line-in-other-direction.html`](https://wpt.fyi/results/css/css-lists/outside-marker-on-line-in-other-direction.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-position-with-cached-line-content.html`](https://wpt.fyi/results/css/css-lists/outside-marker-position-with-cached-line-content.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-rtl.html`](https://wpt.fyi/results/css/css-lists/outside-marker-rtl.html) | Pass | 1 / 1 |  |  |
 | [`outside-marker-skips-out-of-flow-first-child.html`](https://wpt.fyi/results/css/css-lists/outside-marker-skips-out-of-flow-first-child.html) | Pass | 1 / 1 |  |  |

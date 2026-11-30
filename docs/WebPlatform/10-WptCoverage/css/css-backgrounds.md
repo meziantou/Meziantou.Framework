@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-backgrounds, and 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 62 | 65 | 0 | 95% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 571 | 581 | 0 | 98% |
+| [Reftests](#reftests) | 572 | 581 | 0 | 98% |
 | [Crash tests](#crash-tests) | 10 | 10 | 0 | 100% |
-| **All** | **643** | **656** | **0** | **98%** |
+| **All** | **644** | **656** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 5
+- **BUG**: 4
 - **TEST BUG**: 8
 
 ## Stable tests
@@ -208,7 +208,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`background-clip/clip-border-area-on-root.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-on-root.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-area-rounded.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-rounded.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-area-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-solid.html) | Pass | 1 / 1 |  |  |
-| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Fail | 0 / 1 | BUG | `background-clip: border-area text` fills the whole area of the borders, without the gaps of the `dashed` and `double` borders (they are only masked for `border-area` alone, `PushBorderStrokesMask`) |
+| [`background-clip/clip-border-area-text-non-solid.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-area-text.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-area-text.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-border-shape-table-part-background.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-border-shape-table-part-background.html) | Pass | 1 / 1 |  |  |
 | [`background-clip/clip-rounded-corner.html`](https://wpt.fyi/results/css/css-backgrounds/background-clip/clip-rounded-corner.html) | Pass | 1 / 1 |  |  |

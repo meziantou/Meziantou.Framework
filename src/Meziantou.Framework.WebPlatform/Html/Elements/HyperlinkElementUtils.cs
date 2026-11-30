@@ -91,6 +91,9 @@ internal static class HyperlinkElementUtils
 
         var userInvolvement = window.HasTransientActivation ? UserNavigationInvolvement.Activation : UserNavigationInvolvement.None;
         var filename = element.GetAttributeValue("download") ?? "";
+
+        // The navigate event can change the attributes of the hyperlink
+        var referrerPolicy = GetReferrerPolicy(element);
         if (!window.Navigation.FireDownloadRequestNavigateEvent(url, userInvolvement, element, filename))
             return;
 
@@ -103,7 +106,7 @@ internal static class HyperlinkElementUtils
         {
             Client = document,
             Origin = document.SerializeOrigin(),
-            ReferrerPolicy = ReferrerPolicies.GetRequestPolicy("", document),
+            ReferrerPolicy = ReferrerPolicies.GetRequestPolicy(referrerPolicy, document),
             Destination = RequestDestination.Empty,
             Mode = RequestMode.NoCors,
             CredentialsMode = FetchCredentialsMode.Include,

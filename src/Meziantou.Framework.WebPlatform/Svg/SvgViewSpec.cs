@@ -71,7 +71,12 @@ internal sealed record SvgViewSpec(string? ViewBox, string? PreserveAspectRatio,
         foreach (var pair in fragment.Split('&'))
         {
             var separator = pair.IndexOf('=', StringComparison.Ordinal);
-            if (separator < 0 || Decode(pair[..separator]) != "xywh")
+
+            // A bare name cannot be combined with a dimension: the fragment is ignored (https://github.com/w3c/svgwg/issues/1112)
+            if (separator < 0)
+                return null;
+
+            if (Decode(pair[..separator]) != "xywh")
                 continue;
 
             var value = Decode(pair[(separator + 1)..]);

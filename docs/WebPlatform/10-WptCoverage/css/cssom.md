@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/cssom, and why the te
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 261 | 265 | 0 | 98% |
+| [Stable](#stable-tests) | 262 | 265 | 0 | 99% |
 | [Tentative](#tentative-tests) | 6 | 9 | 0 | 67% |
 | [Reftests](#reftests) | 9 | 12 | 0 | 75% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **295** | **305** | **0** | **97%** |
+| **All** | **296** | **305** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 8
+- **NOT IMPLEMENTED**: 7
 
 ## Stable tests
 
@@ -102,7 +102,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`border-shorthand-serialization.html`](https://wpt.fyi/results/css/cssom/border-shorthand-serialization.html) | Pass | 3 / 3 |  |  |
 | [`caretPositionFromPoint-audioVideo.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-audioVideo.html) | Pass | 2 / 2 |  |  |
 | [`caretPositionFromPoint-in-flex-container.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-in-flex-container.html) | Pass | 3 / 3 |  |  |
-| [`caretPositionFromPoint-svg-text-scaled.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-svg-text-scaled.html) | Fail | 0 / 2 | NOT IMPLEMENTED | `caretPositionFromPoint()` on an element of an SVG document fragment returns the start of the element (`CaretPosition.FromPoint`): the position in the characters of an SVG `text` element under the point is not resolved, so the offset node is the `text` element instead of its text node |
+| [`caretPositionFromPoint-svg-text-scaled.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-svg-text-scaled.html) | Pass | 2 / 2 |  |  |
 | [`caretPositionFromPoint-textarea.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-textarea.html) | Pass | 4 / 4 |  |  |
 | [`caretPositionFromPoint-with-transformation.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint-with-transformation.html) | Pass | 1 / 1 |  |  |
 | [`caretPositionFromPoint.html`](https://wpt.fyi/results/css/cssom/caretPositionFromPoint.html) | Pass | 7 / 7 |  |  |

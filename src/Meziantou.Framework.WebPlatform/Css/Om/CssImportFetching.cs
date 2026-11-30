@@ -64,7 +64,8 @@ internal static class CssImportFetching
             return;
 
         var root = parent.RootStyleSheet;
-        if (root.OwnerNode is not { IsConnected: true } ownerNode || ownerNode.NodeDocument is not { } document || document.EnvironmentDocument is not { BrowsingContext: { } browsingContext } environmentDocument)
+        var ownerNode = root.OwnerNode ?? root.LinkHeaderDocument;
+        if (ownerNode is not { IsConnected: true } || ownerNode.NodeDocument is not { } document || document.EnvironmentDocument is not { BrowsingContext: { } browsingContext } environmentDocument)
             return;
 
         // https://drafts.csswg.org/css-values-4/#url-empty: an empty URL is an invalid resource (it is not the URL of the style sheet)

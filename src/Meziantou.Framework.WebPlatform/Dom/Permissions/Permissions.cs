@@ -39,7 +39,8 @@ public sealed class PermissionDescriptor
         "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "fullscreen", "geolocation",
         "gyroscope", "idle-detection", "keyboard-lock", "local-fonts", "local-network", "local-network-access",
         "loopback-network", "magnetometer", "microphone", "midi", "nfc", "notifications", "payment-handler",
-        "periodic-background-sync", "persistent-storage", "pointer-lock", "push", "screen-wake-lock", "speaker-selection",
+        "periodic-background-sync", "persistent-storage", "pointer-lock", "publickey-credentials-remote-client-data-json",
+        "push", "screen-wake-lock", "speaker-selection",
         "storage-access", "system-wake-lock", "top-level-storage-access", "window-management", "xr-spatial-tracking",
     };
 

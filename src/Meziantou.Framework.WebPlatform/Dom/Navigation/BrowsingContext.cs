@@ -785,6 +785,9 @@ public sealed partial class BrowsingContext : IDisposable
         return false;
     }
 
+    /// <summary>The coordinator of the digital credential requests of the documents of a top-level browsing context.</summary>
+    internal DigitalCredential.Coordinator DigitalCredentialCoordinator => field ??= new();
+
     /// <summary>Gets the top-level browsing context (https://html.spec.whatwg.org/multipage/document-sequences.html#nav-top).</summary>
     public BrowsingContext Top
     {
@@ -3365,6 +3368,16 @@ public sealed partial class BrowsingContext : IDisposable
         {
             // A traversal (or a reload) to an entry whose document was not kept: the entry gets the new document
             entry = reusedTraversalEntry;
+
+            // The key, the id and the state of an entry whose document is now of another origin (e.g. a reload that is
+            // redirected) are not exposed to this origin
+            if (entry.DocumentState.Origin is { } entryOrigin && !OriginRecord.IsSameOrigin(entryOrigin, document.Origin) && !(entryOrigin.IsOpaque && document.Origin.IsOpaque))
+            {
+                entry.NavigationApiKey = Guid.NewGuid().ToString("D");
+                entry.NavigationApiId = Guid.NewGuid().ToString("D");
+                entry.NavigationApiState = null;
+            }
+
             entry.DocumentState.Document = document;
             entry.DocumentState.Origin = document.Origin;
             SetActiveEntry(entry);
@@ -3814,7 +3827,7 @@ public sealed partial class BrowsingContext : IDisposable
         {
             if (window.NavigatorOrNull is { } navigator)
             {
-                navigator.WakeLockOrNull?.ReleaseAll();
+                navigator.WakeLockOrNull?.OnDocumentInactive();
                 navigator.KeyboardOrNull?.OnDocumentUnloaded();
 
                 // https://w3c.github.io/mediacapture-main/#life-cycle-and-media-flow: the capture of the devices stops

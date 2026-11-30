@@ -30,6 +30,28 @@ public sealed partial class UserInput
         Auto = Manipulation | DoubleTapZoom,
     }
 
+    /// <summary>The duration of a long press, as in the browsers.</summary>
+    private static readonly TimeSpan LongPressDelay = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// The long press of a touch that does not move selects the word at its position (unspecified, as in the browsers): the touch
+    /// then fires no compatibility mouse event nor click. A canceled <c>touchstart</c> or <c>pointermove</c> slop prevents it.
+    /// </summary>
+    private void ScheduleLongPress(PointerInput pointer)
+    {
+        if (pointer.PreventTapEvents || pointer.TouchTarget is not { } target || !ReferenceEquals(target.NodeDocument, _browsingContext.Document) || target.NodeDocument.EventLoop is not { } eventLoop)
+            return;
+
+        var contact = pointer.PointerId;
+        eventLoop.QueueTimer(LongPressDelay, () =>
+        {
+            if (pointer.IsActive && pointer.PointerId == contact && !pointer.IsCanceled && !pointer.HasMoved && target.NodeDocument.IsFullyActive && PointerSelection.SelectWordAt(target, pointer.X, pointer.Y))
+            {
+                pointer.PreventTapEvents = true;
+            }
+        });
+    }
+
     private void TouchDown(PointerInput pointer)
     {
         if (pointer.IsActive)
@@ -78,6 +100,8 @@ public sealed partial class UserInput
             pointer.PreventTapEvents = true;
             pointer.TouchActions = (int)TouchActions.None;
         }
+
+        ScheduleLongPress(pointer);
     }
 
     private void TouchMove(PointerInput pointer, double oldX, double oldY)

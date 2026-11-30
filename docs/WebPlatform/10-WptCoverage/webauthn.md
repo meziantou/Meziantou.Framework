@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of webauthn, and why the tes
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 47 | 54 | 0 | 87% |
-| [Tentative](#tentative-tests) | 0 | 2 | 0 | 0% |
+| [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **47** | **56** | **0** | **84%** |
+| **All** | **48** | **56** | **0** | **86%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 6
+- **NOT IMPLEMENTED**: 5
 
 ## Stable tests
 
@@ -85,5 +85,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the tentative `publickey-credentials-remote-client-data-json` permission |
+| [`remote-client-data-json-permission.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-client-data-json-permission.tentative.https.html) | Pass | 1 / 1 |  |  |
 | [`remote-desktop-client-override.tentative.https.html`](https://wpt.fyi/results/webauthn/remote-desktop-client-override.tentative.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the `remoteDesktopClientOverride` extension input of a Chromium proposal (WebAuthn Level 3 defines the `remoteClientDataJSON` extension instead): it is not a member of `AuthenticationExtensionsClientInputs`, so it is ignored and the ceremonies succeed |

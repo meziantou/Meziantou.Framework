@@ -10,16 +10,15 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 230 | 238 | 0 | 97% |
-| [Tentative](#tentative-tests) | 29 | 81 | 0 | 36% |
+| [Tentative](#tentative-tests) | 30 | 81 | 0 | 37% |
 | [Reftests](#reftests) | 28 | 28 | 0 | 100% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **330** | **390** | **0** | **85%** |
+| **All** | **331** | **390** | **0** | **85%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 6
 - **NOT IMPLEMENTED**: 53
 
@@ -270,7 +269,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Fail | 0 / 1 | BUG | `caretPositionFromPoint()` next to a block-level text input returns a position in the element that contains the input, not in the input |
+| [`Document-caretPositionFromPoint-input-type-change.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html) | Pass | 1 / 1 |  |  |
 | [`Document-caretPositionFromPoint.tentative.html`](https://wpt.fyi/results/shadow-dom/Document-caretPositionFromPoint.tentative.html) | Pass | 14 / 14 |  |  |
 | [`accesskey.tentative.html`](https://wpt.fyi/results/shadow-dom/accesskey.tentative.html) | Pass | 2 / 2 |  |  |
 | [`declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html`](https://wpt.fyi/results/shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `shadowrootadoptedstylesheets` attribute of `<template>` (declarative `adoptedStyleSheets` from CSS module specifiers) |

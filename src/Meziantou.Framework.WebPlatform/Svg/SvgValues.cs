@@ -266,7 +266,8 @@ public sealed class SvgLength
         {
             ArgumentNullException.ThrowIfNull(value);
             Owner.BeginChange();
-            if (TryParseSubstitution(value, out var substitution))
+            // The substitution functions are only valid in the attribute of an element
+            if (Owner is not null && TryParseSubstitution(value, out var substitution))
             {
                 SetSubstitution(substitution);
             }
@@ -304,11 +305,8 @@ public sealed class SvgLength
         if (unitType is SvgLengthTypeUnknown or > SvgLengthTypePc)
             throw DomException.NotSupported("The unit type is not supported");
 
-        // The value of a substitution cannot be converted (https://github.com/w3c/svgwg/issues/1038)
-        if (_isSubstitution)
-            throw DomException.NotSupported($"The length '{_unknownUnit}' cannot be converted");
-
-        var userUnits = _value * GetUserUnitsFactor(_unitType);
+        // The value of a substitution is 0 (https://github.com/w3c/svgwg/issues/1038)
+        var userUnits = _isSubstitution ? 0 : _value * GetUserUnitsFactor(_unitType);
         SetRaw((float)(userUnits / GetUserUnitsFactor(unitType)), unitType, "");
         Owner?.Commit();
     }

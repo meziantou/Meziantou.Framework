@@ -738,6 +738,9 @@ public partial class Document
     /// </summary>
     internal int StyleSheetImportsDelayingTheLoadEvent { get; set; }
 
+    /// <summary>The style sheets of the <c>Link</c> headers of the document, in the order of the headers (null until they are fetched).</summary>
+    internal List<Css.Om.CssStyleSheet?>? LinkHeaderStyleSheets { get; set; }
+
     /// <summary>The number of img elements whose image is being fetched: they delay the load event (https://html.spec.whatwg.org/multipage/images.html#update-the-image-data).</summary>
     internal int ImagesDelayingTheLoadEvent { get; set; }
 

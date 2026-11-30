@@ -228,13 +228,6 @@ internal sealed partial class Painter
                         }
 
                         var direction = segment.Target - current;
-                        if (segment.Type == 'Z' && direction == default && state[^1].Segments is [.., { IsClose: false } last])
-                        {
-                            // A closepath of zero length after a segment closes the subpath without adding a vertex (as in the browsers);
-                            // after a moveto or a closepath, it is a vertex (an implicit subpath)
-                            state[^1].Segments[^1] = last with { IsClose = true };
-                            break;
-                        }
 
                         state[^1].Segments.Add(new MarkerSegment(current, segment.Target, direction, direction, segment.Type == 'Z'));
                         break;

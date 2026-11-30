@@ -27,10 +27,7 @@
     "total": 2
   },
   "screen-capture/getdisplaymedia.https.html": {
-    "total": 80,
-    "failures": {
-      "getDisplayMedia() consumes user activation and restores it on success": "FAIL"
-    }
+    "total": 80
   },
   "screen-capture/historical.https.html": {
     "total": 1

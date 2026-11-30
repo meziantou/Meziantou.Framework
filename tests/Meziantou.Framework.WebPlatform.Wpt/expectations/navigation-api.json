@@ -789,11 +789,7 @@
     "total": 1
   },
   "navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html": {
-    "total": 3,
-    "failures": {
-      "location.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL",
-      "navigation.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL"
-    }
+    "total": 3
   },
   "navigation-api/navigation-history-entry/no-referrer-dynamic-url-censored.html": {
     "total": 1

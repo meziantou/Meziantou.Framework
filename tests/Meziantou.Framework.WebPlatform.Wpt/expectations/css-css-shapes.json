@@ -336,16 +336,16 @@
     "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-001.html": {
     "reftest": "PASS"

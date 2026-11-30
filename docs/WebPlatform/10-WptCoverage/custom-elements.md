@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 201 | 210 | 0 | 96% |
+| [Stable](#stable-tests) | 206 | 210 | 0 | 98% |
 | [Tentative](#tentative-tests) | 2 | 7 | 0 | 29% |
 | [Reftests](#reftests) | 2 | 4 | 0 | 50% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **213** | **229** | **0** | **93%** |
+| **All** | **218** | **229** | **0** | **95%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 7
 
 ## Stable tests
 
@@ -202,12 +202,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`registries/per-document.html`](https://wpt.fyi/results/custom-elements/registries/per-document.html) | Pass | 4 / 4 |  |  |
 | [`registries/pseudo-class-defined.window.js`](https://wpt.fyi/results/custom-elements/registries/pseudo-class-defined.window.js) | Pass | 3 / 3 |  |  |
 | [`registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml) | Pass | 4 / 4 |  |  |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml) | Fail | 2 / 3 | NOT IMPLEMENTED | the parser also applies the `customelementregistry` attribute to the elements that are not HTML elements: the test expects it to be ignored there |
-| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html) | Fail | 13 / 19 | NOT IMPLEMENTED | the parser also applies the `customelementregistry` attribute to the elements that are not HTML elements: the test expects it to be ignored there; the registries that the parser intentionally keeps null: adopting, cloning or importing such a subtree gives it the registry of the document |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml) | Pass | 3 / 3 |  |  |
+| [`registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html) | Pass | 19 / 19 |  |  |
 | [`registries/scoped-custom-element-registry-customelementregistry-attribute.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html) | Pass | 23 / 23 |  |  |
-| [`registries/scoped-custom-element-registry-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-serialization.html) | Fail | 14 / 25 | NOT IMPLEMENTED | the serialization of the boundaries of the custom element registries: the `customelementregistry` attribute is not generated for an element whose registry is null or scoped and is not the one of its parent |
-| [`registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml) | Fail | 11 / 32 | NOT IMPLEMENTED | the serialization of the boundaries of the custom element registries: the `customelementregistry` attribute is not generated for an element whose registry is null or scoped and is not the one of its parent |
-| [`registries/scoped-custom-element-registry-xml-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization.html) | Fail | 8 / 26 | NOT IMPLEMENTED | the serialization of the boundaries of the custom element registries: the `customelementregistry` attribute is not generated for an element whose registry is null or scoped and is not the one of its parent |
+| [`registries/scoped-custom-element-registry-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-serialization.html) | Pass | 25 / 25 |  |  |
+| [`registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml) | Pass | 32 / 32 |  |  |
+| [`registries/scoped-custom-element-registry-xml-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization.html) | Pass | 26 / 26 |  |  |
 | [`registries/scoped-registry-append.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-append.html) | Fail | 16 / 17 | BUG | 1 of 17 subtests: an element with the global registry adopted into a document without registry (an inert template contents owner document) keeps a "registry of its document" state, so it gets the global registry of the iframe document it is then appended to; the adopt steps (https://dom.spec.whatwg.org/#concept-node-adopt) set its registry to null, then to the effective global registry of its parent's scoped registry, which is null (the test was changed to match the specification) |
 | [`registries/scoped-registry-define-upgrade-criteria.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-criteria.html) | Pass | 14 / 14 |  |  |
 | [`registries/scoped-registry-define-upgrade-order.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-order.html) | Pass | 7 / 7 |  |  |

@@ -102,12 +102,7 @@
     "crashtest": "PASS"
   },
   "html/semantics/document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html": {
-    "total": 5,
-    "failures": {
-      "Empty crossorigin attribute with CORS headers": "FAIL",
-      "No crossorigin attribute": "FAIL",
-      "crossorigin=anonymous with CORS headers": "FAIL"
-    }
+    "total": 5
   },
   "html/semantics/document-metadata/the-link-element/link-href-attribute-crash.html": {
     "crashtest": "PASS"
@@ -3553,14 +3548,7 @@
     "crashtest": "PASS"
   },
   "html/semantics/embedded-content/the-img-element/sizes/sizes-auto-parsing.html": {
-    "total": 14,
-    "failures": {
-      "<source sizes='(min-width: 0px) auto'> is invalid even when img allows auto-sizes": "FAIL",
-      "<source sizes='(min-width: 0px) auto, 10px'> ignores invalid entry and uses 10px fallback": "FAIL",
-      "Changing <img sizes> updates the size used for <source> without sizes": "FAIL",
-      "Omitted <source sizes> uses <img sizes='300px'> when img does not allow auto-sizes": "FAIL",
-      "Unrendered img with sizes='auto, 300px' and omitted <source sizes> falls back to 300px": "FAIL"
-    }
+    "total": 14
   },
   "html/semantics/embedded-content/the-img-element/sizes/sizes-auto-rendering-2.html": {
     "reftest": "PASS"
@@ -4083,11 +4071,7 @@
     "total": 4
   },
   "html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html": {
-    "total": 12,
-    "failures": {
-      "Moving a form elsewhere with appendChild() resets the form owner of controls it leaves behind": "FAIL",
-      "Moving a form elsewhere with appendChild() resets the form owner to the control's nearest ancestor form": "FAIL"
-    }
+    "total": 12
   },
   "html/semantics/forms/form-control-infrastructure/form.html": {
     "total": 17
@@ -7466,29 +7450,13 @@
     "total": 438
   },
   "html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html": {
-    "total": 2,
-    "failures": {
-      "Mutating referrerpolicy during the navigate event does not affect the download request": "FAIL",
-      "Mutating rel during the navigate event does not affect the download request": "FAIL"
-    }
+    "total": 2
   },
   "html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html": {
-    "total": 4,
-    "failures": {
-      "<a download referrerpolicy=unsafe-url> overrides the document's no-referrer policy": "FAIL",
-      "<area download referrerpolicy=unsafe-url> overrides the document's no-referrer policy": "FAIL"
-    }
+    "total": 4
   },
   "html/semantics/links/downloading-resources/download-referrerpolicy.html": {
-    "total": 10,
-    "failures": {
-      "<a download referrerpolicy=no-referrer> sends no Referer": "FAIL",
-      "<a download referrerpolicy=origin> sends the origin": "FAIL",
-      "<a download rel=noreferrer> wins over referrerpolicy": "FAIL",
-      "<area download referrerpolicy=no-referrer> sends no Referer": "FAIL",
-      "<area download referrerpolicy=origin> sends the origin": "FAIL",
-      "<area download rel=noreferrer> wins over referrerpolicy": "FAIL"
-    }
+    "total": 10
   },
   "html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html": {
     "total": 1

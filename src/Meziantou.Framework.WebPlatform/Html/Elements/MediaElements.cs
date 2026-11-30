@@ -190,7 +190,56 @@ public partial class HtmlMediaElement
     }
 
     /// <summary>Queues a media element task to fire an event at the element.</summary>
-    private void QueueMediaEvent(string type) => QueueMediaElementTask(() => FireEvent(new Event(type)));
+    private void QueueMediaEvent(string type)
+    {
+        var task = new MediaTask(() => FireEvent(new Event(type)), settlePromises: null);
+        (_mediaTasks ??= []).Add(task);
+        NodeDocument.QueueElementTask(() => RunOrDeferMediaEvent(task));
+    }
+
+    /// <summary>The events deferred while the element is skipped by <c>content-visibility: hidden</c>, in the order they were queued.</summary>
+    private List<MediaTask>? _deferredMediaEvents;
+
+    private void RunOrDeferMediaEvent(MediaTask task)
+    {
+        if (task.IsCanceled)
+            return;
+
+        if (NodeDocument.EventLoop is { } eventLoop && (_deferredMediaEvents is { Count: > 0 } || Css.Layout.ContentRelevancy.IsHiddenByContentVisibility(this)))
+        {
+            if ((_deferredMediaEvents ??= []).Count == 0)
+            {
+                eventLoop.AddElementWithDeferredMediaEvents(this);
+            }
+
+            _deferredMediaEvents.Add(task);
+            return;
+        }
+
+        _mediaTasks!.Remove(task);
+        task.Run();
+    }
+
+    /// <summary>
+    /// Queues the deferred events once the element is no longer skipped. Returns whether the element has no deferred event
+    /// anymore.
+    /// </summary>
+    internal bool TryQueueDeferredMediaEvents()
+    {
+        if (_deferredMediaEvents is not { Count: > 0 } events)
+            return true;
+
+        if (Css.Layout.ContentRelevancy.IsHiddenByContentVisibility(this))
+            return false;
+
+        _deferredMediaEvents = null;
+        foreach (var task in events)
+        {
+            NodeDocument.QueueElementTask(() => RunOrDeferMediaEvent(task));
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// The pending tasks of the media element event task source are removed by the load algorithm

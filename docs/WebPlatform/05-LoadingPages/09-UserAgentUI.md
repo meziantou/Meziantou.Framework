@@ -122,8 +122,9 @@ The [Digital Credentials API](https://w3c-fedid.github.io/digital-credentials/) 
 allow are skipped: `openid4vp-v1-unsigned`, `openid4vp-v1-signed`, `openid4vp-v1-multisigned` and `org-iso-mdoc` for the
 presentations, `openid4vci-v1` for the issuance, which `DigitalCredential.userAgentAllowsProtocol()` reports), checks the
 permissions policies (`digital-credentials-get`, `digital-credentials-create`), consumes the transient activation that
-both methods require, rejects a request while another one of the window is pending, serializes the data of the requests to
-JSON, then calls [RequestDigitalCredentialAsync](cref:Meziantou.Framework.WebPlatform.Dom.UserAgentUIBackend.RequestDigitalCredentialAsync),
+both methods require, rejects a request while another one of the page or of its frames is pending, serializes the data of
+the requests to JSON, validates it (the data is a JSON object, and the `response_mode` of the OpenID4VP requests is
+`dc_api.jwt`), then calls [RequestDigitalCredentialAsync](cref:Meziantou.Framework.WebPlatform.Dom.UserAgentUIBackend.RequestDigitalCredentialAsync),
 the digital credential chooser. The backend returns the response of the wallet: the protocol of the request it answered,
 and its response as a JSON object, which becomes the `data` of the `DigitalCredential`:
 

@@ -269,23 +269,13 @@
     "total": 3
   },
   "resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html": {
-    "total": 1,
-    "failures": {
-      "Make sure that resources fetched by cross origin CSS are not in the timeline.": "FAIL"
-    }
+    "total": 1
   },
   "resource-timing/no-entries-for-cross-origin-css-fetched-svg.sub.html": {
-    "total": 4,
-    "failures": {
-      "Cross-origin no-CORS @import chain suppresses external SVG Resource Timing entries": "FAIL",
-      "Cross-origin no-CORS stylesheet suppresses external SVG Resource Timing entries across all SVG CSS properties": "FAIL"
-    }
+    "total": 4
   },
   "resource-timing/no-entries-for-cross-origin-css-fetched.sub.html": {
-    "total": 1,
-    "failures": {
-      "Make sure that resources fetched by cross origin CSS are not in the timeline.": "FAIL"
-    }
+    "total": 1
   },
   "resource-timing/object-not-found-adds-entry.html": {
     "total": 3

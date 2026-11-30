@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -654,10 +655,13 @@ internal ref partial struct Av1TileCoder
         return _lossless || Av1Tables.TxSizeSqrUp[txSz] > Av1Constants.Tx32x32 ? Av1Constants.DctDct : lumaTxType;
     }
 
+    // The largest culLevel of section 5.11.39 "Coefficients syntax"
+    private const int MaxCulLevel = 63;
+
     /// <summary>
     /// Writes the coefficients of a transform block (section 5.11.39 "Coefficients syntax"): <paramref name="eob"/> levels
     /// in scan order, the last one not zero. Like the decoder, leaves the coefficients of the <paramref name="eob"/> first
-    /// positions of the scan in <c>Quant</c>, the transform type in <c>PlaneTxType</c>, and updates the level and DC contexts.
+    /// positions of the scan in <c>Quant</c> (unless nothing is written, in which case they are not read), the transform type in <c>PlaneTxType</c>, and updates the level and DC contexts.
     /// </summary>
     private void WriteCoeffs(int plane, int startX, int startY, int txSz, int lumaTxType, scoped ReadOnlySpan<int> levels, int eob)
     {
@@ -691,6 +695,20 @@ internal ref partial struct Av1TileCoder
                 WriteTransformType(x4, y4, txSz, lumaTxType);
 
             _planeTxType = ComputeTxType(plane, txSz, x4, y4);
+            if (_sink is SymbolSink.None)
+            {
+                // The state of a choice that was kept is put back: nothing is written, and only the contexts are left to set
+                for (var c = 0; c < eob && culLevel < MaxCulLevel; c++)
+                {
+                    culLevel += Math.Abs(levels[c]);
+                }
+
+                culLevel = Math.Min(MaxCulLevel, culLevel);
+                dcCategory = levels[0] switch { 0 => 0, < 0 => 1, _ => 2 };
+                SetCoefficientContexts(aboveLevel, aboveDc, leftLevel, leftDc, x4, y4, w4, h4, culLevel, dcCategory);
+                return;
+            }
+
             var scan = GetScan(txSz, _planeTxType);
             var txClass = GetTxClass(_planeTxType);
 
@@ -707,7 +725,22 @@ internal ref partial struct Av1TileCoder
             var levelStride = width + Av1TileScratch.LevelMapPadding;
             var levelMap = _scratch.LevelMap[..((height + Av1TileScratch.LevelMapPadding) * levelStride)];
             levelMap.Clear();
-            for (var c = eob - 1; c >= 0; c--)
+
+            // The search costs the levels of the 2D class with a kernel: the loop below then has nothing left to write
+            var isCosted = _sink is SymbolSink.Cost && txClass is TxClass2D;
+            if (isCosted)
+            {
+                var eobCtx = GetCoeffBaseEobContext(eob - 1, width, height);
+                var baseEobCdf = _cdf.Slice(coeffBaseEobOffset + (eobCtx * Av1CdfLayout.CoeffBaseEobSize), Av1CdfLayout.CoeffBaseEobSize);
+                var baseCdf = _cdf.Slice(coeffBaseOffset, Av1Constants.SigCoefContexts * Av1CdfLayout.CoeffBaseSize);
+                var brCdf = _cdf.Slice(coeffBrOffset, Av1Constants.LevelContexts * Av1CdfLayout.CoeffBrSize);
+                var positions = Av1CoefficientContexts.GetPositions(txSz);
+                _rate += scan.IsWide
+                    ? GetLevelsCost2D(baseEobCdf, baseCdf, brCdf, scan.Wide[..eob], levels[..eob], levelMap, positions, bwl)
+                    : GetLevelsCost2D(baseEobCdf, baseCdf, brCdf, scan.Narrow[..eob], levels[..eob], levelMap, positions, bwl);
+            }
+
+            for (var c = isCosted ? -1 : eob - 1; c >= 0; c--)
             {
                 var pos = scan[c];
                 var row = pos >> bwl;
@@ -743,7 +776,35 @@ internal ref partial struct Av1TileCoder
                 levelMap[(row * levelStride) + col] = (byte)level;
             }
 
-            for (var c = 0; c < eob; c++)
+            if (isCosted)
+            {
+                // Every sign after the DC one is a bit, and so are the bits of the Golomb parts
+                var bits = 0;
+                for (var c = 0; c < eob; c++)
+                {
+                    var value = levels[c];
+                    quant[scan[c]] = value;
+                    var magnitude = Math.Abs(value);
+                    bits += value is 0 ? 0 : 1;
+                    culLevel += magnitude;
+                    if (magnitude >= MaxCodedLevel)
+                        bits += (2 * BitOperations.Log2((uint)(magnitude - (MaxCodedLevel - 1)))) + 1;
+                }
+
+                if (levels[0] is not 0)
+                {
+                    // The first coefficient of a scan of the 2D class is the DC coefficient
+                    bits--;
+                    var sign = levels[0] < 0 ? 1 : 0;
+                    var ctx = GetDcSignContext(aboveDc, leftDc, x4, y4, w4, h4, maxX4, maxY4);
+                    WriteSymbol(Av1CdfLayout.DcSign + (((ptype * Av1Constants.DcSignContexts) + ctx) * Av1CdfLayout.DcSignSize), Av1CdfLayout.DcSignSize, sign);
+                    dcCategory = sign is not 0 ? 1 : 2;
+                }
+
+                _rate += Av1Cost.GetLiteralCost(bits);
+            }
+
+            for (var c = isCosted ? eob : 0; c < eob; c++)
             {
                 var pos = scan[c];
                 var value = levels[c];
@@ -780,9 +841,15 @@ internal ref partial struct Av1TileCoder
                 culLevel += magnitude;
             }
 
-            culLevel = Math.Min(63, culLevel);
+            culLevel = Math.Min(MaxCulLevel, culLevel);
         }
 
+        SetCoefficientContexts(aboveLevel, aboveDc, leftLevel, leftDc, x4, y4, w4, h4, culLevel, dcCategory);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SetCoefficientContexts(Span<byte> aboveLevel, Span<byte> aboveDc, Span<byte> leftLevel, Span<byte> leftDc, int x4, int y4, int w4, int h4, int culLevel, int dcCategory)
+    {
         aboveLevel.Slice(x4, w4).Fill((byte)culLevel);
         aboveDc.Slice(x4, w4).Fill((byte)dcCategory);
         for (var i = 0; i < h4; i++)
@@ -790,6 +857,65 @@ internal ref partial struct Av1TileCoder
             leftLevel[(y4 + i) & 31] = (byte)culLevel;
             leftDc[(y4 + i) & 31] = (byte)dcCategory;
         }
+    }
+
+    // The cost of the coeff_base_eob, coeff_base and coeff_br symbols of a transform block of the 2D class, whose last level is
+    // not zero. The map is cleared, and its rows have the width of the block and its padding. Its levels are packed
+    // (PackedLevels), as the ones of the decoder
+    internal static int GetLevelsCost2D<TPosition>(ReadOnlySpan<ushort> baseEobCdf, ReadOnlySpan<ushort> baseCdf, ReadOnlySpan<ushort> brCdf, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, ReadOnlySpan<ushort> positions, int bwl)
+        where TPosition : unmanaged, IBinaryInteger<TPosition>
+    {
+        const int MaxCodedLevel = Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange + 1;
+        var stride = (1 << bwl) + Av1TileScratch.LevelMapPadding;
+        var cost = 0;
+        var last = scan.Length - 1;
+        for (var c = last; c >= 0; c--)
+        {
+            var pos = int.CreateTruncating(scan[c]);
+            var row = pos >> bwl;
+            var neighbors = map.Slice(pos + (row * Av1TileScratch.LevelMapPadding), (2 * stride) + 1);
+            var magnitude = Math.Min(Math.Abs(levels[c]), MaxCodedLevel);
+            if (c == last)
+            {
+                cost += Av1Cost.GetSymbolCost(baseEobCdf, Math.Min(magnitude, Av1Constants.NumBaseLevels + 1) - 1);
+            }
+            else
+            {
+                var ctx = 0;
+                if (pos is not 0)
+                {
+                    var mag = (neighbors[1] & 3) + (neighbors[2] & 3) + (neighbors[stride] & 3) + (neighbors[stride + 1] & 3) + (neighbors[2 * stride] & 3);
+                    ctx = BaseMagnitudeContexts[mag] + (positions[pos] & Av1CoefficientContexts.OffsetMask);
+                }
+
+                cost += Av1Cost.GetSymbolCost(baseCdf.Slice(ctx * Av1CdfLayout.CoeffBaseSize, Av1CdfLayout.CoeffBaseSize), Math.Min(magnitude, Av1Constants.NumBaseLevels + 1));
+            }
+
+            if (magnitude > Av1Constants.NumBaseLevels)
+            {
+                var mag = (neighbors[1] >> 2) + (neighbors[stride] >> 2) + (neighbors[stride + 1] >> 2);
+                int ctx = BrMagnitudeContexts[mag];
+                if (pos is not 0)
+                {
+                    ctx += (row | (pos & ((1 << bwl) - 1))) < 2 ? 7 : 14;
+                }
+
+                var remaining = magnitude - (Av1Constants.NumBaseLevels + 1);
+                var cdf = brCdf.Slice(ctx * Av1CdfLayout.CoeffBrSize, Av1CdfLayout.CoeffBrSize);
+                for (var idx = 0; idx < Av1Constants.CoeffBaseRange / (Av1Constants.BrCdfSize - 1); idx++)
+                {
+                    var coeffBr = Math.Min(remaining, Av1Constants.BrCdfSize - 1);
+                    cost += Av1Cost.GetSymbolCost(cdf, coeffBr);
+                    remaining -= coeffBr;
+                    if (coeffBr < Av1Constants.BrCdfSize - 1)
+                        break;
+                }
+            }
+
+            neighbors[0] = PackedLevels[magnitude];
+        }
+
+        return cost;
     }
 
     // eob_pt_16 to eob_pt_1024, eob_extra and eob_extra_bit (section 5.11.39 "Coefficients syntax")

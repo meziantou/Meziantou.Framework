@@ -270,6 +270,15 @@ internal static class FuzzGeneratedSeeds
             seeds.Add(Encode("ani/three-steps-png", animation, new AniEncoder { PayloadFormat = IconPayloadFormat.Png }));
         }
 
+        // The frames of a PNG payload with a color profile, which the animation keeps
+        using (var profiled = CreateRgba32(3, 3, salt: 25))
+        {
+            profiled.Metadata.IccProfile = IccTestProfiles.RgbScanner();
+            var payload = Encode("png", profiled, new PngEncoder()).Data.ToArray();
+            var cursor = new IcoFileBuilder { Type = 2 }.Add(new IcoEntrySpec { Width = 3, Height = 3, PlanesOrHotspotX = 0, BitCountOrHotspotY = 0, Payload = payload }).Build();
+            seeds.Add(new FuzzSeed("ani/builder-color-profile", new AniFileBuilder().AddFrame(cursor).AddFrame(cursor).Build()));
+        }
+
         // A repeated drawing is stored once and shown through the sequence table
         using (var animation = CreateAnimation(4, 4, [2, 2, 5, 2], hotspots: [null, null, null, null], repeatFirst: true))
         {

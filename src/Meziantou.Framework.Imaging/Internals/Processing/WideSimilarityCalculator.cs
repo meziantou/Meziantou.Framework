@@ -16,8 +16,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// SSIM: the window statistics are sums of the values of the rows of the window, added in the order of the rows, then of
-/// the columns, without running sums, so a window only adds its own values. 16-bit sums are integers below 2^53, so every
-/// statistic is exact, as for 8 bits. The scores of the windows are added by bands of <see cref="RowBands.SumBandRows"/>
+/// the columns. The statistics of floating-point samples have no running sums, so a window only adds its own values. 16-bit
+/// sums are integers below 2^53, so every statistic is exact, as for 8 bits, whatever the order of the additions: running
+/// sums along the rows and the columns give the same values. The scores of the windows are added by bands of <see cref="RowBands.SumBandRows"/>
 /// rows of windows, and the band sums in order; PSNR adds the errors of bands of the same number of rows (exactly as
 /// integers for 16 bits), so neither depends on the number of workers.
 /// </para>
@@ -47,14 +48,16 @@ internal static class WideSimilarityCalculator
         var alphaRange = WideRowReader.GetAlphaRange(precision);
         using var readers = new Readers(scope, expectedFormat, actualFormat, width, precision, workers);
 
-        // Per worker: the ring of the rows of a window of both frames, and the statistics of the columns
+        // Per worker: the ring of the rows of a window of both frames, the statistics of the columns, and the rows that replace
+        // the first ones of a window
+        var exact = precision == SimilarityPrecision.SixteenBit;
         var ringLength = windowHeight * width * ChannelCount;
         var buffers = new PooledBuffer?[workers];
         try
         {
             for (var worker = 0; worker < workers; worker++)
             {
-                buffers[worker] = ResampleWeights.Rent<double>(scope, (2L * ringLength) + ((long)width * ChannelCount * StatisticCount));
+                buffers[worker] = ResampleWeights.Rent<double>(scope, (2L * ringLength) + ((long)width * ChannelCount * (StatisticCount + 2)));
             }
 
             if (workers is 1)
@@ -96,17 +99,38 @@ internal static class WideSimilarityCalculator
             var first = RowBands.GetBandStart(bands, worker, workers) * RowBands.SumBandRows;
             var end = Math.Min(windowRows, RowBands.GetBandStart(bands, worker + 1, workers) * RowBands.SumBandRows);
             var rowLength = width * ChannelCount;
+            var expectedNext = buffer.Slice((2 * ringLength) + columns.Length, rowLength);
+            var actualNext = buffer.Slice((2 * ringLength) + columns.Length + rowLength, rowLength);
             for (var y = first; y < end + windowHeight - 1; y++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var slot = y % windowHeight;
-                Premultiply(readers.GetExpectedRow(worker, expected, y), expectedRing.Slice(slot * rowLength, rowLength), precision);
-                Premultiply(readers.GetActualRow(worker, actual, y), actualRing.Slice(slot * rowLength, rowLength), precision);
+                var expectedRow = expectedRing.Slice(slot * rowLength, rowLength);
+                var actualRow = actualRing.Slice(slot * rowLength, rowLength);
                 var windowRow = y - windowHeight + 1;
+                var slides = exact && windowRow > first;
+                Premultiply(readers.GetExpectedRow(worker, expected, y), slides ? expectedNext : expectedRow, precision);
+                Premultiply(readers.GetActualRow(worker, actual, y), slides ? actualNext : actualRow, precision);
                 if (windowRow < first)
                     continue;
 
-                ComputeColumnStatistics(expectedRing, actualRing, columns, windowRow, windowHeight, rowLength);
+                if (slides)
+                {
+                    SlideColumnStatistics(expectedRow, actualRow, expectedNext, actualNext, columns);
+                    expectedNext.CopyTo(expectedRow);
+                    actualNext.CopyTo(actualRow);
+                }
+                else
+                {
+                    ComputeColumnStatistics(expectedRing, actualRing, columns, windowRow, windowHeight, rowLength);
+                }
+
+                if (exact)
+                {
+                    AccumulateWindowsIncremental(columns, width, windowWidth, windowHeight, colorRange, alphaRange, bandSums.AsSpan(windowRow / RowBands.SumBandRows * ChannelCount, ChannelCount));
+                    continue;
+                }
+
                 AccumulateWindows(columns, width, windowWidth, windowHeight, colorRange, alphaRange, bandSums.AsSpan(windowRow / RowBands.SumBandRows * ChannelCount, ChannelCount));
             }
         }
@@ -338,6 +362,254 @@ internal static class WideSimilarityCalculator
                 column[2 * ChannelCount] += e * e;
                 column[3 * ChannelCount] += a * a;
                 column[4 * ChannelCount] += e * a;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves the statistics of every column one row down: the first row of the window leaves it and the row below it enters.
+    /// The samples are integers of 16 bits, so that the sums stay the ones <see cref="ComputeColumnStatistics"/> computes.
+    /// </summary>
+    internal static void SlideColumnStatistics(ReadOnlySpan<double> oldExpected, ReadOnlySpan<double> oldActual, ReadOnlySpan<double> newExpected, ReadOnlySpan<double> newActual, Span<double> columns)
+    {
+        var rowLength = newExpected.Length;
+        var width = rowLength / ChannelCount;
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated && oldExpected.Length >= rowLength && oldActual.Length >= rowLength && newActual.Length >= rowLength && columns.Length >= rowLength * StatisticCount)
+        {
+            ref var oldExpected0 = ref unsafe(MemoryMarshal.GetReference(oldExpected));
+            ref var oldActual0 = ref unsafe(MemoryMarshal.GetReference(oldActual));
+            ref var newExpected0 = ref unsafe(MemoryMarshal.GetReference(newExpected));
+            ref var newActual0 = ref unsafe(MemoryMarshal.GetReference(newActual));
+            ref var target = ref unsafe(MemoryMarshal.GetReference(columns));
+            if (Vector256.IsHardwareAccelerated)
+            {
+                for (; x < width; x++)
+                {
+                    var offset = (nuint)(x * ChannelCount);
+                    var column = (nuint)(x * ChannelCount * StatisticCount);
+                    unsafe
+                    {
+                        var leavingE = Vector256.LoadUnsafe(ref oldExpected0, offset);
+                        var leavingA = Vector256.LoadUnsafe(ref oldActual0, offset);
+                        var enteringE = Vector256.LoadUnsafe(ref newExpected0, offset);
+                        var enteringA = Vector256.LoadUnsafe(ref newActual0, offset);
+                        (Vector256.LoadUnsafe(ref target, column) + (enteringE - leavingE)).StoreUnsafe(ref target, column);
+                        (Vector256.LoadUnsafe(ref target, column + ChannelCount) + (enteringA - leavingA)).StoreUnsafe(ref target, column + ChannelCount);
+                        (Vector256.LoadUnsafe(ref target, column + (2 * ChannelCount)) + ((enteringE * enteringE) - (leavingE * leavingE))).StoreUnsafe(ref target, column + (2 * ChannelCount));
+                        (Vector256.LoadUnsafe(ref target, column + (3 * ChannelCount)) + ((enteringA * enteringA) - (leavingA * leavingA))).StoreUnsafe(ref target, column + (3 * ChannelCount));
+                        (Vector256.LoadUnsafe(ref target, column + (4 * ChannelCount)) + ((enteringE * enteringA) - (leavingE * leavingA))).StoreUnsafe(ref target, column + (4 * ChannelCount));
+                    }
+                }
+            }
+            else
+            {
+                // Half a pixel (two channels) at a time
+                for (; x < 2 * width; x++)
+                {
+                    var offset = (nuint)(x * 2);
+                    var column = (nuint)(((x >> 1) * ChannelCount * StatisticCount) + ((x & 1) * 2));
+                    unsafe
+                    {
+                        var leavingE = Vector128.LoadUnsafe(ref oldExpected0, offset);
+                        var leavingA = Vector128.LoadUnsafe(ref oldActual0, offset);
+                        var enteringE = Vector128.LoadUnsafe(ref newExpected0, offset);
+                        var enteringA = Vector128.LoadUnsafe(ref newActual0, offset);
+                        (Vector128.LoadUnsafe(ref target, column) + (enteringE - leavingE)).StoreUnsafe(ref target, column);
+                        (Vector128.LoadUnsafe(ref target, column + ChannelCount) + (enteringA - leavingA)).StoreUnsafe(ref target, column + ChannelCount);
+                        (Vector128.LoadUnsafe(ref target, column + (2 * ChannelCount)) + ((enteringE * enteringE) - (leavingE * leavingE))).StoreUnsafe(ref target, column + (2 * ChannelCount));
+                        (Vector128.LoadUnsafe(ref target, column + (3 * ChannelCount)) + ((enteringA * enteringA) - (leavingA * leavingA))).StoreUnsafe(ref target, column + (3 * ChannelCount));
+                        (Vector128.LoadUnsafe(ref target, column + (4 * ChannelCount)) + ((enteringE * enteringA) - (leavingE * leavingA))).StoreUnsafe(ref target, column + (4 * ChannelCount));
+                    }
+                }
+
+                x = width;
+            }
+        }
+
+        SlideColumnStatisticsScalar(oldExpected, oldActual, newExpected, newActual, columns, x);
+    }
+
+    /// <summary>The scalar reference of <see cref="SlideColumnStatistics"/>, from pixel <paramref name="start"/>.</summary>
+    internal static void SlideColumnStatisticsScalar(ReadOnlySpan<double> oldExpected, ReadOnlySpan<double> oldActual, ReadOnlySpan<double> newExpected, ReadOnlySpan<double> newActual, Span<double> columns, int start = 0)
+    {
+        for (var i = start * ChannelCount; i < newExpected.Length; i++)
+        {
+            var e0 = oldExpected[i];
+            var a0 = oldActual[i];
+            var e1 = newExpected[i];
+            var a1 = newActual[i];
+            var column = columns.Slice((i / ChannelCount * StatisticCount * ChannelCount) + (i % ChannelCount));
+            column[0] += e1 - e0;
+            column[ChannelCount] += a1 - a0;
+            column[2 * ChannelCount] += (e1 * e1) - (e0 * e0);
+            column[3 * ChannelCount] += (a1 * a1) - (a0 * a0);
+            column[4 * ChannelCount] += (e1 * a1) - (e0 * a0);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="AccumulateWindows"/> for the statistics of 16-bit samples: the sums of a window are those of the window on
+    /// its left, with the column that enters it and without the one that leaves it. They are exact integers, so the scores
+    /// are the same.
+    /// </summary>
+    internal static void AccumulateWindowsIncremental(ReadOnlySpan<double> columns, int width, int windowWidth, int windowHeight, double colorRange, double alphaRange, Span<double> sums)
+    {
+        if (Vector256.IsHardwareAccelerated && columns.Length >= width * ChannelCount * StatisticCount && sums.Length >= ChannelCount)
+        {
+            AccumulateWindowsIncremental256(columns, width, windowWidth, windowHeight, colorRange, alphaRange, sums);
+        }
+        else if (Vector128.IsHardwareAccelerated && columns.Length >= width * ChannelCount * StatisticCount && sums.Length >= ChannelCount)
+        {
+            AccumulateWindowsIncremental128(columns, width, windowWidth, windowHeight, colorRange, sums, channel: 0, colorRange);
+            AccumulateWindowsIncremental128(columns, width, windowWidth, windowHeight, colorRange, sums, channel: 2, alphaRange);
+        }
+        else
+        {
+            AccumulateWindowsIncrementalScalar(columns, width, windowWidth, windowHeight, colorRange, alphaRange, sums);
+        }
+    }
+
+    private static void AccumulateWindowsIncremental256(ReadOnlySpan<double> columns, int width, int windowWidth, int windowHeight, double colorRange, double alphaRange, Span<double> sums)
+    {
+        // The expression of AccumulateWindows
+        double count = windowWidth * windowHeight;
+        var varianceScale = count > 1 ? count * (count - 1) : 1;
+        var colorC1 = (0.01 * colorRange) * (0.01 * colorRange) * count * count;
+        var colorC2 = (0.03 * colorRange) * (0.03 * colorRange) * varianceScale;
+        var alphaC1 = (0.01 * alphaRange) * (0.01 * alphaRange) * count * count;
+        var alphaC2 = (0.03 * alphaRange) * (0.03 * alphaRange) * varianceScale;
+        var c1 = Vector256.Create(colorC1, colorC1, colorC1, alphaC1);
+        var c2 = Vector256.Create(colorC2, colorC2, colorC2, alphaC2);
+        var total = Vector256.Create(sums[0], sums[1], sums[2], sums[3]);
+        var countVector = Vector256.Create(count);
+        var two = Vector256.Create(2.0);
+        ref var column0 = ref unsafe(MemoryMarshal.GetReference(columns));
+        var sumExpected = Vector256<double>.Zero;
+        var sumActual = Vector256<double>.Zero;
+        var sumExpected2 = Vector256<double>.Zero;
+        var sumActual2 = Vector256<double>.Zero;
+        var sumProduct = Vector256<double>.Zero;
+        for (var x = 0; x < width; x++)
+        {
+            var entering = (nuint)(x * ChannelCount * StatisticCount);
+            unsafe
+            {
+                sumExpected += Vector256.LoadUnsafe(ref column0, entering);
+                sumActual += Vector256.LoadUnsafe(ref column0, entering + ChannelCount);
+                sumExpected2 += Vector256.LoadUnsafe(ref column0, entering + (2 * ChannelCount));
+                sumActual2 += Vector256.LoadUnsafe(ref column0, entering + (3 * ChannelCount));
+                sumProduct += Vector256.LoadUnsafe(ref column0, entering + (4 * ChannelCount));
+            }
+
+            if (x < windowWidth - 1)
+                continue;
+
+            var meanProduct = sumExpected * sumActual;
+            var meanSquares = (sumExpected * sumExpected) + (sumActual * sumActual);
+            var covariance = (countVector * sumProduct) - meanProduct;
+            var variances = (countVector * (sumExpected2 + sumActual2)) - meanSquares;
+            total += (two * meanProduct + c1) * (two * covariance + c2) / ((meanSquares + c1) * (variances + c2));
+            var leaving = entering - (nuint)((windowWidth - 1) * ChannelCount * StatisticCount);
+            unsafe
+            {
+                sumExpected -= Vector256.LoadUnsafe(ref column0, leaving);
+                sumActual -= Vector256.LoadUnsafe(ref column0, leaving + ChannelCount);
+                sumExpected2 -= Vector256.LoadUnsafe(ref column0, leaving + (2 * ChannelCount));
+                sumActual2 -= Vector256.LoadUnsafe(ref column0, leaving + (3 * ChannelCount));
+                sumProduct -= Vector256.LoadUnsafe(ref column0, leaving + (4 * ChannelCount));
+            }
+        }
+
+        sums[0] = total.GetElement(0);
+        sums[1] = total.GetElement(1);
+        sums[2] = total.GetElement(2);
+        sums[3] = total.GetElement(3);
+    }
+
+    // Two channels: the ranges of the first and of the second one
+    private static void AccumulateWindowsIncremental128(ReadOnlySpan<double> columns, int width, int windowWidth, int windowHeight, double firstRange, Span<double> sums, int channel, double secondRange)
+    {
+        // The expression of AccumulateWindows
+        double count = windowWidth * windowHeight;
+        var varianceScale = count > 1 ? count * (count - 1) : 1;
+        var c1 = Vector128.Create((0.01 * firstRange) * (0.01 * firstRange) * count * count, (0.01 * secondRange) * (0.01 * secondRange) * count * count);
+        var c2 = Vector128.Create((0.03 * firstRange) * (0.03 * firstRange) * varianceScale, (0.03 * secondRange) * (0.03 * secondRange) * varianceScale);
+        var total = Vector128.Create(sums[channel], sums[channel + 1]);
+        var countVector = Vector128.Create(count);
+        var two = Vector128.Create(2.0);
+        ref var column0 = ref unsafe(MemoryMarshal.GetReference(columns));
+        var sumExpected = Vector128<double>.Zero;
+        var sumActual = Vector128<double>.Zero;
+        var sumExpected2 = Vector128<double>.Zero;
+        var sumActual2 = Vector128<double>.Zero;
+        var sumProduct = Vector128<double>.Zero;
+        for (var x = 0; x < width; x++)
+        {
+            var entering = (nuint)((x * ChannelCount * StatisticCount) + channel);
+            unsafe
+            {
+                sumExpected += Vector128.LoadUnsafe(ref column0, entering);
+                sumActual += Vector128.LoadUnsafe(ref column0, entering + ChannelCount);
+                sumExpected2 += Vector128.LoadUnsafe(ref column0, entering + (2 * ChannelCount));
+                sumActual2 += Vector128.LoadUnsafe(ref column0, entering + (3 * ChannelCount));
+                sumProduct += Vector128.LoadUnsafe(ref column0, entering + (4 * ChannelCount));
+            }
+
+            if (x < windowWidth - 1)
+                continue;
+
+            var meanProduct = sumExpected * sumActual;
+            var meanSquares = (sumExpected * sumExpected) + (sumActual * sumActual);
+            var covariance = (countVector * sumProduct) - meanProduct;
+            var variances = (countVector * (sumExpected2 + sumActual2)) - meanSquares;
+            total += (two * meanProduct + c1) * (two * covariance + c2) / ((meanSquares + c1) * (variances + c2));
+            var leaving = entering - (nuint)((windowWidth - 1) * ChannelCount * StatisticCount);
+            unsafe
+            {
+                sumExpected -= Vector128.LoadUnsafe(ref column0, leaving);
+                sumActual -= Vector128.LoadUnsafe(ref column0, leaving + ChannelCount);
+                sumExpected2 -= Vector128.LoadUnsafe(ref column0, leaving + (2 * ChannelCount));
+                sumActual2 -= Vector128.LoadUnsafe(ref column0, leaving + (3 * ChannelCount));
+                sumProduct -= Vector128.LoadUnsafe(ref column0, leaving + (4 * ChannelCount));
+            }
+        }
+
+        sums[channel] = total.GetElement(0);
+        sums[channel + 1] = total.GetElement(1);
+    }
+
+    /// <summary>The scalar reference of <see cref="AccumulateWindowsIncremental"/>.</summary>
+    internal static void AccumulateWindowsIncrementalScalar(ReadOnlySpan<double> columns, int width, int windowWidth, int windowHeight, double colorRange, double alphaRange, Span<double> sums)
+    {
+        double count = windowWidth * windowHeight;
+        var varianceScale = count > 1 ? count * (count - 1) : 1;
+        Span<double> window = stackalloc double[StatisticCount];
+        for (var channel = 0; channel < ChannelCount; channel++)
+        {
+            var range = channel == AlphaChannel ? alphaRange : colorRange;
+            var c1 = (0.01 * range) * (0.01 * range) * count * count;
+            var c2 = (0.03 * range) * (0.03 * range) * varianceScale;
+            window.Clear();
+            for (var x = 0; x < width; x++)
+            {
+                for (var statistic = 0; statistic < StatisticCount; statistic++)
+                {
+                    window[statistic] += columns[(((x * StatisticCount) + statistic) * ChannelCount) + channel];
+                }
+
+                if (x < windowWidth - 1)
+                    continue;
+
+                var meanProduct = window[0] * window[1];
+                var meanSquares = (window[0] * window[0]) + (window[1] * window[1]);
+                var covariance = (count * window[4]) - meanProduct;
+                var variances = (count * (window[2] + window[3])) - meanSquares;
+                sums[channel] += (2 * meanProduct + c1) * (2 * covariance + c2) / ((meanSquares + c1) * (variances + c2));
+                for (var statistic = 0; statistic < StatisticCount; statistic++)
+                {
+                    window[statistic] -= columns[((((x - windowWidth + 1) * StatisticCount) + statistic) * ChannelCount) + channel];
+                }
             }
         }
     }

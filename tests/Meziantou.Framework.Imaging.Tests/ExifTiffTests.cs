@@ -171,6 +171,51 @@ public sealed class ExifTiffTests
         Assert.HasCountLessThan(source.Length, result); // the trailing IFD1 and thumbnail are dropped
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemovingAThumbnailThatOverlapsLiveDataKeepsThatData(bool bigEndian)
+    {
+        var source = new TiffBuilder(bigEndian)
+            .Ifd0(TiffBuilder.Ascii(0x010F, "CanonEOS"), TiffBuilder.Short(ExifTiff.OrientationTag, 6))
+            .ExifIfd(TiffBuilder.Ascii(0x9286, "ASCII comment"))
+            .Thumbnail("OLD-THUMBNAIL-CONTENT"u8.ToArray())
+            .Build();
+
+        // The offset of the thumbnail becomes 8 bytes in the structures before it, up to the whole block
+        var thumbnail = source.AsSpan().IndexOf("OLD-THUMBNAIL"u8);
+        var entry = thumbnail - 4 - 24 + 8;
+        for (var offset = 8; offset < source.Length; offset++)
+        {
+            foreach (var length in new[] { 1, 20, source.Length })
+            {
+                var data = (byte[])source.Clone();
+                Write(data.AsSpan(entry), (uint)offset);
+                Write(data.AsSpan(entry + 12), (uint)length);
+                var result = ExifTiff.Rewrite(data, orientation: null, pixelSize: null, removeThumbnail: true);
+                var text = Encoding.ASCII.GetString(result);
+                Assert.Contains("CanonEOS\0", text, StringComparison.Ordinal);
+                Assert.Contains("ASCII comment\0", text, StringComparison.Ordinal);
+                Assert.False(ExifTiff.HasThumbnail(result));
+                Assert.Equal(ExifOrientation.RightTop, ExifTiff.ReadOrientation(result));
+                Assert.True(ExifTiff.ExifStructure.TryParse(result, out var structure, out _));
+                Assert.NotNull(structure.ExifIfd);
+            }
+        }
+
+        void Write(Span<byte> target, uint value)
+        {
+            if (bigEndian)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(target, value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(target, value);
+            }
+        }
+    }
+
     [Fact]
     public void StripThumbnailIsZeroedEvenWhenNotAtTheEnd()
     {

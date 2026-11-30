@@ -24,8 +24,8 @@ public sealed partial class PdfPage
     /// <para>
     /// The glyphs kept stay in place: the displacement of a removed glyph is replaced by a number of a <c>TJ</c> array.
     /// A form XObject that loses content or an image the areas touch is replaced on this page by a redacted copy, so that the
-    /// other pages that paint it are unchanged. The text a form clips out of its bounding box is removed too, as the text
-    /// extraction reads it; the paths and images of a form whose bounding box touches no area are not changed. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
+    /// other pages that paint it are unchanged. The text and the pixels a form clips out of its bounding box are removed
+    /// too, as they can be extracted; the paths of a form whose bounding box touches no area are not changed. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
     /// transparent. The replacement texts, alternate descriptions and expansions of the marked-content sequences that lose
     /// content are removed. The content of patterns, soft masks, Type 3 glyphs and the appearances of the annotations that
     /// are kept is not changed.
@@ -71,9 +71,13 @@ public sealed partial class PdfPage
         world = new PdfRectangle(world.Left - 10, world.Bottom - 10, world.Right + 10, world.Top + 10);
 
         RedactedContent? content;
+        byte[]? balancedData;
+        int unclosedSaveCount;
         using (var redactor = new ContentRedactor(Document, list, world, result, batch.RenderCache))
         {
             content = redactor.Redact(GetContentData(), Resources, PdfMatrix.Identity, depth: 0);
+            balancedData = redactor.BalancedData;
+            unclosedSaveCount = redactor.UnclosedSaveCount;
         }
 
         var annotations = options.RemoveAnnotations ? FindAnnotations(list) : [];
@@ -96,7 +100,14 @@ public sealed partial class PdfPage
         {
             var writer = new MemoryStream();
             writer.Write("q\n"u8);
-            writer.Write(content is not null ? content.Data : GetContentData());
+            writer.Write(balancedData ?? GetContentData());
+
+            // The states the content does not restore: the areas are painted in the initial one
+            for (var i = 0; i < unclosedSaveCount; i++)
+            {
+                writer.Write("\nQ"u8);
+            }
+
             writer.Write("\nQ\n"u8);
             if (options.FillColor is { } color)
             {

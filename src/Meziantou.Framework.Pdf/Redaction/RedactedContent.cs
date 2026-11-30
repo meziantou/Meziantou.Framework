@@ -3,9 +3,27 @@ using Meziantou.Framework.Pdf.Objects;
 namespace Meziantou.Framework.Pdf.Redaction;
 
 /// <summary>A content stream without what it painted in the areas of a redaction, and the changes of its resources.</summary>
-internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfName Name, PdfObject Value)> added, HashSet<(PdfName Category, PdfName Name)> replaced, HashSet<(PdfName Category, PdfName Name)> used)
+internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfName Name, PdfObject Value)> added, HashSet<(PdfName Category, PdfName Name)>? replaced, HashSet<(PdfName Category, PdfName Name)> used)
 {
     public byte[] Data { get; } = data;
+
+    /// <summary>
+    /// Replaces the XObjects of the resources that lost content elsewhere: the content does not use them, but the resources
+    /// it shares with other contents would keep the originals in the file. Without effect when what the content uses is not known.
+    /// </summary>
+    public void ReplaceSources(PdfDictionary? resources, PdfRedactionResult result)
+    {
+        if (replaced is null || resources?.Get<PdfDictionary>(PdfNames.XObject) is not { } xobjects)
+            return;
+
+        foreach (var (name, value) in xobjects)
+        {
+            if (!used.Contains((PdfNames.XObject, name)) && result.IsSource(value))
+            {
+                replaced.Add((PdfNames.XObject, name));
+            }
+        }
+    }
 
     /// <summary>
     /// Changes a resource dictionary of the content alone: adds the redacted copies, and removes the resources they
@@ -33,7 +51,7 @@ internal sealed class RedactedContent(byte[] data, List<(PdfName Category, PdfNa
             GetCategory(category)[name] = value;
         }
 
-        foreach (var (category, name) in replaced)
+        foreach (var (category, name) in replaced ?? [])
         {
             if (!used.Contains((category, name)))
             {

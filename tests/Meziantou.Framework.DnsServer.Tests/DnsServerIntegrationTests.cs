@@ -796,6 +796,7 @@ public sealed class DnsServerIntegrationTests
     [Fact]
     public async Task AllProtocols_SingleServer_CanHandleUdpTcpDoTDoQAndDoH()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         if (!System.Net.Quic.QuicListener.IsSupported)
             return;
 
@@ -858,6 +859,7 @@ public sealed class DnsServerIntegrationTests
     [SuppressMessage("Security", "CA5359:Do Not Disable Certificate Validation")]
     public async Task DoQ_FailedHandshake_DoesNotStopTheListener()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         if (!System.Net.Quic.QuicListener.IsSupported)
             return;
 
@@ -1506,6 +1508,7 @@ public sealed class DnsServerIntegrationTests
     [Fact]
     public async Task Quic_BindFailure_IsReportedByStartAsync()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         if (!System.Net.Quic.QuicListener.IsSupported)
             return;
 

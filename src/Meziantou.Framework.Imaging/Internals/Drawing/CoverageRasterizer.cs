@@ -71,6 +71,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>The number of positions on each side of <see cref="SweepSpans.PositionHint"/> where <see cref="FindPosition"/> looks for a slot before it searches the sweep line.</summary>
     private const int PositionHintWindow = 32;
 
+    /// <summary>The fraction of the sweep line, as a power of 2, that these positions are when that is more than <see cref="PositionHintWindow"/>.</summary>
+    private const int PositionHintWindowShift = 6;
+
     /// <summary>The number of positions up to which the sweep line is shifted by a loop rather than by a copy (see <see cref="ShiftRight"/>).</summary>
     private const int MaxLoopShiftLength = 16;
 
@@ -1922,20 +1925,23 @@ internal sealed class CoverageRasterizer : IDisposable
 
     /// <summary>
     /// Finds a slot in the sweep line: around the position it had recently (<see cref="SweepSpans.PositionHint"/>), then
-    /// by its place in the sweep line, which is in left-to-right order at a height (up to rounding). A slot is at one
-    /// position only.
+    /// by its place in the sweep line, which is in left-to-right order at a height (up to rounding), then everywhere
+    /// (<see cref="RefreshPositionHints"/>). A slot is at one position only.
     /// </summary>
     private int FindPosition(ref SweepSpans s, int slot, double y)
     {
         var line = s.Line;
-        var hint = s.PositionHint[slot];
+        // The edges removed since then may have made the sweep line shorter than that
+        var hint = Math.Min(s.PositionHint[slot], _lineCount - 1);
         if ((uint)hint < (uint)_lineCount)
         {
             if (line[hint] == slot)
                 return hint;
 
-            var windowStart = Math.Max(hint - PositionHintWindow, 0);
-            var found = line[windowStart..Math.Min(hint + PositionHintWindow, _lineCount)].IndexOf(slot);
+            // A long sweep line has a wider window: its hints are refreshed less often
+            var window = Math.Max(PositionHintWindow, _lineCount >> PositionHintWindowShift);
+            var windowStart = Math.Max(hint - window, 0);
+            var found = line[windowStart..Math.Min(hint + window, _lineCount)].IndexOf(slot);
             if (found >= 0)
                 return windowStart + found;
         }
@@ -1957,9 +1963,9 @@ internal sealed class CoverageRasterizer : IDisposable
             }
         }
 
-        // The slot is there or next to it, among the edges at the same place; further away only if rounding disturbed
-        // the order
-        for (var distance = 0; ; distance++)
+        // The slot is there or next to it, among the edges at the same place; further away only if many edges are at the
+        // same place (such as those moved onto the left side of the frame) or if rounding disturbed the order
+        for (var distance = 0; distance < PositionHintWindow; distance++)
         {
             var right = low + distance;
             var left = low - 1 - distance;
@@ -1968,10 +1974,37 @@ internal sealed class CoverageRasterizer : IDisposable
 
             if (left >= 0 && line[left] == slot)
                 return left;
-
-            if (right >= _lineCount && left < 0)
-                throw new InvalidOperationException("The edge is not in the sweep line.");
         }
+
+        return RefreshPositionHints(ref s, slot);
+    }
+
+    /// <summary>
+    /// Sets the hint of every edge of the sweep line to its position: <see cref="FindPosition"/> then finds each of them
+    /// around its hint until as many edges as its window were inserted and removed, so that the events do not each go
+    /// through the sweep line.
+    /// </summary>
+    /// <returns>The position of a slot.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int RefreshPositionHints(ref SweepSpans s, int slot)
+    {
+        var line = s.Line[.._lineCount];
+        var positionHint = s.PositionHint;
+        var position = -1;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var other = line[i];
+            positionHint[other] = i;
+            if (other == slot)
+            {
+                position = i;
+            }
+        }
+
+        if (position < 0)
+            throw new InvalidOperationException("The edge is not in the sweep line.");
+
+        return position;
     }
 
     private void CountEvent()

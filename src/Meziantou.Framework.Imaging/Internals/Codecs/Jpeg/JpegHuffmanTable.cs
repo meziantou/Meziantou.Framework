@@ -200,6 +200,43 @@ internal sealed class JpegHuffmanTable
         return Interlocked.CompareExchange(ref _fastLookup, lookup, comparand: null) ?? lookup;
     }
 
+    /// <summary>
+    /// Gives the <see cref="FastLookup"/> entries back for the table of another decoder, unless the table is shared. The
+    /// caller is the decoder that created the table, and nothing reads it anymore.
+    /// </summary>
+    public void RecycleFastLookup()
+    {
+        if (Array.IndexOf(StandardTables, this) >= 0 || Interlocked.Exchange(ref _fastLookup, null) is not { } lookup)
+            return;
+
+        lock (FreeFastLookups)
+        {
+            if (FreeFastLookups.Count < MaxFreeFastLookups)
+            {
+                FreeFastLookups.Push(lookup);
+            }
+        }
+    }
+
+    private static int[] RentFastLookup()
+    {
+        int[]? lookup;
+        lock (FreeFastLookups)
+        {
+            FreeFastLookups.TryPop(out lookup);
+        }
+
+        if (lookup is null)
+            return new int[1 << FastLookupBits];
+
+        lookup.AsSpan().Clear();
+        return lookup;
+    }
+
+    // At most 64 KB: the tables of four decoders. Declared before the standard tables, whose initializer may use them
+    private const int MaxFreeFastLookups = 16;
+    private static readonly Stack<int[]> FreeFastLookups = new(MaxFreeFastLookups);
+
     private static readonly JpegHuffmanTable[] StandardTables =
     [
         Build(JpegEncodingTables.LuminanceDcBits, JpegEncodingTables.LuminanceDcValues, ac: false, out _)!,
@@ -221,7 +258,7 @@ internal sealed class JpegHuffmanTable
 
     private int[] BuildFastLookup()
     {
-        var lookup = new int[1 << FastLookupBits];
+        var lookup = RentFastLookup();
         var code = 0;
         var index = 0;
         for (var length = 1; length <= FastLookupBits; length++)

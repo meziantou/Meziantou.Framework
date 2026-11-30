@@ -184,6 +184,42 @@ public sealed class CalendarTests
         static DateTime ParseDateTime(string value) => DateTime.ParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
     }
 
+    [Theory]
+    [InlineData("FREQ=YEARLY;BYDAY=MO,TU,TH", "FREQ=YEARLY;BYDAY=TH,MO,TU,MO,TH,TU")]
+    [InlineData("FREQ=YEARLY;BYDAY=1MO,-1MO,53TH,-53TH", "FREQ=YEARLY;BYDAY=53TH,-1MO,1MO,-1MO,-53TH,53TH,1MO,-53TH")]
+    [InlineData("FREQ=YEARLY;BYDAY=TU;BYMONTHDAY=1,-3", "FREQ=YEARLY;BYDAY=2TU,TU,-1TU,TU;BYMONTHDAY=-3,1,1,-3")]
+    [InlineData("FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=31,-31", "FREQ=YEARLY;BYDAY=FR,FR;BYMONTHDAY=-31,31,-31,31")]
+    [InlineData("FREQ=YEARLY;BYMONTH=2,3;BYDAY=5MO,-5MO", "FREQ=YEARLY;BYMONTH=3,2,3;BYDAY=-5MO,5MO,-5MO,5MO,6MO,-6MO")]
+    [InlineData("FREQ=YEARLY;BYDAY=WE;BYSETPOS=2,-2", "FREQ=YEARLY;BYDAY=WE,WE;BYSETPOS=-2,2,2,-2")]
+    [InlineData("FREQ=MONTHLY;BYDAY=1SA,-1SU", "FREQ=MONTHLY;BYDAY=-1SU,1SA,1SA,-1SU")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=29,-1", "FREQ=MONTHLY;BYMONTHDAY=-1,29,-1,29")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,FR;BYMONTHDAY=13,-13", "FREQ=WEEKLY;BYDAY=FR,2MO,MO,FR;BYMONTHDAY=-13,13,13,-13")]
+    [InlineData("FREQ=DAILY;BYDAY=SU;BYMONTH=1,6", "FREQ=DAILY;BYDAY=SU,SU;BYMONTH=6,1,6,1")]
+    public void RecurrenceRule_RepeatedValues(string rule, string ruleWithRepeatedValues)
+    {
+        foreach (var start in new[] { new DateTime(2026, 1, 15, 9, 0, 0), new DateTime(2028, 2, 29, 8, 0, 0), new DateTime(9995, 12, 31, 0, 0, 0) })
+        {
+            var expected = RecurrenceRule.Parse(rule)!.GetOccurrences(start).Take(100);
+            var actual = RecurrenceRule.Parse(ruleWithRepeatedValues)!.GetOccurrences(start).Take(100);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    public void RecurrenceRule_ManyRepeatedValuesWithoutOccurrence()
+    {
+        // At most one Monday per month is the third last day of the month, so the year never has a 13th date: every year is searched.
+        // The time to search a year must not depend on the number of repeated values.
+        var days = string.Join(',', Enumerable.Repeat("MO", 100_000));
+        var monthDays = string.Join(',', Enumerable.Repeat("-3", 100_000));
+        var start = new DateTime(2026, 1, 15, 9, 0, 0);
+        foreach (var frequency in new[] { "YEARLY", "MONTHLY" })
+        {
+            var rule = RecurrenceRule.Parse($"FREQ={frequency};BYDAY={days};BYMONTHDAY={monthDays};BYSETPOS=13")!;
+            Assert.Equal([start], rule.GetOccurrences(start));
+        }
+    }
+
     [Fact]
     public void RecurrenceRule_Snippet()
     {

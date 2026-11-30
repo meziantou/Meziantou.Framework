@@ -111,11 +111,16 @@ public static partial class UnicodeFuzzTargets
             index += length;
         }
 
-        FuzzAssert.Equal(expected.Length, lower.Length, "ToLower is not the lowercase mapping of each code point");
+        var expectedText = expected.ToString();
+        FuzzAssert.Equal(expectedText.Length, lower.Length, "ToLower is not the lowercase mapping of each code point");
         for (var index = 0; index < lower.Length; index++)
         {
-            var isExpected = lower[index] == expected[index] || (sigmas.Contains(index) && lower[index] == 'ς');
-            FuzzAssert.True(isExpected, $"ToLower is not the lowercase mapping of each code point at {index}: {FuzzAssert.Format(lower)} instead of {FuzzAssert.Format(expected.ToString())}");
+            var isExpected = lower[index] == expectedText[index] || (sigmas.Contains(index) && lower[index] == 'ς');
+            if (!isExpected)
+            {
+                // The message holds both texts: building it for every character would make the check quadratic
+                FuzzAssert.Fail($"ToLower is not the lowercase mapping of each code point at {index}: {FuzzAssert.Format(lower)} instead of {FuzzAssert.Format(expectedText)}");
+            }
         }
     }
 

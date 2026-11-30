@@ -5308,7 +5308,8 @@ public static Image LoadLeniently(string path)
 - **Wrapped memory.** `Image.WrapMemory` creates an image over a `Memory<byte>` or a pointer, with a stride and a pixel
   format, without copying it (see the ownership table).
 - **Buffer pool.** `ImageBufferPool.MaxRetainedBytes` bounds the bytes the process-wide pool keeps for reuse (64 MiB by
-  default, 0 disables retention, lowering it releases buffers); `ImageBufferPool.Trim` releases them all.
+  default, 0 disables retention, lowering it releases buffers; raise it, for example to 128 MiB, to reuse the buffers of large
+  images); `ImageBufferPool.Trim` releases them all.
 - **Buffer allocator.** `ImageConfiguration.BufferAllocator` replaces the pool for the images, readers, writers and
   operations of a configuration with an `ImageBufferAllocator` of the application: `Rent` gives an array of
   `GetBufferLength(length)` bytes (any content: the library clears what it exposes), and `Return` gets it back exactly once.

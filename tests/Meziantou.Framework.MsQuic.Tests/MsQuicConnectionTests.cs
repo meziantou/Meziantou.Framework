@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using TestUtilities;
 
 namespace Meziantou.Framework.MsQuic.Tests;
 
@@ -11,6 +12,7 @@ public sealed class MsQuicConnectionTests
     [Fact]
     public async Task Example_DatagramsAndStreams()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         #region MsQuic_DatagramsAndStreams

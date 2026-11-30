@@ -1,0 +1,1164 @@
+# The commands and the environments of KaTeX and MathJax, with a formula that uses them, or - when they are not supported
+\!	\!
+\"	\text{\"a}
+\#	\#
+\$	\$
+\%	\%
+\&	\&
+\,	\,
+\.	\text{\.a}
+\:	\:
+\;	\;
+\=	\text{\=a}
+\>	\>
+\AA	\AA
+\AE	\AE
+\Alpha	\Alpha
+\And	\And
+\Arrowvert	\Arrowvert
+\Bbb	\Bbb x
+\Bbbk	\Bbbk
+\Beta	\Beta
+\Big	\Big(x
+\Bigg	\Bigg(x
+\Biggl	\Biggl(x
+\Biggm	\Biggm(x
+\Biggr	\Biggr(x
+\Bigl	\Bigl(x
+\Bigm	\Bigm(x
+\Bigr	\Bigr(x
+\Box	\Box
+\Bra	\Bra x
+\Braket	\Braket x
+\Bumpeq	\Bumpeq
+\Cap	\Cap
+\Chi	\Chi
+\Colonapprox	\Colonapprox
+\Coloneq	\Coloneq
+\Coloneqq	\Coloneqq
+\Colonsim	\Colonsim
+\Complex	\Complex
+\Cup	\Cup
+\Dagger	\Dagger
+\Darr	\Darr
+\DeclareMathOperator	\DeclareMathOperator\a{x}\a
+\Delta	\Delta
+\Diamond	\Diamond
+\Digamma	\Digamma
+\Doteq	\Doteq
+\Downarrow	\Downarrow
+\Epsilon	\Epsilon
+\Eqcolon	\Eqcolon
+\Eqqcolon	\Eqqcolon
+\Eta	\Eta
+\Finv	\Finv
+\Game	\Game
+\Gamma	\Gamma
+\H	\text{\H o}
+\Harr	\Harr
+\Huge	\Huge
+\Im	\Im
+\Iota	\Iota
+\Join	\Join
+\KaTeX	\KaTeX
+\Kappa	\Kappa
+\Ket	\Ket x
+\Ketbra	\Ketbra{a}{b}
+\L	\L
+\LARGE	\LARGE
+\LaTeX	\LaTeX
+\Lambda	\Lambda
+\Large	\Large
+\Larr	\Larr
+\Leftarrow	\Leftarrow
+\Leftrightarrow	\Leftrightarrow
+\Lleftarrow	\Lleftarrow
+\Longleftarrow	\Longleftarrow
+\Longleftrightarrow	\Longleftrightarrow
+\Longrightarrow	\Longrightarrow
+\Lrarr	\Lrarr
+\Lsh	\Lsh
+\Mu	\Mu
+\N	\N
+\Nu	\Nu
+\O	\O
+\OE	\OE
+\Omega	\Omega
+\Omicron	\Omicron
+\Overrightarrow	\Overrightarrow x
+\P	\P
+\Phi	\Phi
+\Pi	\Pi
+\Pr	\Pr
+\Psi	\Psi
+\R	\R
+\Rarr	\Rarr
+\Re	\Re
+\Reals	\Reals
+\Rho	\Rho
+\Rightarrow	\Rightarrow
+\Rrightarrow	\Rrightarrow
+\Rsh	\Rsh
+\S	\S
+\Set	\Set x
+\Sigma	\Sigma
+\Small	\Small
+\Subset	\Subset
+\Supset	\Supset
+\Tau	\Tau
+\TeX	\TeX
+\Theta	\Theta
+\Tiny	\Tiny
+\Uarr	\Uarr
+\Uparrow	\Uparrow
+\Updownarrow	\Updownarrow
+\Upsilon	\Upsilon
+\Vdash	\Vdash
+\Vert	\Vert
+\Vvdash	\Vvdash
+\Xi	\Xi
+\Z	\Z
+\Zeta	\Zeta
+\\	\\
+\^	\text{\^a}
+\_	\_
+\aa	\aa
+\above	\above{1em}x
+\abovewithdelims	\abovewithdelims(){1pt}{1}{a}{b}
+\acute	\acute x
+\ae	\ae
+\alef	\alef
+\alefsym	\alefsym
+\aleph	\aleph
+\allowbreak	\allowbreak
+\alpha	\alpha
+\amalg	\amalg
+\angl	\angl x
+\angle	\angle
+\angln	\angln
+\approx	\approx
+\approxcolon	\approxcolon
+\approxcoloncolon	\approxcoloncolon
+\approxeq	\approxeq
+\arccos	\arccos
+\arcctg	\arcctg
+\arcsin	\arcsin
+\arctan	\arctan
+\arctg	\arctg
+\arg	\arg
+\argmax	\argmax
+\argmin	\argmin
+\arraystretch	\def\arraystretch{1.5}x
+\arrowvert	\arrowvert
+\ast	\ast
+\asymp	\asymp
+\atop	\atop
+\atopwithdelims	\atopwithdelims(){1pt}{1}{a}{b}
+\backepsilon	\backepsilon
+\backprime	\backprime
+\backsim	\backsim
+\backsimeq	\backsimeq
+\backslash	\backslash
+\bar	\bar x
+\barwedge	\barwedge
+\bcancel	\bcancel x
+\because	\because
+\begin	\begin{matrix}a\end{matrix}
+\begingroup	\begingroup a\endgroup
+\beta	\beta
+\beth	\beth
+\between	\between
+\bf	\bf
+\big	\big(x
+\bigcap	\bigcap
+\bigcirc	\bigcirc
+\bigcup	\bigcup
+\bigg	\bigg(x
+\biggl	\biggl(x
+\biggm	\biggm(x
+\biggr	\biggr(x
+\bigl	\bigl(x
+\bigm	\bigm(x
+\bigodot	\bigodot
+\bigoplus	\bigoplus
+\bigotimes	\bigotimes
+\bigr	\bigr(x
+\bigsqcap	\bigsqcap
+\bigsqcup	\bigsqcup
+\bigstar	\bigstar
+\bigtriangledown	\bigtriangledown
+\bigtriangleup	\bigtriangleup
+\biguplus	\biguplus
+\bigvee	\bigvee
+\bigwedge	\bigwedge
+\binom	\binom{a}{b}
+\blacklozenge	\blacklozenge
+\blacksquare	\blacksquare
+\blacktriangle	\blacktriangle
+\blacktriangledown	\blacktriangledown
+\blacktriangleleft	\blacktriangleleft
+\blacktriangleright	\blacktriangleright
+\bm	\bm x
+\bmod	\bmod
+\bold	\bold x
+\boldsymbol	\boldsymbol x
+\bot	\bot
+\bowtie	\bowtie
+\boxdot	\boxdot
+\boxed	\boxed x
+\boxminus	\boxminus
+\boxplus	\boxplus
+\boxtimes	\boxtimes
+\bra	\bra x
+\brace	\brace
+\bracevert	\bracevert
+\brack	\brack
+\braket	\braket x
+\breve	\breve x
+\buildrel	\buildrel a \over b
+\bull	\bull
+\bullet	\bullet
+\bumpeq	\bumpeq
+\cal	\cal
+\cancel	\cancel x
+\cap	\cap
+\cdot	\cdot
+\cdotp	\cdotp
+\cdots	\cdots
+\centerdot	\centerdot
+\centernot	\centernot x
+\cfrac	\cfrac{a}{b}
+\ch	\ch
+\char	\char"41
+\check	\check x
+\checkmark	\checkmark
+\chi	\chi
+\choose	\choose
+\circ	\circ
+\circeq	\circeq
+\circlearrowleft	\circlearrowleft
+\circlearrowright	\circlearrowright
+\circledR	\circledR
+\circledS	\circledS
+\circledast	\circledast
+\circledcirc	\circledcirc
+\circleddash	\circleddash
+\clap	\clap{a}
+\clubs	\clubs
+\clubsuit	\clubsuit
+\cnums	\cnums
+\colon	\colon
+\colonapprox	\colonapprox
+\coloncolon	\coloncolon
+\coloncolonapprox	\coloncolonapprox
+\coloncolonequals	\coloncolonequals
+\coloncolonminus	\coloncolonminus
+\coloncolonsim	\coloncolonsim
+\coloneq	\coloneq
+\coloneqq	\coloneqq
+\colonequals	\colonequals
+\colonminus	\colonminus
+\colonsim	\colonsim
+\color	\color{red}{x}
+\colorbox	\colorbox{red}{x}
+\complement	\complement
+\cong	\cong
+\coprod	\coprod
+\copyright	\copyright
+\cos	\cos
+\cosec	\cosec
+\cosh	\cosh
+\cot	\cot
+\cotg	\cotg
+\coth	\coth
+\cr	\cr
+\cramped	\cramped x
+\csc	\csc
+\ctg	\ctg
+\cth	\cth
+\cup	\cup
+\curlyeqprec	\curlyeqprec
+\curlyeqsucc	\curlyeqsucc
+\curlyvee	\curlyvee
+\curlywedge	\curlywedge
+\curvearrowleft	\curvearrowleft
+\curvearrowright	\curvearrowright
+\dArr	\dArr
+\dag	\dag
+\dagger	\dagger
+\daleth	\daleth
+\darr	\darr
+\dashleftarrow	\dashleftarrow
+\dashrightarrow	\dashrightarrow
+\dashv	\dashv
+\dbinom	\dbinom{a}{b}
+\dblcolon	\dblcolon
+\ddag	\ddag
+\ddagger	\ddagger
+\ddddot	\ddddot x
+\dddot	\dddot x
+\ddot	\ddot x
+\ddots	\ddots
+\def	\def\a{x}\a
+\deg	\deg
+\degree	\degree
+\delta	\delta
+\det	\det
+\dfrac	\dfrac{a}{b}
+\diagdown	\diagdown
+\diagup	\diagup
+\diamond	\diamond
+\diamonds	\diamonds
+\diamondsuit	\diamondsuit
+\digamma	\digamma
+\dim	\dim
+\displaystyle	\displaystyle
+\div	\div
+\divideontimes	\divideontimes
+\dot	\dot x
+\doteq	\doteq
+\doteqdot	\doteqdot
+\dotplus	\dotplus
+\dots	\dots
+\dotsb	\dotsb
+\dotsc	\dotsc
+\dotsi	\dotsi
+\dotsm	\dotsm
+\dotso	\dotso
+\doublebarwedge	\doublebarwedge
+\doublecap	\doublecap
+\doublecup	\doublecup
+\downarrow	\downarrow
+\downdownarrows	\downdownarrows
+\downharpoonleft	\downharpoonleft
+\downharpoonright	\downharpoonright
+\ell	\ell
+\emph	\emph{a}
+\empty	\empty
+\emptyset	\emptyset
+\end	\begin{matrix}a\end{matrix}
+\endgroup	\begingroup a\endgroup
+\enspace	\enspace
+\epsilon	\epsilon
+\eqcirc	\eqcirc
+\eqcolon	\eqcolon
+\eqqcolon	\eqqcolon
+\eqsim	\eqsim
+\eqslantgtr	\eqslantgtr
+\eqslantless	\eqslantless
+\equalscolon	\equalscolon
+\equalscoloncolon	\equalscoloncolon
+\equiv	\equiv
+\eta	\eta
+\eth	\eth
+\euro	\euro
+\exist	\exist
+\exists	\exists
+\exp	\exp
+\fallingdotseq	\fallingdotseq
+\fbox	\fbox{a}
+\fcolorbox	\fcolorbox{red}{red}{x}
+\flat	\flat
+\footnotesize	\footnotesize
+\forall	\forall
+\frac	\frac{a}{b}
+\frak	\frak x
+\frown	\frown
+\gamma	\gamma
+\gcd	\gcd
+\ge	\ge
+\genfrac	\genfrac(){1pt}{1}{a}{b}
+\geq	\geq
+\geqq	\geqq
+\geqslant	\geqslant
+\gets	\gets
+\gg	\gg
+\ggg	\ggg
+\gggtr	\gggtr
+\gimel	\gimel
+\gnapprox	\gnapprox
+\gneq	\gneq
+\gneqq	\gneqq
+\gnsim	\gnsim
+\grave	\grave x
+\gt	\gt
+\gtrapprox	\gtrapprox
+\gtrdot	\gtrdot
+\gtreqless	\gtreqless
+\gtreqqless	\gtreqqless
+\gtrless	\gtrless
+\gtrsim	\gtrsim
+\gvertneqq	\gvertneqq
+\hArr	\hArr
+\harr	\harr
+\hat	\hat x
+\hbar	\hbar
+\hbox	\hbox{a}
+\hdashline	\begin{matrix}\hdashline b\end{matrix}
+\hearts	\hearts
+\heartsuit	\heartsuit
+\hline	\begin{matrix}\hline b\end{matrix}
+\hom	\hom
+\hookleftarrow	\hookleftarrow
+\hookrightarrow	\hookrightarrow
+\hphantom	\hphantom x
+\hskip	\hskip{1em}x
+\hslash	\hslash
+\hspace	\hspace{1em}x
+\huge	\huge
+\i	\i
+\iddots	\iddots
+\idotsint	\idotsint
+\iff	\iff
+\iiiint	\iiiint
+\iiint	\iiint
+\iint	\iint
+\image	\image
+\imageof	\imageof
+\imath	\imath
+\impliedby	\impliedby
+\implies	\implies
+\in	\in
+\inf	\inf
+\infin	\infin
+\infty	\infty
+\injlim	\injlim
+\int	\int
+\intercal	\intercal
+\intop	\intop
+\iota	\iota
+\isin	\isin
+\it	\it
+\j	\j
+\jmath	\jmath
+\kappa	\kappa
+\ker	\ker
+\kern	\kern{1em}x
+\ket	\ket x
+\ketbra	\ketbra{a}{b}
+\l	\l
+\lArr	\lArr
+\lBrace	\lBrace
+\lVert	\lVert
+\lambda	\lambda
+\land	\land
+\lang	\lang
+\langle	\langle
+\large	\large
+\larr	\larr
+\lbrace	\lbrace
+\lbrack	\lbrack
+\lceil	\lceil
+\ldotp	\ldotp
+\ldots	\ldots
+\le	\le
+\leadsto	\leadsto
+\left	\left(x\right)
+\leftarrow	\leftarrow
+\leftarrowtail	\leftarrowtail
+\leftharpoondown	\leftharpoondown
+\leftharpoonup	\leftharpoonup
+\leftleftarrows	\leftleftarrows
+\leftrightarrow	\leftrightarrow
+\leftrightarrows	\leftrightarrows
+\leftrightharpoons	\leftrightharpoons
+\leftrightsquigarrow	\leftrightsquigarrow
+\leftthreetimes	\leftthreetimes
+\leq	\leq
+\leqq	\leqq
+\leqslant	\leqslant
+\lessapprox	\lessapprox
+\lessdot	\lessdot
+\lesseqgtr	\lesseqgtr
+\lesseqqgtr	\lesseqqgtr
+\lessgtr	\lessgtr
+\lesssim	\lesssim
+\let	\let\a\b x
+\lfloor	\lfloor
+\lg	\lg
+\lgroup	\lgroup
+\lhd	\lhd
+\lim	\lim
+\liminf	\liminf
+\limits	\sum\limits_i
+\limsup	\limsup
+\ll	\ll
+\llap	\llap{a}
+\llbracket	\llbracket
+\llcorner	\llcorner
+\lll	\lll
+\llless	\llless
+\lmoustache	\lmoustache
+\ln	\ln
+\lnapprox	\lnapprox
+\lneq	\lneq
+\lneqq	\lneqq
+\lnot	\lnot
+\lnsim	\lnsim
+\log	\log
+\longleftarrow	\longleftarrow
+\longleftrightarrow	\longleftrightarrow
+\longmapsto	\longmapsto
+\longrightarrow	\longrightarrow
+\looparrowleft	\looparrowleft
+\looparrowright	\looparrowright
+\lor	\lor
+\lower	\lower{1em}x
+\lozenge	\lozenge
+\lparen	\lparen
+\lq	\lq
+\lrArr	\lrArr
+\lrarr	\lrarr
+\lrcorner	\lrcorner
+\lt	\lt
+\ltimes	\ltimes
+\lvert	\lvert
+\lvertneqq	\lvertneqq
+\maltese	\maltese
+\mapsfrom	\mapsfrom
+\mapsto	\mapsto
+\mathbb	\mathbb x
+\mathbf	\mathbf x
+\mathbfcal	\mathbfcal x
+\mathbffrak	\mathbffrak x
+\mathbfit	\mathbfit x
+\mathbfscr	\mathbfscr x
+\mathbfsf	\mathbfsf x
+\mathbfup	\mathbfup x
+\mathbin	\mathbin x
+\mathcal	\mathcal x
+\mathchoice	\mathchoice{a}{b}{c}{d}
+\mathclap	\mathclap x
+\mathclose	\mathclose x
+\mathds	\mathds x
+\mathellipsis	\mathellipsis
+\mathfrak	\mathfrak x
+\mathinner	\mathinner x
+\mathit	\mathit x
+\mathllap	\mathllap x
+\mathnormal	\mathnormal x
+\mathop	\mathop x
+\mathopen	\mathopen x
+\mathord	\mathord x
+\mathpunct	\mathpunct x
+\mathrel	\mathrel x
+\mathring	\mathring x
+\mathrlap	\mathrlap x
+\mathrm	\mathrm x
+\mathscr	\mathscr x
+\mathsf	\mathsf x
+\mathsterling	\mathsterling
+\mathstrut	\mathstrut
+\mathtt	\mathtt x
+\mathup	\mathup x
+\max	\max
+\mbox	\mbox{a}
+\measuredangle	\measuredangle
+\medspace	\medspace
+\mho	\mho
+\mid	\mid
+\middle	\left(x\middle|y\right)
+\min	\min
+\minuscolon	\minuscolon
+\minuscoloncolon	\minuscoloncolon
+\minuso	\minuso
+\mit	\mit
+\mkern	\mkern{1em}x
+\mod	\mod x
+\models	\models
+\mp	\mp
+\mskip	\mskip{1em}x
+\mspace	\mspace{1em}x
+\mu	\mu
+\multimap	\multimap
+\nLeftarrow	\nLeftarrow
+\nLeftrightarrow	\nLeftrightarrow
+\nRightarrow	\nRightarrow
+\nVDash	\nVDash
+\nVdash	\nVdash
+\nabla	\nabla
+\natnums	\natnums
+\natural	\natural
+\ncong	\ncong
+\ne	\ne
+\nearrow	\nearrow
+\neg	\neg
+\negmedspace	\negmedspace
+\negthickspace	\negthickspace
+\negthinspace	\negthinspace
+\neq	\neq
+\newcommand	\newcommand\a{x}\a
+\newline	\newline
+\nexists	\nexists
+\ngeq	\ngeq
+\ngeqq	\ngeqq
+\ngeqslant	\ngeqslant
+\ngtr	\ngtr
+\ni	\ni
+\nicefrac	\nicefrac{a}{b}
+\nleftarrow	\nleftarrow
+\nleftrightarrow	\nleftrightarrow
+\nleq	\nleq
+\nleqq	\nleqq
+\nleqslant	\nleqslant
+\nless	\nless
+\nmid	\nmid
+\nobreak	\nobreak
+\nobreakspace	\nobreakspace
+\nolimits	\sum\nolimits_i
+\nonumber	\nonumber
+\normalsize	\normalsize
+\not	\not x
+\notag	\notag
+\notin	\notin
+\notni	\notni
+\nparallel	\nparallel
+\nprec	\nprec
+\npreceq	\npreceq
+\nrightarrow	\nrightarrow
+\nshortmid	\nshortmid
+\nshortparallel	\nshortparallel
+\nsim	\nsim
+\nsubseteq	\nsubseteq
+\nsubseteqq	\nsubseteqq
+\nsucc	\nsucc
+\nsucceq	\nsucceq
+\nsupseteq	\nsupseteq
+\nsupseteqq	\nsupseteqq
+\ntriangleleft	\ntriangleleft
+\ntrianglelefteq	\ntrianglelefteq
+\ntriangleright	\ntriangleright
+\ntrianglerighteq	\ntrianglerighteq
+\nu	\nu
+\nvDash	\nvDash
+\nvdash	\nvdash
+\nwarrow	\nwarrow
+\o	\o
+\odot	\odot
+\oe	\oe
+\oiiint	\oiiint
+\oiint	\oiint
+\oint	\oint
+\omega	\omega
+\omicron	\omicron
+\ominus	\ominus
+\operatorname	\operatorname{a}
+\operatornamewithlimits	\operatornamewithlimits{a}
+\oplus	\oplus
+\origof	\origof
+\oslash	\oslash
+\otimes	\otimes
+\over	\over
+\overbrace	\overbrace x
+\overbracket	\overbracket x
+\overgroup	\overgroup x
+\overleftarrow	\overleftarrow x
+\overleftharpoon	\overleftharpoon x
+\overleftrightarrow	\overleftrightarrow x
+\overline	\overline x
+\overlinesegment	\overlinesegment x
+\overparen	\overparen x
+\overrightarrow	\overrightarrow x
+\overrightharpoon	\overrightharpoon x
+\overset	\overset{a}{b}
+\overunderset	\overunderset{a}{b}{c}
+\overwithdelims	\overwithdelims(){1pt}{1}{a}{b}
+\owns	\owns
+\parallel	\parallel
+\partial	\partial
+\perp	\perp
+\phantom	\phantom x
+\phase	\phase x
+\phi	\phi
+\pi	\pi
+\pitchfork	\pitchfork
+\plim	\plim
+\plusmn	\plusmn
+\pm	\pm
+\pmb	\pmb x
+\pmod	\pmod x
+\pod	\pod x
+\pounds	\pounds
+\prec	\prec
+\precapprox	\precapprox
+\preccurlyeq	\preccurlyeq
+\preceq	\preceq
+\precnapprox	\precnapprox
+\precneqq	\precneqq
+\precnsim	\precnsim
+\precsim	\precsim
+\prescript	\prescript{a}{b}{c}
+\prime	\prime
+\prod	\prod
+\projlim	\projlim
+\propto	\propto
+\providecommand	\providecommand\a{x}\a
+\psi	\psi
+\qquad	\qquad
+\quad	\quad
+\r	\text{\r a}
+\rArr	\rArr
+\rBrace	\rBrace
+\rVert	\rVert
+\raise	\raise{1em}x
+\raisebox	\raisebox{1em}{x}
+\rang	\rang
+\rangle	\rangle
+\rarr	\rarr
+\ratio	\ratio
+\rbrace	\rbrace
+\rbrack	\rbrack
+\rceil	\rceil
+\real	\real
+\reals	\reals
+\relax	\relax
+\renewcommand	\renewcommand\a{x}\a
+\restriction	\restriction
+\rfloor	\rfloor
+\rgroup	\rgroup
+\rhd	\rhd
+\rho	\rho
+\right	\left(x\right)
+\rightarrow	\rightarrow
+\rightarrowtail	\rightarrowtail
+\rightharpoondown	\rightharpoondown
+\rightharpoonup	\rightharpoonup
+\rightleftarrows	\rightleftarrows
+\rightleftharpoons	\rightleftharpoons
+\rightrightarrows	\rightrightarrows
+\rightsquigarrow	\rightsquigarrow
+\rightthreetimes	\rightthreetimes
+\risingdotseq	\risingdotseq
+\rlap	\rlap{a}
+\rm	\rm
+\rmoustache	\rmoustache
+\root	\root 3 \of x
+\rparen	\rparen
+\rq	\rq
+\rrbracket	\rrbracket
+\rtimes	\rtimes
+\rule	\rule{1em}{2em}
+\rvert	\rvert
+\scriptscriptstyle	\scriptscriptstyle
+\scriptsize	\scriptsize
+\scriptstyle	\scriptstyle
+\sdot	\sdot
+\searrow	\searrow
+\sec	\sec
+\sect	\sect
+\set	\set x
+\setminus	\setminus
+\sf	\sf
+\sh	\sh
+\sharp	\sharp
+\shortmid	\shortmid
+\shortparallel	\shortparallel
+\sideset	\sideset{a}{b}{c}
+\sigma	\sigma
+\sim	\sim
+\simcolon	\simcolon
+\simcoloncolon	\simcoloncolon
+\simeq	\simeq
+\sin	\sin
+\sinh	\sinh
+\sixptsize	\sixptsize
+\small	\small
+\smallfrown	\smallfrown
+\smallint	\smallint
+\smallsetminus	\smallsetminus
+\smallsmile	\smallsmile
+\smash	\smash x
+\smile	\smile
+\sout	\sout x
+\space	\space
+\spades	\spades
+\spadesuit	\spadesuit
+\sphericalangle	\sphericalangle
+\sqcap	\sqcap
+\sqcup	\sqcup
+\sqrt	\sqrt x
+\sqsubset	\sqsubset
+\sqsubseteq	\sqsubseteq
+\sqsupset	\sqsupset
+\sqsupseteq	\sqsupseteq
+\square	\square
+\ss	\ss
+\stackbin	\stackbin{a}{b}
+\stackrel	\stackrel{a}{b}
+\star	\star
+\strut	\strut
+\sub	\sub
+\sube	\sube
+\subset	\subset
+\subseteq	\subseteq
+\subseteqq	\subseteqq
+\subsetneq	\subsetneq
+\subsetneqq	\subsetneqq
+\substack	\substack{a}
+\succ	\succ
+\succapprox	\succapprox
+\succcurlyeq	\succcurlyeq
+\succeq	\succeq
+\succnapprox	\succnapprox
+\succneqq	\succneqq
+\succnsim	\succnsim
+\succsim	\succsim
+\sum	\sum
+\sup	\sup
+\supe	\supe
+\supset	\supset
+\supseteq	\supseteq
+\supseteqq	\supseteqq
+\supsetneq	\supsetneq
+\supsetneqq	\supsetneqq
+\surd	\surd
+\swarrow	\swarrow
+\symbf	\symbf x
+\symcal	\symcal x
+\symfrak	\symfrak x
+\symit	\symit x
+\symrm	\symrm x
+\symscr	\symscr x
+\symsf	\symsf x
+\symtt	\symtt x
+\symup	\symup x
+\tag	\tag{a}
+\tag*	\tag*{a}
+\tan	\tan
+\tanh	\tanh
+\tau	\tau
+\tbinom	\tbinom{a}{b}
+\text	\text{a}
+\textasciicircum	\textasciicircum
+\textasciitilde	\textasciitilde
+\textbackslash	\textbackslash
+\textbar	\textbar
+\textbardbl	\textbardbl
+\textbf	\textbf{a}
+\textbraceleft	\textbraceleft
+\textbraceright	\textbraceright
+\textcircled	\text{\textcircled a}
+\textcolor	\textcolor{red}{x}
+\textdagger	\textdagger
+\textdaggerdbl	\textdaggerdbl
+\textdegree	\textdegree
+\textdollar	\textdollar
+\textellipsis	\textellipsis
+\textemdash	\textemdash
+\textendash	\textendash
+\textgreater	\textgreater
+\textit	\textit{a}
+\textless	\textless
+\textmd	\textmd{a}
+\textnormal	\textnormal{a}
+\textquotedblleft	\textquotedblleft
+\textquotedblright	\textquotedblright
+\textquoteleft	\textquoteleft
+\textquoteright	\textquoteright
+\textregistered	\textregistered
+\textrm	\textrm{a}
+\textsf	\textsf{a}
+\textsterling	\textsterling
+\textstyle	\textstyle
+\texttt	\texttt{a}
+\textunderscore	\textunderscore
+\textup	\textup{a}
+\tfrac	\tfrac{a}{b}
+\tg	\tg
+\th	\th
+\therefore	\therefore
+\theta	\theta
+\thetasym	\thetasym
+\thickapprox	\thickapprox
+\thicksim	\thicksim
+\thickspace	\thickspace
+\thinspace	\thinspace
+\tilde	\tilde x
+\times	\times
+\tiny	\tiny
+\to	\to
+\top	\top
+\triangle	\triangle
+\triangledown	\triangledown
+\triangleleft	\triangleleft
+\trianglelefteq	\trianglelefteq
+\triangleq	\triangleq
+\triangleright	\triangleright
+\trianglerighteq	\trianglerighteq
+\tt	\tt
+\twoheadleftarrow	\twoheadleftarrow
+\twoheadrightarrow	\twoheadrightarrow
+\u	\text{\u a}
+\uArr	\uArr
+\uarr	\uarr
+\ulcorner	\ulcorner
+\underbar	\underbar x
+\underbrace	\underbrace x
+\underbracket	\underbracket x
+\undergroup	\undergroup x
+\underleftarrow	\underleftarrow x
+\underleftrightarrow	\underleftrightarrow x
+\underline	\underline x
+\underlinesegment	\underlinesegment x
+\underparen	\underparen x
+\underrightarrow	\underrightarrow x
+\underset	\underset{a}{b}
+\unicode	\unicode{x41}
+\unlhd	\unlhd
+\unrhd	\unrhd
+\uparrow	\uparrow
+\updownarrow	\updownarrow
+\upharpoonleft	\upharpoonleft
+\upharpoonright	\upharpoonright
+\uplus	\uplus
+\upsilon	\upsilon
+\upuparrows	\upuparrows
+\urcorner	\urcorner
+\utilde	\utilde x
+\v	\text{\v a}
+\vDash	\vDash
+\varDelta	\varDelta
+\varGamma	\varGamma
+\varLambda	\varLambda
+\varOmega	\varOmega
+\varPhi	\varPhi
+\varPi	\varPi
+\varPsi	\varPsi
+\varSigma	\varSigma
+\varTheta	\varTheta
+\varUpsilon	\varUpsilon
+\varXi	\varXi
+\varepsilon	\varepsilon
+\varinjlim	\varinjlim
+\varkappa	\varkappa
+\varliminf	\varliminf
+\varlimsup	\varlimsup
+\varnothing	\varnothing
+\varphi	\varphi
+\varpi	\varpi
+\varprojlim	\varprojlim
+\varpropto	\varpropto
+\varrho	\varrho
+\varsigma	\varsigma
+\varsubsetneq	\varsubsetneq
+\varsubsetneqq	\varsubsetneqq
+\varsupsetneq	\varsupsetneq
+\varsupsetneqq	\varsupsetneqq
+\vartheta	\vartheta
+\vartriangle	\vartriangle
+\vartriangleleft	\vartriangleleft
+\vartriangleright	\vartriangleright
+\vcentcolon	\vcentcolon
+\vcenter	\vcenter x
+\vdash	\vdash
+\vdots	\vdots
+\vec	\vec x
+\vee	\vee
+\veebar	\veebar
+\verb	\verb\a{x}\a
+\vert	\vert
+\vphantom	\vphantom x
+\wedge	\wedge
+\weierp	\weierp
+\widecheck	\widecheck x
+\widehat	\widehat x
+\wideparen	\wideparen x
+\widetilde	\widetilde x
+\wp	\wp
+\wr	\wr
+\xLeftarrow	\xLeftarrow x
+\xLeftrightarrow	\xLeftrightarrow x
+\xLongleftarrow	\xLongleftarrow x
+\xLongrightarrow	\xLongrightarrow x
+\xRightarrow	\xRightarrow x
+\xcancel	\xcancel x
+\xhookleftarrow	\xhookleftarrow x
+\xhookrightarrow	\xhookrightarrow x
+\xi	\xi
+\xleftarrow	\xleftarrow x
+\xleftharpoondown	\xleftharpoondown x
+\xleftharpoonup	\xleftharpoonup x
+\xleftrightarrow	\xleftrightarrow x
+\xleftrightharpoons	\xleftrightharpoons x
+\xlongequal	\xlongequal x
+\xlongleftarrow	\xlongleftarrow x
+\xlongrightarrow	\xlongrightarrow x
+\xmapsto	\xmapsto x
+\xrightarrow	\xrightarrow x
+\xrightharpoondown	\xrightharpoondown x
+\xrightharpoonup	\xrightharpoonup x
+\xrightleftharpoons	\xrightleftharpoons x
+\xtofrom	\xtofrom x
+\xtwoheadleftarrow	\xtwoheadleftarrow x
+\xtwoheadrightarrow	\xtwoheadrightarrow x
+\yen	\yen
+\zeta	\zeta
+\{	\{
+\}	\}
+\~	\text{\~a}
+{Bmatrix*}	\begin{Bmatrix*}a\end{Bmatrix*}
+{Bmatrix}	\begin{Bmatrix}a\end{Bmatrix}
+{CD}	\begin{CD}a\end{CD}
+{Vmatrix*}	\begin{Vmatrix*}a\end{Vmatrix*}
+{Vmatrix}	\begin{Vmatrix}a\end{Vmatrix}
+{align*}	\begin{align*}a\end{align*}
+{alignat*}	\begin{alignat*}{c}a\end{alignat*}
+{alignat}	\begin{alignat}{c}a\end{alignat}
+{alignedat}	\begin{alignedat}{c}a\end{alignedat}
+{aligned}	\begin{aligned}a\end{aligned}
+{align}	\begin{align}a\end{align}
+{array}	\begin{array}{c}a\end{array}
+{bmatrix*}	\begin{bmatrix*}a\end{bmatrix*}
+{bmatrix}	\begin{bmatrix}a\end{bmatrix}
+{cases}	\begin{cases}a\end{cases}
+{darray}	\begin{darray}{c}a\end{darray}
+{dcases}	\begin{dcases}a\end{dcases}
+{displaymath}	\begin{displaymath}a\end{displaymath}
+{drcases}	\begin{drcases}a\end{drcases}
+{eqnarray*}	\begin{eqnarray*}a\end{eqnarray*}
+{eqnarray}	\begin{eqnarray}a\end{eqnarray}
+{equation*}	\begin{equation*}a\end{equation*}
+{equation}	\begin{equation}a\end{equation}
+{flalign*}	\begin{flalign*}a\end{flalign*}
+{flalign}	\begin{flalign}a\end{flalign}
+{gather*}	\begin{gather*}a\end{gather*}
+{gathered}	\begin{gathered}a\end{gathered}
+{gather}	\begin{gather}a\end{gather}
+{math}	\begin{math}a\end{math}
+{matrix*}	\begin{matrix*}a\end{matrix*}
+{matrix}	\begin{matrix}a\end{matrix}
+{multline*}	\begin{multline*}a\end{multline*}
+{multlined}	\begin{multlined}a\end{multlined}
+{multline}	\begin{multline}a\end{multline}
+{pmatrix*}	\begin{pmatrix*}a\end{pmatrix*}
+{pmatrix}	\begin{pmatrix}a\end{pmatrix}
+{psmallmatrix}	\begin{psmallmatrix}a\end{psmallmatrix}
+{rcases}	\begin{rcases}a\end{rcases}
+{smallmatrix}	\begin{smallmatrix}a\end{smallmatrix}
+{split}	\begin{split}a\end{split}
+{subarray}	\begin{subarray}{c}a\end{subarray}
+{vmatrix*}	\begin{vmatrix*}a\end{vmatrix*}
+{vmatrix}	\begin{vmatrix}a\end{vmatrix}
+{xalignat*}	\begin{xalignat*}{c}a\end{xalignat*}
+{xalignat}	\begin{xalignat}{c}a\end{xalignat}
+{xxalignat}	\begin{xxalignat}{c}a\end{xxalignat}
+\C	-
+\Coppa	-
+\Koppa	-
+\LeftArrow	-
+\Newextarrow	-
+\Q	-
+\Rule	-
+\Sampi	-
+\Space	-
+\Stigma	-
+\and	-
+\ang	-
+\array	-
+\bbox	-
+\bfseries	-
+\bigominus	-
+\bigoslash	-
+\cancelto	-
+\cases	-
+\ce	-
+\cee	-
+\cf	-
+\class	-
+\cline	-
+\coppa	-
+\cssId	-
+\definecolor	-
+\displaylines	-
+\edef	-
+\else	-
+\em	-
+\enclose	-
+\eqalign	-
+\eqalignno	-
+\eqref	-
+\expandafter	-
+\fi	-
+\futurelet	-
+\gdef	-
+\geneuro	-
+\geneuronarrow	-
+\geneurowide	-
+\global	-
+\hfil	-
+\hfill	-
+\href	-
+\htmlClass	-
+\htmlData	-
+\htmlId	-
+\htmlStyle	-
+\if	-
+\ifmode	-
+\ifx	-
+\includegraphics	-
+\itshape	-
+\koppa	-
+\label	-
+\leftroot	-
+\leqalignno	-
+\long	-
+\mathreflectbox	-
+\mathtip	-
+\matrix	-
+\md	-
+\mdseries	-
+\mmlToken	-
+\moveleft	-
+\moveright	-
+\multicolumn	-
+\newenvironment	-
+\noexpand	-
+\normalfont	-
+\officialeuro	-
+\oldstyle	-
+\or	-
+\pagecolor	-
+\part	-
+\pmatrix	-
+\pu	-
+\ref	-
+\reflectbox	-
+\renewenvironment	-
+\require	-
+\rotatebox	-
+\sampi	-
+\sc	-
+\scalebox	-
+\scr	-
+\setlength	-
+\shoveleft	-
+\shoveright	-
+\skew	-
+\skip	-
+\sl	-
+\smiley	-
+\stigma	-
+\style	-
+\textsc	-
+\textsl	-
+\texttip	-
+\textvisiblespace	-
+\toggle	-
+\up	-
+\uproot	-
+\upshape	-
+\url	-
+\varcoppa	-
+\varstigma	-
+\vbox	-
+\vfil	-
+\vfill	-
+\vline	-
+\vtop	-
+\xdef	-
+{cases*}	-
+{indentalign}	-
+{multiline}	-
+{numcases}	-
+{picture}	-
+{prooftree}	-

@@ -994,12 +994,12 @@ public sealed class YamlWriterTests
             "\t2\n", ".inf", "-.INF", ".NaN", "NaN", "nan", "-NaN", "+Infinity", "-infinity", " Infinity ", "INFINITY", "Inf", "-Inf", "~",
             "true", " true", "FALSE ", "yes", "250m", "768Mi", "--port=8080", "3.18.7", "2001-12-14", "2001-12-14t21:59:43.10-05:00",
             "12:30", "1,000", "0.5%", "oscar", "TCP", "tango", "name", "a b", "1 2", "<<", "<", "1e", "e1", "0x", "-", "∞", "-∞",
-            "\u00a0NaN", "NaN\u00a0", "\u2003Infinity", "\u000BNaN\u000C", "+nan", "- NaN", "NaN NaN", "Infinityx",
+            "\u00a0NaN", "NaN\u00a0", "\u2003Infinity", "\u000BNaN\u000C", "+nan", "- NaN", "NaN NaN", "Infinityx", "1.\0", "1 \0\0", "-.inf\0", "NaN\0", "true\0", "2001-12-14\0",
         };
 
         // Every text of up to three characters that starts like a number, from the characters of the numbers and others
         const string Starts = "019+-._~ ";
-        const string Characters = "019+-._eExobfinyaINTm:% ";
+        const string Characters = "019+-._eExobfinyaINTm:% \0";
         foreach (var first in Starts)
         {
             texts.Add(first.ToString());

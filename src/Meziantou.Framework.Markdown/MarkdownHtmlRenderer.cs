@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Meziantou.Framework.Markdown.Mathematics;
 using Meziantou.Framework.Markdown.Parsing;
 using GreenNode = Meziantou.Framework.Language.InternalSyntax.GreenNode;
 using GreenToken = Meziantou.Framework.Language.InternalSyntax.SyntaxToken;
@@ -44,6 +45,7 @@ public static class MarkdownHtmlRenderer
     /// <param name="tree">The document.</param>
     /// <param name="options">How to write the HTML, or <see langword="null"/> for <see cref="MarkdownHtmlRendererOptions.Default"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="tree"/> is <see langword="null"/>.</exception>
+    /// <exception cref="MarkdownMathException">A formula has LaTeX that is not supported, with <see cref="MarkdownMathRendering.MathMLStrict"/>.</exception>
     public static string ToHtml(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options) => Render(tree, options, plainText: false);
 
     // The HTML, or the plain text: the text of the HTML, without its tags and its HTML, and not escaped
@@ -125,25 +127,34 @@ public static class MarkdownHtmlRenderer
     private static Writer Write(MarkdownSyntaxTree tree, MarkdownHtmlRendererOptions? options, bool plainText, bool unreferencedFootnotes = false)
     {
         var writer = new Writer(tree.GetText().Length, tree.Options, options ?? MarkdownHtmlRendererOptions.Default) { PlainText = plainText, WritesUnreferencedFootnotes = unreferencedFootnotes };
-        writer.CollectAllAttributes(tree);
-
-        if (options?.PragmaLines is true && !plainText)
+        try
         {
-            writer.CollectPragmaLines(tree);
-        }
+            writer.CollectAllAttributes(tree);
 
-        writer.WriteBlocks(tree.GetRoot().Blocks);
-        if (tree.Options.Extensions.HasFlag(MarkdownExtensions.Footnotes))
+            if (options?.PragmaLines is true && !plainText)
+            {
+                writer.CollectPragmaLines(tree);
+            }
+
+            writer.WriteBlocks(tree.GetRoot().Blocks);
+            if (tree.Options.Extensions.HasFlag(MarkdownExtensions.Footnotes))
+            {
+                writer.WriteFootnotes(tree.GetRoot());
+            }
+
+            if (plainText)
+            {
+                writer.EndLine();
+            }
+
+            return writer;
+        }
+        catch
         {
-            writer.WriteFootnotes(tree.GetRoot());
+            // A node renderer or a formula can throw: the caller does not get the writer to dispose
+            writer.Dispose();
+            throw;
         }
-
-        if (plainText)
-        {
-            writer.EndLine();
-        }
-
-        return writer;
     }
 
     internal sealed class Writer(int sourceLength, MarkdownParseOptions options, MarkdownHtmlRendererOptions rendererOptions) : IDisposable
@@ -1182,6 +1193,12 @@ public static class MarkdownHtmlRenderer
                     break;
                 }
 
+                case MarkdownMathBlockSyntax math when WritesMathML:
+                    Cr();
+                    WriteMathML(math, math.Math, block: true);
+                    Cr();
+                    break;
+
                 case MarkdownMathBlockSyntax math:
                     Cr();
                     Markup.Append("<div");
@@ -1791,7 +1808,7 @@ public static class MarkdownHtmlRenderer
                         _ => "",
                     });
                     Markup.Append('>');
-                    _output.Append(RenderCell(cell.Content));
+                    _output.Append(RenderCell(cell));
                     AppendPlainTextCellSeparator();
                     Markup.Append("</").Append(tag).Append(">\n");
                 }
@@ -1812,13 +1829,37 @@ public static class MarkdownHtmlRenderer
             Markup.Append("</table>\n");
         }
 
-        private string RenderCell(MarkdownSyntaxTree content)
+        private bool WritesMathML => !PlainText && rendererOptions.MathRendering is not MarkdownMathRendering.Latex;
+
+        // The formula is converted before it is written
+        private void WriteMathML(MarkdownSyntaxNode node, string math, bool block)
         {
+            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block);
+            Markup.Append("<math");
+            AppendAttributes(node, leadingClasses: "math", renderedAttributes: MathAttributes);
+            Markup.Append(block ? " display=\"block\">" : ">");
+            foreach (var child in nodes)
+            {
+                MathMLWriter.Write(this, child);
+            }
+
+            Markup.Append("</math>");
+        }
+
+        private string RenderCell(MarkdownGridTableCell cell)
+        {
+            var content = cell.Content;
+
             // The footnotes of the document, which the references of the cell are numbered with, are found once for all the cells
             using var writer = new Writer(content.GetText().Length, content.Options, rendererOptions) { PlainText = PlainText, _footnotes = _footnotes };
             try
             {
                 return RenderCell(writer, content);
+            }
+            catch (MarkdownMathException ex) when (ex.Math is not null)
+            {
+                // The span of the formula is in the text of the cell
+                throw new MarkdownMathException(ex.Message, ex.Math, ex.MathPosition, cell.MapSpan(ex.FormulaSpan), ex);
             }
             finally
             {
@@ -2222,6 +2263,10 @@ public static class MarkdownHtmlRenderer
                     break;
                 }
 
+                case MarkdownMathInlineSyntax math when WritesMathML:
+                    WriteMathML(math, math.Math, block: false);
+                    break;
+
                 case MarkdownMathInlineSyntax math:
                     Markup.Append("<span");
                     AppendAttributes(math, leadingClasses: "math");
@@ -2278,6 +2323,8 @@ public static class MarkdownHtmlRenderer
 
         // The attributes that the renderer writes for an image and for a link, which generic attributes cannot write again
         private static readonly string[] ImageAttributes = ["src", "alt"];
+
+        private static readonly string[] MathAttributes = ["display", "xmlns"];
         private static readonly string[] FrameAttributes = ["src"];
         private static readonly string[] ImageAttributesWithTitle = ["src", "alt", "title"];
         private static readonly string[] LinkAttributes = ["href"];

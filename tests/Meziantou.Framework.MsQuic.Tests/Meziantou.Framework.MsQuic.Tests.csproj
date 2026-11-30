@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../common/QuicTestHelpers.cs" Link="QuicTestHelpers.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.MsQuic/Meziantou.Framework.MsQuic.csproj" />
   </ItemGroup>
 

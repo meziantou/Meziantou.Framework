@@ -445,6 +445,41 @@ public sealed class WebSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task WebSocketStream_CloseFrameReceivedWhileTheEventLoopSendsAMessage_ClosesAbnormally()
+    {
+        using var connection = new CloseDuringSendConnection();
+        var context = CreateContext(new StubLoader
+        {
+            Respond = request => new DocumentResource(ReadOnlyMemory<byte>.Empty)
+            {
+                StatusCode = 101,
+                Headers =
+                [
+                    new("Upgrade", "websocket"),
+                    new("Connection", "Upgrade"),
+                    new("Sec-WebSocket-Accept", WebSocketHandshake.ComputeAccept(request.Headers.Single(header => header.Key == "Sec-WebSocket-Key").Value)),
+                ],
+                Connection = connection,
+            },
+        });
+
+        var document = Load(context, """
+            <script>
+              (async () => {
+                const wss = new WebSocketStream('ws://example.com/');
+                const { writable } = await wss.opened;
+                const write = writable.getWriter().write(new Uint8Array(100));
+                const closed = await wss.closed.then(() => 'clean', e => e.constructor.name);
+                document.title = closed + '|' + await write.then(() => 'sent', e => e.name);
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        await WaitUntilAsync(() => document.Title.Length > 0, () => document.Title);
+        Assert.Equal("WebSocketError|InvalidStateError", document.Title);
+    }
+
+    [Fact]
     public async Task WebSocketStream_CloseSendsTheCodeAndTheReason()
     {
         using var server = new LoopbackServer();
@@ -653,6 +688,66 @@ public sealed class WebSocketTests : IDisposable
     }
 
     private sealed record HandshakeRequest(string RequestLine, Dictionary<string, string> Headers);
+
+    /// <summary>
+    /// A connection whose server sends a Close frame when a message is being sent, and reads the message once the Close frame is
+    /// processed. <see cref="WriteAsync(ReadOnlyMemory{byte}, CancellationToken)"/> holds the event loop meanwhile, as if its thread
+    /// was preempted before it knows whether the message is sent.
+    /// </summary>
+    private sealed class CloseDuringSendConnection : Stream, IWebSocketReceiveFlowControl
+    {
+        private readonly TaskCompletionSource _closeFrameSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _closeFrameProcessed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private byte[] _bytes = [0x88, 0x00];
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await _closeFrameSent.Task.ConfigureAwait(false);
+            var count = Math.Min(buffer.Length, _bytes.Length);
+            _bytes.AsSpan(0, count).CopyTo(buffer.Span);
+            _bytes = _bytes[count..];
+            return count;
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _closeFrameSent.TrySetResult();
+
+            // The frame must not be processed while the event loop is in this call, so the delay elapses
+            SpinWait.SpinUntil(() => _closeFrameProcessed.Task.IsCompleted, TimeSpan.FromSeconds(1));
+            await _closeFrameProcessed.Task.ConfigureAwait(false);
+        }
+
+        void IWebSocketReceiveFlowControl.SetReceivePaused(bool paused)
+        {
+        }
+
+        void IWebSocketReceiveFlowControl.OnCloseFrameProcessed() => _closeFrameProcessed.TrySetResult();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 
     /// <summary>A loader that records the opening handshakes, and answers them with <see cref="Respond"/> (a network error by default).</summary>
     private sealed class StubLoader : DocumentLoader

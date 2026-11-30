@@ -3,6 +3,7 @@
 #   references. Updating the version of a dependency does not count.
 # - review:tests: the pull request deletes, renames, or removes or changes lines of a file of tests/. Adding files or
 #   lines does not count.
+# - review:public-api: the pull request adds, deletes, renames or modifies a file of ref/, whatever the change.
 # eng/detect-pr-review-labels.cs compares the merge commit of the pull request with the target branch.
 #
 # pull_request_target gives a token that can write labels on the pull requests from forks too. It runs the workflow and
@@ -82,6 +83,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HAS_NEW_DEPENDENCIES: ${{ steps.detect.outputs.dependencies }}
           HAS_CHANGED_TESTS: ${{ steps.detect.outputs.tests }}
+          HAS_CHANGED_PUBLIC_API: ${{ steps.detect.outputs.public_api }}
         run: |
           function Invoke-GitHubApi([string[]]$Arguments) {
             $output = gh api @Arguments
@@ -92,6 +94,7 @@ jobs:
           $labels = @(
             @{ Name = 'review:dependencies'; Detected = $env:HAS_NEW_DEPENDENCIES -eq 'true'; Color = 'd93f0b'; Description = 'The pull request adds a dependency' }
             @{ Name = 'review:tests'; Detected = $env:HAS_CHANGED_TESTS -eq 'true'; Color = 'fbca04'; Description = 'The pull request modifies or deletes existing tests' }
+            @{ Name = 'review:public-api'; Detected = $env:HAS_CHANGED_PUBLIC_API -eq 'true'; Color = '1d76db'; Description = 'The pull request changes the public API' }
           )
 
           $currentLabels = @(Invoke-GitHubApi @("repos/$env:REPOSITORY/issues/$env:PR_NUMBER/labels", '--paginate', '--jq', '.[].name'))

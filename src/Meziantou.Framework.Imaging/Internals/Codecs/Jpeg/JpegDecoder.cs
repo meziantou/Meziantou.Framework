@@ -739,6 +739,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
             ReleaseDecoderState();
             _inkConversion?.ReleaseLookupTables();
             ReleaseReferences();
+            RecycleHuffmanTables();
             _sink?.Dispose();
             _sink = null;
         }
@@ -764,6 +765,23 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         {
             component.Dispose();
         }
+    }
+
+    private void RecycleHuffmanTables()
+    {
+        // The scan that holds the lookups is released: nothing reads them anymore
+        foreach (var table in _dcTables)
+        {
+            table?.RecycleFastLookup();
+        }
+
+        foreach (var table in _acTables)
+        {
+            table?.RecycleFastLookup();
+        }
+
+        Array.Clear(_dcTables);
+        Array.Clear(_acTables);
     }
 
     /// <summary>Parses the tables of a DQT segment (T.81 B.2.4.1): precision 0 (8-bit) or 1 (16-bit), identifier 0-3, 64 nonzero values in zig-zag order.</summary>
@@ -985,7 +1003,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
                 quantization[scanComponent.Component.Index] = scanComponent.Quantization;
             }
 
-            _reconstruction = new JpegReconstruction(_components, _writers, quantization, _mcusY, JpegReconstruction.GetBatchRows(_workers, _mcusY), _context.CancellationToken);
+            _reconstruction = new JpegReconstruction(_components, _writers, quantization, _mcusY, GetBatchRows(), _context.CancellationToken);
         }
 
         _scan = _arithmetic
@@ -1347,7 +1365,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
     private void WriteCoefficients()
     {
         var scope = _context.Scope;
-        var batchRows = JpegReconstruction.GetBatchRows(_workers, _mcusY);
+        var batchRows = GetBatchRows();
         var bandCount = _workers > 1 ? JpegReconstruction.GetPlaneBands(batchRows, _mcusY) : Math.Min(3, _mcusY);
         foreach (var component in _components)
         {
@@ -1359,7 +1377,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         if (_workers > 1)
         {
             var quantization = Array.ConvertAll(_components, component => component.LatchedQuantization!);
-            var reconstruction = new JpegReconstruction(_components, _writers, quantization, _mcusY, JpegReconstruction.GetBatchRows(_workers, _mcusY), _context.CancellationToken);
+            var reconstruction = new JpegReconstruction(_components, _writers, quantization, _mcusY, GetBatchRows(), _context.CancellationToken);
             for (var row = 0; row < _mcusY; row = reconstruction.TransformedRows)
             {
                 reconstruction.Reconstruct(Math.Min(_mcusY, row + batchRows));
@@ -1405,6 +1423,17 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         _writers = [];
     }
 
+    private int GetBatchRows()
+    {
+        var blocks = 0L;
+        foreach (var component in _components)
+        {
+            blocks = Math.Max(blocks, (long)component.HorizontalSampling * component.VerticalSampling);
+        }
+
+        return JpegReconstruction.GetBatchRows(_workers, _mcusY, _mcusX * blocks * 64 * sizeof(short));
+    }
+
     private void AllocateDecoderState(bool streaming)
     {
         // The frames of a hierarchical image keep full planes, which become the reference of the next frame
@@ -1415,7 +1444,7 @@ internal sealed class JpegDecoder : JpegDecodeObserver, IPartialFrameRenderer
         // Several workers transform the blocks of a streamed Huffman-coded frame from a ring of coefficients, and write the
         // rows of the frames coded in several scans
         var deferred = streaming && _workers > 1 && !_arithmetic;
-        var batchRows = JpegReconstruction.GetBatchRows(_workers, _mcusY);
+        var batchRows = GetBatchRows();
         var bandCount = !streaming ? _mcusY : deferred ? JpegReconstruction.GetPlaneBands(batchRows, _mcusY) : Math.Min(3, _mcusY);
         foreach (var component in _components)
         {

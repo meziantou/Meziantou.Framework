@@ -100,6 +100,13 @@ internal static class WasiHttpSyntax
                 port = rest[1..];
             }
 
+            // IPAddress.TryParse accepts any character in the zone of the address (the text after the %)
+            foreach (var c in host)
+            {
+                if (!IsUnreservedOrSubDelimiter(c) && c is not (':' or '%'))
+                    return false;
+            }
+
             if (!System.Net.IPAddress.TryParse(host, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
                 return false;
         }

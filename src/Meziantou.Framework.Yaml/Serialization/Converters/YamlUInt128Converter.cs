@@ -11,8 +11,7 @@ internal sealed class YamlUInt128Converter : YamlConverter<UInt128>
             throw YamlThrowHelper.ThrowExpectedScalar(reader);
         }
 
-        var text = reader.ScalarValue;
-        if (!UInt128.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
+        if (!YamlScalar.TryParseUInt128(reader, out var result))
         {
             throw YamlThrowHelper.ThrowInvalidUInt128Scalar(reader);
         }

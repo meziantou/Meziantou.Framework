@@ -853,7 +853,7 @@ public partial class Document : Node
                     shadowRoot.CustomElementRegistryStorage = CustomElementRegistry.GetEffectiveGlobal(CustomElementRegistryStorage);
                 }
             }
-            else if (inclusiveDescendant is Element adoptedElement)
+            else if (inclusiveDescendant is Element { KeepsCustomElementRegistryNull: false } adoptedElement)
             {
                 if (registry is null || !registry.IsScoped)
                 {

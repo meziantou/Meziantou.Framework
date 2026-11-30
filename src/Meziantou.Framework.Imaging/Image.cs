@@ -480,9 +480,14 @@ public abstract partial class Image : IDisposable
     /// <exception cref="InvalidOperationException">A pixel lease is active (for example, <c>Dispose</c> is called from a row callback).</exception>
     public void Dispose()
     {
-        if (Owner.Dispose())
+        try
         {
-            _disposed = true;
+            Owner.Dispose();
+        }
+        finally
+        {
+            // The release callback of wrapped memory may throw: the image is disposed anyway. It is not when a lease is active
+            _disposed = Owner.IsDisposed;
         }
 
         GC.SuppressFinalize(this);

@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-page, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 18 | 20 | 0 | 90% |
 | [Tentative](#tentative-tests) | 2 | 3 | 0 | 67% |
-| [Reftests](#reftests) | 225 | 231 | 0 | 97% |
+| [Reftests](#reftests) | 227 | 231 | 0 | 98% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **256** | **265** | **0** | **97%** |
+| **All** | **258** | **265** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 1
 - **TEST BUG**: 6
 
 ## Stable tests
@@ -229,8 +229,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`page-name-inline-block-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-inline-block-003-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-margin-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-001-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-margin-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-margin-002-print.html) | Pass | 1 / 1 |  |  |
-| [`page-name-multicol-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-001-print.html) | Fail | 0 / 1 | BUG | the named pages do not propagate through the multi-column containers and their column spanners: the forced page breaks around them give 4 pages |
-| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Fail | 0 / 1 | BUG | the named pages do not propagate through the multi-column containers and their column spanners: the forced page breaks around them give 4 pages |
+| [`page-name-multicol-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-001-print.html) | Pass | 1 / 1 |  |  |
+| [`page-name-multicol-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-multicol-002-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-orthogonal-writing-001-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-001-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-orthogonal-writing-002-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-002-print.html) | Pass | 1 / 1 |  |  |
 | [`page-name-orthogonal-writing-003-print.html`](https://wpt.fyi/results/css/css-page/page-name-orthogonal-writing-003-print.html) | Pass | 1 / 1 |  |  |

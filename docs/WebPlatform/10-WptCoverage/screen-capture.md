@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of screen-capture, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11 | 13 | 0 | 85% |
+| [Stable](#stable-tests) | 12 | 13 | 0 | 92% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **13** | **15** | **0** | **87%** |
+| **All** | **14** | **15** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -32,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getdisplaymedia-framerate.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-framerate.https.html) | Pass | 1 / 1 |  |  |
 | [`getdisplaymedia-restrictOwnAudio.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-restrictOwnAudio.https.html) | Pass | 3 / 3 |  |  |
 | [`getdisplaymedia-settings.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia-settings.https.html) | Pass | 2 / 2 |  |  |
-| [`getdisplaymedia.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia.https.html) | Fail | 79 / 80 | NOT IMPLEMENTED | 1 of 80 subtests: `getDisplayMedia()` does not restore the transient activation when it succeeds |
+| [`getdisplaymedia.https.html`](https://wpt.fyi/results/screen-capture/getdisplaymedia.https.html) | Pass | 80 / 80 |  |  |
 | [`historical.https.html`](https://wpt.fyi/results/screen-capture/historical.https.html) | Pass | 1 / 1 |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/screen-capture/idlharness.https.window.js) | Pass | 23 / 23 |  |  |
 | [`permissions-policy-audio+video.https.sub.html`](https://wpt.fyi/results/screen-capture/permissions-policy-audio+video.https.sub.html) | Pass | 5 / 5 |  |  |

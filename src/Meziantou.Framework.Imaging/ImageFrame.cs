@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
@@ -19,6 +21,11 @@ namespace Meziantou.Framework.Imaging;
 /// only during that callback. While a lease is active, disposing the image, structural edits, storage replacement and
 /// conflicting pixel access throw an <see cref="InvalidOperationException"/>. Rows are contiguous, but the frame as a
 /// whole is not guaranteed to be stored contiguously.
+/// </para>
+/// <para>
+/// The accesses that can write pixels (the row and byte callbacks, the setter of the indexer, custom pixel rows) remove the
+/// EXIF thumbnail of the image, which an edit makes stale, even when the callback only reads the pixels or throws. The getter
+/// of the indexer and the copies keep it.
 /// </para>
 /// </remarks>
 public abstract class ImageFrame
@@ -96,7 +103,7 @@ public abstract class ImageFrame
     public void ProcessPixelBytes(PixelBytesAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        using var lease = GetStorage().AcquireLease();
+        using var lease = AcquireWritableLease();
         action(new PixelBytesAccessor(lease.Storage, lease.Token, PixelFormat));
     }
 
@@ -110,7 +117,7 @@ public abstract class ImageFrame
         where TState : allows ref struct
     {
         ArgumentNullException.ThrowIfNull(action);
-        using var lease = GetStorage().AcquireLease();
+        using var lease = AcquireWritableLease();
         action(new PixelBytesAccessor(lease.Storage, lease.Token, PixelFormat), state);
     }
 
@@ -132,10 +139,7 @@ public abstract class ImageFrame
         var stride = RowStride.Resolve(strideInBytes, rowLength, nameof(strideInBytes), "bytes");
         RowStride.EnsureLength(destination.Length, stride, rowLength, storage.Height, nameof(destination), "bytes");
         using var lease = storage.AcquireLease();
-        for (var y = 0; y < storage.Height; y++)
-        {
-            lease.GetRowBytes(y).CopyTo(destination.Slice(RowStride.GetOffset(y, stride), rowLength));
-        }
+        lease.CopyRowsTo(destination, stride);
     }
 
     /// <summary>
@@ -167,6 +171,29 @@ public abstract class ImageFrame
         var width = storage.Width;
         var stride = RowStride.Resolve(strideInPixels, width, nameof(strideInPixels), "pixels");
         RowStride.EnsureLength(destination.Length, stride, width, storage.Height, nameof(destination), "pixels");
+        PixelStorage? copy = null;
+        try
+        {
+            ref var start = ref unsafe(Unsafe.As<TPixel, byte>(ref MemoryMarshal.GetReference(destination)));
+            if (storage.Overlaps(in start, (((storage.Height - 1) * stride) + width) * CustomPixels.GetSize<TPixel>(), out _))
+            {
+                // The destination shares bytes with the wrapped memory, and its pixels may be larger: the rows are read from a copy
+                copy = OwnerImage.Owner.Allocate(width, storage.Height, storage.BytesPerPixel, options: null, AllocationKind.Temporary);
+                using var leases = PixelLeasePair.Acquire(storage, copy);
+                leases.First.CopyTo(leases.Second);
+            }
+
+            CopyCustomPixels(copy ?? storage, format, destination, stride, width, options);
+        }
+        finally
+        {
+            copy?.Dispose();
+        }
+    }
+
+    private void CopyCustomPixels<TPixel>(PixelStorage storage, PixelFormat format, Span<TPixel> destination, long stride, int width, PixelConversionOptions? options)
+        where TPixel : unmanaged, ICustomPixel<TPixel>
+    {
         var sourceLength = storage.RowLength;
         if (format == PixelFormat)
         {
@@ -218,8 +245,8 @@ public abstract class ImageFrame
         var width = storage.Width;
         var rowLength = storage.RowLength;
         using var row = CustomPixels.RentRow(OwnerImage.Owner.Scope, width, CustomPixels.GetSize<TPixel>());
-        var pixels = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, TPixel>(row.Span))[..width];
-        using var lease = storage.AcquireLease();
+        var pixels = unsafe(MemoryMarshal.Cast<byte, TPixel>(row.Span))[..width];
+        using var lease = AcquireWritableLease();
         for (var y = 0; y < storage.Height; y++)
         {
             var bytes = lease.GetRowBytes(y)[..rowLength];
@@ -440,6 +467,17 @@ public abstract class ImageFrame
     /// what lies outside the source with <paramref name="fill"/> converted to the frame pixel format (geometry transactions).
     /// </summary>
     internal abstract void ExtendPixels(scoped in PixelLease source, scoped in PixelLease destination, Point origin, Rgba64 fill, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Leases the pixels for a caller that can write them: the EXIF thumbnail of the image, which the edit makes stale, is
+    /// removed first, so that it is never kept when the caller writes pixels, then throws.
+    /// </summary>
+    private protected PixelLease AcquireWritableLease()
+    {
+        var lease = GetStorage().AcquireLease();
+        OwnerImage.Metadata.RemoveStaleThumbnail();
+        return lease;
+    }
 
     /// <summary>Replaces the storage after a committed geometry transaction; the frame keeps its identity.</summary>
     /// <param name="storage">The replacement storage, owned by the same image.</param>

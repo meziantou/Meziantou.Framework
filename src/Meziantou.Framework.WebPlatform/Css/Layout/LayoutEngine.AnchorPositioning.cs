@@ -407,13 +407,13 @@ internal sealed partial class LayoutEngine
         if (anchor.LastLayoutFragment is not { } anchorFragment || positioned.Parent is not { } containingBlock)
             return false;
 
-        var rect = anchorFragment.GetRectInRoot();
+        var rect = MapToRoot(anchorFragment, anchorFragment.BorderBoxRect).Bounds;
         for (var ancestor = anchorFragment.Parent; ancestor is not null && !ReferenceEquals(ancestor, containingBlock); ancestor = ancestor.Parent)
         {
             if (ancestor is not BoxFragment { ClipsOverflow: true } clipper || ancestor.Parent is null)
                 continue;
 
-            var clip = clipper.OverflowClipRect.Translate(clipper.GetOffsetInRoot());
+            var clip = MapToRoot(clipper, clipper.OverflowClipRect).Bounds;
             var left = Math.Max(rect.Left, clip.Left);
             var top = Math.Max(rect.Top, clip.Top);
             var right = Math.Min(rect.Right, clip.Right);

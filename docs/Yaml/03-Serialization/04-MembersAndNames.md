@@ -17,7 +17,8 @@ By default, a key is the name of the property, such as `DisplayName`. Set [Prope
 | [YamlNamingPolicy.KebabCaseUpper](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.KebabCaseUpper) | `DISPLAY-NAME` |
 
 For another convention, derive a class from [YamlNamingPolicy](cref:Meziantou.Framework.Yaml.YamlNamingPolicy) and override [ConvertName](cref:Meziantou.Framework.Yaml.YamlNamingPolicy.ConvertName). [DictionaryKeyPolicy](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DictionaryKeyPolicy)
-converts the keys of dictionaries when writing; by default they are written unchanged.
+converts the keys of dictionaries when writing; by default they are written unchanged. Writing a dictionary throws a
+[YamlException](cref:Meziantou.Framework.Yaml.YamlException) when the policy converts two of its keys to the same one.
 
 [\[YamlNamingPolicy\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNamingPolicyAttribute) overrides the policy of the options for all the members of a type, or for one member:
 
@@ -128,5 +129,9 @@ internal enum Level
 }
 ```
 <!-- endref -->
+
+Two members cannot have the same name, ignoring the case, unless they have the same value: reading or writing such an enum
+throws an `InvalidOperationException`, and the source generator reports the `MFY027` diagnostic. This includes a name set
+with the attribute that is the name of a member without it.
 
 When reading, the name is matched ignoring the case, and a number is accepted as the numeric value of the member.

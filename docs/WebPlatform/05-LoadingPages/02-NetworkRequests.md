@@ -258,8 +258,9 @@ Assert.Equal(bytes, script.ContentBytes?.ToArray());
   upgraded: a site served over `http://localhost` by a test server loads its same-origin resources (e.g. the SVG sprites
   of its `<use>` elements) from the same origin.
 - The `Link` header of a page preloads (`preload`, `modulepreload`) and prefetches (`prefetch`) its resources. As in
-  Firefox, its `stylesheet` and `icon` links are requested, but the style sheet does not apply and the icon is not
-  rendered. The `Link` headers of the other responses (style sheets, images, scripts, fonts...) are ignored.
+  Firefox, its `stylesheet` links apply to the page, before the style sheets of its elements, and its `icon` links are
+  requested, but the icon is not rendered. The `Link` headers of the other responses (style sheets, images, scripts,
+  fonts...) are ignored.
 - The responses are stored in an HTTP cache shared by the browsing contexts of the loader, as in a browser: a fresh
   response is used without a request, a stale one is revalidated with `If-None-Match` and `If-Modified-Since`, and a stale
   response within its `stale-while-revalidate` window is used while a request revalidates it in the background. The

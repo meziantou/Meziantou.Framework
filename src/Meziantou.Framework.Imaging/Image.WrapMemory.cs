@@ -33,7 +33,9 @@ public abstract partial class Image
     /// <para>
     /// The caller must not use the memory while an operation of the image does, and must keep it valid until
     /// <paramref name="release"/> is invoked. Dispose the image to release the memory: the image has no finalizer. An
-    /// exception thrown by <paramref name="release"/> is thrown by the operation that released the memory.
+    /// exception thrown by <paramref name="release"/> is thrown by the operation that released the memory, once the operation
+    /// is complete: the image is disposed and all its memory is released, or the geometry change is applied to every frame
+    /// and the metadata. The callback is never invoked again.
     /// </para>
     /// <para>
     /// With a 16-bit or floating-point pixel type, a memory or a stride that is not aligned on the size of a component (2 or
@@ -156,6 +158,7 @@ public abstract partial class Image
         return stride;
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The image is returned to the caller.")]
     private static Image CreateWrapped(PixelFormat format, ImageConfiguration configuration, Size size, Memory<byte> memory, nint pointer, long stride, Action? release) => format switch
     {
         PixelFormat.Rgba32 => new Image<Rgba32>(configuration, size, memory, pointer, stride, release),
@@ -178,6 +181,8 @@ public abstract partial class Image
         PixelFormat.GrayHalf => new Image<GrayHalf>(configuration, size, memory, pointer, stride, release),
         PixelFormat.LaFloat => new Image<LaFloat>(configuration, size, memory, pointer, stride, release),
         PixelFormat.LaHalf => new Image<LaHalf>(configuration, size, memory, pointer, stride, release),
+        PixelFormat.Cmyk32 => new Image<Cmyk32>(configuration, size, memory, pointer, stride, release),
+        PixelFormat.Cmyk64 => new Image<Cmyk64>(configuration, size, memory, pointer, stride, release),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, "The pixel format is not supported."),
     };
 }

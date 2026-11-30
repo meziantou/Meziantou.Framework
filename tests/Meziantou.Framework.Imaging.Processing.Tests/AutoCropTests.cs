@@ -1228,6 +1228,29 @@ public sealed class AutoCropTests
     }
 
     /// <summary>Everything a read-only analysis or a failed auto-crop must preserve.</summary>
+    [Theory]
+    [InlineData(CropEnergy.Edges)]
+    [InlineData(CropEnergy.Saliency)]
+    public void SuggestCrop_OfTheWholeCanvasAllocatesNothing(CropEnergy energy)
+    {
+        var options = new CropSuggestionOptions { Energy = energy };
+        using var image = new Image<Rgba32>(64, 64, new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 16384 } });
+        Assert.Equal(new Rectangle(0, 0, 64, 64), image.SuggestCrop(1, 1, options, Ct));
+        Assert.Equal(new Rectangle(0, 0, 64, 64), image.Frames[0].SuggestCrop(1, 1, options, Ct));
+        Assert.Throws<ImageResourceLimitException>(() => image.SuggestCrop(2, 1, options, Ct));
+
+        // The checks are the ones of the other crops
+        Assert.Throws<OperationCanceledException>(() => image.SuggestCrop(1, 1, options, new CancellationToken(canceled: true)));
+        image.Frames[0].ProcessPixelRows(_ => Assert.Throws<InvalidOperationException>(() => image.SuggestCrop(1, 1, options, Ct)));
+
+        using var floats = new Image<RgbaFloat>(4, 4);
+        floats.AppendFrame()[3, 2] = new RgbaFloat(0, float.NaN, 0, 1);
+        var whole = Assert.Throws<UnsupportedImageFeatureException>(() => floats.SuggestCrop(1, 1, options, Ct));
+        var other = Assert.Throws<UnsupportedImageFeatureException>(() => floats.SuggestCrop(2, 1, options, Ct));
+        Assert.Equal(other.Message, whole.Message);
+        Assert.Equal(new Rectangle(0, 0, 4, 4), floats.Frames[0].SuggestCrop(1, 1, options, Ct));
+    }
+
     #region SuggestCrop_KeepTheSubject
     [Fact]
     public void SuggestCrop_KeepTheSubject()

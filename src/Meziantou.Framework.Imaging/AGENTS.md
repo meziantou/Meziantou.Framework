@@ -417,6 +417,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change
     to the coefficient syntax or to its contexts must be made in both, and the round-trip tests catch a mismatch.
+  - The search costs the levels with the tables of `Av1CoefficientCosts`, computed from the distributions when the first
+    block of a transform size and a plane type of a superblock is costed. They are invalidated at the start of each
+    superblock: the distributions only change when the superblock is written, after its search. A search that adapts
+    them must invalidate the tables too.
   - A frame of a sequence that is not a key frame is an inter frame whose only reference is the previous frame
     (`LAST_FRAME`; every slot is refreshed by every frame). An inter block is written from the motion vector stack that
     `FindMvStack` builds, like a decoder: the stack reads which blocks of the frame are written, so the search marks
@@ -1056,10 +1060,11 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`No composite image`) from a load. `PsdStructureParser` walks the header, the color mode data (the color table of an
   indexed image; the duotone specification is skipped), the image resources (1005, 1039, 1047, 1057, 1058, 1060 read,
   their bytes charged to `MaxMetadataBytes` first; the others skipped), the layer and mask information up to the layer
-  count, then the image data, raw or PackBits (strict: a row gives exactly its bytes from exactly its stored count).
+  count, then the image data, raw, PackBits (strict: a row gives exactly its bytes from exactly its stored count) or ZIP
+  (one zlib datastream of every channel through `PngZlibInflater`, strict on the length and the checksum, with the
+  prediction of the depth; no reader but `psd-tools` reads it, ImageMagick and FFmpeg reject it).
   Version 2 (PSB) has 8-byte section lengths, 4-byte row counts and 8-byte lengths for the tagged blocks of
-  `PsdFormat.HasLargeLength`. The header walk stops at the layer count; a full scan decompresses every row; ZIP image
-  data stops a full scan at the compression field and is rejected by a load. A negative layer count, in the layer info
+  `PsdFormat.HasLargeLength`. The header walk stops at the layer count; a full scan decompresses every row. A negative layer count, in the layer info
   or in the `Lr16`/`Lr32`/`Layr` block after the global layer mask info (16 and 32-bit documents), makes the first channel
   after the color channels the alpha of the composite ("merged alpha"); the other extra channels (selections, spot
   colors) are skipped. The channels are stored one after the other, so `PsdDecoder` gathers them into a staging image of

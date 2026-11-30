@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,149 | 3,182 | 0 | 99% |
+| [Stable](#stable-tests) | 3,150 | 3,182 | 0 | 99% |
 | [Tentative](#tentative-tests) | 208 | 303 | 0 | 69% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,937** | **4,095** | **0** | **96%** |
+| **All** | **3,938** | **4,095** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 24
+- **BUG**: 23
 - **TEST BUG**: 14
 - **NOT IMPLEMENTED**: 112
 - **REQUIRES**: 7
@@ -917,7 +917,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/pixel-manipulation/2d.imageData.object.clamp.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.clamp.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.array.bounds.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.array.bounds.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.array.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.array.html) | Pass | 1 / 1 |  |  |
-| [`element/pixel-manipulation/2d.imageData.object.ctor.basics.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html) | Fail | 0 / 1 | BUG | `new ImageData(1 << 31, 1 << 31)` throws an `IndexSizeError`, while the test expects a `RangeError` |
+| [`element/pixel-manipulation/2d.imageData.object.ctor.basics.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.size.bounds.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.size.bounds.html) | Pass | 1 / 1 |  |  |
 | [`element/pixel-manipulation/2d.imageData.object.ctor.size.html`](https://wpt.fyi/results/html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.size.html) | Pass | 1 / 1 |  |  |

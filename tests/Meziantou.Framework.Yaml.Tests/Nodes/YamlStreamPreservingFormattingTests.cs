@@ -4,6 +4,42 @@ namespace Meziantou.Framework.Yaml.Tests.Nodes;
 
 public sealed class YamlStreamPreservingFormattingTests
 {
+    [Fact]
+    public void ChangedDocumentEnd_IsWritten()
+    {
+        var stream = YamlStream.Load(new StringReader("key: value\n"));
+        stream[0].DocumentEnd = new Meziantou.Framework.Yaml.Events.DocumentEnd(isImplicit: false);
+        Assert.Equal("key: value\n...\n", stream.ToStringPreservingFormatting().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ChangedTagDirectives_AreWritten()
+    {
+        const string Yaml = "---\nkey:   value # comment\n";
+        var stream = YamlStream.Load(new StringReader(Yaml));
+        var tags = stream[0].DocumentStart.Tags!;
+
+        // The text is written, then kept until the next change
+        Assert.Equal(Yaml, stream.ToStringPreservingFormatting());
+        tags.Add(new Meziantou.Framework.Yaml.Tokens.TagDirective("!custom!", "tag:example.com,2026:"));
+        Assert.Equal("%TAG !custom! tag:example.com,2026:\n---\nkey: value\n", stream.ToStringPreservingFormatting().ReplaceLineEndings("\n"));
+
+        tags[tags.Count - 1] = new Meziantou.Framework.Yaml.Tokens.TagDirective("!custom!", "tag:example.com,2027:");
+        Assert.Equal("%TAG !custom! tag:example.com,2027:\n---\nkey: value\n", stream.ToStringPreservingFormatting().ReplaceLineEndings("\n"));
+
+        // The directives are the ones of the text again
+        tags.Remove("!custom!");
+        Assert.Equal(Yaml, stream.ToStringPreservingFormatting());
+    }
+
+    [Fact]
+    public void RemovedTagDirective_IsNotWritten()
+    {
+        var stream = YamlStream.Load(new StringReader("%TAG !custom! tag:example.com,2026:\n---\nkey: value\n"));
+        stream[0].DocumentStart.Tags!.Remove("!custom!");
+        Assert.Equal("---\nkey: value\n", stream.ToStringPreservingFormatting().ReplaceLineEndings("\n"));
+    }
+
     private const string Source = """
         # Service definition
         name:   web    # the name

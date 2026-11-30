@@ -1,9 +1,6 @@
 {
   "shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html": {
-    "total": 1,
-    "failures": {
-      "offsetNode stays the input when the input type changes": "FAIL"
-    }
+    "total": 1
   },
   "shadow-dom/Document-caretPositionFromPoint.tentative.html": {
     "total": 14

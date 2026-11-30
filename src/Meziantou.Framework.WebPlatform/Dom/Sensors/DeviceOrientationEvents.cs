@@ -316,6 +316,9 @@ internal sealed class DeviceOrientationEventSource
     public static Task<PermissionState> RequestPermissions(string[] permissions)
     {
         var global = GlobalScope.Current ?? throw new InvalidOperationException("There is no current global object");
+        if (global is Window { Document.IsFullyActive: false })
+            return Task.FromException<PermissionState>(DomException.InvalidState("The document is not fully active"));
+
         var hasTransientActivation = global is Window { HasTransientActivation: true };
         var promise = new TaskCompletionSource<PermissionState>();
         global.QueueGlobalTask(() =>

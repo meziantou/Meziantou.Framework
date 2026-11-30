@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-contain, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 97 | 101 | 0 | 96% |
+| [Stable](#stable-tests) | 99 | 101 | 0 | 98% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 434 | 439 | 0 | 99% |
 | [Crash tests](#crash-tests) | 66 | 66 | 0 | 100% |
-| **All** | **597** | **606** | **0** | **99%** |
+| **All** | **599** | **606** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 8
+- **NOT IMPLEMENTED**: 6
 
 ## Stable tests
 
@@ -116,8 +116,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-with-top-layer-008.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-with-top-layer-008.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/document-element-computed-style.html`](https://wpt.fyi/results/css/css-contain/content-visibility/document-element-computed-style.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/inheritance.html`](https://wpt.fyi/results/css/css-contain/content-visibility/inheritance.html) | Pass | 2 / 2 |  |  |
-| [`content-visibility/media-events-deferred-in-skipped-iframe.html`](https://wpt.fyi/results/css/css-contain/content-visibility/media-events-deferred-in-skipped-iframe.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the deferral of the media events of the elements skipped by `content-visibility`: `volumechange` and `ratechange` are dispatched while the element (or its iframe) is skipped |
-| [`content-visibility/media-events-deferred-while-skipped.html`](https://wpt.fyi/results/css/css-contain/content-visibility/media-events-deferred-while-skipped.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the deferral of the media events of the elements skipped by `content-visibility`: `volumechange` and `ratechange` are dispatched while the element (or its iframe) is skipped |
+| [`content-visibility/media-events-deferred-in-skipped-iframe.html`](https://wpt.fyi/results/css/css-contain/content-visibility/media-events-deferred-in-skipped-iframe.html) | Pass | 1 / 1 |  |  |
+| [`content-visibility/media-events-deferred-while-skipped.html`](https://wpt.fyi/results/css/css-contain/content-visibility/media-events-deferred-while-skipped.html) | Pass | 2 / 2 |  |  |
 | [`content-visibility/media-events-not-deferred-for-auto.html`](https://wpt.fyi/results/css/css-contain/content-visibility/media-events-not-deferred-for-auto.html) | Pass | 1 / 1 |  |  |
 | [`content-visibility/parsing/content-visibility-computed.html`](https://wpt.fyi/results/css/css-contain/content-visibility/parsing/content-visibility-computed.html) | Pass | 3 / 3 |  |  |
 | [`content-visibility/parsing/content-visibility-invalid.html`](https://wpt.fyi/results/css/css-contain/content-visibility/parsing/content-visibility-invalid.html) | Pass | 5 / 5 |  |  |

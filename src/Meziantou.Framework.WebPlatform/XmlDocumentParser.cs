@@ -160,7 +160,14 @@ public static class XmlDocumentParser
         {
             if (node is Element element)
             {
-                element.CustomElementRegistry = element.HasAttribute("customelementregistry") ? null : element.ParentNode is Element parentElement ? parentElement.CustomElementRegistry : registry;
+                if (element.IsHtmlNamespace && element.HasAttributeNS(null, "customelementregistry"))
+                {
+                    element.KeepCustomElementRegistryNull();
+                }
+                else
+                {
+                    element.CustomElementRegistry = element.ParentNode is Element parentElement ? parentElement.CustomElementRegistry : registry;
+                }
             }
         }
 

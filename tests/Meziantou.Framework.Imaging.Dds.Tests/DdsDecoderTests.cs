@@ -36,6 +36,89 @@ public sealed class DdsDecoderTests
     }
 
     [Fact]
+    public void CollectionsChargeTheCopyOfTheirInput()
+    {
+        var data = DdsFileBuilder.Dx10(3, 1, 28, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }).Build();
+        var allocator = new CountingAllocator();
+        ImageConfiguration Create(long limit) => new() { BufferAllocator = allocator, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(data, Create(data.Length - 1)));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        Assert.Equal(0, allocator.Rentals);
+
+        // The copy needs no more than its length; a decode has its own limit
+        ImageCollection.Load(data, Create(data.Length)).Dispose();
+        var collection = ImageCollection.Load(data, Create(4096));
+        Assert.Equal(1, allocator.LiveBuffers);
+        using (var image = collection[0].Decode<Rgba32>())
+        {
+            Assert.Equal(new Rgba32(9, 10, 11, 12), image.Frames[0][2, 0]);
+        }
+
+        Assert.Equal(1, allocator.LiveBuffers);
+        collection.Dispose();
+        collection.Dispose();
+        Assert.Equal(0, allocator.LiveBuffers);
+
+        // The copy of a rejected input is returned
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(data.AsSpan(..^1), Create(data.Length)));
+        Assert.Equal(0, allocator.LiveBuffers);
+        Assert.Throws<UnknownImageFormatException>(() => ImageCollection.Load(ReadOnlySpan<byte>.Empty, Create(1)));
+    }
+
+    [Fact]
+    public void DisposingACollectionKeepsItsInputUntilTheDecodeEnds()
+    {
+        var data = DdsFileBuilder.Dx10(3, 1, 28, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }).Build();
+        var allocator = new CountingAllocator();
+        var collection = ImageCollection.Load(data, new ImageConfiguration { BufferAllocator = allocator });
+        var entry = collection[0];
+
+        // The allocator of the decode runs in the middle of it
+        var decoding = new CountingAllocator { OnRent = () =>
+        {
+            collection.Dispose();
+            Assert.Equal(1, allocator.LiveBuffers);
+        } };
+        try
+        {
+            using var image = entry.Decode<Rgba32>(new ImageDecodeOptions { Configuration = new ImageConfiguration { BufferAllocator = decoding } });
+            Assert.Equal(new Rgba32(9, 10, 11, 12), image.Frames[0][2, 0]);
+        }
+        catch (ObjectDisposedException)
+        {
+            // A decode may be interrupted by the disposal
+        }
+
+        Assert.True(decoding.Rentals > 0);
+        Assert.Equal(0, allocator.LiveBuffers);
+        Assert.Throws<ObjectDisposedException>(() => entry.Decode());
+    }
+
+    private sealed class CountingAllocator : ImageBufferAllocator
+    {
+        public Action? OnRent { get; init; }
+
+        public int Rentals { get; private set; }
+
+        public int LiveBuffers { get; private set; }
+
+        public override byte[] Rent(int length)
+        {
+            OnRent?.Invoke();
+            Rentals++;
+            LiveBuffers++;
+            return new byte[length];
+        }
+
+        public override void Return(byte[] buffer)
+        {
+            // A read after the return gives other pixels
+            buffer.AsSpan().Fill(0xCC);
+            LiveBuffers--;
+        }
+    }
+
+    [Fact]
     public void MipmapsAreEntriesOfACollection()
     {
         // 5x3, 2x1 and 1x1 levels of R8 texels

@@ -15,7 +15,7 @@ how long a frame stays valid, and how to access the pixels.
 | [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) | Yours: dispose it. Its entries are views; the images they decode are yours. |
 | Clones, extracted frames, images returned by a reader | Independent: they stay valid after the source image or the reader is disposed. |
 | Files, streams and spans given to [Load](cref:Meziantou.Framework.Imaging.Image.Load) and [Identify](cref:Meziantou.Framework.Imaging.Image.Identify) | Never kept: the library copies what it needs while loading, and never closes your stream. |
-| [MetadataBlob](cref:Meziantou.Framework.Imaging.Metadata.MetadataBlob), profiles, options, encoders, brushes, pens, paths | Immutable: share them freely. |
+| [MetadataBlob](cref:Meziantou.Framework.Imaging.Metadata.MetadataBlob), profiles, options, encoders, brushes, pens, paths | Immutable: share them freely. [MetadataBlob.Memory](cref:Meziantou.Framework.Imaging.Metadata.MetadataBlob.Memory) is a copy; read `Span` to copy nothing. |
 
 A frame becomes invalid when it is removed or replaced, or when its image is disposed: using it then throws an
 `ObjectDisposedException`. A geometry change does not invalidate it: after a resize, a frame reference still designates
@@ -170,6 +170,11 @@ public static void ProcessRentedBuffer(int width, int height)
   memory of the library and release yours. Frames you append are memory of the library too.
 - Keep your memory valid, and do not use it during an operation of the image, until the callback runs. Dispose the image
   to release it: an image has no finalizer.
+- An exception of the callback is thrown by the operation that released the memory, once it is complete: the image is
+  disposed and everything else is released, or the geometry change is applied to every frame and to the metadata. The
+  callback never runs again.
+- The destination of a copy ([CopyPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame{TPixel}.CopyPixelDataTo), [CopyPixelBytesTo](cref:Meziantou.Framework.Imaging.ImageFrame.CopyPixelBytesTo)) may overlap your
+  memory: it gets the pixels the frame had before the copy.
 - Your memory is not charged to [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes),
   and its content is used as it is.
 - The stride does not need to be a multiple of the pixel size. With a 16-bit or floating-point pixel format, a stride or

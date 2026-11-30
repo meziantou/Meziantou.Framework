@@ -64,7 +64,8 @@ fonts and text layouts: see [Fonts](../08-Text/02-Fonts.md).
 - Every limit must be positive; zero does not mean "unlimited". To lift a limit, set it to the largest value of its
   type (`int.MaxValue` or `long.MaxValue`).
 - [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes) bounds each owner separately. It is a safety bound, not a cap on the memory of the process:
-  bound the number of images you process at once too.
+  bound the number of images you process at once too. The copy of the data that an [ImageCollection](cref:Meziantou.Framework.Imaging.ImageCollection) or an
+  [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) keeps counts toward the limit of the collection; each decode of an entry has its own limit.
 - For forward-only parsing, [MaxEncodedBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxEncodedBytes) equal to the input length is enough; a header-only identification or
   `FrameLimit` may stop before that many bytes are examined.
 - TIFF, ICO, CUR and ANI loads from a synchronous path or seekable stream charge the cumulative bytes read, including

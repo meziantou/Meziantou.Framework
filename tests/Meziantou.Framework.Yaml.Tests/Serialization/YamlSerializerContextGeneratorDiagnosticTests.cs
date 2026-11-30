@@ -1202,6 +1202,46 @@ public class YamlSerializerContextGeneratorDiagnosticTests
     }
 
     [Theory]
+    [InlineData("Choice")]
+    [InlineData("Choice?")]
+    [InlineData("Choice[]")]
+    [InlineData("System.Collections.Generic.List<Choice>")]
+    [InlineData("System.Collections.Generic.Dictionary<Choice, int>")]
+    [InlineData("System.Collections.Generic.Dictionary<string, Choice>")]
+    [InlineData("Model<Choice>")]
+    [InlineData("Model<System.Collections.Generic.Queue<Choice?>>")]
+    public void MFY027_IsReported_WhenEnumNamesConflict(string type)
+    {
+        foreach (var members in new[] { "[YamlEnumMemberName(\"foo\")] First, [YamlEnumMemberName(\"FOO\")] Second", "[YamlEnumMemberName(\"second\")] First, Second" })
+        {
+            var diagnostic = Assert.Single(RunAnalyzer(CreateSource(members)), static diagnostic => diagnostic.Id == "MFY027");
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Contains("Choice", diagnostic.GetMessage());
+        }
+
+        Assert.DoesNotContain(RunAnalyzer(CreateSource("[YamlEnumMemberName(\"Second\")] First, [YamlEnumMemberName(\"First\")] Second, [YamlEnumMemberName(\"first\")] Alias = Second")), static diagnostic => diagnostic.Id == "MFY027");
+
+        string CreateSource(string members) => $$"""
+            using Meziantou.Framework.Yaml.Serialization;
+
+            public enum Choice
+            {
+                {{members}}
+            }
+
+            public sealed class Model<T>
+            {
+                public T? Value { get; set; }
+            }
+
+            [YamlSerializable(typeof({{type}}))]
+            internal partial class TestContext : YamlSerializerContext
+            {
+            }
+            """;
+    }
+
+    [Theory]
     [InlineData("[YamlDerivedType(typeof(Dog), \"one\")] [YamlDerivedType(typeof(Dog), \"two\")]", "the derived type 'Dog' is registered more than once")]
     [InlineData("[YamlDerivedType(typeof(Dog), \"pet\")] [YamlDerivedType(typeof(Cat), \"pet\")]", "the discriminator 'pet' is registered for both 'Dog' and 'Cat'")]
     [InlineData("[YamlDerivedType(typeof(Dog), Tag = \"!pet\")] [YamlDerivedType(typeof(Cat), Tag = \"!pet\")]", "the tag '!pet' is registered for both 'Dog' and 'Cat'")]

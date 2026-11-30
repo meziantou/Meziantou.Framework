@@ -372,6 +372,7 @@ public sealed partial class MediaDevices
             controller.DisplaySurfaceType = tracks[0].Settings.GetValueOrDefault("displaySurface") as string;
         }
 
+        _window.RestoreTransientActivation();
         result.TrySetResult(new MediaStream(_window, tracks));
         if (controller is not null)
         {

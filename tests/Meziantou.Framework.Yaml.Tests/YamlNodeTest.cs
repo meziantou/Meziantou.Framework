@@ -6,6 +6,75 @@ namespace Meziantou.Framework.Yaml.Tests;
 
 public class YamlNodeTest
 {
+    private static YamlMapping CreateIndexedMapping()
+    {
+        var mapping = new YamlMapping();
+        for (var i = 0; i < 9; i++)
+        {
+            mapping["key" + i] = new YamlValue(i);
+        }
+
+        Assert.True(mapping.ContainsKey("key0"));
+        return mapping;
+    }
+
+    [Fact]
+    public void Mapping_StringLookups_SeeTheChangedTextOfAKey()
+    {
+        var mapping = CreateIndexedMapping();
+        ((YamlValue)mapping[0].Key).Value = "renamed";
+
+        Assert.True(mapping.ContainsKey("renamed"));
+        Assert.False(mapping.ContainsKey("key0"));
+        Assert.True(mapping.TryGetValue("renamed", out var value));
+        Assert.Equal("0", ((YamlValue)value).Value);
+
+        mapping["renamed"] = new YamlValue("updated");
+        Assert.HasCount(9, mapping);
+
+        ((YamlValue)mapping[0].Key).Scalar = new Scalar("again");
+        Assert.False(mapping.Remove("renamed"));
+        Assert.True(mapping.Remove("again"));
+        Assert.HasCount(8, mapping);
+    }
+
+    [Fact]
+    public void Mapping_StringLookups_SeeTheChangedTextOfAnAddedKey()
+    {
+        var mapping = CreateIndexedMapping();
+        var key = new YamlValue("added");
+        mapping.Add(key, new YamlValue(1));
+        Assert.True(mapping.ContainsKey("added"));
+
+        key.Value = "key0";
+        Assert.False(mapping.ContainsKey("added"));
+        Assert.Equal("0", ((YamlValue)mapping["key0"]!).Value);
+
+        mapping.RemoveAt(0);
+        Assert.Equal("1", ((YamlValue)mapping["key0"]!).Value);
+    }
+
+    [Fact]
+    public void Mapping_StringLookups_SeeTheChangedTextOfAKeyOfTwoMappings()
+    {
+        var first = CreateIndexedMapping();
+        var second = new YamlMapping();
+        foreach (var entry in first)
+        {
+            second.Add(entry.Key, new YamlValue("second"));
+        }
+
+        Assert.True(second.ContainsKey("key0"));
+        ((YamlValue)first[0].Key).Value = "renamed";
+
+        foreach (var mapping in new[] { first, second })
+        {
+            Assert.True(mapping.ContainsKey("renamed"));
+            Assert.False(mapping.ContainsKey("key0"));
+            Assert.True(mapping.ContainsKey("key1"));
+        }
+    }
+
     [Fact]
     public void ReadmeExample_Load()
     {

@@ -970,6 +970,11 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@mixin --m(--c) { color: var(--c, green); } #target { color: red; @apply --m; }", "color", "rgb(0, 128, 0)")] // A missing argument is the guaranteed-invalid value
     [InlineData("@mixin --m() { color: red; } #target { color: green; @apply --m(1); }", "color", "rgb(0, 128, 0)")] // Too many arguments
     [InlineData("@mixin --m(--l <length>) { font-size: 10px; --a: var(--l); } #target { @apply --m(2em); }", "--a", "20px")]
+    [InlineData("@mixin --m(--l <length>) { & > #target { font-size: 30px; width: var(--l); } } div:not(.a) { font-size: 10px; @apply --m(2em); }", "width", "20px")] // The parameters are computed on the element where the mixin is applied
+    [InlineData("@mixin --m(--l <length>, --f) { font-size: var(--f); width: var(--l); } #target { @apply --m(2em, 10px); }", "width", "20px")]
+    [InlineData("@mixin --m(--c) { div:has(&) > .a { color: var(--c); } } #target { @apply --m(green); }", "color", "rgb(0, 128, 0)")]
+    [InlineData("@mixin --m(--c) { & + .a { color: var(--c, green); } } #s { @apply --m(red); }", "color", "rgb(0, 128, 0)")] // The parameters are invalid outside of the subtree
+    [InlineData("@mixin --m(--x: var(--y), --y: var(--x)) { color: var(--x, green); } #target { @apply --m; }", "color", "rgb(0, 128, 0)")] // Cycle
     [InlineData("@mixin --m { @private { --c: var(--d); } @private { --d: green; } color: var(--c); } #target { @apply --m; }", "color", "rgb(0, 128, 0)")] // Private variables
     [InlineData("@mixin --m { @private { --c: green; } --a: var(--c); } #target { @apply --m; }", "--c", "")] // The private variables are not custom properties of the element
     [InlineData("@mixin --m { @media (width > 0px) { color: green; } @media (width < 0px) { color: red; } } #target { @apply --m; }", "color", "rgb(0, 128, 0)")]
@@ -983,7 +988,7 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@mixin --i(--x) { color: var(--x); } @mixin --o(--y) { @apply --i(var(--y)); } #target { @apply --o(green); }", "color", "rgb(0, 128, 0)")]
     [InlineData("@function --f() { result: var(--c); } @mixin --m(--c) { color: --f(); } #target { color: green; @apply --m(red); }", "color", "rgb(0, 0, 0)")] // A function does not see the variables of a mixin
     [InlineData("@mixin --a { --a: a; @apply --b; } @mixin --b { --a: b; @apply --a; } #target { @apply --a; }", "--a", "b")] // Cycle
-    public void Mixins(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><div id=target class=a></div></div>", property));
+    public void Mixins(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><b id=s></b><div id=target class=a></div></div>", property));
 
     [Theory]
     [InlineData("#target { @private { --c: green; } color: var(--c, red); }", "color", "rgb(0, 128, 0)")]
@@ -1820,6 +1825,7 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("width: calc(NaN * 1px)", "width", "calc(NaN * 1px)", "0px")]
     [InlineData("width: min(1% + 1px)", "width", "calc(1% + 1px)", "8.84px")]
     [InlineData("font-weight: sign(10%)", "font-weight", "", "400")]
+    [InlineData("view-transition-name: ident(\"a\" random(fixed 0.5, 1, 4))", "view-transition-name", "ident(\"a\" random(fixed 0.5, 1, 4))", "a3")] // A math function is rounded to an integer
     [InlineData("color: random-item(fixed 0.5, red, green, blue)", "color", "random-item(fixed 0.5, red, green, blue)", "rgb(0, 128, 0)")]
     [InlineData("--x: 3; --y: if(style(--x: 3): yes; else: no)", "--y", "if(style(--x: 3): yes; else: no)", "yes")]
     [InlineData("background-image: url(\"a.png\" referrer-policy(no-referrer) cross-origin(anonymous))", "background-image", "url(\"a.png\" cross-origin(anonymous) referrer-policy(no-referrer))", "url(\"a.png\" cross-origin(anonymous) referrer-policy(no-referrer))")]

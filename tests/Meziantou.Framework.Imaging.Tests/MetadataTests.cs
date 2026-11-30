@@ -5,6 +5,28 @@ namespace Meziantou.Framework.Imaging.Tests;
 public sealed class MetadataTests
 {
     [Fact]
+    public void TheMemoryOfABlobIsACopy()
+    {
+        byte[] source = [1, 2, 3];
+        var blob = new MetadataBlob(source);
+        var hash = blob.GetHashCode();
+        source[0] = 9;
+        Assert.True(unsafe(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(blob.Memory, out var segment)));
+        segment.AsSpan().Fill(9);
+        Assert.Equal(new byte[] { 1, 2, 3 }, blob.ToArray());
+        Assert.Equal(new byte[] { 1, 2, 3 }, blob.Memory.ToArray());
+        Assert.Equal(hash, blob.GetHashCode());
+        Assert.Equal(new MetadataBlob([1, 2, 3]), blob);
+
+        // The clones of the metadata share the blob
+        var metadata = new ImageMetadata { XmpProfile = new XmpProfile(blob) };
+        var clone = metadata.Clone();
+        Assert.True(unsafe(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(clone.XmpProfile!.Data.Memory, out segment)));
+        segment.AsSpan().Fill(9);
+        Assert.Equal(new byte[] { 1, 2, 3 }, metadata.XmpProfile.Data.ToArray());
+    }
+
+    [Fact]
     public void MetadataBlobCopiesItsInput()
     {
         byte[] data = [1, 2, 3];

@@ -82,6 +82,38 @@ public class WriteBenchmark
         return buffer.WrittenCount;
     }
 
+    /// <summary>Writes rows of string values that are not formulas, with the formulas escaped.</summary>
+    [Benchmark]
+    public int Utf16_Strings_EscapeFormulas()
+    {
+        var builder = new StringBuilder();
+        using (var writer = CsvWriter.Create(builder, new CsvWriterOptions { EscapeFormulas = true }))
+        {
+            foreach (var row in _rows)
+            {
+                writer.WriteRow(row);
+            }
+        }
+
+        return builder.Length;
+    }
+
+    /// <summary>Writes rows of string values that are not formulas as UTF-8, with the formulas escaped.</summary>
+    [Benchmark]
+    public int Utf8_Strings_EscapeFormulas()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = Utf8CsvWriter.Create(buffer, new CsvWriterOptions { EscapeFormulas = true }))
+        {
+            foreach (var row in _rows)
+            {
+                writer.WriteRow(row);
+            }
+        }
+
+        return buffer.WrittenCount;
+    }
+
     [Benchmark]
     public int Utf16_Formatted()
     {

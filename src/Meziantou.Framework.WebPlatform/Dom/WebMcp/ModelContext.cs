@@ -50,7 +50,7 @@ public sealed class ModelContext : EventTarget
     /// <summary>
     /// Registers a tool (https://webmachinelearning.github.io/webmcp/#dom-modelcontext-registertool). The returned task fails
     /// with an <c>InvalidStateError</c> when the document is not fully active, when a tool with the same name is registered,
-    /// when the name is not valid or when the description is empty; with a <c>NotAllowedError</c> when the document is not
+    /// when the name is not valid or when the description is empty or only has ASCII whitespace; with a <c>NotAllowedError</c> when the document is not
     /// allowed to use the <c>tools</c> feature; with a <c>SecurityError</c> when an origin of
     /// <see cref="ModelContextRegisterToolOptions.ExposedTo"/> is not a potentially trustworthy URL; and with a
     /// <c>TypeError</c> when a schema cannot be serialized to JSON. The tool is unregistered when the signal of the options is
@@ -75,7 +75,7 @@ public sealed class ModelContext : EventTarget
         if (!IsValidToolName(toolName))
             return Task.FromException(InvalidState($"The tool name '{toolName}' is not valid: it must have 1 to 128 ASCII alphanumeric characters, '_', '-' or '.'"));
 
-        if (tool.Description.Length == 0)
+        if (tool.Description.AsSpan().Trim("\t\n\f\r ").IsEmpty)
             return Task.FromException(InvalidState("The description of the tool is empty"));
 
         // The serialization of the schemas can run script (toJSON() methods), which can detach the document or register a

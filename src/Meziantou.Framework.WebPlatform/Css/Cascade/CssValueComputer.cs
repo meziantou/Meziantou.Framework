@@ -2308,6 +2308,27 @@ internal static partial class CssValueComputer
     private static bool IsColorFunction(string name) => name is "rgb" or "rgba" or "hsl" or "hsla" or "hwb" or "lab" or "lch" or "oklab" or "oklch" or "ictcp" or "jzazbz" or "jzczhz" or "color" or "device-cmyk" or "light-dark" or "color-mix" or "color-layers" or "color-hdr" or "alpha" or "contrast-color";
 
     /// <summary>
+    /// The link, vlink and alink attributes of the body element set the colors of the LinkText, VisitedText and ActiveText
+    /// system colors of its document (https://github.com/whatwg/html/issues/13252). Returns null when the attribute does not
+    /// set the color.
+    /// </summary>
+    private static CssColor? GetBodyLinkColor(ComputedStyle style, string systemColor)
+    {
+        var attribute = systemColor switch
+        {
+            "linktext" => "link",
+            "visitedtext" => "vlink",
+            "activetext" => "alink",
+            _ => null,
+        };
+
+        if (attribute is null || style.Environment.ForcedColorsPalette is not null || style.Element.NodeDocument.Body is not HtmlBodyElement body)
+            return null;
+
+        return PresentationalHints.ParseLegacyColor(body.GetAttributeValue(attribute)) is { } color ? ParseColor(color) : null;
+    }
+
+    /// <summary>
     /// Returns whether the computed value of a color does not depend on the element: a hex color, a named color, transparent, or
     /// a color function of numbers, percentages and angles (no currentcolor, system color, light-dark(), relative color or math
     /// function). <see cref="ComputeColor"/> does not read the style for such a color.
@@ -2472,7 +2493,7 @@ internal static partial class CssValueComputer
                 if (name is "accentcolor" or "accentcolortext" && style.Environment.ForcedColorsPalette is null && GetAccentColor(style) is { } accentColor)
                     return name == "accentcolor" ? accentColor : ComputeContrastColor(accentColor);
 
-                return GetSystemColors(style).TryGetValue(name, out var systemColor) ? ParseColor(systemColor) : null;
+                return GetBodyLinkColor(style, name) ?? (GetSystemColors(style).TryGetValue(name, out var systemColor) ? ParseColor(systemColor) : null);
             }
 
             case CssPreservedToken { Type: CssTokenType.Hash }:

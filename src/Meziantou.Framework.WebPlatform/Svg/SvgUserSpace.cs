@@ -405,7 +405,7 @@ internal static class SvgUserSpace
         {
             case "fill-box" or "content-box" or "stroke-box" or "border-box":
                 var stroke = transformBox is "stroke-box" or "border-box" && !HasNonScalingStroke(element, depth: 0);
-                var box = element is SvgElement svgElement ? SvgBoundingBox.Compute(svgElement, fill: true, stroke, outermost) : new DomRect();
+                var box = element is SvgElement svgElement ? SvgBoundingBox.Compute(svgElement, fill: true, stroke, outermost, notRenderedGeometry: true) : new DomRect();
                 return (box.X, box.Y, box.Width, box.Height);
             default:
                 var (width, height) = GetViewportSize(element, outermost);

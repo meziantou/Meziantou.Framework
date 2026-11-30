@@ -59,7 +59,7 @@ public sealed class ImageBitmapTests : IDisposable
         Assert.Equal(PredefinedColorSpace.DisplayP3, float16.ColorSpace);
 
         Assert.Equal("IndexSizeError", Assert.Throws<DomException>(() => new ImageData(0, 1)).Name);
-        Assert.Equal("IndexSizeError", Assert.Throws<DomException>(() => new ImageData(uint.MaxValue, uint.MaxValue)).Name);
+        Assert.Throws<RangeErrorException>(() => new ImageData(uint.MaxValue, uint.MaxValue));
         Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => new ImageData(new byte[3], 1)).Name);
         Assert.Equal("IndexSizeError", Assert.Throws<DomException>(() => new ImageData(new byte[16], 3)).Name);
         Assert.Equal("IndexSizeError", Assert.Throws<DomException>(() => new ImageData(new byte[16], 4, 3)).Name);

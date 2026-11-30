@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -161,11 +163,21 @@ internal sealed class StorageOwner
             }
         }
 
+        // A release callback of wrapped memory may throw: the other storages are released before the exception goes on
+        ExceptionDispatchInfo? exception = null;
         foreach (var storage in storages)
         {
-            storage.ReleaseSlabs();
+            try
+            {
+                storage.ReleaseSlabs();
+            }
+            catch (Exception ex)
+            {
+                exception ??= ExceptionDispatchInfo.Capture(ex);
+            }
         }
 
+        exception?.Throw();
         return true;
     }
 

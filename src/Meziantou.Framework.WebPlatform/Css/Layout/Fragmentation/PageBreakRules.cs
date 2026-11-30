@@ -111,7 +111,9 @@ internal sealed class PageBreakRules
     /// <summary>Returns the first (or last) in-flow child of a box when it is a block-level box of the block flow of the box, else null.</summary>
     internal static BoxFragment? GetEdgeChild(BoxFragment box, bool first)
     {
-        if (FragmentationFlow.IsMonolithic(box, box.WritingDirection, scrollContainersAreMonolithic: false) || box.Box.Kind is not (ContainerBoxKind.Normal or ContainerBoxKind.Anonymous) || box.Box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot))
+        // The page names of the contents of a multi-column container (its columns and its column spanners) propagate through it
+        var isMultiColumn = box.Box.Kind == ContainerBoxKind.Normal && box.Box.Style.Layout.IsMultiColumnContainer && !(IntrinsicSizing.HasSizeContainment(box.Box, inlineAxis: false) && UsedContainment.CanApplySizeContainment(box.Box));
+        if ((!isMultiColumn && FragmentationFlow.IsMonolithic(box, box.WritingDirection, scrollContainersAreMonolithic: false)) || box.Box.Kind is not (ContainerBoxKind.Normal or ContainerBoxKind.Anonymous) || box.Box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot))
             return null;
 
         var children = box.ChildrenSpan;

@@ -458,7 +458,7 @@ internal static class CssSubstitution
         if (!success)
             return null;
 
-        var arguments = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(builder.ToString()));
+        var arguments = AssignEarlyCachingKeys(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(builder.ToString())));
         if (arguments.Count == 0)
             return null;
 
@@ -472,7 +472,8 @@ internal static class CssSubstitution
             // The font-relative lengths of a font property refer to the font of the parent (https://drafts.csswg.org/css-values-4/#font-relative-lengths)
             else if (CustomPropertySyntax.ComputeGrammar(context.Style, "<integer>", CssSerializer.SerializeValue([argument], property: null), baseUrl: null, fontSizeContext: IsFontPropertyComputation) is { } integer)
             {
-                value.Append(integer);
+                // A math function is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-type-checking)
+                value.Append(CssValueComputer.TryParseNumber(integer, out var number) ? CssSerializer.SerializeNumber(Math.Floor(number + 0.5)) : integer);
             }
             else
             {
@@ -694,7 +695,6 @@ internal static class CssSubstitution
 
         // The key can be provided by a substitution function (e.g. var(--key))
         var key = arguments[0];
-        var keySource = source;
         if (ValueMatcher.ContainsSubstitutionFunction(key))
         {
             var builder = new SubstitutionBuilder();
@@ -702,7 +702,7 @@ internal static class CssSubstitution
                 return null;
 
             tainted = builder.Tainted;
-            key = CssParser.ParseListOfComponentValues(builder.ToString(), out keySource);
+            key = CssParser.ParseListOfComponentValues(builder.ToString());
         }
 
         var significantKey = ValueMatcher.RemoveWhitespace(key);
@@ -723,11 +723,7 @@ internal static class CssSubstitution
         }
         else if (CssRandom.ParseSharing(significantKey) is { } sharing)
         {
-            if (sharing.ScopeKeyword is "auto")
-            {
-                sharing = sharing with { ElementScoped = true, ScopeKeyword = null, UaIdent = "ua-random-item-" + GetSource(key, keySource).Trim() + "-" + (arguments.Count - 1) };
-            }
-
+            sharing = CssRandom.AssignCachingKey(sharing, GetEarlyRandomProperty(), NextEarlyRandomIndex());
             baseValue = context.Style.Engine.GetRandomBaseValue(sharing, context.Style.Element, context.Style.PseudoElement);
         }
         else
@@ -835,7 +831,8 @@ internal static class CssSubstitution
         if (nameValues is not [CssPreservedToken { Type: CssTokenType.Ident } nameToken] || !CssPropertyRegistry.IsCustomProperty(nameToken.Value))
             return null;
 
-        if (context.Frame is { } frame)
+        // The other variables of a mixin are the custom properties of the element, which can be a descendant of the one where the mixin is applied
+        if (context.Frame is { } frame && (!frame.IsMixin || frame.DeclaresVariable(nameToken.Value)))
         {
             var variable = frame.GetVariable(nameToken.Value, out var variableTainted);
             tainted |= variableTainted;
@@ -864,8 +861,9 @@ internal static class CssSubstitution
         if (context.Frame is { } frame)
             return frame.GetCallerVariable(name, out tainted);
 
+        // The root element inherits the initial values (https://drafts.csswg.org/css-cascade-5/#inheriting)
         if (context.Style.Parent is not { } parent)
-            return null;
+            return context.Style.GetRegisteredInitialValue(context.Style.RegisteredProperties.GetValueOrDefault(name));
 
         var value = parent.GetCustomPropertyValue(name);
         tainted = parent.IsCustomPropertyTainted(name);
@@ -996,9 +994,31 @@ internal static class CssSubstitution
         public bool Cyclic { get; set; }
     }
 
-    /// <summary>The property whose value is being computed, and the number of custom functions it invoked (see <see cref="NextInvocation"/>).</summary>
+    /// <summary>
+    /// The property whose value is being computed, the number of custom functions it invoked (see <see cref="NextInvocation"/>),
+    /// the property named by the early random cache names (the shorthand of the declaration), and the number of random() and
+    /// random-item() functions evaluated by the substitution.
+    /// </summary>
     [ThreadStatic]
-    private static (string Property, int Invocations) s_computedProperty;
+    private static (string Property, int Invocations, string RandomProperty, int Randoms) s_computedProperty;
+
+    /// <summary>Sets the property named by the early random cache names of the value being substituted: the property of the declaration, which can be a shorthand.</summary>
+    internal static void BeginRandomCaching(string declaredProperty)
+    {
+        s_computedProperty.RandomProperty = declaredProperty;
+        s_computedProperty.Randoms = 0;
+    }
+
+    /// <summary>
+    /// The name of the random caching keys of the functions evaluated by the substitution, in an arbitrary substitution function:
+    /// they are indexed separately from the other random functions of the declaration (https://drafts.csswg.org/css-values-5/#random-caching).
+    /// </summary>
+    private static string GetEarlyRandomProperty() => "early-" + (s_computedProperty.RandomProperty ?? s_computedProperty.Property);
+
+    private static int NextEarlyRandomIndex() => ++s_computedProperty.Randoms;
+
+    private static List<CssComponentValue> AssignEarlyCachingKeys(List<CssComponentValue> values) =>
+        CssRandom.AssignCachingKeys(GetEarlyRandomProperty(), values, ref s_computedProperty.Randoms);
 
     /// <summary>Whether the property being computed is a font property: its font-relative lengths refer to the font of the parent (https://drafts.csswg.org/css-values-4/#font-relative-lengths).</summary>
     internal static bool IsFontPropertyComputation => s_computedProperty.Property?.StartsWith("font-", StringComparison.Ordinal) == true;
@@ -1016,11 +1036,11 @@ internal static class CssSubstitution
             s_attributeGuards = null;
         }
 
-        s_computedProperty = (property, 0);
+        s_computedProperty = (property, 0, property, 0);
         return scope;
     }
 
-    internal readonly struct PropertyComputationScope(List<AttributeGuard>? savedGuards, (string Property, int Invocations) savedProperty) : IDisposable
+    internal readonly struct PropertyComputationScope(List<AttributeGuard>? savedGuards, (string Property, int Invocations, string RandomProperty, int Randoms) savedProperty) : IDisposable
     {
         public List<AttributeGuard>? SavedGuards { get; } = savedGuards;
 
@@ -1041,10 +1061,8 @@ internal static class CssSubstitution
     /// </summary>
     internal static string NextInvocation()
     {
-        var (property, invocations) = s_computedProperty;
-        invocations++;
-        s_computedProperty = (property, invocations);
-        return (property ?? "") + "-" + invocations.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var invocations = ++s_computedProperty.Invocations;
+        return (s_computedProperty.Property ?? "") + "-" + invocations.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -1260,6 +1278,12 @@ internal static class CssSubstitution
                 var values = CssParser.ParseListOfComponentValues(substituted);
                 if (!arguments.Syntax!.TryMatch(values, out var component))
                     return null;
+
+                if (AssignEarlyCachingKeys(values) is var keyed && !ReferenceEquals(keyed, values))
+                {
+                    values = keyed;
+                    substituted = CssSerializer.SerializeValue(keyed, property: null);
+                }
 
                 if (component is { IsDataType: true } && component.Name is not ("string" or "custom-ident"))
                     return CssSerializer.SerializeValue(ValueMatcher.RemoveWhitespace(values), property: null);

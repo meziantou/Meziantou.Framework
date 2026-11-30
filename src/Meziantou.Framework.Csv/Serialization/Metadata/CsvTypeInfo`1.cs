@@ -74,6 +74,8 @@ public sealed class CsvTypeInfo<T> : CsvTypeInfo
         // found by position: every column of the layout is written, empty when it has no value.
         WrittenLayout = options.HasHeaderRow ? Array.FindAll(Layout, property => property is { CanSerialize: true }) : Layout;
 
+        HeaderProperties = [.. Layout.OfType<CsvPropertyInfo<T>>().OrderBy(property => property.CanSerialize ? 0 : 1)];
+
         HasOnDeserializing = typeof(ICsvOnDeserializing).IsAssignableFrom(typeof(T));
         HasOnDeserialized = typeof(ICsvOnDeserialized).IsAssignableFrom(typeof(T));
         HasOnSerializing = typeof(ICsvOnSerializing).IsAssignableFrom(typeof(T));
@@ -94,6 +96,9 @@ public sealed class CsvTypeInfo<T> : CsvTypeInfo
 
     // The member of each column the serializer writes, null for an empty column
     internal CsvPropertyInfo<T>?[] WrittenLayout { get; }
+
+    // The members in the order their columns are written, then the members that are only read
+    internal CsvPropertyInfo<T>[] HeaderProperties { get; }
 
     internal Func<T>? ObjectCreator { get; }
 

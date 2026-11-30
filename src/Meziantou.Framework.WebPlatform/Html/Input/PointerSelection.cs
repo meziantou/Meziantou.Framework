@@ -193,6 +193,32 @@ namespace Meziantou.Framework.WebPlatform.Html
             }
         }
 
+        /// <summary>
+        /// Selects the word of a text node at a position in the viewport (a long press), once <c>selectstart</c> was fired. Returns
+        /// false when there is no selectable word at the position.
+        /// </summary>
+        public static bool SelectWordAt(Node target, double x, double y)
+        {
+            var document = target.NodeDocument;
+            if (!target.IsConnected || (target as Element ?? target.ParentElement) is not { } element || IsUserSelectNone(element) || IsDraggableOrButton(element))
+                return false;
+
+            if (CaretPositions.FromPoint(document, x, y) is not var (node, offset, _))
+                return false;
+
+            (node, offset) = Canonicalize(node, offset);
+            if (node is not Text text || document.GetSelection() is not { } selection)
+                return false;
+
+            var (start, end) = GetWord(text.Data, (int)offset);
+            if (Selection.FireSelectStart(node) && text.IsConnected && end <= text.Data.Length)
+            {
+                selection.SelectDirectionless(text, (uint)start, text, (uint)end);
+            }
+
+            return true;
+        }
+
         /// <summary>The default action of a mousemove event while the primary button is pressed: the selection is extended to the position of the pointer.</summary>
         public static void OnMouseMove(Document topDocument, MouseEvent mouseEvent, Node target)
         {

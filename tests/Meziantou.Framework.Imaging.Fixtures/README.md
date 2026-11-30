@@ -802,7 +802,7 @@ header (65,536 bytes) rejects.
 | OpenEXR errors | invalid (rejected by OpenEXR too): a file cut in its last chunk, an offset after the end of the file, a chunk with the coordinates of another one, corrupt zlib data, a PIZ chunk whose Huffman data declare more bits than they have, an RLE run longer than its chunk, no channel list; unsupported: the LJ2K compression, HTJ2K256 and HTJ2K32 with a FLOAT or UINT channel, multi-part files (a stereo pair; render passes in scan lines and tiles), deep data (scan lines in NONE, RLE, ZIPS and ZSTD, clipped tiles in RLE and ZSTD, a ZBack and another layer, no alpha), a Z channel, the channels of a layer, luminance and chroma (RY, BY), a data window larger than the display window (and three sample images of the OpenEXR project whose windows differ), deep data; renderer outputs rejected by default: RGBA with a depth and a normals layer in an overscan in every compression the library reads, tiles of several layers in an overscan, mipmapped tiles of layers without a default layer, a sub-sampled extra channel (also in an HTJ2K256 file, coded without color transform); each of these (but the compressions) declares its decodings with `OpenExrDecodingOptions` (`exrDecodings`: a part, deep data flattened, a layer, the crop to the display window, the data window, and the errors left: a missing part, a missing layer, a vector layer, chroma channels, deep data without alpha), referenced by OpenEXR and cross-checked with FFmpeg (its `layer` option) or the samples given to `exr-from-raw`; limits: frame pixels and the bytes of the attributes |
 | Radiance HDR | RGBE patterns of high dynamic range in flat, "old" run-length encoded (repetitions whose count takes several pixels) and "new" run-length encoded scanlines (runs and literals longer than one code), the three mixed in one file; the seven other orientations of the resolution string (rows stored from the bottom or right to left, columns in the four directions), flat and run-length encoded; the identifier `#?RGBE` without FORMAT; commands, a comment and the variables EXPOSURE (twice), COLORCORR, PIXASPECT, GAMMA, VIEW, SOFTWARE and another one; variables whose values cannot be read (`PIXASPECT=inf`, as FFmpeg writes it); the standard primaries of Radiance, those of BT.709, BT.2020 and Display P3; exponents of 1 and 255, the exponent 0 with mantissas, a mantissa 0; one pixel; two files of the Radiance encoder of FFmpeg (run-length encoded and narrow, flat) |
 | Radiance HDR errors | invalid: a file cut in its header, its resolution string, after the marker of its first scanline and in its last scanline, two FORMAT lines, resolution strings of one axis, of the same axis twice, of a size 0 and of lowercase axes, a run-length encoded scanline whose marker declares another length, a run and a literal past the end of a scanline, a code 0, an old repetition without a previous pixel and one past the end of a scanline; unsupported: XYZE samples (rows and columns), another FORMAT; limits: frame pixels and the bytes of the header |
-| PSD | the composite image of bitmap (rows padded with 0 bits by psd-tools, 1 bits by ImageMagick), grayscale, duotone (read as gray), indexed (with a transparency index) and RGB documents of 1, 8, 16 and 32 bits, raw and PackBits; a transparency channel (a negative layer count in the layer info, the Lr16 and the Lr32 blocks) whose colors are matted over white, for RGB and gray; extra channels that are not transparency (saved selections, a spot channel after the transparency); layers (ZIP-compressed, in the layer info and in the Lr16 block), PSB files; image resources (resolution, ICC profiles, EXIF, XMP, a thumbnail, a resource of another signature, a named resource); files of psd-tools, of ImageMagick and assembled from the specification, cross-checked with psd-tools dump, ImageMagick and FFmpeg |
+| PSD | the composite image of bitmap (rows padded with 0 bits by psd-tools, 1 bits by ImageMagick), grayscale, duotone (read as gray), indexed (with a transparency index) and RGB documents of 1, 8, 16 and 32 bits, raw, PackBits and ZIP (with and without prediction); a transparency channel (a negative layer count in the layer info, the Lr16 and the Lr32 blocks) whose colors are matted over white, for RGB and gray; extra channels that are not transparency (saved selections, a spot channel after the transparency); layers (ZIP-compressed, in the layer info and in the Lr16 block), PSB files; image resources (resolution, ICC profiles, EXIF, XMP, a thumbnail, a resource of another signature, a named resource); files of psd-tools, of ImageMagick and assembled from the specification, cross-checked with psd-tools dump, ImageMagick and FFmpeg |
 | PSD errors | invalid: a version 3, a reserved byte, 0 and 57 channels, a width of 0, a PSD file wider than 30,000 pixels, a depth of 4 bits, the color mode 5, an 8-bit bitmap, fewer channels than colors, a color table of 767 bytes, a resource of another signature and one past its section, a layer info past its section, a tagged block of another signature, the compression 4, PackBits rows too long and too short, a literal past the stored length and a run without its byte, files cut in their header, resources, row lengths and image data; unsupported: CMYK samples of 8 and 16 bits and Lab samples without conversion, no composite ("Maximize Compatibility" off), ZIP and ZIP-with-prediction composites, multichannel documents, 32-bit CMYK, 16-bit Lab; limits: width, height, frame pixels, metadata bytes |
 | Errors | PNG header defects (bad IHDR CRC, IHDR not first, illegal bit depth, chunk length above 2^31 - 1, unknown critical chunk `CgBI` — unsupported), structure defects (truncated IDAT, bad IDAT CRC, non-consecutive IDAT, PLTE after IDAT, missing IEND) and pixel-data defects with valid containers (truncated zlib, missing or wrong Adler-32, bytes after the zlib datastream, one extra scanline, one missing scanline, filter type 5, out-of-range palette index); truncated GIF image data, GIF plain-text extension (unsupported), arithmetic-coded JPEG (unsupported); GIF LZW and color-table defects inside valid containers (code above the next table code, table code after a clear, end code too early, data ending without end code, an index outside the table, no color table) and block defects (unknown block, 3-byte Graphic Control Extension, minimum code size 12, missing trailer, no image, empty logical screen); resource limits: frame count, GIF displayed pixels (`MaxTotalPixels`, decode-only), width, frame pixels, encoded bytes (reached at IEND), and a `zTXt` whose 171-byte zlib stream inflates to 25,801 bytes with `MaxMetadataBytes` = 4096 (deterministic fixed-Huffman stream written by the generator) |
 
@@ -852,8 +852,8 @@ follows it, so keep both headings unique in this file.
 | jxl | 54 | 7 | 4 | 6 |
 | png | 109 | 31 | 1 | 6 |
 | pnm | 15 | 12 | 1 | 2 |
-| psd | 31 | 24 | 9 | 4 |
-| qoi | 10 | 12 | 0 | 4 |
+| psd | 40 | 24 | 7 | 4 |
+| qoi | 9 | 12 | 0 | 4 |
 | tga | 23 | 7 | 1 | 2 |
 | webp | 21 | 15 | 1 | 5 |
 
@@ -1000,28 +1000,27 @@ follows it, so keep both headings unique in this file.
 | WebP mixed lossy and lossless frames | `webp.frames=mixed` | 1 | 0 | 0 | 0 |
 | WebP infinite loop (loop count 0) | `webp.loop=infinite` | 1 | 0 | 0 | 0 |
 | WebP finite loop count | `webp.loop=finite` | 3 | 1 | 0 | 2 |
-| QOI RGB streams (3 channels) | `qoi.channels=3` | 3 | 0 | 0 | 1 |
+| QOI RGB streams (3 channels) | `qoi.channels=3` | 2 | 0 | 0 | 1 |
 | QOI RGBA streams (4 channels) | `qoi.channels=4` | 7 | 0 | 0 | 2 |
-| QOI sRGB colorspace indicator (0) | `qoi.colorspace=srgb` | 8 | 0 | 0 | 3 |
+| QOI sRGB colorspace indicator (0) | `qoi.colorspace=srgb` | 7 | 0 | 0 | 3 |
 | QOI linear colorspace indicator (1, `TransferFunction.Linear`) | `qoi.colorspace=linear` | 2 | 0 | 0 | 0 |
-| QOI `QOI_OP_RGB` | `qoi.op=rgb` | 6 | 0 | 0 | 2 |
-| QOI `QOI_OP_RGBA` | `qoi.op=rgba` | 8 | 0 | 0 | 2 |
-| QOI `QOI_OP_INDEX` | `qoi.op=index` | 6 | 0 | 0 | 2 |
-| QOI `QOI_OP_DIFF` | `qoi.op=diff` | 6 | 0 | 0 | 3 |
-| QOI `QOI_OP_LUMA` | `qoi.op=luma` | 5 | 0 | 0 | 3 |
-| QOI `QOI_OP_RUN` | `qoi.op=run` | 5 | 0 | 0 | 2 |
-| QOI run of 1 pixel | `qoi.run=1` | 3 | 0 | 0 | 1 |
+| QOI `QOI_OP_RGB` | `qoi.op=rgb` | 5 | 0 | 0 | 2 |
+| QOI `QOI_OP_RGBA` | `qoi.op=rgba` | 7 | 0 | 0 | 2 |
+| QOI `QOI_OP_INDEX` | `qoi.op=index` | 5 | 0 | 0 | 2 |
+| QOI `QOI_OP_DIFF` | `qoi.op=diff` | 5 | 0 | 0 | 3 |
+| QOI `QOI_OP_LUMA` | `qoi.op=luma` | 4 | 0 | 0 | 3 |
+| QOI `QOI_OP_RUN` | `qoi.op=run` | 4 | 0 | 0 | 2 |
+| QOI run of 1 pixel | `qoi.run=1` | 2 | 0 | 0 | 1 |
 | QOI run of 62 pixels (longest) | `qoi.run=62` | 2 | 0 | 0 | 2 |
 | QOI run across rows | `qoi.run.crossesRow` | 2 | 0 | 0 | 2 |
 | QOI run from the initial pixel | `qoi.run.atStart` | 1 | 0 | 0 | 1 |
-| QOI run ending the image | `qoi.run.atEnd` | 4 | 0 | 0 | 2 |
+| QOI run ending the image | `qoi.run.atEnd` | 3 | 0 | 0 | 2 |
 | QOI `QOI_OP_DIFF` wrap-around | `qoi.diff.wrap` | 3 | 0 | 0 | 2 |
 | QOI `QOI_OP_LUMA` wrap-around | `qoi.luma.wrap` | 2 | 0 | 0 | 2 |
 | QOI index slot never written | `qoi.index.unset` | 1 | 0 | 0 | 1 |
 | QOI index slot of the initial pixel | `qoi.index.initialPixel` | 1 | 0 | 0 | 1 |
-| QOI alpha kept by RGB/DIFF/LUMA chunks | `qoi.alpha.kept` | 3 | 0 | 0 | 1 |
-| QOI RGBA chunks in an RGB stream | `qoi.rgbStream.alphaChunks` | 1 | 0 | 0 | 0 |
-| QOI odd width | `qoi.width=odd` | 7 | 0 | 0 | 3 |
+| QOI alpha kept by RGB/DIFF/LUMA chunks | `qoi.alpha.kept` | 2 | 0 | 0 | 1 |
+| QOI odd width | `qoi.width=odd` | 6 | 0 | 0 | 3 |
 | BMP 1-bit indexed | `bmp.bpp=1` | 2 | 0 | 0 | 0 |
 | BMP 4-bit indexed | `bmp.bpp=4` | 5 | 0 | 0 | 0 |
 | BMP 8-bit indexed | `bmp.bpp=8` | 4 | 0 | 0 | 1 |
@@ -1598,27 +1597,29 @@ follows it, so keep both headings unique in this file.
 | Radiance HDR SOFTWARE | `hdr.software` | 1 | 0 | 0 | 0 |
 | Radiance HDR PRIMARIES | `hdr.primaries` | 4 | 0 | 0 | 0 |
 | Radiance HDR variables whose values cannot be read | `hdr.unreadableVariables` | 1 | 0 | 0 | 0 |
-| PSD bitmap documents | `psd.mode=bitmap` | 3 | 0 | 0 | 0 |
-| PSD grayscale documents | `psd.mode=grayscale` | 8 | 0 | 0 | 0 |
+| PSD bitmap documents | `psd.mode=bitmap` | 4 | 0 | 0 | 0 |
+| PSD grayscale documents | `psd.mode=grayscale` | 10 | 0 | 0 | 0 |
 | PSD duotone documents (read as gray) | `psd.mode=duotone` | 1 | 0 | 0 | 0 |
 | PSD indexed documents | `psd.mode=indexed` | 2 | 0 | 0 | 0 |
-| PSD RGB documents | `psd.mode=rgb` | 17 | 0 | 0 | 4 |
+| PSD RGB documents | `psd.mode=rgb` | 23 | 0 | 0 | 4 |
 | PSD CMYK documents (rejected) | `psd.mode=cmyk` | 0 | 0 | 3 | 0 |
 | PSD Lab documents (rejected) | `psd.mode=lab` | 0 | 0 | 2 | 0 |
 | PSD multichannel documents (rejected) | `psd.mode=multichannel` | 0 | 0 | 1 | 0 |
-| PSD 1-bit samples | `psd.depth=1` | 3 | 0 | 0 | 0 |
-| PSD 8-bit samples | `psd.depth=8` | 18 | 0 | 0 | 4 |
-| PSD 16-bit samples | `psd.depth=16` | 7 | 0 | 0 | 0 |
-| PSD 32-bit floating-point samples | `psd.depth=32` | 3 | 0 | 0 | 0 |
+| PSD 1-bit samples | `psd.depth=1` | 4 | 0 | 0 | 0 |
+| PSD 8-bit samples | `psd.depth=8` | 22 | 0 | 0 | 4 |
+| PSD 16-bit samples | `psd.depth=16` | 9 | 0 | 0 | 0 |
+| PSD 32-bit floating-point samples | `psd.depth=32` | 5 | 0 | 0 | 0 |
 | PSD raw image data | `psd.compression=raw` | 10 | 0 | 0 | 0 |
 | PSD PackBits image data | `psd.compression=rle` | 21 | 0 | 0 | 4 |
-| PSD large documents (PSB) | `psd.version=psb` | 3 | 0 | 0 | 0 |
+| PSD ZIP image data | `psd.compression=zip` | 5 | 0 | 0 | 0 |
+| PSD ZIP image data with prediction | `psd.compression=zip-prediction` | 4 | 0 | 0 | 0 |
+| PSD large documents (PSB) | `psd.version=psb` | 5 | 0 | 0 | 0 |
 | PSD transparency channel (merged alpha) | `psd.alpha=merged` | 6 | 0 | 0 | 0 |
 | PSD extra channels that are not transparency | `psd.extraChannels` | 2 | 0 | 0 | 0 |
 | PSD layers in the layer info | `psd.layers=layerInfo` | 4 | 0 | 1 | 0 |
 | PSD layers in the Lr16 block | `psd.layers=lr16` | 2 | 0 | 0 | 0 |
 | PSD image resources | `psd.resources` | 2 | 0 | 0 | 1 |
-| PSD files of psd-tools | `psd.writer=psd-tools` | 24 | 0 | 0 | 3 |
+| PSD files of psd-tools | `psd.writer=psd-tools` | 33 | 0 | 0 | 3 |
 | PSD files of ImageMagick | `psd.writer=magick` | 5 | 0 | 0 | 0 |
 | PSD files assembled from the specification | `psd.writer=builder` | 2 | 0 | 0 | 1 |
 | DNG color filter array (CFA) | `dng.photometric=cfa` | 28 | 0 | 0 | 0 |

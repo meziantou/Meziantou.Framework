@@ -1205,7 +1205,7 @@ internal sealed class SvgResourceDocumentCache
         var entry = new Entry();
         var request = SubresourceFetching.CreateRequest(host, url, RequestDestination.Image, cors: true, modifiers.ReferrerPolicy, initiator, useCredentials: modifiers.UsesCredentials, integrity: modifiers.IntegrityMetadata);
         referrer?.Apply(request, modifiers.ReferrerPolicy);
-        if (!SubresourceFetching.Fetch(host, request, resource => OnFetched(entry, resource), initiatorType: "css"))
+        if (!SubresourceFetching.Fetch(host, request, resource => OnFetched(entry, resource), initiatorType: "css", reportTiming: referrer is not { OriginClean: false }))
             return false;
 
         _entries[key] = entry;
@@ -1599,6 +1599,37 @@ public partial class SvgTextContentElement
         var range = new Range(first.TextNode, (uint)first.TextOffset, last.TextNode, (uint)(last.TextOffset + (nchars == 0 ? 0 : 1)));
         selection.RemoveAllRanges();
         selection.AddRangeCore(range);
+    }
+
+    /// <summary>
+    /// Returns the caret position at a point in the user space of the element: before or after the typographic character at the
+    /// point (the half of its advance that contains the point), or null when there is none.
+    /// </summary>
+    internal (Text Node, int Offset)? GetCaretPosition(SvgPathData.SvgPoint point)
+    {
+        var characters = GetCharacters();
+        for (var i = characters.Length - 1; i >= 0; i--)
+        {
+            ref readonly var character = ref characters[i];
+            if (!character.IsClusterStart || character.IsHidden || !character.Contains(point))
+                continue;
+
+            var delta = point - character.Position;
+            var distance = (delta.X * character.Progression.X) + (delta.Y * character.Progression.Y);
+            var isSecondHalf = character.IsRightToLeft ? distance < character.Advance / 2 : distance > character.Advance / 2;
+            if (!isSecondHalf)
+                return (character.TextNode, character.TextOffset);
+
+            var next = i + 1;
+            while (next < characters.Length && !characters[next].IsClusterStart && ReferenceEquals(characters[next].TextNode, character.TextNode))
+            {
+                next++;
+            }
+
+            return (character.TextNode, characters[next - 1].TextOffset + 1);
+        }
+
+        return null;
     }
 
     /// <summary>Returns the characters of the element in the layout of its text element (empty when it is not rendered).</summary>

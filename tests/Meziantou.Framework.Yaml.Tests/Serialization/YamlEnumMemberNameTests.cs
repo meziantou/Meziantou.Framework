@@ -4,6 +4,75 @@ using Meziantou.Xunit;
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 public sealed class YamlEnumMemberNameTests
 {
+    private enum CollidingCustomNames
+    {
+        [YamlEnumMemberName("foo")]
+        First = 1,
+
+        [YamlEnumMemberName("FOO")]
+        Second = 2,
+    }
+
+    private enum CollidingDefaultName
+    {
+        [YamlEnumMemberName("second")]
+        First = 1,
+        Second = 2,
+    }
+
+    private enum SwappedNames
+    {
+        [YamlEnumMemberName("Second")]
+        First = 1,
+
+        [YamlEnumMemberName("First")]
+        Second = 2,
+
+        [YamlEnumMemberName("first")]
+        Alias = Second,
+    }
+
+#pragma warning disable CA1708 // Identifiers should differ by more than case
+    internal enum CaseOnlyNames
+    {
+        value = 1,
+        Value = 2,
+    }
+#pragma warning restore CA1708
+
+    [Theory]
+    [InlineData(typeof(CollidingCustomNames), "foo")]
+    [InlineData(typeof(CollidingDefaultName), "Second")]
+    public void CollidingNames_AreRejected(Type type, string yaml)
+    {
+        var value = Enum.ToObject(type, 1);
+        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Serialize(value, type));
+        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize(yaml, type));
+        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Serialize(new Dictionary<object, int> { [value] = 1 }));
+    }
+
+    [Fact]
+    public void NamesOfAnotherMemberWithACustomName_RoundTrip()
+    {
+        foreach (var value in Enum.GetValues<SwappedNames>())
+        {
+            Assert.Equal(value, YamlSerializer.Deserialize<SwappedNames>(YamlSerializer.Serialize(value)));
+        }
+    }
+
+    [Fact]
+    public void NamesThatDifferByTheirCase_RoundTrip()
+    {
+        foreach (var value in Enum.GetValues<CaseOnlyNames>())
+        {
+            Assert.Equal(value, YamlSerializer.Deserialize<CaseOnlyNames>(YamlSerializer.Serialize(value)));
+
+            var context = new EnumMemberNameContext();
+            Assert.Equal(value, YamlSerializer.Deserialize<CaseOnlyNames>(YamlSerializer.Serialize(value, context), context));
+            Assert.Equal([value], YamlSerializer.Deserialize<List<CaseOnlyNames>>(YamlSerializer.Serialize(new List<CaseOnlyNames> { value }, context), context)!);
+        }
+    }
+
     [Fact]
     public void ReadmeExample_EnumMemberName()
     {
@@ -178,6 +247,8 @@ internal sealed class ColorCollectionsModel
 }
 
 [YamlSerializable(typeof(ColorModel))]
+[YamlSerializable(typeof(YamlEnumMemberNameTests.CaseOnlyNames))]
+[YamlSerializable(typeof(List<YamlEnumMemberNameTests.CaseOnlyNames>))]
 [YamlSerializable(typeof(ColorCollectionsModel))]
 [YamlSerializable(typeof(Color))]
 [YamlSerializable(typeof(Color?))]

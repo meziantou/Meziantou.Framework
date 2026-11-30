@@ -5,6 +5,7 @@ using System.Text.Unicode;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Yaml.Events;
 using Meziantou.Framework.Yaml.Nodes;
+using Meziantou.Framework.Yaml.Serialization;
 using Meziantou.Framework.Yaml.Syntax;
 using TagDirective = Meziantou.Framework.Yaml.Tokens.TagDirective;
 
@@ -43,9 +44,17 @@ public static class YamlFuzzTargets
 
     private static readonly string[] NumericsTokens =
     [
-        "Real", "Imaginary", "real", "imaginary", "Magnitude", "Phase", "Complex", "Optional", "Values", "Ratio", "BFloat16",
+        "Real", "Imaginary", "real", "imaginary", "Magnitude", "Phase", "Complex", "Optional", "Values", "Ratio", "Wide", "Unsigned", "Big", "WideKeys", "TextRatio", "TextWide", "TextBig", "Infinity", "NaN", "0x", "0o", "0b", "BFloat16",
         "Decimal32", "Decimal64", "Decimal128", "ComplexDouble", "ComplexHalf", "ComplexDecimal", ".nan", ".inf", "-.inf",
         "1.50", "1E+400", "1e-400", "1_000.5", "9.999999E+96", "0.1000000000000000000000000000000001", "{Real: 1.5, Imaginary: -2.0}",
+    ];
+
+    private static readonly YamlSerializerOptions[] IntegerOptions =
+    [
+        new() { MaxDepth = 64 },
+        new() { MaxDepth = 64, UseSchema = true },
+        new() { MaxDepth = 64, UseSchema = true, Schema = YamlSchemaKind.Json },
+        new() { MaxDepth = 64, UseSchema = true, Schema = YamlSchemaKind.Extended },
     ];
 
     private static readonly YamlSerializerOptions[] NumericsOptions =
@@ -107,6 +116,7 @@ public static class YamlFuzzTargets
             var readerNodes = actual.Events.Split('\n').Where(line => line.Length > 0 && !line.StartsWith("+DOC", StringComparison.Ordinal) && !line.StartsWith("-DOC", StringComparison.Ordinal));
             FuzzAssert.Equal(string.Join('\n', readerNodes), string.Join('\n', documentNodes), "The read-only document and the reader read different nodes");
             CheckClones(document, data.Length);
+            CheckPositions(document, utf8);
             CheckAliases(document);
         }
 
@@ -529,6 +539,44 @@ public static class YamlFuzzTargets
         }
     }
 
+    // The index of a node is the number of UTF-16 characters before it, and its column the ones since the start of its line
+    private static void CheckPositions(YamlDocument document, byte[] utf8)
+    {
+        var nodes = new Stack<YamlElement>();
+        for (var i = 0; i < document.DocumentCount; i++)
+        {
+            nodes.Push(document.GetDocumentRoot(i));
+        }
+
+        while (nodes.TryPop(out var node))
+        {
+            var before = utf8.AsSpan(0, node.Utf8Offset);
+            var line = before[(before.LastIndexOfAny((byte)'\r', (byte)'\n') + 1)..];
+            if (line.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+            {
+                line = line[3..];
+            }
+
+            FuzzAssert.Equal(Encoding.UTF8.GetCharCount(before), node.Start.Index, "The index of a node is not the number of characters before it");
+            FuzzAssert.Equal(Encoding.UTF8.GetCharCount(line), node.Start.Column, "The column of a node is not the number of characters before it on its line");
+            if (node.Kind is YamlElementKind.Sequence)
+            {
+                foreach (var item in node.EnumerateSequence())
+                {
+                    nodes.Push(item);
+                }
+            }
+            else if (node.Kind is YamlElementKind.Mapping)
+            {
+                foreach (var entry in node.EnumerateMapping())
+                {
+                    nodes.Push(entry.Key);
+                    nodes.Push(entry.Value);
+                }
+            }
+        }
+    }
+
     private static void CheckClones(YamlDocument document, int seed)
     {
         var nodes = new List<YamlElement>();
@@ -660,6 +708,7 @@ public static class YamlFuzzTargets
         }
 
         ModelPreservingFormattingStructure(yaml);
+        ModelPreservingFormattingDocument(yaml);
         if (changed == 0)
             return;
 
@@ -709,6 +758,43 @@ public static class YamlFuzzTargets
             }
 
             return count;
+        }
+    }
+
+    // The end marker and the %TAG directives of the first document change: they are written like WriteTo writes them
+    private static void ModelPreservingFormattingDocument(string yaml)
+    {
+        foreach (var changesTags in (bool[])[false, true])
+        {
+            var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+            if (stream.Count == 0)
+                return;
+
+            FuzzAssert.Equal(yaml, stream.ToStringPreservingFormatting(), "An unchanged stream is not written as its text");
+            if (changesTags)
+            {
+                var tags = stream[0].DocumentStart.Tags!;
+                if (tags.Contains("!fuzz!"))
+                    return;
+
+                tags.Add(new TagDirective("!fuzz!", "tag:fuzz,2026:"));
+            }
+            else
+            {
+                stream[0].DocumentEnd = new DocumentEnd(isImplicit: !stream[0].DocumentEnd.IsImplicit);
+            }
+
+            string expected;
+            try
+            {
+                expected = Save(stream);
+            }
+            catch (YamlException)
+            {
+                return;
+            }
+
+            FuzzAssert.Equal(expected.ReplaceLineEndings("\n"), stream.ToStringPreservingFormatting().ReplaceLineEndings("\n"), "A change of the document is not written");
         }
     }
 
@@ -1115,6 +1201,9 @@ public static class YamlFuzzTargets
             AssertStringLookups(document.Contents, new HashSet<YamlNode>(ReferenceEqualityComparer.Instance));
         }
 
+        AssertSameAliases(stream, yaml);
+        AssertChangedKeys(YamlStream.Load(new StringReader(yaml), LoadOptions));
+
         var saved = Save(stream);
         YamlStream reloaded;
         try
@@ -1176,6 +1265,102 @@ public static class YamlFuzzTargets
         }
 
         return writer.ToString();
+    }
+
+    // The copy that the model makes for an alias is the node that the read-only document resolves it to
+    private static void AssertSameAliases(YamlStream stream, string yaml)
+    {
+        // The reader and the parser read repeated byte order marks differently, and a lone surrogate is not UTF-8
+        if (HasRepeatedByteOrderMark(yaml) || !Utf8.IsValid(Encoding.UTF8.GetBytes(yaml)) || Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(yaml)) != yaml)
+            return;
+
+        using var readOnly = YamlDocument.Parse(yaml);
+        FuzzAssert.Equal(stream.Count, readOnly.DocumentCount, "The model and the read-only document have different numbers of documents");
+        for (var i = 0; i < stream.Count; i++)
+        {
+            if (stream[i].Contents is { } contents)
+            {
+                Check(contents, readOnly.GetDocumentRoot(i));
+            }
+        }
+
+        static void Check(YamlNode node, YamlElement element)
+        {
+            if (element.Kind is YamlElementKind.Alias)
+            {
+                element = element.ResolveAlias();
+            }
+
+            switch (node)
+            {
+                case YamlValue value:
+                    FuzzAssert.Equal(YamlElementKind.Scalar, element.Kind, "The model and the read-only document have different nodes");
+                    FuzzAssert.Equal(element.GetString(), value.Value, "The model and the read-only document have different values");
+                    break;
+
+                case YamlSequence sequence:
+                    FuzzAssert.Equal(YamlElementKind.Sequence, element.Kind, "The model and the read-only document have different nodes");
+                    FuzzAssert.Equal(element.GetLength(), sequence.Count, "The model and the read-only document have different sequences");
+                    var index = 0;
+                    foreach (var item in element.EnumerateSequence())
+                    {
+                        Check(sequence[index++], item);
+                    }
+
+                    break;
+
+                case YamlMapping mapping:
+                    FuzzAssert.Equal(YamlElementKind.Mapping, element.Kind, "The model and the read-only document have different nodes");
+                    FuzzAssert.Equal(element.GetLength(), mapping.Count, "The model and the read-only document have different mappings");
+                    var entryIndex = 0;
+                    foreach (var entry in element.EnumerateMapping())
+                    {
+                        var (key, value) = mapping[entryIndex++];
+                        Check(key, entry.Key);
+                        Check(value!, entry.Value);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    // The lookups find the keys by their current text: the keys are changed after they were looked up
+    private static void AssertChangedKeys(YamlStream stream)
+    {
+        var pending = new Stack<YamlNode>(stream.Select(document => document.Contents).OfType<YamlNode>());
+        while (pending.TryPop(out var node))
+        {
+            if (node is YamlSequence sequence)
+            {
+                foreach (var item in sequence)
+                {
+                    pending.Push(item);
+                }
+            }
+            else if (node is YamlMapping mapping)
+            {
+                AssertStringLookups(mapping, new HashSet<YamlNode>(ReferenceEqualityComparer.Instance));
+                foreach (var (key, value) in mapping.ToList())
+                {
+                    if (key is YamlValue scalar && mapping.Count < 64)
+                    {
+                        var previous = scalar.Value;
+                        scalar.Value = "renamed " + previous;
+                        FuzzAssert.True(mapping.ContainsKey(scalar.Value), $"The renamed key {FuzzAssert.Format(scalar.Value)} is not found");
+                        FuzzAssert.Equal(mapping.Keys.OfType<YamlValue>().Any(other => other.Value == previous), mapping.ContainsKey(previous), "The previous text of a renamed key is found");
+                    }
+
+                    pending.Push(key);
+                    if (value is not null)
+                    {
+                        pending.Push(value);
+                    }
+                }
+
+                AssertStringLookups(mapping, new HashSet<YamlNode>(ReferenceEqualityComparer.Instance));
+            }
+        }
     }
 
     // A lookup by text finds the value of the first scalar key with this text, whatever the size of the mapping
@@ -1264,7 +1449,18 @@ public static class YamlFuzzTargets
             return;
 
         // ReferenceHandling.Preserve writes an anchor on every collection, which AllowAnchors would reject
-        var serialized = YamlSerializer.Serialize(fromString.Value, options);
+        string serialized;
+        try
+        {
+            serialized = YamlSerializer.Serialize(fromString.Value, options);
+        }
+        catch (YamlException ex) when (!options.ScalarStylePreferences.PreferQuotedForAmbiguousScalars && ex.Message.Contains("same YAML key", StringComparison.Ordinal))
+        {
+            // Without PreferQuotedForAmbiguousScalars, two keys that differ by their type, such as "23" and 23, are written alike
+            return;
+        }
+
+        CheckArray(yaml, fromString.Value, options);
 
         // The UTF-8 overloads write the UTF-8 bytes of the text, and report a lone surrogate, which UTF-8 cannot encode
         AssertSameUtf8(serialized, () => YamlSerializer.SerializeToUtf8Bytes(fromString.Value, options), "SerializeToUtf8Bytes");
@@ -1275,12 +1471,7 @@ public static class YamlFuzzTargets
             return stream.ToArray();
         }, "The Stream overload");
 
-        // Without PreferQuotedForAmbiguousScalars, two keys that differ by their type, such as "23" and 23, are written alike
         var reloadOptions = options with { AllowAnchors = true, AllowAliases = true };
-        if (!options.ScalarStylePreferences.PreferQuotedForAmbiguousScalars)
-        {
-            reloadOptions = reloadOptions with { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
-        }
 
         object? reloaded;
         try
@@ -1297,6 +1488,48 @@ public static class YamlFuzzTargets
         if (options.ScalarStylePreferences.PreferQuotedForAmbiguousScalars && !(fromString.Value is null && options is { UseSchema: true, Schema: YamlSchemaKind.Failsafe }))
         {
             FuzzAssert.True(StructuralEquals(fromString.Value, reloaded, new(ReferenceEqualityComparer.Instance)), $"The serialized value deserializes to a different value: {FuzzAssert.Format(serialized)} {Describe(fromString.Value)} != {Describe(reloaded)}");
+        }
+    }
+
+    // A sequence reads into an array and a queue with the items of the list it reads into. An anchored array, which its items
+    // can refer to, is written and read back.
+    private static void CheckArray(string yaml, object? value, YamlSerializerOptions options)
+    {
+        if (value is not List<object?> list)
+            return;
+
+        var array = YamlSerializer.Deserialize<object?[]>(yaml, options)!;
+        var queue = YamlSerializer.Deserialize<Queue<object?>>(yaml, options)!;
+        FuzzAssert.Equal(list.Count, array.Length, "The array and the list have different lengths");
+        FuzzAssert.Equal(list.Count, queue.Count, "The queue and the list have different lengths");
+
+        // An alias to the root is the array or the queue itself
+        var index = 0;
+        foreach (var item in queue)
+        {
+            FuzzAssert.Equal(ReferenceEquals(list[index], list), ReferenceEquals(array[index], array), "An item is the list, but not the array");
+            FuzzAssert.Equal(ReferenceEquals(list[index], list), ReferenceEquals(item, queue), "An item is the list, but not the queue");
+            if (list[index] is not (List<object?> or Dictionary<object, object?>))
+            {
+                FuzzAssert.True(Equals(list[index], array[index]), "The array and the list have different items");
+                FuzzAssert.True(Equals(list[index], item), "The queue and the list have different items");
+            }
+
+            index++;
+        }
+
+        if (options.ReferenceHandling is YamlReferenceHandling.None)
+            return;
+
+        var serialized = YamlSerializer.Serialize(array, options);
+        try
+        {
+            var reloaded = YamlSerializer.Deserialize<object?[]>(serialized, options with { AllowAnchors = true, AllowAliases = true })!;
+            FuzzAssert.Equal(array.Length, reloaded.Length, "The array that is read back has another length");
+        }
+        catch (YamlException ex)
+        {
+            throw new FuzzAssertionException($"The serialized array cannot be deserialized: {FuzzAssert.Format(serialized)}", ex);
         }
     }
 
@@ -1682,6 +1915,12 @@ public static class YamlFuzzTargets
     private static readonly (string Id, string Yaml)[] ReaderEdgeCases =
     [
         ("single-line-scalars", "a: b\nc:   d  \ne: f # g\nh: http://x:80/y\n- i\n"),
+        ("long-line", "[" + string.Join(',', Enumerable.Repeat("aé€😀", 200)) + "]"),
+        ("nested-anchor-redefinition", "outer: &x [ &x inner ]\nafter: *x\nother: &x { &x key: &x value }\nlast: *x\n"),
+        ("anchors-of-two-documents", "- &a first\n- *a\n---\n- &a second\n- *a\n"),
+        ("recursive-aliases", "&a [*a, &b {k: *b, l: [*a]}]"),
+        ("anchored-arrays", "&a [1, &b [2, 3, &c []], *b, {k: &d [*c]}, *a]"),
+        ("mapping-of-nine-keys", "{a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9}"),
         ("single-line-scalars-continued", "a: b\n  c\n\n  d\ne: f\n\t\ng: h\n"),
         ("sequence-entry-keys", "- a: b\n  c: d\n- e:\n-   f: g\n    h: i\n- j: k: l\n"),
         ("single-quoted-and-flow-values", "a: 'b''c'\nd: 'e': f\ng: [h, i]\nj: {}\n- [k]: l\nm: [n,\n  o]\n"),
@@ -1698,6 +1937,23 @@ public static class YamlFuzzTargets
     {
         var options = FuzzInput.Pick(NumericsOptions, FuzzInput.ReadByte(ref data));
         var yaml = FuzzText.Decode(data);
+
+        // The integer types read the same forms, and an integer in the range of several types has the same value in all of them
+        foreach (var integerOptions in IntegerOptions)
+        {
+            var hasInt64 = YamlSerializer.TryDeserialize<long>(yaml, out var int64, integerOptions);
+            var hasUInt64 = YamlSerializer.TryDeserialize<ulong>(yaml, out var uint64, integerOptions);
+            var hasInt128 = YamlSerializer.TryDeserialize<Int128>(yaml, out var int128, integerOptions);
+            var hasUInt128 = YamlSerializer.TryDeserialize<UInt128>(yaml, out var uint128, integerOptions);
+            var hasBigInteger = YamlSerializer.TryDeserialize<System.Numerics.BigInteger>(yaml, out var bigInteger, integerOptions);
+            FuzzAssert.Equal(hasInt64, hasBigInteger && bigInteger >= long.MinValue && bigInteger <= long.MaxValue, "A long and a BigInteger do not read the same integers");
+            FuzzAssert.True(!hasUInt64 || (hasBigInteger && bigInteger == uint64), "A ulong and a BigInteger do not read the same integers");
+            FuzzAssert.Equal(hasInt128, hasBigInteger && bigInteger >= Int128.MinValue && bigInteger <= Int128.MaxValue, "An Int128 and a BigInteger do not read the same integers");
+            FuzzAssert.Equal(hasUInt128, hasBigInteger && bigInteger.Sign >= 0 && bigInteger <= UInt128.MaxValue, "A UInt128 and a BigInteger do not read the same integers");
+            FuzzAssert.True(!hasInt64 || bigInteger == int64, "A long and a BigInteger read different values");
+            FuzzAssert.True(!hasInt128 || bigInteger == int128, "An Int128 and a BigInteger read different values");
+            FuzzAssert.True(!hasUInt128 || bigInteger == uint128, "A UInt128 and a BigInteger read different values");
+        }
 
         NumericsPayload? payload;
         try
@@ -1891,6 +2147,23 @@ public static class YamlFuzzTargets
             "Complex: 1.5\n",
             "Complex: {Real: abc}\n",
             "Ratio: 1_000.5\n",
+            "42",
+            "0x10",
+            "0o17",
+            "0b101",
+            "-0",
+            "+5",
+            "1_000",
+            "!!str 42",
+            "!!int '42'",
+            "'42'",
+            "170141183460469231731687303715884105727",
+            "-170141183460469231731687303715884105728",
+            "-0x80000000000000000000000000000000",
+            "340282366920938463463374607431768211456",
+            "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+            "9223372036854775808",
+            "Wide: 0x10\nUnsigned: 0o10\nBig: 0b1_0\nWideKeys: {0xFF: 1_0}\nTextRatio: 'NaN'\nTextWide: '-1'\nTextBig: '12345678901234567890123'\n",
             "BFloat16: 1.5\nDecimal32: -5.30\nDecimal64: 123.456\nDecimal128: 0.1000000000000000000000000000000001\n",
             "Decimal64: .inf\nDecimal128: 1E+400\nDecimal32: 9.999999E+96\n",
             "ComplexDouble: {Real: 0.5, Imaginary: 0.25}\nComplexHalf: {Real: 1.0, Imaginary: -.inf}\nComplexDecimal: {Real: 1.50, Imaginary: .nan}\n",
@@ -1911,6 +2184,23 @@ public static class YamlFuzzTargets
         public List<System.Numerics.Complex>? Values { get; set; }
 
         public Half Ratio { get; set; }
+
+        public Int128 Wide { get; set; }
+
+        public UInt128? Unsigned { get; set; }
+
+        public System.Numerics.BigInteger Big { get; set; }
+
+        public Dictionary<Int128, System.Numerics.BigInteger>? WideKeys { get; set; }
+
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowNamedFloatingPointLiterals)]
+        public Half? TextRatio { get; set; }
+
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+        public Int128? TextWide { get; set; }
+
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+        public System.Numerics.BigInteger TextBig { get; set; }
 #if NET11_0_OR_GREATER
 
         public System.Numerics.BFloat16 BFloat16 { get; set; }

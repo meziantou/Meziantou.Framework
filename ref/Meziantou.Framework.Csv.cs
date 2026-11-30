@@ -616,6 +616,7 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<TEnum> GetEnumConverter<TEnum>() where TEnum : struct, System.Enum => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T?> GetNullableConverter<T>(Meziantou.Framework.Csv.Serialization.CsvConverter<T> converter) where T : struct => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T> GetSpanParsableConverter<T>() where T : System.ISpanFormattable, System.ISpanParsable<T> => throw null;
+        public static Meziantou.Framework.Csv.Serialization.CsvConverter<T> GetUtf8SpanParsableConverter<T>() where T : System.ISpanFormattable, System.ISpanParsable<T>, System.IUtf8SpanFormattable, System.IUtf8SpanParsable<T> => throw null;
     }
 
     public sealed class CsvObjectInfoValues<T>

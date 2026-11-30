@@ -554,6 +554,215 @@ public sealed class PixelAccessTests
         Assert.Same(tiny, image.Configuration);
     }
 
+    [Theory]
+    [InlineData(PixelFormat.Cmyk32, 4)]
+    [InlineData(PixelFormat.Cmyk64, 8)]
+    public void CmykMemoryIsWrappedByRuntimeFormat(PixelFormat format, int bytesPerPixel)
+    {
+        var memory = Enumerable.Range(1, 2 * bytesPerPixel).Select(i => (byte)i).ToArray();
+        var releases = 0;
+        using (var image = Image.WrapMemory(format, memory, 2, 1, release: () => releases++))
+        {
+            Assert.Equal(format, image.PixelFormat);
+            var copy = new byte[memory.Length];
+            image.Frames[0].CopyPixelBytesTo(copy);
+            Assert.Equal(memory, copy);
+            image.Frames[0].ProcessPixelBytes(pixels => pixels.GetRowSpan(0)[0] = 200);
+            Assert.Equal(200, memory[0]);
+        }
+
+        Assert.Equal(1, releases);
+        unsafe
+        {
+            fixed (byte* pointer = memory)
+            {
+                using var image = Image.WrapMemory(format, pointer, 2, 1, release: () => releases++);
+                Assert.Equal(format, image.PixelFormat);
+                image.Frames[0].ProcessPixelBytes(pixels => pixels.GetRowSpan(0)[1] = 201);
+                Assert.Equal(201, memory[1]);
+            }
+        }
+
+        Assert.Equal(2, releases);
+    }
+
+    [Fact]
+    public void EveryPixelFormatIsWrappedByRuntimeFormat()
+    {
+        foreach (var format in Enum.GetValues<PixelFormat>().Where(format => format != PixelFormat.Unknown))
+        {
+            using var image = Image.WrapMemory(format, new byte[PixelFormats.GetBytesPerPixel(format)], 1, 1);
+            Assert.Equal(format, image.PixelFormat);
+        }
+    }
+
+    [Theory]
+    [InlineData(3, 2, 3)]
+    [InlineData(3, 4, 3)]
+    [InlineData(3, 4, 7)]
+    [InlineData(3, 4, 5)]
+    [InlineData(5, 4, 3)]
+    [InlineData(7, 5, 4)]
+    [InlineData(7, 1, 3)]
+    public void CopiesToOverlappingMemoryKeepThePixels(int sourceStride, int height, int destinationStride)
+    {
+        const int Width = 3;
+        var sourceLength = (sourceStride * (height - 1)) + Width;
+        var destinationLength = (destinationStride * (height - 1)) + Width;
+        for (var shift = -destinationLength; shift <= sourceLength; shift++)
+        {
+            // The source and the destination in one buffer, at every distance
+            var start = Math.Max(0, -shift);
+            var length = start + Math.Max(sourceLength, shift + destinationLength);
+            var original = Enumerable.Range(0, length).Select(i => (byte)(i + 1)).ToArray();
+            var expected = (byte[])original.Clone();
+            for (var y = 0; y < height; y++)
+            {
+                original.AsSpan(start + (y * sourceStride), Width).CopyTo(expected.AsSpan(start + shift + (y * destinationStride)));
+            }
+
+            var bytes = (byte[])original.Clone();
+            using (var image = Image.WrapMemory<Gray8>(bytes.AsMemory(start, sourceLength), Width, height, sourceStride))
+            {
+                image.Frames[0].CopyPixelBytesTo(bytes.AsSpan(start + shift, destinationLength), destinationStride);
+            }
+
+            Assert.Equal(expected, bytes);
+
+            var typed = (byte[])original.Clone();
+            using (var image = Image.WrapMemory<Gray8>(typed.AsMemory(start, sourceLength), Width, height, sourceStride))
+            {
+                image.Frames[0].CopyPixelDataTo(unsafe(MemoryMarshal.Cast<byte, Gray8>(typed.AsSpan(start + shift, destinationLength))), destinationStride);
+            }
+
+            Assert.Equal(expected, typed);
+
+            var custom = (byte[])original.Clone();
+            using (var image = Image.WrapMemory<Gray8>(custom.AsMemory(start, sourceLength), Width, height, sourceStride))
+            {
+                image.Frames[0].CopyCustomPixelDataTo(unsafe(MemoryMarshal.Cast<byte, Level>(custom.AsSpan(start + shift, destinationLength))), destinationStride);
+            }
+
+            Assert.Equal(expected, custom);
+        }
+    }
+
+    [Fact]
+    public void CopiesToOverlappingNativeMemoryKeepThePixels()
+    {
+        byte[] pixels = [1, 2, 3, 4, 5, 6];
+        unsafe
+        {
+            fixed (byte* pointer = pixels)
+            {
+                using var image = Image.WrapMemory<Gray8>(pointer, 2, 2);
+                image.Frames[0].CopyPixelBytesTo(pixels.AsSpan(1, 4));
+            }
+        }
+
+        Assert.Equal(new byte[] { 1, 1, 2, 3, 4, 6 }, pixels);
+    }
+
+    [Fact]
+    public void DisposeReleasesEverythingWhenTheReleaseCallbackThrows()
+    {
+        var allocator = new CountingAllocator();
+        var releases = 0;
+        var image = Image.WrapMemory<Rgba32>(new byte[16], 2, 2, configuration: new ImageConfiguration { BufferAllocator = allocator }, release: () =>
+        {
+            releases++;
+            throw new InvalidOperationException("release failed");
+        });
+        for (var i = 0; i < 5; i++)
+        {
+            image.AppendFrame();
+        }
+
+        var frame = image.Frames[3];
+        Assert.Equal(5, allocator.Rentals);
+        Assert.Equal("release failed", Assert.Throws<InvalidOperationException>(image.Dispose).Message);
+        Assert.Equal(5, allocator.Returns);
+        Assert.Throws<ObjectDisposedException>(() => image.Width);
+        Assert.Throws<ObjectDisposedException>(() => frame.Width);
+        image.Dispose();
+        Assert.Equal(1, releases);
+        Assert.Equal(5, allocator.Returns);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GeometryIsAppliedWhenTheReleaseCallbackThrows(bool poster)
+    {
+        var allocator = new CountingAllocator();
+        var image = Image.WrapMemory<Rgba32>(new byte[16], 2, 2, configuration: new ImageConfiguration { BufferAllocator = allocator }, release: () => throw new InvalidOperationException("release failed"));
+        image.Frames[0][1, 0] = new Rgba32(1, 2, 3, 4);
+        image.AppendFrame()[1, 0] = new Rgba32(5, 6, 7, 8);
+        if (poster)
+        {
+            image.SetPosterFrame(image.Frames[1]);
+        }
+
+        image.Metadata.Orientation = Metadata.ExifOrientation.RightTop;
+        Assert.Equal("release failed", Assert.Throws<InvalidOperationException>(() => image.AutoOrient()).Message);
+        Assert.Equal(Metadata.ExifOrientation.TopLeft, image.Metadata.Orientation);
+        Assert.Equal(new Rgba32(1, 2, 3, 4), image.Frames[0][1, 1]);
+
+        // The memory is released once: the next operations succeed
+        image.Crop(new Rectangle(1, 1, 1, 1));
+        Assert.Equal(new Size(1, 1), image.Size);
+        Assert.Equal(new Size(1, 1), image.Frames[0].Size);
+        Assert.Equal(new Size(1, 1), image.Frames[1].Size);
+        Assert.Equal(new Rgba32(1, 2, 3, 4), image.Frames[0][0, 0]);
+        Assert.Equal(new Rgba32(5, 6, 7, 8), image.Frames[1][0, 0]);
+        if (poster)
+        {
+            Assert.Equal(new Rgba32(5, 6, 7, 8), image.PosterFrame![0, 0]);
+        }
+
+        image.Dispose();
+        Assert.Equal(allocator.Rentals, allocator.Returns);
+    }
+
+    /// <summary>A custom pixel stored as a gray byte.</summary>
+    private readonly record struct Level(byte Value) : ICustomPixel<Level>
+    {
+        public static PixelFormat StorageFormat => PixelFormat.Gray8;
+
+        public static void FromStorage(ReadOnlySpan<byte> source, Span<Level> destination)
+        {
+            // Written before everything is read: the rows must not overlap
+            destination.Clear();
+            for (var i = 0; i < destination.Length; i++)
+            {
+                destination[i] = new Level(source[i]);
+            }
+        }
+
+        public static void ToStorage(ReadOnlySpan<Level> source, Span<byte> destination)
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                destination[i] = source[i].Value;
+            }
+        }
+    }
+
+    private sealed class CountingAllocator : ImageBufferAllocator
+    {
+        public int Rentals { get; private set; }
+
+        public int Returns { get; private set; }
+
+        public override byte[] Rent(int length)
+        {
+            Rentals++;
+            return new byte[length];
+        }
+
+        public override void Return(byte[] buffer) => Returns++;
+    }
+
     [Fact]
     public void ImportValidatesStridesAndLengths()
     {

@@ -795,6 +795,208 @@ public static class YamlScalar
     }
 
     /// <summary>
+    /// Parses the current scalar token as a 128-bit YAML integer while honoring scalar style and <see cref="YamlSerializerOptions.UseSchema"/>.
+    /// </summary>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    /// <param name="result">The parsed integer value.</param>
+    public static bool TryParseInt128(YamlReader reader, out Int128 result)
+    {
+        if (reader.Options.UseSchema)
+        {
+            if (TryResolveSchemaInteger(reader, out var value) && value >= Int128.MinValue && value <= Int128.MaxValue)
+            {
+                result = (Int128)value;
+                return true;
+            }
+
+            result = default;
+            return false;
+        }
+
+        if (TryParseInt64Fast(reader, out var fast))
+        {
+            result = fast;
+            return true;
+        }
+
+        result = default;
+        if (!TryParseInteger128(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out var isNegative, out var magnitude))
+            return false;
+
+        // The magnitude of Int128.MinValue is one more than the one of Int128.MaxValue
+        if (magnitude > (UInt128)Int128.MaxValue + (isNegative ? UInt128.One : UInt128.Zero))
+            return false;
+
+        result = isNegative ? unchecked((Int128)(UInt128.Zero - magnitude)) : (Int128)magnitude;
+        return true;
+    }
+
+    /// <summary>
+    /// Parses the current scalar token as an unsigned 128-bit YAML integer while honoring scalar style and <see cref="YamlSerializerOptions.UseSchema"/>.
+    /// </summary>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    /// <param name="result">The parsed unsigned integer value.</param>
+    public static bool TryParseUInt128(YamlReader reader, out UInt128 result)
+    {
+        if (reader.Options.UseSchema)
+        {
+            if (TryResolveSchemaInteger(reader, out var value) && value.Sign >= 0 && value <= UInt128.MaxValue)
+            {
+                result = (UInt128)value;
+                return true;
+            }
+
+            result = default;
+            return false;
+        }
+
+        if (TryParseInt64Fast(reader, out var fast, unsigned: true))
+        {
+            result = (UInt128)fast;
+            return true;
+        }
+
+        // Zero can be written with a minus sign
+        return TryParseInteger128(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out var isNegative, out result) && (!isNegative || result == UInt128.Zero);
+    }
+
+    /// <summary>
+    /// Parses the current scalar token as a YAML integer of any magnitude while honoring scalar style and <see cref="YamlSerializerOptions.UseSchema"/>.
+    /// </summary>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    /// <param name="result">The parsed integer value.</param>
+    public static bool TryParseBigInteger(YamlReader reader, out System.Numerics.BigInteger result)
+    {
+        if (reader.Options.UseSchema)
+            return TryResolveSchemaInteger(reader, out result);
+
+        if (TryParseInt64Fast(reader, out var fast))
+        {
+            result = fast;
+            return true;
+        }
+
+        return TryParseBigInteger(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out result);
+    }
+
+    // The schemas decode an integer into the narrowest type that can hold it
+    private static bool TryResolveSchemaInteger(YamlReader reader, out System.Numerics.BigInteger result)
+    {
+        result = default;
+        if (!TryResolveSchemaScalar(reader, out var defaultTag, out var value) || !string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal))
+            return false;
+
+        switch (value)
+        {
+            case int intValue:
+                result = intValue;
+                return true;
+            case long longValue:
+                result = longValue;
+                return true;
+            case ulong ulongValue:
+                result = ulongValue;
+                return true;
+            case System.Numerics.BigInteger bigInteger:
+                result = bigInteger;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The sign and the magnitude of an integer, with the forms of TryParseBigInteger, when the magnitude fits in 128 bits:
+    // a longer scalar is rejected at its first digit that does not fit
+    private static bool TryParseInteger128(ReadOnlySpan<char> value, out bool isNegative, out UInt128 magnitude)
+    {
+        isNegative = false;
+        magnitude = UInt128.Zero;
+        value = Trim(value);
+        if (ContainsChar(value, '_'))
+        {
+            value = value.ToString().Replace("_", "", StringComparison.Ordinal).AsSpan();
+        }
+
+        if (value.Length > 0 && value[0] is '+' or '-')
+        {
+            isNegative = value[0] == '-';
+            value = value[1..];
+        }
+
+        var numberBase = 10u;
+        if (value.Length >= 2 && value[0] == '0' && value[1] is 'x' or 'o' or 'b')
+        {
+            numberBase = value[1] switch
+            {
+                'x' => 16u,
+                'o' => 8u,
+                _ => 2u,
+            };
+
+            value = value[2..];
+        }
+
+        if (value.Length == 0)
+            return false;
+
+        var maxBeforeDigit = UInt128.MaxValue / numberBase;
+        foreach (var c in value)
+        {
+            var digit = c switch
+            {
+                >= '0' and <= '9' => (uint)(c - '0'),
+                >= 'a' and <= 'f' => (uint)(c - 'a' + 10),
+                >= 'A' and <= 'F' => (uint)(c - 'A' + 10),
+                _ => uint.MaxValue,
+            };
+
+            if (digit >= numberBase || magnitude > maxBeforeDigit)
+                return false;
+
+            magnitude *= numberBase;
+            if (magnitude > UInt128.MaxValue - digit)
+                return false;
+
+            magnitude += digit;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Resolves the text of a dictionary key that is written plain to the value it is read back as, when the key is read as
+    /// an <see cref="object"/>. A text that resolves to no other value is a string.
+    /// </summary>
+    internal static object ResolvePlainKey(string text, YamlSerializerOptions options)
+    {
+        if (options.UseSchema)
+        {
+            var scalar = new ScalarEvent(anchor: null, tag: null, text, ScalarStyle.Plain, isPlainImplicit: true, isQuotedImplicit: false);
+            if (GetSchema(options.Schema).TryParse(scalar, decodeValue: true, out _, out var value))
+                return value is int narrowInteger ? (long)narrowInteger : value ?? text;
+
+            return text;
+        }
+
+        if (IsNull(text))
+            return text;
+
+        if (TryParseBool(text, out var boolean))
+            return boolean;
+
+        if (TryParseInt64(text, out var integer))
+            return integer;
+
+        if (TryParseUInt64(text, out var unsignedInteger))
+            return unsignedInteger;
+
+        if (TryParseBigInteger(text, out System.Numerics.BigInteger bigInteger))
+            return bigInteger;
+
+        return TryParseDouble(text, out var floating) ? floating : text;
+    }
+
+    /// <summary>
     /// Parses the current scalar token as a YAML floating-point value while honoring scalar style and <see cref="YamlSerializerOptions.UseSchema"/>.
     /// </summary>
     /// <param name="reader">The reader positioned on a scalar token.</param>

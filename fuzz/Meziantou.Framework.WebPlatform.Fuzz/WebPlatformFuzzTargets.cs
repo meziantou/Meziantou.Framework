@@ -142,6 +142,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-payment-method-manifest", PaymentMethodManifestTarget) { Seeds = GetPaymentMethodManifestSeeds, Dictionary = PaymentMethodManifestTokens },
         new("webplatform-link-header", data => LinkHeaderTarget(FuzzText.Decode(data))) { Seeds = GetLinkHeaderSeeds, Dictionary = LinkHeaderTokens },
         new("webplatform-fedcm", FedCm) { Seeds = GetFedCmSeeds, Dictionary = FedCmTokens },
+        new("webplatform-digital-credential-request", data => DigitalCredentialRequestData(FuzzText.Decode(data))) { Seeds = GetDigitalCredentialRequestSeeds, Dictionary = DigitalCredentialRequestTokens },
         new("webplatform-nel-header", data => NetworkErrorLoggingHeader(FuzzText.Decode(data))) { Seeds = GetNetworkErrorLoggingSeeds, Dictionary = NetworkErrorLoggingTokens },
         new("webplatform-hsts-header", data => StrictTransportSecurityHeaderTarget(FuzzText.Decode(data))) { Seeds = GetStrictTransportSecuritySeeds, Dictionary = StrictTransportSecurityTokens },
         new("webplatform-hsts-preload", data => HstsPreloadTarget(FuzzText.Decode(data))) { Seeds = GetHstsPreloadSeeds, Dictionary = HstsPreloadTokens },

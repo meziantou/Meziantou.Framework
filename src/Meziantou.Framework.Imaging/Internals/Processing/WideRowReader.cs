@@ -62,16 +62,7 @@ internal sealed class WideRowReader : IDisposable
         var width = storage.Width;
         var row = storage.GetRowSpanCore(y)[..(width * PixelFormats.GetBytesPerPixel(_format))];
         var values = unsafe(MemoryMarshal.Cast<byte, double>((_values ?? throw new ObjectDisposedException(nameof(WideRowReader))).Span))[..(4 * width)];
-        var requirement = _precision == SimilarityPrecision.SixteenBit ? FloatingPointSampleRequirement.UnitSamples : FloatingPointSampleRequirement.Finite;
-        if (FloatingPointSampleRange.TryFind(_format, row, requirement, out var x, out var pixel))
-        {
-            var expected = _precision == SimilarityPrecision.SixteenBit ? "a number in [0, 1], which has a 16-bit value" : "a finite number";
-            throw new UnsupportedImageFeatureException(
-                string.Create(CultureInfo.InvariantCulture, $"Image comparison reads every sample as {expected}, but the {_format} pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}). Convert the image with Image.CloneAs and PixelConversionOptions.OutOfRangeSamples or PixelConversionOptions.ToneMapping first."),
-                ImageFormat.Unknown,
-                "Comparison of floating-point samples out of range");
-        }
-
+        EnsureReadable(_format, row, y, _precision);
         if (_precision == SimilarityPrecision.FloatingPoint && _format == PixelFormat.RgbaFloat)
         {
             var samples = unsafe(MemoryMarshal.Cast<byte, float>(row));
@@ -112,6 +103,21 @@ internal sealed class WideRowReader : IDisposable
         }
 
         return values;
+    }
+
+    /// <summary>Checks the samples of a row as <see cref="GetRow"/> does, without reading them.</summary>
+    /// <exception cref="UnsupportedImageFeatureException">A floating-point sample is outside [0, 1] or not a number (16 bits), or is not finite (fractions).</exception>
+    public static void EnsureReadable(PixelFormat format, ReadOnlySpan<byte> row, int y, SimilarityPrecision precision)
+    {
+        var requirement = precision == SimilarityPrecision.SixteenBit ? FloatingPointSampleRequirement.UnitSamples : FloatingPointSampleRequirement.Finite;
+        if (FloatingPointSampleRange.TryFind(format, row, requirement, out var x, out var pixel))
+        {
+            var expected = precision == SimilarityPrecision.SixteenBit ? "a number in [0, 1], which has a 16-bit value" : "a finite number";
+            throw new UnsupportedImageFeatureException(
+                string.Create(CultureInfo.InvariantCulture, $"Image comparison reads every sample as {expected}, but the {format} pixel ({x}, {y}) is ({pixel.R}, {pixel.G}, {pixel.B}, {pixel.A}). Convert the image with Image.CloneAs and PixelConversionOptions.OutOfRangeSamples or PixelConversionOptions.ToneMapping first."),
+                ImageFormat.Unknown,
+                "Comparison of floating-point samples out of range");
+        }
     }
 
     public void Dispose()

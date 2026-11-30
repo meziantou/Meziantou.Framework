@@ -221,6 +221,59 @@ public sealed class PsdFileBuilder
         return [.. output];
     }
 
+    /// <summary>
+    /// Compresses planes as ZIP image data (one zlib datastream), with the prediction of their depth: the differences of the
+    /// samples of a row, or of its bytes grouped by significance for the samples of 32 bits.
+    /// </summary>
+    public static byte[] Zip(IEnumerable<byte[]> planes, int width, int depth, bool prediction)
+    {
+        using var output = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            var rowLength = ((width * depth) + 7) / 8;
+            foreach (var plane in planes)
+            {
+                for (var start = 0; start < plane.Length; start += rowLength)
+                {
+                    var row = plane.AsSpan(start, rowLength).ToArray();
+                    zlib.Write(prediction ? Predict(row, depth) : row);
+                }
+            }
+        }
+
+        return output.ToArray();
+    }
+
+    private static byte[] Predict(byte[] row, int depth)
+    {
+        var step = depth == 16 ? 2 : 1;
+        var source = row;
+        if (depth == 32)
+        {
+            source = new byte[row.Length];
+            for (var i = 0; i < row.Length; i++)
+            {
+                source[((i % 4) * (row.Length / 4)) + (i / 4)] = row[i];
+            }
+        }
+
+        var result = (byte[])source.Clone();
+        for (var i = step; i < result.Length; i += step)
+        {
+            if (step == 2)
+            {
+                var difference = BinaryPrimitives.ReadUInt16BigEndian(source.AsSpan(i)) - BinaryPrimitives.ReadUInt16BigEndian(source.AsSpan(i - 2));
+                BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(i), (ushort)difference);
+            }
+            else
+            {
+                result[i] = (byte)(source[i] - source[i - 1]);
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Gets the planes of interleaved 8-bit samples.</summary>
     public static byte[][] Planes8(ReadOnlySpan<byte> interleaved, int channels)
     {

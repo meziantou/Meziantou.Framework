@@ -1055,6 +1055,7 @@ internal sealed partial class HtmlTreeBuilder
 
         string? isValue = null;
         CustomElementRegistry? registry = null;
+        var hasRegistryAttribute = false;
 
         // The elements removed or replaced by their children by the sanitizer are never inserted: they are not custom elements
         // and have no attributes. So are their descendants created in a removed element. A dropped element keeps its
@@ -1062,7 +1063,6 @@ internal sealed partial class HtmlTreeBuilder
         if (sanitizerAction == SanitizerElementAction.Keep)
         {
             // A single pass over the attributes finds the is and customelementregistry attributes
-            var hasRegistryAttribute = false;
             foreach (ref var attribute in token.Attributes)
             {
                 switch (attribute.Name)
@@ -1070,7 +1070,7 @@ internal sealed partial class HtmlTreeBuilder
                     case "is":
                         isValue ??= attribute.Value;
                         break;
-                    case "customelementregistry":
+                    case "customelementregistry" when ReferenceEquals(@namespace, Namespaces.Html):
                         hasRegistryAttribute = true;
                         break;
                 }
@@ -1134,6 +1134,11 @@ internal sealed partial class HtmlTreeBuilder
             }
         }
 
+        if (hasRegistryAttribute && element.CustomElementRegistry is null)
+        {
+            element.KeepCustomElementRegistryNull();
+        }
+
         // https://w3c.github.io/webappsec-csp/#is-element-nonceable
         if (token.HadDuplicateAttribute)
         {
@@ -1185,7 +1190,7 @@ internal sealed partial class HtmlTreeBuilder
             if (_formElement is not null && !IsParsingTemplateContents && ContextElement is null && htmlElement.IsFormAssociated &&
                 !(htmlElement.IsListed && htmlElement.HasAttribute("form")) && ReferenceEquals(intendedParent.GetRoot(), _formElement.GetRoot()))
             {
-                htmlElement.AssociateWithFormFromParser(_formElement);
+                htmlElement.AssociateWithFormFromParser(_formElement, intendedParent);
             }
         }
 

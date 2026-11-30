@@ -565,28 +565,8 @@ internal static partial class QoiCorpus
                 "qoi.run=1", "qoi.run.crossesRow", "qoi.run.atStart", "qoi.run.atEnd", "qoi.diff.wrap", "qoi.luma.wrap",
                 "qoi.index.unset", "qoi.index.initialPixel", "qoi.alpha.kept"]);
 
-        // A 3-channel stream with RGBA chunks: alpha takes part in the index hash but the image is opaque RGB
-        s = new Stream(5, 3, 3);
-        s.Rgb(10, 20, 30, new(10, 20, 30, 255));
-        s.Rgba(10, 20, 30, 7, new(10, 20, 30, 7));                 // same color, different alpha: a different index slot
-        s.Diff(1, 0, -1, new(11, 20, 29, 7));
-        s.IndexOp(QoiHash(new(10, 20, 30, 255)), new(10, 20, 30, 255));
-        s.IndexOp(QoiHash(new(10, 20, 30, 7)), new(10, 20, 30, 7));
-        s.Rgba(200, 150, 100, 0, new(200, 150, 100, 0));
-        s.Run(4, new(200, 150, 100, 0));
-        s.Luma(-10, 2, -3, new(192, 140, 87, 0));
-        s.Rgba(1, 2, 3, 255, new(1, 2, 3, 255));
-        s.IndexOp(QoiHash(new(192, 140, 87, 0)), new(192, 140, 87, 0)); // the slot of (11, 20, 29, 7), since overwritten
-        s.Rgb(255, 255, 255, new(255, 255, 255, 0));
-        s.Run(1, new(255, 255, 255, 0));
-        data = s.Data();
-        AddFixture(c, "qoi/chunks-rgb-stream-alpha-chunks", data, s.Image(), "BuildHandStreams Stream(5, 3, 3)", new Obj { ["width"] = 5, ["height"] = 3 },
-            [], [],
-            "Assembled chunk by chunk (literal pixels): a 3-channel stream whose RGBA chunks change alpha. The specification " +
-            "keeps alpha in the decoder state (index hash, later RGB chunks), but the header declares RGB: the image is the " +
-            "color samples, opaque.",
-            notes: "The channel count is authoritative: the reference decoder and FFmpeg return the same opaque RGB samples.",
-            required: ["qoi.channels=3", "qoi.rgbStream.alphaChunks"]);
+        // A 3-channel stream with RGBA chunks has no fixture: its pixels have alpha, so the result depends on the pixel format
+        // and the policy of the load (QoiDecoderTests.ThreeChannelStreamsKeepTheAlphaOfTheirChunks)
 
         // The linear colorspace indicator: the samples are unchanged, only the label differs
         s = new Stream(3, 2, 4, colorspace: 1);

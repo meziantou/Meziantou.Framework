@@ -33,7 +33,8 @@ public sealed class PermissionStore
                 return state;
         }
 
-        return PermissionState.Prompt;
+        // https://w3c.github.io/webauthn/#sctn-remote-client-data-json-extension: the user is never asked for this permission
+        return name == "publickey-credentials-remote-client-data-json" ? PermissionState.Denied : PermissionState.Prompt;
     }
 
     /// <summary>Sets the state of a permission for every origin (and removes the states set for an origin).</summary>

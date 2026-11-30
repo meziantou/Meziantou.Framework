@@ -156,7 +156,7 @@ public abstract partial class CssRule
     /// <summary>Returns the environment the media queries of the rule are evaluated against: the one of the document of its style sheet.</summary>
     internal MediaEnvironment GetMediaEnvironment()
     {
-        var document = ParentStyleSheet?.RootStyleSheet is { } sheet ? sheet.OwnerNode?.NodeDocument ?? sheet.ConstructorDocument : null;
+        var document = ParentStyleSheet?.RootStyleSheet is { } sheet ? sheet.OwnerNode?.NodeDocument ?? sheet.ConstructorDocument ?? sheet.LinkHeaderDocument : null;
         return document is null ? MediaEnvironment.Default : Cascade.StyleEngine.CreateEnvironment(document);
     }
 

@@ -1346,12 +1346,12 @@ internal sealed class TiffDocumentWriter : IDisposable
 
         if (metadata.XmpProfile is { } xmp)
         {
-            fields.Add(new TiffWriteField(TiffFormat.XmpTag, TiffFieldType.Byte, (ulong)xmp.Data.Length, xmp.Data.Memory));
+            fields.Add(new TiffWriteField(TiffFormat.XmpTag, TiffFieldType.Byte, (ulong)xmp.Data.Length, xmp.Data.SharedMemory));
         }
 
         if (metadata.IccProfile is { } icc)
         {
-            fields.Add(new TiffWriteField(TiffFormat.IccProfileTag, TiffFieldType.Undefined, (ulong)icc.Data.Length, icc.Data.Memory));
+            fields.Add(new TiffWriteField(TiffFormat.IccProfileTag, TiffFieldType.Undefined, (ulong)icc.Data.Length, icc.Data.SharedMemory));
         }
 
         fields.Sort(static (left, right) => left.Tag.CompareTo(right.Tag));

@@ -455,7 +455,7 @@ internal sealed class PsdEncoderCodec : ImageEncoderCodec
 
             if (metadata.IccProfile is { } icc)
             {
-                resources.Add((PsdFormat.ResourceIccProfile, icc.Data.Memory));
+                resources.Add((PsdFormat.ResourceIccProfile, icc.Data.SharedMemory));
             }
 
             resources.Add((PsdFormat.ResourceVersionInfo, CreateVersionInfo()));
@@ -466,7 +466,7 @@ internal sealed class PsdEncoderCodec : ImageEncoderCodec
 
             if (metadata.XmpProfile is { } xmp)
             {
-                resources.Add((PsdFormat.ResourceXmp, xmp.Data.Memory));
+                resources.Add((PsdFormat.ResourceXmp, xmp.Data.SharedMemory));
             }
 
             // Each resource: the signature, the id, an empty name padded to an even length, the length, the data padded to an

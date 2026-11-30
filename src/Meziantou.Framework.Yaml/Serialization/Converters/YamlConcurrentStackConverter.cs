@@ -13,6 +13,16 @@ internal sealed class YamlConcurrentStackConverter<TElement> : YamlConstructedSe
         return new(elements);
     }
 
+    protected override ConcurrentStack<TElement>? CreateEmpty() => new();
+
+    protected override void Fill(ConcurrentStack<TElement>? collection, List<TElement> elements)
+    {
+        for (var i = elements.Count - 1; i >= 0; i--)
+        {
+            collection!.Push(elements[i]);
+        }
+    }
+
     protected override bool IsNull(ConcurrentStack<TElement>? value) => value is null;
 
     protected override IEnumerable<TElement> GetElements(ConcurrentStack<TElement>? value) => value!;

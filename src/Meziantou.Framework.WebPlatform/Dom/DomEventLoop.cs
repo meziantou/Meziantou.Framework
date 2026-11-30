@@ -679,6 +679,11 @@ public sealed partial class DomEventLoop
         }
     }
 
+    private readonly List<WeakReference<HtmlMediaElement>> _elementsWithDeferredMediaEvents = [];
+
+    /// <summary>Registers a media element whose events are deferred until it is no longer skipped, which is checked by the rendering updates.</summary>
+    internal void AddElementWithDeferredMediaEvents(HtmlMediaElement element) => _elementsWithDeferredMediaEvents.Add(new(element));
+
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering. There is no list of the documents of the
     /// event loop: each step runs for the documents that registered for it. The render-blocked documents
@@ -688,6 +693,10 @@ public sealed partial class DomEventLoop
     {
         _renderingScheduled = false;
         var renderingUpdate = ++_renderingUpdateCount;
+        if (_elementsWithDeferredMediaEvents.Count > 0)
+        {
+            _elementsWithDeferredMediaEvents.RemoveAll(reference => !reference.TryGetTarget(out var element) || element.TryQueueDeferredMediaEvents());
+        }
 
         // The time of the frame, shared by the animations and the animation frame callbacks
         var frameTimestamp = TimeProvider.GetTimestamp();

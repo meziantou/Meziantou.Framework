@@ -25,9 +25,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Defects are <see cref="InvalidImageContentException"/>: a zero width or height, a channel count other than 3 or 4, a
 /// colorspace other than 0 or 1, a run extending past the last pixel, a missing or different end marker, and truncation.
 /// Bytes after the end marker are not read. The header colorspace is reported as <see cref="ImageMetadata.TransferFunction"/>
-/// (1 is <see cref="ColorTransferFunction.Linear"/>), never applied. The channel count is authoritative: a 3-channel stream is
-/// decoded as opaque RGB (alpha values of <c>QOI_OP_RGBA</c> chunks still take part in the index hash, as the specification
-/// requires, but are not part of the image).
+/// (1 is <see cref="ColorTransferFunction.Linear"/>), never applied. The channel count is informative too: it selects the
+/// default pixel format, but the chunks of a 3-channel stream can encode alpha, which the pixels keep. A load whose pixel
+/// format has no alpha, such as an untyped load of a 3-channel stream, follows the alpha policy of the conversions: pixels
+/// that are not opaque are rejected, unless a background or the removal of alpha is asked for.
 /// </para>
 /// </remarks>
 internal sealed class QoiStructureParser : ImageParser<ImageInfo>
@@ -120,7 +121,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
                     {
                         _context.Sequential?.OnHeader(CreateInfo(ImageIdentifyMode.Header));
                         _decoder!.OnHeaderComplete(this);
-                        _row = _context.Scope.Rent(Width * _decoder.RowChannels, AllocationKind.DecoderState, clear: false);
+                        _row = _context.Scope.Rent(Width * QoiFormat.BytesPerPixel, AllocationKind.DecoderState, clear: false);
                         if (_context.TryConsumeYield())
                             return ParseStatus.Complete;
                     }
@@ -205,7 +206,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
             throw new ImageResourceLimitException(ImageResourceLimitKind.Height, limits.MaxHeight, height);
 
         limits.EnsureCanvasWithinLimits((int)width, (int)height);
-        if ((long)width * channels > CheckedSizes.MaxBufferLength)
+        if ((long)width * QoiFormat.BytesPerPixel > CheckedSizes.MaxBufferLength)
             throw CheckedSizes.CreateOverflowException(limits);
 
         Width = (int)width;
@@ -264,11 +265,8 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
     private ParseStatus DecodeChunks(ReadOnlySpan<byte> buffer, ref int consumed)
     {
         var width = Width;
-        // The rows of an RGB image decoded to RGBA are opaque, whatever the alpha of the pixels in the index
-        var channels = _decoder!.RowChannels;
-        var opaque = Channels == 3 && channels == 4 ? 0xFF000000 : 0;
-        var row = _row!.RawBuffer.AsSpan(0, width * channels);
-        var row32 = channels == 4 ? unsafe(MemoryMarshal.Cast<byte, uint>(row)) : default;
+        var row = _row!.RawBuffer.AsSpan(0, width * QoiFormat.BytesPerPixel);
+        var row32 = unsafe(MemoryMarshal.Cast<byte, uint>(row));
         var index = _index.AsSpan();
         var pixel = _pixel;
         var x = _x;
@@ -284,7 +282,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
                 {
                     // A run carried over from the previous row
                     var count = Math.Min(_run, width - x);
-                    Fill(row, row32, channels, x, count, pixel | opaque);
+                    row32.Slice(x, count).Fill(pixel);
                     x += count;
                     _run -= count;
                 }
@@ -309,15 +307,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
                 // Chunks of the current row: while a chunk of any length fits in the buffer, no length is checked
                 if (i <= buffer.Length - QoiFormat.MaxChunkLength)
                 {
-                    if (channels == 4)
-                    {
-                        DecodeCompleteChunks<RgbaRow>(buffer, ref i, consumed, row, index, opaque, ref pixel, ref x);
-                    }
-                    else
-                    {
-                        DecodeCompleteChunks<RgbRow>(buffer, ref i, consumed, row, index, opaque, ref pixel, ref x);
-                    }
-
+                    DecodeCompleteChunks(buffer, ref i, consumed, row, index, ref pixel, ref x);
                     if (x == width)
                         continue;
                 }
@@ -391,7 +381,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
                                 index[QoiFormat.Hash(pixel)] = pixel;
                                 i++;
                                 var count = Math.Min(run, width - x);
-                                Fill(row, row32, channels, x, count, pixel | opaque);
+                                row32.Slice(x, count).Fill(pixel);
                                 x += count;
                                 _run = run - count;
                                 continue;
@@ -400,18 +390,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
                     }
 
                     index[QoiFormat.Hash(pixel)] = pixel;
-                    if (channels == 4)
-                    {
-                        row32[x] = pixel | opaque;
-                    }
-                    else
-                    {
-                        var offset = x * 3;
-                        row[offset] = (byte)pixel;
-                        row[offset + 1] = (byte)(pixel >> 8);
-                        row[offset + 2] = (byte)(pixel >> 16);
-                    }
-
+                    row32[x] = pixel;
                     x++;
                 }
             }
@@ -431,12 +410,10 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
     /// without checks. Stops at the end of the row or when fewer bytes remain; the caller decodes the rest with checks.
     /// </summary>
     /// <remarks>
-    /// The loop is specialized for the 3- and 4-byte rows (<typeparamref name="TChannels"/>), and the runs, mostly of one or
-    /// two pixels, are written in place: the remaining pixels of the image are only counted for a run that crosses the end
-    /// of the row.
+    /// The runs, mostly of one or two pixels, are written in place: the remaining pixels of the image are only counted for a
+    /// run that crosses the end of the row.
     /// </remarks>
-    private void DecodeCompleteChunks<TChannels>(ReadOnlySpan<byte> buffer, ref int position, int consumed, Span<byte> row, Span<uint> index, uint opaque, ref uint pixel, ref int column)
-        where TChannels : struct, IRowChannels
+    private void DecodeCompleteChunks(ReadOnlySpan<byte> buffer, ref int position, int consumed, Span<byte> row, Span<uint> index, ref uint pixel, ref int column)
     {
         var width = Width;
         var limit = buffer.Length - QoiFormat.MaxChunkLength;
@@ -444,7 +421,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
         // A chunk starts at most at "limit" and is at most MaxChunkLength bytes long; an index tag and a hash are below 64;
         // the pixels are written from "column" to the end of the row
         Debug.Assert(index.Length == QoiFormat.IndexLength);
-        Debug.Assert(row.Length >= width * (typeof(TChannels) == typeof(RgbaRow) ? 4 : 3));
+        Debug.Assert(row.Length >= width * QoiFormat.BytesPerPixel);
         Debug.Assert(column >= 0 && column <= width);
         Debug.Assert(position >= 0);
         ref var source = ref unsafe(MemoryMarshal.GetReference(buffer));
@@ -504,10 +481,9 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
 
                 unsafe { Unsafe.Add(ref entries, QoiFormat.Hash(current)) = current; }
                 i++;
-                var value = current | opaque;
                 for (var k = 0; k < count; k++)
                 {
-                    TChannels.Write(ref destination, x + k, value);
+                    WritePixel(ref destination, x + k, current);
                 }
 
                 x += count;
@@ -535,7 +511,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
             }
 
             unsafe { Unsafe.Add(ref entries, QoiFormat.Hash(current)) = current; }
-            TChannels.Write(ref destination, x, current | opaque);
+            WritePixel(ref destination, x, current);
             x++;
         }
 
@@ -549,24 +525,12 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint AddBytes(uint value, uint delta) => ((value & 0x7F7F7F7F) + (delta & 0x7F7F7F7F)) ^ ((value ^ delta) & 0x80808080);
 
-    private static void Fill(Span<byte> row, Span<uint> row32, int channels, int x, int count, uint pixel)
+    /// <summary>Writes the pixel <paramref name="x"/> of a row from a packed RGBA value.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WritePixel(ref byte row, int x, uint value)
     {
-        if (channels == 4)
-        {
-            row32.Slice(x, count).Fill(pixel);
-            return;
-        }
-
-        var destination = row.Slice(x * 3, count * 3);
-        var r = (byte)pixel;
-        var g = (byte)(pixel >> 8);
-        var b = (byte)(pixel >> 16);
-        for (var offset = 0; offset < destination.Length; offset += 3)
-        {
-            destination[offset] = r;
-            destination[offset + 1] = g;
-            destination[offset + 2] = b;
-        }
+        // The row is a byte buffer: nothing guarantees the alignment of a 32-bit store
+        unsafe { Unsafe.WriteUnaligned(ref Unsafe.Add(ref row, x * QoiFormat.BytesPerPixel), value); }
     }
 
     private ImageInfo CreateInfo(ImageIdentifyMode mode)
@@ -581,7 +545,7 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
             frameCount: 1,
             isAnimated: false,
             hasPosterFrame: false,
-            mayHaveTransparency: hasAlpha,
+            mayHaveTransparency: true,
             animation: null,
             _metadata.Metadata,
             mode);
@@ -591,38 +555,4 @@ internal sealed class QoiStructureParser : ImageParser<ImageInfo>
         => Invalid(string.Create(CultureInfo.InvariantCulture, $"The QOI run of {run} pixels at offset {position} extends past the last pixel ({left} pixels are left)."));
 
     private static InvalidImageContentException Invalid(string message) => new(message, ImageFormat.Qoi);
-
-    /// <summary>The layout of the rows given to the decoder, as a type argument, so that each layout gets its own specialized chunk loop.</summary>
-    private interface IRowChannels
-    {
-        /// <summary>Writes the pixel <paramref name="x"/> of a row from a packed RGBA value.</summary>
-        static abstract void Write(ref byte row, int x, uint value);
-    }
-
-    /// <summary>3-byte RGB rows.</summary>
-    private readonly struct RgbRow : IRowChannels
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Write(ref byte row, int x, uint value)
-        {
-            ref var target = ref unsafe(Unsafe.Add(ref row, x * 3));
-            target = (byte)value;
-            unsafe
-            {
-                Unsafe.Add(ref target, 1) = (byte)(value >> 8);
-                Unsafe.Add(ref target, 2) = (byte)(value >> 16);
-            }
-        }
-    }
-
-    /// <summary>4-byte RGBA rows.</summary>
-    private readonly struct RgbaRow : IRowChannels
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void Write(ref byte row, int x, uint value)
-        {
-            // The row is a byte buffer: nothing guarantees the alignment of a 32-bit store
-            unsafe { Unsafe.WriteUnaligned(ref Unsafe.Add(ref row, x * 4), value); }
-        }
-    }
 }

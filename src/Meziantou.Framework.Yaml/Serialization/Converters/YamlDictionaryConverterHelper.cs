@@ -130,15 +130,27 @@ internal static class YamlDictionaryConverterHelper
         if (key is string textKey)
         {
             var name = writer.ConvertDictionaryKey(textKey);
+            if (typeof(TKey) == typeof(string))
+            {
+                if (writer.Options.DictionaryKeyPolicy is not null)
+                {
+                    writer.AddDictionaryKey(name, name, textKey);
+                }
+
+                writer.WritePropertyName(name);
+                return;
+            }
 
             // The key of a dictionary of any other key type is read by the converter of that type: a plain "1" key
             // of a Dictionary<object, TValue> would be read back as a number.
-            if (typeof(TKey) != typeof(string) && writer.ShouldQuoteAmbiguousScalar(name))
+            if (writer.ShouldQuoteAmbiguousScalar(name))
             {
+                AddObjectKey<TKey>(writer, name, isString: true);
                 writer.WritePropertyName(name, ScalarStyle.DoubleQuoted);
                 return;
             }
 
+            AddObjectKey<TKey>(writer, name, isString: !writer.Options.ScalarStylePreferences.PreferPlainStyle);
             writer.WritePropertyName(name);
             return;
         }
@@ -148,7 +160,9 @@ internal static class YamlDictionaryConverterHelper
         if (key is Enum &&
             (writer.GetConverter(key.GetType()) as IYamlEnumNameFormatter ?? YamlReaderWriterBase.YamlBuiltInConverters.CreateConverter(key.GetType()) as IYamlEnumNameFormatter) is { } enumNameFormatter)
         {
-            writer.WritePropertyName(enumNameFormatter.FormatName(key));
+            var enumName = enumNameFormatter.FormatName(key);
+            AddObjectKey<TKey>(writer, enumName, isString: !writer.Options.ScalarStylePreferences.PreferPlainStyle);
+            writer.WritePropertyName(enumName);
             return;
         }
 
@@ -159,10 +173,35 @@ internal static class YamlDictionaryConverterHelper
         // The JSON schema has no spelling for the non-finite floats, which are tagged as they are when written as values
         if (key is double or float or Half && text is ".inf" or "-.inf" or ".nan" && writer.Options.Schema is YamlSchemaKind.Json)
         {
+            AddObjectKey<TKey>(writer, text, isString: false, isFloat: true);
             writer.WriteTag("!!float");
+        }
+        else
+        {
+            AddObjectKey<TKey>(writer, text, isString: false);
         }
 
         writer.WritePropertyName(text, writer.ReadsAsBooleanOrNumber(text) ? ScalarStyle.Plain : ScalarStyle.Any);
+    }
+
+    // The keys of a dictionary of objects can have several types, whose values are written alike: they are compared with
+    // the values they are read back as. The keys of one type are written differently when they differ.
+    private static void AddObjectKey<TKey>(YamlWriter writer, string text, bool isString, bool isFloat = false)
+    {
+        if (typeof(TKey) != typeof(object))
+            return;
+
+        object key = text;
+        if (isFloat && YamlScalar.TryParseDouble(text, out var number))
+        {
+            key = number;
+        }
+        else if (!isString)
+        {
+            key = YamlScalar.ResolvePlainKey(text, writer.Options);
+        }
+
+        writer.AddDictionaryKey(key, text);
     }
 
     /// <summary>Writes a key with the converter of its type.</summary>
@@ -187,7 +226,9 @@ internal static class YamlDictionaryConverterHelper
                         writer.WriteResolvedTag(tag);
                     }
 
-                    writer.WritePropertyName(reader.ScalarValue ?? string.Empty, reader.ScalarStyle);
+                    var name = reader.ScalarValue ?? string.Empty;
+                    writer.AddDictionaryKey((reader.Tag, name, reader.ScalarStyle is ScalarStyle.Any or ScalarStyle.Plain), name);
+                    writer.WritePropertyName(name, reader.ScalarStyle);
                     return;
 
                 case YamlTokenType.StartMapping or YamlTokenType.StartSequence or YamlTokenType.Alias:

@@ -517,15 +517,42 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
+    /// <exception cref="YamlException">Another key of the mapping is converted to the same YAML key.</exception>
     public void WriteDictionaryPropertyName(string key)
     {
         var name = ConvertDictionaryKey(key);
+        if (Options.DictionaryKeyPolicy is not null)
+        {
+            AddDictionaryKey(name, name, key);
+        }
+
         if (!TryWriteUnambiguousPlainBlockKey(name))
         {
             WritePropertyNameCore(name, ScalarStyle.Any);
         }
     }
 
+    /// <summary>
+    /// Records a dictionary key that is about to be written to the current mapping. Distinct keys can be written alike, such
+    /// as <c>1</c> and <c>1L</c>, or two strings that <see cref="YamlSerializerOptions.DictionaryKeyPolicy"/> converts to the
+    /// same one: reading the mapping back would fail, or lose an entry.
+    /// </summary>
+    /// <param name="key">The value the key is read back as.</param>
+    /// <param name="text">The text of the key, for the error.</param>
+    /// <param name="source">The string key before its conversion: writing the same key twice is not a collision of distinct keys.</param>
+    /// <exception cref="YamlException">The mapping already has the key.</exception>
+    internal void AddDictionaryKey(object key, string text, string? source = null)
+    {
+        if (_depth == 0)
+            return;
+
+        ref var frame = ref _frames[_depth - 1];
+        frame.DictionaryKeys ??= [];
+        if (!frame.DictionaryKeys.TryAdd(key, source) && (source is null || !string.Equals(frame.DictionaryKeys[key], source, StringComparison.Ordinal)))
+        {
+            throw new YamlException(Mark.Empty, Mark.Empty, $"Several keys of the dictionary are written as the same YAML key '{text}'.");
+        }
+    }
 
     /// <summary>Writes a dictionary key the way the built-in dictionary converters write it.</summary>
     /// <param name="key">The key.</param>
@@ -540,7 +567,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// This is how the keys of a dictionary whose key type is <see cref="object"/> are written.
     /// </para>
     /// </remarks>
-    /// <exception cref="YamlException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="YamlException">
+    /// <paramref name="key"/> is <see langword="null"/>, or another key of the mapping is written as the same YAML key.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The writer is not positioned within a mapping key.</exception>
     public void WriteDictionaryKey(object key)
     {
@@ -3011,6 +3040,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
         public ContainerKind Kind;
         public bool HasContent;
         public bool ExpectingKey;
+
+        /// <summary>The dictionary keys written to the mapping, when distinct keys can be written alike.</summary>
+        public Dictionary<object, string?>? DictionaryKeys;
         public PendingStartKind PendingStart;
 
         /// <summary>The number of columns each line of this collection's content is indented by.</summary>

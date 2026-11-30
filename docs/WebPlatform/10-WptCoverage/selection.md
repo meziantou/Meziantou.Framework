@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of selection, and why the te
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 92 | 98 | 0 | 94% |
+| [Stable](#stable-tests) | 93 | 98 | 0 | 95% |
 | [Tentative](#tentative-tests) | 26 | 34 | 0 | 76% |
 | [Reftests](#reftests) | 20 | 20 | 0 | 100% |
 | [Crash tests](#crash-tests) | 36 | 37 | 0 | 97% |
-| **All** | **174** | **189** | **0** | **92%** |
+| **All** | **175** | **189** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 11
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 3
 
 ## Stable tests
 
@@ -87,7 +87,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getSelection.html`](https://wpt.fyi/results/selection/getSelection.html) | Pass | 18 / 18 |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/selection/idlharness.window.js) | Pass | 112 / 112 |  |  |
 | [`isCollapsed.html`](https://wpt.fyi/results/selection/isCollapsed.html) | Pass | 29 / 29 |  |  |
-| [`longpress-selection.html`](https://wpt.fyi/results/selection/longpress-selection.html) | Fail | 2 / 4 | NOT IMPLEMENTED | 2 of 4 subtests: the selection of the word under a long press of a touch pointer |
+| [`longpress-selection.html`](https://wpt.fyi/results/selection/longpress-selection.html) | Pass | 4 / 4 |  |  |
 | [`move-by-word-korean.html`](https://wpt.fyi/results/selection/move-by-word-korean.html) | Pass | 4 / 4 |  |  |
 | [`move-by-word-with-symbol.html`](https://wpt.fyi/results/selection/move-by-word-with-symbol.html) | Pass | 6 / 6 |  |  |
 | [`onselectionchange-on-distinct-text-controls.html`](https://wpt.fyi/results/selection/onselectionchange-on-distinct-text-controls.html) | Pass | 2 / 2 |  |  |

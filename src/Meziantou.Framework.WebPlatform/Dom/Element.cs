@@ -187,6 +187,39 @@ public partial class Element : Node
     /// </summary>
     internal bool HasDocumentRegistry => RegistryKind == ElementRegistryKind.Document;
 
+    /// <summary>
+    /// https://dom.spec.whatwg.org/#element-keep-custom-element-registry-null: the registry of an element parsed with the
+    /// <c>customelementregistry</c> attribute stays null when the element is adopted, cloned or imported.
+    /// </summary>
+    internal bool KeepsCustomElementRegistryNull => RegistryKind == ElementRegistryKind.KeptNull;
+
+    /// <summary>Sets the registry of the element to null, and keeps it null (see <see cref="KeepsCustomElementRegistryNull"/>).</summary>
+    internal void KeepCustomElementRegistryNull()
+    {
+        CustomElementRegistry = null;
+        RegistryKind = ElementRegistryKind.KeptNull;
+    }
+
+    /// <summary>
+    /// Whether the serialization of the element generates a <c>customelementregistry</c> attribute: its registry is null or
+    /// scoped, and is not the one of its parent (the one of its node document without a parent that has a registry).
+    /// </summary>
+    internal bool SerializesCustomElementRegistryAttribute
+    {
+        get
+        {
+            if (!IsHtmlNamespace)
+                return false;
+
+            var registry = CustomElementRegistry;
+            if (Dom.CustomElementRegistry.IsGlobal(registry))
+                return false;
+
+            var contextRegistry = Dom.CustomElementRegistry.LookUp(ParentNode is Element or Dom.ShadowRoot ? ParentNode : NodeDocument);
+            return !ReferenceEquals(registry, contextRegistry) && !HasAttributeNS(null, "customelementregistry");
+        }
+    }
+
     /// <summary>Makes the registry of the element the global registry of its node document (see <see cref="HasDocumentRegistry"/>).</summary>
     internal void UseDocumentRegistry()
     {
@@ -1335,7 +1368,16 @@ public partial class Element : Node
             registry = Dom.CustomElementRegistry.GetEffectiveGlobal(document.CustomElementRegistryStorage);
         }
 
+        if (KeepsCustomElementRegistryNull)
+        {
+            registry = null;
+        }
+
         var copy = ElementFactory.CreateElement(document, LocalName, NamespaceUri, Prefix, IsValue, synchronousCustomElements: false, registry);
+        if (KeepsCustomElementRegistryNull)
+        {
+            copy.KeepCustomElementRegistryNull();
+        }
 
         // As in the browsers, the style attribute of the copy is not checked by the content security policies: its
         // declarations are applied unless they are blocked on the original element
@@ -1417,6 +1459,9 @@ internal enum ElementRegistryKind : byte
 
     /// <summary>The registry is stored in the rare data.</summary>
     Explicit,
+
+    /// <summary>The element has no registry, and keeps it null when it is adopted, cloned or imported, until it is initialized.</summary>
+    KeptNull,
 }
 
 /// <summary>https://dom.spec.whatwg.org/#concept-element-custom-element-state</summary>

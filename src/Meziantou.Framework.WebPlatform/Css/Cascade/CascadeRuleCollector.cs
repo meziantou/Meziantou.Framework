@@ -537,6 +537,7 @@ internal sealed class CascadeRuleCollector
             DefinitionScope = definitionScope,
             Arguments = _privateScope is { } callerPrivateScope ? [.. prelude.Arguments.Select(callerPrivateScope.RewriteReferences)] : prelude.Arguments,
             TreeScope = _treeRoot,
+            HostSelectors = scope is null && parentSelectors is not null && parentSelectors.Selectors.All(selector => !selector.HasPseudoElement) ? parentSelectors : null,
             Parent = _currentMixin,
             Contents = contents,
             ContentsSheet = sheet,

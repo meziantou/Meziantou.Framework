@@ -89,11 +89,17 @@ public partial class HtmlElement
     }
 
     /// <summary>Associates the element with the form element pointer of the parser (https://html.spec.whatwg.org/multipage/parsing.html#create-an-element-for-the-token).</summary>
-    internal void AssociateWithFormFromParser(Element form)
+    internal void AssociateWithFormFromParser(Element form, Node intendedParent)
     {
         if (form is HtmlFormElement formElement)
         {
             ElementRareData.ParserFormOwner = formElement;
+
+            // The element is reset when the form that does not contain it is removed
+            if (!formElement.Contains(intendedParent))
+            {
+                formElement.AddExternalParserAssociatedElement(this);
+            }
         }
     }
 
@@ -110,7 +116,7 @@ public partial class HtmlElement
     /// When a form-associated element or one of its ancestors is removed, its form owner is reset: as in the browsers, the
     /// association with the form element pointer of the parser is kept when the form is removed with it (they are in the same tree).
     /// </summary>
-    private void OnFormAssociatedElementRemoved()
+    internal void OnFormAssociatedElementRemoved()
     {
         if (RareDataOrNull is ElementRareData { ParserFormOwner: { } parserForm } && !ReferenceEquals(parserForm.GetRoot(), GetRoot()))
         {

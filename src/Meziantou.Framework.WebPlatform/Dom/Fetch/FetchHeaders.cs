@@ -16,6 +16,9 @@ internal static class FetchHeaders
         "Accept-Charset", "Accept-Encoding", "Access-Control-Request-Headers", "Access-Control-Request-Method", "Connection",
         "Content-Length", "Cookie", "Cookie2", "Date", "DNT", "Expect", "Host", "Keep-Alive", "Origin", "Referer", "Set-Cookie",
         "TE", "Trailer", "Transfer-Encoding", "Upgrade", "Via",
+
+        // The request headers of the compression dictionaries (https://www.rfc-editor.org/rfc/rfc9842)
+        "Available-Dictionary", "Dictionary-ID",
     };
 
     /// <summary>https://fetch.spec.whatwg.org/#cors-safelisted-response-header-name</summary>

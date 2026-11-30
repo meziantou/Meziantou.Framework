@@ -117,6 +117,15 @@ public partial class Window
         CloseWatcherManager.NotifyAboutUserActivation();
     }
 
+    /// <summary>Restores the transient activation of the window, consumed by a request that succeeded (e.g. <c>getDisplayMedia()</c>).</summary>
+    internal void RestoreTransientActivation()
+    {
+        if (_lastActivationTimestamp != long.MaxValue)
+        {
+            _lastActivationTimestamp = CurrentTimestamp;
+        }
+    }
+
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/interaction.html#consume-user-activation: the windows of the navigables of the
     /// top-level traversable lose their transient activation.

@@ -106,10 +106,10 @@ public sealed class DigitalCredential : Credential
     [IdlMember("userAgentAllowsProtocol", "https://w3c-fedid.github.io/digital-credentials/#dom-digitalcredential-useragentallowsprotocol")]
     public static bool UserAgentAllowsProtocol(string protocol) => PresentationProtocols.Contains(protocol, StringComparer.Ordinal) || IssuanceProtocols.Contains(protocol, StringComparer.Ordinal);
 
-    /// <summary>The digital credential requests of a window (https://w3c-fedid.github.io/digital-credentials/#dfn-request-coordinator).</summary>
+    /// <summary>The digital credential requests of a top-level browsing context (https://w3c-fedid.github.io/digital-credentials/#dfn-request-coordinator).</summary>
     internal sealed class Coordinator
     {
-        /// <summary>The active promise of the window, while a request is pending.</summary>
+        /// <summary>The promise of the pending request of a document of the top-level browsing context or of its descendants.</summary>
         public TaskCompletionSource<Credential?>? ActivePromise { get; set; }
     }
 
@@ -151,12 +151,16 @@ public sealed class DigitalCredential : Credential
             foreach (var (protocol, data) in filtered)
             {
                 var json = ModelContext.SerializeJson(window, data) ?? throw new TypeErrorException("The data of the request cannot be serialized to JSON");
+                if (!DigitalCredentialRequestValidation.IsValid(protocol, json))
+                    throw new TypeErrorException($"The data of the request is not valid for the protocol '{protocol}'");
+
                 validated.Add(new DigitalCredentialRequest(protocol, json));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return Task.FromException<Credential?>(ex is TypeErrorException or DomException ? ex : new TypeErrorException(ex.Message));
+            // The exception thrown by the script that the serialization runs is rethrown as is
+            return Task.FromException<Credential?>(ex);
         }
 
         coordinator.ActivePromise = result;

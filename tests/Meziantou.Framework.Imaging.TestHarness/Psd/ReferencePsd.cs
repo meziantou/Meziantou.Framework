@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 
 namespace Meziantou.Framework.Imaging.TestHarness.Psd;
 
 /// <summary>
 /// An independent, strict reader of Adobe Photoshop files (Adobe Photoshop File Formats Specification, "Photoshop File
 /// Format"), written for the tests without the library under test: the header, the color mode data, the image resources,
-/// the layer count, and the composite image data, raw or PackBits. Any deviation is an <see cref="InvalidDataException"/>.
+/// the layer count, and the composite image data, raw, PackBits or ZIP. Any deviation is an <see cref="InvalidDataException"/>.
 /// </summary>
 public static class ReferencePsd
 {
@@ -149,7 +150,30 @@ public static class ReferencePsd
             }
 
             case 2 or 3:
+            {
+                // One zlib datastream of the rows of every channel, up to the end of the file
+                using var source = new MemoryStream(data[reader.Position..].ToArray());
+                using var zlib = new ZLibStream(source, CompressionMode.Decompress);
+                for (var c = 0; c < channels; c++)
+                {
+                    var plane = new byte[rowLength * height];
+                    zlib.ReadExactly(plane);
+                    if (compression == 3)
+                    {
+                        for (var y = 0; y < height; y++)
+                        {
+                            UndoPrediction(plane.AsSpan(y * rowLength, rowLength), depth);
+                        }
+                    }
+
+                    planes.Add(plane);
+                }
+
+                if (zlib.ReadByte() != -1)
+                    throw new InvalidDataException("The ZIP image data has more bytes than the image.");
+
                 break;
+            }
 
             default:
                 throw new InvalidDataException("The compression is not defined.");
@@ -169,6 +193,44 @@ public static class ReferencePsd
             Compression = compression,
             Channels = planes,
         };
+    }
+
+    private static void UndoPrediction(Span<byte> row, int depth)
+    {
+        switch (depth)
+        {
+            case 8:
+            case 32:
+                for (var i = 1; i < row.Length; i++)
+                {
+                    row[i] = (byte)(row[i] + row[i - 1]);
+                }
+
+                break;
+
+            case 16:
+                for (var i = 2; i < row.Length; i += 2)
+                {
+                    var sum = BinaryPrimitives.ReadUInt16BigEndian(row[i..]) + BinaryPrimitives.ReadUInt16BigEndian(row[(i - 2)..]);
+                    BinaryPrimitives.WriteUInt16BigEndian(row[i..], (ushort)sum);
+                }
+
+                break;
+
+            default:
+                throw new InvalidDataException("Bitmap rows have no prediction.");
+        }
+
+        if (depth == 32)
+        {
+            // The bytes of the samples are grouped by significance
+            var groups = row.ToArray();
+            var width = row.Length / 4;
+            for (var i = 0; i < groups.Length; i++)
+            {
+                row[((i % width) * 4) + (i / width)] = groups[i];
+            }
+        }
     }
 
     private static void UnpackBits(ReadOnlySpan<byte> source, Span<byte> row)

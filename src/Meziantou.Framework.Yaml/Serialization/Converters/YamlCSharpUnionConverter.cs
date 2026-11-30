@@ -391,7 +391,7 @@ internal sealed class YamlCSharpUnionConverter<T> : YamlConverter<T?>
         return scalarValue switch
         {
             bool => UnionCaseKinds.Boolean,
-            sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint or float or double or decimal or Half or Int128 or UInt128 => UnionCaseKinds.Number,
+            sbyte or byte or short or ushort or int or uint or long or ulong or nint or nuint or float or double or decimal or Half or Int128 or UInt128 or System.Numerics.BigInteger => UnionCaseKinds.Number,
             _ => UnionCaseKinds.String,
         };
     }

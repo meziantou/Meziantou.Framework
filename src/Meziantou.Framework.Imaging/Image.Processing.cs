@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -354,17 +355,17 @@ public abstract partial class Image
             transaction.Commit();
         }
 
-        // Committed: publish without any further failure point, then release the original storages
+        // Committed: publish without any further failure point, then release the original storages. The release callback of
+        // wrapped memory may throw: the operation stays applied, and the exception goes on once everything is released
+        var originals = new PixelStorage[sources.Length];
         for (var i = 0; i < sources.Length; i++)
         {
-            var original = sources[i].Storage;
+            originals[i] = sources[i].Storage;
             sources[i].ReplaceStorage(replacements[i]);
             if (hotspots is not null)
             {
                 sources[i].MetadataCore.SetHotspotUnchecked(hotspots[i]);
             }
-
-            original.Dispose();
         }
 
         _size = newSize;
@@ -373,6 +374,21 @@ public abstract partial class Image
         {
             _metadata.Orientation = ExifOrientation.TopLeft;
         }
+
+        ExceptionDispatchInfo? exception = null;
+        foreach (var original in originals)
+        {
+            try
+            {
+                original.Dispose();
+            }
+            catch (Exception ex)
+            {
+                exception ??= ExceptionDispatchInfo.Capture(ex);
+            }
+        }
+
+        exception?.Throw();
     }
 
     /// <summary>Mirrors every displayed frame and the poster in place. On failure, some frames or rows may already be mirrored.</summary>

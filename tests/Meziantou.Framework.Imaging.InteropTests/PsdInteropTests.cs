@@ -460,11 +460,20 @@ public sealed class PsdInteropTests
 
     private static readonly string[] KnownOpenImageIODifferences =
     [
+        "psd/bitmap-zip: rejected", // ZIP-compressed image data
         "psd/duotone8: rejected", // "unsupported color mode 8"
         "psd/graya8-matted: unreadable TIFF", // It names the gray and alpha channels R and G, and writes no ExtraSamples tag
         "psd/indexed-transparent: colors where alpha is 0", // It sets the colors of the transparent pixels to 0
+        "psd/psb-gray8-zip: rejected",
+        "psd/psb-gray8-zip-prediction: rejected",
         "psd/resources: rejected", // The thumbnail resource (1036), which the library skips, has zero bits per pixel
         "psd/resources-gray-icc: rejected", // It reads only the image resources of signature 8BIM, not MeSa
+        "psd/rgb16-zip: rejected",
+        "psd/rgb16-zip-prediction: rejected",
+        "psd/rgb32-zip: rejected",
+        "psd/rgb32-zip-prediction: rejected",
+        "psd/rgb8-zip: rejected",
+        "psd/rgb8-zip-prediction: rejected",
         "psd/rgba16-matted-lr16: rounding", // It removes the matte in floating point and rounds the colors differently
         "psd/rgba32-lr32: colors where alpha is 0",
         "psd/rgba8-matted: rounding",

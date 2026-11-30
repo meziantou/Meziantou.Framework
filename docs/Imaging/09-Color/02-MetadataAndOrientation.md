@@ -50,7 +50,7 @@ public static ExifOrientation ApplyOrientation(string inputPath, string outputPa
   It is all or nothing, like the other geometry changes.
 - Apply the orientation before you crop, resize or draw: the coordinates you give are those of the stored pixels.
 - On save, [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) is authoritative: the orientation and dimension tags of the EXIF block are rewritten, and a
-  thumbnail that a geometry change made stale is removed.
+  thumbnail that a geometry change or a pixel edit made stale is removed.
 - A format without EXIF (GIF, QOI, BMP, TGA, Netpbm) cannot store another orientation than [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). Apply the
   orientation first: otherwise saving throws, or with [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) the orientation is dropped
   and the picture is shown as it is stored.

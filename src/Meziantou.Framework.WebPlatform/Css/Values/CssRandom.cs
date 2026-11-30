@@ -139,15 +139,28 @@ internal static class CssRandom
         return Assign(property, values, invocation, ref index, AssignMode.Rewrite, splices: null);
     }
 
+    /// <summary>Assigns the caching keys of the random() functions of values, whose index follows <paramref name="index"/>.</summary>
+    public static List<CssComponentValue> AssignCachingKeys(string property, List<CssComponentValue> values, ref int index) =>
+        ContainsRandom(values) ? Assign(property, values, invocation: null, ref index, AssignMode.Rewrite, splices: null) : values;
+
+    /// <summary>Replaces the auto, property-scoped or property-index-scoped sharing of a random function by its &lt;random-ua-ident&gt;.</summary>
+    public static CssRandomSharing AssignCachingKey(CssRandomSharing sharing, string property, int index) => sharing.ScopeKeyword switch
+    {
+        "auto" => sharing with { ElementScoped = true, UaIdent = "ua-" + property + "-" + index, ScopeKeyword = null },
+        "property-scoped" => sharing with { UaIdent = "ua-" + property, ScopeKeyword = null },
+        "property-index-scoped" => sharing with { UaIdent = "ua-" + property + "-" + index, ScopeKeyword = null },
+        _ => sharing,
+    };
+
     /// <summary>
-    /// Assigns the caching keys of the random() functions of the conditions of the if() functions and of the arguments of the
-    /// ident() functions of a declared value (they are evaluated in the property, https://github.com/w3c/csswg-drafts/issues/13662),
+    /// Assigns the caching keys of the random() functions of the conditions of the if() functions of a declared value
+    /// (they are evaluated in the property, https://github.com/w3c/csswg-drafts/issues/13662),
     /// whose index is their position among all the random() functions of the value. The other random() functions are left as
     /// they are: they are evaluated where they are substituted. Returns the text unchanged when there is no such random() function.
     /// </summary>
     public static string AssignIfConditionCachingKeys(string property, string text)
     {
-        if (!text.Contains("random(", StringComparison.OrdinalIgnoreCase) || !(text.Contains("if(", StringComparison.OrdinalIgnoreCase) || text.Contains("ident(", StringComparison.OrdinalIgnoreCase)))
+        if (!text.Contains("random(", StringComparison.OrdinalIgnoreCase) || !text.Contains("if(", StringComparison.OrdinalIgnoreCase))
             return text;
 
         var values = CssParser.ParseListOfComponentValues(text, out var source);
@@ -254,14 +267,7 @@ internal static class CssRandom
                         arguments.RemoveAt(0);
                     }
 
-                    sharing ??= CssRandomSharing.Auto;
-                    sharing = sharing.ScopeKeyword switch
-                    {
-                        "auto" => sharing with { ElementScoped = true, UaIdent = "ua-" + property + "-" + position, ScopeKeyword = null },
-                        "property-scoped" => sharing with { UaIdent = "ua-" + property, ScopeKeyword = null },
-                        "property-index-scoped" => sharing with { UaIdent = "ua-" + property + "-" + position, ScopeKeyword = null },
-                        _ => sharing,
-                    };
+                    sharing = AssignCachingKey(sharing ?? CssRandomSharing.Auto, property, position);
 
                     // In a custom function, the element is the hypothetical element of the invocation
                     if (invocation is not null && sharing.ElementScoped)
@@ -300,11 +306,6 @@ internal static class CssRandom
                     break;
                 }
 
-                case CssFunction function when mode == AssignMode.Count && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "ident"):
-                    // ident( <ident-arg>+ ): the random() functions of the arguments are spliced
-                    Assign(property, function.Value, invocation, ref index, AssignMode.Splice, splices);
-                    result.Add(function);
-                    break;
 
                 case CssFunction function when ContainsRandom(function.Value):
                 {

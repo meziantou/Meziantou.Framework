@@ -110,6 +110,34 @@ internal static class ContentRelevancy
     }
 
     /// <summary>
+    /// Returns whether an element is skipped by the <c>content-visibility: hidden</c> of a flat tree ancestor, of its document
+    /// or of the containers of its document: its media events are deferred.
+    /// </summary>
+    public static bool IsHiddenByContentVisibility(Element element)
+    {
+        for (var current = element; current is not null; current = current.NodeDocument.BrowsingContext?.Container)
+        {
+            var document = current.NodeDocument;
+            if (!current.IsConnected || !document.IsFullyActive)
+                return false;
+
+            var engine = document.GetStyleEngine();
+            if (!engine.MayHaveContentVisibility())
+                continue;
+
+            // The contents of a container (e.g. an iframe) are skipped by its own property
+            for (var ancestor = ReferenceEquals(current, element) ? HtmlElement.GetFlatTreeParent(current) as Element : current; ancestor is not null; ancestor = HtmlElement.GetFlatTreeParent(ancestor) as Element)
+            {
+                var style = engine.GetStyle(ancestor);
+                if (style.Layout.ContentVisibility == ContentVisibility.Hidden && UsedContainment.CanApplySizeContainment(ancestor, style))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Returns whether an element is in the skipped contents of a flat tree ancestor (https://drafts.csswg.org/css-contain-2/#skips-its-contents):
     /// <c>content-visibility: hidden</c>, a closed <c>details</c> element, or <c>content-visibility: auto</c> when the ancestor
     /// is not relevant to the user (not when its proximity to the viewport is not determined yet and

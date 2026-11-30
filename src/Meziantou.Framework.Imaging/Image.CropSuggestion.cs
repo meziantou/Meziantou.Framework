@@ -16,6 +16,13 @@ public abstract partial class Image
         cancellationToken.ThrowIfCancellationRequested();
         frames ??= GetAllFrames();
         var crop = CropSuggester.GetCropSize(_size, aspectWidth, aspectHeight, options.Scale);
+        if (crop == _size)
+        {
+            // The crop is the whole canvas whatever the energy is: the samples are only checked
+            CropSuggester.Validate(PixelFormat, frames, cancellationToken);
+            return new Rectangle(0, 0, _size.Width, _size.Height);
+        }
+
         using var table = CropSuggester.CreateTable(Owner, PixelFormat, _size);
         foreach (var frame in frames)
         {

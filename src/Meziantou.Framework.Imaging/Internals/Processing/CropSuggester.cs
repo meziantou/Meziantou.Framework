@@ -51,13 +51,38 @@ internal static class CropSuggester
     /// <exception cref="ImageResourceLimitException">The table or the buffers exceed a limit.</exception>
     public static EnergyTable CreateTable(StorageOwner owner, PixelFormat format, Size size) => new(owner, format, size);
 
+    /// <summary>
+    /// Checks frames whose suggested crop is the whole canvas, as the energy table does, without computing their energies:
+    /// each frame is leased, and its floating-point samples must be finite.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A lease is active on a frame.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled between two rows.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">A floating-point sample is not finite.</exception>
+    public static void Validate(PixelFormat format, ImageFrame[] frames, CancellationToken cancellationToken)
+    {
+        foreach (var frame in frames)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var lease = frame.GetStorage().AcquireLease();
+            if (!PixelFormats.IsFloatingPoint(format))
+                continue;
+
+            for (var y = 0; y < lease.Height; y++)
+            {
+                if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                WideRowReader.EnsureReadable(format, lease.GetRowBytes(y), y, SimilarityPrecision.FloatingPoint);
+            }
+        }
+    }
+
     private static Span<long> GetTableRow(PixelStorage table, int y, int width) => unsafe(MemoryMarshal.Cast<byte, long>(table.GetRowSpanCore(y)))[..(width + 1)];
 
     private static Rectangle FindBest(PixelStorage table, int width, int height, Size crop, CancellationToken cancellationToken)
     {
-        if (crop.Width == width && crop.Height == height)
-            return new Rectangle(0, 0, width, height);
-
         // The center of the positions, doubled so that it is an integer
         var centerX2 = width - crop.Width;
         var centerY2 = height - crop.Height;

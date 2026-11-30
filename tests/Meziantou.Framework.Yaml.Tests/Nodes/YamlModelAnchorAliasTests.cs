@@ -5,6 +5,59 @@ namespace Meziantou.Framework.Yaml.Tests;
 public sealed class YamlModelAnchorAliasTests
 {
     [Fact]
+    public void Load_AliasToAnAnchorOfAnotherDocument_Throws()
+    {
+        var exception = Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader("&a first\n---\n*a\n")));
+        Assert.Contains("unknown anchor", exception.Message);
+
+        var stream = YamlStream.Load(new StringReader("- &a first\n- *a\n---\n- &a second\n- *a\n"));
+        Assert.Equal("first", ((YamlValue)((YamlSequence)stream[0].Contents!)[1]).Value);
+        Assert.Equal("second", ((YamlValue)((YamlSequence)stream[1].Contents!)[1]).Value);
+    }
+
+    [Fact]
+    public void Load_AliasExpansionBudget_SpansTheDocuments()
+    {
+        const string Document = "- &a [1, 2, 3]\n- *a\n";
+        var options = new YamlSerializerOptions { MaxAliasExpansionNodeCount = 6 };
+
+        Assert.Single(YamlStream.Load(new StringReader(Document), options));
+        Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(Document + "---\n" + Document), options));
+    }
+
+    [Theory]
+    [InlineData("outer: &x [ &x inner ]\nafter: *x\n", "inner")]
+    [InlineData("outer: &x { key: &x inner }\nafter: *x\n", "inner")]
+    [InlineData("outer: &x { &x key: value }\nafter: *x\n", "key")]
+    [InlineData("outer: &x [ [ &x inner ], *x ]\nafter: *x\n", "inner")]
+    [InlineData("outer: &x [ inner ]\nafter: &x second\nlast: *x\n", "second")]
+    public void NestedAnchorRedefinition_ReplacesTheEnclosingAnchor(string yaml, string expected)
+    {
+        var root = (YamlMapping)YamlStream.Load(new StringReader(yaml))[0].Contents!;
+        Assert.Equal(expected, ((YamlValue)root.Last().Value!).Value);
+
+        var node = (YamlMapping)YamlSerializer.Deserialize<YamlNode>(yaml)!;
+        Assert.Equal(expected, ((YamlValue)node.Last().Value!).Value);
+
+        using var document = YamlDocument.Parse(yaml);
+        Assert.Equal(expected, document.Root.EnumerateMapping().Last().Value.ResolveAlias().GetString());
+    }
+
+    [Theory]
+    [InlineData("&a [*a]")]
+    [InlineData("&a { key: *a }")]
+    [InlineData("&a { key: [ *a ] }")]
+    [InlineData("- &a first\n- &a [*a]\n")]
+    public void RecursiveAlias_IsReported(string yaml)
+    {
+        var exception = Assert.Throws<YamlException>(() => YamlStream.Load(new StringReader(yaml)));
+        Assert.Contains("refers to a node that contains it", exception.Message);
+
+        exception = Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<YamlNode>(yaml));
+        Assert.Contains("refers to a node that contains it", exception.Message);
+    }
+
+    [Fact]
     public void Load_ShouldResolveAnchorAlias_ByMaterializingACopy()
     {
         var yaml = """

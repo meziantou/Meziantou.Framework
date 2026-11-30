@@ -163,6 +163,186 @@ public class CsvSerializerSourceGenerationTests
         Assert.Equal(["OnDeserializing", "OnDeserialized", "OnSerializing", "OnSerialized"], model.Calls);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void Callbacks_Struct(int degreeOfParallelism)
+    {
+        var options = new CsvSerializerOptions { MaxDegreeOfParallelism = degreeOfParallelism };
+        AssertCallbacks<CallbackStruct>(options.GetTypeInfo<CallbackStruct>());
+        AssertCallbacks(new CsvIssuesContext(options).CallbackStruct);
+        AssertCallbacks<CallbackClass>(options.GetTypeInfo<CallbackClass>());
+        AssertCallbacks(new CsvIssuesContext(options).CallbackClass);
+
+        static void AssertCallbacks<T>(CsvTypeInfo<T> typeInfo)
+            where T : ICallbackValues, new()
+        {
+            foreach (var items in (List<T>[])[CsvSerializer.Deserialize("Value\n1", typeInfo), CsvSerializer.Deserialize("Value\n1"u8.ToArray(), typeInfo)])
+            {
+                var item = Assert.Single(items);
+                Assert.Equal(101, item.Value);
+                Assert.Equal(7, item.Other);
+            }
+
+            Assert.Equal("Value,Other\r\n1001,0\r\n", CsvSerializer.Serialize([new T { Value = 1 }], typeInfo));
+            Assert.Equal("Value,Other\r\n1001,0\r\n"u8.ToArray(), CsvSerializer.SerializeToUtf8Bytes([new T { Value = 1 }], typeInfo));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncludeFields_RuntimeOptions(bool includeFields)
+    {
+        var options = new CsvSerializerOptions { IncludeFields = includeFields };
+        foreach (var typeInfo in (CsvTypeInfo<OptionalFieldsModel>[])[new CsvIssuesContext(options).OptionalFieldsModel, new CsvIssuesFieldsContext(options).OptionalFieldsModel, options.GetTypeInfo<OptionalFieldsModel>()])
+        {
+            var csv = CsvSerializer.Serialize([new OptionalFieldsModel { Field = 1, Included = 2, Ignored = 3, Property = 4 }], typeInfo);
+            Assert.Equal(includeFields ? "Property,Field,Included\r\n4,1,2\r\n" : "Property,Included\r\n4,2\r\n", csv);
+
+            var item = CsvSerializer.Deserialize("Property,Field,Included,Ignored\n4,1,2,3", typeInfo)[0];
+            Assert.Equal((4, includeFields ? 1 : 0, 2, 0), (item.Property, item.Field, item.Included, item.Ignored));
+            item = CsvSerializer.Deserialize("Property,Field,Included,Ignored\n4,1,2,3"u8.ToArray(), typeInfo)[0];
+            Assert.Equal((4, includeFields ? 1 : 0, 2, 0), (item.Property, item.Field, item.Included, item.Ignored));
+        }
+
+        // The fields change the members of the constructor parameters, and hide the members of the base type
+        foreach (var context in (CsvSerializerContext[])[new CsvIssuesContext(options), new CsvIssuesFieldsContext(options)])
+        {
+            AssertSame([new FieldParameterModel(1) { Other = 2 }], (CsvTypeInfo<FieldParameterModel>)context.GetTypeInfo(typeof(FieldParameterModel), context.Options)!);
+            AssertSame([new HidingFieldModel { Value = 1 }], (CsvTypeInfo<HidingFieldModel>)context.GetTypeInfo(typeof(HidingFieldModel), context.Options)!);
+        }
+
+        Assert.Equal(includeFields, new CsvIssuesContext(options).FieldParameterModel.Properties.Any(p => p.MemberName == "Value"));
+        Assert.True(CsvIssuesFieldsContext.Default.Options.IncludeFields);
+        Assert.Contains(CsvIssuesFieldsContext.Default.OptionalFieldsModel.Properties, p => p.MemberName == "Field");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DuplicateColumnNames(bool camelCase, bool caseInsensitive)
+    {
+        var options = new CsvSerializerOptions { PropertyNamingPolicy = camelCase ? CsvNamingPolicy.CamelCase : null, PropertyNameCaseInsensitive = caseInsensitive };
+        foreach (var typeInfo in (CsvTypeInfo<CollisionModel>[])[new CsvIssuesContext(options).CollisionModel, options.GetTypeInfo<CollisionModel>()])
+        {
+            var csv = CsvSerializer.Serialize([new CollisionModel { Value = 1, value = 2, First = 3, Second = 4 }], typeInfo);
+            Assert.Equal((camelCase ? "value" : "Value") + ",value,A,A\r\n1,2,3,4\r\n", csv);
+            AssertValues(CsvSerializer.Deserialize(csv, typeInfo), 1, 2, 3, 4);
+            AssertValues(CsvSerializer.Deserialize(Encoding.UTF8.GetBytes(csv), typeInfo), 1, 2, 3, 4);
+
+            // Fewer columns than members, and more
+            AssertValues(CsvSerializer.Deserialize("A\n1", typeInfo), 0, 0, 1, 0);
+            AssertValues(CsvSerializer.Deserialize("A,A,A\n1,2,3", typeInfo), 0, 0, 1, 2);
+
+            if (!camelCase)
+            {
+                AssertValues(CsvSerializer.Deserialize("value,Value\n1,2", typeInfo), 2, 1, 0, 0);
+                AssertValues(CsvSerializer.Deserialize("VALUE,Value\n1,2", typeInfo), 2, caseInsensitive ? 1 : 0, 0, 0);
+            }
+        }
+
+        static void AssertValues(List<CollisionModel> items, int value, int lowerCaseValue, int first, int second)
+        {
+            var item = Assert.Single(items);
+            Assert.Equal((value, lowerCaseValue, first, second), (item.Value, item.value, item.First, item.Second));
+        }
+    }
+
+    [Fact]
+    public void DuplicateColumnNames_WrittenOrder()
+    {
+        // The columns are written in the order of their index, and the members without a getter are not written
+        var typeInfo = CsvSerializerOptions.Default.GetTypeInfo<OrderedCollisionModel>();
+        var csv = CsvSerializer.Serialize([new OrderedCollisionModel { First = 1, Second = 2 }], typeInfo);
+        Assert.Equal("A,A\r\n2,1\r\n", csv);
+        var item = Assert.Single(CsvSerializer.Deserialize(csv, typeInfo));
+        Assert.Equal((1, 2), (item.First, item.Second));
+
+        // A member that is only written does not take the single column of a member that is read
+        var options = new CsvSerializerOptions { PropertyNamingPolicy = CsvNamingPolicy.CamelCase };
+        Assert.Equal(5, CsvSerializer.Deserialize<ReadOnlyCollisionModel>("value\n5", options)[0].GetValue());
+
+        // Without members that collide, the first column that matches is read
+        Assert.Equal(1, CsvSerializer.Deserialize<ValidatingSetterModel>("value,Value\n1,2", new CsvSerializerOptions { PropertyNameCaseInsensitive = true })[0].Value);
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<CollisionModel>("A,A,A\n1,2,3", new CsvSerializerOptions { UnmappedColumnHandling = CsvUnmappedColumnHandling.Throw }));
+        Assert.Throws<CsvException>(() => CsvSerializer.Deserialize<CollisionModel>("Value,value,A\n1,2,3", new CsvSerializerOptions { MissingColumnHandling = CsvMissingColumnHandling.Throw }));
+    }
+
+    [Fact]
+    public void Utf8Converters()
+    {
+        var reflection = CsvSerializerOptions.Default.GetTypeInfo<TrackedModel>();
+        var generated = CsvIssuesContext.Default.TrackedModel;
+        Assert.Equal(reflection.Properties.Select(p => p.Converter.GetType()), generated.Properties.Select(p => p.Converter.GetType()));
+
+        foreach (var typeInfo in (CsvTypeInfo<TrackedModel>[])[reflection, generated])
+        {
+            TrackedValue.Calls.Clear();
+            var items = CsvSerializer.Deserialize("Value,Nullable,Empty\n1,2,"u8.ToArray(), typeInfo);
+            Assert.Equal((1, 2, false), (items[0].Value.Value, items[0].Nullable!.Value.Value, items[0].Empty.HasValue));
+            Assert.Equal(["ParseUtf8", "ParseUtf8"], TrackedValue.Calls);
+
+            TrackedValue.Calls.Clear();
+            Assert.Equal("Value,Nullable,Empty\r\n1,2,\r\n"u8.ToArray(), CsvSerializer.SerializeToUtf8Bytes(items, typeInfo));
+            Assert.Equal(["FormatUtf8", "FormatUtf8"], TrackedValue.Calls);
+
+            TrackedValue.Calls.Clear();
+            items = CsvSerializer.Deserialize(CsvSerializer.Serialize(items, typeInfo), typeInfo);
+            Assert.Equal((1, 2, false), (items[0].Value.Value, items[0].Nullable!.Value.Value, items[0].Empty.HasValue));
+            Assert.Equal(["FormatUtf16", "FormatUtf16", "ParseUtf16", "ParseUtf16"], TrackedValue.Calls);
+        }
+    }
+
+    [Fact]
+    public void FloatingPointDefaultValues()
+    {
+        foreach (var typeInfo in (CsvTypeInfo<FloatingPointDefaultsModel>[])[CsvIssuesContext.Default.FloatingPointDefaultsModel, CsvSerializerOptions.Default.GetTypeInfo<FloatingPointDefaultsModel>()])
+        {
+            // The record has no value for the parameters after the first one
+            var item = CsvSerializer.Deserialize("Id\n1", typeInfo)[0];
+            Assert.Equal(["NaN", "Infinity", "-Infinity", "-0", "0.1", "NaN", "Infinity", "-Infinity", "-0", "0.1", "NaN"], item.Describe());
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void Parallel_FastPaths(int degreeOfParallelism)
+    {
+        // The batches of the parallel conversion take the same paths as the sequential reading: the members reader, the ASCII records and the simple
+        // quoted values give the same records
+        string[] values = ["abc", "\"a,b\"", "\"a\"\"b\"", "é", "\"é\"", "\"a\nb\"", "", "\"\"", "a\"b", "\"a\"b", " \"a\" ", new string('x', 70), "\"" + new string('é', 70) + "\""];
+        foreach (var trim in (CsvTrimOptions[])[CsvTrimOptions.None, CsvTrimOptions.Outer, CsvTrimOptions.All])
+        {
+            foreach (var errorHandler in (bool[])[false, true])
+            {
+                var sequentialOptions = new CsvSerializerOptions { Trim = trim, DeserializationErrorHandler = errorHandler ? _ => CsvDeserializationErrorAction.SkipRecord : null };
+                var sequential = new CsvIssuesContext(sequentialOptions).QuotedModel;
+                var parallel = new CsvIssuesContext(new CsvSerializerOptions(sequentialOptions) { MaxDegreeOfParallelism = degreeOfParallelism }).QuotedModel;
+                foreach (var header in (string[])["A,B,C", "C,A,B", "A,X,B"])
+                {
+                    var sb = new StringBuilder(header).Append('\n');
+                    for (var i = 0; i < 1500; i++)
+                    {
+                        sb.Append(values[i % values.Length]).Append(',').Append(values[(i / 3) % values.Length]).Append(',').Append(values[(i / 5) % values.Length]).Append('\n');
+                    }
+
+                    var text = sb.ToString();
+                    var expected = Describe(CsvSerializer.Deserialize(text, sequential));
+                    Assert.Equal(expected, Describe(CsvSerializer.Deserialize(text, parallel)));
+                    Assert.Equal(expected, Describe(CsvSerializer.Deserialize(Encoding.UTF8.GetBytes(text), parallel)));
+                    Assert.Equal(expected, Describe(CsvSerializer.Deserialize(new StringReader(text), parallel)));
+                    Assert.Equal(expected, Describe(CsvSerializer.Deserialize(new MemoryStream(Encoding.UTF8.GetBytes(text)), parallel)));
+                }
+            }
+        }
+
+        static List<string> Describe(List<QuotedModel> items) => [.. items.Select(item => item.A + "/" + item.B + "/" + item.C)];
+    }
+
     [Fact]
     public void Utf8()
     {
@@ -306,6 +486,130 @@ public class CsvSerializerSourceGenerationTests
         Assert.Contains(result.GeneratorDiagnostics, d => d.Id == "MFCSV008");
     }
 
+    [Theory]
+    [InlineData("a b")]
+    [InlineData("")]
+    [InlineData("1a")]
+    [InlineData("@class")]
+    [InlineData("a.b")]
+    [InlineData("Default")]
+    [InlineData("GetTypeInfo")]
+    [InlineData("CreateDefaultOptions")]
+    [InlineData("Context")]
+    public void Generator_InvalidTypeInfoPropertyName(string name)
+    {
+        var result = RunGenerator($$"""
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item { public int Id { get; set; } }
+            [CsvSerializable(typeof(Item), TypeInfoPropertyName = "{{name}}")]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.Equal("MFCSV009", Assert.Single(result.GeneratorDiagnostics).Id);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Id != "MFCSV009");
+    }
+
+    [Theory]
+    [InlineData("class")]
+    [InlineData("int")]
+    [InlineData("record")]
+    [InlineData("required")]
+    [InlineData("field")]
+    [InlineData("file")]
+    [InlineData("Name")]
+    public void Generator_KeywordIdentifiers(string name)
+    {
+        var result = RunGenerator($$"""
+            using Meziantou.Framework.Csv.Serialization;
+            namespace @namespace.@{{name}}
+            {
+                public sealed class @{{name}} { public int @switch { get; set; } public int @partial { get; set; } [CsvInclude] internal int @private { get; private set; } }
+                public sealed class Item { public int Id { get; set; } }
+                public partial class @event
+                {
+                    public partial struct @struct
+                    {
+                        [CsvSerializable(typeof(@{{name}}))]
+                        [CsvSerializable(typeof(Item), TypeInfoPropertyName = "while")]
+                        public partial class @internal : CsvSerializerContext
+                        {
+                        }
+                    }
+                }
+                public static class Usage
+                {
+                    public static object Get() => new @event.@struct.@internal(new CsvSerializerOptions()).@{{name}};
+                    public static object GetItem() => @event.@struct.@internal.Default.@while;
+                }
+                namespace Nested
+                {
+                    [CsvSerializable(typeof(Item))]
+                    public partial class @{{name}} : CsvSerializerContext
+                    {
+                    }
+                }
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+    }
+
+    [Theory]
+    [InlineData("double", "double.NaN")]
+    [InlineData("double", "double.PositiveInfinity")]
+    [InlineData("double", "double.NegativeInfinity")]
+    [InlineData("double", "-0.0")]
+    [InlineData("double", "double.MinValue")]
+    [InlineData("double?", "double.NaN")]
+    [InlineData("float", "float.NaN")]
+    [InlineData("float", "float.PositiveInfinity")]
+    [InlineData("float", "float.NegativeInfinity")]
+    [InlineData("float", "float.Epsilon")]
+    [InlineData("float?", "float.NegativeInfinity")]
+    public void Generator_FloatingPointDefaultValue(string type, string value)
+    {
+        var result = RunGenerator($$"""
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item({{type}} value = {{value}}) { public {{type}} Value { get; } = value; }
+            [CsvSerializable(typeof(Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity >= DiagnosticSeverity.Warning);
+    }
+
+    [Theory]
+    [InlineData("[System.Obsolete(\"x\", error: true)] public int Field;", true)]
+    [InlineData("[System.Diagnostics.CodeAnalysis.Experimental(\"X1\")] public int Field;", true)]
+    [InlineData("[CsvConverter(typeof(string))] public int Field;", true)]
+    [InlineData("public unsafe int*[] Field;", true)]
+    [InlineData("public unsafe int* Field;", false)]
+    [InlineData("[System.Obsolete] public int Field;", false)]
+    [InlineData("public int[][] Field;", false)]
+    public void Generator_UnsupportedOptionalField(string field, bool unsupported)
+    {
+        // The fields are not columns by default: a field that cannot be generated does not break the build
+        var result = RunGenerator($$"""
+            #nullable disable
+            using Meziantou.Framework.Csv.Serialization;
+            public sealed class Item { public int Id { get; set; } {{field}} }
+            [CsvSerializable(typeof(Item))]
+            public partial class Context : CsvSerializerContext
+            {
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Id != "CS0227");
+        Assert.Equal(unsupported, result.GeneratedSource.Contains("NotSupportedException", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Generator_GeneratedCodeCompiles()
     {
@@ -429,4 +733,199 @@ internal sealed partial class TestCsvContext : CsvSerializerContext
 [CsvSourceGenerationOptions(IncludeFields = true)]
 internal sealed partial class FieldsCsvContext : CsvSerializerContext
 {
+}
+
+[CsvSerializable(typeof(CallbackStruct))]
+[CsvSerializable(typeof(CallbackClass))]
+[CsvSerializable(typeof(OptionalFieldsModel))]
+[CsvSerializable(typeof(FieldParameterModel))]
+[CsvSerializable(typeof(HidingFieldModel))]
+#pragma warning disable MFCSV007 // The duplicate names are the subject of the tests
+[CsvSerializable(typeof(CollisionModel))]
+#pragma warning restore MFCSV007
+[CsvSerializable(typeof(TrackedModel))]
+[CsvSerializable(typeof(FloatingPointDefaultsModel))]
+[CsvSerializable(typeof(QuotedModel))]
+internal sealed partial class CsvIssuesContext : CsvSerializerContext
+{
+}
+
+[CsvSerializable(typeof(OptionalFieldsModel))]
+[CsvSerializable(typeof(FieldParameterModel))]
+[CsvSerializable(typeof(HidingFieldModel))]
+[CsvSourceGenerationOptions(IncludeFields = true)]
+internal sealed partial class CsvIssuesFieldsContext : CsvSerializerContext
+{
+}
+
+internal interface ICallbackValues
+{
+    int Value { get; set; }
+
+    int Other { get; set; }
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+internal struct CallbackStruct : ICallbackValues, ICsvOnDeserializing, ICsvOnDeserialized, ICsvOnSerializing
+{
+    public int Value { get; set; }
+
+    public int Other { get; set; }
+
+    public void OnDeserializing() => Other = 7;
+
+    public void OnDeserialized() => Value += 100;
+
+    public void OnSerializing() => Value += 1000;
+}
+
+internal sealed class CallbackClass : ICallbackValues, ICsvOnDeserializing, ICsvOnDeserialized, ICsvOnSerializing
+{
+    public int Value { get; set; }
+
+    public int Other { get; set; }
+
+    public void OnDeserializing() => Other = 7;
+
+    public void OnDeserialized() => Value += 100;
+
+    public void OnSerializing() => Value += 1000;
+}
+
+internal sealed class OptionalFieldsModel
+{
+    public int Field;
+
+    [CsvInclude]
+    public int Included;
+
+    [CsvIgnore]
+    public int Ignored;
+
+    public int Property { get; set; }
+}
+
+internal sealed class FieldParameterModel(int value)
+{
+    public readonly int Value = value;
+
+    public int Other { get; set; }
+}
+
+internal class HiddenPropertyModel
+{
+    public int Value { get; set; }
+}
+
+internal sealed class HidingFieldModel : HiddenPropertyModel
+{
+    public new int Value;
+}
+
+internal sealed class CollisionModel
+{
+    public int Value { get; set; }
+
+    [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The name collides with the other property")]
+    public int value { get; set; }
+
+    [CsvPropertyName("A")]
+    public int First { get; set; }
+
+    [CsvPropertyName("A")]
+    public int Second { get; set; }
+}
+
+internal sealed class OrderedCollisionModel
+{
+    [CsvPropertyName("A")]
+    [CsvColumnIndex(0)]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "A column is an instance member")]
+    public int WriteOnly { set => _ = value; }
+
+    [CsvPropertyName("A")]
+    [CsvColumnIndex(2)]
+    public int First { get; set; }
+
+    [CsvPropertyName("A")]
+    [CsvColumnIndex(1)]
+    public int Second { get; set; }
+}
+
+internal sealed class ReadOnlyCollisionModel
+{
+    private int _value;
+
+    public string Value => "x" + _value.ToString(CultureInfo.InvariantCulture);
+
+    [CsvPropertyName("value")]
+    public int Setter { set => _value = value; }
+
+    public int GetValue() => _value;
+}
+
+internal sealed class TrackedModel
+{
+    public TrackedValue Value { get; set; }
+
+    public TrackedValue? Nullable { get; set; }
+
+    public TrackedValue? Empty { get; set; }
+}
+
+internal readonly record struct TrackedValue(int Value) : ISpanParsable<TrackedValue>, ISpanFormattable, IUtf8SpanParsable<TrackedValue>, IUtf8SpanFormattable
+{
+    public static List<string> Calls { get; } = [];
+
+    public static TrackedValue Parse(string s, IFormatProvider? provider) => throw new NotSupportedException();
+
+    public static bool TryParse(string? s, IFormatProvider? provider, out TrackedValue result) => throw new NotSupportedException();
+
+    public static TrackedValue Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        Calls.Add("ParseUtf16");
+        return new(int.Parse(s, provider));
+    }
+
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out TrackedValue result) => throw new NotSupportedException();
+
+    public static TrackedValue Parse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider)
+    {
+        Calls.Add("ParseUtf8");
+        return new(int.Parse(utf8Text, provider));
+    }
+
+    public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out TrackedValue result) => throw new NotSupportedException();
+
+    public string ToString(string? format, IFormatProvider? formatProvider) => throw new NotSupportedException();
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        Calls.Add("FormatUtf16");
+        return Value.TryFormat(destination, out charsWritten, format, provider);
+    }
+
+    public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        Calls.Add("FormatUtf8");
+        return Value.TryFormat(utf8Destination, out bytesWritten, format, provider);
+    }
+}
+
+internal sealed class FloatingPointDefaultsModel(int id, double a = double.NaN, double b = double.PositiveInfinity, double c = double.NegativeInfinity, double d = -0.0, double e = 0.1, float f = float.NaN, float g = float.PositiveInfinity, float h = float.NegativeInfinity, float i = -0f, float j = 0.1f, double? k = double.NaN)
+{
+    public int Id { get; } = id;
+
+    public string[] Describe() => [Text(a), Text(b), Text(c), Text(d), Text(e), Text(f), Text(g), Text(h), Text(i), Text(j), Text(k)];
+
+    private static string Text(IFormattable? value) => value?.ToString(format: null, CultureInfo.InvariantCulture) ?? "null";
+}
+
+internal sealed class QuotedModel
+{
+    public string? A { get; set; }
+
+    public string? B { get; set; }
+
+    public string? C { get; set; }
 }

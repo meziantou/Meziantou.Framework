@@ -55,7 +55,10 @@ To use other options, create an instance of the context with them, such as `new 
 the context caches the metadata of its types. A context only gives the metadata of the types it declares; it does not
 fall back to reflection.
 
-The generated code reads and writes the same columns as reflection. It reaches the non-public members included with
+The generated code reads and writes the same columns as reflection. The public fields are columns when the
+[IncludeFields](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.IncludeFields) option of the context is `true`. The attribute sets this option for the `Default` instance,
+and makes the generator report the fields it does not support as errors. Without it, getting the metadata of a type
+with such a field throws a `NotSupportedException` when the option is `true`. The generated code reaches the non-public members included with
 [CsvIncludeAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvIncludeAttribute), the `init` accessors and the constructors of types with `required` members through `UnsafeAccessor`,
 which works with Native AOT.
 
@@ -83,5 +86,6 @@ reflection.
 | MFCSV004 | Error | The type cannot be serialized: it is abstract, an interface or an open generic type, it is not accessible from the context, or it has no usable constructor. |
 | MFCSV005 | Error | The type of a [CsvConverterAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvConverterAttribute) is not a converter with a public parameterless constructor. |
 | MFCSV006 | Error | A member cannot be serialized: its type is not accessible from the context, or it needs an `UnsafeAccessor` on a generic type. |
-| MFCSV007 | Warning | Two members have the same column name: only the first one is read. |
+| MFCSV007 | Warning | Two members have the same column name: their columns are told apart by their order only. |
 | MFCSV008 | Error | Two types of the context have the same property name: set [TypeInfoPropertyName](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute.TypeInfoPropertyName). |
+| MFCSV009 | Error | The name of the property of a type is not an identifier, or is the name of the context or of a member the generator adds to it, such as `Default`: set [TypeInfoPropertyName](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute.TypeInfoPropertyName). |

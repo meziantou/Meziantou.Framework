@@ -96,22 +96,25 @@ public abstract class YamlNode : IYamlModelNode
     {
         if (eventReader.Peek<MappingStart>() is { } mappingStart)
         {
+            var declaration = DeclareAnchor(mappingStart, context);
             var mapping = YamlMapping.Load(eventReader, context);
-            RegisterAnchor(mapping, context, mappingStart.Start, mappingStart.End);
+            CompleteNode(mapping, context, declaration);
             return mapping;
         }
 
         if (eventReader.Peek<SequenceStart>() is { } sequenceStart)
         {
+            var declaration = DeclareAnchor(sequenceStart, context);
             var sequence = YamlSequence.Load(eventReader, context);
-            RegisterAnchor(sequence, context, sequenceStart.Start, sequenceStart.End);
+            CompleteNode(sequence, context, declaration);
             return sequence;
         }
 
         if (eventReader.Peek<Scalar>() is { } scalarStart)
         {
+            var declaration = DeclareAnchor(scalarStart, context);
             var value = YamlValue.Load(eventReader);
-            RegisterAnchor(value, context, scalarStart.Start, scalarStart.End);
+            CompleteNode(value, context, declaration);
             return value;
         }
 
@@ -124,14 +127,14 @@ public abstract class YamlNode : IYamlModelNode
                 throw new YamlException(alias.Start, alias.End, "YAML aliases are not allowed.");
             }
 
-            if (context is null || !context.Anchors.TryGetValue(alias.Value, out var anchored))
+            if (context is null)
             {
                 throw new YamlException(alias.Start, alias.End, FormattableString.Invariant($"Found an alias '*{alias.Value}' referencing an unknown anchor."));
             }
 
             // The model API does not currently preserve aliases as a distinct node type, so the anchored subtree is
             // copied. That copy is what makes alias amplification possible, so it is charged against a budget first.
-            context.ChargeAliasExpansion(anchored, alias.Value, alias.Start, alias.End);
+            var anchored = context.ResolveAlias(alias.Value, alias.Start, alias.End);
 
             var clone = anchored.DeepClone();
             clone.Anchor = null;
@@ -147,26 +150,26 @@ public abstract class YamlNode : IYamlModelNode
         return null;
     }
 
-    private static void RegisterAnchor(YamlNode node, YamlModelLoadContext? context, Mark start, Mark end)
+    private static YamlModelLoadContext.AnchorDeclaration? DeclareAnchor(NodeEvent node, YamlModelLoadContext? context)
+    {
+        if (context is null || string.IsNullOrEmpty(node.Anchor))
+            return null;
+
+        if (!context.AllowAnchors)
+        {
+            throw new YamlException(node.Start, node.End, "YAML anchors are not allowed.");
+        }
+
+        return context.DeclareAnchor(node.Anchor);
+    }
+
+    private static void CompleteNode(YamlNode node, YamlModelLoadContext? context, YamlModelLoadContext.AnchorDeclaration? declaration)
     {
         if (context is null)
-        {
             return;
-        }
 
         node.IsTracked = context.TrackSource;
-
-        var anchor = node.Anchor;
-        if (!string.IsNullOrEmpty(anchor))
-        {
-            if (!context.AllowAnchors)
-            {
-                throw new YamlException(start, end, "YAML anchors are not allowed.");
-            }
-
-            context.Anchors[anchor] = node;
-            context.RegisterNodeCount(node);
-        }
+        context.CompleteAnchor(declaration, node);
     }
 
     /// <summary>Enumerates parsing events for this YAML node.</summary>

@@ -25,7 +25,7 @@ public partial class HtmlImageElement
     {
         var environment = Css.Cascade.StyleEngine.CreateEnvironment(NodeDocument);
         var sizes = SelectSourceElement(environment) is ({ } source, _)
-            ? source.GetAttributeValue("sizes") ?? (SrcsetParser.AllowsAutoSizes(this) ? "auto" : null)
+            ? source.GetAttributeValue("sizes") ?? GetAttributeValue("sizes")
             : GetAttributeValue("sizes");
 
         return sizes is null ? null : SrcsetParser.ParseSizes(sizes, environment, this);

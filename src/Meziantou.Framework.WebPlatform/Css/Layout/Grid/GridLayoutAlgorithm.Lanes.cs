@@ -837,6 +837,13 @@ internal sealed partial class GridLayoutAlgorithm
             return _style.FontSize;
 
         var basis = _laneAxis == GridAxis.Columns ? _inlineSize ?? GetGridSize(GridAxis.Columns) : _blockSize ?? Clamp(_contentBlockSize, _minBlockSize, _maxBlockSize);
+        if (_laneAxis == GridAxis.Rows && _blockSize is not null && _content.BlockSizeGrowsToContents)
+        {
+            // The automatic minimum size of a box whose block size comes from its aspect ratio is the size of its tracks
+            // (https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum)
+            basis = Math.Max(basis, GetTracksExtent(_rows));
+        }
+
         return Math.Max(0, tolerance.Length.Resolve(basis));
     }
 

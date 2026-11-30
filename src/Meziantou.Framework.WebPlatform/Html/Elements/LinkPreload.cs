@@ -136,8 +136,8 @@ internal static class LinkPreload
     /// https://html.spec.whatwg.org/multipage/semantics.html#process-link-headers: processes the <c>Link</c> headers of the
     /// response of a document, once the document is created. The <c>preload</c> links are preloaded; as in the browsers, the
     /// <c>modulepreload</c> links are fetched into the module map (the specification makes them do nothing). As in Firefox,
-    /// the <c>prefetch</c> links are prefetched, and the <c>stylesheet</c> and <c>icon</c> links are fetched (the library
-    /// does not use their responses). The other link types are ignored, and the media of the links are evaluated at once
+    /// the <c>prefetch</c> links are prefetched, the style sheets of the <c>stylesheet</c> links apply to the document, and
+    /// the <c>icon</c> links are fetched (the library does not use their responses). The other link types are ignored, and the media of the links are evaluated at once
     /// (the specification processes the links that have a <c>media</c> attribute once the viewport meta element is known).
     /// </summary>
     public static void ProcessLinkHeaders(Document document, IReadOnlyList<KeyValuePair<string, string>> headers)
@@ -264,13 +264,57 @@ internal static class LinkPreload
             return;
         }
 
-        // As in Firefox, the style sheet (destination "style") and the icon (whose destination is the empty string, as the
-        // icons of the browsers) are fetched in no-cors mode. The library does not apply the style sheets of the Link
-        // headers and does not render the icons: their responses are not used, and the icons are not reported to the
+        if (relations.HasFlag(LinkHeaderRelations.StyleSheet))
+        {
+            FetchStyleSheet(document, link, linkUrl, crossOrigin, useCredentials, referrerPolicy);
+            return;
+        }
+
+        // As in Firefox, the icon (whose destination is the empty string, as the icons of the browsers) is fetched in no-cors
+        // mode. The library does not render the icons: their responses are not used, and they are not reported to the
         // performance timeline (as in the browsers, which fetch them outside of the page).
-        var isStyleSheet = relations.HasFlag(LinkHeaderRelations.StyleSheet);
-        var resource = SubresourceFetching.CreateRequest(document, linkUrl, isStyleSheet ? RequestDestination.Style : RequestDestination.Empty, cors: isStyleSheet && crossOrigin is not null, referrerPolicy, initiator: null, useCredentials: useCredentials);
-        SubresourceFetching.FetchResponse(document, resource, onComplete: null, initiatorType: "link", reportTiming: isStyleSheet);
+        var resource = SubresourceFetching.CreateRequest(document, linkUrl, RequestDestination.Empty, cors: false, referrerPolicy, initiator: null, useCredentials: useCredentials);
+        SubresourceFetching.FetchResponse(document, resource, onComplete: null, initiatorType: "link", reportTiming: false);
+    }
+
+    /// <summary>
+    /// Fetches the style sheet of a <c>Link</c> header (https://drafts.csswg.org/cssom/#requirements-on-user-agents-implementing-the-http-link-header),
+    /// which precedes the style sheets of the nodes of the document, as in Firefox. It delays the load event.
+    /// </summary>
+    private static void FetchStyleSheet(Document document, LinkHeaderValue link, UrlRecord url, string? crossOrigin, bool useCredentials, string referrerPolicy)
+    {
+        var alternate = Array.Exists((link.GetParameter("rel") ?? "").Split([' ', '\t', '\n', '\f', '\r']), static token => InfraAscii.EqualsIgnoreAsciiCase(token, "alternate"));
+        var request = SubresourceFetching.CreateRequest(document, url, RequestDestination.Style, cors: crossOrigin is not null, referrerPolicy, initiator: null, useCredentials: useCredentials, integrity: link.GetParameter("integrity") ?? "");
+        request.Nonce = link.GetParameter("nonce") ?? "";
+        var sheets = document.LinkHeaderStyleSheets ??= [];
+        var index = sheets.Count;
+        sheets.Add(null);
+        document.StyleSheetImportsDelayingTheLoadEvent++;
+        var started = SubresourceFetching.FetchResponse(
+            document,
+            request,
+            response =>
+            {
+                if (response.ToDocumentResource() is { } resource && CssImportFetching.TryGetStyleSheetText(document, url.Serialize(), resource, document.Encoding, out var text, out var responseUrl, out var sameOrigin))
+                {
+                    var sheet = new CssStyleSheet(document, text, responseUrl, link.GetParameter("media"), link.GetParameter("title"), alternate, sameOrigin)
+                    {
+                        ResourceReferrer = CssResourceReferrer.Create(responseUrl, resource),
+                    };
+                    sheets[index] = sheet;
+                    CssStyleVersion.Increment(document);
+                    document.RequestCssResourcesUpdate();
+                    CssImportFetching.FetchImports(sheet);
+                }
+
+                document.StyleSheetImportsDelayingTheLoadEvent--;
+                document.TryQueueLoadEvent();
+            },
+            initiatorType: "link");
+        if (!started)
+        {
+            document.StyleSheetImportsDelayingTheLoadEvent--;
+        }
     }
 
     /// <summary>The relation types of a link of a <c>Link</c> header that are processed.</summary>

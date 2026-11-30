@@ -4531,10 +4531,7 @@
     "total": 1
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html": {
-    "total": 1,
-    "failures": {
-      "Testing different type of ImageData constructor": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html": {
     "total": 1

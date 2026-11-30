@@ -1233,6 +1233,14 @@ internal sealed partial class InlineLayoutAlgorithm
             start += Math.Max(0, lineOffset.Inline - content.Offset.Inline);
         }
         var inlineOffset = start - margin.InlineEnd - marker.Gap - size.Inline;
+
+        // The marker stays on the inline-start side of its list item (marker-side: match-self) when the line is in a descendant
+        // block container of the other direction: it is outside of the content box of that block, as in the same direction
+        if (WritingDirection.FromStyle(marker.ListItem.Style.Layout).InlineStart == _writingDirection.InlineEnd)
+        {
+            inlineOffset = content.Offset.Inline + content.InlineSize + margin.InlineStart + marker.Gap;
+        }
+
         builder.AddChild(fragment, new LogicalOffset(inlineOffset, lineOffset.Block + lineBaseline - baseline));
         marker.IsPlaced = true;
     }

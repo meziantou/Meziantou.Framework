@@ -351,12 +351,13 @@ internal static class FloatShapes
         {
             "border-box" => (new PhysicalRect(0, 0, size.Width, size.Height), borderRadii),
             "padding-box" => (new PhysicalRect(0, 0, size.Width, size.Height).Contract(border), Shrink(borderRadii, border)),
+            "half-border-box" => (new PhysicalRect(0, 0, size.Width, size.Height).Contract(BasicShapePaths.GetHalfBorder(border)), Shrink(borderRadii, BasicShapePaths.GetHalfBorder(border))),
             "content-box" => (new PhysicalRect(0, 0, size.Width, size.Height).Contract(border.Add(padding)), Shrink(borderRadii, border.Add(padding))),
             "margin-box" => (new PhysicalRect(0, 0, size.Width, size.Height).Expand(margin), Grow(borderRadii, margin)),
             _ => (default(PhysicalRect), default(BorderRadii?)),
         };
 
-        if (referenceBox is not (null or "margin-box" or "border-box" or "padding-box" or "content-box"))
+        if (referenceBox is not (null or "margin-box" or "border-box" or "padding-box" or "content-box" or "half-border-box"))
             return null;
 
         var mapping = new CoordinateMapping(writingDirection, fragment, marginBox);

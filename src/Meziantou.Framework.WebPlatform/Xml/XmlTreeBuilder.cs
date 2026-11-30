@@ -251,7 +251,7 @@ internal sealed class XmlTreeBuilder
                 {
                     isValue = reader.Value;
                 }
-                else if (attributeNamespace is null && reader.LocalName == "customelementregistry")
+                else if (attributeNamespace is null && reader.LocalName == "customelementregistry" && ReferenceEquals(ns, Namespaces.Html))
                 {
                     nullRegistry = true;
                 }
@@ -285,6 +285,11 @@ internal sealed class XmlTreeBuilder
         finally
         {
             scope.Dispose();
+        }
+
+        if (nullRegistry && element.CustomElementRegistry is null)
+        {
+            element.KeepCustomElementRegistryNull();
         }
 
         // https://html.spec.whatwg.org/multipage/xhtml.html#parsing-xhtml-documents: the script elements are parser-inserted

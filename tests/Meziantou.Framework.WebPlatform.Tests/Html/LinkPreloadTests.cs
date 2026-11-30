@@ -253,11 +253,11 @@ public sealed class LinkPreloadTests : IDisposable
     {
         var document = Load("<!doctype html><p>text</p>", [new("Link", "<a.txt>; rel=prefetch, <b.css>; rel=stylesheet, <c.png>; rel=icon, <d.txt>; rel=canonical")]);
 
-        // As in Firefox, the style sheet and the icon are fetched, but the style sheet does not apply
+        // As in Firefox, the style sheet applies, and the icon is fetched
         Assert.Equal(["Empty NoCors a.txt", "Style NoCors b.css", "Empty NoCors c.png"], Requests);
         Assert.Equal("prefetch", HeaderList.Get(_requests[0].Headers, "Sec-Purpose"));
-        Assert.Equal("rgb(0, 0, 0)", document.DefaultView!.GetComputedStyle(document.QuerySelector("p")!).Color);
-        Assert.Empty(document.StyleSheets);
+        Assert.Equal("rgb(0, 128, 0)", document.DefaultView!.GetComputedStyle(document.QuerySelector("p")!).Color);
+        Assert.Null(Assert.Single(document.StyleSheets).OwnerNode);
         Assert.Equal(["a.txt", "b.css"], EntryNames(document).Split(',').Order(StringComparer.Ordinal));
     }
 

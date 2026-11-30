@@ -108,6 +108,11 @@ public class HtmlMarkupWriter
             WriteAttribute(element, "is", isValue);
         }
 
+        if (element.SerializesCustomElementRegistryAttribute)
+        {
+            WriteAttribute(element, "customelementregistry", "");
+        }
+
         for (var i = 0; i < element.AttributeCount; i++)
         {
             var value = element.GetAttributeValue(i);

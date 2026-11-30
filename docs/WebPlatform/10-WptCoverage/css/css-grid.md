@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 735 | 740 | 0 | 99% |
 | [Tentative](#tentative-tests) | 32 | 36 | 0 | 89% |
-| [Reftests](#reftests) | 1,763 | 1,793 | 0 | 98% |
+| [Reftests](#reftests) | 1,765 | 1,793 | 0 | 98% |
 | [Crash tests](#crash-tests) | 49 | 49 | 0 | 100% |
-| **All** | **2,579** | **2,618** | **0** | **99%** |
+| **All** | **2,581** | **2,618** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 1
 - **TEST BUG**: 31
 - **NOT IMPLEMENTED**: 4
 - **TEST RUNNER**: 1
@@ -1776,9 +1776,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-column-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-column-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-column-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-column-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-001.html) | Pass | 1 / 1 |  |  |
-| [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html) | Fail | 0 / 1 | BUG | the percentages of `fit-tolerance` in a row grid lanes container do not resolve against the used block size (stretched, or from the aspect ratio) that the test expects (`GridLayoutAlgorithm.GetFlowTolerance`) |
+| [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-001.html) | Pass | 1 / 1 |  |  |
-| [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html) | Fail | 0 / 1 | BUG | the percentages of `fit-tolerance` in a row grid lanes container do not resolve against the used block size (stretched, or from the aspect ratio) that the test expects (`GridLayoutAlgorithm.GetFlowTolerance`) |
+| [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-001.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-002.html) | Pass | 1 / 1 |  |  |
 | [`grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-003.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-003.html) | Pass | 1 / 1 |  |  |

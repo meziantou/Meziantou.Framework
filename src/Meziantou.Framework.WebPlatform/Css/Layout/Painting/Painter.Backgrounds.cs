@@ -383,7 +383,7 @@ internal sealed partial class Painter
                 first--;
             }
 
-            PaintBackgroundClippedToText(fragment, style, BlendMode.Normal, bottomClip == BackgroundBox.BorderAreaText ? GetBorderAreaPath(borderShape, border) : null, () =>
+            PaintBackgroundClippedToText(fragment, style, BlendMode.Normal, bottomClip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null, () =>
             {
                 FillRoundedRect(borderShape, new DisplayPaint(color), style.Element);
                 for (var i = layers.Length - 1; i > first; i--)
@@ -469,7 +469,7 @@ internal sealed partial class Painter
             {
                 // The layer is blended once it is clipped (it is a group: painted with its blend mode in the group, it would
                 // blend with nothing)
-                PaintBackgroundClippedToText(fragment, style, blends ? layer.BlendMode : BlendMode.Normal, layer.Clip == BackgroundBox.BorderAreaText ? GetBorderAreaPath(borderShape, border) : null,
+                PaintBackgroundClippedToText(fragment, style, blends ? layer.BlendMode : BlendMode.Normal, layer.Clip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null,
                     () => PaintBackgroundLayer(fragment, style, layer, borderBox, border, padding, borderShape, blends: false));
                 continue;
             }
@@ -554,14 +554,34 @@ internal sealed partial class Painter
     /// </summary>
     private bool PushBorderStrokesMask(ComputedStyle style, Sides<double> border, BlendMode blendMode = BlendMode.Normal)
     {
-        var styles = style.Layout.Box.BorderStyle;
-        if (!HasGaps(styles.Top, border.Top) && !HasGaps(styles.Right, border.Right) && !HasGaps(styles.Bottom, border.Bottom) && !HasGaps(styles.Left, border.Left))
+        if (!HasBorderGaps(style, border))
             return false;
 
         _builder.SaveLayer(new SaveLayerItem(1, blendMode, Filters: null) { Source = style.Element });
         return true;
+    }
 
-        static bool HasGaps(BorderStyle borderStyle, double width) => width > 0 && borderStyle is BorderStyle.Dotted or BorderStyle.Dashed or BorderStyle.Double;
+    private static bool HasBorderGaps(BorderStyle borderStyle, double width) => width > 0 && borderStyle is BorderStyle.Dotted or BorderStyle.Dashed or BorderStyle.Double;
+
+    /// <summary>Whether the strokes of the borders do not cover their area (<c>dotted</c>, <c>dashed</c> or <c>double</c> borders).</summary>
+    private static bool HasBorderGaps(ComputedStyle style, Sides<double> border)
+    {
+        var styles = style.Layout.Box.BorderStyle;
+        return HasBorderGaps(styles.Top, border.Top) || HasBorderGaps(styles.Right, border.Right) || HasBorderGaps(styles.Bottom, border.Bottom) || HasBorderGaps(styles.Left, border.Left);
+    }
+
+    /// <summary>Paints the area of the borders that masks a background (<c>border-area text</c>), without the gaps of the borders.</summary>
+    private void PaintBorderAreaMask(ComputedStyle style, RoundedRect borderShape, Sides<double> border)
+    {
+        var black = DisplayColor.Black;
+        if (HasBorderGaps(style, border))
+        {
+            BorderPainter.Paint(_builder, borderShape, border, style.Layout.Box.BorderStyle, new Sides<DisplayColor>(black, black, black, black), style.Element, _devicePixelRatio);
+        }
+        else
+        {
+            _builder.Add(new DrawPathItem(GetBorderAreaPath(borderShape, border), new DisplayPaint(black)) { Source = style.Element });
+        }
     }
 
     /// <summary>Masks the group started by <see cref="PushBorderStrokesMask"/> with the strokes of the borders.</summary>
@@ -1157,11 +1177,11 @@ internal sealed partial class Painter
     /// "the intersection of the border box and the geometry of the text including any decorations and emphasis marks in the
     /// element and its in-flow and floated descendants"): the background is painted in a group, which keeps only the pixels
     /// covered by the glyphs, the decoration lines and the emphasis marks of the text fragments of the box and of its
-    /// descendants that are not absolutely positioned, and by <paramref name="borderAreaPath"/> (the area of the borders, for
+    /// descendants that are not absolutely positioned, and by <paramref name="paintBorderArea"/> (the area of the borders, for
     /// <c>border-area text</c>: "the background is painted within (clipped to) the union of these two areas"). The group is
     /// composited with <paramref name="blendMode"/>.
     /// </summary>
-    private void PaintBackgroundClippedToText(BoxFragment fragment, ComputedStyle style, BlendMode blendMode, DisplayPath? borderAreaPath, Action paint)
+    private void PaintBackgroundClippedToText(BoxFragment fragment, ComputedStyle style, BlendMode blendMode, Action? paintBorderArea, Action paint)
     {
         var saveCount = _builder.SaveCount;
         _builder.SaveLayer(new SaveLayerItem(1, blendMode, Filters: null) { Source = style.Element });
@@ -1169,11 +1189,7 @@ internal sealed partial class Painter
         _builder.SaveLayer(new SaveLayerItem(1, BlendMode.DestinationIn, Filters: null) { Source = style.Element });
         var previous = _textPaintOverride;
         _textPaintOverride = new DisplayPaint(DisplayColor.Black);
-        if (borderAreaPath is not null)
-        {
-            _builder.Add(new DrawPathItem(borderAreaPath, new DisplayPaint(DisplayColor.Black)) { Source = style.Element });
-        }
-
+        paintBorderArea?.Invoke();
         PaintTextMask(fragment, truncation: null);
         _textPaintOverride = previous;
         _builder.RestoreTo(saveCount);

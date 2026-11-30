@@ -900,7 +900,19 @@ public partial class HtmlFormElement
     {
         base.RemovingSteps(isSubtreeRoot, oldAncestor);
         _pastNames?.Clear();
+
+        // The elements that are no longer in the tree of the form get a new form owner
+        _externalParserAssociatedElements?.RemoveAll(element =>
+        {
+            element.OnFormAssociatedElementRemoved();
+            return !ReferenceEquals((element.RareDataOrNull as ElementRareData)?.ParserFormOwner, this);
+        });
     }
+
+    /// <summary>The elements associated with the form by the parser that are not its descendants.</summary>
+    private List<HtmlElement>? _externalParserAssociatedElements;
+
+    internal void AddExternalParserAssociatedElement(HtmlElement element) => (_externalParserAssociatedElements ??= []).Add(element);
 }
 
 public partial class HtmlElement

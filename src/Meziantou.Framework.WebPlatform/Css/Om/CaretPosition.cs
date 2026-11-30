@@ -40,7 +40,7 @@ public sealed class CaretPosition
     /// <summary>Gets the offset of the caret position in its node (https://drafts.csswg.org/cssom-view/#dom-caretposition-offset).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom-view/#dom-caretposition-offset"/>
     [IdlMember("offset", "https://drafts.csswg.org/cssom-view/#dom-caretposition-offset")]
-    public uint Offset { get; }
+    public uint Offset => TextControlCaret is not null && !TextControlLayout.HasInnerEditor(OffsetNode as Element) ? 0 : field;
 
     /// <summary>
     /// Returns the rectangle of the caret (https://drafts.csswg.org/cssom-view/#dom-caretposition-getclientrect): the bounding
@@ -81,6 +81,13 @@ internal static class CaretPositions
         Fragment fragment;
         if (HitTesting.HitTest(engine, point) is { } hit)
         {
+            // A text of an SVG document fragment: the position in its characters
+            if (hit.Target is SvgTextContentElement textContent && Svg.SvgUserSpace.GetScreenCtm(textContent)?.Invert() is { } fromViewport)
+            {
+                if (textContent.GetCaretPosition(fromViewport.Apply(x, y)) is var (svgTextNode, svgOffset))
+                    return (svgTextNode, (uint)svgOffset, null);
+            }
+
             // An element of an SVG document fragment: its start
             if (hit.Target is SvgElement svgElement)
                 return (svgElement, 0, null);
@@ -110,6 +117,10 @@ internal static class CaretPositions
         {
             case (TextFragment closest, var local):
                 return (closest.Run.Node!, (uint)closest.GetDomOffsetAt(GetInlineDistance(closest, local)), null);
+
+            // A block-level text control (e.g. the point is in the empty area after it)
+            case (BoxFragment { Box: { IsAtomicInline: false, Element: { } blockControl } } closestControl, _) when GetTextControlPosition(engine, closestControl, point) is var (controlOffset, controlCaret):
+                return (blockControl, controlOffset, controlCaret);
 
             // An atomic inline replaced element of a line (e.g. an image at the end of the line, the point being in the empty
             // area after it, as in the browsers: WPT select-end-of-line-image.tentative.html)
@@ -178,7 +189,8 @@ internal static class CaretPositions
         stack.Push(container);
         while (stack.TryPop(out var fragment))
         {
-            if (fragment is TextFragment { Run.Node: not null, IsHyphen: false } || (fragment is BoxFragment { Box: { Kind: ContainerBoxKind.Replaced, PseudoElement: null, Element: not null, IsAtomicInline: true } } && !ReferenceEquals(fragment, container)))
+            if (fragment is TextFragment { Run.Node: not null, IsHyphen: false }
+                || (fragment is BoxFragment { Box: { Kind: ContainerBoxKind.Replaced, PseudoElement: null, Element: { } replacedElement } replacedBox } && !ReferenceEquals(fragment, container) && (replacedBox.IsAtomicInline || TextControlLayout.HasInnerEditor(replacedElement))))
             {
                 if (!LayoutEngine.TryMapFromRoot(fragment, rootPoint, out var local))
                     continue;

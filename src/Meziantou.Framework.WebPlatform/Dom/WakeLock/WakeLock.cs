@@ -53,12 +53,17 @@ public sealed class WakeLock
     /// <summary>The [[ActiveLocks]]["screen"] slot of the document of the window (https://w3c.github.io/screen-wake-lock/#dfn-activelocks).</summary>
     private readonly List<WakeLockSentinel> _activeLocks = [];
 
+    /// <summary>The requests that are not settled yet.</summary>
+    private readonly List<TaskCompletionSource<WakeLockSentinel>> _pendingRequests = [];
+
     internal WakeLock(Window window) => _window = window;
 
     /// <summary>
-    /// Requests a wake lock (https://w3c.github.io/screen-wake-lock/#the-request-method). The task fails with a
-    /// <c>NotAllowedError</c> <see cref="DomException"/> when the document is not fully active, is not allowed to use the
-    /// <c>screen-wake-lock</c> feature, is hidden, or when the <c>screen-wake-lock</c> permission is denied.
+    /// Requests a wake lock (https://w3c.github.io/screen-wake-lock/#the-request-method). The task fails with an
+    /// <c>InvalidStateError</c> <see cref="DomException"/> when the document is not fully active or is hidden, with a
+    /// <c>NotAllowedError</c> when it is not allowed to use the <c>screen-wake-lock</c> feature or when the
+    /// <c>screen-wake-lock</c> permission is denied, and with an <c>AbortError</c> when the document stops being fully active
+    /// while the request is pending.
     /// </summary>
     /// <param name="type">The type of the lock.</param>
     /// <seealso href="https://w3c.github.io/screen-wake-lock/#dom-wakelock-request"/>
@@ -67,18 +72,23 @@ public sealed class WakeLock
     {
         var document = _window.Document;
         if (!document.IsFullyActive)
-            return Task.FromException<WakeLockSentinel>(DomException.NotAllowed("The document is not fully active"));
+            return Task.FromException<WakeLockSentinel>(DomException.InvalidState("The document is not fully active"));
 
         if (!PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.ScreenWakeLock))
             return Task.FromException<WakeLockSentinel>(DomException.NotAllowed("The document is not allowed to use the screen-wake-lock feature"));
 
         if (document.Hidden)
-            return Task.FromException<WakeLockSentinel>(DomException.NotAllowed("The document is hidden"));
+            return Task.FromException<WakeLockSentinel>(DomException.InvalidState("The document is hidden"));
 
         // The permission is requested in parallel, then the lock is created by a task
         var promise = new TaskCompletionSource<WakeLockSentinel>();
+        _pendingRequests.Add(promise);
         _window.QueueGlobalTask(() =>
         {
+            // The request was aborted: the document is no longer fully active
+            if (!_pendingRequests.Remove(promise))
+                return;
+
             if (Permissions.RequestPermissionToUse(_window, PermissionName) == PermissionState.Denied)
             {
                 promise.TrySetException(DomException.NotAllowed("The screen-wake-lock permission is denied"));
@@ -87,13 +97,13 @@ public sealed class WakeLock
 
             if (!document.IsFullyActive)
             {
-                promise.TrySetException(DomException.NotAllowed("The document is not fully active"));
+                promise.TrySetException(CreateAbortError());
                 return;
             }
 
             if (document.Hidden)
             {
-                promise.TrySetException(DomException.NotAllowed("The document is hidden"));
+                promise.TrySetException(DomException.InvalidState("The document is hidden"));
                 return;
             }
 
@@ -134,6 +144,21 @@ public sealed class WakeLock
             Release(sentinel);
         }
     }
+
+    /// <summary>The document is no longer fully active: its pending requests are aborted, and its locks are released.</summary>
+    internal void OnDocumentInactive()
+    {
+        var pendingRequests = _pendingRequests.ToArray();
+        _pendingRequests.Clear();
+        foreach (var promise in pendingRequests)
+        {
+            promise.TrySetException(CreateAbortError());
+        }
+
+        ReleaseAll();
+    }
+
+    private static DomException CreateAbortError() => new("The document stopped being fully active", "AbortError");
 
     internal Window Window => _window;
 }

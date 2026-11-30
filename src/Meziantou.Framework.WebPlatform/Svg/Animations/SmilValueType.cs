@@ -618,8 +618,8 @@ internal sealed class SmilPathType(SvgElement target, string attribute) : SmilVa
             return new List<SvgPathCommand>();
         }
 
-        var commands = SvgPathData.Parse(value, out var complete);
-        return complete ? commands : null;
+        // The path data is rendered up to the command that is in error (https://svgwg.org/svg2-draft/paths.html#PathDataErrorHandling)
+        return SvgPathData.Parse(value, out _);
     }
 
     public override bool CanAdd(object underlying, object value) => CanInterpolate(underlying, value);

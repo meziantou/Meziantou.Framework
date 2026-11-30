@@ -663,7 +663,7 @@
     "reftest": "PASS"
   },
   "css/css-lists/outside-marker-on-line-in-other-direction.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/outside-marker-position-with-cached-line-content.html": {
     "reftest": "PASS"

@@ -117,6 +117,47 @@ public sealed class CustomElementTests : IDisposable
     }
 
     [Fact]
+    public void Serialization_GeneratesTheCustomElementRegistryAttribute()
+    {
+        var registry = new CustomElementRegistry();
+        var document = HtmlDocumentParser.ParseDocument("<div id=a><svg></svg></div>", new HtmlParserOptions { CustomElementRegistry = registry });
+        var container = document.GetElementById("a")!;
+
+        // The elements of the registry of their parent, and the elements that are not HTML elements, have no attribute
+        container.Append(document.CreateElement("p"));
+        container.Append(document.CreateElement("p", new ElementCreationOptions { CustomElementRegistry = new CustomElementRegistry() }));
+        container.LastElementChild!.Append(document.CreateElement("b", new ElementCreationOptions { CustomElementRegistry = container.LastElementChild.CustomElementRegistry }));
+        container.LastElementChild.SetAttribute("id", "b");
+
+        Assert.Equal("""<svg></svg><p></p><p customelementregistry="" id="b"><b></b></p>""", container.InnerHtml);
+        Assert.Equal("""<p customelementregistry="" id="b"><b></b></p>""", container.LastElementChild.OuterHtml);
+        Assert.False(container.LastElementChild.HasAttribute("customelementregistry"));
+    }
+
+    [Fact]
+    public void HtmlParser_CustomElementRegistryAttribute_KeepsTheNullRegistry()
+    {
+        var options = new HtmlParserOptions { CustomElementRegistry = new CustomElementRegistry() };
+        var document = HtmlDocumentParser.ParseDocument("<div id=a customelementregistry><b></b></div><svg customelementregistry id=s></svg>", options);
+        Assert.Same(options.CustomElementRegistry, document.GetElementById("s")!.CustomElementRegistry);
+
+        // Cloning, importing and adopting the element does not give it the registry of the document
+        var other = HtmlDocumentParser.ParseDocument("<p>", new HtmlParserOptions { CustomElementRegistry = new CustomElementRegistry() });
+        var element = document.GetElementById("a")!;
+        var clone = (Element)element.CloneNode(true);
+        var imported = (Element)other.ImportNode(element, true);
+        other.AdoptNode(element);
+        foreach (var item in (Element[])[element, clone, imported])
+        {
+            Assert.Null(item.CustomElementRegistry);
+            Assert.Null(item.FirstElementChild!.CustomElementRegistry);
+        }
+
+        other.CustomElementRegistry!.Initialize(element);
+        Assert.Same(other.CustomElementRegistry, element.FirstElementChild!.CustomElementRegistry);
+    }
+
+    [Fact]
     public void Initialize_UpgradesTheElementsOfADocumentWithoutRegistry()
     {
         var document = HtmlDocumentParser.ParseDocument("<x-foo></x-foo><x-bar></x-bar>");

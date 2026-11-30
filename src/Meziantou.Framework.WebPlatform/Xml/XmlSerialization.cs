@@ -299,6 +299,11 @@ internal sealed class XmlSerialization
             }
         }
 
+        if (node.SerializesCustomElementRegistryAttribute)
+        {
+            _output.Append(" customelementregistry=\"\"");
+        }
+
         SerializeAttributes(node, map, localPrefixes, ignoreNamespaceDefinitionAttribute);
 
         var isHtml = ns == Namespaces.Html;

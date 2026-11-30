@@ -9,25 +9,23 @@ description: "The results of the web-platform-tests of digital-credentials, and 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 24 | 30 | 0 | 80% |
+| [Stable](#stable-tests) | 28 | 30 | 0 | 93% |
 | [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **25** | **33** | **0** | **76%** |
+| **All** | **29** | **33** | **0** | **88%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
 - **TEST BUG**: 4
-- **NOT IMPLEMENTED**: 2
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Timeout | 0 / 3 | BUG | an exception thrown by `toJSON()` while the data of the request is serialized is not rethrown as is (the promise is rejected with a new `TypeError`), and the test times out when `toJSON()` aborts the signal |
+| [`abort-during-validation.https.html`](https://wpt.fyi/results/digital-credentials/abort-during-validation.https.html) | Pass | 3 / 3 |  |  |
 | [`allow-attribute-with-create.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-create.https.html) | Pass | 12 / 12 |  |  |
 | [`allow-attribute-with-get.https.html`](https://wpt.fyi/results/digital-credentials/allow-attribute-with-get.https.html) | Pass | 12 / 12 |  |  |
 | [`concurrent-requests.https.html`](https://wpt.fyi/results/digital-credentials/concurrent-requests.https.html) | Pass | 3 / 3 |  |  |
@@ -37,16 +35,16 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`default-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/default-permissions-policy.https.sub.html) | Pass | 2 / 2 |  |  |
 | [`digital-credential-user-agent-allows-protocol.https.html`](https://wpt.fyi/results/digital-credentials/digital-credential-user-agent-allows-protocol.https.html) | Pass | 1 / 1 |  |  |
 | [`get-enabled-on-self-origin-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get-enabled-on-self-origin-by-permissions-policy.https.sub.html) | Pass | 4 / 4 |  |  |
-| [`get-mdoc-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-mdoc-request-validation.https.html) | Fail | 1 / 2 | NOT IMPLEMENTED | the validation of the data of the requests: a `toJSON()` that returns null does not reject the request with a `TypeError` |
+| [`get-mdoc-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-mdoc-request-validation.https.html) | Pass | 2 / 2 |  |  |
 | [`get-non-fully-active.https.html`](https://wpt.fyi/results/digital-credentials/get-non-fully-active.https.html) | Pass | 3 / 3 |  |  |
 | [`get-opaque-origin-combinations.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-combinations.https.html) | Pass | 13 / 13 |  |  |
 | [`get-opaque-origin-top-level-allow-same-origin.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level-allow-same-origin.https.html) | Pass | 1 / 1 |  |  |
 | [`get-opaque-origin-top-level.https.html`](https://wpt.fyi/results/digital-credentials/get-opaque-origin-top-level.https.html) | Pass | 1 / 1 |  |  |
-| [`get-openid4vp-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-openid4vp-request-validation.https.html) | Fail | 10 / 39 | NOT IMPLEMENTED | the validation of the data of the OpenID4VP requests (`response_mode`, the payload of the multisigned requests...): an invalid request is not rejected with a `TypeError` |
+| [`get-openid4vp-request-validation.https.html`](https://wpt.fyi/results/digital-credentials/get-openid4vp-request-validation.https.html) | Pass | 39 / 39 |  |  |
 | [`get.disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/digital-credentials/get.disabled-by-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |
 | [`get.https.html`](https://wpt.fyi/results/digital-credentials/get.https.html) | Pass | 18 / 18 |  |  |
 | [`historical.any.js`](https://wpt.fyi/results/digital-credentials/historical.any.js) | Pass | 2 / 2 |  |  |
-| [`initial-about-blank-navigation.https.html`](https://wpt.fyi/results/digital-credentials/initial-about-blank-navigation.https.html) | Timeout | 0 / 3 | BUG | the request coordinator belongs to a window (`DigitalCredential.Coordinator`): a pending request of an iframe does not make the request of the top-level page fail, so the test times out |
+| [`initial-about-blank-navigation.https.html`](https://wpt.fyi/results/digital-credentials/initial-about-blank-navigation.https.html) | Pass | 3 / 3 |  |  |
 | [`late-chooser-response.https.html`](https://wpt.fyi/results/digital-credentials/late-chooser-response.https.html) | Pass | 1 / 1 |  |  |
 | [`non-secure-contexts.http.html`](https://wpt.fyi/results/digital-credentials/non-secure-contexts.http.html) | Pass | 1 / 1 |  |  |
 | [`protocol-filtering-mdoc.https.html`](https://wpt.fyi/results/digital-credentials/protocol-filtering-mdoc.https.html) | Pass | 8 / 8 |  |  |

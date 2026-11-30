@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 757 | 778 | 0 | 97% |
+| [Stable](#stable-tests) | 762 | 778 | 0 | 98% |
 | [Tentative](#tentative-tests) | 44 | 47 | 0 | 94% |
-| [Reftests](#reftests) | 671 | 722 | 0 | 93% |
+| [Reftests](#reftests) | 675 | 722 | 0 | 93% |
 | [Crash tests](#crash-tests) | 55 | 55 | 0 | 100% |
-| **All** | **1,527** | **1,602** | **0** | **95%** |
+| **All** | **1,536** | **1,602** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 20
+- **BUG**: 16
 - **TEST BUG**: 21
-- **NOT IMPLEMENTED**: 29
+- **NOT IMPLEMENTED**: 24
 - **TEST RUNNER**: 5
 
 ## Stable tests
@@ -43,7 +43,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/animate-color-fill-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-currentColor.html) | Pass | 1 / 1 |  |  |
 | [`animations/animate-color-fill-from-by.html`](https://wpt.fyi/results/svg/animations/animate-color-fill-from-by.html) | Pass | 1 / 1 |  |  |
 | [`animations/animate-color-transparent.html`](https://wpt.fyi/results/svg/animations/animate-color-transparent.html) | Pass | 1 / 1 |  |  |
-| [`animations/animate-css-xml-attributeType.html`](https://wpt.fyi/results/svg/animations/animate-css-xml-attributeType.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `attributeType` is not ignored: `attributeType="CSS"` disables the animation of an attribute that is not a property (https://svgwg.org/specs/animations/#AttributeTypeAttribute), while the test expects it to have no effect |
+| [`animations/animate-css-xml-attributeType.html`](https://wpt.fyi/results/svg/animations/animate-css-xml-attributeType.html) | Pass | 1 / 1 |  |  |
 | [`animations/animate-currentColor.html`](https://wpt.fyi/results/svg/animations/animate-currentColor.html) | Pass | 1 / 1 |  |  |
 | [`animations/animate-currentcolor-in-visited-link.html`](https://wpt.fyi/results/svg/animations/animate-currentcolor-in-visited-link.html) | Pass | 1 / 1 |  |  |
 | [`animations/animate-dynamic-update-attributeName.html`](https://wpt.fyi/results/svg/animations/animate-dynamic-update-attributeName.html) | Pass | 1 / 1 |  |  |
@@ -170,7 +170,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/scripted/smil-values-empty-segments.html`](https://wpt.fyi/results/svg/animations/scripted/smil-values-empty-segments.html) | Pass | 4 / 4 |  |  |
 | [`animations/scripted/syncbase-after-removal.html`](https://wpt.fyi/results/svg/animations/scripted/syncbase-after-removal.html) | Pass | 1 / 1 |  |  |
 | [`animations/seek-repeat-event-condition.html`](https://wpt.fyi/results/svg/animations/seek-repeat-event-condition.html) | Fail | 0 / 1 | TEST BUG | the test expects the iterations skipped by `setCurrentTime()` before the timeline starts to fire one `repeatEvent`, but a seek fires no `repeatEvent` (https://www.w3.org/TR/SMIL3/smil-timing.html#q110: the events of the skipped intervals are not raised), as `seeking-events-5.html` and `seeking-events-6.html` (the same seek before the start, with the browsers) require: the `repeat(3)` condition is resolved for the skipped iterations and the dependent begins, but the count of repeat events is 0 |
-| [`animations/seek-to-zero-clears-stale-instance-times.html`](https://wpt.fyi/results/svg/animations/seek-to-zero-clears-stale-instance-times.html) | Fail | 0 / 1 | BUG | seeking the timeline before the begin of the current interval does not clear the instance times added by `beginElement()` |
+| [`animations/seek-to-zero-clears-stale-instance-times.html`](https://wpt.fyi/results/svg/animations/seek-to-zero-clears-stale-instance-times.html) | Pass | 1 / 1 |  |  |
 | [`animations/seeking-events-1.html`](https://wpt.fyi/results/svg/animations/seeking-events-1.html) | Pass | 1 / 1 |  |  |
 | [`animations/seeking-events-2.html`](https://wpt.fyi/results/svg/animations/seeking-events-2.html) | Pass | 1 / 1 |  |  |
 | [`animations/seeking-events-3.html`](https://wpt.fyi/results/svg/animations/seeking-events-3.html) | Pass | 1 / 1 |  |  |
@@ -280,7 +280,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/svgnumberoptionalnumber-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-1.html) | Pass | 1 / 1 |  |  |
 | [`animations/svgnumberoptionalnumber-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgnumberoptionalnumber-animation-invalid-value-2.html) | Pass | 1 / 1 |  |  |
 | [`animations/svgpath-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-1.html) | Pass | 1 / 1 |  |  |
-| [`animations/svgpath-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-2.html) | Fail | 0 / 1 | BUG | an animation of `d` whose `to` is malformed keeps the base path, while the test expects `none` |
+| [`animations/svgpath-animation-invalid-value-2.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-invalid-value-2.html) | Pass | 1 / 1 |  |  |
 | [`animations/svgpointlist-animation-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-1.html) | Pass | 1 / 1 |  |  |
 | [`animations/svgpointlist-animation-2.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-2.html) | Pass | 1 / 1 |  |  |
 | [`animations/svgpointlist-animation-invalid-value-1.html`](https://wpt.fyi/results/svg/animations/svgpointlist-animation-invalid-value-1.html) | Pass | 1 / 1 |  |  |
@@ -638,7 +638,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`styling/attr-style-type.html`](https://wpt.fyi/results/svg/styling/attr-style-type.html) | Pass | 3 / 3 |  |  |
 | [`styling/border-spacing-svg-zoom-computed.html`](https://wpt.fyi/results/svg/styling/border-spacing-svg-zoom-computed.html) | Pass | 8 / 8 |  |  |
 | [`styling/css-selectors-case-sensitivity.html`](https://wpt.fyi/results/svg/styling/css-selectors-case-sensitivity.html) | Pass | 8 / 8 |  |  |
-| [`styling/css-var-dom-interface.html`](https://wpt.fyi/results/svg/styling/css-var-dom-interface.html) | Fail | 7 / 9 | NOT IMPLEMENTED | 2 of 9 subtests: `SVGLength.convertToSpecifiedUnits()` on a `var()` value (it throws), and the rejection of a `var()` value by `valueAsString` on a standalone `SVGLength` |
+| [`styling/css-var-dom-interface.html`](https://wpt.fyi/results/svg/styling/css-var-dom-interface.html) | Pass | 9 / 9 |  |  |
 | [`styling/glyph-orientation-horizontal.historical.html`](https://wpt.fyi/results/svg/styling/glyph-orientation-horizontal.historical.html) | Pass | 3 / 3 |  |  |
 | [`styling/invalidation/attribute-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/attribute-style-invalidation.html) | Pass | 5 / 5 |  |  |
 | [`styling/invalidation/opacity-style-invalidation.html`](https://wpt.fyi/results/svg/styling/invalidation/opacity-style-invalidation.html) | Pass | 1 / 1 |  |  |
@@ -684,7 +684,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text/scripted/shaped-text-metrics-bidi.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics-bidi.html) | Pass | 11 / 11 |  |  |
 | [`text/scripted/shaped-text-metrics.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics.html) | Fail | 6 / 7 | BUG | 1 of 7 subtests: `getComputedTextLength()` of `fiat` with `letter-spacing: 10px` is 112.55, 10px more than the width of the same HTML span (102.55): the SVG text adds the letter spacing after its last character, which the inline layout does not apply at the end of a line (https://drafts.csswg.org/css-text-4/#letter-spacing-property); the position of `a` matches |
 | [`text/scripted/svgtextcontentelement-equality-methods-parameters.html`](https://wpt.fyi/results/svg/text/scripted/svgtextcontentelement-equality-methods-parameters.html) | Pass | 1 / 1 |  |  |
-| [`text/scripted/text-geometry-in-transformed-group.html`](https://wpt.fyi/results/svg/text/scripted/text-geometry-in-transformed-group.html) | Fail | 9 / 11 | NOT IMPLEMENTED | 2 of 11 subtests: `caretPositionFromPoint()` on an element of an SVG document fragment returns the start of the element (`CaretPosition.FromPoint`): the offset node is the `text` or `tspan` element instead of its text node |
+| [`text/scripted/text-geometry-in-transformed-group.html`](https://wpt.fyi/results/svg/text/scripted/text-geometry-in-transformed-group.html) | Pass | 11 / 11 |  |  |
 | [`text/scripted/text-query-bidi.html`](https://wpt.fyi/results/svg/text/scripted/text-query-bidi.html) | Pass | 80 / 80 |  |  |
 | [`text/scripted/text-query-fragments.html`](https://wpt.fyi/results/svg/text/scripted/text-query-fragments.html) | Pass | 2 / 2 |  |  |
 | [`text/scripted/text-query-ligature-dx.html`](https://wpt.fyi/results/svg/text/scripted/text-query-ligature-dx.html) | Fail | 0 / 1 | BUG | the `dx` of a character that is not the first one of its typographic character (the `i` of the `fi` ligature of Lato) is ignored: `SvgTextLayout` reads the `x`, `y`, `dx`, `dy` and `rotate` values of the cluster starts only, while the text layout algorithm adds `resolve_dx[i]` of every character to the shift (https://w3c.github.io/svgwg/svg2-draft/text.html#TextLayoutAlgorithm), so the `a` after the ligature is not moved by 20px |
@@ -1012,14 +1012,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`layout/svg-with-percent-dimensions-relayout.html`](https://wpt.fyi/results/svg/layout/svg-with-percent-dimensions-relayout.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-a-element-attr-change.html`](https://wpt.fyi/results/svg/linking/reftests/href-a-element-attr-change.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-feImage-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-feImage-element.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/href-filter-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-filter-element.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `href` of a `filter` element is supported (`SvgFilterBuilder` takes the primitives of the referenced filter, https://drafts.fxtf.org/filter-effects/#element-attrdef-filter-href), while the test expects it to be ignored |
+| [`linking/reftests/href-filter-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-filter-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-gradient-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-gradient-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-image-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-image-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-pattern-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-pattern-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-textPath-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-textPath-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/href-use-element.html`](https://wpt.fyi/results/svg/linking/reftests/href-use-element.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/media-fragment-override-multiple.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-override-multiple.html) | Pass | 1 / 1 |  |  |
-| [`linking/reftests/media-fragment-spatial-bare-name.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-bare-name.html) | Fail | 0 / 1 | NOT IMPLEMENTED | a fragment that combines a bare name and a spatial dimension (`#name&xywh=...`) is not ignored: `SvgViewSpec` applies the dimension |
+| [`linking/reftests/media-fragment-spatial-bare-name.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-bare-name.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/media-fragment-spatial-decimal-values.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-decimal-values.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/media-fragment-spatial-iframe.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-iframe.html) | Pass | 1 / 1 |  |  |
 | [`linking/reftests/media-fragment-spatial-img-element.html`](https://wpt.fyi/results/svg/linking/reftests/media-fragment-spatial-img-element.html) | Pass | 1 / 1 |  |  |
@@ -1120,8 +1120,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`painting/reftests/marker-path-012.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-012.svg) | Pass | 1 / 1 |  |  |
 | [`painting/reftests/marker-path-013.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-013.svg) | Pass | 1 / 1 |  |  |
 | [`painting/reftests/marker-path-021.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-021.svg) | Pass | 1 / 1 |  |  |
-| [`painting/reftests/marker-path-022.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-022.svg) | Fail | 0 / 1 | BUG | a closepath of zero length after a segment does not add a vertex (`Painter.GetMarkerVertices`): the mid marker that the test expects at the end of the closed subpath is not painted |
-| [`painting/reftests/marker-path-023.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-023.svg) | Fail | 0 / 1 | BUG | a closepath of zero length after a segment does not add a vertex (`Painter.GetMarkerVertices`): the mid marker that the test expects at the end of the closed subpath is not painted |
+| [`painting/reftests/marker-path-022.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-022.svg) | Pass | 1 / 1 |  |  |
+| [`painting/reftests/marker-path-023.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-path-023.svg) | Pass | 1 / 1 |  |  |
 | [`painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg) | Pass | 1 / 1 |  |  |
 | [`painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg) | Pass | 1 / 1 |  |  |
 | [`painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg`](https://wpt.fyi/results/svg/painting/reftests/marker-units-userspaceonuse-non-scaling-stroke.svg) | Pass | 1 / 1 |  |  |

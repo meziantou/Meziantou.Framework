@@ -34,7 +34,7 @@ internal static class SvgFilterBuilder
             return new FilterGraph([], space.ToPainting(region));
 
         var context = new BuildContext(space, region, primitiveUnitsBox) { TaintedSource = taintedSource, RenderElement = renderElement };
-        foreach (var child in GetPrimitivesElement(filter).Children)
+        foreach (var child in filter.Children)
         {
             if (child is not SvgElement)
                 continue;
@@ -42,25 +42,14 @@ internal static class SvgFilterBuilder
             AddPrimitive(context, child);
         }
 
-        return new FilterGraph([.. context.Primitives], space.ToPainting(region));
-    }
-
-    /// <summary>
-    /// Returns the element whose children are the primitives of a filter element: the filter element, or, when it has no child
-    /// element, the filter element referenced by its <c>href</c> (https://drafts.fxtf.org/filter-effects/#element-attrdef-filter-href).
-    /// </summary>
-    private static Element GetPrimitivesElement(Element filter)
-    {
-        var current = filter;
-        for (var depth = 0; depth < 16 && current.FirstElementChild is null; depth++)
+        // An element whose filter has no primitive is not rendered: the result is transparent
+        if (context.Primitives.Count == 0)
         {
-            if (!SvgLinking.TryGetSameDocumentFragment(current, SvgLinking.GetHref(current), out var id) || current.NodeDocument.GetElementById(id) is not SvgFilterElement referenced || ReferenceEquals(referenced, filter))
-                break;
-
-            current = referenced;
+            var result = space.ToPainting(region);
+            return new FilterGraph([new FloodPrimitive(DisplayColor.Transparent) { Inputs = [], Subregion = result }], result);
         }
 
-        return current;
+        return new FilterGraph([.. context.Primitives], space.ToPainting(region));
     }
 
     private sealed class BuildContext(SvgResourceSpace space, PhysicalRect region, bool primitiveUnitsBox)

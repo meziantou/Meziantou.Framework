@@ -92,10 +92,13 @@ internal static class BasicShapePaths
             "content-box" or "fill-box" => border.Contract(fragment.Border.Add(fragment.Padding)),
 
             // https://drafts.csswg.org/css-borders-4/#border-shape-geometry-box: the box in the middle of the borders
-            "half-border-box" => border.Contract(new Sides<double>(fragment.Border.Top / 2, fragment.Border.Right / 2, fragment.Border.Bottom / 2, fragment.Border.Left / 2)),
+            "half-border-box" => border.Contract(GetHalfBorder(fragment.Border)),
             _ => border,
         };
     }
+
+    /// <summary>The insets of the half-border-box from the border box: the half of the border widths.</summary>
+    internal static Sides<double> GetHalfBorder(Sides<double> border) => new(border.Top / 2, border.Right / 2, border.Bottom / 2, border.Left / 2);
 
     /// <summary>
     /// Returns the margins of the margin box of a fragment: the computed margins (as the browsers: not the margin of an

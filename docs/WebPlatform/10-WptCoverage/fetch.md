@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 379 | 409 | 1 | 93% |
-| [Tentative](#tentative-tests) | 47 | 79 | 0 | 59% |
+| [Tentative](#tentative-tests) | 48 | 79 | 0 | 61% |
 | [Reftests](#reftests) | 10 | 11 | 0 | 91% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **440** | **503** | **1** | **88%** |
+| **All** | **441** | **503** | **1** | **88%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 33
-- **NOT IMPLEMENTED**: 26
+- **NOT IMPLEMENTED**: 25
 - **REQUIRES**: 1
   - `layout`: 1
 - **TEST RUNNER**: 3
@@ -443,7 +443,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Fail | 12 / 18 | NOT IMPLEMENTED | the tentative forbidden request headers of the compression dictionaries: `FetchHeaders.IsForbiddenRequestHeader` accepts `Available-Dictionary` and `Dictionary-ID` |
+| [`api/headers/header-forbidden-compression-dictionary.tentative.any.js`](https://wpt.fyi/results/fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js) | Pass | 18 / 18 |  |  |
 | [`api/redirect/redirect-location-escape.tentative.any.js`](https://wpt.fyi/results/fetch/api/redirect/redirect-location-escape.tentative.any.js) | Pass | 15 / 15 |  |  |
 | [`compression-dictionary/compressed-large-resources-001.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-001.tentative.https.html) | Pass | 6 / 6 |  |  |
 | [`compression-dictionary/compressed-large-resources-002.tentative.https.html`](https://wpt.fyi/results/fetch/compression-dictionary/compressed-large-resources-002.tentative.https.html) | Pass | 6 / 6 |  |  |

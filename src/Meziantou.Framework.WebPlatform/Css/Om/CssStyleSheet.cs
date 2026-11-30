@@ -51,7 +51,7 @@ public abstract class StyleSheet
                 sheet = parent;
             }
 
-            return sheet.OwnerNode?.NodeDocument ?? (sheet as CssStyleSheet)?.ConstructorDocument;
+            return sheet.OwnerNode?.NodeDocument ?? (sheet as CssStyleSheet)?.ConstructorDocument ?? (sheet as CssStyleSheet)?.LinkHeaderDocument;
         }
     }
 
@@ -235,6 +235,24 @@ public sealed partial class CssStyleSheet : StyleSheet
         SetRules(new CssRuleParser(sheet: null).ParseStylesheet(text));
     }
 
+    /// <summary>Creates the style sheet of a Link header, which has no owner node (https://drafts.csswg.org/cssom/#requirements-on-user-agents-implementing-the-http-link-header).</summary>
+    /// <param name="location">The URL of the response (<see cref="StyleSheet.Href"/>), which the relative URLs of the style sheet are resolved against.</param>
+    internal CssStyleSheet(Document document, string text, string location, string? media, string? title, bool alternate, bool originClean)
+        : base(new MediaList(media))
+    {
+        LinkHeaderDocument = document;
+        Href = location;
+        BaseUrl = location;
+        Title = string.IsNullOrEmpty(title) ? null : title;
+        Alternate = alternate;
+        OriginClean = originClean;
+        IsQuirksMode = document.Mode == DocumentMode.Quirks;
+        SetRules(new CssRuleParser(sheet: null) { Quirks = IsQuirksMode }.ParseStylesheet(text));
+    }
+
+    /// <summary>The document of the Link header of the style sheet, or null when it is not the style sheet of a Link header.</summary>
+    internal Document? LinkHeaderDocument { get; }
+
     /// <summary>Creates a style sheet that is not associated with a document or an element, to format the text of a style element.</summary>
     internal CssStyleSheet(string text)
         : base(new MediaList())
@@ -316,7 +334,7 @@ public sealed partial class CssStyleSheet : StyleSheet
     internal bool OriginClean { get; } = true;
 
     /// <summary>Schedules the fetch of the resources used by the rendering of the document of the owner node of the root style sheet, whose styles may have changed.</summary>
-    internal void RequestCssResourcesUpdate() => RootStyleSheet.OwnerNode?.NodeDocument.RequestCssResourcesUpdate();
+    internal void RequestCssResourcesUpdate() => (RootStyleSheet.OwnerNode?.NodeDocument ?? RootStyleSheet.LinkHeaderDocument)?.RequestCssResourcesUpdate();
 
     /// <summary>The style sheet that is not imported by another style sheet (the style sheet of the element, or a constructed style sheet).</summary>
     internal CssStyleSheet RootStyleSheet
@@ -495,6 +513,11 @@ public sealed class StyleSheetList : IReadOnlyList<CssStyleSheet>
             if (version != _version)
             {
                 var sheets = new List<CssStyleSheet>();
+                if (_root is Document { LinkHeaderStyleSheets: { } linkHeaderStyleSheets })
+                {
+                    sheets.AddRange(linkHeaderStyleSheets.OfType<CssStyleSheet>());
+                }
+
                 var node = _root.FirstChild;
                 while (node is not null)
                 {

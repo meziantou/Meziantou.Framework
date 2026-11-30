@@ -65,6 +65,12 @@ internal sealed class CssFunctionFrame
 
     /// <summary>During the resolution of the arguments, the number of resolved parameters.</summary>
     private int _resolvedParameters;
+
+    /// <summary>Whether the parameters of a mixin are visible: the element is in the subtree of an element where the mixin is applied.</summary>
+    private readonly bool _inScope = true;
+
+    /// <summary>The parameters of a mixin being resolved (a parameter that depends on itself is the guaranteed-invalid value).</summary>
+    private HashSet<int>? _parametersBeingResolved;
     private bool _cyclic;
 
     private CssFunctionFrame(CssFunctionRule function, Node definitionScope, SubstitutionContext callerContext)
@@ -82,9 +88,10 @@ internal sealed class CssFunctionFrame
         _invocation = callerContext.Frame is { } frame ? frame._invocation + "-" + (++frame._invocations).ToString(System.Globalization.CultureInfo.InvariantCulture) : CssSubstitution.NextInvocation();
     }
 
-    private CssFunctionFrame(CssMixinApplication mixin, SubstitutionContext callerContext)
+    private CssFunctionFrame(CssMixinApplication mixin, SubstitutionContext callerContext, bool inScope)
     {
         _mixin = mixin;
+        _inScope = inScope;
         _parameterDefinitions = mixin.Mixin.Parameters;
         _body = mixin.Mixin.ChildRules;
         _baseUrl = mixin.Mixin.ParentStyleSheet?.BaseUrl;
@@ -104,27 +111,72 @@ internal sealed class CssFunctionFrame
     /// <summary>
     /// Creates the frame of the application of a mixin for an element, in the calling context: the element (the
     /// <see cref="SubstitutionContext.TreeScope"/> is the tree of the @apply rule), or the frame of the mixin whose body
-    /// contains the @apply rule. <see cref="InitializeMixin"/> resolves its arguments and collects its local variables.
+    /// contains the @apply rule. Its arguments are resolved when they are used (https://drafts.csswg.org/css-mixins-1/#mixin-args).
     /// </summary>
-    public static CssFunctionFrame CreateMixin(CssMixinApplication mixin, SubstitutionContext callerContext) => new(mixin, callerContext);
+    public static CssFunctionFrame CreateMixin(CssMixinApplication mixin, SubstitutionContext callerContext, bool inScope) => new(mixin, callerContext, inScope);
 
     /// <summary>
-    /// Resolves the arguments of the application of a mixin in the calling context (https://drafts.csswg.org/css-mixins-1/#mixin-args),
-    /// then collects the local variables of the mixin body.
+    /// Returns the value of a parameter of a mixin: the argument, substituted in the calling context, when it matches the type
+    /// of the parameter, else its default value, else the guaranteed-invalid value.
     /// </summary>
-    public void InitializeMixin()
+    private string? GetMixinParameter(int index, out bool tainted)
     {
-        var arguments = new List<(string? Value, bool Tainted)>();
-        foreach (var argument in _mixin!.Arguments)
+        var parameter = _parameterDefinitions[index];
+        if (_parameters.TryGetValue(parameter.Name, out var value))
         {
-            var value = CssSubstitution.Substitute(argument, _callerContext, out var taintedRanges);
-            arguments.Add((value, taintedRanges is not null));
+            tainted = IsTaintedParameter(parameter.Name);
+            return value;
         }
 
-        ResolveParameters(arguments, missingArgumentIsInvalid: false);
+        tainted = false;
+        var beingResolved = _parametersBeingResolved ??= [];
+        if (!_inScope || !beingResolved.Add(index))
+            return null;
 
-        // A mixin has no local variables: its private properties are custom properties of the element (see CssPrivateScope)
-        _declarations = new(StringComparer.Ordinal);
+        try
+        {
+            var arguments = _mixin!.Arguments;
+            if (index < arguments.Count)
+            {
+                value = CssSubstitution.Substitute(arguments[index], _callerContext, out var taintedRanges);
+                tainted = taintedRanges is not null;
+                value = ResolveKeyword(parameter.Name, value, initialValue: null, initialTainted: false, ref tainted);
+
+                // The relative URLs of an argument are resolved against the style sheet of the @apply rule
+                value = ComputeTyped(parameter.Type, value, parameter.Name, _mixin.ContentsSheet?.BaseUrl);
+            }
+
+            if (value is null && parameter.DefaultValue is { } defaultValue)
+            {
+                value = ResolveDefaultValue(parameter, defaultValue, out tainted);
+            }
+        }
+        finally
+        {
+            beingResolved.Remove(index);
+        }
+
+        if (tainted && value is not null)
+        {
+            (_taintedParameters ??= new(StringComparer.Ordinal)).Add(parameter.Name);
+        }
+
+        _parameters[parameter.Name] = value;
+        return value;
+    }
+
+    private string? ResolveDefaultValue(CssFunctionParameterDefinition parameter, string defaultValue, out bool tainted)
+    {
+        // The default value of a parameter of a mixin sees the private properties of the @apply rule
+        if (_mixin?.CallerPrivateScope is { } privateScope)
+        {
+            defaultValue = privateScope.RewriteReferences(defaultValue);
+        }
+
+        var value = CssSubstitution.Substitute(defaultValue, _context, out var taintedRanges);
+        tainted = taintedRanges is not null;
+        value = ResolveKeyword(parameter.Name, value, initialValue: null, initialTainted: false, ref tainted);
+        return ComputeTyped(parameter.Type, value, parameter.Name);
     }
 
     private ComputedStyle Style => _context.Style;
@@ -193,7 +245,7 @@ internal sealed class CssFunctionFrame
     private string? Evaluate(List<(string? Value, bool Tainted)> arguments, out bool resultTainted)
     {
         resultTainted = false;
-        if (!ResolveParameters(arguments, missingArgumentIsInvalid: true))
+        if (!ResolveParameters(arguments))
             return null;
 
         // The body: the declarations of the rules whose conditions are true; the last declaration of a name wins
@@ -224,16 +276,15 @@ internal sealed class CssFunctionFrame
 
     /// <summary>
     /// Resolves the parameters: the argument when it matches the type of the parameter, the default value otherwise. A missing
-    /// argument without default value makes the call of a function invalid (as the browsers do); the parameter of a mixin is
-    /// then the guaranteed-invalid value. Returns false when the call is invalid.
+    /// argument without default value makes the call invalid (as the browsers do). Returns false when the call is invalid.
     /// </summary>
-    private bool ResolveParameters(List<(string? Value, bool Tainted)> arguments, bool missingArgumentIsInvalid)
+    private bool ResolveParameters(List<(string? Value, bool Tainted)> arguments)
     {
         var parameters = _parameterDefinitions;
         for (var i = 0; i < parameters.Count; i++)
         {
             var parameter = parameters[i];
-            if (i >= arguments.Count && parameter.DefaultValue is null && missingArgumentIsInvalid)
+            if (i >= arguments.Count && parameter.DefaultValue is null)
                 return false;
 
             string? value = null;
@@ -247,16 +298,7 @@ internal sealed class CssFunctionFrame
 
             if (value is null && parameter.DefaultValue is { } defaultValue)
             {
-                // The default value of a parameter of a mixin sees the private properties of the @apply rule
-                if (_mixin?.CallerPrivateScope is { } privateScope)
-                {
-                    defaultValue = privateScope.RewriteReferences(defaultValue);
-                }
-
-                value = CssSubstitution.Substitute(defaultValue, _context, out var taintedRanges);
-                tainted = taintedRanges is not null;
-                value = ResolveKeyword(parameter.Name, value, initialValue: null, initialTainted: false, ref tainted);
-                value = ComputeTyped(parameter.Type, value, parameter.Name);
+                value = ResolveDefaultValue(parameter, defaultValue, out tainted);
             }
 
             if (tainted && value is not null)
@@ -314,6 +356,13 @@ internal sealed class CssFunctionFrame
     /// </summary>
     public string? GetVariable(string name, out bool tainted)
     {
+        if (IsMixin)
+        {
+            // A mixin has no local variables: its private properties are custom properties of the element (see CssPrivateScope)
+            var parameterIndex = _parameterDefinitions.FindIndex(p => p.Name == name);
+            return parameterIndex >= 0 ? GetMixinParameter(parameterIndex, out tainted) : GetCallerVariable(name, out tainted);
+        }
+
         if (_declarations is null)
         {
             // During the resolution of the arguments, the parameters that are not resolved yet are the guaranteed-invalid value
@@ -491,7 +540,7 @@ internal sealed class CssFunctionFrame
     /// of the name of the function and of the descriptor (result or the name of the parameter), and the element-scoped ones are
     /// scoped to the invocation.
     /// </summary>
-    private string? ComputeTyped(CssSyntaxDefinition type, string? value, string descriptor)
+    private string? ComputeTyped(CssSyntaxDefinition type, string? value, string descriptor, string? baseUrl = null)
     {
         if (value is null || type.IsUniversal)
             return value;
@@ -507,6 +556,6 @@ internal sealed class CssFunctionFrame
 
         // The font-relative lengths are resolved in the calling context of the property (https://drafts.csswg.org/css-mixins-1/#calling-context):
         // they refer to the font of the parent in the font properties
-        return CustomPropertySyntax.Parse(type.Text)?.Compute(Style, value, _baseUrl, CssSubstitution.IsFontPropertyComputation);
+        return CustomPropertySyntax.Parse(type.Text)?.Compute(Style, value, baseUrl ?? _baseUrl, CssSubstitution.IsFontPropertyComputation);
     }
 }

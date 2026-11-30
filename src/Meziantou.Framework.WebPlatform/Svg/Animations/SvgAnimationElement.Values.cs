@@ -103,11 +103,6 @@ public partial class SvgAnimationElement
                         attribute = name;
                     }
                 }
-                else if (name is { Length: > 0 } and not "pathLength" && GetAttributeValue("attributeType") == "CSS" && CssPropertyRegistry.Get(name) is null)
-                {
-                    // https://svgwg.org/specs/animations/#AttributeTypeAttribute: the attribute is not a property (pathLength is the
-                    // presentation attribute of the path-length property)
-                }
                 else if (name is { Length: > 0 })
                 {
                     if (target.GetAnimatedAttribute(name) is { } animated)

@@ -454,7 +454,8 @@ changes. The frames that their permissions policy does not allow (`battery`) get
 
 ## Screen wake lock
 
-`navigator.wakeLock.request()` keeps the screen on while the page is visible. Once the `screen-wake-lock` permission is
+`navigator.wakeLock.request()` keeps the screen on while the page is visible. It fails with an `InvalidStateError` when the
+page is hidden or not fully active, and with an `AbortError` when the page is unloaded before it gets its lock. Once the `screen-wake-lock` permission is
 granted, [Acquire](cref:Meziantou.Framework.WebPlatform.Dom.WakeLockOptions.Acquire) is called when the page gets its
 first lock, and [Release](cref:Meziantou.Framework.WebPlatform.Dom.WakeLockOptions.Release) when its last lock is
 released:

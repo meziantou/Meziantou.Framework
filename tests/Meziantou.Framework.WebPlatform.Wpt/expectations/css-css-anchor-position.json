@@ -1478,7 +1478,7 @@
     "reftest": "PASS"
   },
   "css/css-anchor-position/position-visibility-anchor-visible-transform.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-anchor-position/position-visibility-anchor-visible-with-position.html": {
     "reftest": "PASS"

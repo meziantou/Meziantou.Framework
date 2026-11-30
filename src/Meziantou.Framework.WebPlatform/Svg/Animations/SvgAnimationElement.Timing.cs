@@ -180,6 +180,20 @@ public partial class SvgAnimationElement
         }
     }
 
+    /// <summary>
+    /// https://www.w3.org/TR/SMIL3/smil-timing.html#q44: seeking the timeline before the begin of the current interval removes the
+    /// instance times created by the events and the scripts.
+    /// </summary>
+    internal void RemoveDynamicInstanceTimes(SmilTime seekTime)
+    {
+        var begin = _interval.IsResolved ? _interval.Begin : _previousInterval.Begin;
+        if (!begin.IsFinite || seekTime >= begin)
+            return;
+
+        _beginTimes.RemoveAll(static time => time.Origin is InstanceOrigin.Script or InstanceOrigin.Event);
+        _endTimes.RemoveAll(static time => time.Origin is InstanceOrigin.Script or InstanceOrigin.Event);
+    }
+
     private void EnsureTimingAttributesParsed()
     {
         if (_timingAttributesParsed)

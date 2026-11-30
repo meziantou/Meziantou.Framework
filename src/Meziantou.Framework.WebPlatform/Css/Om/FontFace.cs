@@ -785,6 +785,14 @@ public sealed class FontFace
             return;
         }
 
+        // The integrity metadata of a cross-origin font is only checked with cross-origin(): the font is not loaded without it
+        // (WPT css/css-values/urls/integrity/url-font-integrity-no-cors-negative.sub.html)
+        if (modifiers is { IntegrityMetadata.Length: > 0, CrossOrigin: null } && url.Scheme is not ("data" or "blob") && url.SerializeOrigin() != document.SerializeOrigin())
+        {
+            LoadSource(sources, index + 1);
+            return;
+        }
+
         // https://drafts.csswg.org/css-fonts/#font-fetching-requirements: the fonts are fetched with the "cors" mode and the
         // "same-origin" credentials mode, and the initiator type of their resource timing is "css"
         // (https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-initiatortype), unless the style sheet of

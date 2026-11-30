@@ -11,16 +11,15 @@ description: "The results of the web-platform-tests of css/css-shapes, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 148 | 148 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 237 | 242 | 0 | 98% |
+| [Reftests](#reftests) | 241 | 242 | 0 | 99.5% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **391** | **396** | **0** | **99%** |
+| **All** | **395** | **396** | **0** | **99.7%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -220,10 +219,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shape-outside/shape-box/shape-outside-content-box-border-radius-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-border-radius-001.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-content-box-border-radius-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-border-radius-002.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-content-box-with-margin.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-content-box-with-margin.html) | Pass | 1 / 1 |  |  |
-| [`shape-outside/shape-box/shape-outside-half-border-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
-| [`shape-outside/shape-box/shape-outside-half-border-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
-| [`shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
-| [`shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `half-border-box` reference box of `shape-outside`: `FloatShape` does not support it |
+| [`shape-outside/shape-box/shape-outside-half-border-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html) | Pass | 1 / 1 |  |  |
+| [`shape-outside/shape-box/shape-outside-half-border-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html) | Pass | 1 / 1 |  |  |
+| [`shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html) | Pass | 1 / 1 |  |  |
+| [`shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-margin-box-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-001.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-margin-box-002.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-002.html) | Pass | 1 / 1 |  |  |
 | [`shape-outside/shape-box/shape-outside-margin-box-border-radius-001.html`](https://wpt.fyi/results/css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-border-radius-001.html) | Pass | 1 / 1 |  |  |

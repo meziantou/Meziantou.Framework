@@ -482,7 +482,7 @@
     "reftest": "PASS"
   },
   "css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-backgrounds/background-clip/clip-border-area-text.html": {
     "reftest": "PASS"

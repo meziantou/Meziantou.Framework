@@ -518,6 +518,12 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
         if (this is Element element)
         {
             copy = element.CloneElement(document, fallbackRegistry);
+
+            // The descendants of an element that keeps its registry null have the null registry too
+            if (element.KeepsCustomElementRegistryNull)
+            {
+                fallbackRegistry = null;
+            }
         }
         else
         {

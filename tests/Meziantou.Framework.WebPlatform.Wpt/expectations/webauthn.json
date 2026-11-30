@@ -170,10 +170,7 @@
     "total": 1
   },
   "webauthn/remote-client-data-json-permission.tentative.https.html": {
-    "total": 1,
-    "failures": {
-      "The remoteClientDataJSON permission is denied by default": "FAIL"
-    }
+    "total": 1
   },
   "webauthn/remote-desktop-client-override.tentative.https.html": {
     "total": 2,

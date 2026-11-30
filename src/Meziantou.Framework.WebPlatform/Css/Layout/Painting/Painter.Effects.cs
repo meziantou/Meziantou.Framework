@@ -255,6 +255,7 @@ internal sealed partial class Painter
             // corresponding margin thickness to each border radius, with the corresponding outset-adjusted border radius applied"
             "margin-box" => rounded.Outset(BasicShapePaths.GetMargins(fragment), rounded.Rect.Size),
             "padding-box" => rounded.Inset(fragment.Border),
+            "half-border-box" => rounded.Inset(BasicShapePaths.GetHalfBorder(fragment.Border)),
             "content-box" or "fill-box" => rounded.Inset(fragment.Border.Add(fragment.Padding)),
             _ => rounded,
         };

@@ -148,6 +148,21 @@ public class JsHostObject : JsObject
     /// <summary>[[Get]]</summary>
     protected virtual JsValue GetCore(JsPropertyKey key, JsValue receiver) => OrdinaryGet(key.Key, receiver);
 
+    /// <summary>
+    /// Gets the value of an own data property whose key is an array index, or returns false: the engine then calls
+    /// <see cref="HasPropertyCore"/> and <see cref="GetCore"/>. The engine calls this method first when it reads an element,
+    /// and once for a [[HasProperty]] followed by a [[Get]] (e.g. in <c>Array.prototype.indexOf</c>), so that neither the key
+    /// nor the descriptor of the element is created. The result must be the one of the other internal methods, and the
+    /// method must not run JavaScript code. The default implementation returns false.
+    /// </summary>
+    /// <param name="index">The array index.</param>
+    /// <param name="value">The value of the property.</param>
+    protected virtual bool TryGetIndexedValueCore(uint index, out JsValue value)
+    {
+        value = default;
+        return false;
+    }
+
     /// <summary>[[Set]]</summary>
     protected virtual bool SetCore(JsPropertyKey key, JsValue value, JsValue receiver) => OrdinarySet(key.Key, value, receiver);
 
@@ -220,7 +235,26 @@ public class JsHostObject : JsObject
 
     internal sealed override bool HasProperty(in PropertyKey key) => IsExoticFor(key) ? HasPropertyCore(new JsPropertyKey(key)) : OrdinaryHasProperty(key);
 
-    internal sealed override JsValue Get(in PropertyKey key, JsValue receiver) => IsExoticFor(key) ? GetCore(new JsPropertyKey(key), receiver) : OrdinaryGet(key, receiver);
+    internal sealed override JsValue Get(in PropertyKey key, JsValue receiver)
+    {
+        if (!IsExoticFor(key))
+            return OrdinaryGet(key, receiver);
+
+        if (key.IsArrayIndex && TryGetIndexedValueCore(key.ArrayIndex, out var value))
+            return value;
+
+        return GetCore(new JsPropertyKey(key), receiver);
+    }
+
+    /// <summary>Gets the value of an own element, when [[HasProperty]] and [[Get]] would return it without running code.</summary>
+    internal bool TryGetIndexedValue(uint index, out JsValue value)
+    {
+        if (IsExotic)
+            return TryGetIndexedValueCore(index, out value);
+
+        value = default;
+        return false;
+    }
 
     internal sealed override bool Set(in PropertyKey key, JsValue value, JsValue receiver) => IsExoticFor(key) ? SetCore(new JsPropertyKey(key), value, receiver) : OrdinarySet(key, value, receiver);
 

@@ -253,6 +253,37 @@ public sealed class UrlSearchParamsTests
         Assert.Equal("https://example.com/", url.Href);
     }
 
+    [Theory]
+    [InlineData("a", "a=x&b=1&b=2&c=3")]
+    [InlineData("b", "a=1&b=x&a=2&c=3&a=3")]
+    [InlineData("c", "a=1&b=1&a=2&b=2&c=x&a=3")]
+    [InlineData("d", "a=1&b=1&a=2&b=2&c=3&a=3&d=x")]
+    public void Set_RemovesOtherPairs(string name, string expected)
+    {
+        var searchParams = new UrlSearchParams("a=1&b=1&a=2&b=2&c=3&a=3");
+        searchParams.Set(name, "x");
+
+        Assert.Equal(expected, searchParams.ToString());
+    }
+
+    [Theory]
+    [InlineData("a+b", "a b")]
+    [InlineData("a%2Bb+", "a+b ")]
+    [InlineData("%", "%")]
+    [InlineData("%4", "%4")]
+    [InlineData("%%41%zz", "%A%zz")]
+    [InlineData("%EF%BB%BFa", "\uFEFFa")]
+    [InlineData("%E2%82a%C3", "\uFFFDa\uFFFD")]
+    public void Parse_DecodesComponents(string encoded, string expected)
+    {
+        Assert.Equal(expected, new UrlSearchParams("name=" + encoded).Get("name"));
+        Assert.Equal(expected, Assert.Single(new UrlSearchParams(encoded)).Key);
+
+        // Longer than the stack buffers
+        var padding = new string('x', 1000);
+        Assert.Equal(padding + expected, new UrlSearchParams("name=" + padding + encoded).Get("name"));
+    }
+
     [Fact]
     public void Url_SetSearch_UpdatesSearchParams()
     {

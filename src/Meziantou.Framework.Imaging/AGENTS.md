@@ -1883,8 +1883,8 @@ thin public types over its `FontFace`.
   change. The PNG decoder streams its pieces through `PngZlibInflater`, which keeps the bytes of a step a piece holds
   in part (`DeflateInflater.Decode` restores the bit position and asks for more data), decodes at most 32 KiB ahead
   and never past the image data (and nothing after the passes of a reduced Adam7 image). Its tables (12 KiB) are cached
-  per thread (`DeflateInflater.Rent`). It is faster than zlib-ng on Arm64 and x64 alike; time it with a duration
-  (`profile <method> 3`): with `<n>x` and short operations the loop runs before tier 1 and looks up to 17% slower on x64.
+  per thread (`DeflateInflater.Rent`). End to end it is faster than zlib-ng on Arm64, and faster or tied on x64. Time it
+  with a duration (`profile <method> 3`): `<n>x` has no warmup, so short operations may end before tier 1.
 - Scalar kernels are the numerical reference. A vectorized kernel keeps its scalar version (`...Scalar`) and needs a
   test proving identical results (`VectorizedKernelTests`). No fused multiply-add in the DCTs. The resampler and the
   convolver add every tap with a fused multiply-add in the scalar loops (`Math.FusedMultiplyAdd`) and the vector loops

@@ -120,6 +120,7 @@ internal ref partial struct Av1TileCoder
         CopyContexts(workspace.SuperblockContexts, r, c, sbSize4, sbSize4, save: true);
         _recordPosition = 0;
         _sink = SymbolSink.Cost;
+        workspace.CoefficientCosts.Invalidate();
         SearchPartition(r, c, sbSize);
 
         // The stream: the same blocks, coded from the contexts that the superblock started with. The tape gets them

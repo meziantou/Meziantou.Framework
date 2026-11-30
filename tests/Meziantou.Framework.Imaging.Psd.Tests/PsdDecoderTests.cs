@@ -367,15 +367,146 @@ public sealed class PsdDecoderTests
         Assert.Equal("No composite image", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Feature);
     }
 
+    public static TheoryData<int, int, int> ZipVariants()
+    {
+        var data = new TheoryData<int, int, int>();
+        foreach (var version in new[] { 1, 2 })
+        {
+            foreach (var depth in new[] { 1, 8, 16, 32 })
+            {
+                data.Add(version, depth, 2);
+                if (depth != 1)
+                {
+                    data.Add(version, depth, 3);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ZipVariants))]
+    public void ZipCompressedImageDataLoadsAsTheRawOne(int version, int depth, int compression)
+    {
+        const int Width = 301;
+        const int Height = 150;
+        var channels = depth == 1 ? 1 : 4;
+        var builder = new PsdFileBuilder(Width, Height, depth, depth == 1 ? Bitmap : Rgb, [.. Enumerable.Range(0, channels).Select(CreatePlane)]) { Version = version };
+        if (depth != 1)
+        {
+            builder.LayerCount = -1;
+            builder.LayerBlockKey = depth switch { 8 => null, 16 => "Lr16", _ => "Lr32" };
+        }
+
+        using var expected = Image.Load(builder.Build());
+        builder.Compression = compression;
+        builder.CompressedData = PsdFileBuilder.Zip(builder.Channels, Width, depth, compression == 3);
+        var data = builder.Build();
+        using var image = Image.Load(data);
+        Assert.Equal(expected.PixelFormat, image.PixelFormat);
+        Assert.Equal(GetBytes(expected), GetBytes(image));
+        using var streamed = Image.Load(new MemoryStream(data));
+        Assert.Equal(GetBytes(expected), GetBytes(streamed));
+        using var rgba = expected.CloneAs<RgbaFloat>();
+        using var reader = Image.OpenReader<RgbaFloat>(new MemoryStream(data));
+        using var frame = reader.ReadFrame();
+        Assert.Equal(GetBytes(rgba), GetBytes(frame!));
+        Assert.Equal(new Size(Width, Height), Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Size);
+
+        // The bytes after the datastream are not read
+        using var followed = Image.Load([.. data, 1, 2, 3]);
+        Assert.Equal(GetBytes(expected), GetBytes(followed));
+
+        byte[] CreatePlane(int channel)
+        {
+            // Smooth rows, then rows the compression does not reduce
+            var plane = new byte[Height * (((Width * depth) + 7) / 8)];
+            for (var i = 0; i < plane.Length; i++)
+            {
+                plane[i] = i < plane.Length / 2 ? (byte)(i / 5) : (byte)((i * 2654435761L) >> (channel + 8));
+            }
+
+            for (var i = 0; depth == 32 && i < plane.Length; i += 4)
+            {
+                // Finite floats
+                plane[i] = (byte)(0x3E + (plane[i] & 1));
+            }
+
+            return plane;
+        }
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
-    public void ZipCompressedImageDataIsRejected(int compression)
+    public void EveryProperPrefixOfZipCompressedImageDataIsTruncated(int compression)
     {
-        var data = new PsdFileBuilder(3, 2, 8, Rgb, []) { ChannelCount = 3, Compression = compression, CompressedData = new byte[] { 0x78, 0x9C, 1, 2 } }.Build();
-        Assert.Equal(new Size(3, 2), Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Size);
-        Assert.Equal("ZIP-compressed image data", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Feature);
+        var data = CreateZip(compression, PsdFileBuilder.Planes8(RgbPixels, 3));
+        using (var image = Image.Load(data))
+        {
+            Assert.Equal(RgbPixels, GetBytes(image));
+        }
+
+        for (var length = 8; length < data.Length; length++)
+        {
+            var prefix = data.AsSpan(0, length).ToArray();
+            Assert.Throws<InvalidImageContentException>(() => Image.Load(prefix).Dispose());
+            Assert.Throws<InvalidImageContentException>(() => Image.Load(new MemoryStream(prefix)).Dispose());
+            Assert.Throws<InvalidImageContentException>(() => Image.Identify(prefix, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }));
+        }
     }
+
+    [Fact]
+    public void MalformedZipCompressedImageDataIsRejected()
+    {
+        var planes = PsdFileBuilder.Planes8(RgbPixels, 3);
+        var valid = CreateZip(2, planes);
+        var header = valid.Length - PsdFileBuilder.Zip(planes, 3, 8, prediction: false).Length;
+        var files = new List<byte[]>
+        {
+            CreateZip(2, planes[..2]),                  // a channel is missing
+            CreateZip(2, [.. planes, new byte[3]]),     // a row is left
+            CreateZip(2, [.. planes, new byte[300]]),
+            Edit(header, 0x79),                         // the zlib header
+            Edit(header + 2, 0x07),                     // a block of a reserved type
+            Edit(valid.Length - 1, (byte)(valid[^1] ^ 1)),
+        };
+        foreach (var data in files)
+        {
+            Assert.Equal(ImageFormat.Psd, Assert.Throws<InvalidImageContentException>(() => Image.Load(data).Dispose()).Format);
+            Assert.Throws<InvalidImageContentException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }));
+            Assert.Equal(new Size(3, 2), Image.Identify(data).Size);
+        }
+
+        byte[] Edit(int offset, byte value)
+        {
+            var result = (byte[])valid.Clone();
+            result[offset] = value;
+            return result;
+        }
+    }
+
+    [Fact]
+    public void ZipPredictionOfBitmapDocumentsIsRejected()
+    {
+        var data = new PsdFileBuilder(8, 1, 1, Bitmap, []) { ChannelCount = 1, Compression = 3, CompressedData = PsdFileBuilder.Zip([[0xA5]], 8, 1, prediction: false) }.Build();
+        Assert.Equal("ZIP prediction of 1-bit samples", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose()).Feature);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }));
+    }
+
+    [Fact]
+    public void ZipCompressedImageDataIsBoundedByTheLimits()
+    {
+        // The buffers are charged before the data is decompressed, whatever its length is
+        var data = CreateZip(2, PsdFileBuilder.Planes8(RgbPixels, 3));
+        var full = new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 4096 } } };
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, full)).Kind);
+        Assert.Throws<OperationCanceledException>(() => Image.Load(data, cancellationToken: new CancellationToken(canceled: true)).Dispose());
+    }
+
+    private static byte[] CreateZip(int compression, byte[][] planes)
+        => new PsdFileBuilder(3, 2, 8, Rgb, []) { ChannelCount = 3, Compression = compression, CompressedData = PsdFileBuilder.Zip(planes, 3, 8, compression == 3) }.Build();
 
     [Theory]
     [InlineData(Multichannel, 8, "Multichannel color mode")]

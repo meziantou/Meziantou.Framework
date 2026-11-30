@@ -4,7 +4,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// Inflates the image datastream of a PNG image for <see cref="PngImageDataDecoder"/>: a zlib datastream, or the raw
-/// deflate datastream of an Apple CgBI file (no header, no Adler-32 trailer), pushed in bounded pieces.
+/// deflate datastream of an Apple CgBI file (no header, no Adler-32 trailer), pushed in bounded pieces. <see cref="PsdStructureParser"/> inflates the ZIP-compressed
+/// image data of PSD files with it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,6 +42,7 @@ internal sealed class PngZlibInflater : IDisposable
     private readonly byte[] _buffer;
     private readonly byte[] _window;
     private readonly long _outputLimit;
+    private readonly ImageFormat _format;
     private DeflateInflater? _inflater = DeflateInflater.Rent();
     private long _decoded;
 
@@ -69,7 +71,8 @@ internal sealed class PngZlibInflater : IDisposable
     /// data after it is not decoded, as for the first passes of a reduced Adam7 image).
     /// </param>
     /// <param name="rawDeflate">Whether the datastream is raw deflate data (Apple CgBI) instead of a zlib datastream.</param>
-    public PngZlibInflater(byte[] buffer, byte[] window, long outputLimit, bool rawDeflate)
+    /// <param name="format">The format of the file, for the messages of the exceptions.</param>
+    public PngZlibInflater(byte[] buffer, byte[] window, long outputLimit, bool rawDeflate, ImageFormat format = ImageFormat.Png)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(window);
@@ -80,6 +83,7 @@ internal sealed class PngZlibInflater : IDisposable
         _window = window;
         _outputLimit = outputLimit;
         _rawDeflate = rawDeflate;
+        _format = format;
         _stage = rawDeflate ? Stage.Deflate : Stage.Header;
         _inflater.Reset();
     }
@@ -97,6 +101,9 @@ internal sealed class PngZlibInflater : IDisposable
 
     /// <summary>Gets the number of pushed bytes not read yet (after the end of the datastream: the bytes that follow it).</summary>
     public int Available => _kept ? 0 : _length - _offset;
+
+    /// <summary>Gets a value indicating whether the datastream ended, its checksum included.</summary>
+    public bool IsEnded => _stage == Stage.End && _pending == _windowPosition;
 
     /// <summary>Gets the length of the window of decoded bytes for an output limit.</summary>
     /// <param name="dataLength">The output limit (the length of the decompressed data of the image, and one byte).</param>
@@ -153,7 +160,7 @@ internal sealed class PngZlibInflater : IDisposable
                         return [];
 
                     if (!DeflateInflater.IsValidZlibHeader((ushort)_field))
-                        throw Invalid("The zlib header of the PNG image data is invalid.");
+                        throw Invalid($"The zlib header of the {FormatName} image data is invalid.");
 
                     (_field, _fieldLength) = (0, 0);
                     _stage = Stage.Deflate;
@@ -183,7 +190,7 @@ internal sealed class PngZlibInflater : IDisposable
                             break;
 
                         case InflateStatus.InvalidData:
-                            throw Invalid(_rawDeflate ? "The deflate datastream of the Apple CgBI image data is invalid." : "The zlib datastream of the PNG image data is invalid.");
+                            throw Invalid(_rawDeflate ? "The deflate datastream of the Apple CgBI image data is invalid." : $"The zlib datastream of the {FormatName} image data is invalid.");
 
                         case InflateStatus.NeedMoreData:
                             // The bytes left are the start of a step: they wait for the next piece
@@ -205,7 +212,7 @@ internal sealed class PngZlibInflater : IDisposable
                             if (start == _windowPosition)
                             {
                                 if (_windowPosition < HistoryLength)
-                                    throw Invalid("The PNG image data decompresses to more bytes than the image needs.");
+                                    throw Invalid($"The {FormatName} image data decompresses to more bytes than the image needs.");
 
                                 _window.AsSpan(_windowPosition - HistoryLength, HistoryLength).CopyTo(_window);
                                 _windowPosition = HistoryLength;
@@ -223,7 +230,7 @@ internal sealed class PngZlibInflater : IDisposable
                         return [];
 
                     if (_field != _adler)
-                        throw Invalid("The Adler-32 checksum of the zlib datastream of the PNG image data does not match its decompressed bytes.");
+                        throw Invalid($"The Adler-32 checksum of the zlib datastream of the {FormatName} image data does not match its decompressed bytes.");
 
                     _stage = Stage.End;
                     break;
@@ -243,7 +250,7 @@ internal sealed class PngZlibInflater : IDisposable
         {
             throw Invalid(_rawDeflate
                 ? "The deflate datastream of the Apple CgBI image data does not end with its final block (truncated datastream)."
-                : "The PNG image data does not end with the Adler-32 checksum of its zlib datastream (truncated datastream).");
+                : $"The {FormatName} image data does not end with the Adler-32 checksum of its zlib datastream (truncated datastream).");
         }
     }
 
@@ -256,7 +263,9 @@ internal sealed class PngZlibInflater : IDisposable
         }
     }
 
-    private static InvalidImageContentException Invalid(string message) => new(message, ImageFormat.Png);
+    private string FormatName => ImageFormatNames.Get(_format);
+
+    private InvalidImageContentException Invalid(string message) => new(message, _format);
 
     /// <summary>Reads the bytes of the header or the trailer (big-endian) until it has <paramref name="length"/> of them.</summary>
     /// <returns><see langword="false"/> when every pushed byte was read before.</returns>

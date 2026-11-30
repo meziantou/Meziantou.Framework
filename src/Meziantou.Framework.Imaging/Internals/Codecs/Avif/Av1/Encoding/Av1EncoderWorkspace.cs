@@ -114,6 +114,9 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         }
     }
 
+    /// <summary>Gets the costs of the levels of the superblock being searched.</summary>
+    public Av1CoefficientCosts CoefficientCosts { get; } = new();
+
     /// <summary>Gets the quantizer index of the frame after the block-level deltas of the tile being encoded (<c>CurrentQIndex</c>).</summary>
     public int CurrentQIndex { get; set; }
 

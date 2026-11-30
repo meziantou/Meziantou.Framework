@@ -5774,7 +5774,8 @@ public sealed class VectorizedKernelTests
                 }
 
                 levels[^1] = levels[^1] is 0 ? -1 : levels[^1];
-                var baseEobCdf = RandomCdf(random, Av1CdfLayout.CoeffBaseEobSize, 1);
+                var baseEobCdf = RandomCdf(random, Av1CdfLayout.CoeffBaseEobSize, Av1Constants.SigCoefContextsEob);
+                var eobCtx = random.Next(Av1Constants.SigCoefContextsEob);
                 var baseCdf = RandomCdf(random, Av1CdfLayout.CoeffBaseSize, Av1Constants.SigCoefContexts);
                 var brCdf = RandomCdf(random, Av1CdfLayout.CoeffBrSize, Av1Constants.LevelContexts);
 
@@ -5789,7 +5790,7 @@ public sealed class VectorizedKernelTests
                     var level = Math.Min(Math.Abs(levels[c]), 15);
                     if (c == eob - 1)
                     {
-                        expected += Cost(baseEobCdf, 0, Math.Min(level, 3) - 1);
+                        expected += Cost(baseEobCdf, eobCtx * Av1CdfLayout.CoeffBaseEobSize, Math.Min(level, 3) - 1);
                     }
                     else
                     {
@@ -5817,7 +5818,9 @@ public sealed class VectorizedKernelTests
                 }
 
                 var map = new byte[(height + Av1TileScratch.LevelMapPadding) * (width + Av1TileScratch.LevelMapPadding)];
-                Assert.Equal(expected, Av1TileCoder.GetLevelsCost2D<ushort>(baseEobCdf, baseCdf, brCdf, scan.AsSpan(0, eob), levels, map, Av1CoefficientContexts.GetPositions(txSz), bwl));
+                var costs = new ushort[Av1CoefficientCosts.Length];
+                Av1CoefficientCosts.Fill(baseEobCdf, baseCdf, brCdf, costs);
+                Assert.Equal(expected, Av1TileCoder.GetLevelsCost2D<ushort>(costs, eobCtx, scan.AsSpan(0, eob), levels, map, Av1CoefficientContexts.GetPositions(txSz), bwl));
             }
         }
 

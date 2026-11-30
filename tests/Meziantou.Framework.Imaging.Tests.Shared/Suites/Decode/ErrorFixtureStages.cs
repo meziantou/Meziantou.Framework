@@ -560,8 +560,6 @@ internal static class ErrorFixtureStages
         "invalid/psd/cmyk8",
         "invalid/psd/lab8",
         "invalid/psd/no-composite",
-        "invalid/psd/zip",
-        "invalid/psd/zip-prediction",
 
         // DPX: a 64-bit component that single precision does not hold is found when the components are read
         "invalid/dpx/float64-inexact",

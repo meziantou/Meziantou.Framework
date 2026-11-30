@@ -45,6 +45,10 @@ public static void SaveQoi(string inputPath, string qoiPath, string linearQoiPat
 
 ## Pitfalls
 
+- The channel count of the header is informative: the chunks of a 3-channel file can encode alpha. Load the file as
+  [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) to keep it. An untyped load, whose pixel format has no alpha, throws an
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) when a pixel is not opaque, unless
+  [PixelConversionOptions.BackgroundColor](cref:Meziantou.Framework.Imaging.PixelConversionOptions.BackgroundColor) flattens it.
 - QOI stores one frame: an animation, or an image with a poster frame, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
   Save one frame with `image.Frames[i].Save`.
 - QOI stores no metadata: an image with an ICC profile, EXIF, XMP, an orientation, a resolution or text entries throws

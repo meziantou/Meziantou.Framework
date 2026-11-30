@@ -31,7 +31,7 @@ public sealed class QoiDecoderConformanceTests
             "qoi.channels=3", "qoi.channels=4", "qoi.colorspace=srgb", "qoi.colorspace=linear", "qoi.op=rgb", "qoi.op=rgba",
             "qoi.op=index", "qoi.op=diff", "qoi.op=luma", "qoi.op=run", "qoi.run=1", "qoi.run=62", "qoi.run.crossesRow",
             "qoi.run.atStart", "qoi.run.atEnd", "qoi.diff.wrap", "qoi.luma.wrap", "qoi.index.unset", "qoi.index.initialPixel",
-            "qoi.alpha.kept", "qoi.rgbStream.alphaChunks", "qoi.width=odd",
+            "qoi.alpha.kept", "qoi.width=odd",
         })
         {
             Assert.Contains(feature, features);

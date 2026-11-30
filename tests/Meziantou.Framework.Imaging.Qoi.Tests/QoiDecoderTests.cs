@@ -74,9 +74,9 @@ public sealed class QoiDecoderTests
     }
 
     [Fact]
-    public void ThreeChannelStreamsAreOpaqueRgbAndKeepAlphaInTheDecoderState()
+    public void ThreeChannelStreamsKeepTheAlphaOfTheirChunks()
     {
-        // RGBA chunks change alpha: the index hash and later RGB chunks see it, but the image is opaque RGB
+        // The channel count of the header is informative: the RGBA chunks change alpha, which the later chunks keep
         byte[] chunks =
         [
             OpRgb, 10, 20, 30,                       // (10, 20, 30) alpha 255
@@ -90,12 +90,37 @@ public sealed class QoiDecoderTests
         var info = Image.Identify(data);
         Assert.Equal(PixelFormat.Rgb24, info.PixelFormat);
         Assert.Equal(ImageColorModel.Rgb, info.ColorModel);
-        Assert.False(info.MayHaveTransparency);
+        Assert.Equal(true, info.MayHaveTransparency);
 
-        using var image = Image.Load<Rgba32>(data);
-        Assert.Equal(
-            [new Rgba32(10, 20, 30, 255), new Rgba32(10, 20, 30, 255), new Rgba32(10, 20, 30, 255), new Rgba32(10, 20, 30, 255), new Rgba32(40, 50, 60, 255), new Rgba32(40, 50, 60, 255)],
-            GetPixels(image.Frames[0]));
+        Rgba32[] expected = [new(10, 20, 30, 255), new(10, 20, 30, 7), new(10, 20, 30, 255), new(10, 20, 30, 7), new(40, 50, 60, 7), new(40, 50, 60, 7)];
+        using (var image = Image.Load<Rgba32>(data))
+        {
+            Assert.Equal(expected, GetPixels(image.Frames[0]));
+        }
+
+        using (var reader = Image.OpenReader<Rgba32>(new MemoryStream(data)))
+        using (var frame = reader.ReadFrame())
+        {
+            Assert.Equal(expected, GetPixels(frame!.Frames[0]));
+        }
+
+        // Every other form of chunk keeps it too, one byte at a time
+        foreach (var tail in new byte[][] { [0x6A, 0xC2], [0xA0, 0x88, 0xC2], [0xC3] })
+        {
+            var other = Qoi(5, 1, 3, 0, [OpRgba, 1, 2, 3, 9, .. tail]);
+            using var stream = new DribbleStream(other);
+            using var image = Image.Load<Rgba32>(stream);
+            Assert.All(GetPixels(image.Frames[0]), pixel => Assert.Equal(9, pixel.A));
+        }
+
+        // The default pixel format has no alpha: nothing is dropped silently
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose());
+        Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load<Rgb24>(data).Dispose());
+        using var untypedReader = Image.OpenReader<Rgb24>(new MemoryStream(data));
+        Assert.Throws<UnsupportedImageFeatureException>(() => { untypedReader.ReadFrame()?.Dispose(); });
+        using var flattened = Image.Load<Rgb24>(data, new ImageDecodeOptions { Conversion = new PixelConversionOptions { BackgroundColor = new Rgba64(0, 0, 0, ushort.MaxValue) } });
+        Assert.Equal(new Rgb24(10, 20, 30), flattened.Frames[0][0, 0]);
+        Assert.Equal(new Rgb24(0, 1, 1), flattened.Frames[0][1, 0]);
     }
 
     [Fact]
@@ -442,5 +467,13 @@ public sealed class QoiDecoderTests
         var pixels = new TPixel[frame.Width * frame.Height];
         frame.CopyPixelDataTo(pixels);
         return pixels;
+    }
+
+    /// <summary>A stream that gives one byte at a time.</summary>
+    private sealed class DribbleStream(byte[] data) : MemoryStream(data)
+    {
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
+
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1)]);
     }
 }

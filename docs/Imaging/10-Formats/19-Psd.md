@@ -17,7 +17,7 @@ reader.
 | Files | PSD files (version 1, at most 30,000 pixels per side) and PSB files (version 2, at most 300,000 pixels per side); one image | PSD files, or PSB files above 30,000 pixels per side or on request |
 | Color modes | Bitmap, grayscale, duotone (read as its gray samples), indexed, RGB, CMYK and Lab | Grayscale, RGB and CMYK |
 | Samples | 1 bit (bitmap), 8 and 16 bits, and 32-bit floating-point grayscale and RGB | 8 and 16 bits, and 32-bit floating-point RGB |
-| Image data | Raw and RLE (PackBits) | RLE (PackBits, default) or raw |
+| Image data | Raw, RLE (PackBits), ZIP and ZIP with prediction | RLE (PackBits, default) or raw |
 | Transparency | The merged alpha channel of the composite, and the transparent index of an indexed image | The merged alpha channel, with one layer that holds the image |
 | Metadata | Resolution, ICC profile, EXIF (the orientation is reported) and XMP | Resolution, ICC profile, EXIF (with the orientation) and XMP |
 
@@ -97,9 +97,10 @@ stores one image: an animation is rejected.
   from Photoshop with the option on.
 - The image is the composite as Photoshop saved it. Hidden layers, layer effects and the content of the layers are not
   available.
-- ZIP-compressed image data, multichannel documents, 32-bit CMYK, 16 and 32-bit Lab and 32-bit duotone documents throw
-  an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException); all of them but ZIP image data already from
-  [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify).
+- Multichannel documents, 32-bit CMYK, 16 and 32-bit Lab and 32-bit duotone documents throw an
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), already from
+  [Image.Identify](cref:Meziantou.Framework.Imaging.Image.Identify). ZIP image data with a prediction of 1-bit samples, which
+  is not defined, throws it from a load.
 - A duotone document is read as its gray samples: the inks and curves of its duotone specification are not applied.
 - The ICC profile is kept only when it matches the samples (gray, RGB or CMYK); the profile of a Lab document is not
   used. The thumbnail and IPTC data are not read.

@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -165,6 +168,29 @@ internal sealed class PixelStorage
         return true;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a buffer of the caller shares bytes with the rows of this storage or with the gaps
+    /// between them: only an external storage can, as the memory of the pool is never exposed.
+    /// </summary>
+    /// <param name="start">The first byte of the buffer.</param>
+    /// <param name="length">The number of bytes of the buffer.</param>
+    /// <param name="offset">The number of bytes from the first row to the buffer, when they overlap: it does not change when the memory is moved.</param>
+    internal bool Overlaps(ref readonly byte start, long length, out long offset)
+    {
+        offset = 0;
+        if (!IsExternal || length is 0)
+            return false;
+
+        // One subtraction of two references: they move together when they are in the same object
+        var distance = unsafe(Unsafe.ByteOffset(ref MemoryMarshal.GetReference(GetExternalRow(0)), in start));
+        var storageLength = ((Height - 1) * _externalStride) + RowLength;
+        if ((nuint)distance >= (nuint)storageLength && (nuint)distance <= (nuint)(nint)(-length))
+            return false;
+
+        offset = distance;
+        return true;
+    }
+
     /// <summary>Creates a storage over memory the caller owns. Nothing is charged, rented or cleared.</summary>
     /// <param name="owner">The owner.</param>
     /// <param name="layout">The geometry: one slab of every row, at the caller stride (<see cref="PixelStorageLayout.CreateExternal"/>).</param>
@@ -244,11 +270,17 @@ internal sealed class PixelStorage
     /// <summary>Returns the slabs to the pool. Called once, after <see cref="MarkDisposed"/>, when no lease is active.</summary>
     internal void ReleaseSlabs()
     {
-        // The memory of an external storage goes back to the caller
-        _release?.Invoke();
-        foreach (var slab in _slabs)
+        try
         {
-            slab.Dispose();
+            // The memory of an external storage goes back to the caller
+            _release?.Invoke();
+        }
+        finally
+        {
+            foreach (var slab in _slabs)
+            {
+                slab.Dispose();
+            }
         }
     }
 

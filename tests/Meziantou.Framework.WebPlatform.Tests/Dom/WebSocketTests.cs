@@ -523,6 +523,37 @@ public sealed class WebSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task WebSocketStream_TellsTheConnectionOnceTheCloseFrameIsProcessed()
+    {
+        // The Close frame is available at once: it is received before the event loop fires the open event. The connection must
+        // not be told before the event loop has processed the frame (it may be sending a message meanwhile)
+        Document? document = null;
+        string? title = null;
+        using var connection = new CloseFrameStream(() => title ??= document!.Title);
+        var loader = new StubLoader
+        {
+            Respond = request => new DocumentResource(ReadOnlyMemory<byte>.Empty)
+            {
+                StatusCode = 101,
+                Headers =
+                [
+                    new("Upgrade", "websocket"),
+                    new("Connection", "Upgrade"),
+                    new("Sec-WebSocket-Accept", WebSocketHandshake.ComputeAccept(request.Headers.First(header => header.Key == "Sec-WebSocket-Key").Value)),
+                ],
+                Connection = connection,
+            },
+        };
+        document = Load(CreateContext(loader), "<body></body>");
+        var script = document.CreateElement("script");
+        script.TextContent = "new WebSocketStream('ws://example.com/').opened.then(() => document.title = 'opened');";
+        document.Body!.AppendChild(script);
+
+        await WaitUntilAsync(() => title is not null, () => document.Title);
+        Assert.Equal("opened", title);
+    }
+
+    [Fact]
     public void WebSocketError_DefaultsTheCloseCode()
     {
         #region WebPlatform_WebSocketError
@@ -637,5 +668,17 @@ public sealed class WebSocketTests : IDisposable
             WebSocketRequests.Add(request);
             return ValueTask.FromResult(Respond?.Invoke(request));
         }
+    }
+
+    /// <summary>A connection that gives a Close frame (4000), and ignores the bytes it receives.</summary>
+    private sealed class CloseFrameStream(Action closeFrameProcessed) : MemoryStream([0x88, 0x02, 0x0F, 0xA0]), IWebSocketReceiveFlowControl
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        void IWebSocketReceiveFlowControl.SetReceivePaused(bool paused)
+        {
+        }
+
+        void IWebSocketReceiveFlowControl.OnCloseFrameProcessed() => closeFrameProcessed();
     }
 }

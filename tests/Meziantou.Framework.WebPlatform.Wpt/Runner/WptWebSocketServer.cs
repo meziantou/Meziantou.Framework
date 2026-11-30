@@ -358,7 +358,7 @@ internal sealed class WptWebSocketConnection
     }
 
     /// <summary>
-    /// Waits until the browser has queued the task of the Close frame sent by the handler, if any. Both sides run on the thread pool: without
+    /// Waits until the browser has run the task of the Close frame sent by the handler, if any. Both sides run on the thread pool: without
     /// waiting, the handler may read a whole message the browser is sending before the browser processes the frame, whereas the tests
     /// expect that a message larger than the buffers is not sent when the Close frame is received. The browser does not read the
     /// frame while the readable stream of its WebSocketStream is full, so the handler does not wait in that case.
@@ -615,7 +615,7 @@ internal sealed class WptWebSocketPipe
         }
     }
 
-    /// <summary>The reader has queued the task that processes the Close frame.</summary>
+    /// <summary>The reader has run the task that processes the Close frame.</summary>
     public void OnCloseFrameProcessed()
     {
         TaskCompletionSource? closeFrameWaiter;
@@ -778,8 +778,8 @@ internal sealed class WptWebSocketClientStream(WptWebSocketConnection connection
     /// <summary>The WebSocket of a WebSocketStream stops reading while its readable stream is full: the bytes of the server are not waiting to be processed.</summary>
     void IWebSocketReceiveFlowControl.SetReceivePaused(bool paused) => connection.ServerToClient.IsReaderPaused = paused;
 
-    /// <summary>The server reads the bytes of the browser again: the task of the Close frame runs before the ones of the messages it reads.</summary>
-    void IWebSocketReceiveFlowControl.OnCloseFrameQueued() => connection.ServerToClient.OnCloseFrameProcessed();
+    /// <summary>The server reads the bytes of the browser again: the task of the Close frame has run, so a message that was being sent is not sent.</summary>
+    void IWebSocketReceiveFlowControl.OnCloseFrameProcessed() => connection.ServerToClient.OnCloseFrameProcessed();
 
     public override void Flush()
     {

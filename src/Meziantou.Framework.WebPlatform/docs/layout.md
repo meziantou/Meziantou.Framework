@@ -2836,7 +2836,11 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     automatic (`ParallelItem.EncompassesContents`; the slicer creates the fragment of a box that grows without being
     broken again). A track ends after its items (with their block-end margins): when it grows, the content of
     the flow after it (the next tracks, the end of the container, its next siblings) is shifted, unless the block size of the
-    container is definite.
+    container is definite. An item may end in a fragmentainer after the one that the end of its track is in (in the strip): the
+    flow breaks at the end of the track in each fragmentainer until the item ends, and the last one starts at the position of
+    the content after the track, which is shifted after the item. That content does not start the fragmentainer: the breaks
+    before it are possible breaks (`FlowCursor.IsStartShifted`), and it starts the next fragmentainer when it does not fit
+    or when the break before it is forced.
   - The possible breaks of the flow of the container are the breaks between the tracks (class A; the `break-before` and
     `break-after` values of the items of a track are propagated to it, and from the first and last tracks to the container)
     and a break inside a track at the end of the fragmentainer, whose appeal is the worst one of the breaks of its items (an

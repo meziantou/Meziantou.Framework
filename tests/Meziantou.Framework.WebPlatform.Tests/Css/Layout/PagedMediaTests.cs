@@ -1412,14 +1412,88 @@ public sealed class PagedMediaTests : IDisposable
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }
 
+    [Theory]
+    [InlineData("<div style='display: grid'><div id=a>{0}</div><div id=b>{1}</div></div>")]
+    [InlineData("<div style='display: grid'><div id=a style='grid-row: span 2; display: grid; grid-template-rows: subgrid'>{0}</div><div id=b>{1}</div></div>")]
+    [InlineData("<table style='border-spacing: 0'><tr><td id=a style='padding: 0'>{0}</td></tr><tr><td id=b style='padding: 0'>{1}</td></tr></table>")]
+    [InlineData("<div style='display: flex; flex-wrap: wrap'><div id=a style='width: 100%'>{0}</div><div id=b style='width: 100%'>{1}</div></div>")]
+    [InlineData("<div style='display: grid'><div id=a>{0}</div></div><div style='display: grid'><div id=b>{1}</div></div>")]
+    [InlineData("<div style='display: grid'><div id=a>{0}</div></div><div id=b>{1}</div>")]
+    [InlineData("<div style='display: grid'><div><div style='display: grid'><div id=a>{0}</div></div></div><div id=b>{1}</div></div>")]
+    public void Pages_ContentAfterARowWhoseItemEndsInAPageAfterTheEndOfTheRowInTheStripIsNotSliced(string content)
+    {
+        // Each page of 25px has two lines of the item, and 5px that no line fits in: its 10 lines (100px, the first four pages
+        // hold 100px of the strip) end in the fifth page, which the flow of the rows starts at the end of the row too. The
+        // content after the row follows the item in that page, its first line does not fit in the 5px left: it starts the next page
+        var document = Parse($$"""
+            <style>@page { size: 40px 25px; margin: 0 } body { orphans: 1; widows: 1 }</style>
+            {{string.Format(CultureInfo.InvariantCulture, content, Words(10), Words(3))}}
+            <p id=c style='margin: 0'>{{Words(1)}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal((4, new PhysicalRect(0, 0, 40, 20)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
+        Assert.Equal([(5, new PhysicalRect(0, 0, 40, 25)), (6, new PhysicalRect(0, 0, 40, 10))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal([(6, new PhysicalRect(0, 10, 40, 10))], GetPageRects(pages, document.GetElementById("c")!));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
     [Fact]
-    public void Pages_StretchedItemOfASubgridContinuedOnAPageOfAnotherInlineSizeGrowsWithItsLinesPushedByTheBreaks()
+    public void Pages_RowsAfterARowWhoseItemEndsAtTheEndOfAPageAfterTheEndOfTheRowInTheStripStartTheNextPage()
+    {
+        // The item fills the page that its last lines are in, which the flow of the rows starts at the end of the row (its 20 lines
+        // take 10 pages of 25px, with the 5px block at the end of the last one, instead of 205px in the strip): the next row would
+        // be after the end of that page, and the last one above the start of the next page
+        var document = Parse($$"""
+            <style>@page { size: 40px 25px; margin: 0 }</style>
+            <div style='display: grid'>
+              <div id=a>{{Words(20)}}<div style='height: 5px'></div></div>
+              <div id=b>{{Words(2)}}</div>
+              <div id=c>{{Words(1)}}</div>
+            </div>
+            <p id=d style='margin: 0'>{{Words(1)}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal((9, new PhysicalRect(0, 0, 40, 25)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
+        Assert.Equal([(10, new PhysicalRect(0, 0, 40, 20))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal([(11, new PhysicalRect(0, 0, 40, 10))], GetPageRects(pages, document.GetElementById("c")!));
+        Assert.Equal([(11, new PhysicalRect(0, 10, 40, 10))], GetPageRects(pages, document.GetElementById("d")!));
+
+        static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
+    }
+
+    [Theory]
+    [InlineData("<div id=b style='break-before: page'>XXXX</div></div>")]
+    [InlineData("</div><div id=b style='break-before: page'>XXXX</div>")]
+    public void Pages_ForcedBreakAfterARowWhoseItemEndsInAPageAfterTheEndOfTheRowInTheStripIsTaken(string content)
+    {
+        // The flow of the rows starts the last page of the item at the end of the row, where the forced break is (see
+        // Pages_ContentAfterARowWhoseItemEndsInAPageAfterTheEndOfTheRowInTheStripIsNotSliced): it is taken after the item, although
+        // the content after it fits in the 15px left in the page
+        var document = Parse($$"""
+            <style>@page { size: 40px 25px; margin: 0 }</style>
+            <div style='display: grid'><div id=a>{{string.Join(' ', Enumerable.Repeat("XXXX", 20))}}<br>X</div>{{content}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal((10, new PhysicalRect(0, 0, 40, 10)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
+        Assert.Equal([(11, new PhysicalRect(0, 0, 40, 10))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal(12, pages.Count);
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 4)]
+    public void Pages_StretchedItemOfASubgridContinuedOnAPageOfAnotherInlineSizeGrowsWithItsLinesPushedByTheBreaks(int orphans, int page)
     {
         // The third item of the grid is a subgrid of its last two rows, whose item (its text, 7 lines in the 40px wide first
         // column of the 25px wide first page) is stretched in its first row (70px). The pages of 25px push its third, fifth and
         // seventh lines (5px at the end of each page): as the stretched items of a grid whose rows are automatic, the item grows
         // with them, and the subgrid with it: its last line is in the fourth page (the grid keeps the layout of the first page in
-        // the 200px wide next ones), before the paragraph after the grid, which is laid out in their inline size from there
+        // the 200px wide next ones), before the paragraph after the grid, which is laid out in their inline size from there. Only
+        // one line of the paragraph fits below the item: with two orphans, the paragraph starts the next page
         var document = Parse($$"""
             <style>@page { size: 200px 25px; margin: 0 } @page :first { size: 25px 25px }</style>
             <div style='display: grid; grid-template-columns: 1fr 1fr; align-items: start'>
@@ -1427,14 +1501,14 @@ public sealed class PagedMediaTests : IDisposable
               <div id=a style='grid-row: span 2; display: grid; grid-template-rows: subgrid'>{{Words(7)}}</div>
               <div style='height: 55px'></div>
             </div>
-            <p id=b style='margin: 0'>{{Words(15)}}</p>
+            <p id=b style='margin: 0; orphans: {{orphans}}'>{{Words(15)}}</p>
             """);
         using var session = document.BeginPrint(Options);
         var pages = session.GetPages();
         Assert.Equal(22, pages.Sum(page => CountWords(page.Content)));
         Assert.Equal([25, 25, 25, 10], GetPageRects(pages, document.GetElementById("a")!).Select(rect => rect.Rect.Height));
         Assert.Equal((3, new PhysicalRect(0, 0, 40, 10)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
-        Assert.Equal(3, GetPageRects(pages, document.GetElementById("b")!)[0].Page);
+        Assert.Equal(page, GetPageRects(pages, document.GetElementById("b")!)[0].Page);
 
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }
@@ -1545,8 +1619,7 @@ public sealed class PagedMediaTests : IDisposable
         // The grid is broken inside its first row (the first item avoids breaks), so the row keeps the layout of the 400px wide
         // strip of the first page in the 300px wide pages. In the pages of 25px (two lines and 5px), the paragraph of the nested
         // grid of the second item (20 lines, 200px in the strip) grows its grid item and the row, up to the page 9. The second row
-        // starts there, 5px before the end of the page (the first line of its paragraph is sliced, its rest is at the start of
-        // the page 10, which counts its words again): the page after the break between the rows is laid out again in its inline
+        // does not fit in the 5px left in that page: the page after the break between the rows is laid out again in its inline
         // size (one word per line in the 75px wide columns of the nested grid), and the paragraph after the grid follows the
         // paragraph of the nested grid of the last item
         var document = Parse($$"""
@@ -1560,11 +1633,11 @@ public sealed class PagedMediaTests : IDisposable
             """);
         using var session = document.BeginPrint(Options);
         var pages = session.GetPages();
-        Assert.Equal(82, pages.Sum(page => CountWords(page.Content)));
+        Assert.Equal(80, pages.Sum(page => CountWords(page.Content)));
         Assert.Equal((9, new PhysicalRect(200, 0, 100, 20)), GetPageRects(pages, document.GetElementById("c")!)[^1]);
-        Assert.Equal((9, new PhysicalRect(0, 20, 100, 5)), GetPageRects(pages, document.GetElementById("a")!)[0]);
-        Assert.Equal((27, new PhysicalRect(0, 0, 75, 10)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
-        Assert.Equal((27, new PhysicalRect(0, 10, 300, 10)), Assert.Single(GetPageRects(pages, document.GetElementById("b")!)));
+        Assert.Equal((10, new PhysicalRect(0, 0, 75, 25)), GetPageRects(pages, document.GetElementById("a")!)[0]);
+        Assert.Equal((29, new PhysicalRect(0, 0, 75, 10)), GetPageRects(pages, document.GetElementById("a")!)[^1]);
+        Assert.Equal((29, new PhysicalRect(0, 10, 300, 10)), Assert.Single(GetPageRects(pages, document.GetElementById("b")!)));
 
         static string Words(int count) => string.Join(' ', Enumerable.Repeat("XXXX", count));
     }

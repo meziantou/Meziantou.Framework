@@ -33,14 +33,14 @@
     },
     "fonts": {
       "pin": [
-        "google/fonts@06bfe0d62a98375cb09c942fa18e68bd32cff057",
+        "google/fonts@5026800714d07231937d92eb4cceabf06e05d74e",
         "ofl/notosanskr",
         "ofl/notosanslao",
         "ofl/notosansmyanmar",
         "ofl/notosansthai",
         "ofl/notoseriftibetan"
       ],
-      "snapshot": "b227fa7d5f4034bb28ea1cce0b031d9b3d0e5b85"
+      "snapshot": "b66282846119d98ab835ef13099f21d4a0fae9dd"
     },
     "html5lib-tests": {
       "pin": [

@@ -931,7 +931,7 @@
         "href": "https://html.spec.whatwg.org/multipage/dom.html#htmlorsvgscriptelement"
       },
       "HTMLElement": {
-        "fragment": "[Exposed=Window]\ninterface HTMLElement : Element {\n  [HTMLConstructor] constructor();\n\n  // metadata attributes\n  [CEReactions, Reflect] attribute DOMString title;\n  [CEReactions, Reflect] attribute DOMString lang;\n  [CEReactions] attribute boolean translate;\n  [CEReactions] attribute DOMString dir;\n\n  // user interaction\n  [CEReactions] attribute (boolean or unrestricted double or DOMString)? hidden;\n  [CEReactions, Reflect] attribute boolean inert;\n  undefined click();\n  [CEReactions, Reflect] attribute DOMString accessKey;\n  readonly attribute DOMString accessKeyLabel;\n  [CEReactions] attribute boolean draggable;\n  [CEReactions] attribute boolean spellcheck;\n  [CEReactions, ReflectSetter] attribute DOMString writingSuggestions;\n  [CEReactions, ReflectSetter] attribute DOMString autocapitalize;\n  [CEReactions] attribute boolean autocorrect;\n\n  [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerText;\n  [CEReactions] attribute [LegacyNullToEmptyString] DOMString outerText;\n\n  ElementInternals attachInternals();\n\n  // The popover API\n  undefined showPopover(optional ShowPopoverOptions options = {});\n  undefined hidePopover();\n  boolean togglePopover(optional (TogglePopoverOptions or boolean) options = {});\n  [CEReactions] attribute DOMString? popover;\n\n  [CEReactions, Reflect, ReflectRange=(0, 8)] attribute unsigned long headingOffset;\n  [CEReactions, Reflect] attribute boolean headingReset;\n};",
+        "fragment": "[Exposed=Window]\ninterface HTMLElement : Element {\n  [HTMLConstructor] constructor();\n\n  // metadata attributes\n  [CEReactions, Reflect] attribute DOMString title;\n  [CEReactions, Reflect] attribute DOMString lang;\n  [CEReactions] attribute boolean translate;\n  [CEReactions] attribute DOMString dir;\n\n  // user interaction\n  [CEReactions] attribute (boolean or unrestricted double or DOMString)? hidden;\n  [CEReactions, Reflect] attribute boolean inert;\n  undefined click();\n  [CEReactions, Reflect] attribute DOMString accessKey;\n  readonly attribute DOMString accessKeyLabel;\n  [CEReactions] attribute boolean draggable;\n  [CEReactions] attribute boolean spellcheck;\n  [CEReactions, ReflectSetter] attribute DOMString writingSuggestions;\n  [CEReactions, ReflectSetter] attribute DOMString autocapitalize;\n  [CEReactions] attribute boolean autocorrect;\n\n  // scoped custom element registries\n  [CEReactions, Reflect=\"customelementregistry\"] attribute DOMString htmlCustomElementRegistry;\n\n  [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerText;\n  [CEReactions] attribute [LegacyNullToEmptyString] DOMString outerText;\n\n  ElementInternals attachInternals();\n\n  // The popover API\n  undefined showPopover(optional ShowPopoverOptions options = {});\n  undefined hidePopover();\n  boolean togglePopover(optional (TogglePopoverOptions or boolean) options = {});\n  [CEReactions] attribute DOMString? popover;\n\n  [CEReactions, Reflect, ReflectRange=(0, 8)] attribute unsigned long headingOffset;\n  [CEReactions, Reflect] attribute boolean headingReset;\n};",
         "type": "interface",
         "name": "HTMLElement",
         "inheritance": "Element",
@@ -1316,6 +1316,38 @@
             "special": "",
             "readonly": false,
             "href": "https://html.spec.whatwg.org/multipage/interaction.html#dom-autocorrect"
+          },
+          {
+            "type": "attribute",
+            "name": "htmlCustomElementRegistry",
+            "idlType": {
+              "type": "attribute-type",
+              "extAttrs": [],
+              "generic": "",
+              "nullable": false,
+              "union": false,
+              "idlType": "DOMString"
+            },
+            "extAttrs": [
+              {
+                "type": "extended-attribute",
+                "name": "CEReactions",
+                "rhs": null,
+                "arguments": []
+              },
+              {
+                "type": "extended-attribute",
+                "name": "Reflect",
+                "rhs": {
+                  "type": "string",
+                  "value": "\"customelementregistry\""
+                },
+                "arguments": []
+              }
+            ],
+            "special": "",
+            "readonly": false,
+            "href": "https://html.spec.whatwg.org/multipage/dom.html#dom-htmlcustomelementregistry"
           },
           {
             "type": "attribute",
@@ -29365,7 +29397,8 @@
               "idlType": "any"
             },
             "default": null,
-            "required": false
+            "required": false,
+            "href": "https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-navigationreloadoptions-state"
           }
         ],
         "extAttrs": [],

@@ -2778,6 +2778,48 @@ public sealed partial class CssStyleProperties
         set => SetProperty("empty-cells", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>environment</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    [IdlMember("environment", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    public string Environment
+    {
+        get => GetPropertyValue("environment");
+        set => SetProperty("environment", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>environment-intensity</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("environmentIntensity", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("environment-intensity", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string EnvironmentIntensity
+    {
+        get => GetPropertyValue("environment-intensity");
+        set => SetProperty("environment-intensity", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>environment-map</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("environmentMap", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("environment-map", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string EnvironmentMap
+    {
+        get => GetPropertyValue("environment-map");
+        set => SetProperty("environment-map", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>environment-rotate</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("environmentRotate", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("environment-rotate", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string EnvironmentRotate
+    {
+        get => GetPropertyValue("environment-rotate");
+        set => SetProperty("environment-rotate", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>event-trigger</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
@@ -3461,6 +3503,17 @@ public sealed partial class CssStyleProperties
         set => SetProperty("frame-sizing", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>front-limit</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("frontLimit", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("front-limit", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string FrontLimit
+    {
+        get => GetPropertyValue("front-limit");
+        set => SetProperty("front-limit", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>gap</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     [IdlMember("gap", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
@@ -3880,6 +3933,17 @@ public sealed partial class CssStyleProperties
         set => SetProperty("inset", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>inset-back</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetBack", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-back", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetBack
+    {
+        get => GetPropertyValue("inset-back");
+        set => SetProperty("inset-back", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>inset-block</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
@@ -3913,6 +3977,28 @@ public sealed partial class CssStyleProperties
         set => SetProperty("inset-block-start", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>inset-bottom</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetBottom", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-bottom", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetBottom
+    {
+        get => GetPropertyValue("inset-bottom");
+        set => SetProperty("inset-bottom", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>inset-front</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetFront", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-front", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetFront
+    {
+        get => GetPropertyValue("inset-front");
+        set => SetProperty("inset-front", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>inset-inline</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
@@ -3944,6 +4030,39 @@ public sealed partial class CssStyleProperties
     {
         get => GetPropertyValue("inset-inline-start");
         set => SetProperty("inset-inline-start", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>inset-left</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetLeft", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-left", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetLeft
+    {
+        get => GetPropertyValue("inset-left");
+        set => SetProperty("inset-left", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>inset-right</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetRight", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-right", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetRight
+    {
+        get => GetPropertyValue("inset-right");
+        set => SetProperty("inset-right", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>inset-top</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("insetTop", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("inset-top", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string InsetTop
+    {
+        get => GetPropertyValue("inset-top");
+        set => SetProperty("inset-top", value ?? "");
     }
 
     /// <summary>Gets or sets the value of the <c>interactivity</c> property (an empty string removes the declaration).</summary>
@@ -5251,6 +5370,17 @@ public sealed partial class CssStyleProperties
         set => SetProperty("overscroll-behavior-y", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>overscroll-container-type</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("overscrollContainerType", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("overscroll-container-type", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string OverscrollContainerType
+    {
+        get => GetPropertyValue("overscroll-container-type");
+        set => SetProperty("overscroll-container-type", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>padding</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     [IdlMember("padding", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
@@ -5562,6 +5692,39 @@ public sealed partial class CssStyleProperties
         set => SetProperty("pointer-timeline-name", value ?? "");
     }
 
+    /// <summary>Gets or sets the value of the <c>portal-action</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("portalAction", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("portal-action", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string PortalAction
+    {
+        get => GetPropertyValue("portal-action");
+        set => SetProperty("portal-action", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>portal-stage</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("portalStage", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("portal-stage", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string PortalStage
+    {
+        get => GetPropertyValue("portal-stage");
+        set => SetProperty("portal-stage", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>portal-transform</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("portalTransform", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("portal-transform", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string PortalTransform
+    {
+        get => GetPropertyValue("portal-transform");
+        set => SetProperty("portal-transform", value ?? "");
+    }
+
     /// <summary>Gets or sets the value of the <c>position</c> property (an empty string removes the declaration).</summary>
     /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
     [IdlMember("position", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
@@ -5591,6 +5754,17 @@ public sealed partial class CssStyleProperties
     {
         get => GetPropertyValue("position-area");
         set => SetProperty("position-area", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>position-context</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("positionContext", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("position-context", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string PositionContext
+    {
+        get => GetPropertyValue("position-context");
+        set => SetProperty("position-context", value ?? "");
     }
 
     /// <summary>Gets or sets the value of the <c>position-try</c> property (an empty string removes the declaration).</summary>
@@ -6614,6 +6788,15 @@ public sealed partial class CssStyleProperties
     {
         get => GetPropertyValue("slider-orientation");
         set => SetProperty("slider-orientation", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>spatial</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    [IdlMember("spatial", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    public string Spatial
+    {
+        get => GetPropertyValue("spatial");
+        set => SetProperty("spatial", value ?? "");
     }
 
     /// <summary>Gets or sets the value of the <c>spatial-navigation-action</c> property (an empty string removes the declaration).</summary>
@@ -8966,6 +9149,28 @@ public sealed partial class CssStyleProperties
     {
         get => GetPropertyValue("y");
         set => SetProperty("y", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>z-align-items</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("zAlignItems", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("z-align-items", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string ZAlignItems
+    {
+        get => GetPropertyValue("z-align-items");
+        set => SetProperty("z-align-items", value ?? "");
+    }
+
+    /// <summary>Gets or sets the value of the <c>z-align-self</c> property (an empty string removes the declaration).</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("zAlignSelf", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("z-align-self", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    public string ZAlignSelf
+    {
+        get => GetPropertyValue("z-align-self");
+        set => SetProperty("z-align-self", value ?? "");
     }
 
     /// <summary>Gets or sets the value of the <c>z-index</c> property (an empty string removes the declaration).</summary>

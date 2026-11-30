@@ -12,7 +12,9 @@ namespace Meziantou.Framework.Pdf.Redaction;
 /// <summary>
 /// Rewrites a content stream without what it paints in the areas of a redaction: the glyphs whose box or painted outline touches an area,
 /// the subpaths that lie inside one (the paths that cross one are clipped), the pixels of the images under them, and the
-/// same in the forms it paints, which are replaced by redacted copies. The replacement texts of the marked-content
+/// same in the forms it paints, which are replaced by redacted copies. A form whose bounding box touches no area paints
+/// nothing in the areas, but the text extraction reads its text wherever it is: only its glyphs whose box touches an area
+/// are removed. The replacement texts of the marked-content
 /// sequences that lose content are removed with it.
 /// </summary>
 internal sealed class ContentRedactor : IDisposable
@@ -29,6 +31,8 @@ internal sealed class ContentRedactor : IDisposable
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
     private readonly RenderCache _renderCache;
     private readonly PaintedGlyphBounds _glyphBounds;
+    // The decoded data of the forms, null when it cannot be decoded: a form can be painted many times
+    private readonly Dictionary<PdfStream, byte[]?> _formData = new(ReferenceEqualityComparer.Instance);
     private long _operations;
 
     /// <param name="document">The document of the page.</param>
@@ -55,13 +59,31 @@ internal sealed class ContentRedactor : IDisposable
     /// <param name="matrix">The transformation matrix at the start of the content, to the default user space of the page.</param>
     /// <param name="depth">The number of forms that paint the content.</param>
     /// <returns>The new content, or <see langword="null"/> when nothing of the content is in the areas.</returns>
-    public RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix matrix, int depth) => Redact(content, resources, new GraphicsState { Ctm = matrix }, depth);
-
-    private RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, GraphicsState state, int depth)
+    public RedactedContent? Redact(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfMatrix matrix, int depth)
     {
-        var run = new ContentRun(this, resources, state, depth);
+        var run = new ContentRun(this, resources, new GraphicsState { Ctm = matrix }, depth, isClippedOut: false);
         run.Execute(content);
         return run.Changed ? run.Build() : null;
+    }
+
+    /// <summary>Gets the data of a form, or <see langword="null"/> when it cannot be decoded and the form paints nothing in the areas.</summary>
+    private byte[]? GetFormData(PdfStream form, bool isClippedOut)
+    {
+        if (_formData.TryGetValue(form, out var data) && (data is not null || isClippedOut))
+            return data;
+
+        try
+        {
+            data = form.GetDecodedData();
+        }
+        catch (Exception ex) when (isClippedOut && ex is (InvalidPdfContentException or UnsupportedPdfFeatureException))
+        {
+            // The text extraction does not read it either
+            data = null;
+        }
+
+        _formData[form] = data;
+        return data;
     }
 
     internal static bool Intersects(PdfRectangle box, PdfRectangle area) => box.Left < area.Right && box.Right > area.Left && box.Bottom < area.Top && box.Top > area.Bottom;
@@ -186,6 +208,9 @@ internal sealed class ContentRedactor : IDisposable
         private readonly ContentRedactor _owner;
         private readonly PdfDictionary? _resources;
         private readonly int _depth;
+
+        // The bounding box of a form that contains the content touches no area: nothing is painted in the areas
+        private readonly bool _isClippedOut;
         private readonly List<ContentOp> _ops = [];
         private readonly Stack<GraphicsState> _states = new();
         private readonly List<Subpath> _subpaths = [];
@@ -203,15 +228,24 @@ internal sealed class ContentRedactor : IDisposable
         // A form kept as it is that has no resources uses those of the content: the resources replaced stay
         private bool _keepReplaced;
 
-        public ContentRun(ContentRedactor owner, PdfDictionary? resources, GraphicsState state, int depth)
+        public ContentRun(ContentRedactor owner, PdfDictionary? resources, GraphicsState state, int depth, bool isClippedOut)
         {
             _owner = owner;
             _resources = resources;
             _depth = depth;
+            _isClippedOut = isClippedOut;
             _state = state;
         }
 
+        /// <summary>Gets a value indicating whether the content lost something of the areas.</summary>
         public bool Changed { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether a form that paints one of the forms that contain it, outside the areas, is
+        /// removed. It shows nothing, but it would show the original in a copy of that form, so it matters only when a form
+        /// that contains it changes.
+        /// </summary>
+        public bool HasRecursionRemoved { get; private set; }
 
         public void Execute(ReadOnlyMemory<byte> content)
         {
@@ -257,11 +291,11 @@ internal sealed class ContentRedactor : IDisposable
                     _states.Push(_state);
                     break;
                 case "Q":
-                    if (_states.Count > 0)
-                    {
-                        _state = _states.Pop();
-                    }
+                    // The readers ignore a Q without a q: in the new content, it would end the q written before it
+                    if (_states.Count == 0)
+                        return;
 
+                    _state = _states.Pop();
                     break;
                 case "cm" when operands.Count >= 6:
                     _state.Ctm = ReadOperandMatrix(operands) * _state.Ctm;
@@ -489,6 +523,13 @@ internal sealed class ContentRedactor : IDisposable
 
         private void PaintPath(string paint)
         {
+            if (_isClippedOut)
+            {
+                FlushUnpaintedPath();
+                Emit(paint);
+                return;
+            }
+
             var stroke = paint is "S" or "s" or "B" or "B*" or "b" or "b*";
             var expansion = stroke ? GetStrokeExpansion() : 0;
             var removed = new bool[_subpaths.Count];
@@ -671,6 +712,13 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             var font = _state.Font;
+            if (font is null && _isClippedOut)
+            {
+                // Nothing is painted in the areas, and the text extraction ignores a text without a font
+                _ops.Add(original);
+                return;
+            }
+
             if (font is null)
             {
                 // Without a font, the position of the glyphs is unknown: the text is removed, and the operator still
@@ -831,7 +879,7 @@ internal sealed class ContentRedactor : IDisposable
                 var (startX, startY) = matrix.Transform(x, y + _state.Rise);
                 var (advanceVectorX, advanceVectorY) = matrix.TransformVector(advanceX, advanceY);
                 var bounds = TextExtractor.GetBounds(startX, startY, advanceVectorX, advanceVectorY, acrossX, acrossY, low, high);
-                if (_owner.IntersectsAny(bounds) || IsPaintedInAreas(font, code, x, y))
+                if (_owner.IntersectsAny(bounds) || (!_isClippedOut && IsPaintedInAreas(font, code, x, y)))
                 {
                     if (position > keptStart)
                     {
@@ -932,7 +980,7 @@ internal sealed class ContentRedactor : IDisposable
             if (subtype == PdfNames.Image)
             {
                 var bounds = Transform(_state.Ctm, new PdfRectangle(0, 0, 1, 1));
-                if (!_owner.IntersectsAny(bounds))
+                if (_isClippedOut || !_owner.IntersectsAny(bounds))
                 {
                     Emit("Do", operands);
                     return;
@@ -959,35 +1007,49 @@ internal sealed class ContentRedactor : IDisposable
         {
             var matrix = ReadMatrix(form.Dictionary.Get<PdfArray>(PdfNames.Matrix)) * _state.Ctm;
             var ownResources = form.Dictionary.Get<PdfDictionary>(PdfNames.Resources);
-            var intersects = !PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) || _owner.IntersectsAny(Transform(matrix, bbox));
-            if (!intersects)
-            {
-                _keepReplaced |= ownResources is null;
-                Emit("Do", operands);
-                return;
-            }
-
+            var isClippedOut = _isClippedOut || (PdfRectangle.TryRead(form.Dictionary.Get<PdfArray>(PdfNames.BBox), out var bbox) && !_owner.IntersectsAny(Transform(matrix, bbox)));
             if (_owner._activeForms.Contains(form))
             {
-                // A form that paints itself: the readers stop the recursion, the redaction removes it
-                MarkRemoval();
+                // A form that paints itself: the readers stop the recursion, the redaction removes it, with the resource
+                // that would keep the original in the file
+                _replaced.Add((PdfNames.XObject, name));
+                if (isClippedOut)
+                {
+                    HasRecursionRemoved = true;
+                }
+                else
+                {
+                    MarkRemoval();
+                }
+
                 return;
             }
 
-            if (_depth >= MaxFormDepth)
+            if (_depth >= MaxFormDepth && !isClippedOut)
                 throw new PdfResourceLimitException($"The forms of the page are nested more than {MaxFormDepth} levels deep");
 
+            // The text extraction does not read the forms nested deeper, nor those that cannot be decoded
+            var data = _depth < MaxFormDepth ? _owner.GetFormData(form, isClippedOut) : null;
             var formResources = ownResources ?? _resources;
-            RedactedContent? content;
-            _owner._activeForms.Add(form);
-            try
+            RedactedContent? content = null;
+            var isRemoval = false;
+            if (data is not null)
             {
-                // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
-                content = _owner.Redact(form.GetDecodedData(), formResources, _state with { Ctm = matrix }, _depth + 1);
-            }
-            finally
-            {
-                _owner._activeForms.Remove(form);
+                _owner._activeForms.Add(form);
+                try
+                {
+                    // A form starts with the graphics state of the content that paints it, its text state included (8.10.1)
+                    var run = new ContentRun(_owner, formResources, _state with { Ctm = matrix }, _depth + 1, isClippedOut);
+                    run.Execute(data);
+
+                    // The recursion a form loses matters only in a copy of a form that contains it
+                    isRemoval = run.Changed;
+                    content = run.Changed || (run.HasRecursionRemoved && _depth > 0) ? run.Build() : null;
+                }
+                finally
+                {
+                    _owner._activeForms.Remove(form);
+                }
             }
 
             if (content is null)
@@ -1006,14 +1068,21 @@ internal sealed class ContentRedactor : IDisposable
             copy.SetData(content.Data);
             var reference = _owner._document.Objects.Add(copy);
             ReplaceXObject(name, reference, operands);
-            _owner._result.AddSource(form);
-            MarkRemoval();
+            if (isRemoval)
+            {
+                _owner._result.AddSource(form);
+                MarkRemoval();
+            }
+            else
+            {
+                HasRecursionRemoved = true;
+            }
         }
 
         private void PaintInlineImage(PdfDictionary inline, PdfString data)
         {
             var bounds = Transform(_state.Ctm, new PdfRectangle(0, 0, 1, 1));
-            if (!_owner.IntersectsAny(bounds))
+            if (_isClippedOut || !_owner.IntersectsAny(bounds))
             {
                 _ops.Add(new ContentOp("BI", [inline], data.Bytes));
                 return;

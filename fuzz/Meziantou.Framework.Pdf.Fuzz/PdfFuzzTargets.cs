@@ -105,7 +105,7 @@ public static class PdfFuzzTargets
 
     private static readonly string[] RedactionTokens =
     [
-        "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
+        "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "/Fm2", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
         "/Span", "BDC", "EMC", "BI", "ID", "EI", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
     ];
 
@@ -1221,7 +1221,8 @@ public static class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is the content of a page with a font, a Type 3 font, an image and a form. The
+    /// The input is the content of a page with a font, a Type 3 font, an image and two forms, one of which paints text
+    /// outside its bounding box and itself. The
     /// document that loses the content of an area is read back, a text that loses nothing has no glyph whose box is in the
     /// area, and the resources that retain removed content are streams.
     /// </summary>
@@ -1239,9 +1240,8 @@ public static class PdfFuzzTargets
             var read = PdfDocument.Open(document.ToByteArray(), ReadOptions);
 
             // The displacements of the removed glyphs are written with a bounded precision: only the glyphs well inside are checked
-            // (a replacement text is a glyph whose box is the union of the boxes of the glyphs it replaces, and a form does
-            // not paint the glyphs outside its bounding box, which the text extraction reads)
-            if (result.RemovedGlyphCount == 0 && data.IndexOf("Span"u8) < 0 && data.IndexOf("Actual"u8) < 0 && data.IndexOf("Do"u8) < 0)
+            // (a replacement text is a glyph whose box is the union of the boxes of the glyphs it replaces)
+            if (result.RemovedGlyphCount == 0 && data.IndexOf("Span"u8) < 0 && data.IndexOf("Actual"u8) < 0)
             {
                 foreach (var glyph in read.Pages[0].ExtractTextLayout().Lines.SelectMany(line => line.Glyphs))
                 {
@@ -1293,6 +1293,17 @@ public static class PdfFuzzTargets
                 [PdfNames.Resources] = new PdfDictionary { [PdfNames.Font] = fonts },
             },
             "BT /F1 10 Tf 10 30 Td (form) Tj ET"u8));
+        var clippedResources = new PdfDictionary { [PdfNames.Font] = fonts };
+        var clippedForm = document.Objects.Add(new PdfStream(
+            new PdfDictionary
+            {
+                [PdfNames.Type] = PdfNames.XObject,
+                [PdfNames.Subtype] = PdfNames.Form,
+                [PdfName.Create("BBox")] = PdfArray.FromNumbers([0, 0, 10, 10]),
+                [PdfNames.Resources] = clippedResources,
+            },
+            "BT /F1 10 Tf 10 30 Td (form) Tj ET /Fm1 Do /Fm2 Do"u8));
+        clippedResources[PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm1")] = form, [PdfName.Create("Fm2")] = clippedForm };
         var image = document.Objects.Add(new PdfStream(
             new PdfDictionary
             {
@@ -1308,7 +1319,7 @@ public static class PdfFuzzTargets
         page.Dictionary[PdfNames.Resources] = new PdfDictionary
         {
             [PdfNames.Font] = fonts,
-            [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm1")] = form, [PdfName.Create("Im1")] = image },
+            [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm1")] = form, [PdfName.Create("Fm2")] = clippedForm, [PdfName.Create("Im1")] = image },
         };
         page.Dictionary[PdfNames.Contents] = document.Objects.Add(new PdfStream(new PdfDictionary(), content));
         return document;
@@ -1326,6 +1337,7 @@ public static class PdfFuzzTargets
             "BT /F2 20 Tf 10 100 Td (SSS) Tj ET 0 0 d0 -500 0 400 400 re f",
             "BT /F1 10 Tf 14 TL 10 150 Td 1 0 -260 (bottom) \" ET",
             "q 1 0 0 1 10 10 cm /Fm1 Do Q q 1 0 0 1 100 100 cm /Fm1 Do Q",
+            "/Fm2 Do q 1 0 0 1 10 10 cm /Fm2 Do Q 500 Ts 1 0 0 1 100 100 cm /Fm2 Do",
             "q 50 0 0 50 0 0 cm /Im1 Do Q 20 20 20 20 re f 0 0 m 200 200 l S",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));

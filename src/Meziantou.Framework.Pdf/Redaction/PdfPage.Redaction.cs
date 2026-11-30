@@ -23,8 +23,9 @@ public sealed partial class PdfPage
     /// </para>
     /// <para>
     /// The glyphs kept stay in place: the displacement of a removed glyph is replaced by a number of a <c>TJ</c> array.
-    /// A form XObject or an image the areas touch is replaced on this page by a redacted copy, so that the other pages that
-    /// paint it are unchanged. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
+    /// A form XObject that loses content or an image the areas touch is replaced on this page by a redacted copy, so that the
+    /// other pages that paint it are unchanged. The text a form clips out of its bounding box is removed too, as the text
+    /// extraction reads it; the paths and images of a form whose bounding box touches no area are not changed. A redacted image is stored again in sRGB (as JPEG when it was JPEG), with the erased pixels
     /// transparent. The replacement texts, alternate descriptions and expansions of the marked-content sequences that lose
     /// content are removed. The content of patterns, soft masks, Type 3 glyphs and the appearances of the annotations that
     /// are kept is not changed.

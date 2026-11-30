@@ -8,8 +8,25 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The zlib datastreams (RFC 1950) of the ZIPS, ZIP and PXR24 compressions (compression notes, sections 4 and 6): one
 /// stream per chunk, which must produce exactly the expected bytes and occupy the whole stored data.
 /// </summary>
+/// <remarks>
+/// The managed <see cref="DeflateInflater"/> decodes a complete datastream that fills the destination and occupies the
+/// whole stored data, which zlib accepts too with the same bytes; zlib decodes the others and reports their errors, as it
+/// did before.
+/// </remarks>
 internal static class ExrZlib
 {
+    /// <summary>Decompresses a complete chunk with the managed decoder.</summary>
+    /// <param name="compressed">The stored data of the chunk.</param>
+    /// <param name="destination">Receives exactly its length of bytes.</param>
+    /// <returns><see langword="false"/> when the datastream is not a complete one that produces exactly the expected bytes and occupies the whole stored data: <paramref name="destination"/> is then undefined.</returns>
+    public static bool TryInflate(ReadOnlySpan<byte> compressed, Span<byte> destination)
+    {
+        var inflater = DeflateInflater.Rent();
+        var status = inflater.DecompressZlib(compressed, destination, out var consumed, out var written);
+        DeflateInflater.Return(inflater);
+        return status == InflateStatus.Done && written == destination.Length && consumed == compressed.Length;
+    }
+
     /// <summary>Decompresses a chunk.</summary>
     /// <param name="compressed">The stored data of the chunk, copied to a buffer of the scope.</param>
     /// <param name="destination">Receives exactly its length of bytes.</param>
@@ -21,6 +38,18 @@ internal static class ExrZlib
     /// <param name="destination">Receives exactly its length of bytes.</param>
     /// <exception cref="InvalidImageContentException">The datastream is malformed, produces another number of bytes, or is followed by other bytes.</exception>
     public static void Inflate(ArraySegment<byte> compressed, Span<byte> destination)
+    {
+        if (!TryInflate(compressed, destination))
+        {
+            InflateWithZlib(compressed, destination);
+        }
+    }
+
+    /// <summary>Decompresses a chunk with zlib, which reports the errors of the datastreams <see cref="TryInflate"/> does not take.</summary>
+    /// <param name="compressed">The stored data of the chunk, in a buffer of the scope.</param>
+    /// <param name="destination">Receives exactly its length of bytes.</param>
+    /// <exception cref="InvalidImageContentException">The datastream is malformed, produces another number of bytes, or is followed by other bytes.</exception>
+    public static void InflateWithZlib(ArraySegment<byte> compressed, Span<byte> destination)
     {
         if (compressed.Count < 6)
             throw ExrFormat.Invalid("the zlib data of a chunk are truncated.");

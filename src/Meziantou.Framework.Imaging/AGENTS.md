@@ -271,7 +271,8 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The
     zlib datastreams of the PNG codec are raw deflate between a header and a trailer written and read by the library
     (`PngZlibStream`, `PngZlibInflater`); the encoder output stays byte-identical to `ZLibStream`
-    (`ZlibDatastreamIsTheOneOfZLibStream`, fuzz target `imaging-png-zlib`).
+    (`ZlibDatastreamIsTheOneOfZLibStream`, fuzz target `imaging-png-zlib`). The decoder inflates with the managed
+    `DeflateInflater` (see "Performance work").
   - FFmpeg 9 misplaces the packed samples (1, 2 and 4 bits) of an APNG frame region that does not start at column 0, even
     on a byte boundary; full-canvas frames are fine. Animations therefore use 8-bit samples at least.
   - FFmpeg's conversion of 8-bit PNG output to `rgba64le` is not exact (errors of a few units): the interoperability
@@ -1185,6 +1186,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - Premultiplied alpha is rejected, never un-premultiplied. The color model 167 that basisu 2 writes for UASTC HDR
     (not in the specification) is `UnsupportedImageFeatureException`.
 - `ZLibStream` reports truncation as a clean end: check that the expected number of bytes was produced.
+- The PNG, OpenEXR (ZIP, ZIPS, PXR24, DWA) and TIFF (Deflate) decoders inflate with the managed `DeflateInflater`
+  (see "Performance work"); the other zlib data (PNG metadata chunks, KTX 2.0, the encoders) still goes through
+  `System.IO.Compression`.
 
 ## Color management
 
@@ -1869,6 +1873,18 @@ thin public types over its `FontFace`.
 ## Performance work
 
 - Remove unnecessary decodes, conversions and copies before micro-optimizing. Profile first and keep the evidence.
+- Inflating was 70% to 99% of the decoding of PNG, OpenEXR ZIP/ZIPS and TIFF Deflate files with the zlib-ng of
+  `System.IO.Compression` (which runs its generic C loop, `inflate_fast_c`, on Arm64). `DeflateInflater` replaces it
+  there (libdeflate's tables and fast loop, `InflateBenchmarks`): it accepts exactly what zlib accepts (the rules of
+  `inflate_table`, at most 286 and 30 codes, no distance before the start; `imaging-inflate-agreement` compares it with
+  zlib-ng on arbitrary input). OpenEXR and TIFF take its result only for a complete datastream that fills the
+  destination (and, for OpenEXR, occupies the whole chunk), which zlib accepts with the same bytes; every other chunk or
+  block goes through zlib as before, so the errors and the blocks zlib accepts that are longer than their rows do not
+  change. The PNG decoder streams its pieces through `PngZlibInflater`, which keeps the bytes of a step a piece holds
+  in part (`DeflateInflater.Decode` restores the bit position and asks for more data), decodes at most 32 KiB ahead
+  and never past the image data (and nothing after the passes of a reduced Adam7 image). Its tables (12 KiB) are cached
+  per thread (`DeflateInflater.Rent`). End to end it is faster than zlib-ng on Arm64, and faster or tied on x64. Time it
+  with a duration (`profile <method> 3`): `<n>x` has no warmup, so short operations may end before tier 1.
 - Scalar kernels are the numerical reference. A vectorized kernel keeps its scalar version (`...Scalar`) and needs a
   test proving identical results (`VectorizedKernelTests`). No fused multiply-add in the DCTs. The resampler and the
   convolver add every tap with a fused multiply-add in the scalar loops (`Math.FusedMultiplyAdd`) and the vector loops

@@ -12,18 +12,18 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// the datastream. The image data of an Apple CgBI file (<see cref="PngSampleFormat.IsAppleCgbi"/>) is a raw deflate
 /// datastream instead of a zlib one: it has no header and no Adler-32 trailer (<see cref="PngZlibInflater"/> inflates
 /// both). Memory is bounded by two scanlines, one expanded row (none when the scanline
-/// bytes already are the source pixels), one compressed piece, one piece of decompressed data and the inflater window,
-/// whatever the image or chunk sizes (the scanlines and the row are those of the widest pass that is decoded); every
-/// buffer is charged to the operation scope as decoder state. The two scanline buffers are swapped after each row instead
-/// of being copied. The inflater is asked for pieces of up to <see cref="InflatedCapacity"/> bytes, never past the size of the image, rather than for each scanline: each call
-/// costs as much as tens of bytes of data.
+/// bytes already are the source pixels), one compressed piece and the window of the inflater (the data of the image and
+/// 1 KiB, at most 96 KiB: <see cref="PngZlibInflater.GetWindowLength"/>), whatever the image or chunk sizes (the scanlines
+/// and the row are those of the widest pass that is decoded); every buffer is charged to the operation scope as decoder
+/// state. The two scanline buffers are swapped after each row instead of being copied. The scanlines are copied from the
+/// window of the inflater, which decodes until it is full.
 /// </para>
 /// <para>
 /// Validation (every failure is <see cref="InvalidImageContentException"/>): invalid zlib data (header, deflate blocks,
 /// Adler-32 mismatch), an invalid filter type, an out-of-range palette index, decompressed data longer than the image
 /// (checked as soon as the last scanline is complete, so the expansion is bounded by the image size), data shorter than the
 /// image, a datastream that does not end (truncated: no final block or no Adler-32 trailer), and bytes after its end
-/// (<see cref="PngZlibInflater"/> describes how each runtime finds the end).
+/// (<see cref="PngZlibInflater"/> knows where the deflate data ends).
 /// </para>
 /// <para>
 /// Scaled decoding: an Adam7 datastream decoded at 1/2, 1/4 or 1/8 of its size stops after the first passes, which hold
@@ -35,7 +35,6 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class PngImageDataDecoder : IDisposable
 {
     private const int FeedCapacity = 32 * 1024;
-    private const int InflatedCapacity = 32 * 1024;
 
     private readonly ImageCodecContext _context;
     private readonly PngSampleFormat _format;
@@ -50,13 +49,8 @@ internal sealed class PngImageDataDecoder : IDisposable
     private PooledBuffer? _previousBuffer;
     private PooledBuffer? _pixelBuffer;
     private PooledBuffer? _feedBuffer;
+    private PooledBuffer? _window;
     private PngZlibInflater? _inflater;
-
-    // Decompressed bytes not yet copied to a scanline: [_inflatedStart, _inflatedEnd)
-    private PooledBuffer? _inflatedBuffer;
-    private int _inflatedStart;
-    private int _inflatedEnd;
-    private long _remainingBytes;
 
     private int _pass = -1;
     private int _passWidth;
@@ -97,13 +91,14 @@ internal sealed class PngImageDataDecoder : IDisposable
         _passCount = interlaced ? PngInterlace.GetPassCountForScale(scaleDenominator) : 1;
         _isPartial = _passCount < (interlaced ? PngInterlace.PassCount : 1);
         var widestPass = 0;
+        var dataLength = 0L;
         for (var pass = 0; pass < _passCount; pass++)
         {
             var (passWidth, passHeight) = GetPassSize(pass);
             if (passWidth > 0)
             {
                 _totalScanlines += passHeight;
-                _remainingBytes += passHeight * (format.GetScanlineLength(passWidth) + 1);
+                dataLength += passHeight * (format.GetScanlineLength(passWidth) + 1);
                 widestPass = Math.Max(widestPass, passWidth);
             }
         }
@@ -125,8 +120,11 @@ internal sealed class PngImageDataDecoder : IDisposable
             }
 
             _feedBuffer = scope.Rent(FeedCapacity, AllocationKind.DecoderState, clear: false);
-            _inflatedBuffer = scope.Rent((int)Math.Min(InflatedCapacity, _remainingBytes), AllocationKind.DecoderState, clear: false);
-            _inflater = new PngZlibInflater(_feedBuffer.RawBuffer, format.IsAppleCgbi);
+            // The data of the image, and one byte more that shows that the data is longer (the data after the passes of a
+            // reduced image is not decoded)
+            var outputLimit = _isPartial ? dataLength : dataLength + 1;
+            _window = scope.Rent(PngZlibInflater.GetWindowLength(outputLimit), AllocationKind.DecoderState, clear: false);
+            _inflater = new PngZlibInflater(_feedBuffer.RawBuffer, _window.RawBuffer, outputLimit, format.IsAppleCgbi);
         }
         catch
         {
@@ -189,25 +187,15 @@ internal sealed class PngImageDataDecoder : IDisposable
         }
 
         var scanline = _scanlineBuffer!.RawBuffer.AsSpan(0, _scanlineLength);
-        var inflated = _inflatedBuffer!.RawBuffer;
         while (_filled < _scanlineLength)
         {
-            if (_inflatedStart == _inflatedEnd)
-            {
-                // Never past the image: what follows it is checked once every scanline was read (EnsureNoExtraData)
-                var read = inflater.Inflate(inflated.AsSpan(0, (int)Math.Min(inflated.Length, _remainingBytes)));
-                if (read == 0)
-                    return false;
+            // Never past the scanline: what follows the image is checked once every scanline was read (EnsureNoExtraData)
+            var inflated = inflater.Inflate(_scanlineLength - _filled);
+            if (inflated.IsEmpty)
+                return false;
 
-                _remainingBytes -= read;
-                _inflatedStart = 0;
-                _inflatedEnd = read;
-            }
-
-            var count = Math.Min(_scanlineLength - _filled, _inflatedEnd - _inflatedStart);
-            inflated.AsSpan(_inflatedStart, count).CopyTo(scanline[_filled..]);
-            _inflatedStart += count;
-            _filled += count;
+            inflated.CopyTo(scanline[_filled..]);
+            _filled += inflated.Length;
         }
 
         _context.CancellationToken.ThrowIfCancellationRequested();
@@ -274,8 +262,8 @@ internal sealed class PngImageDataDecoder : IDisposable
         _inflater = null;
         _feedBuffer?.Dispose();
         _feedBuffer = null;
-        _inflatedBuffer?.Dispose();
-        _inflatedBuffer = null;
+        _window?.Dispose();
+        _window = null;
         _pixelBuffer?.Dispose();
         _pixelBuffer = null;
         _previousBuffer?.Dispose();
@@ -308,8 +296,7 @@ internal sealed class PngImageDataDecoder : IDisposable
     private void EnsureNoExtraData()
     {
         // The image is complete: the zlib datastream may only end (Adler-32 trailer), never produce more bytes
-        Span<byte> probe = stackalloc byte[1];
-        if (_inflater!.Inflate(probe) != 0)
+        if (!_inflater!.Inflate(1).IsEmpty)
             throw Invalid("The PNG image data decompresses to more bytes than the image needs.");
 
         // A finished inflater stops reading its source: unread pushed bytes follow the end of the zlib datastream

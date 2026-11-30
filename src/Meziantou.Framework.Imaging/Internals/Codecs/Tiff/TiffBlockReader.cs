@@ -513,13 +513,16 @@ internal sealed class TiffBlockReader : IDisposable
     /// <param name="workspace">The working memory of the decompression.</param>
     private void Inflate(ReadOnlySpan<byte> compressed, PooledBuffer? copy, Span<byte> destination, int index, Workspace workspace)
     {
+        // The managed decoder takes a complete datastream that fills the block exactly, which zlib accepts too with the
+        // same bytes; zlib decodes the other blocks (longer data, malformed or truncated data), as it did before
+        if (workspace.GetInflater().DecompressZlib(compressed, destination, out _, out var written) == InflateStatus.Done && written == destination.Length)
+            return;
+
 #if NET11_0_OR_GREATER
         if (TryInflate(compressed, destination, workspace))
             return;
 
         // The stream path defines the errors: it reads the block again and reports how it fails
-#else
-        _ = workspace;
 #endif
         if (copy is not null)
         {
@@ -997,7 +1000,7 @@ internal sealed class TiffBlockReader : IDisposable
 
     /// <summary>
     /// The working memory of the decoding of one block at a time: the rows of the block, its YCbCr data units, the change
-    /// lists of fax rows, the row of the floating-point predictor, and the LZW and Deflate decoders. The reader rents it as
+    /// lists of fax rows, the row of the floating-point predictor, and the LZW and Deflate decoders (the zlib decoder of the blocks the managed one does not take is created when one needs it). The reader rents it as
     /// its blocks need it; each worker of a page has one, which <see cref="Prepare"/> rents whole on the calling thread.
     /// </summary>
     public sealed class Workspace : IDisposable
@@ -1008,6 +1011,7 @@ internal sealed class TiffBlockReader : IDisposable
         private PooledBuffer? _changes;
         private PooledBuffer? _predictorRow;
         private TiffLzwDecoder? _lzw;
+        private DeflateInflater? _inflater;
 #if NET11_0_OR_GREATER
         private ZLibDecoder? _zlib;
 #endif
@@ -1047,12 +1051,10 @@ internal sealed class TiffBlockReader : IDisposable
                 _ = GetLzw();
             }
 
-#if NET11_0_OR_GREATER
             if (page.IsDeflate)
             {
-                _ = GetZLib();
+                _ = GetInflater();
             }
-#endif
         }
 
         /// <summary>Gets the rows of a block.</summary>
@@ -1094,6 +1096,9 @@ internal sealed class TiffBlockReader : IDisposable
         public ZLibDecoder GetZLib() => _zlib ??= new ZLibDecoder();
 #endif
 
+        /// <summary>Gets the managed decoder of the Deflate blocks.</summary>
+        public DeflateInflater GetInflater() => _inflater ??= DeflateInflater.Rent();
+
         public void Dispose()
         {
             _block?.Dispose();
@@ -1110,6 +1115,11 @@ internal sealed class TiffBlockReader : IDisposable
             _predictorRow = null;
             _lzw?.Dispose();
             _lzw = null;
+            if (_inflater is { } inflater)
+            {
+                _inflater = null;
+                DeflateInflater.Return(inflater);
+            }
         }
     }
 

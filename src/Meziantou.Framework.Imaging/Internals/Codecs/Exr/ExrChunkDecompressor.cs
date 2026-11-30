@@ -290,15 +290,18 @@ internal sealed class ExrChunkDecompressor : IDisposable
 
     private void Inflate(ReadOnlySpan<byte> stored, ArraySegment<byte> storedArray, Span<byte> destination)
     {
+        if (ExrZlib.TryInflate(stored, destination))
+            return;
+
         if (storedArray.Array is not null)
         {
-            ExrZlib.Inflate(storedArray, destination);
+            ExrZlib.InflateWithZlib(storedArray, destination);
             return;
         }
 
-        // The zlib stream reads a buffer
+        // The zlib stream (which reports the errors) reads a buffer
         using var copy = _scope.Rent(stored.Length, AllocationKind.DecoderState, clear: false);
         stored.CopyTo(copy.Span);
-        ExrZlib.Inflate(copy, destination);
+        ExrZlib.InflateWithZlib(new ArraySegment<byte>(copy.RawBuffer, 0, copy.Length), destination);
     }
 }

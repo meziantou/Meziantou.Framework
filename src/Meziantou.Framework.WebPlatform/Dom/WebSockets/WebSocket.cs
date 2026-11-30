@@ -416,6 +416,9 @@ public sealed class WebSocket : EventTarget
         ReadyState = Closed;
         RemoveFromActiveWebSockets();
         UpdateOperation();
+
+        // The task of the Close frame may never run: the peer must not wait for it, as the Close frame may be sent after a message
+        _flowControl?.OnCloseFrameProcessed();
         _ = CloseAndDisposeAsync(connection, rawConnection, sendCloseFrame);
 
         static async Task CloseAndDisposeAsync(NetWebSocket connection, Stream rawConnection, bool sendCloseFrame)
@@ -691,8 +694,19 @@ public sealed class WebSocket : EventTarget
                     // A Close frame without status code is reported as a normal closure
                     var status = observer.LastCloseFrameHasStatusCode ? webSocket.CloseStatus : null;
                     var description = webSocket.CloseStatusDescription;
-                    _eventLoop!.QueueTask(() => OnCloseFrameReceived(webSocket, status, description));
-                    _flowControl?.OnCloseFrameQueued();
+                    _eventLoop!.QueueTask(() =>
+                    {
+                        // The connection is told once the task has run: the peer may otherwise read a message while the event loop
+                        // is sending it, so that its transmission completes synchronously, before this task
+                        try
+                        {
+                            OnCloseFrameReceived(webSocket, status, description);
+                        }
+                        finally
+                        {
+                            _flowControl?.OnCloseFrameProcessed();
+                        }
+                    });
                     return;
                 }
 
@@ -1151,6 +1165,9 @@ internal interface IWebSocketReceiveFlowControl
     /// <summary>The WebSocket stops (true) or resumes (false) reading the connection.</summary>
     void SetReceivePaused(bool paused);
 
-    /// <summary>Called once the task that processes the Close frame of the server is queued: the tasks of the later events run after it.</summary>
-    void OnCloseFrameQueued();
+    /// <summary>
+    /// Called once the task that processes the Close frame of the server has run, or will not (the WebSocket disappeared): the
+    /// messages that are being sent no longer change how the connection is closed.
+    /// </summary>
+    void OnCloseFrameProcessed();
 }

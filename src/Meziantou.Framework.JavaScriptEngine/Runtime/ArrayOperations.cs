@@ -121,6 +121,10 @@ internal static class ArrayOperations
         if (TryGetDenseElement(obj, index, out value))
             return true;
 
+        // 2^32 - 1 is not an array index
+        if (obj is JsHostObject host && (ulong)index < uint.MaxValue && host.TryGetIndexedValue((uint)index, out value))
+            return true;
+
         var key = Key(index);
         if (!obj.HasProperty(key))
             return false;

@@ -390,6 +390,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         protected virtual bool PreventExtensionsCore() => throw null;
         protected virtual bool SetCore(Meziantou.Framework.JavaScriptEngine.JsPropertyKey key, Meziantou.Framework.JavaScriptEngine.JsValue value, Meziantou.Framework.JavaScriptEngine.JsValue receiver) => throw null;
         protected virtual bool SetPrototypeOfCore(Meziantou.Framework.JavaScriptEngine.JsObject? prototype) => throw null;
+        protected virtual bool TryGetIndexedValueCore(uint index, out Meziantou.Framework.JavaScriptEngine.JsValue value) => throw null;
     }
 
     [System.AttributeUsage(System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false, Inherited = false)]

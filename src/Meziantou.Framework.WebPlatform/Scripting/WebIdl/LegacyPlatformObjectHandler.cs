@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
@@ -95,6 +96,29 @@ internal sealed class LegacyPlatformObjectHandler<TAdapter, TValue>(WebIdlRealm<
             return TryGetIndexedProperty(Target(realm, obj), index, out descriptor);
 
         descriptor = default;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetIndexedValue(object target, uint index, [NotNullWhen(true)] out TValue? value)
+    {
+        if (legacy is { Length: { } length, IndexedGetter: { } getter })
+        {
+            try
+            {
+                if (index < length(target))
+                {
+                    value = getter(realm, target, index);
+                    return true;
+                }
+            }
+            catch (Exception ex) when (!Adapter.TryGetThrownValue(ex, out _))
+            {
+                throw realm.ToJsException(ex);
+            }
+        }
+
+        value = null;
         return false;
     }
 

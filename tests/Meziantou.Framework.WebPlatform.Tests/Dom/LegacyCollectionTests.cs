@@ -24,6 +24,23 @@ public sealed class LegacyCollectionTests
         Assert.Equal(["foo", "bar"], all.GetSupportedPropertyNames());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(500)]
+    public void DomTokenList_IgnoresDuplicatesAndKeepsOrder(int count)
+    {
+        var tokens = Enumerable.Range(0, count).Select(i => "t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p></p>");
+        var element = document.QuerySelector("p")!;
+        element.ClassName = string.Join(" \t", tokens.Concat(tokens.Reverse()).Append("T0"));
+
+        Assert.Equal([.. tokens, "T0"], element.ClassList);
+        Assert.Same(element, document.GetElementsByClassName(element.ClassName)[0u]);
+    }
+
     [Fact]
     public void HtmlCollection_Live()
     {

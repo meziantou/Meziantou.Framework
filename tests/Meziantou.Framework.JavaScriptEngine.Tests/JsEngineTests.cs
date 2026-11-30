@@ -604,6 +604,28 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void HostObjectsCanReturnTheValuesOfTheirElements()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var prototype = realm.Execute("({ length: 4, 2: 'hidden', 3: 'inherited' })").AsObject();
+        var list = new IndexedListHostObject(prototype, ["a", "b", "c"]) { ReadsIndexedValues = true };
+        realm.GlobalObject.SetProperty("list", list);
+
+        Assert.Equal("a,c,inherited,undefined", realm.Execute("[list[0], list['2'], list[3], String(list[4294967295])].join()").AsString());
+        Assert.Equal(2, list.IndexedValueReads);
+
+        // The [[HasProperty]] and the [[Get]] of each element are one call, and the inherited elements are still found
+        Assert.Equal("1,3,-1", realm.Execute("['b', 'inherited', 'z'].map(value => Array.prototype.indexOf.call(list, value)).join()").AsString());
+        Assert.Equal(2 + 2 + 3 + 3, list.IndexedValueReads);
+        Assert.Equal("abcinherited", realm.Execute("Array.prototype.join.call(list, '')").AsString());
+        Assert.Equal("a", realm.Execute("Reflect.get(list, 0, {})").AsString());
+        Assert.Equal("a", realm.Execute("Object.create(list)[0]").AsString());
+        Assert.Equal(0, list.NonIndexCalls);
+    }
+
+    [Fact]
     public void HostObjectsCanBeCallable()
     {
         using var engine = new JsEngine();
@@ -4082,6 +4104,22 @@ public sealed class JsEngineTests
         }
 
         public int NonIndexCalls { get; private set; }
+
+        public bool ReadsIndexedValues { get; init; }
+
+        public int IndexedValueReads { get; private set; }
+
+        protected override bool TryGetIndexedValueCore(uint index, out JsValue value)
+        {
+            if (ReadsIndexedValues && index < _items.Count)
+            {
+                IndexedValueReads++;
+                value = _items[(int)index];
+                return true;
+            }
+
+            return base.TryGetIndexedValueCore(index, out value);
+        }
 
         protected override bool GetOwnPropertyCore(JsPropertyKey key, out JsPropertyDescriptor descriptor)
         {

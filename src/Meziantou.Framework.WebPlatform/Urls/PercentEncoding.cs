@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Encodings;
@@ -19,6 +20,8 @@ internal enum PercentEncodeSet
 
 internal static class PercentEncoding
 {
+    private const int StackBufferLength = 256;
+
     private static ReadOnlySpan<byte> HexDigits => "0123456789ABCDEF"u8;
 
     /// <summary>Returns true when the code point is in the percent-encode set.</summary>
@@ -142,21 +145,55 @@ internal static class PercentEncoding
     /// <summary>https://url.spec.whatwg.org/#percent-decode</summary>
     public static byte[] PercentDecode(ReadOnlySpan<byte> input)
     {
-        var output = new List<byte>(input.Length);
-        for (var i = 0; i < input.Length; i++)
+        if (!input.Contains((byte)'%'))
+            return input.ToArray();
+
+        byte[]? rented = null;
+        var buffer = input.Length <= StackBufferLength ? stackalloc byte[StackBufferLength] : (rented = ArrayPool<byte>.Shared.Rent(input.Length));
+        try
         {
-            var value = input[i];
-            if (value == '%' && i + 2 < input.Length && char.IsAsciiHexDigit((char)input[i + 1]) && char.IsAsciiHexDigit((char)input[i + 2]))
+            return buffer[..PercentDecode(input, buffer)].ToArray();
+        }
+        finally
+        {
+            Return(rented);
+        }
+    }
+
+    /// <summary>https://url.spec.whatwg.org/#percent-decode</summary>
+    /// <param name="input">The bytes to decode.</param>
+    /// <param name="output">
+    /// The buffer of the decoded bytes, at least as long as <paramref name="input"/>. It can be the same memory as
+    /// <paramref name="input"/>: a byte is never overwritten before it is read.
+    /// </param>
+    /// <returns>The number of decoded bytes.</returns>
+    public static int PercentDecode(ReadOnlySpan<byte> input, Span<byte> output)
+    {
+        var length = 0;
+        while (true)
+        {
+            var index = input.IndexOf((byte)'%');
+            if (index < 0)
             {
-                output.Add((byte)((HexValue(input[i + 1]) << 4) | HexValue(input[i + 2])));
-                i += 2;
-                continue;
+                input.CopyTo(output[length..]);
+                return length + input.Length;
             }
 
-            output.Add(value);
-        }
+            input[..index].CopyTo(output[length..]);
+            length += index;
+            if (index + 2 < input.Length && char.IsAsciiHexDigit((char)input[index + 1]) && char.IsAsciiHexDigit((char)input[index + 2]))
+            {
+                output[length] = (byte)((HexValue(input[index + 1]) << 4) | HexValue(input[index + 2]));
+                input = input[(index + 3)..];
+            }
+            else
+            {
+                output[length] = (byte)'%';
+                input = input[(index + 1)..];
+            }
 
-        return [.. output];
+            length++;
+        }
 
         static int HexValue(byte c) => c switch
         {
@@ -167,5 +204,30 @@ internal static class PercentEncoding
     }
 
     /// <summary>https://url.spec.whatwg.org/#string-percent-decode</summary>
-    public static byte[] PercentDecode(string input) => PercentDecode(Encoding.UTF8.GetBytes(input));
+    public static byte[] PercentDecode(string input)
+    {
+        if (!input.Contains('%', StringComparison.Ordinal))
+            return Encoding.UTF8.GetBytes(input);
+
+        byte[]? rented = null;
+        var byteCount = Encoding.UTF8.GetByteCount(input);
+        var buffer = byteCount <= StackBufferLength ? stackalloc byte[StackBufferLength] : (rented = ArrayPool<byte>.Shared.Rent(byteCount));
+        try
+        {
+            var bytes = buffer[..Encoding.UTF8.GetBytes(input, buffer)];
+            return bytes[..PercentDecode(bytes, bytes)].ToArray();
+        }
+        finally
+        {
+            Return(rented);
+        }
+    }
+
+    private static void Return(byte[]? rented)
+    {
+        if (rented is not null)
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
 }

@@ -438,7 +438,7 @@ internal static class YamlSourceEditor
                 return;
 
             case YamlMapping mapping:
-                if (!ReferenceEquals(mapping.MappingStart, snapshot.Header))
+                if (!ReferenceEquals(mapping.MappingStart, snapshot.Header) || HasChangedMissingValue(mapping, source))
                 {
                     ReplaceNode(node, source, inFlow, edits);
                     return;
@@ -498,6 +498,23 @@ internal static class YamlSourceEditor
         }
     }
 
+    // Whether the value of an entry without ':' changed, such as an explicit key alone: there is no place in the text for
+    // the value, whose location is the end of the key
+    private static bool HasChangedMissingValue(YamlMapping mapping, string source)
+    {
+        for (var i = 0; i < mapping.Count; i++)
+        {
+            if (mapping[i].Value is YamlValue { AliasStart: null } value && SnapshotOf(value) is { } snapshot && !ReferenceEquals(value.Scalar, snapshot.Header))
+            {
+                var start = snapshot.Start.Index;
+                if (start == snapshot.End.Index && start > 0 && source[start - 1] is not (':' or ' ' or '\t' or '\n' or '\r'))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool SameItems(YamlSequence sequence, YamlNodeSnapshot snapshot)
     {
         var items = snapshot.Items!;
@@ -536,13 +553,24 @@ internal static class YamlSourceEditor
         if (keys.Length == 0 || snapshot.End.Index <= snapshot.Start.Index)
             return false;
 
-        // Every original entry starts its own line, at the indentation of the mapping
+        // Every original key starts its own line, at the same column. An entry starts at its key, or at the '?' on a line
+        // before its key.
         var column = ColumnOf(source, StartOf(keys[0]));
-        foreach (var key in keys)
+        var entryStarts = new int[keys.Length];
+        var previousEnd = snapshot.Start.Index;
+        for (var k = 0; k < keys.Length; k++)
         {
-            if (key.AliasStart is not null || !StartsLine(source, StartOf(key).Index) || ColumnOf(source, StartOf(key)) != column)
+            var key = keys[k];
+            var keyStart = StartOf(key).Index;
+            if (key.AliasStart is not null || !StartsLine(source, keyStart) || ColumnOf(source, StartOf(key)) != column)
                 return false;
+
+            entryStarts[k] = EntryStart(source, previousEnd, keyStart);
+            previousEnd = Math.Max(previousEnd, ValueEnd(keys, values, k));
         }
+
+        // The indentation of the mapping: a '?' can be at the left of the key on the next line
+        var entryColumn = entryStarts[0] == StartOf(keys[0]).Index ? column : ColumnOf(source, entryStarts[0]);
 
         var originalIndexes = new int[mapping.Count];
         var isKept = new bool[keys.Length];
@@ -567,7 +595,21 @@ internal static class YamlSourceEditor
         {
             if (!isKept[k])
             {
-                edits.Add(new Edit(LineStart(source, StartOf(keys[k]).Index), EntryEnd(source, keys, values, k), ""));
+                // The '?' of the first entry of a nested mapping can follow the indicator of its parent, which stays. Without
+                // any line, the mapping would be read as a null.
+                var isKeyOnNextLine = entryStarts[k] != StartOf(keys[k]).Index;
+                if (isKeyOnNextLine && (mapping.Count == 0 || !StartsLine(source, entryStarts[k])))
+                    return false;
+
+                // A block scalar that keeps its last line breaks ends at the start of the next line, which can be the '?' of
+                // the next entry
+                var end = ValueEnd(keys, values, k);
+                if (!isKeyOnNextLine || source[end - 1] is not ('\n' or '\r'))
+                {
+                    end = NextLineStart(source, end);
+                }
+
+                edits.Add(new Edit(LineStart(source, entryStarts[k]), end, ""));
             }
         }
 
@@ -579,13 +621,16 @@ internal static class YamlSourceEditor
             var k = originalIndexes[i];
             if (k < 0)
             {
-                pending.Append(' ', column).Append(EmitEntry(key, value, column)).Append('\n');
+                pending.Append(' ', entryColumn).Append(EmitEntry(key, value, entryColumn)).Append('\n');
                 continue;
             }
 
             if (pending.Length > 0)
             {
-                var position = LineStart(source, StartOf(keys[k]).Index);
+                if (!StartsLine(source, entryStarts[k]))
+                    return false;
+
+                var position = LineStart(source, entryStarts[k]);
                 edits.Add(new Edit(position, position, pending.ToString()));
                 pending.Clear();
             }
@@ -850,10 +895,37 @@ internal static class YamlSourceEditor
 
     private static Mark EndOf(YamlNode node) => SnapshotOf(node)!.End;
 
-    private static int EntryEnd(string source, YamlNode[] keys, YamlNode?[] values, int index)
+    // The end of an entry: the one of its value, or of its key when it has no value
+    private static int ValueEnd(YamlNode[] keys, YamlNode?[] values, int index)
     {
-        var end = SnapshotOf(values[index]) is { } value ? Math.Max(value.End.Index, EndOf(keys[index]).Index) : EndOf(keys[index]).Index;
-        return NextLineStart(source, end);
+        var keyEnd = EndOf(keys[index]).Index;
+        return SnapshotOf(values[index]) is { } value ? Math.Max(value.End.Index, keyEnd) : keyEnd;
+    }
+
+    // The start of an entry: the last '?' on a line between the end of the previous entry and the key, or the start of the
+    // key when there is none. The text between them is made of white spaces, comments, indicators and node properties.
+    private static int EntryStart(string source, int previousEnd, int keyStart)
+    {
+        var result = keyStart;
+        if (!source.AsSpan(previousEnd, Math.Max(0, keyStart - previousEnd)).Contains('?'))
+            return result;
+
+        for (var i = previousEnd; i < keyStart; i++)
+        {
+            var isTokenStart = i == 0 || IsSeparation(source[i - 1]);
+            if (isTokenStart && source[i] == '#')
+            {
+                i = NextLineStart(source, i) - 1;
+            }
+            else if (source[i] == '?' && isTokenStart && IsSeparation(source[i + 1]))
+            {
+                result = i;
+            }
+        }
+
+        return result;
+
+        static bool IsSeparation(char c) => c is ' ' or '\t' or '\n' or '\r' or ByteOrderMark;
     }
 
     private static bool StartsLine(string source, int index) => source.AsSpan(LineStart(source, index), index - LineStart(source, index)).IsWhiteSpace();
@@ -868,6 +940,12 @@ internal static class YamlSourceEditor
             return mark.Column;
 
         return prefix.Length - prefix.Count(ByteOrderMark);
+    }
+
+    private static int ColumnOf(string source, int index)
+    {
+        var lineStart = LineStart(source, index);
+        return index - lineStart - source.AsSpan(lineStart, index - lineStart).Count(ByteOrderMark);
     }
 
     private static int LineStart(string source, int index)

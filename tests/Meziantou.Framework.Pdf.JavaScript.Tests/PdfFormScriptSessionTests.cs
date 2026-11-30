@@ -133,6 +133,100 @@ public sealed class PdfFormScriptSessionTests
     }
 
     [Fact]
+    public void AFieldAssignedSeveralTimesIsOneChange()
+    {
+        var document = CreateOrderForm();
+        document.Form.FindField("Notes")!.Value = "initial";
+        SetActions(document.Form.FindField("Notes")!, format: "app.alert('Notes ' + event.value); event.value = '<' + event.value + '>';");
+        SetActions(document.Form.FindField("Date")!, validate: "this.getField('Notes').value = 'first'; this.getField('Quantity').value = 1; this.getField('Notes').value = 'second'; this.getField('Date').value = 'temporary';", format: "app.alert('Date ' + event.value);");
+        SetActions(document.Form.FindField("Total")!, calculate: "this.getField('Total').value = 'intermediate'; this.getField('Notes').value = 'third'; event.value = 'total';", format: "app.alert('Total ' + event.value);");
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Date", "today");
+
+        Assert.True(result.IsAccepted);
+        Assert.Equal(
+            [("Notes", "initial", "third", "<third>"), ("Quantity", null, "1", null), ("Date", null, "today", "today"), ("Total", null, "total", "total"), ("Tax", null, "0", "0.0%")],
+            result.Changes.Select(change => (change.Field.FullName, change.OldValue, change.NewValue, change.DisplayText)));
+        Assert.Equal(["Notes third", "Date today", "Total total"], result.Diagnostics.Select(diagnostic => diagnostic.Message));
+        Assert.Contains("(<third>) Tj", GetAppearance(document.Form.FindField("Notes")!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFieldAssignedByFormatScriptsIsOneChange()
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Notes")!, format: "app.alert('Notes'); this.getField('Date').value = 'a'; this.getField('Date').value = 'b'; this.getField('Notes').value = 'changed';");
+        SetActions(document.Form.FindField("Date")!, format: "app.alert('Date');");
+        document.Form.Dictionary![PdfName.Create("CO")] = null;
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Notes", "value");
+
+        // The format scripts run for the fields that changed before them: Date is not formatted
+        Assert.Equal([("Notes", null, "changed", "value"), ("Date", null, "b", null)], result.Changes.Select(change => (change.Field.FullName, change.OldValue, change.NewValue, change.DisplayText)));
+        Assert.Equal(["Notes"], result.Diagnostics.Select(diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void AFieldSetSeveralTimesByTheHostIsOneChange()
+    {
+        var document = CreateOrderForm();
+        SetActions(document.Form.FindField("Notes")!, format: "app.alert(event.value);");
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValues([new("Notes", "a"), new("Notes", "b"), new("Notes", "c")]);
+
+        Assert.Equal([("Notes", null, "c")], result.Changes.Where(change => change.Field.FullName == "Notes").Select(change => (change.Field.FullName, change.OldValue, change.NewValue)));
+        Assert.Equal(["c"], result.Diagnostics.Select(diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void ANestedFieldAssignedSeveralTimesIsOneChange()
+    {
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A4);
+        var source = document.Form.AddTextField(page, "Source", new PdfRectangle(50, 780, 200, 800));
+        var street = document.Form.AddTextField(page, "Person.Address.Street", new PdfRectangle(50, 750, 200, 770));
+        var city = document.Form.AddTextField(page, "Person.Address.City", new PdfRectangle(50, 720, 200, 740));
+        SetActions(source, validate: "for (var i = 1; i <= 3; i++) { this.getField('Person.Address.Street').value = 's' + i; this.getField('Person.Address.City').value = 'c' + i; }");
+        SetActions(street, format: "app.alert(event.value);");
+        SetActions(city, format: "app.alert(event.value);");
+        document = PdfDocument.Open(document.ToByteArray());
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Source", "x");
+
+        Assert.Equal(
+            [("Person.Address.Street", null, "s3"), ("Person.Address.City", null, "c3"), ("Source", null, "x")],
+            result.Changes.Select(change => (change.Field.FullName, change.OldValue, change.NewValue)));
+        Assert.Equal(["s3", "c3"], result.Diagnostics.Select(diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void AFieldWhoseValueReturnsToTheOriginalIsFormatted()
+    {
+        var document = CreateOrderForm();
+        document.Form.FindField("Notes")!.Value = "initial";
+        SetActions(document.Form.FindField("Notes")!, format: "event.value = '<' + event.value + '>';");
+        SetActions(document.Form.FindField("Date")!, validate: "this.getField('Notes').value = 'temporary'; this.getField('Notes').value = 'initial';");
+        using var scripts = document.Form.CreateScriptSession();
+
+        var result = scripts.SetValue("Date", "today");
+
+        // The assignments rewrote the appearance of the field
+        var change = Assert.Single(result.Changes, change => change.Field.FullName == "Notes");
+        Assert.Equal(("initial", "initial", "<initial>"), (change.OldValue, change.NewValue, change.DisplayText));
+        Assert.Contains("(<initial>) Tj", GetAppearance(change.Field), StringComparison.Ordinal);
+    }
+
+    private static string GetAppearance(PdfFormField field)
+    {
+        var appearance = field.Dictionary.Get<PdfDictionary>(PdfName.Create("AP"))!.Get<PdfStream>(PdfName.Create("N"))!;
+        return System.Text.Encoding.Latin1.GetString(appearance.GetDecodedData());
+    }
+
+    [Fact]
     public void SettingTheSameValueKeepsTheFormattedAppearance()
     {
         var document = CreateOrderForm();

@@ -1,4 +1,5 @@
 using Meziantou.Framework.JavaScriptEngine;
+using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.JavaScript;
 
@@ -32,7 +33,8 @@ public sealed class PdfFormScriptSession : IDisposable
     private readonly JsValue _makeEvent;
     private readonly Dictionary<string, JsValue> _compiled = new(StringComparer.Ordinal);
     private List<PdfFormScriptDiagnostic> _diagnostics = [];
-    private Dictionary<PdfFormField, PdfFormFieldChange>? _changes;
+    // By field dictionary: each read of the fields of the form creates other PdfFormField instances
+    private Dictionary<PdfDictionary, PdfFormFieldChange>? _changes;
     private List<PdfFormFieldChange>? _changeOrder;
     private PdfFormScriptEvent _currentEvent;
     private string? _currentField;
@@ -221,7 +223,7 @@ public sealed class PdfFormScriptSession : IDisposable
     private void BeginOperation()
     {
         _diagnostics = [];
-        _changes = [];
+        _changes = new(ReferenceEqualityComparer.Instance);
         _changeOrder = [];
     }
 
@@ -390,14 +392,14 @@ public sealed class PdfFormScriptSession : IDisposable
         if (_changes is null || string.Equals(old, current, StringComparison.Ordinal))
             return;
 
-        if (_changes.TryGetValue(field, out var change))
+        if (_changes.TryGetValue(field.Dictionary, out var change))
         {
             change.NewValue = current;
         }
         else
         {
             change = new PdfFormFieldChange(field, old, current, displayText);
-            _changes.Add(field, change);
+            _changes.Add(field.Dictionary, change);
             _changeOrder!.Add(change);
         }
     }

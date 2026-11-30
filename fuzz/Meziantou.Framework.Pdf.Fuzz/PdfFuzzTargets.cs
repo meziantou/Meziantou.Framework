@@ -1799,7 +1799,8 @@ public static class PdfFuzzTargets
     /// <summary>
     /// The input is three scripts (the keystroke script of A, the calculation script of B, a document-level script),
     /// separated by NUL characters. A session with tight limits runs them on a form of two fields: no exception of the
-    /// host escapes, and the failures of the scripts are diagnostics.
+    /// host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
+    /// last value.
     /// </summary>
     private static void FormScripts(ReadOnlySpan<byte> data)
     {
@@ -1824,9 +1825,20 @@ public static class PdfFuzzTargets
         using var session = JavaScript.PdfInteractiveFormScriptExtensions.CreateScriptSession(document.Form, options);
         var result = session.SetValue("A", "12");
         FuzzAssert.True(result.IsAccepted || result.Changes.All(change => change.Field.FullName != "A"), "A rejected value changed the field");
-        session.SetValues([new("A", "1,5"), new("B", "x")]);
-        session.Recalculate();
+        CheckChanges(result);
+        CheckChanges(session.SetValues([new("A", "1,5"), new("B", "x"), new("A", "2")]));
+        CheckChanges(session.Recalculate());
         FuzzAssert.Equal(2, PdfDocument.Open(document.ToByteArray()).Form.GetFields().Count, "The form lost fields");
+
+        static void CheckChanges(JavaScript.PdfFormScriptResult result)
+        {
+            var dictionaries = new HashSet<Objects.PdfDictionary>(ReferenceEqualityComparer.Instance);
+            foreach (var change in result.Changes)
+            {
+                FuzzAssert.True(dictionaries.Add(change.Field.Dictionary), "A field is twice in the changes");
+                FuzzAssert.Equal(change.Field.Value ?? "", change.NewValue ?? "", "The new value of a change is not the value of its field");
+            }
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetFormScriptSeeds()
@@ -1835,6 +1847,7 @@ public static class PdfFuzzTargets
         yield return FuzzSeed.FromText("custom", "event.value = event.value + '0';\0event.value = this.getField('A').value * rate;\0var rate = 3;");
         yield return FuzzSeed.FromText("reject", "event.rc = false; app.alert('no');\0this.submitForm(); app.launchURL('x');");
         yield return FuzzSeed.FromText("limits", "while (true) {}\0function f() { return f(); } f();\0throw new Error('x');");
+        yield return FuzzSeed.FromText("assignments", "for (var i = 0; i < 5; i++) { this.getField('B').value = i; }\0for (var i = 0; i < 5; i++) { this.getField('A').value = i; this.getField('B').value = 'b' + i; } event.value = 'x';");
         yield return FuzzSeed.FromText("dates", "AFDate_KeystrokeEx('yyyy-mm-dd');\0event.value = util.printd('mmmm d, yyyy', util.scand('yyyy-mm-dd', '2026-03-01')) + util.printf('%,0.2f', 1234.5);");
     }
 

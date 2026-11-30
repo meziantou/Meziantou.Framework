@@ -174,6 +174,11 @@ store a page exactly or reject it with an [UnsupportedImageFeatureException](cre
   as separated pages (`PhotometricInterpretation` 5, `InkSet` 1) with `PixelLayout = Auto` and a lossless compression.
   An untyped load, and a page with alpha, need [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts the page to RGB.
   See [Color management](../09-Color/03-ColorManagement.md#keep-cmyk-images).
+- Associated (premultiplied) alpha (`ExtraSamples` 1) is rejected with an
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), as an unspecified extra sample (0) and more than one extra
+  sample are: only unassociated alpha (2) is read.
+- Horizontal differencing (`Predictor` 2) of floating-point samples, which `tiffcp -c lzw:2` writes for them, is rejected
+  the same way: only the floating-point predictor (3) is read for these samples.
 - CIE L\*a\*b\* pages (`CIELab`, `ITULab`, and 8-bit `ICCLab`) load only with
   [ImageDecodeOptions.CieLabConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CieLabConversion), which converts their colors, relative to the
   `WhitePoint` of the page (D50 without one), to an RGB profile, sRGB by default. Colors outside its gamut are

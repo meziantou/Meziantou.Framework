@@ -16,14 +16,18 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// Embedded payloads are decoded to the pixel format of the animation, which is at least as wide as each of them, so that
 /// step never narrows a sample or drops alpha; the caller's request (a typed load, a background color) is applied once,
-/// by the sink of the animation. A color profile inside a PNG payload has no place in an animation whose frames may each
-/// have their own, so it is not retained.
+/// by the sink of the animation.
+/// </para>
+/// <para>
+/// The color profile of the PNG payloads is the profile of the animation when every decoded frame has the same one, byte for
+/// byte. An animation has a single profile: frames whose profiles differ (a frame without profile, such as a DIB, differs
+/// from one that has a profile) are rejected, unless
+/// <see cref="PixelConversionOptions.DiscardIncompatibleColorProfile"/> lets the decoder drop the profiles. The same
+/// option applies to a grayscale profile, which cannot label the color pixels of an animated cursor.
 /// </para>
 /// </remarks>
 internal static class AniDecoder
 {
-    private static readonly PixelConversionOptions EmbeddedConversion = new() { DiscardIncompatibleColorProfile = true };
-
     /// <summary>Decodes the animation.</summary>
     /// <param name="structure">The validated structure.</param>
     /// <param name="request">The requested representation and selection.</param>
@@ -35,8 +39,12 @@ internal static class AniDecoder
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var pixelFormat = structure.PixelFormat;
-        var embeddedRequest = new ImageDecodeRequest(pixelFormat, FrameLimit: null, EmbeddedConversion) { IsEmbeddedPayload = true };
+        var discardsProfile = request.Conversion.DiscardIncompatibleColorProfile;
+        var embeddedConversion = new PixelConversionOptions { DiscardIncompatibleColorProfile = discardsProfile };
+        var embeddedRequest = new ImageDecodeRequest(pixelFormat, FrameLimit: null, embeddedConversion) { IsEmbeddedPayload = true };
         using var sink = DecodedFrameSink.Create(context, request, ImageFormat.Ani, structure.Canvas, pixelFormat, pixelFormat, iccProfile: null);
+        IccProfile? profile = null;
+        var profilesDiffer = false;
         for (var step = 0; step < structure.StepCount; step++)
         {
             var frame = structure.GetFrame(step);
@@ -47,7 +55,19 @@ internal static class AniDecoder
             }
             else
             {
-                DecodeFrame(frame, sink, embeddedRequest, context);
+                var frameProfile = DecodeFrame(frame, sink, embeddedRequest, context);
+                if (step == 0)
+                {
+                    profile = frameProfile;
+                }
+                else if (!HasSameContent(profile, frameProfile))
+                {
+                    if (!discardsProfile)
+                        throw AniFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The frame {frame.Index} of the animated cursor does not have the ICC profile of the first displayed frame; an image has one profile. Set PixelConversionOptions.DiscardIncompatibleColorProfile to remove the profiles."), "Color profiles that differ between frames");
+
+                    profilesDiffer = true;
+                }
+
                 frame.FirstOutputIndex = step;
             }
 
@@ -55,10 +75,20 @@ internal static class AniDecoder
                 break;
         }
 
+        if (profile is not null && !profilesDiffer)
+        {
+            sink.AdoptColorProfile(profile);
+        }
+
         return sink.Build(structure.Metadata, new AnimationMetadata());
     }
 
-    private static void DecodeFrame(AniFrame frame, DecodedFrameSink sink, ImageDecodeRequest request, ImageCodecContext context)
+    private static bool HasSameContent(IccProfile? left, IccProfile? right)
+        => left is null || right is null ? left is null && right is null : left.Data.Span.SequenceEqual(right.Data.Span);
+
+    /// <summary>Decodes a stored frame into the current frame of the sink.</summary>
+    /// <returns>The color profile of the frame, or <see langword="null"/>.</returns>
+    private static IccProfile? DecodeFrame(AniFrame frame, DecodedFrameSink sink, ImageDecodeRequest request, ImageCodecContext context)
     {
         Image decoded;
         try
@@ -79,6 +109,8 @@ internal static class AniDecoder
             {
                 sink.WriteRow(destination, y, source.GetRowBytes(y)[..rowLength]);
             }
+
+            return decoded.Metadata.IccProfile;
         }
     }
 }

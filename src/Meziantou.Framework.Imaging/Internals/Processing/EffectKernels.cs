@@ -524,8 +524,11 @@ internal static class EffectKernels
         for (var x = 0; x < window.Width; x++)
         {
             var pixel = working.Slice(x * channels, channels);
-            var intensity = channels < 3 || window.GrayColors ? pixel[0] : (window.LumaR * pixel[0]) + (0.7152 * pixel[1]) + (window.LumaB * pixel[2]);
-            var level = intensity / window.Scale * levels;
+
+            // The weights of the luma do not add up to exactly 1 in floating point: a gray pixel of a color format is its gray
+            // level, and the product by the levels comes first, so that the intensity of a boundary is exact
+            var intensity = channels < 3 || window.GrayColors || (pixel[0] == pixel[1] && pixel[1] == pixel[2]) ? pixel[0] : (window.LumaR * pixel[0]) + (0.7152 * pixel[1]) + (window.LumaB * pixel[2]);
+            var level = intensity * levels / window.Scale;
 
             // Written so that a sample that is not a number gets the first level
             rowLevels[x] = level >= levels - 1 ? levels - 1 : level > 0 ? (int)level : 0;

@@ -2532,6 +2532,38 @@ public sealed class ProcessingTests
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(15)]
+    [InlineData(51)]
+    [InlineData(85)]
+    [InlineData(255)]
+    public void OilPaintGivesGrayPixelsTheSameLevelInEveryFormat(int levels)
+    {
+        // Every level v such that v * levels / 255 is a whole number starts at v: v - 1 is in the level below
+        for (var value = 1; value < 255; value++)
+        {
+            byte[] values = [(byte)value, (byte)value, (byte)(value - 1)];
+            using var gray = Image.ImportPixelData<Gray8>(values.Select(v => new Gray8(v)).ToArray(), 3, 1);
+            using var rgb = Image.ImportPixelData<Rgb24>(values.Select(v => new Rgb24(v, v, v)).ToArray(), 3, 1);
+            using var rgba = Image.ImportPixelData<Rgba64>(values.Select(v => new Rgba64((ushort)(v * 257), (ushort)(v * 257), (ushort)(v * 257), ushort.MaxValue)).ToArray(), 3, 1);
+            gray.OilPaint(levels, 1, Ct);
+            rgb.OilPaint(levels, 1, Ct);
+            rgba.OilPaint(levels, 1, Ct);
+            for (var x = 0; x < 3; x++)
+            {
+                var expected = gray.Frames[0][x, 0].Value;
+                Assert.Equal(new Rgb24(expected, expected, expected), rgb.Frames[0][x, 0]);
+            }
+
+            if (value * levels % 255 == 0)
+            {
+                Assert.Equal((byte)value, gray.Frames[0][1, 0].Value);
+                Assert.Equal((ushort)(value * 257), rgba.Frames[0][1, 0].R);
+            }
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(DrawingTestSupport.AllFormats), MemberType = typeof(DrawingTestSupport))]
     public void OilPaintMatchesTheReference(PixelFormat format)
     {

@@ -11,6 +11,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\Dng\DngFileBuilder.cs" Link="Workloads\TestEncoders\DngFileBuilder.cs" />
+    <Compile Include="..\..\tests\Meziantou.Framework.Imaging.TestHarness\Dng\DngTag.cs" Link="Workloads\TestEncoders\DngTag.cs" />
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.Tests.Shared\Helpers\Codecs\JpegTestImage.cs" Link="Workloads\TestEncoders\JpegTestImage.cs" />
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.Tests.Shared\Helpers\Codecs\JpegTestArithmeticCoder.cs" Link="Workloads\TestEncoders\JpegTestArithmeticCoder.cs" />
     <Compile Include="..\..\tests\Meziantou.Framework.Imaging.Tests.Shared\Helpers\Codecs\JpegTestEncodeOptions.cs" Link="Workloads\TestEncoders\JpegTestEncodeOptions.cs" />

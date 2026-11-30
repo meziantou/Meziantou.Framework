@@ -26,7 +26,7 @@ namespace Meziantou.Framework.Imaging;
 /// <list type="bullet">
 /// <item><description><see cref="Load(string, ImageConfiguration?)"/> keeps the file open for reading until the collection is disposed.</description></item>
 /// <item><description><see cref="Load(Stream, ImageConfiguration?)"/> needs a seekable stream, which it keeps open (it does not own it) and seeks freely: the stream position after any call is unspecified. A non-seekable stream is rejected; read it into memory yourself if you must.</description></item>
-/// <item><description><see cref="Load(ReadOnlySpan{byte}, ImageConfiguration?)"/> copies the data once, because the collection cannot retain a span.</description></item>
+/// <item><description><see cref="Load(ReadOnlySpan{byte}, ImageConfiguration?)"/> copies the data once, because the collection cannot retain a span. The copy counts toward <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/> and is taken from <see cref="ImageConfiguration.BufferAllocator"/>.</description></item>
 /// </list>
 /// <para>
 /// <strong>Loaded entries can be decoded concurrently.</strong> <see cref="ImageCollectionEntry.Decode(ImageDecodeOptions)"/>
@@ -50,10 +50,12 @@ public sealed class ImageCollection : IDisposable
     private readonly List<ImageCollectionEntry> _entries = [];
     private readonly ReadOnlyCollection<ImageCollectionEntry> _readOnlyEntries;
     private readonly ImageCollectionReader? _reader;
+    private readonly SharedInputBuffer? _inputBuffer;
     private bool _disposed;
 
-    private ImageCollection(ImageCollectionReader? reader, ImageFormat format, ImageCollectionKind kind, ImageConfiguration configuration)
+    private ImageCollection(ImageCollectionReader? reader, SharedInputBuffer? inputBuffer, ImageFormat format, ImageCollectionKind kind, ImageConfiguration configuration)
     {
+        _inputBuffer = inputBuffer;
         _reader = reader;
         _readOnlyEntries = _entries.AsReadOnly();
         Format = format;
@@ -127,7 +129,7 @@ public sealed class ImageCollection : IDisposable
         if (kind is not (ImageCollectionKind.Pages or ImageCollectionKind.Representations or ImageCollectionKind.TextureSurfaces))
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "A collection is created for pages, representations or texture surfaces.");
 
-        return new ImageCollection(reader: null, ImageFormat.Unknown, kind, configuration ?? ImageConfiguration.Default);
+        return new ImageCollection(reader: null, inputBuffer: null, ImageFormat.Unknown, kind, configuration ?? ImageConfiguration.Default);
     }
 
     /// <summary>Opens a multi-entry image file and describes its entries without decoding any of them.</summary>
@@ -192,7 +194,12 @@ public sealed class ImageCollection : IDisposable
         if (data.Length > configuration.Limits.MaxEncodedBytes)
             throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, configuration.Limits.MaxEncodedBytes, data.Length);
 
-        return Create(RandomAccessInput.Create(data.ToArray()), configuration);
+        if (data.IsEmpty)
+            return Create(RandomAccessInput.Create(ReadOnlyMemory<byte>.Empty), configuration);
+
+        // The copy is charged before it is allocated
+        var buffer = new SharedInputBuffer(data, configuration);
+        return Create(RandomAccessInput.Create(buffer.Memory, buffer), configuration, buffer);
     }
 
     /// <summary>
@@ -448,12 +455,23 @@ public sealed class ImageCollection : IDisposable
     internal Image DecodeSourceEntry(int sourceIndex, ImageDecodeOptions options, PixelFormat? pixelFormat, CancellationToken cancellationToken)
     {
         var reader = _reader ?? throw new InvalidOperationException("The collection has no encoded input.");
-        return reader.Decode(sourceIndex, options, pixelFormat, cancellationToken);
+        if (_inputBuffer is null)
+            return reader.Decode(sourceIndex, options, pixelFormat, cancellationToken);
+
+        _inputBuffer.Acquire();
+        try
+        {
+            return reader.Decode(sourceIndex, options, pixelFormat, cancellationToken);
+        }
+        finally
+        {
+            _inputBuffer.Release();
+        }
     }
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    private static ImageCollection Create(RandomAccessInput input, ImageConfiguration? configuration)
+    private static ImageCollection Create(RandomAccessInput input, ImageConfiguration? configuration, SharedInputBuffer? inputBuffer = null)
     {
         configuration ??= ImageConfiguration.Default;
         ImageCollectionReader reader;
@@ -469,7 +487,7 @@ public sealed class ImageCollection : IDisposable
 
         try
         {
-            return new ImageCollection(reader, reader.Format, reader.Kind, configuration);
+            return new ImageCollection(reader, inputBuffer, reader.Format, reader.Kind, configuration);
         }
         catch
         {

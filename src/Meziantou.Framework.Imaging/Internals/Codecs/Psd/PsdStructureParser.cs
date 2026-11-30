@@ -20,7 +20,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// 300,000 pixels per side, whose section lengths and run-length counts are wider). The image data stores the channels
 /// one after the other, each one row by row: raw, or compressed row by row with PackBits after a table of the compressed
 /// length of every row. A row of PackBits data must give exactly the bytes of a row and use exactly its stored length.
-/// ZIP compression, which Photoshop only uses for the layers, is identified and rejected by a load.
+/// ZIP image data is one zlib datastream of every row of every channel, which must give exactly their bytes and the right
+/// checksum; with prediction, each sample is the difference with the previous one of its row (8 and 16 bits), or the bytes
+/// of the samples of a row are grouped by significance, most significant first, and each is the difference with the
+/// previous one (32 bits). Bitmap documents have no prediction.
 /// </para>
 /// <para>
 /// The image resources the decoder reads are the resolution (1005), the ICC profile (1039), the transparency index of an
@@ -34,6 +37,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class PsdStructureParser : ImageParser<ImageInfo>
 {
+    /// <summary>The length of the pieces of ZIP-compressed data.</summary>
+    private const int ZipFeedLength = 16 * 1024;
+
     private readonly ImageCodecContext _context;
     private readonly StructureWalk _walk;
     private readonly PsdDecoder? _decoder;
@@ -54,6 +60,11 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
     private PooledBuffer? _counts;
     private int _countsRead;
     private PooledBuffer? _row;
+    private PooledBuffer? _floatRow;
+    private PooledBuffer? _feed;
+    private PooledBuffer? _window;
+    private PngZlibInflater? _inflater;
+    private int _rowFilled;
     private int _channel;
     private int _rowIndex;
     private ImageInfo? _result;
@@ -89,6 +100,8 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
         Compression,
         RunLengthCounts,
         Rows,
+        ZipRows,
+        ZipEnd,
         Done,
     }
 
@@ -493,7 +506,66 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
                     }
 
                     if (EndRow(row))
+                    {
+                        EndImageData();
                         return ParseStatus.Complete;
+                    }
+
+                    break;
+                }
+
+                case State.ZipRows:
+                {
+                    var row = _row!.Span[..RowLength];
+                    while (_rowFilled < row.Length)
+                    {
+                        var bytes = _inflater!.Inflate(row.Length - _rowFilled);
+                        if (bytes.IsEmpty)
+                            break;
+
+                        bytes.CopyTo(row[_rowFilled..]);
+                        _rowFilled += bytes.Length;
+                    }
+
+                    if (_rowFilled < row.Length)
+                    {
+                        if (_inflater!.IsEnded)
+                            throw PsdFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the ZIP-compressed image data ends in the row {_rowIndex} of the channel {_channel}."));
+
+                        if (!TryPushCompressed(remaining, ref consumed))
+                            return ParseStatus.NeedMoreData(1);
+
+                        break;
+                    }
+
+                    _rowFilled = 0;
+                    if (Compression == PsdFormat.CompressionZipWithPrediction)
+                    {
+                        row = UndoPrediction(row);
+                    }
+
+                    if (EndRow(row))
+                    {
+                        _state = State.ZipEnd;
+                    }
+
+                    break;
+                }
+
+                case State.ZipEnd:
+                {
+                    // The datastream holds the rows and nothing else: its checksum is read before the image is complete
+                    if (!_inflater!.Inflate(1).IsEmpty)
+                        throw PsdFormat.Invalid("the ZIP-compressed image data decompresses to more bytes than the image needs.");
+
+                    if (_inflater.IsEnded)
+                    {
+                        EndImageData();
+                        return ParseStatus.Complete;
+                    }
+
+                    if (!TryPushCompressed(remaining, ref consumed))
+                        return ParseStatus.NeedMoreData(1);
 
                     break;
                 }
@@ -514,6 +586,14 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
             _counts = null;
             _row?.Dispose();
             _row = null;
+            _floatRow?.Dispose();
+            _floatRow = null;
+            _inflater?.Dispose();
+            _inflater = null;
+            _feed?.Dispose();
+            _feed = null;
+            _window?.Dispose();
+            _window = null;
         }
 
         base.Dispose(disposing);
@@ -684,22 +764,10 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
         return false;
     }
 
-    /// <returns><see langword="true"/> when the parser must return (a full scan of ZIP data, or a yield).</returns>
+    /// <returns><see langword="true"/> when the parser must return (a yield).</returns>
     private bool StartImageData()
     {
-        if (Compression is PsdFormat.CompressionZip or PsdFormat.CompressionZipWithPrediction)
-        {
-            if (_walk == StructureWalk.Decode)
-                throw PsdFormat.Unsupported("The image data of the PSD file is ZIP-compressed: only raw and RLE (PackBits) image data is read.", "ZIP-compressed image data");
-
-            // The compressed data is not examined: its end is the end of the file
-            _result = CreateInfo(ImageIdentifyMode.FullScan);
-            _context.Tracker.ChargeScannedFrame();
-            _state = State.Done;
-            return true;
-        }
-
-        if (Compression is not (PsdFormat.CompressionRaw or PsdFormat.CompressionRle))
+        if (Compression is not (PsdFormat.CompressionRaw or PsdFormat.CompressionRle or PsdFormat.CompressionZip or PsdFormat.CompressionZipWithPrediction))
             throw PsdFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the compression of the image data is {Compression}, which is not defined."));
 
         var scope = _context.Scope;
@@ -712,6 +780,27 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
             _counts = scope.Rent((int)tableLength, AllocationKind.DecoderState, clear: false);
             _row = scope.Rent(RowLength, AllocationKind.DecoderState, clear: false);
             _state = State.RunLengthCounts;
+        }
+        else if (Compression is PsdFormat.CompressionZip or PsdFormat.CompressionZipWithPrediction)
+        {
+            if (Compression == PsdFormat.CompressionZipWithPrediction && Depth == 1)
+                throw PsdFormat.Unsupported("The image data of the bitmap PSD file is ZIP-compressed with a prediction, which is only defined for samples of 8, 16 and 32 bits.", "ZIP prediction of 1-bit samples");
+
+            if (!CheckedSizes.TryMultiply((long)ChannelCount * Height, RowLength, out var length) || !CheckedSizes.TryAdd(length, 1, out var outputLimit))
+                throw CheckedSizes.CreateOverflowException(_context.Limits);
+
+            _row = scope.Rent(RowLength, AllocationKind.DecoderState, clear: false);
+            if (Compression == PsdFormat.CompressionZipWithPrediction && Depth == 32)
+            {
+                _floatRow = scope.Rent(RowLength, AllocationKind.DecoderState, clear: false);
+            }
+
+            _feed = scope.Rent(ZipFeedLength, AllocationKind.DecoderState, clear: false);
+            _window = scope.Rent(PngZlibInflater.GetWindowLength(outputLimit), AllocationKind.DecoderState, clear: false);
+
+            // One byte more than the image shows that the data is longer
+            _inflater = new PngZlibInflater(_feed.RawBuffer, _window.RawBuffer, outputLimit, rawDeflate: false, ImageFormat.Psd);
+            _state = State.ZipRows;
         }
         else
         {
@@ -727,6 +816,57 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
         _context.Sequential?.OnHeader(CreateInfo(ImageIdentifyMode.Header));
         _decoder!.OnHeaderComplete(this);
         return _context.TryConsumeYield();
+    }
+
+    /// <summary>Gives the next piece of compressed data to the inflater.</summary>
+    /// <returns><see langword="false"/> when there is no data.</returns>
+    private bool TryPushCompressed(ReadOnlySpan<byte> remaining, ref int consumed)
+    {
+        if (remaining.IsEmpty)
+            return false;
+
+        _context.CancellationToken.ThrowIfCancellationRequested();
+        Advance(ref consumed, _inflater!.Push(remaining));
+        return true;
+    }
+
+    /// <summary>Gets the samples of a row (big-endian) from their predictions, which are overwritten.</summary>
+    private Span<byte> UndoPrediction(Span<byte> row)
+    {
+        if (Depth == 16)
+        {
+            var sample = 0;
+            for (var i = 0; i < row.Length; i += 2)
+            {
+                sample += BinaryPrimitives.ReadUInt16BigEndian(row[i..]);
+                BinaryPrimitives.WriteUInt16BigEndian(row[i..], (ushort)sample);
+            }
+
+            return row;
+        }
+
+        byte value = 0;
+        for (var i = 0; i < row.Length; i++)
+        {
+            value += row[i];
+            row[i] = value;
+        }
+
+        if (Depth == 8)
+            return row;
+
+        // The bytes of the samples of 32 bits are grouped by significance
+        var samples = _floatRow!.Span[..row.Length];
+        var width = Width;
+        for (var x = 0; x < width; x++)
+        {
+            samples[x * 4] = row[x];
+            samples[(x * 4) + 1] = row[width + x];
+            samples[(x * 4) + 2] = row[(2 * width) + x];
+            samples[(x * 4) + 3] = row[(3 * width) + x];
+        }
+
+        return samples;
     }
 
     private int GetCompressedRowLength(int channel, int row)
@@ -807,10 +947,14 @@ internal sealed class PsdStructureParser : ImageParser<ImageInfo>
             return false;
         }
 
+        return true;
+    }
+
+    private void EndImageData()
+    {
         _state = State.Done;
         _result = CreateInfo(ImageIdentifyMode.FullScan);
         _decoder?.OnEnd(this);
-        return true;
     }
 
     private ImageInfo CreateInfo(ImageIdentifyMode mode)

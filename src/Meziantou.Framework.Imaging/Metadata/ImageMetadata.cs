@@ -257,12 +257,23 @@ public sealed class ImageMetadata
     /// </summary>
     internal void RemoveStaleThumbnail()
     {
-        if (ExifProfile is { } exif && Internals.ExifTiff.HasThumbnail(exif.Data.Span))
+        // Profiles are immutable: the last one that was examined is not parsed again (a pixel written by the indexer calls
+        // this method)
+        if (ExifProfile is not { } exif || ReferenceEquals(exif, _profileWithoutThumbnail))
+            return;
+
+        if (Internals.ExifTiff.HasThumbnail(exif.Data.Span))
         {
             var updated = Internals.ExifTiff.Rewrite(exif.Data.Span, orientation: null, pixelSize: null, removeThumbnail: true);
-            ExifProfile = new ExifProfile(MetadataBlob.FromOwnedArray(updated));
+            exif = new ExifProfile(MetadataBlob.FromOwnedArray(updated));
+            ExifProfile = exif;
         }
+
+        _profileWithoutThumbnail = exif;
     }
+
+    // The last profile RemoveStaleThumbnail examined: it has no thumbnail
+    private ExifProfile? _profileWithoutThumbnail;
 
     private sealed class NonNullCollection<T> : Collection<T>
         where T : class

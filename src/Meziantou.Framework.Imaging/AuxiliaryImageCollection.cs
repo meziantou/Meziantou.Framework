@@ -12,7 +12,8 @@ namespace Meziantou.Framework.Imaging;
 /// <remarks>
 /// <para>
 /// Loading reads the whole input into memory (up to <see cref="ImageResourceLimits.MaxEncodedBytes"/>) and its structure
-/// only: each image is decoded on demand by <see cref="AuxiliaryImage.Decode(ImageDecodeOptions?)"/>, with its own limits.
+/// only. The bytes kept, and the buffers that read a stream, count toward <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>:
+/// each image is decoded on demand by <see cref="AuxiliaryImage.Decode(ImageDecodeOptions?)"/>, with its own limits.
 /// The collection holds no resource that needs to be disposed, and its images can be decoded from several threads at once.
 /// </para>
 /// <para>
@@ -25,12 +26,19 @@ namespace Meziantou.Framework.Imaging;
 /// </remarks>
 public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
 {
+    /// <summary>The length of the first buffer of a stream whose length is not known.</summary>
+    private const int InitialReadLength = 4096;
+
     private readonly byte[] _data;
+
+    // The scope the retained bytes are charged to: a decode has its own
+    private readonly AllocationScope _scope;
     private readonly List<AuxiliaryImage> _images;
 
-    private AuxiliaryImageCollection(byte[] data, ImageFormat format, ImageConfiguration configuration, CancellationToken cancellationToken)
+    private AuxiliaryImageCollection(byte[] data, AllocationScope scope, ImageFormat format, ImageConfiguration configuration, CancellationToken cancellationToken)
     {
         _data = data;
+        _scope = scope;
         Format = format;
         Configuration = configuration;
         _images = format switch
@@ -78,7 +86,8 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         ArgumentException.ThrowIfNullOrEmpty(path);
         configuration ??= ImageConfiguration.Default;
         using var stream = ImageIO.OpenFile(path, asynchronous: false);
-        return Create(ReadAll(stream, configuration), configuration);
+        var context = CreateContext(configuration);
+        return Create(ReadAll(stream, context), context);
     }
 
     /// <summary>Lists the images of a stream, read from its current position to its end.</summary>
@@ -97,7 +106,8 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
             throw new ArgumentException("The stream is not readable.", nameof(stream));
 
         configuration ??= ImageConfiguration.Default;
-        return Create(ReadAll(stream, configuration), configuration);
+        var context = CreateContext(configuration);
+        return Create(ReadAll(stream, context), context);
     }
 
     /// <summary>Lists the images of encoded data, which is copied.</summary>
@@ -113,7 +123,8 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         if (data.Length > configuration.Limits.MaxEncodedBytes)
             throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, configuration.Limits.MaxEncodedBytes, data.Length);
 
-        return Create(data.ToArray(), configuration);
+        var context = CreateContext(configuration);
+        return Create(CopyInput(data, context.Scope), context);
     }
 
     /// <summary>
@@ -184,28 +195,113 @@ public sealed class AuxiliaryImageCollection : IReadOnlyList<AuxiliaryImage>
         return ImageInputPump.Run(_data, parser, context);
     }
 
-    private static AuxiliaryImageCollection Create(byte[] data, ImageConfiguration configuration)
+    private static ImageCodecContext CreateContext(ImageConfiguration configuration) => new(configuration, "AuxiliaryImages", CancellationToken.None);
+
+    private static AuxiliaryImageCollection Create(byte[] data, ImageCodecContext context)
     {
-        var context = new ImageCodecContext(configuration, "AuxiliaryImages", CancellationToken.None);
         var codec = ImageInputPump.Detect(ImageCodecRegistry.Current, data, context);
-        return new AuxiliaryImageCollection(data, codec.GetDetectedFormat(data), configuration, CancellationToken.None);
+        return new AuxiliaryImageCollection(data, context.Scope, codec.GetDetectedFormat(data), context.Configuration, CancellationToken.None);
     }
 
-    private static byte[] ReadAll(Stream stream, ImageConfiguration configuration)
+    /// <summary>
+    /// Copies the input into an array of its length, charged to the scope before it is allocated. The collection keeps the
+    /// array and the charge until it is collected: it is not disposable, so it can keep no rented buffer.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The collection keeps the charge of its data, with the scope, until it is collected.")]
+    private static byte[] CopyInput(ReadOnlySpan<byte> data, AllocationScope scope)
     {
-        var limit = configuration.Limits.MaxEncodedBytes;
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = stream.Read(chunk)) > 0)
-        {
-            if (buffer.Length + read > limit)
-                throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, limit, buffer.Length + read);
+        _ = scope.Charge(data.Length, AllocationKind.DecoderState);
+        return data.ToArray();
+    }
 
-            buffer.Write(chunk, 0, read);
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The collection keeps the charge of its data, with the scope, until it is collected.")]
+    private static byte[] ReadAll(Stream stream, ImageCodecContext context)
+    {
+        var scope = context.Scope;
+        var limit = context.Limits.MaxEncodedBytes;
+        var first = ReadOnlySpan<byte>.Empty;
+        using var charge = TryGetRemainingLength(stream) is { } length ? ReserveInput(length, context) : null;
+        if (charge is not null)
+        {
+            // The stream says how long it is: its bytes are read where they are kept
+            var data = new byte[charge.Bytes];
+            var read = stream.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+            first = data.AsSpan(0, read);
+            if (read == data.Length)
+            {
+                Span<byte> probe = stackalloc byte[1];
+                if (stream.Read(probe) is 0)
+                {
+                    charge.Dispose();
+                    _ = scope.Charge(data.Length, AllocationKind.DecoderState);
+                    return data;
+                }
+
+                return ReadUnknownLength(stream, first, probe, scope, limit);
+            }
         }
 
-        return buffer.ToArray();
+        return ReadUnknownLength(stream, first, [], scope, limit);
+    }
+
+    /// <summary>Reads a stream whose length is not known into a rented buffer that grows, then copies its bytes into the array that is kept.</summary>
+    private static byte[] ReadUnknownLength(Stream stream, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, AllocationScope scope, long limit)
+    {
+        var length = first.Length + second.Length;
+        if (length > limit)
+            throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, limit, length);
+
+        var buffer = scope.Rent(Math.Max(InitialReadLength, length), AllocationKind.Temporary, clear: false);
+        try
+        {
+            first.CopyTo(buffer.Span);
+            second.CopyTo(buffer.Span[first.Length..]);
+            while (true)
+            {
+                if (length == buffer.Length)
+                {
+                    if (length >= CheckedSizes.MaxBufferLength)
+                        throw CheckedSizes.CreateOverflowException(scope.Limits);
+
+                    var larger = scope.Rent((int)Math.Min(2L * length, CheckedSizes.MaxBufferLength), AllocationKind.Temporary, clear: false);
+                    buffer.Span.CopyTo(larger.Span);
+                    buffer.Dispose();
+                    buffer = larger;
+                }
+
+                var read = stream.Read(buffer.Span[length..]);
+                if (read is 0)
+                    return CopyInput(buffer.Span[..length], scope);
+
+                length += read;
+                if (length > limit)
+                    throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, limit, length);
+            }
+        }
+        finally
+        {
+            buffer.Dispose();
+        }
+    }
+
+    private static AllocationCharge ReserveInput(long length, ImageCodecContext context)
+    {
+        if (length > context.Limits.MaxEncodedBytes)
+            throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, context.Limits.MaxEncodedBytes, length);
+
+        if (length > CheckedSizes.MaxBufferLength)
+            throw CheckedSizes.CreateOverflowException(context.Limits);
+
+        return context.Scope.Charge(length, AllocationKind.DecoderState);
+    }
+
+    private static long? TryGetRemainingLength(Stream stream)
+    {
+        if (!stream.CanSeek)
+            return null;
+
+        var length = stream.Length - stream.Position;
+        return length > 0 ? length : null;
     }
 
     private ImageDecodeOptions GetOptions(ImageDecodeOptions? options)

@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// they do not control: custom processors, seam carving, inpainting, color selections and their masks, Wiener filtering and deconvolution, line and corner detection, skew estimation,
 /// homography estimation, resizing, binarization and the opacity check; the conversions between the pixel formats (and from CMYK inks with the device
 /// formulas, with the clones and vertical flips of the inks); the merging of the pieces of strokes; the transformations of paths;
-/// the optimal line breaking of text layouts; the texts drawn from glyph masks; the text watermarks; the ICC profiles that the color conversions read (named colors, the
+/// the copies of frames to memory that overlaps them; the optimal line breaking of text layouts; the texts drawn from glyph masks; the text watermarks; the ICC profiles that the color conversions read (named colors, the
 /// processing elements of iccMAX profiles); the options of the WebP encoder that change its pixels or its output
 /// (bit-depth dithering, sharp YUV, non-seekable animations); and the layers of JPEG XL images and the regions of its
 /// optimized animations. The inputs of the processing targets are small images whose pixel format, size, frames and
@@ -88,6 +88,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
         new("imaging-css-color", CssColorTarget) { Seeds = GetCssColorSeeds, Dictionary = CssColorTokens },
         new("imaging-exif-edit", ExifEditTarget) { Seeds = GetExifEditSeeds, Dictionary = ExifEditTokens },
+        new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
     ];
 

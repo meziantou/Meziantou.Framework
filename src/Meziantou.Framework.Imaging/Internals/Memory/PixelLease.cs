@@ -83,6 +83,60 @@ internal ref struct PixelLease
     }
 
     /// <summary>Releases the lease. Idempotent.</summary>
+    /// <summary>
+    /// Copies the rows to a buffer of the caller, which may overlap the memory of an external storage: every row of the
+    /// buffer gets the pixels the storage had before the call.
+    /// </summary>
+    /// <typeparam name="T">The element type of the buffer: bytes, or the pixel type of the storage.</typeparam>
+    /// <param name="destination">The buffer, long enough for the rows (validated by the caller).</param>
+    /// <param name="stride">The number of elements from a row of the buffer to the next one, at least the length of a row.</param>
+    public readonly void CopyRowsTo<T>(Span<T> destination, long stride)
+        where T : unmanaged
+    {
+        var storage = GetActiveStorage();
+        var rowLength = storage.RowLength / Unsafe.SizeOf<T>();
+        var lastRow = storage.Height - 1;
+        var length = ((lastRow * stride) + rowLength) * Unsafe.SizeOf<T>();
+        ref var start = ref unsafe(Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(destination)));
+        if (!storage.Overlaps(in start, length, out var offset))
+        {
+            for (var y = 0; y <= lastRow; y++)
+            {
+                CopyRow(storage, y, destination.Slice(RowStride.GetOffset(y, stride), rowLength));
+            }
+
+            return;
+        }
+
+        // A row moved to a higher address overlaps its source row and the next ones: those are copied first, from the last
+        // one. A row moved to a lower address overlaps its source row and the previous ones. The distance grows or shrinks
+        // by the difference of the strides, so each group is a range of rows, and as the rows of each side do not
+        // overlap, a row of a group never reaches the source rows of the other group.
+        var step = (stride * Unsafe.SizeOf<T>()) - storage.Layout.Stride;
+        for (var y = lastRow; y >= 0; y--)
+        {
+            if (offset + (y * step) > 0)
+            {
+                CopyRow(storage, y, destination.Slice(RowStride.GetOffset(y, stride), rowLength));
+            }
+        }
+
+        for (var y = 0; y <= lastRow; y++)
+        {
+            if (offset + (y * step) <= 0)
+            {
+                CopyRow(storage, y, destination.Slice(RowStride.GetOffset(y, stride), rowLength));
+            }
+        }
+    }
+
+    private static void CopyRow<T>(PixelStorage storage, int y, Span<T> destination)
+        where T : unmanaged
+    {
+        var row = unsafe(MemoryMarshal.Cast<byte, T>(storage.GetRowSpanCore(y)));
+        row.CopyTo(destination);
+    }
+
     public void Dispose()
     {
         var storage = _storage;

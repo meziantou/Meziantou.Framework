@@ -731,13 +731,11 @@ internal ref partial struct Av1TileCoder
             if (isCosted)
             {
                 var eobCtx = GetCoeffBaseEobContext(eob - 1, width, height);
-                var baseEobCdf = _cdf.Slice(coeffBaseEobOffset + (eobCtx * Av1CdfLayout.CoeffBaseEobSize), Av1CdfLayout.CoeffBaseEobSize);
-                var baseCdf = _cdf.Slice(coeffBaseOffset, Av1Constants.SigCoefContexts * Av1CdfLayout.CoeffBaseSize);
-                var brCdf = _cdf.Slice(coeffBrOffset, Av1Constants.LevelContexts * Av1CdfLayout.CoeffBrSize);
+                var costs = _workspace!.CoefficientCosts.Get(_cdf, txSzCtx, ptype);
                 var positions = Av1CoefficientContexts.GetPositions(txSz);
                 _rate += scan.IsWide
-                    ? GetLevelsCost2D(baseEobCdf, baseCdf, brCdf, scan.Wide[..eob], levels[..eob], levelMap, positions, bwl)
-                    : GetLevelsCost2D(baseEobCdf, baseCdf, brCdf, scan.Narrow[..eob], levels[..eob], levelMap, positions, bwl);
+                    ? GetLevelsCost2D(costs, eobCtx, scan.Wide[..eob], levels[..eob], levelMap, positions, bwl)
+                    : GetLevelsCost2D(costs, eobCtx, scan.Narrow[..eob], levels[..eob], levelMap, positions, bwl);
             }
 
             for (var c = isCosted ? -1 : eob - 1; c >= 0; c--)
@@ -860,13 +858,16 @@ internal ref partial struct Av1TileCoder
     }
 
     // The cost of the coeff_base_eob, coeff_base and coeff_br symbols of a transform block of the 2D class, whose last level is
-    // not zero. The map is cleared, and its rows have the width of the block and its padding. Its levels are packed
+    // not zero, from the costs of Av1CoefficientCosts. The map is cleared, and its rows have the width of the block and its padding. Its levels are packed
     // (PackedLevels), as the ones of the decoder
-    internal static int GetLevelsCost2D<TPosition>(ReadOnlySpan<ushort> baseEobCdf, ReadOnlySpan<ushort> baseCdf, ReadOnlySpan<ushort> brCdf, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, ReadOnlySpan<ushort> positions, int bwl)
+    internal static int GetLevelsCost2D<TPosition>(ReadOnlySpan<ushort> costs, int eobCtx, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, ReadOnlySpan<ushort> positions, int bwl)
         where TPosition : unmanaged, IBinaryInteger<TPosition>
     {
         const int MaxCodedLevel = Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange + 1;
         var stride = (1 << bwl) + Av1TileScratch.LevelMapPadding;
+        var eobCosts = Av1CoefficientCosts.GetEobCosts(costs);
+        var baseCosts = Av1CoefficientCosts.GetBaseCosts(costs);
+        var rangeCosts = Av1CoefficientCosts.GetRangeCosts(costs);
         var cost = 0;
         var last = scan.Length - 1;
         for (var c = last; c >= 0; c--)
@@ -877,7 +878,7 @@ internal ref partial struct Av1TileCoder
             var magnitude = Math.Min(Math.Abs(levels[c]), MaxCodedLevel);
             if (c == last)
             {
-                cost += Av1Cost.GetSymbolCost(baseEobCdf, Math.Min(magnitude, Av1Constants.NumBaseLevels + 1) - 1);
+                cost += eobCosts[(eobCtx * Av1CoefficientCosts.BaseStride) + Math.Min(magnitude, Av1Constants.NumBaseLevels + 1)];
             }
             else
             {
@@ -888,7 +889,7 @@ internal ref partial struct Av1TileCoder
                     ctx = BaseMagnitudeContexts[mag] + (positions[pos] & Av1CoefficientContexts.OffsetMask);
                 }
 
-                cost += Av1Cost.GetSymbolCost(baseCdf.Slice(ctx * Av1CdfLayout.CoeffBaseSize, Av1CdfLayout.CoeffBaseSize), Math.Min(magnitude, Av1Constants.NumBaseLevels + 1));
+                cost += baseCosts[(ctx * Av1CoefficientCosts.BaseStride) + Math.Min(magnitude, Av1Constants.NumBaseLevels + 1)];
             }
 
             if (magnitude > Av1Constants.NumBaseLevels)
@@ -900,16 +901,7 @@ internal ref partial struct Av1TileCoder
                     ctx += (row | (pos & ((1 << bwl) - 1))) < 2 ? 7 : 14;
                 }
 
-                var remaining = magnitude - (Av1Constants.NumBaseLevels + 1);
-                var cdf = brCdf.Slice(ctx * Av1CdfLayout.CoeffBrSize, Av1CdfLayout.CoeffBrSize);
-                for (var idx = 0; idx < Av1Constants.CoeffBaseRange / (Av1Constants.BrCdfSize - 1); idx++)
-                {
-                    var coeffBr = Math.Min(remaining, Av1Constants.BrCdfSize - 1);
-                    cost += Av1Cost.GetSymbolCost(cdf, coeffBr);
-                    remaining -= coeffBr;
-                    if (coeffBr < Av1Constants.BrCdfSize - 1)
-                        break;
-                }
+                cost += rangeCosts[(ctx * Av1CoefficientCosts.RangeStride) + magnitude];
             }
 
             neighbors[0] = PackedLevels[magnitude];

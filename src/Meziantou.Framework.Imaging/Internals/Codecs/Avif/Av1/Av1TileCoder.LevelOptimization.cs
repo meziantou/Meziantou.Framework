@@ -70,9 +70,7 @@ internal ref partial struct Av1TileCoder
             TxSzCtx = txSzCtx,
             Ptype = ptype,
             TxClass = txClass,
-            BaseOffset = Av1CdfLayout.CoeffBase + ((((txSzCtx * Av1Constants.PlaneTypes) + ptype) * Av1Constants.SigCoefContexts) * Av1CdfLayout.CoeffBaseSize),
-            BaseEobOffset = Av1CdfLayout.CoeffBaseEob + ((((txSzCtx * Av1Constants.PlaneTypes) + ptype) * Av1Constants.SigCoefContextsEob) * Av1CdfLayout.CoeffBaseEobSize),
-            BrOffset = Av1CdfLayout.CoeffBr + ((((Math.Min(txSzCtx, Av1Constants.Tx32x32) * Av1Constants.PlaneTypes) + ptype) * Av1Constants.LevelContexts) * Av1CdfLayout.CoeffBrSize),
+            Costs = _workspace!.CoefficientCosts.Get(_cdf, txSzCtx, ptype),
             DcSignOffset = Av1CdfLayout.DcSign + (((ptype * Av1Constants.DcSignContexts) + dcSignContext) * Av1CdfLayout.DcSignSize),
         };
 
@@ -281,25 +279,18 @@ internal ref partial struct Av1TileCoder
         if (index == eob - 1)
         {
             var ctx = GetCoeffBaseEobContext(index, model.Width, model.Height);
-            rate = Av1Cost.GetSymbolCost(_cdf.Slice(model.BaseEobOffset + (ctx * Av1CdfLayout.CoeffBaseEobSize), Av1CdfLayout.CoeffBaseEobSize), level - 1);
+            rate = Av1CoefficientCosts.GetEobCosts(model.Costs)[(ctx * Av1CoefficientCosts.BaseStride) + level];
         }
         else
         {
             var ctx = GetCoeffBaseContext(map, model.TxSz, model.TxClass, model.Stride, row, col);
-            rate = Av1Cost.GetSymbolCost(_cdf.Slice(model.BaseOffset + (ctx * Av1CdfLayout.CoeffBaseSize), Av1CdfLayout.CoeffBaseSize), level);
+            rate = Av1CoefficientCosts.GetBaseCosts(model.Costs)[(ctx * Av1CoefficientCosts.BaseStride) + level];
         }
 
         if (level > Av1Constants.NumBaseLevels)
         {
-            var cdf = _cdf.Slice(model.BrOffset + (GetCoeffBrContext(map, model.TxClass, model.Stride, row, col) * Av1CdfLayout.CoeffBrSize), Av1CdfLayout.CoeffBrSize);
-            for (var idx = 0; idx < Av1Constants.CoeffBaseRange / (Av1Constants.BrCdfSize - 1); idx++)
-            {
-                var coeffBr = Math.Min(magnitude - level, Av1Constants.BrCdfSize - 1);
-                rate += Av1Cost.GetSymbolCost(cdf, coeffBr);
-                level += coeffBr;
-                if (coeffBr < Av1Constants.BrCdfSize - 1)
-                    break;
-            }
+            var ctx = GetCoeffBrContext(map, model.TxClass, model.Stride, row, col);
+            rate += Av1CoefficientCosts.GetRangeCosts(model.Costs)[(ctx * Av1CoefficientCosts.RangeStride) + Math.Min(magnitude, MaxCodedLevel)];
         }
 
         if (value is not 0)
@@ -327,7 +318,7 @@ internal ref partial struct Av1TileCoder
 
     // The distributions of the coefficient syntax of a transform block, and the geometry of its level map
     [StructLayout(LayoutKind.Auto)]
-    private struct LevelModel
+    private ref struct LevelModel
     {
         public int Width;
         public int Height;
@@ -337,9 +328,7 @@ internal ref partial struct Av1TileCoder
         public int TxSzCtx;
         public int Ptype;
         public int TxClass;
-        public int BaseOffset;
-        public int BaseEobOffset;
-        public int BrOffset;
+        public ReadOnlySpan<ushort> Costs;
         public int DcSignOffset;
     }
 }

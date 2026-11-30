@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
@@ -421,6 +422,100 @@ public sealed class TimingAndMetadataConformanceTests
         Assert.Null(fixture.Expected.Resolution);
         Assert.True(fixture.Entry.HasFeature("png.chunk=pHYs"));
         Assert.Null(ResolutionConversion.FromPngPhys(2, 1, 0));
+    }
+
+    public static TheoryData<string> PixelEdits => ["indexer", "rows", "rows-state", "bytes", "bytes-state", "custom", "throw"];
+
+    [Theory]
+    [MemberData(nameof(PixelEdits))]
+    public void PixelEditsRemoveTheThumbnail(string edit)
+    {
+        using var image = Image.Load<Rgb24>(GoldenCorpus.Default.Get("png/metadata-rgb8-profiles").ReadInput());
+        var original = image.Metadata.ExifProfile!;
+        var (resolution, icc, xmp, orientation) = (image.Metadata.Resolution, image.Metadata.IccProfile, image.Metadata.XmpProfile, image.Metadata.Orientation);
+
+        // The reads keep it
+        var frame = image.Frames[0];
+        _ = frame[0, 0];
+        var pixels = new Rgb24[image.Width * image.Height];
+        frame.CopyPixelDataTo(pixels);
+        frame.CopyPixelBytesTo(new byte[pixels.Length * 3]);
+        Assert.Same(original, image.Metadata.ExifProfile);
+
+        var color = new Rgb24(1, 2, 3);
+        switch (edit)
+        {
+            case "indexer":
+                frame[0, 0] = color;
+                break;
+
+            case "rows":
+                frame.ProcessPixelRows(accessor => accessor.GetRowSpan(0)[0] = color);
+                break;
+
+            case "rows-state":
+                frame.ProcessPixelRows(color, static (accessor, value) => accessor.GetRowSpan(0)[0] = value);
+                break;
+
+            case "bytes":
+                frame.ProcessPixelBytes(accessor => accessor.GetRowSpan(0)[0] = 1);
+                break;
+
+            case "bytes-state":
+                frame.ProcessPixelBytes((byte)1, static (accessor, value) => accessor.GetRowSpan(0)[0] = value);
+                break;
+
+            case "custom":
+                frame.ProcessCustomPixelRows<InvertedPixel>(static (row, _) => row[0] = default);
+                break;
+
+            default:
+                Assert.Throws<InvalidOperationException>(() => frame.ProcessPixelRows(accessor =>
+                {
+                    accessor.GetRowSpan(0)[0] = color;
+                    throw new InvalidOperationException();
+                }));
+                break;
+        }
+
+        Assert.DoesNotContain("stale-thumbnail-placeholder!", Encoding.ASCII.GetString(image.Metadata.ExifProfile!.Data.Span), StringComparison.Ordinal);
+        Assert.Contains("stale-thumbnail-placeholder!", Encoding.ASCII.GetString(original.Data.Span), StringComparison.Ordinal);
+        using var stream = new MemoryStream();
+        image.Save(stream, new PngEncoder());
+        Assert.DoesNotContain("stale-thumbnail-placeholder!", Encoding.ASCII.GetString(stream.ToArray()), StringComparison.Ordinal);
+        using var saved = Image.Load(stream.ToArray());
+        Assert.NotNull(saved.Metadata.ExifProfile);
+        Assert.Equal(resolution, saved.Metadata.Resolution);
+        Assert.Equal(icc?.Data, saved.Metadata.IccProfile?.Data);
+        Assert.Equal(xmp?.Data, saved.Metadata.XmpProfile?.Data);
+        Assert.Equal(orientation, saved.Metadata.Orientation);
+
+        // A profile set after an edit is examined by the next one
+        image.Metadata.ExifProfile = original;
+        frame[0, 0] = color;
+        Assert.NotSame(original, image.Metadata.ExifProfile);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct InvertedPixel(byte R, byte G, byte B) : ICustomPixel<InvertedPixel>
+    {
+        public static PixelFormat StorageFormat => PixelFormat.Rgb24;
+
+        public static void FromStorage(ReadOnlySpan<byte> source, Span<InvertedPixel> destination)
+        {
+            for (var i = 0; i < destination.Length; i++)
+            {
+                destination[i] = new InvertedPixel((byte)~source[i * 3], (byte)~source[(i * 3) + 1], (byte)~source[(i * 3) + 2]);
+            }
+        }
+
+        public static void ToStorage(ReadOnlySpan<InvertedPixel> source, Span<byte> destination)
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                (destination[i * 3], destination[(i * 3) + 1], destination[(i * 3) + 2]) = ((byte)~source[i].R, (byte)~source[i].G, (byte)~source[i].B);
+            }
+        }
     }
 
     [Theory]

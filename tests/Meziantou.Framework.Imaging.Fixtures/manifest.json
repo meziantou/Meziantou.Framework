@@ -99881,58 +99881,6 @@
       "notes": "The width is 0."
     },
     {
-      "id": "invalid/psd/zip",
-      "kind": "unsupported",
-      "format": "psd",
-      "input": {
-        "path": "invalid/psd/zip.psd",
-        "sha256": "7c5b589c0bc542f24faa104c5d3b524b625033fb67aabde21de7d393a899defe",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "generated",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildUnsupported)",
-        "tools": [
-          "psd-tools 1.26.1 (writer)",
-          ".NET 11.0"
-        ]
-      },
-      "expectedError": {
-        "exception": "UnsupportedImageFeatureException",
-        "format": "Psd",
-        "feature": "ZIP-compressed image data"
-      },
-      "notes": "A composite of ZIP compressed channels (psd-tools), which Photoshop only writes in layers: identified, rejected by a load."
-    },
-    {
-      "id": "invalid/psd/zip-prediction",
-      "kind": "unsupported",
-      "format": "psd",
-      "input": {
-        "path": "invalid/psd/zip-prediction.psd",
-        "sha256": "9fd18bbdd59bfa922933a2bc3c9398b626e0f47d6403956497d9a8a7c0461484",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "generated",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildUnsupported)",
-        "tools": [
-          "psd-tools 1.26.1 (writer)",
-          ".NET 11.0"
-        ]
-      },
-      "expectedError": {
-        "exception": "UnsupportedImageFeatureException",
-        "format": "Psd",
-        "feature": "ZIP-compressed image data"
-      },
-      "notes": "A composite of ZIP with prediction compressed channels (psd-tools), which Photoshop only writes in layers: identified, rejected by a load."
-    },
-    {
       "id": "invalid/qoi/bad-end-marker",
       "kind": "invalid",
       "format": "qoi",
@@ -139256,7 +139204,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139294,7 +139242,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -139373,7 +139321,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139411,7 +139359,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -139474,6 +139422,121 @@
       }
     },
     {
+      "id": "psd/bitmap-zip",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/bitmap-zip.psd",
+        "sha256": "8f484241451224a353a0a2a520b6578b01c26f72d2b60af30e8de5bfa2e37cda",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 13,
+          "height": 5
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip",
+        "psd.depth=1",
+        "psd.mode=bitmap",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 13x5 bitmap pattern (1 is black), ZIP-compressed, rows padded with 0 bits (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 13,
+        "height": 5,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 1,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/bitmap-zip.frame-0.rgba8.raw",
+                "sha256": "995a095c555b557825c907371edaa5fea5e76f2b5cc228957687a348fee03aea",
+                "layout": "rgba8",
+                "width": 13,
+                "height": 5,
+                "rowBytes": 52,
+                "byteLength": 260,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "psd/bitmap-zip.frame-0.gray8.raw",
+                "sha256": "12f22dd047d6d0dcfaf2627f55b3df727ca3b62494107054d0e2395b45eef5f2",
+                "layout": "gray8",
+                "width": 13,
+                "height": 5,
+                "rowBytes": 13,
+                "byteLength": 65,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "psd/duotone8",
       "kind": "valid",
       "format": "psd",
@@ -139490,7 +139553,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139528,7 +139591,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -139607,7 +139670,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139645,7 +139708,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba64le -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -139724,7 +139787,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139764,7 +139827,7 @@
             "notes": "ImageMagick gives the same floats, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrapf32le -",
             "result": "differs",
             "maxAbsoluteError": 0,
@@ -139834,7 +139897,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139872,7 +139935,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -139951,7 +140014,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -139989,7 +140052,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -140068,7 +140131,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140109,7 +140172,7 @@
             "notes": "ImageMagick does not un-matte the colors of a grayscale composite with a transparency channel: it gives the stored samples, matted over white. At most 140 units of a 8-bit sample differ."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "differs",
             "maxAbsoluteError": 140,
@@ -140178,7 +140241,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140216,7 +140279,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -140295,7 +140358,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140335,7 +140398,7 @@
             "notes": "ImageMagick does not read the transparency index resource (1047): every pixel is opaque. At most 255 units of a 8-bit sample differ."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "differs",
             "maxAbsoluteError": 255,
@@ -140404,7 +140467,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140443,7 +140506,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -140522,7 +140585,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (writer, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140560,7 +140623,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg rejects the PackBits rows ImageMagick writes. FFmpeg rejects the file (\"Invalid rle char.\")."
@@ -140638,7 +140701,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (writer, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140677,7 +140740,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg rejects the PackBits rows ImageMagick writes. FFmpeg rejects the file (\"Invalid rle char.\")."
@@ -140755,7 +140818,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (writer, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140795,7 +140858,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg does not read PSB files. FFmpeg rejects the file (\"an error\")."
@@ -140873,7 +140936,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (writer, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -140911,7 +140974,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -140990,7 +141053,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (writer, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141029,7 +141092,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg rejects the PackBits rows ImageMagick writes. FFmpeg rejects the file (\"Invalid rle char.\")."
@@ -141091,6 +141154,238 @@
       }
     },
     {
+      "id": "psd/psb-gray8-zip",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/psb-gray8-zip.psb",
+        "sha256": "c996df01d49567707e2a378a7c3ff5f8a2eede26e84f7a5ef782d9bd092d8835",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 8,
+          "height": 5
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip",
+        "psd.depth=8",
+        "psd.mode=grayscale",
+        "psd.version=psb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "An 8x5 grayscale pattern in a large document (PSB, version 2), ZIP-compressed (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"an error\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 8,
+        "height": 5,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/psb-gray8-zip.frame-0.rgba8.raw",
+                "sha256": "6c4c0177fc6e47a60e9a72abb55e379508afe91ea069b6b22df739d5a1324f6f",
+                "layout": "rgba8",
+                "width": 8,
+                "height": 5,
+                "rowBytes": 32,
+                "byteLength": 160,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "psd/psb-gray8-zip.frame-0.gray8.raw",
+                "sha256": "036a153e2040ff5c9d3226fa4b5cb09cfd8dadec148d444aac0c2c83e02705ea",
+                "layout": "gray8",
+                "width": 8,
+                "height": 5,
+                "rowBytes": 8,
+                "byteLength": 40,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "psd/psb-gray8-zip-prediction",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/psb-gray8-zip-prediction.psb",
+        "sha256": "87a133c5a20af8acd86baf575ea0bb5bc41362e2519dd88c777d07b2190d316d",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 8,
+          "height": 5
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip-prediction",
+        "psd.depth=8",
+        "psd.mode=grayscale",
+        "psd.version=psb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "An 8x5 grayscale pattern in a large document (PSB, version 2), ZIP-compressed with prediction (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"an error\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 8,
+        "height": 5,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/psb-gray8-zip-prediction.frame-0.rgba8.raw",
+                "sha256": "6c4c0177fc6e47a60e9a72abb55e379508afe91ea069b6b22df739d5a1324f6f",
+                "layout": "rgba8",
+                "width": 8,
+                "height": 5,
+                "rowBytes": 32,
+                "byteLength": 160,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "psd/psb-gray8-zip-prediction.frame-0.gray8.raw",
+                "sha256": "036a153e2040ff5c9d3226fa4b5cb09cfd8dadec148d444aac0c2c83e02705ea",
+                "layout": "gray8",
+                "width": 8,
+                "height": 5,
+                "rowBytes": 8,
+                "byteLength": 40,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "psd/psb-rgb8-rle",
       "kind": "valid",
       "format": "psd",
@@ -141107,7 +141402,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141146,7 +141441,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg does not read PSB files. FFmpeg rejects the file (\"an error\")."
@@ -141224,7 +141519,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141265,7 +141560,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg does not read PSB files. FFmpeg rejects the file (\"an error\")."
@@ -141331,7 +141626,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141367,7 +141662,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -141463,7 +141758,7 @@
         "tools": [
           "psd-tools 1.26.1 (dump, cross-check)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141499,7 +141794,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -141589,7 +141884,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141628,7 +141923,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba64le -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -141695,7 +141990,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141733,7 +142028,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba64le -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -141800,7 +142095,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141838,7 +142133,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba64le -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -141889,6 +142184,212 @@
       }
     },
     {
+      "id": "psd/rgb16-zip",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb16-zip.psd",
+        "sha256": "b678a276ae3bab1843be5a11b56b93a91a024737680e0fdb65265bc7a4834941",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 7,
+          "height": 3
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip",
+        "psd.depth=16",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 7x3 RGB pattern of 16-bit samples, ZIP-compressed (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 7,
+        "height": 3,
+        "pixelFormat": "Rgb48",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb16-zip.frame-0.rgba16le.raw",
+                "sha256": "c348bc4a9b09e13eedc42d6abb176e09094dca7f6635af50a9e034f041806e5e",
+                "layout": "rgba16le",
+                "width": 7,
+                "height": 3,
+                "rowBytes": 56,
+                "byteLength": 168,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "psd/rgb16-zip-prediction",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb16-zip-prediction.psd",
+        "sha256": "95ecb2ba83effd3c56b394950b61a8189773eacaf431459267d123337d1ef9e8",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 7,
+          "height": 3
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip-prediction",
+        "psd.depth=16",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 7x3 RGB pattern of 16-bit samples, ZIP-compressed with prediction (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 7,
+        "height": 3,
+        "pixelFormat": "Rgb48",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 16,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb16-zip-prediction.frame-0.rgba16le.raw",
+                "sha256": "c348bc4a9b09e13eedc42d6abb176e09094dca7f6635af50a9e034f041806e5e",
+                "layout": "rgba16le",
+                "width": 7,
+                "height": 3,
+                "rowBytes": 56,
+                "byteLength": 168,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "psd/rgb32",
       "kind": "valid",
       "format": "psd",
@@ -141905,7 +142406,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -141945,7 +142446,7 @@
             "notes": "ImageMagick gives the same floats, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg does not read 32-bit RGB documents. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
@@ -141996,6 +142497,214 @@
       }
     },
     {
+      "id": "psd/rgb32-zip",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb32-zip.psd",
+        "sha256": "1ef2884cbe7bb11b69056f53ff0a334fd986a6e4b9cb8c845d0ccb13e19b32c6",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 5,
+          "height": 4
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip",
+        "psd.depth=32",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 5x4 RGB pattern of 32-bit floating-point samples, ZIP-compressed (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 5,
+        "height": 4,
+        "pixelFormat": "RgbaFloat",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 32,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb32-zip.frame-0.rgbaf32le.raw",
+                "sha256": "2566d5564b9f137f4fb821d13180f0178b45f3cd3db8eafaeda97b372af8b88b",
+                "layout": "rgbaf32le",
+                "width": 5,
+                "height": 4,
+                "rowBytes": 80,
+                "byteLength": 320,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "psd/rgb32-zip-prediction",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb32-zip-prediction.psd",
+        "sha256": "198bf555ee503d1695eb0afaa0b780c41e9387bac8770d13f99418c9fcb81cd6",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 5,
+          "height": 4
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip-prediction",
+        "psd.depth=32",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 5x4 RGB pattern of 32-bit floating-point samples, ZIP-compressed with prediction (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 5,
+        "height": 4,
+        "pixelFormat": "RgbaFloat",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 32,
+        "orientation": 1,
+        "iccProfile": "none",
+        "transferFunction": "linear",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb32-zip-prediction.frame-0.rgbaf32le.raw",
+                "sha256": "2566d5564b9f137f4fb821d13180f0178b45f3cd3db8eafaeda97b372af8b88b",
+                "layout": "rgbaf32le",
+                "width": 5,
+                "height": 4,
+                "rowBytes": 80,
+                "byteLength": 320,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "psd/rgb8-extra-channels",
       "kind": "valid",
       "format": "psd",
@@ -142012,7 +142721,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142053,7 +142762,7 @@
             "notes": "ImageMagick takes the first extra channel for the transparency of the composite although the layer count is not negative (the file has two extra channels and no layer). At most 239 units of a 8-bit sample differ."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -142132,7 +142841,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142170,7 +142879,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -142249,7 +142958,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142287,7 +142996,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "exact",
             "maxAbsoluteError": 0,
@@ -142350,6 +143059,236 @@
       }
     },
     {
+      "id": "psd/rgb8-zip",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb8-zip.psd",
+        "sha256": "7c5b589c0bc542f24faa104c5d3b524b625033fb67aabde21de7d393a899defe",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 6,
+          "height": 4
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip",
+        "psd.depth=8",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 6x4 RGB pattern of 8-bit samples, ZIP-compressed (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 6,
+        "height": 4,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb8-zip.frame-0.rgba8.raw",
+                "sha256": "f18635e52916cc5062079bcb36f4ce8a8479440585df3464872078e8c7391ea8",
+                "layout": "rgba8",
+                "width": 6,
+                "height": 4,
+                "rowBytes": 24,
+                "byteLength": 96,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "psd/rgb8-zip.frame-0.rgb8.raw",
+                "sha256": "6a90fecdccd4740ee2fff10b416a7eb86210ffa3b4a284ec78640aad80c9db0d",
+                "layout": "rgb8",
+                "width": 6,
+                "height": 4,
+                "rowBytes": 18,
+                "byteLength": 72,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "psd/rgb8-zip-prediction",
+      "kind": "valid",
+      "format": "psd",
+      "input": {
+        "path": "psd/rgb8-zip-prediction.psd",
+        "sha256": "9fd18bbdd59bfa922933a2bc3c9398b626e0f47d6403956497d9a8a7c0461484",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs (BuildModes)",
+        "tools": [
+          "psd-tools 1.26.1 (writer)",
+          "ImageMagick 7.1.2-35 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 6,
+          "height": 4
+        },
+        "commands": [
+          "psd-tools write {description}.json {output}"
+        ]
+      },
+      "features": [
+        "psd.compression=zip-prediction",
+        "psd.depth=8",
+        "psd.mode=rgb",
+        "psd.writer=psd-tools"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "A 6x4 RGB pattern of 8-bit samples, ZIP-compressed with prediction (psd-tools). The reference is the pattern: a bitmap sample of 1 is black, an index is its color, gray is repeated, and colors stored matted over white are un-matted, round((s × max − max × (max − α)) / α) (floats: (s − (1 − α)) / α), the stored samples where α is 0.",
+        "crossChecks": [
+          {
+            "decoder": "psd-tools 1.26.1 (dump: the stored samples of the composite)",
+            "command": "psd-tools dump --no-layers {input} {output}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "excludedFromTolerance": true,
+            "notes": "psd-tools gives the stored samples of every channel, before the conversion to RGBA: they are the ones the reference reader reads, bit for bit."
+          },
+          {
+            "decoder": "ImageMagick 7.1.2-35 (PSD coder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "ImageMagick does not read ZIP-compressed image data. ImageMagick rejects the file (\"CompressionNotSupported\")."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg does not read ZIP-compressed image data. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
+          }
+        ]
+      },
+      "expected": {
+        "width": 6,
+        "height": 4,
+        "pixelFormat": "Rgb24",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "psd/rgb8-zip-prediction.frame-0.rgba8.raw",
+                "sha256": "f18635e52916cc5062079bcb36f4ce8a8479440585df3464872078e8c7391ea8",
+                "layout": "rgba8",
+                "width": 6,
+                "height": 4,
+                "rowBytes": 24,
+                "byteLength": 96,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "psd/rgb8-zip-prediction.frame-0.rgb8.raw",
+                "sha256": "6a90fecdccd4740ee2fff10b416a7eb86210ffa3b4a284ec78640aad80c9db0d",
+                "layout": "rgb8",
+                "width": 6,
+                "height": 4,
+                "rowBytes": 18,
+                "byteLength": 72,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "psd/rgba16-matted-lr16",
       "kind": "valid",
       "format": "psd",
@@ -142366,7 +143305,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142407,7 +143346,7 @@
             "notes": "ImageMagick un-mattes 16-bit colors in floating point and rounds them to its own 16-bit quantum: some samples differ by one unit. At most 1 units of a 16-bit sample differ."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba64le -",
             "result": "differs",
             "maxAbsoluteError": 65535,
@@ -142476,7 +143415,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142517,7 +143456,7 @@
             "notes": "ImageMagick un-mattes the floats in its own precision and clips them, where the reference does not. The floats differ by at most 5.96046E-08 (mean 1.49012E-09)."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "result": "differs",
             "excludedFromTolerance": true,
             "notes": "FFmpeg does not read 32-bit RGB documents. FFmpeg rejects the file (\"Decoding error: Not yet implemented in FFmpeg, patches welcome\")."
@@ -142584,7 +143523,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142623,7 +143562,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "differs",
             "maxAbsoluteError": 217,
@@ -142692,7 +143631,7 @@
         "tools": [
           "psd-tools 1.26.1 (writer)",
           "ImageMagick 7.1.2-35 (cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -142732,7 +143671,7 @@
             "meanAbsoluteError": 0.0
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec psd decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec psd decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
             "result": "differs",
             "maxAbsoluteError": 234,
@@ -142989,121 +143928,6 @@
       "comparison": {
         "mode": "exact"
       }
-    },
-    {
-      "id": "qoi/chunks-rgb-stream-alpha-chunks",
-      "kind": "valid",
-      "format": "qoi",
-      "input": {
-        "path": "qoi/chunks-rgb-stream-alpha-chunks.qoi",
-        "sha256": "c78789804d34d0d676009778e3ade1ce0cf709a4ca9849ce9de4f9ad6aaa3220",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "hand-authored",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/QoiCorpus.cs (BuildHandStreams Stream(5, 3, 3))",
-        "tools": [
-          "qoi.h reference implementation (sha256 7de6fca1a285) (cross-check only)",
-          "ffmpeg 6.1.1-3ubuntu5 (cross-check only)",
-          ".NET 10.0"
-        ],
-        "parameters": {
-          "width": 5,
-          "height": 3
-        }
-      },
-      "features": [
-        "qoi.alpha.kept",
-        "qoi.channels=3",
-        "qoi.colorspace=srgb",
-        "qoi.op=diff",
-        "qoi.op=index",
-        "qoi.op=luma",
-        "qoi.op=rgb",
-        "qoi.op=rgba",
-        "qoi.op=run",
-        "qoi.rgbStream.alphaChunks",
-        "qoi.run.atEnd",
-        "qoi.run=1",
-        "qoi.width=odd"
-      ],
-      "reference": {
-        "method": "hand-computed",
-        "description": "Assembled chunk by chunk (literal pixels): a 3-channel stream whose RGBA chunks change alpha. The specification keeps alpha in the decoder state (index hash, later RGB chunks), but the header declares RGB: the image is the color samples, opaque.",
-        "crossChecks": [
-          {
-            "decoder": "qoi.h reference implementation (sha256 7de6fca1a285) (qoi_decode, header channel count)",
-            "command": "qoi_driver decode {input} 0 {output}.raw",
-            "maxAbsoluteError": 0,
-            "meanAbsoluteError": 0.0,
-            "result": "exact"
-          },
-          {
-            "decoder": "ffmpeg 6.1.1-3ubuntu5 (libavcodec qoi decoder)",
-            "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -i {input} -f rawvideo -pix_fmt rgb24 -",
-            "maxAbsoluteError": 0,
-            "meanAbsoluteError": 0.0,
-            "result": "exact"
-          }
-        ]
-      },
-      "expected": {
-        "width": 5,
-        "height": 3,
-        "pixelFormat": "Rgb24",
-        "colorModel": "Rgb",
-        "bitsPerComponent": 8,
-        "orientation": 1,
-        "iccProfile": "none",
-        "transferFunction": "srgb",
-        "animation": null,
-        "resolution": null,
-        "profiles": {
-          "icc": null,
-          "exif": null,
-          "xmp": null
-        },
-        "text": [],
-        "frameCount": 1,
-        "frames": [
-          {
-            "duration": "0/1",
-            "buffers": [
-              {
-                "path": "qoi/chunks-rgb-stream-alpha-chunks.frame-0.rgba8.raw",
-                "sha256": "5692cada8b3f36f2a1bab7f0d4360b4c22d124a62c6eae3da23e1717c797d931",
-                "layout": "rgba8",
-                "width": 5,
-                "height": 3,
-                "rowBytes": 20,
-                "byteLength": 60,
-                "alpha": "straight",
-                "rowOrder": "top-down",
-                "compression": "none"
-              },
-              {
-                "path": "qoi/chunks-rgb-stream-alpha-chunks.frame-0.rgb8.raw",
-                "sha256": "e2274c60999a0e18060c97078a609e3a35d0482bd14e632ae7b31a34800d8a87",
-                "layout": "rgb8",
-                "width": 5,
-                "height": 3,
-                "rowBytes": 15,
-                "byteLength": 45,
-                "alpha": "none",
-                "rowOrder": "top-down",
-                "compression": "none"
-              }
-            ]
-          }
-        ],
-        "poster": null
-      },
-      "comparison": {
-        "mode": "exact"
-      },
-      "notes": "The channel count is authoritative: the reference decoder and FFmpeg return the same opaque RGB samples."
     },
     {
       "id": "qoi/ffmpeg-rgba-alpha",

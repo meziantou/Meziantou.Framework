@@ -32,8 +32,15 @@ public sealed class MetadataBlob : IEquatable<MetadataBlob>
     /// <summary>Gets the number of bytes.</summary>
     public int Length => _data.Length;
 
-    /// <summary>Gets the bytes as read-only memory.</summary>
-    public ReadOnlyMemory<byte> Memory => _data;
+    /// <summary>Gets a copy of the bytes as read-only memory.</summary>
+    /// <remarks>
+    /// The array of a <see cref="ReadOnlyMemory{T}"/> can be obtained and modified, so each call copies the bytes: the memory
+    /// is never the one of the blob. Use <see cref="Span"/> to read the bytes without a copy.
+    /// </remarks>
+    public ReadOnlyMemory<byte> Memory => ToArray();
+
+    /// <summary>Gets the bytes as read-only memory without copying them: it must not be given to a caller of the library.</summary>
+    internal ReadOnlyMemory<byte> SharedMemory => _data;
 
     /// <summary>Gets the bytes as a read-only span.</summary>
     public ReadOnlySpan<byte> Span => _data;

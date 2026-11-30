@@ -194,6 +194,8 @@ public static class ImageSnapshots
 
     private static DecodedImageSnapshot CreateSnapshot(Image image, Func<ImageFrame, RawPixelBuffer> capture, bool includePixelFormat, bool includeMetadata)
     {
+        // The callbacks that give writable rows remove the EXIF thumbnail: the metadata is captured first
+        var metadata = includeMetadata ? CaptureMetadata(image.Metadata) : null;
         var frames = new List<DecodedFrameSnapshot>(image.Frames.Count);
         foreach (var frame in image.Frames)
         {
@@ -208,7 +210,7 @@ public static class ImageSnapshots
             TotalPlays = image.Animation?.TotalPlays,
             Orientation = (int)image.Metadata.Orientation,
             PixelFormat = includePixelFormat ? image.PixelFormat.ToString() : null,
-            Metadata = includeMetadata ? CaptureMetadata(image.Metadata) : null,
+            Metadata = metadata,
         };
     }
 

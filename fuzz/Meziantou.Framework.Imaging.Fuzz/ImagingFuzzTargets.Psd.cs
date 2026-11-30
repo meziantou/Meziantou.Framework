@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <summary>
 /// A PSD file must only throw the exceptions the library documents for invalid input. A header identification, a full
 /// scan and a load must agree (the same size, pixel format, color model and transparency, the same rejections: a load also
-/// rejects the files that only a load examines, a composite that is not there, ZIP data, CMYK and Lab samples without a
+/// rejects the files that only a load examines, a composite that is not there, CMYK and Lab samples without a
 /// conversion), the pixels of an image without transparency must be opaque, a sequential reader must give the pixels of
 /// the load, and the CMYK and Lab samples must load with their conversions.
 /// </summary>
@@ -19,7 +19,7 @@ public static partial class ImagingFuzzTargets
         "8BPS", "8BIM", "8B64", "MeSa", "\0\x01", "\0\x02", "\0\0\0\0\0\0", "\0\x03", "\0\x04", "\0\x05", "\0\x38",
         "\0\x01\0\0", "\0\x08", "\0\x10", "\0\x20", "\0\0", "\0\x03\0\0", "\0\x09", "\0\x07",
         "\x03\xed", "\x04\x0f", "\x04\x17", "\x04\x21", "\x04\x22", "\x04\x24", "\x04\x0c", "\x04\x04",
-        "Layr", "Lr16", "Lr32", "LMsk", "\xff\xff", "\0\0\0\x02", "\0\0\x03\0", "\x7f", "\x80", "\x81", "\xff",
+        "Layr", "Lr16", "Lr32", "LMsk", "\xff\xff", "\0\0\0\x02", "\0\0\x03\0", "\0\x02\x78\x9c", "\0\x03\x78\x9c", "\x7f", "\x80", "\x81", "\xff",
     ];
 
     private static readonly ImageConfiguration PsdConfiguration = new()
@@ -47,13 +47,13 @@ public static partial class ImagingFuzzTargets
                 "A header identification describes another image than the full scan: " + header.Exception?.Message);
             if (image is null)
             {
-                FuzzAssert.True(loaded.Exception is UnsupportedImageFeatureException { Feature: "No composite image" or "ZIP-compressed image data" or "CMYK samples without color conversion" or "Lab samples without color conversion" },
+                FuzzAssert.True(loaded.Exception is UnsupportedImageFeatureException { Feature: "No composite image" or "CMYK samples without color conversion" or "Lab samples without color conversion" },
                     "A load fails where a full scan succeeds: " + loaded.Exception?.Message);
                 if (info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.CieLab)
                 {
-                    // The samples load with a conversion, unless the file has no composite or ZIP data
+                    // The samples load with a conversion, unless the file has no composite
                     var converted = Catch(() => Image.Load(input, new ImageDecodeOptions { Configuration = PsdConfiguration, CmykConversion = CmykConversionOptions.Default, CieLabConversion = CieLabConversionOptions.Default }).Dispose());
-                    FuzzAssert.True(converted.Exception is null or UnsupportedImageFeatureException { Feature: "No composite image" or "ZIP-compressed image data" or "CMYK samples without color profile" }, "A conversion fails: " + converted.Exception?.Message);
+                    FuzzAssert.True(converted.Exception is null or UnsupportedImageFeatureException { Feature: "No composite image" or "CMYK samples without color profile" }, "A conversion fails: " + converted.Exception?.Message);
                 }
 
                 return;

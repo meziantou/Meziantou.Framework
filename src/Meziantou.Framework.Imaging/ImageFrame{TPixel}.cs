@@ -39,7 +39,7 @@ public sealed class ImageFrame<TPixel> : ImageFrame
         {
             var storage = GetStorage();
             ValidateCoordinates(storage, x, y);
-            using var lease = storage.AcquireLease();
+            using var lease = AcquireWritableLease();
             lease.GetRow<TPixel>(y)[x] = value;
         }
     }
@@ -51,7 +51,7 @@ public sealed class ImageFrame<TPixel> : ImageFrame
     public void ProcessPixelRows(PixelRowsAction<TPixel> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        using var lease = GetStorage().AcquireLease();
+        using var lease = AcquireWritableLease();
         action(new PixelAccessor<TPixel>(lease.Storage, lease.Token));
     }
 
@@ -65,7 +65,7 @@ public sealed class ImageFrame<TPixel> : ImageFrame
         where TState : allows ref struct
     {
         ArgumentNullException.ThrowIfNull(action);
-        using var lease = GetStorage().AcquireLease();
+        using var lease = AcquireWritableLease();
         action(new PixelAccessor<TPixel>(lease.Storage, lease.Token), state);
     }
 
@@ -87,10 +87,7 @@ public sealed class ImageFrame<TPixel> : ImageFrame
         var stride = RowStride.Resolve(strideInPixels, width, nameof(strideInPixels), "pixels");
         RowStride.EnsureLength(destination.Length, stride, width, storage.Height, nameof(destination), "pixels");
         using var lease = storage.AcquireLease();
-        for (var y = 0; y < storage.Height; y++)
-        {
-            lease.GetRow<TPixel>(y).CopyTo(destination.Slice(RowStride.GetOffset(y, stride), width));
-        }
+        lease.CopyRowsTo(destination, stride);
     }
 
     internal override DrawingColor ConvertDrawingColor(Rgba64 color)

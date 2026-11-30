@@ -107,8 +107,10 @@ public static void EditMetadata(string path)
   orientation tag is rewritten from it when the file is saved. [AutoOrient](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.AutoOrient) does the opposite: it moves the pixels and
   resets the orientation.
 - **The library keeps the EXIF data consistent.** On save, the dimension tags of the EXIF block are updated to the size
-  of the image, and an EXIF thumbnail that a crop, a resize or a color conversion made stale is removed, so it can no
-  longer show the uncropped photo.
+  of the image, and an EXIF thumbnail that a crop, a resize, a color conversion or an edit of the pixels made stale
+  is removed, so it can no longer show the original photo. The row and byte callbacks and the setter of the indexer count
+  as edits, even when a callback only reads the pixels: copy them with
+  [CopyPixelDataTo](cref:Meziantou.Framework.Imaging.ImageFrame{TPixel}.CopyPixelDataTo) to keep the thumbnail.
 - **Each format stores different metadata.** JPEG, PNG, WebP, AVIF and HEIC store EXIF, XMP and ICC profiles; GIF stores
   comments, XMP and an RGB ICC profile; QOI, TGA and Netpbm store none. The full table is in
   [Metadata and orientation](../09-Color/02-MetadataAndOrientation.md).

@@ -13,6 +13,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class QoiFormat
 {
+    /// <summary>The number of bytes of a decoded pixel (RGBA).</summary>
+    public const int BytesPerPixel = 4;
+
     /// <summary>The length of the header: magic, big-endian width and height, channels and colorspace.</summary>
     public const int HeaderLength = 14;
 

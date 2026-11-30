@@ -2227,7 +2227,11 @@ public sealed class ProcessingTests
             Assert.Equal(0, image.Owner.ActiveLeaseCount);
 
             // An active lease
-            image.Frames[0].ProcessPixelRows(_ => Assert.Throws<InvalidOperationException>(() => image.ConvertColorProfile(displayP3)));
+            using (image.Frames[0].GetStorage().AcquireLease())
+            {
+                Assert.Throws<InvalidOperationException>(() => image.ConvertColorProfile(displayP3));
+            }
+
             snapshot.AssertUnchanged(image);
         }
 

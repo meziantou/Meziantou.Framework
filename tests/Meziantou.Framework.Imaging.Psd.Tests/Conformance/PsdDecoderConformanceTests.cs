@@ -24,6 +24,8 @@ public sealed class PsdDecoderConformanceTests
     [InlineData("psd.depth=32")]
     [InlineData("psd.compression=raw")]
     [InlineData("psd.compression=rle")]
+    [InlineData("psd.compression=zip")]
+    [InlineData("psd.compression=zip-prediction")]
     [InlineData("psd.version=psb")]
     [InlineData("psd.alpha=merged")]
     [InlineData("psd.extraChannels")]

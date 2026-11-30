@@ -71,7 +71,7 @@ internal sealed class IccProfileModel
     /// <exception cref="UnsupportedImageFeatureException">The profile is valid but of a kind that is not supported.</exception>
     public static IccProfileModel Create(IccProfile profile, string role, bool allowLinkAndAbstract = false)
     {
-        var data = profile.Data.Memory;
+        var data = profile.Data.SharedMemory;
         if (!MetadataValidation.TryValidateIccProfile(data.Span, out var error))
             throw new InvalidImageContentException($"The {role} ICC profile is invalid: {error}", ImageFormat.Unknown);
 
@@ -128,7 +128,7 @@ internal sealed class IccProfileModel
     /// <exception cref="InvalidImageContentException">The profile is malformed.</exception>
     public static IccProfileModel CreateNamedColorSource(IccProfile profile, string role)
     {
-        var data = profile.Data.Memory;
+        var data = profile.Data.SharedMemory;
         if (!MetadataValidation.TryValidateIccProfile(data.Span, out var error))
             throw new InvalidImageContentException($"The {role} ICC profile is invalid: {error}", ImageFormat.Unknown);
 

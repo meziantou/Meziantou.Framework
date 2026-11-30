@@ -27,7 +27,7 @@ public sealed class PsdPicture
 
     public required int Compression { get; init; }
 
-    /// <summary>Gets the decompressed samples of each channel, as stored (<c>Height</c> rows of <see cref="RowLength"/> bytes); empty for a ZIP composite.</summary>
+    /// <summary>Gets the decompressed samples of each channel, as stored (<c>Height</c> rows of <see cref="RowLength"/> bytes).</summary>
     public required IReadOnlyList<byte[]> Channels { get; init; }
 
     public int RowLength => ((Width * Depth) + 7) / 8;

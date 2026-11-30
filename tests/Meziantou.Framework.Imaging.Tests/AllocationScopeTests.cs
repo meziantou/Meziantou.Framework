@@ -73,6 +73,93 @@ public sealed class AllocationScopeTests
         Assert.Equal(0, allocator.LiveBytes);
     }
 
+    [Theory]
+    [InlineData("span")]
+    [InlineData("seekable")]
+    [InlineData("forward-only")]
+    public void AuxiliaryImagesChargeTheirInput(string kind)
+    {
+        // The span and the seekable stream are read where they are kept; a stream of unknown length through a rented buffer of
+        // at least 4096 bytes, live with the bytes kept
+        using var source = new Image<Rgb24>(1, 1);
+        using var saved = new MemoryStream();
+        source.Save(saved, new Formats.PngEncoder());
+        var data = saved.ToArray();
+        var required = kind == "forward-only" ? 4096 + data.Length : data.Length;
+        Assert.Empty(Load(required));
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Load(required - 1));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        Assert.Equal(required, exception.Requested);
+
+        AuxiliaryImageCollection Load(long limit)
+        {
+            var allocator = new PinnedAllocator();
+            var configuration = new ImageConfiguration { BufferAllocator = allocator, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            try
+            {
+                if (kind == "span")
+                    return AuxiliaryImageCollection.Load(data, configuration);
+
+                using Stream stream = kind == "seekable" ? new MemoryStream(data) : new UnknownLengthStream(data);
+                return AuxiliaryImageCollection.Load(stream, configuration);
+            }
+            finally
+            {
+                Assert.Equal(0, allocator.LiveBytes);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 70)]
+    [InlineData(4096, 70)]
+    [InlineData(70, 60)]
+    [InlineData(70, 71)]
+    [InlineData(70, 1)]
+    [InlineData(9000, 8192)]
+    [InlineData(9000, 9001)]
+    public void AuxiliaryImagesReadTheWholeStreamWhateverItsLengthSays(int dataLength, int declaredLength)
+    {
+        // Data that no format recognizes: only the limit on its length matters
+        var data = new byte[dataLength];
+        data.AsSpan().Fill(0xFF);
+        using var atLimit = new WrongLengthStream(data, declaredLength);
+        var exception = Assert.ThrowsAny<Exception>(() => AuxiliaryImageCollection.Load(atLimit, CreateConfiguration(dataLength)));
+        if (declaredLength <= dataLength)
+        {
+            Assert.IsType<UnknownImageFormatException>(exception);
+        }
+        else
+        {
+            Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.IsType<ImageResourceLimitException>(exception).Kind);
+        }
+
+        if (dataLength > 1)
+        {
+            using var overLimit = new WrongLengthStream(data, declaredLength);
+            exception = Assert.ThrowsAny<Exception>(() => AuxiliaryImageCollection.Load(overLimit, CreateConfiguration(dataLength - 1)));
+            Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.IsType<ImageResourceLimitException>(exception).Kind);
+        }
+
+        // A stream that ends before its length is read for the bytes it has
+        using var shorter = new WrongLengthStream(data, dataLength + 1);
+        Assert.Throws<UnknownImageFormatException>(() => AuxiliaryImageCollection.Load(shorter, CreateConfiguration(dataLength + 1)));
+
+        static ImageConfiguration CreateConfiguration(long limit) => new() { Limits = new ImageResourceLimits { MaxEncodedBytes = limit } };
+    }
+
+    private sealed class UnknownLengthStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+
+        public override long Length => throw new NotSupportedException();
+    }
+
+    private sealed class WrongLengthStream(byte[] data, long length) : MemoryStream(data)
+    {
+        public override long Length => length;
+    }
+
     #region ImageBufferAllocator_Pinned
     /// <summary>Gives pinned arrays, which native code can read without pinning them, and counts the bytes in use.</summary>
     private sealed class PinnedAllocator : ImageBufferAllocator

@@ -39,7 +39,7 @@ internal static class PsdCorpus
 {
     public const string ScriptPath = "tools/Meziantou.Framework.Imaging.CorpusGenerator/PsdCorpus.cs";
 
-    private const string PinnedFfmpeg = "9.0.2";
+    private const string PinnedFfmpeg = "9.1";
     private const string PinnedMagick = "7.1.2-35";
     private const string PinnedPsdTools = "1.26.1";
 
@@ -61,9 +61,18 @@ internal static class PsdCorpus
         ["rgb8-extra-channels"] = "ImageMagick takes the first extra channel for the transparency of the composite although the layer count is not negative (the file has two extra channels and no layer).",
         ["rgba16-matted-lr16"] = "ImageMagick un-mattes 16-bit colors in floating point and rounds them to its own 16-bit quantum: some samples differ by one unit.",
         ["rgba32-lr32"] = "ImageMagick un-mattes the floats in its own precision and clips them, where the reference does not.",
+        ["rgb8-zip"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["rgb8-zip-prediction"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["rgb16-zip"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["rgb16-zip-prediction"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["rgb32-zip"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["rgb32-zip-prediction"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["psb-gray8-zip"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["psb-gray8-zip-prediction"] = "ImageMagick does not read ZIP-compressed image data.",
+        ["bitmap-zip"] = "ImageMagick does not read ZIP-compressed image data.",
     };
 
-    // What FFmpeg 9.0.2 does not read, measured on the fixtures
+    // What FFmpeg 9.1 does not read, measured on the fixtures
     private static readonly Dictionary<string, string> FfmpegDifferences = new(StringComparer.Ordinal)
     {
         ["gray32"] = "FFmpeg clips the floating-point samples to [0, 1].",
@@ -80,6 +89,15 @@ internal static class PsdCorpus
         ["psb-rgba16-lr16"] = "FFmpeg does not read PSB files.",
         ["rgb32"] = "FFmpeg does not read 32-bit RGB documents.",
         ["rgba32-lr32"] = "FFmpeg does not read 32-bit RGB documents.",
+        ["rgb8-zip"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["rgb8-zip-prediction"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["rgb16-zip"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["rgb16-zip-prediction"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["rgb32-zip"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["rgb32-zip-prediction"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["psb-gray8-zip"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["psb-gray8-zip-prediction"] = "FFmpeg does not read ZIP-compressed image data.",
+        ["bitmap-zip"] = "FFmpeg does not read ZIP-compressed image data.",
     };
 
     private static bool IsPsdFixture(Obj fixture) => (string?)fixture["format"] == "psd";
@@ -341,6 +359,33 @@ internal static class PsdCorpus
             AddValid(c, "bitmap-" + compression.ToLowerInvariant(), Function, data, command, $"A 13x5 bitmap pattern (1 is black), {Describe(compression)}, rows padded with 0 bits (psd-tools).");
         }
 
+        // ZIP image data: one zlib datastream of every channel, with the prediction of each depth
+        foreach (var (compression, suffix) in new[] { ("ZIP", "zip"), ("ZIP_WITH_PREDICTION", "zip-prediction") })
+        {
+            var description = compression == "ZIP" ? "ZIP-compressed" : "ZIP-compressed with prediction";
+            var rgb = Samples(6, 4, 3, 255, 64);
+            var (data, command) = PsdToolsWrite(c, "rgb8-" + suffix, 6, 4, 8, "RGB", 3, compression, RawBytes(rgb, 8));
+            AddValid(c, "rgb8-" + suffix, Function, data, command, $"A 6x4 RGB pattern of 8-bit samples, {description} (psd-tools).");
+
+            var rgb16Zip = Samples(7, 3, 3, 65535, 66);
+            (data, command) = PsdToolsWrite(c, "rgb16-" + suffix, 7, 3, 16, "RGB", 3, compression, RawBytes(rgb16Zip, 16));
+            AddValid(c, "rgb16-" + suffix, Function, data, command, $"A 7x3 RGB pattern of 16-bit samples, {description} (psd-tools).");
+
+            var floats = Enumerable.Range(0, 5 * 4 * 3).Select(i => (i * 37 % 60) / 16f).ToArray();
+            (data, command) = PsdToolsWrite(c, "rgb32-" + suffix, 5, 4, 32, "RGB", 3, compression, RawFloats(floats));
+            AddValid(c, "rgb32-" + suffix, Function, data, command, $"A 5x4 RGB pattern of 32-bit floating-point samples, {description} (psd-tools).");
+
+            var large = Samples(8, 5, 1, 255, 67);
+            (data, command) = PsdToolsWrite(c, "psb-gray8-" + suffix, 8, 5, 8, "GRAYSCALE", 1, compression, RawBytes(large, 8), version: 2);
+            AddValid(c, "psb-gray8-" + suffix, Function, data, command, $"An 8x5 grayscale pattern in a large document (PSB, version 2), {description} (psd-tools).");
+        }
+
+        {
+            var bits = Enumerable.Range(0, 13 * 5).Select(i => (byte)((i * 5 / 3 + i / 13) % 2)).ToArray();
+            var (data, command) = PsdToolsWrite(c, "bitmap-zip", 13, 5, 1, "BITMAP", 1, "ZIP", bits);
+            AddValid(c, "bitmap-zip", Function, data, command, "A 13x5 bitmap pattern (1 is black), ZIP-compressed, rows padded with 0 bits (psd-tools).");
+        }
+
         // Indexed: the indexes of a pattern and a table of 256 colors, with and without a transparent index
         var indexes = Samples(12, 6, 1, 255, 5);
         var (indexedData, indexedCommand) = PsdToolsWrite(c, "indexed-rle", 12, 6, 8, "INDEXED", 1, "RLE", RawBytes(indexes, 8), palette: Palette(1));
@@ -569,7 +614,7 @@ internal static class PsdCorpus
         {
             "psd.mode=" + ModeName(picture.Mode),
             "psd.depth=" + picture.Depth.ToString(CultureInfo.InvariantCulture),
-            "psd.compression=" + (picture.Compression == 0 ? "raw" : "rle"),
+            "psd.compression=" + (picture.Compression switch { 0 => "raw", 1 => "rle", 2 => "zip", _ => "zip-prediction" }),
             "psd.writer=" + writer,
         };
         if (picture.Version == 2)
@@ -592,14 +637,14 @@ internal static class PsdCorpus
         if (picture.Depth == 32)
         {
             var floats = picture.GetRgbaFloat();
-            checks.Add(Declare(name, MagickFloatCheck(c, path, picture, floats), MagickDifferences));
+            checks.Add(Declare(name, RunMagickCheck(c, picture, () => MagickFloatCheck(c, path, picture, floats)), MagickDifferences));
             checks.Add(Declare(name, FfmpegCheck(c, path, picture, null, floats), FfmpegDifferences));
             AddFloatFixture(c, fixtureId, data, picture, floats, provenance, features, referenceDescription, checks, hasAlpha);
             return;
         }
 
         var rgba = picture.GetRgba();
-        checks.Add(Declare(name, MagickCheck(c, path, picture, rgba), MagickDifferences));
+        checks.Add(Declare(name, RunMagickCheck(c, picture, () => MagickCheck(c, path, picture, rgba)), MagickDifferences));
         checks.Add(Declare(name, FfmpegCheck(c, path, picture, rgba, null), FfmpegDifferences));
         var depth = picture.Depth == 16 ? 16 : 8;
         var model = (isGray, hasAlpha) switch
@@ -777,6 +822,25 @@ internal static class PsdCorpus
         };
     }
 
+    /// <summary>Runs the check of ImageMagick, which rejects ZIP-compressed image data.</summary>
+    private static Obj RunMagickCheck(Corpus<PsdToolSet> c, PsdPicture picture, Func<Obj> check)
+    {
+        try
+        {
+            return check();
+        }
+        catch (ToolException error) when (picture.Compression is 2 or 3 && error.Message.Contains("CompressionNotSupported", StringComparison.Ordinal))
+        {
+            return new Obj
+            {
+                ["decoder"] = $"ImageMagick {c.Tools.MagickVersion} (PSD coder)",
+                ["result"] = "differs",
+                ["excludedFromTolerance"] = true,
+                ["notes"] = "ImageMagick rejects the file (\"CompressionNotSupported\").",
+            };
+        }
+    }
+
     /// <summary>Decodes the composite with ImageMagick (<c>[0]</c>), which un-mattes the colors of a transparency channel in floating point.</summary>
     private static Obj MagickCheck(Corpus<PsdToolSet> c, FullPath path, PsdPicture picture, int[] rgba)
     {
@@ -940,13 +1004,6 @@ internal static class PsdCorpus
         Layer[] layers = [new("Layer 1", 0, 0, 6, 4, [0, 1, 2], RawBytes(rgb, 8), "RLE")];
         (data, _) = PsdToolsWrite(c, "no-composite", 6, 4, 8, "RGB", 3, "RLE", composite: null, hasComposite: false, layers: layers);
         AddUnsupported(c, "no-composite", Function, data, "No composite image", "A file saved with \"Maximize Compatibility\" off (psd-tools): the version information resource (1057) says there is no real composite, and the image data is white. The layers are not rendered.", ["psd.layers=layerInfo"]);
-
-        foreach (var compression in new[] { "ZIP", "ZIP_WITH_PREDICTION" })
-        {
-            var name = compression == "ZIP" ? "zip" : "zip-prediction";
-            (data, _) = PsdToolsWrite(c, name, 6, 4, 8, "RGB", 3, compression, RawBytes(rgb, 8));
-            AddUnsupported(c, name, Function, data, "ZIP-compressed image data", $"A composite of {(compression == "ZIP" ? "ZIP" : "ZIP with prediction")} compressed channels (psd-tools), which Photoshop only writes in layers: identified, rejected by a load.", []);
-        }
 
         // Header-level rejections, assembled from the specification
         AddUnsupported(c, "multichannel", Function, new PsdFileBuilder(4, 2, 8, Multichannel, Planes(Samples(4, 2, 2, 255, 65), 2, 8)).Build(), "Multichannel color mode", "A multichannel document: its channels have no color interpretation.", ["psd.mode=multichannel"]);

@@ -1444,6 +1444,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Om
         public string OverscrollBehaviorInline { get => throw null; set { } }
         public string OverscrollBehaviorX { get => throw null; set { } }
         public string OverscrollBehaviorY { get => throw null; set { } }
+        public string OverscrollContainerType { get => throw null; set { } }
         public string Padding { get => throw null; set { } }
         public string PaddingBlock { get => throw null; set { } }
         public string PaddingBlockEnd { get => throw null; set { } }
@@ -8128,6 +8129,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public uint HeadingOffset { get => throw null; set { } }
         public bool HeadingReset { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.BooleanOrDoubleOrString? Hidden { get => throw null; set { } }
+        public string HtmlCustomElementRegistry { get => throw null; set { } }
         public bool Inert { get => throw null; set { } }
         public string InnerText { get => throw null; set { } }
         public string InputMode { get => throw null; set { } }
@@ -11412,7 +11414,6 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task<string> ExecuteTool(Meziantou.Framework.WebPlatform.Dom.Tool tool, object? inputObject = null, Meziantou.Framework.WebPlatform.Dom.ModelContextExecuteToolOptions? options = null) => throw null;
         public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.Tool>> GetTools(Meziantou.Framework.WebPlatform.Dom.ModelContextGetToolOptions? options = null) => throw null;
         public System.Threading.Tasks.Task RegisterTool(Meziantou.Framework.WebPlatform.Dom.ModelContextTool tool, Meziantou.Framework.WebPlatform.Dom.ModelContextRegisterToolOptions? options = null) => throw null;
-        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0018", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public void WaitForToolsUntil(System.Threading.Tasks.Task promise) { }
     }
 

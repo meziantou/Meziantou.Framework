@@ -329,9 +329,8 @@ public sealed class ModelContext : EventTarget
     /// Throws an <c>InvalidStateError</c> when the document is not fully active, and a <c>NotAllowedError</c> when it is not
     /// allowed to use the <c>tools</c> feature.
     /// </summary>
-    /// <seealso href="https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-waitfortoolsuntil"/>
-    [Experimental(ExperimentalApis.WebMcpToolReadiness, UrlFormat = ExperimentalApis.UrlFormat)]
-    [IdlMember("waitForToolsUntil", "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-waitfortoolsuntil")]
+    /// <seealso href="https://webmachinelearning.github.io/webmcp/#dom-modelcontext-waitfortoolsuntil"/>
+    [IdlMember("waitForToolsUntil", "https://webmachinelearning.github.io/webmcp/#dom-modelcontext-waitfortoolsuntil")]
     public void WaitForToolsUntil(Task promise)
     {
         ArgumentNullException.ThrowIfNull(promise);

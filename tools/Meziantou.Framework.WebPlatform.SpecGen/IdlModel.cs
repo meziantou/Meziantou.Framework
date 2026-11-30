@@ -2523,7 +2523,6 @@ internal sealed partial class IdlModel
     /// partial interface ModelContext {
     ///   // webmachinelearning/webmcp#373
     ///   readonly attribute boolean toolsReady;
-    ///   undefined waitForToolsUntil(Promise&lt;any&gt; promise);
     /// };
     /// </code>
     /// </summary>
@@ -2533,7 +2532,6 @@ internal sealed partial class IdlModel
             return;
 
         const string ToolsReadyHref = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-toolsready";
-        const string WaitForToolsUntilHref = "https://pr-preview.s3.amazonaws.com/webmachinelearning/webmcp/pull/373.html#dom-modelcontext-waitfortoolsuntil";
         var source = modelContext.Source;
         if (model.Definitions.TryGetValue("ModelContextTool", out var modelContextTool) && !modelContextTool.Members.Exists(m => m.Name == "outputSchema"))
         {
@@ -2559,21 +2557,6 @@ internal sealed partial class IdlModel
                 Source = source,
                 DeclaringDefinition = modelContext.Name,
                 Href = ToolsReadyHref,
-                ExperimentalApi = "WebMcpToolReadiness",
-            });
-        }
-
-        if (!modelContext.Members.Exists(m => m.Name == "waitForToolsUntil"))
-        {
-            modelContext.Members.Add(new IdlMember
-            {
-                Kind = IdlMemberKind.Operation,
-                Name = "waitForToolsUntil",
-                Type = new IdlType { Name = "undefined" },
-                Arguments = [new IdlArgument { Name = "promise", Type = new IdlType { Generic = "Promise", Subtypes = [new IdlType { Name = "any" }] } }],
-                Source = source,
-                DeclaringDefinition = modelContext.Name,
-                Href = WaitForToolsUntilHref,
                 ExperimentalApi = "WebMcpToolReadiness",
             });
         }

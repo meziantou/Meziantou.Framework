@@ -18,8 +18,9 @@ public sealed record CsvReaderOptions
 
     /// <summary>Gets the character that separates the values of a row. Default is <c>,</c>.</summary>
     /// <remarks>
-    /// When <see langword="null"/>, the separator is detected from the first line of the data: the most frequent character among <c>,</c>, <c>;</c>,
-    /// tab and <c>|</c> outside quoted values, or <c>,</c> when the line contains none of them.
+    /// When <see langword="null"/>, the separator is detected from the first record of the data, after the comments and the empty lines that are skipped: the
+    /// most frequent character among <c>,</c>, <c>;</c>, tab and <c>|</c> outside quoted values, or <c>,</c> when the record contains none of them
+    /// (<c>;</c> when the quote character is <c>,</c>). Only the first 65536 characters or bytes of the record are searched.
     /// <see cref="Utf8CsvReader"/> requires an ASCII separator.
     /// </remarks>
     public char? Separator { get; init; } = DefaultSeparator;

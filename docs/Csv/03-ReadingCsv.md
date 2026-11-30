@@ -218,8 +218,10 @@ Assert.Equal("Tab\tand 'quote'", reader.Current["Comment"].ToString());
 ```
 <!-- endref -->
 
-Set [Separator](cref:Meziantou.Framework.Csv.CsvReaderOptions.Separator) to `null` to detect it from the first line: the most frequent of `,`, `;`, tab and `|` outside quoted
-values. [Separator](cref:Meziantou.Framework.Csv.CsvReader.Separator) on the reader gives the separator in use:
+Set [Separator](cref:Meziantou.Framework.Csv.CsvReaderOptions.Separator) to `null` to detect it from the first record, after the comments and the empty lines
+that the options skip: the most frequent of `,`, `;`, tab and `|` outside quoted values, or `,` when the record has none
+of them (`;` when the quote character is `,`). Only the first 65,536 characters or bytes of the record are searched.
+[Separator](cref:Meziantou.Framework.Csv.CsvReader.Separator) on the reader gives the separator in use:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvReaderTests.cs;region=CsvReader_DetectSeparator;format=md-fenced-code-block;dedent=true -->
 ```csharp

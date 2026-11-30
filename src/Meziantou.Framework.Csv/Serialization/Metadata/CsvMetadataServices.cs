@@ -99,10 +99,25 @@ public static class CsvMetadataServices
         return SpanParsableConverterCache<T>.Instance;
     }
 
+    /// <summary>Gets the converter of a type that implements <see cref="ISpanParsable{TSelf}"/>, <see cref="ISpanFormattable"/>, <see cref="IUtf8SpanParsable{TSelf}"/> and <see cref="IUtf8SpanFormattable"/>, which reads and writes UTF-8 data without converting it to UTF-16.</summary>
+    /// <typeparam name="T">The type.</typeparam>
+    /// <returns>The converter.</returns>
+    public static CsvConverter<T> GetUtf8SpanParsableConverter<T>()
+        where T : ISpanParsable<T>, ISpanFormattable, IUtf8SpanParsable<T>, IUtf8SpanFormattable
+    {
+        return Utf8SpanParsableConverterCache<T>.Instance;
+    }
+
     private static class EnumConverterCache<TEnum>
         where TEnum : struct, Enum
     {
         public static readonly EnumCsvConverter<TEnum> Instance = new();
+    }
+
+    private static class Utf8SpanParsableConverterCache<T>
+        where T : ISpanParsable<T>, ISpanFormattable, IUtf8SpanParsable<T>, IUtf8SpanFormattable
+    {
+        public static readonly Utf8SpanParsableCsvConverter<T> Instance = new();
     }
 
     private static class SpanParsableConverterCache<T>

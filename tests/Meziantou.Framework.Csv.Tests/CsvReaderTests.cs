@@ -608,6 +608,163 @@ public class CsvReaderTests
         Assert.Throws<CsvException>(() => reader.Read());
     }
 
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void MaxRowLength_Boundary(ReaderKind kind, int vectorSize)
+    {
+        // The limit is the length of the record, without its line terminator and the byte order mark, wherever the reads end
+        foreach (var maxRowLength in (int[])[1, 2, 10, 70])
+        {
+            foreach (var bufferSize in (int[])[1, 16, 1024])
+            {
+                foreach (var prefix in (string[])["", "\uFEFF"])
+                {
+                    foreach (var terminator in (string[])["", "\n", "\r", "\r\n"])
+                    {
+                        foreach (var next in (string[])["", "b"])
+                        {
+                            if (terminator.Length == 0 && next.Length > 0)
+                                continue;
+
+                            var options = new CsvReaderOptions { HasHeaderRow = false, MaxRowLength = maxRowLength, BufferSize = bufferSize, VectorSize = vectorSize };
+                            var row = new string('a', maxRowLength);
+                            string[][] expected = next.Length > 0 ? [[row], [next]] : [[row]];
+                            Assert.Equal(expected, ReadAll(prefix + row + terminator + next, kind, options));
+                            Assert.Equal(expected, ReadAll(prefix + row + terminator + next, kind, options with { Separator = null }));
+                            if (kind is not (ReaderKind.Utf16Memory or ReaderKind.Utf8Memory))
+                            {
+                                Assert.Throws<CsvException>(() => ReadAll(prefix + row + "a" + terminator + next, kind, options));
+                                Assert.Throws<CsvException>(() => ReadAll(prefix + row + "a" + terminator + next, kind, options with { Separator = null }));
+                            }
+                        }
+                    }
+                }
+
+                // A carriage return in a quoted value is in the record
+                if (kind is not (ReaderKind.Utf16Memory or ReaderKind.Utf8Memory))
+                {
+                    var options = new CsvReaderOptions { HasHeaderRow = false, MaxRowLength = maxRowLength, BufferSize = bufferSize, VectorSize = vectorSize };
+                    Assert.Throws<CsvException>(() => ReadAll("\"" + new string('a', maxRowLength - 1) + "\r\n\"", kind, options));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
+    public void DetectSeparator_FirstRecord(ReaderKind kind, int vectorSize)
+    {
+        var comments = new CsvReaderOptions { HasHeaderRow = false, CommentCharacter = '#' };
+        var all = comments with { SkipEmptyLines = true };
+        foreach (var bufferSize in (int[])[1, 16, 1024])
+        {
+            foreach (var terminator in (string[])["\n", "\r", "\r\n"])
+            {
+                foreach (var (text, separator, lineNumber, options) in ((string, char, long, CsvReaderOptions)[])
+                [
+                    ("a;b", ';', 1, all),
+                    ("a\tb", '\t', 1, all),
+                    ("a|b", '|', 1, all),
+                    ("a", ',', 1, all),
+                    ("# x,y,z\na;b", ';', 2, comments),
+                    ("#\n#,\na;b\nc,d,e,f", ';', 3, comments),
+                    ("\n\n# x,y,z\n\na;b", ';', 5, all),
+                    ("\na;b", ',', 1, comments),
+                    ("# only,a,comment", ',', 0, all),
+                    ("\n\n", ',', 0, all),
+                    ("\"a,\n,,\n\";b\nc,d,e,f", ';', 1, all),
+                    ("\"a\"\",,,\";b", ';', 1, all),
+                    ("a\",b;c;d", ';', 1, all),
+                    ("a; \",,,,\"", ';', 1, all with { Trim = CsvTrimOptions.Outer }),
+                    ("a; \",,,\"", ',', 1, all),
+                    ("a;\"b", ';', 1, all),
+                    ("a;b;'c,d,e'", ';', 1, all with { Quote = '\'' }),
+                    (",hello,", ';', 1, all with { Quote = ',' }),
+                    (",a,", ';', 1, all with { Quote = ',' }),
+                    (",a|b|b,\t,c,", '\t', 1, all with { Quote = ',' }),
+                    ("a;\"b|\"", ';', 1, all with { Quote = null }),
+                    ("", ';', 0, all with { Quote = ',' }),
+                ])
+                {
+                    var data = text.Replace("\n", terminator, StringComparison.Ordinal);
+                    foreach (var prefix in (string[])["", "\uFEFF"])
+                    {
+                        var detect = options with { Separator = null, BufferSize = bufferSize, VectorSize = vectorSize };
+                        var (actualSeparator, actual) = ReadWithSeparator(prefix + data, kind, detect);
+                        Assert.Equal(separator, actualSeparator, $"Input: {data}");
+                        Assert.Equal(lineNumber, actual.Count == 0 ? 0 : actual[0].LineNumber);
+
+                        // The records and the line numbers are the ones the detected separator gives
+                        var (_, expected) = ReadWithSeparator(prefix + data, kind, detect with { Separator = separator });
+                        Assert.Equal(expected, actual);
+                    }
+                }
+            }
+        }
+    }
+
+    private static (char Separator, List<(long LineNumber, string Values)> Records) ReadWithSeparator(string text, ReaderKind kind, CsvReaderOptions options)
+    {
+        var records = new List<(long LineNumber, string Values)>();
+        var bytes = Encoding.UTF8.GetBytes(text);
+        if (kind is ReaderKind.Utf16Memory or ReaderKind.Utf16TextReader or ReaderKind.Utf16ChunkedTextReader)
+        {
+            using var reader = kind is ReaderKind.Utf16Memory
+                ? CsvReader.CreateFromString(text, options)
+                : CsvReader.Create(kind is ReaderKind.Utf16TextReader ? new StringReader(text) : new ChunkedTextReader(text), options);
+            while (reader.Read())
+            {
+                records.Add((reader.LineNumber, Describe([reader.Current.ToStringArray()])));
+            }
+
+            return (reader.Separator, records);
+        }
+
+        using var utf8Reader = kind is ReaderKind.Utf8Memory
+            ? Utf8CsvReader.Create(bytes, options)
+            : Utf8CsvReader.Create(kind is ReaderKind.Utf8Stream ? new MemoryStream(bytes) : new ChunkedStream(bytes), options);
+        while (utf8Reader.Read())
+        {
+            records.Add((utf8Reader.LineNumber, Describe([utf8Reader.Current.ToStringArray()])));
+        }
+
+        return (utf8Reader.Separator, records);
+    }
+
+    [Fact]
+    public void DetectSeparator_CommentsBeforeHeader()
+    {
+        var options = new CsvReaderOptions { Separator = null, CommentCharacter = '#' };
+        using var reader = CsvReader.CreateFromString("# metadata\nName;Age\nAlice;30", options);
+        Assert.True(reader.Read());
+        Assert.Equal(';', reader.Separator);
+        Assert.Equal(["Name", "Age"], reader.Header!.ColumnNames);
+        Assert.Equal(["Alice", "30"], reader.Current.ToStringArray());
+        Assert.Equal(3, reader.LineNumber);
+    }
+
+    [Fact]
+    public void DetectSeparator_LongRecord()
+    {
+        // Only the start of the record is searched, whatever the size of the reads
+        var text = new string('a', 64 * 1024) + ";b\n";
+        var options = new CsvReaderOptions { Separator = null, HasHeaderRow = false };
+        foreach (var kind in Enum.GetValues<ReaderKind>())
+        {
+            Assert.Equal(',', ReadWithSeparator(text, kind, options).Separator);
+            Assert.Equal(';', ReadWithSeparator(text[1..], kind, options).Separator);
+        }
+
+        // The comments are not in the record: they do not count in the limits
+        var comments = string.Concat(Enumerable.Repeat("# " + new string(',', 60) + "\r\n", 5_000));
+        foreach (var kind in Enum.GetValues<ReaderKind>())
+        {
+            var (separator, records) = ReadWithSeparator(comments + "a;b", kind, options with { CommentCharacter = '#', MaxRowLength = 100 });
+            Assert.Equal(';', separator);
+            Assert.Equal([(5_001L, "[a|b]")], records);
+        }
+    }
+
     [Fact]
     public void ByteOrderMark()
     {

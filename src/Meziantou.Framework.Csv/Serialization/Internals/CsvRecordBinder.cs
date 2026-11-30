@@ -92,6 +92,9 @@ internal sealed class CsvRecordBinder<T>
         _throwOnUnmappedColumn = binder._throwOnUnmappedColumn;
         _setColumns = binder._setColumns;
         _setProperties = binder._setProperties;
+
+        // The array is not modified once created. The members reader is not used with an error handler.
+        _memberColumns = errorHandler is null ? binder._memberColumns : null;
         if (_typeInfo.ParameterizedCreator is not null)
         {
             _arguments = _typeInfo.CreateArguments();
@@ -127,19 +130,13 @@ internal sealed class CsvRecordBinder<T>
         }
 
         var comparer = options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var columns = new CsvPropertyInfo<T>?[header.ColumnCount];
-        var bound = new bool[properties.Length];
+        var columns = BindColumns(typeInfo, header.ColumnNames, comparer);
         for (var column = 0; column < columns.Length; column++)
         {
-            var name = header.ColumnNames[column];
-            var index = Array.FindIndex(properties, p => comparer.Equals(p.Name, name));
-            if (index >= 0 && !bound[index])
+            if (columns[column] is null && throwOnUnmapped)
             {
-                bound[index] = true;
-                columns[column] = properties[index];
-            }
-            else if (throwOnUnmapped)
-            {
+                var name = header.ColumnNames[column];
+
                 // The column is ignored unless the handler throws: the header row is not a record to skip
                 ReportError(options.DeserializationErrorHandler, CsvDeserializationErrorKind.UnmappedColumn, parser.CreateException($"The column '{name}' has no member in '{typeof(T)}'.", column), memberName: null, rawValue: null);
             }
@@ -152,7 +149,7 @@ internal sealed class CsvRecordBinder<T>
             if (!property.CanDeserialize)
                 continue;
 
-            if (!bound[i])
+            if (Array.IndexOf(columns, property) < 0)
             {
                 // The member keeps its default value unless the handler throws: the header row is not a record to skip
                 if (property.IsRequired)
@@ -172,6 +169,68 @@ internal sealed class CsvRecordBinder<T>
 
         // Only the columns of the header are checked
         return new CsvRecordBinder<T>(typeInfo, columns, [.. requiredColumns], throwOnUnmappedColumn: false);
+    }
+
+    // Several members can have the same name, because of a naming policy, of explicit names or of a comparison that ignores the case: the columns with
+    // this name are bound to these members in the order the serializer writes them
+    private static CsvPropertyInfo<T>?[] BindColumns(CsvTypeInfo<T> typeInfo, IReadOnlyList<string> names, StringComparer comparer)
+    {
+        var candidates = typeInfo.HeaderProperties;
+        var columns = new CsvPropertyInfo<T>?[names.Count];
+        var bound = new bool[candidates.Length];
+
+        // The members whose names only differ by case are told apart by their exact name
+        if (!ReferenceEquals(comparer, StringComparer.Ordinal))
+        {
+            for (var column = 0; column < columns.Length; column++)
+            {
+                var name = names[column];
+                if (Array.Exists(candidates, candidate => candidate.Name != name && comparer.Equals(candidate.Name, name)))
+                {
+                    Bind(column, FindUnbound(candidate => candidate.Name == name));
+                }
+            }
+        }
+
+        for (var column = 0; column < columns.Length; column++)
+        {
+            if (columns[column] is not null)
+                continue;
+
+            var name = names[column];
+            var index = FindUnbound(candidate => comparer.Equals(candidate.Name, name));
+
+            // A member that is only written does not take the single column of a member that is read
+            if (index >= 0 && !candidates[index].CanDeserialize && names.Count(other => comparer.Equals(other, name)) == 1)
+            {
+                var readable = Array.FindIndex(candidates, candidate => candidate.CanDeserialize && comparer.Equals(candidate.Name, name));
+                index = readable >= 0 ? readable : index;
+            }
+
+            Bind(column, index);
+        }
+
+        return columns;
+
+        int FindUnbound(Predicate<CsvPropertyInfo<T>> predicate)
+        {
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                if (!bound[i] && predicate(candidates[i]))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        void Bind(int column, int index)
+        {
+            if (index >= 0)
+            {
+                bound[index] = true;
+                columns[column] = candidates[index];
+            }
+        }
     }
 
     /// <summary>Creates an instance from the current record.</summary>
@@ -267,7 +326,10 @@ internal sealed class CsvRecordBinder<T>
 
         if (_typeInfo.HasOnDeserializing)
         {
-            ((ICsvOnDeserializing)obj!).OnDeserializing();
+            // A struct is boxed: the callback changes the box
+            object boxed = obj!;
+            ((ICsvOnDeserializing)boxed).OnDeserializing();
+            obj = (T)boxed;
         }
 
         if (typeof(TMode) == typeof(WithoutErrorHandler) && _memberColumns is not null && (typeof(TChar) == typeof(char) ? _typeInfo.MembersReader is not null : _typeInfo.Utf8MembersReader is not null))
@@ -281,7 +343,9 @@ internal sealed class CsvRecordBinder<T>
 
         if (_typeInfo.HasOnDeserialized)
         {
-            ((ICsvOnDeserialized)obj!).OnDeserialized();
+            object boxed = obj!;
+            ((ICsvOnDeserialized)boxed).OnDeserialized();
+            obj = (T)boxed;
         }
 
         result = obj;

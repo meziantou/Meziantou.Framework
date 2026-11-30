@@ -154,6 +154,9 @@ public sealed class WebIdlAgent<TAdapter, TValue>
     /// </summary>
     internal ConditionalWeakTable<object, WeakReference<TValue>> FrozenArrays { get; } = [];
 
+    /// <summary>The objects of the .NET dictionaries (see <see cref="WebIdlRealm{TAdapter, TValue}.FromFrozenDictionary"/>).</summary>
+    internal ConditionalWeakTable<object, object> FrozenDictionaries { get; } = [];
+
     internal ConditionalWeakTable<TValue, JsCustomElementConstructor<TAdapter, TValue>> CustomElementConstructors { get; } = [];
 
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = CachesNeverCreateValues)]

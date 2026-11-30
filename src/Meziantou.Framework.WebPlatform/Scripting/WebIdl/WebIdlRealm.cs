@@ -1927,6 +1927,28 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         return array;
     }
 
+    /// <summary>Converts a dictionary to a frozen object without prototype, the same object while the .NET object is the same.</summary>
+    internal TValue FromFrozenDictionary(IReadOnlyDictionary<string, string>? values)
+    {
+        if (values is null)
+            return Adapter.Null;
+
+        // (the object is kept alive by the dictionary)
+        var objects = Agent.FrozenDictionaries;
+        if (objects.TryGetValue(values, out var existing))
+            return (TValue)existing;
+
+        var result = Adapter.CreateObject(Adapter.Null);
+        foreach (var (key, value) in values)
+        {
+            SetMember(result, key, FromString(value));
+        }
+
+        result = Freeze(result);
+        objects.Add(values, result);
+        return result;
+    }
+
     /// <summary>Freezes an object (<c>Object.freeze</c>), e.g. an element of a frozen array that the specification freezes.</summary>
     internal TValue Freeze(TValue value) => Adapter.Call(EvaluateBuiltIn("Object.freeze"), Adapter.Undefined, [value]);
 

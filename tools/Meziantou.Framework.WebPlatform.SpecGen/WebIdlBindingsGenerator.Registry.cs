@@ -142,6 +142,7 @@ internal sealed partial class WebIdlBindingsGenerator
         // The conversions of the unions use the experimental types (e.g. CanvasFilter) without reporting their diagnostics
         var experimentalIds = _model.Interfaces.Values
             .Select(model => model.ClrType?.GetCustomAttribute<ExperimentalAttribute>(inherit: false)?.DiagnosticId)
+            .Concat(_model.ClrTypes.Where(pair => _idl.Get(pair.Key)?.Kind == IdlDefinitionKind.Dictionary).SelectMany(pair => pair.Value.GetProperties()).Select(property => property.GetCustomAttribute<ExperimentalAttribute>()?.DiagnosticId))
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)

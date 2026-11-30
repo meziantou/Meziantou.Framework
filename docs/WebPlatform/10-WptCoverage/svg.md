@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 762 | 778 | 0 | 98% |
 | [Tentative](#tentative-tests) | 44 | 47 | 0 | 94% |
-| [Reftests](#reftests) | 675 | 722 | 0 | 93% |
+| [Reftests](#reftests) | 677 | 722 | 0 | 94% |
 | [Crash tests](#crash-tests) | 55 | 55 | 0 | 100% |
-| **All** | **1,536** | **1,602** | **0** | **96%** |
+| **All** | **1,538** | **1,602** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 16
 - **TEST BUG**: 21
-- **NOT IMPLEMENTED**: 24
+- **NOT IMPLEMENTED**: 22
 - **TEST RUNNER**: 5
 
 ## Stable tests
@@ -909,8 +909,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`coordinate-systems/viewBox-change-repaint-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-change-repaint-001.html) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/viewBox-fractional-valid.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-fractional-valid.html) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/viewBox-scaling-text-001.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-scaling-text-001.html) | Pass | 1 / 1 |  |  |
-| [`coordinate-systems/viewBox-synthesized-in-img-001.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | a tentative behavior that only Gecko implements: the test expects the viewBox of an SVG image to be synthesized per axis when its root has a width or a height only (the content is stretched in that axis); the library, as Chromium and WebKit, synthesizes a viewBox only when the root has both a width and a height |
-| [`coordinate-systems/viewBox-synthesized-in-img-002.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | a tentative behavior: the test expects the viewBox of an SVG image to be synthesized per axis when its root has a width or a height only (as viewBox-synthesized-in-img-001), or percentages; the library synthesizes a viewBox only when the root has both a width and a height |
+| [`coordinate-systems/viewBox-synthesized-in-img-001.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html) | Pass | 1 / 1 |  |  |
+| [`coordinate-systems/viewBox-synthesized-in-img-002.tentative.html`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/viewBox-zero-disables-rendering-001.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-001.svg) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/viewBox-zero-disables-rendering-002.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-002.svg) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/viewBox-zero-disables-rendering-003.svg`](https://wpt.fyi/results/svg/coordinate-systems/viewBox-zero-disables-rendering-003.svg) | Pass | 1 / 1 |  |  |

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.WebPlatform.Dom;
 
 /// <summary>https://dom.spec.whatwg.org/#callbackdef-mutationcallback</summary>
@@ -15,7 +17,28 @@ public sealed class MutationObserverInit
     /// </summary>
     /// <seealso href="https://dom.spec.whatwg.org/#dom-mutationobserverinit-childlist"/>
     [IdlMember("childList", "https://dom.spec.whatwg.org/#dom-mutationobserverinit-childlist")]
-    public bool ChildList { get; set; }
+    public bool ChildList
+    {
+        get;
+        set
+        {
+            field = value;
+            HasChildList = true;
+        }
+    }
+
+    /// <summary>Whether <see cref="ChildList"/> is set: it is implied by <see cref="ActiveTemplateAttributeFilter"/> otherwise.</summary>
+    internal bool HasChildList { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the names of the attributes of the template elements that patch content (<c>&lt;template for&gt;</c>) that the
+    /// records of their mutations expose (<see cref="MutationRecord.ActiveTemplateAttributes"/>), or null when the observer does
+    /// not observe the templates. It implies <see cref="ChildList"/>.
+    /// </summary>
+    /// <seealso href="https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateAttributeFilter"/>
+    [IdlMember("activeTemplateAttributeFilter", "https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateAttributeFilter")]
+    [Experimental(ExperimentalApis.DeclarativePartialUpdates, UrlFormat = ExperimentalApis.UrlFormat)]
+    public IReadOnlyList<string>? ActiveTemplateAttributeFilter { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the attribute changes of the target are observed (implied when
@@ -114,6 +137,14 @@ public sealed class MutationObserver
         if (options.CharacterDataOldValue is not null && options.CharacterData is null)
         {
             options.CharacterData = true;
+        }
+
+        if (options.ActiveTemplateAttributeFilter is not null)
+        {
+            if (options.HasChildList && !options.ChildList)
+                throw new TypeErrorException("activeTemplateAttributeFilter requires childList");
+
+            options.ChildList = true;
         }
 
         if (!options.ChildList && options.Attributes != true && options.CharacterData != true)
@@ -280,6 +311,8 @@ public sealed class MutationObserver
     internal static void QueueMutationRecord(string type, Node target, string? name, string? @namespace, string? oldValue, IReadOnlyList<Node> addedNodes, IReadOnlyList<Node> removedNodes, Node? previousSibling, Node? nextSibling)
     {
         Dictionary<MutationObserver, string?>? interestedObservers = null;
+        Dictionary<MutationObserver, HashSet<string>>? templateFilters = null;
+        var activeTemplate = ActiveTemplate.Current;
         for (Node? node = target; node is not null; node = node.ParentNode)
         {
             if (node.RegisteredObserverList is not { Count: > 0 } registeredObservers)
@@ -306,6 +339,17 @@ public sealed class MutationObserver
                 interestedObservers ??= [];
                 var mo = registered.Observer;
                 interestedObservers.TryAdd(mo, null);
+                if (activeTemplate.Template is not null && options.ActiveTemplateAttributeFilter is { } templateFilter)
+                {
+                    templateFilters ??= [];
+                    if (!templateFilters.TryGetValue(mo, out var names))
+                    {
+                        templateFilters[mo] = names = new(StringComparer.Ordinal);
+                    }
+
+                    names.UnionWith(templateFilter);
+                }
+
                 if ((type == "attributes" && options.AttributeOldValue == true) || (type == "characterData" && options.CharacterDataOldValue == true))
                 {
                     interestedObservers[mo] = oldValue;
@@ -322,6 +366,17 @@ public sealed class MutationObserver
         foreach (var (observer, mappedOldValue) in interestedObservers)
         {
             var record = new MutationRecord(type, target, name, @namespace, mappedOldValue, new StaticNodeList(addedNodes), new StaticNodeList(removedNodes), previousSibling, nextSibling);
+            if (templateFilters is not null && templateFilters.TryGetValue(observer, out var names))
+            {
+                record.ActiveTemplateStatus = activeTemplate.Status;
+                record.ActiveTemplateAttributes = activeTemplate.Template!.GetAttributes(observer, names);
+            }
+            else if (type == "childList" && addedNodes.Count == 0 && removedNodes.Count == 0)
+            {
+                // The records of the templates without added nor removed nodes are only for the observers of the templates
+                continue;
+            }
+
             observer.Enqueue(record);
             if (eventLoop is null)
                 continue;
@@ -400,6 +455,96 @@ public sealed class MutationRecord
     /// <seealso href="https://dom.spec.whatwg.org/#dom-mutationrecord-oldvalue"/>
     [IdlMember("oldValue", "https://dom.spec.whatwg.org/#dom-mutationrecord-oldvalue")]
     public string? OldValue { get; }
+
+    /// <summary>
+    /// Gets the status of the template that patches content whose parsing caused the mutation, when the observer observes the
+    /// templates (<see cref="MutationObserverInit.ActiveTemplateAttributeFilter"/>): <c>start</c>, <c>update</c>, <c>end</c> or
+    /// <c>abort</c>; otherwise null.
+    /// </summary>
+    /// <seealso href="https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateStatus"/>
+    [IdlMember("activeTemplateStatus", "https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateStatus")]
+    [Experimental(ExperimentalApis.DeclarativePartialUpdates, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string? ActiveTemplateStatus { get; internal set; }
+
+    /// <summary>
+    /// Gets the attributes that the observer asked for of the template that patches content whose parsing caused the mutation, or
+    /// null. The records of an observer for a template share the same object.
+    /// </summary>
+    /// <seealso href="https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateAttributes"/>
+    [IdlMember("activeTemplateAttributes", "https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md#activeTemplateAttributes")]
+    [Experimental(ExperimentalApis.DeclarativePartialUpdates, UrlFormat = ExperimentalApis.UrlFormat)]
+    public IReadOnlyDictionary<string, string>? ActiveTemplateAttributes { get; internal set; }
+}
+
+/// <summary>A template element that patches content (<c>&lt;template for&gt;</c>) while it is parsed: the mutations of the parser are attributed to it.</summary>
+internal sealed class ActiveTemplate(HtmlTemplateElement element)
+{
+    private readonly List<KeyValuePair<string, string>> _attributes = GetAllAttributes(element);
+    private readonly Dictionary<MutationObserver, IReadOnlyDictionary<string, string>> _filteredAttributes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The template to which the mutations of the parser running on this thread are attributed, and the status of their records.</summary>
+    [ThreadStatic]
+    private static (ActiveTemplate? Template, string? Status) s_current;
+
+    public static (ActiveTemplate? Template, string? Status) Current
+    {
+        get => s_current;
+        set => s_current = value;
+    }
+
+    public HtmlTemplateElement Element { get; } = element;
+
+    /// <summary>The parent of the markers when the template started, and whether it was connected.</summary>
+    public Node? Target { get; init; }
+
+    public bool IsTargetConnected { get; init; }
+
+    /// <summary>The markers of the template when it started.</summary>
+    public ProcessingInstruction? StartMarker { get; init; }
+
+    public ProcessingInstruction? EndMarker { get; init; }
+
+    /// <summary>Whether the target and the markers of the template were not moved nor removed since it started.</summary>
+    public bool IsInPlace => Target is { } target && target.IsConnected == IsTargetConnected
+        && ReferenceEquals(StartMarker?.ParentNode, target) && (EndMarker is null || ReferenceEquals(EndMarker.ParentNode, target));
+
+    /// <summary>Returns the attributes exposed to an observer: the same object for all the records of the template.</summary>
+    public IReadOnlyDictionary<string, string> GetAttributes(MutationObserver observer, HashSet<string> names)
+    {
+        if (!_filteredAttributes.TryGetValue(observer, out var result))
+        {
+            var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (name, value) in _attributes)
+            {
+                if (names.Contains(name))
+                {
+                    attributes[name] = value;
+                }
+            }
+
+            result = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(attributes);
+            _filteredAttributes[observer] = result;
+        }
+
+        return result;
+    }
+
+    private static List<KeyValuePair<string, string>> GetAllAttributes(HtmlTemplateElement element)
+    {
+        // The nonce is hidden as it is when the element is connected (https://html.spec.whatwg.org/multipage/urls-and-fetching.html#nonce-attributes)
+        var hidesNonce = element.NodeDocument.ContentSecurityPoliciesOrNull is { } policies && policies.Exists(policy => policy.IsHeaderDelivered);
+        var result = new List<KeyValuePair<string, string>>(element.AttributeCount);
+        for (var i = 0; i < element.AttributeCount; i++)
+        {
+            if (element.GetAttributeNamespace(i) is null)
+            {
+                var name = element.GetAttributeLocalName(i);
+                result.Add(new(name, hidesNonce && name == "nonce" ? "" : element.GetAttributeValue(i)));
+            }
+        }
+
+        return result;
+    }
 }
 
 /// <summary>"Report an exception" (https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception).</summary>

@@ -364,7 +364,17 @@ internal sealed partial class HtmlTreeBuilder
                 _ignoreNextLineFeed = false;
             }
 
-            Dispatch(ref token);
+            // (the template is the one of the parser that runs: a parser can run in the script of another one)
+            var outerTemplate = ActiveTemplate.Current;
+            AttributeMutationsToActiveTemplate();
+            try
+            {
+                Dispatch(ref token);
+            }
+            finally
+            {
+                ActiveTemplate.Current = outerTemplate;
+            }
 
             if (token.Kind == TokenKind.StartTag && token.Tag.SelfClosing && !token.Tag.SelfClosingAcknowledged)
             {
@@ -665,7 +675,7 @@ internal sealed partial class HtmlTreeBuilder
         // markers too, as in Chromium (the specification only removes them at the end tag)
         if (element is HtmlTemplateElement template)
         {
-            RemovePatchMarkers(template);
+            RemovePatchMarkers(template, closed: false);
         }
 
         // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element: what an object element represents
@@ -1350,6 +1360,11 @@ internal sealed partial class HtmlTreeBuilder
     /// </summary>
     private void AppendCharacters(Text text, ReadOnlySpan<char> data)
     {
+        if (IsStreaming && text.NodeDocument.HasMutationObservers)
+        {
+            MutationObserver.QueueMutationRecord("characterData", text, null, null, text.Data, [], [], null, null);
+        }
+
         if (!ReferenceEquals(text, _lastAppendedText))
         {
             _lastAppendedText = text;

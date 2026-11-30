@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 214 | 218 | 0 | 98% |
-| [Tentative](#tentative-tests) | 12 | 25 | 0 | 48% |
+| [Tentative](#tentative-tests) | 13 | 25 | 0 | 52% |
 | [Reftests](#reftests) | 127 | 127 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **357** | **374** | **0** | **95%** |
+| **All** | **358** | **374** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 12
+- **NOT IMPLEMENTED**: 11
 - **REQUIRES**: 1
   - `layout`: 1
 
@@ -275,7 +275,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`partial-updates/tentative/fragment/streaming-target-marker-removed.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html) | Pass | 1 / 1 |  |  |
 | [`partial-updates/tentative/template-for-case-sensitive.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-case-sensitive.html) | Pass | 1 / 1 |  |  |
-| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Fail | 0 / 13 | NOT IMPLEMENTED | the tentative mutation records of the declarative partial updates (`activeTemplateAttributes` and `activeTemplateAttributeFilter` of `MutationObserverInit`) |
+| [`partial-updates/tentative/template-for-mutation-observer.html`](https://wpt.fyi/results/html/dom/partial-updates/tentative/template-for-mutation-observer.html) | Pass | 13 / 13 |  |  |
 
 ## Reftests
 

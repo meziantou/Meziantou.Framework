@@ -417,6 +417,8 @@ internal sealed partial class IdlModel
         AddFedCmNonce(model);
         AddInsertableStreamsExtensions(model);
         AddWebSocketStream(model);
+        AddActiveTemplates(model);
+        AddWorkerAllow(model);
         return model;
     }
 
@@ -2560,6 +2562,84 @@ internal sealed partial class IdlModel
                 ExperimentalApi = "WebMcpToolReadiness",
             });
         }
+    }
+
+    /// <summary>
+    /// The mutation records of the template elements that patch content, as tested by the tentative web-platform-tests of
+    /// html/dom/partial-updates:
+    /// <code>
+    /// partial dictionary MutationObserverInit { boolean childList; sequence&lt;DOMString&gt; activeTemplateAttributeFilter; };
+    /// partial interface MutationRecord {
+    ///   readonly attribute DOMString? activeTemplateStatus;
+    ///   readonly attribute object? activeTemplateAttributes;
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddActiveTemplates(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("MutationObserverInit", out var init) || !model.Definitions.TryGetValue("MutationRecord", out var record))
+            return;
+
+        const string Href = "https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md";
+        const string Experimental = "DeclarativePartialUpdates";
+
+        // childList has no default value: it is implied by activeTemplateAttributeFilter when it is not specified
+        if (init.Members.Find(m => m.Name == "childList") is { } childList)
+        {
+            childList.Default = null;
+        }
+
+        init.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Field,
+            Name = "activeTemplateAttributeFilter",
+            Type = new IdlType { Generic = "sequence", Subtypes = [new IdlType { Name = "DOMString" }] },
+            Source = init.Source,
+            DeclaringDefinition = init.Name,
+            ExperimentalApi = Experimental,
+            Href = Href,
+        });
+
+        foreach (var (name, type) in (ReadOnlySpan<(string, string)>)[("activeTemplateStatus", "DOMString"), ("activeTemplateAttributes", "object")])
+        {
+            record.Members.Add(new IdlMember
+            {
+                Kind = IdlMemberKind.Attribute,
+                Name = name,
+                Type = new IdlType { Name = type, Nullable = true },
+                Readonly = true,
+                Source = record.Source,
+                DeclaringDefinition = record.Name,
+                ExperimentalApi = Experimental,
+                Href = Href,
+            });
+        }
+    }
+
+    /// <summary>
+    /// The permissions policy of the dedicated workers (https://github.com/w3c/webappsec-permissions-policy/issues/207), as tested by
+    /// the tentative web-platform-tests of permissions-policy:
+    /// <code>
+    /// partial dictionary WorkerOptions { DOMString allow = ""; };
+    /// </code>
+    /// </summary>
+    private static void AddWorkerAllow(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("WorkerOptions", out var options))
+            return;
+
+        using var emptyString = JsonDocument.Parse("""{ "type": "string", "value": "" }""");
+        options.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Field,
+            Name = "allow",
+            Type = new IdlType { Name = "DOMString" },
+            Default = emptyString.RootElement.Clone(),
+            Source = options.Source,
+            DeclaringDefinition = options.Name,
+            ExperimentalApi = "WorkerAllow",
+            Href = "https://github.com/w3c/webappsec-permissions-policy/issues/207",
+        });
     }
 
     private static IdlDefinition? ParseDefinition(JsonElement element)

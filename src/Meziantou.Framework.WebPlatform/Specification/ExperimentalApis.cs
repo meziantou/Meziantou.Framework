@@ -95,4 +95,7 @@ internal static class ExperimentalApis
 
     /// <summary>The legacy <c>fromElement</c> and <c>toElement</c> attributes of <c>MouseEvent</c>, which Blink and WebKit implement but no specification defines.</summary>
     public const string MouseEventFromToElement = "WEBPLATEXP0029";
+
+    /// <summary>The <c>allow</c> member of <c>WorkerOptions</c>: the permissions policy of the dedicated workers (https://github.com/w3c/webappsec-permissions-policy/issues/207).</summary>
+    public const string WorkerAllow = "WEBPLATEXP0030";
 }

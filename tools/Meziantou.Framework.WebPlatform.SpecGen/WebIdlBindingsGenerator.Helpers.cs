@@ -120,6 +120,10 @@ internal sealed partial class WebIdlBindingsGenerator
         if (underlying.GetCustomAttribute<IdlInterfaceAttribute>() is { } dictionary && _model.ClrTypes.ContainsKey(dictionary.Name) && _idl.Get(dictionary.Name)?.Kind == IdlDefinitionKind.Dictionary)
             return $"({expression} is {{ }} dictionaryValue ? {GetDictionaryToJs(underlying)}(r, dictionaryValue) : r.Adapter.Null)";
 
+        // A dictionary of strings that is an object in the IDL (MutationRecord.activeTemplateAttributes): a frozen object without prototype
+        if (underlying == typeof(IReadOnlyDictionary<string, string>) && idlType is { Name: "object" })
+            return $"r.FromFrozenDictionary({expression})";
+
         // A record (https://webidl.spec.whatwg.org/#js-record): an object with a data property per entry
         if (idlType is not null && _idl.ResolveTypedefs(idlType) is { Generic: "record" } recordType
             && underlying.GetInterfaces().Append(underlying).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0] is { IsGenericType: true } pairType

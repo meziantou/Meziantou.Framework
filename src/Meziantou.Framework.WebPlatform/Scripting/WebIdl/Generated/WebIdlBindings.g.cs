@@ -1404,6 +1404,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings dictionaryDom_CanvasRenderingContext2DSettings:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CanvasRenderingContext2DSettings(r, dictionaryDom_CanvasRenderingContext2DSettings);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping dictionaryDom_CanvasToneMapping:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CanvasToneMapping(r, dictionaryDom_CanvasToneMapping);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.CaptureHandle dictionaryDom_CaptureHandle:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CaptureHandle(r, dictionaryDom_CaptureHandle);
                 return true;
@@ -2372,6 +2375,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering enumDom_CanvasTextRendering:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_CanvasTextRendering(enumDom_CanvasTextRendering));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode enumDom_CanvasToneMappingMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_CanvasToneMappingMode(enumDom_CanvasToneMappingMode));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.CaptureStartFocusBehavior enumDom_CaptureStartFocusBehavior:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_CaptureStartFocusBehavior(enumDom_CaptureStartFocusBehavior));

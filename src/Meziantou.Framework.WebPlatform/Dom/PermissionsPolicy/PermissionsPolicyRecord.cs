@@ -334,6 +334,27 @@ internal static class PermissionsPolicyAlgorithms
         return feature.IsAllowedForAllByDefault || OriginRecord.IsSameOrigin(origin, containerDocument.Origin);
     }
 
+    /// <summary>
+    /// Whether the features that the <c>allow</c> member of the options of a dedicated worker delegates to it are enabled in the
+    /// document of its owner, for the origin of the document and for the one of the worker.
+    /// </summary>
+    public static bool CanDelegateToWorker(Document document, UrlRecord workerUrl, string allow)
+    {
+        if (allow.Length == 0)
+            return true;
+
+        // A worker whose script is a blob: URL has the origin of its owner
+        var origin = document.Origin;
+        var workerOrigin = workerUrl.Scheme == "data" ? OriginRecord.CreateOpaque() : origin;
+        foreach (var (feature, allowlist) in ParsePolicyDirective(allow, origin, workerOrigin))
+        {
+            if (allowlist.Matches(workerOrigin) && !(GetFeatureValueForOrigin(feature, document, origin, reportOnly: false) && GetFeatureValueForOrigin(feature, document, workerOrigin, reportOnly: false)))
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>https://w3c.github.io/webappsec-permissions-policy/#get-feature-value-for-origin</summary>
     private static bool GetFeatureValueForOrigin(PolicyControlledFeature feature, Document document, OriginRecord origin, bool reportOnly)
     {

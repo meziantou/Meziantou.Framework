@@ -100,6 +100,11 @@ moves and clicks at a position, the keys of the keyboard), use the input of the 
 Without a browsing context, the events are dispatched synchronously, but nothing is queued: the callbacks of the mutation
 observers are not invoked ([MutationObserver.TakeRecords()](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserver.TakeRecords) still returns the records) and the `load` events are not fired.
 
+A mutation observer can also follow the `<template for>` elements that patch content while they are parsed. Set
+[ActiveTemplateAttributeFilter](cref:Meziantou.Framework.WebPlatform.Dom.MutationObserverInit.ActiveTemplateAttributeFilter) to the names of the template attributes to expose. The records of the parser then have
+the status of the template (`start`, `update`, `end` or `abort`) in [ActiveTemplateStatus](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateStatus), and its attributes in
+[ActiveTemplateAttributes](cref:Meziantou.Framework.WebPlatform.Dom.MutationRecord.ActiveTemplateAttributes). These members are experimental (`WEBPLATEXP0003`).
+
 ## Insert untrusted markup
 
 [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml) and [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) keep everything, including the `script` elements and the event handler attributes:

@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of permissions-policy, and w
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 78 | 94 | 0 | 83% |
-| [Tentative](#tentative-tests) | 14 | 24 | 0 | 58% |
+| [Tentative](#tentative-tests) | 15 | 24 | 0 | 63% |
 | [Reftests](#reftests) | 0 | 1 | 0 | 0% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **92** | **119** | **0** | **77%** |
+| **All** | **93** | **119** | **0** | **78%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 12
-- **NOT IMPLEMENTED**: 13
+- **NOT IMPLEMENTED**: 12
 - **TEST RUNNER**: 1
 
 ## Stable tests
@@ -127,7 +127,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`dedicated-worker-permissions-policy-allow-option.https.tentative.html`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html) | Fail | 4 / 7 | NOT IMPLEMENTED | the tentative `allow` member of `WorkerOptions`: the worker is created although the feature is not allowed |
+| [`dedicated-worker-permissions-policy-allow-option.https.tentative.html`](https://wpt.fyi/results/permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html) | Pass | 7 / 7 |  |  |
 | [`experimental-features/focus-without-user-activation-click-handler.tentative.html`](https://wpt.fyi/results/permissions-policy/experimental-features/focus-without-user-activation-click-handler.tentative.html) | Fail | 0 / 2 | TEST BUG | the test reads the policy with the legacy `document.featurePolicy` (only `document.permissionsPolicy` is specified, and `permissions-policy/historical.html` checks that `featurePolicy` is not exposed); fails in every browser |
 | [`experimental-features/focus-without-user-activation-label-click.tentative.html`](https://wpt.fyi/results/permissions-policy/experimental-features/focus-without-user-activation-label-click.tentative.html) | Fail | 0 / 2 | TEST BUG | the test reads the policy with the legacy `document.featurePolicy` (only `document.permissionsPolicy` is specified, and `permissions-policy/historical.html` checks that `featurePolicy` is not exposed); fails in every browser |
 | [`experimental-features/private-state-token-redemption-default-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/permissions-policy/experimental-features/private-state-token-redemption-default-permissions-policy.tentative.https.sub.html) | Fail | 0 / 4 | NOT IMPLEMENTED | Private State Tokens (the `privateToken` member of `RequestInit`): only the policy of the `private-state-token-redemption` feature is computed |

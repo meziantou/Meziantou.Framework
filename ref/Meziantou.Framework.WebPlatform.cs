@@ -4353,6 +4353,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.CanvasColorType ColorType { get => throw null; init { } }
         public bool Desynchronized { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping ToneMapping { get => throw null; init { } }
         public bool WillReadFrequently { get => throw null; init { } }
     }
 
@@ -4394,6 +4395,17 @@ namespace Meziantou.Framework.WebPlatform.Dom
         OptimizeSpeed = 1,
         OptimizeLegibility = 2,
         GeometricPrecision = 3,
+    }
+
+    public sealed class CanvasToneMapping
+    {
+        public Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode Mode { get => throw null; init { } }
+    }
+
+    public enum CanvasToneMappingMode
+    {
+        Standard = 0,
+        Extended = 1,
     }
 
     public sealed class CaptureController : Meziantou.Framework.WebPlatform.Dom.EventTarget
@@ -11507,6 +11519,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class MutationObserverInit
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0003", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Collections.Generic.IReadOnlyList<string>? ActiveTemplateAttributeFilter { get => throw null; set { } }
         public System.Collections.Generic.IReadOnlyList<string>? AttributeFilter { get => throw null; set { } }
         public bool? AttributeOldValue { get => throw null; set { } }
         public bool? Attributes { get => throw null; set { } }
@@ -11518,6 +11532,10 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class MutationRecord
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0003", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Collections.Generic.IReadOnlyDictionary<string, string>? ActiveTemplateAttributes { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0003", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string? ActiveTemplateStatus { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.NodeList AddedNodes { get => throw null; }
         public string? AttributeName { get => throw null; }
         public string? AttributeNamespace { get => throw null; }
@@ -18629,6 +18647,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public class WorkerOptions
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0030", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string Allow { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.RequestCredentials Credentials { get => throw null; init { } }
         public string Name { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.WorkerType Type { get => throw null; init { } }

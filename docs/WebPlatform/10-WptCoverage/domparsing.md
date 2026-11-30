@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of domparsing, and why the t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 90 | 95 | 0 | 95% |
+| [Stable](#stable-tests) | 91 | 95 | 0 | 96% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **95** | **100** | **0** | **95%** |
+| **All** | **96** | **100** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 2
 
 ## Stable tests
 
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`stream-html-element.html`](https://wpt.fyi/results/domparsing/stream-html-element.html) | Pass | 28 / 28 |  |  |
 | [`stream-html-live-document.html`](https://wpt.fyi/results/domparsing/stream-html-live-document.html) | Pass | 9 / 9 |  |  |
 | [`stream-html-parser-blocking-script.html`](https://wpt.fyi/results/domparsing/stream-html-parser-blocking-script.html) | Pass | 29 / 29 |  |  |
-| [`stream-html-pending-text.html`](https://wpt.fyi/results/domparsing/stream-html-pending-text.html) | Fail | 4 / 26 | NOT IMPLEMENTED | 22 of 26 subtests: the coalescing of the parser's text insertions (whatwg/html#13199): the streaming parser appends a chunk of text to the existing Text node without DOM's "replace data", so no `characterData` MutationRecord is queued |
+| [`stream-html-pending-text.html`](https://wpt.fyi/results/domparsing/stream-html-pending-text.html) | Fail | 25 / 26 | NOT IMPLEMENTED | 22 of 26 subtests: the coalescing of the parser's text insertions (whatwg/html#13199): the streaming parser appends a chunk of text to the existing Text node without DOM's "replace data", so no `characterData` MutationRecord is queued |
 | [`stream-html-reentrancy.html`](https://wpt.fyi/results/domparsing/stream-html-reentrancy.html) | Fail | 34 / 40 | NOT IMPLEMENTED | 6 subtests: the upgrade of a customized built-in `template` element by the backup element queue (at a microtask checkpoint) when it is streamed: the streaming parser runs the custom element constructors synchronously when it creates the elements, so the constructor runs before the declarative shadow root is attached or before the content of `<template for>` is patched (the proposal creates the elements of a fragment parser without running their constructor, whatwg/html#12758) |
 | [`stream-html-run-scripts-option.html`](https://wpt.fyi/results/domparsing/stream-html-run-scripts-option.html) | Pass | 30 / 30 |  |  |
 | [`stream-html-sanitizer-safe.html`](https://wpt.fyi/results/domparsing/stream-html-sanitizer-safe.html) | Pass | 30 / 30 |  |  |
@@ -107,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`stream-html-with-trusted-types-runScripts-off.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-runScripts-off.html) | Pass | 12 / 12 |  |  |
 | [`stream-html-with-trusted-types-sanitizer.html`](https://wpt.fyi/results/domparsing/stream-html-with-trusted-types-sanitizer.html) | Pass | 24 / 24 |  |  |
 | [`stream-html.html`](https://wpt.fyi/results/domparsing/stream-html.html) | Pass | 18 / 18 |  |  |
-| [`stream-insertion-logic.html`](https://wpt.fyi/results/domparsing/stream-insertion-logic.html) | Fail | 149 / 153 | NOT IMPLEMENTED | 4 subtests (one per method with a reference child): a `script` element streamed into a `replaceWithChildrenElements` element that is foster-parented before a table, which the script moves out of the target: the script ends up after the nodes inserted before the reference child instead of before them (the location of the replaced element is not kept when its table is moved) |
+| [`stream-insertion-logic.html`](https://wpt.fyi/results/domparsing/stream-insertion-logic.html) | Pass | 153 / 153 |  |  |
 | [`stream-positional-template-child.html`](https://wpt.fyi/results/domparsing/stream-positional-template-child.html) | Pass | 12 / 12 |  |  |
 | [`stream-positional.html`](https://wpt.fyi/results/domparsing/stream-positional.html) | Pass | 142 / 142 |  |  |
 | [`stream-sanitizer-customized-builtins.html`](https://wpt.fyi/results/domparsing/stream-sanitizer-customized-builtins.html) | Pass | 30 / 30 |  |  |

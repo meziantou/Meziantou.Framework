@@ -279,7 +279,11 @@ internal sealed partial class HtmlTreeBuilder
                             }
                         }
 
-                        InsertElementAtAdjustedInsertionLocation(element, location.Parent);
+                        // The script of a template that patches content is inserted before its end marker when HTML is streamed, and
+                        // after it otherwise: the web-platform-tests expect both (html/dom/partial-updates/tentative/template-for-mutation-observer.html
+                        // moves the marker from the script, and the span inserted after the script of template-for-move-cross-document.html
+                        // follows the text that precedes it)
+                        InsertElementAtAdjustedInsertionLocation(element, IsStreaming ? null : location.Parent);
                         _speculativeElementInserted?.Invoke(element);
                         PushOpenElement(element);
                         BeginParsedScriptText(element);
@@ -455,12 +459,19 @@ internal sealed partial class HtmlTreeBuilder
                     return;
             }
 
-            if (!ContentPatching.Prepare(scope, template, removeContent: !buffered && src is null))
+            if (!ContentPatching.Prepare(scope, template, removeContent: false))
             {
                 PopCurrentNode();
+                ActiveTemplate.Current = (new ActiveTemplate(template), "abort");
                 InsertElementAtAdjustedInsertionLocation(template);
+                AttributeMutationsToActiveTemplate();
                 PushOpenElement(template);
                 return;
+            }
+
+            if (!buffered && src is null)
+            {
+                StartActiveTemplate(template);
             }
 
             if (src is not null)
@@ -502,17 +513,79 @@ internal sealed partial class HtmlTreeBuilder
         InsertHtmlElement(templateStartTag);
     }
 
+    // The templates that patch content on the stack of open elements: the mutations of the parser are attributed to the innermost one
+    private List<ActiveTemplate>? _activeTemplates;
+
+    /// <summary>Attributes the next mutations of the parser to the innermost template that patches content, or to none.</summary>
+    private void AttributeMutationsToActiveTemplate()
+        => ActiveTemplate.Current = _activeTemplates is [.., var innermost] ? (innermost, "update") : default;
+
+    /// <summary>Removes the content between the markers of a template that patches content, and reports its start to the mutation observers of the templates.</summary>
+    private void StartActiveTemplate(HtmlTemplateElement template)
+    {
+        var (start, end) = (template.InsertionStartMarker!, template.InsertionEndMarker);
+        var active = new ActiveTemplate(template) { Target = start.ParentNode, IsTargetConnected = start.IsConnected, StartMarker = start, EndMarker = end };
+        (_activeTemplates ??= []).Add(active);
+        ActiveTemplate.Current = (active, "start");
+        if (ReferenceEquals(start, end))
+        {
+            Node.QueueActiveTemplateRecord(start.ParentNode!, start.PreviousSibling, start);
+        }
+        else if (ReferenceEquals(start.NextSibling, end))
+        {
+            Node.QueueActiveTemplateRecord(start.ParentNode!, start, end);
+        }
+        else
+        {
+            ContentPatching.RemoveContentBetweenMarkers(start, end);
+        }
+
+        AttributeMutationsToActiveTemplate();
+    }
+
     /// <summary>
     /// The steps of a template end tag (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inhead) for a template
     /// that patches content: its markers are removed. The tentative patches end too (see <see cref="FinishContentPatch"/>).
     /// </summary>
-    private void RemovePatchMarkers(HtmlTemplateElement template)
+    private void RemovePatchMarkers(HtmlTemplateElement template, bool closed)
     {
-        // The markers stay when the streaming parser is aborted (the DOM is not mutated once an abort is requested)
-        if (template.InsertionTarget is not null && template.InsertionStartMarker is { } start && !(IsStreaming && (_aborted || _abortRequested)))
+        var index = _activeTemplates?.FindLastIndex(active => ReferenceEquals(active.Element, template)) ?? -1;
+        var activeTemplate = index >= 0 ? _activeTemplates![index] : null;
+        var outerTemplate = ActiveTemplate.Current;
+        if (activeTemplate is not null)
         {
-            start.RemoveFromParent();
-            template.InsertionEndMarker?.RemoveFromParent();
+            // The template is aborted when it is not closed, or when its target or its markers were moved or removed meanwhile
+            _activeTemplates!.RemoveAt(index);
+            ActiveTemplate.Current = (activeTemplate, closed && activeTemplate.IsInPlace ? "end" : "abort");
+        }
+
+        // The markers stay when the streaming parser is aborted (the DOM is not mutated once an abort is requested)
+        if (template.InsertionTarget is { } insertionTarget && template.InsertionStartMarker is { } start)
+        {
+            if (!(IsStreaming && (_aborted || _abortRequested)))
+            {
+                var isInTarget = ReferenceEquals(start.ParentNode, insertionTarget);
+                start.RemoveFromParent();
+                template.InsertionEndMarker?.RemoveFromParent();
+                if (!isInTarget && activeTemplate is not null)
+                {
+                    Node.QueueActiveTemplateRecord(insertionTarget, insertionTarget.LastChild, null);
+                }
+            }
+            else if (activeTemplate is not null)
+            {
+                Node.QueueActiveTemplateRecord(insertionTarget, start.PreviousSibling, start);
+                if (template.InsertionEndMarker is { } end && !ReferenceEquals(start, end))
+                {
+                    Node.QueueActiveTemplateRecord(insertionTarget, end.PreviousSibling, end);
+                }
+            }
+        }
+
+        if (activeTemplate is not null)
+        {
+            ActiveTemplate.Current = outerTemplate;
+            AttributeMutationsToActiveTemplate();
         }
 
         template.InsertionTarget = null;
@@ -620,7 +693,7 @@ internal sealed partial class HtmlTreeBuilder
         // The tentative patch ends once the template is closed: the scripts of its buffered content run when it is inserted
         var patch = template!.Patch;
         template.Patch = null;
-        RemovePatchMarkers(template);
+        RemovePatchMarkers(template, closed: true);
         PopUntil(TagId.Template);
         ClearActiveFormattingElementsUpToLastMarker();
         _templateModes.RemoveAt(_templateModes.Count - 1);

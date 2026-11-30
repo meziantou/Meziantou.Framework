@@ -44,4 +44,56 @@ public sealed class MutationObserverTests
         observed.Body!.AppendChild(observed.CreateElement("p"));
         Assert.Single(observer.TakeRecords());
     }
+
+    private static (string? Status, int Added, int Removed, IReadOnlyDictionary<string, string>? Attributes)[] StreamPatch(string html, MutationObserverInit options, string markers = "<?start name='x'>old<?end>")
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div>" + markers + "</div>");
+        var target = document.QuerySelector("div")!;
+        var observer = new MutationObserver((_, _) => { });
+        observer.Observe(target, options);
+        var writer = target.StreamAppendHtmlUnsafe();
+        writer.Write(html);
+        writer.Close();
+        return observer.TakeRecords().Select(record => (record.ActiveTemplateStatus, (int)record.AddedNodes.Length, (int)record.RemovedNodes.Length, record.ActiveTemplateAttributes)).ToArray();
+    }
+
+    [Fact]
+    public void ActiveTemplate_RecordsExposeTheStatusAndTheFilteredAttributes()
+    {
+        var records = StreamPatch("<template for='x' data-a='1' data-b='2'><b></b><i></i></template>", new MutationObserverInit { ActiveTemplateAttributeFilter = ["data-a"], Subtree = true });
+
+        Assert.Equal(["start", "update", "update", "end", "end"], records.Select(record => record.Status));
+        Assert.Equal((0, 1), (records[0].Added, records[0].Removed));
+        Assert.Equal((1, 0), (records[1].Added, records[1].Removed));
+        var attributes = records[0].Attributes!;
+        Assert.Equal("data-a=1", string.Join(' ', attributes.Select(attribute => attribute.Key + "=" + attribute.Value)));
+        Assert.All(records, record => Assert.Same(attributes, record.Attributes));
+    }
+
+    [Fact]
+    public void ActiveTemplate_EmptyPatch_QueuesARecordWithoutNodes()
+    {
+        var records = StreamPatch("<template for='x'></template>", new MutationObserverInit { ActiveTemplateAttributeFilter = [] }, "<?marker name='x'>");
+        Assert.Equal(["start", "end"], records.Select(record => record.Status));
+        Assert.Equal((0, 0), (records[0].Added, records[0].Removed));
+        Assert.Empty(records[0].Attributes!);
+    }
+
+    [Fact]
+    public void ActiveTemplate_ObserverWithoutFilter_HasNoTemplateRecords()
+    {
+        var records = StreamPatch("<template for='x'></template>", new MutationObserverInit { ChildList = true }, "<?marker name='x'>");
+        var record = Assert.Single(records);
+        Assert.Null(record.Status);
+        Assert.Null(record.Attributes);
+        Assert.Equal((0, 1), (record.Added, record.Removed));
+    }
+
+    [Fact]
+    public void ActiveTemplate_FilterWithoutChildList_Throws()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div></div>");
+        var observer = new MutationObserver((_, _) => { });
+        Assert.Throws<TypeErrorException>(() => observer.Observe(document, new MutationObserverInit { ChildList = false, Attributes = true, ActiveTemplateAttributeFilter = [] }));
+    }
 }

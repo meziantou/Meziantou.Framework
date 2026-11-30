@@ -42,6 +42,15 @@ public abstract partial class Node
         MutationObserver.QueueMutationRecord("childList", target, null, null, null, addedNodes, removedNodes, previousSibling, nextSibling);
     }
 
+    /// <summary>Queues the empty tree mutation record of a template that patches content, for the observers of the templates.</summary>
+    internal static void QueueActiveTemplateRecord(Node target, Node? previousSibling, Node? nextSibling)
+    {
+        if (target.NodeDocument.HasMutationObservers)
+        {
+            MutationObserver.QueueMutationRecord("childList", target, null, null, null, [], [], previousSibling, nextSibling);
+        }
+    }
+
     /// <summary>Queues a tree mutation record for one added or removed node; the lists are only created when there are observers.</summary>
     private static void QueueSingleNodeTreeMutationRecord(Node target, Node? addedNode, Node? removedNode, Node? previousSibling, Node? nextSibling)
     {

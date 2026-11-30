@@ -283,7 +283,8 @@ internal sealed partial class ComputedStyle
     /// Returns the style of the element with additional declarations that win over the cascaded values, e.g. to compute a
     /// value with respect to a query container (https://drafts.csswg.org/css-conditional-5/#style-container).
     /// </summary>
-    internal ComputedStyle WithDeclarations(List<CssLonghandValue> declarations)
+    /// <param name="overridesAnimations">Whether the declarations override the animations and the transitions of their properties.</param>
+    internal ComputedStyle WithDeclarations(List<CssLonghandValue> declarations, bool overridesAnimations = false)
     {
         var cascaded = new Dictionary<string, CascadedValue>(_cascaded, StringComparer.Ordinal);
         foreach (var declaration in declarations)
@@ -291,8 +292,17 @@ internal sealed partial class ComputedStyle
             cascaded[declaration.Name] = new CascadedValue(declaration, long.MaxValue, source: null);
         }
 
-        return WithVisitedCascadeOf(new ComputedStyle(Engine, Element, PseudoElement, Parent, cascaded) { HighlightParent = HighlightParent });
+        var style = new ComputedStyle(Engine, Element, PseudoElement, Parent, cascaded) { HighlightParent = HighlightParent };
+        if (overridesAnimations)
+        {
+            style._propertiesWithoutAnimation = [.. declarations.Select(declaration => declaration.Name)];
+        }
+
+        return WithVisitedCascadeOf(style);
     }
+
+    /// <summary>The properties whose animations and transitions are ignored (see <see cref="WithDeclarations"/>), or null.</summary>
+    private HashSet<string>? _propertiesWithoutAnimation;
 
     /// <summary>
     /// The style an anchor-positioned style was derived from (https://drafts.csswg.org/css-anchor-position-1/#fallback-base-styles):

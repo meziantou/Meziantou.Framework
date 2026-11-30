@@ -1058,11 +1058,7 @@
     "reftest": "PASS"
   },
   "css/css-transforms/overflow-perspective-negative-rate-001.html": {
-    "total": 2,
-    "failures": {
-      "Block axis: overhang is reachable by scrolling when the rate is negative": "FAIL",
-      "Inline axis: overhang is reachable by scrolling when the rate is negative": "FAIL"
-    }
+    "total": 2
   },
   "css/css-transforms/overflow-perspective-sticky-001.html": {
     "total": 1

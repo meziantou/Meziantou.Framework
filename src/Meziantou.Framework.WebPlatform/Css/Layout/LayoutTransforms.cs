@@ -100,6 +100,20 @@ internal static class LayoutTransforms
     }
 
     /// <summary>
+    /// Returns the rate at which the projection of a child of a scroll container that has a perspective moves when the container
+    /// is scrolled: 1 for a child that moves as the content does, negative for a child that moves in the opposite direction.
+    /// Returns null when the child is not transformed in the perspective of its scroll container.
+    /// </summary>
+    public static double? GetScrollRate(BoxFragment fragment)
+    {
+        if (GetMatrix(fragment) is not { } matrix || GetPerspectiveMatrix(fragment) is not { } perspective)
+            return null;
+
+        var w = CssTransforms.Multiply(perspective, matrix)[15];
+        return w == 0 ? null : matrix[15] / w;
+    }
+
+    /// <summary>
     /// Returns the perspective matrix of the parent box of a fragment in the coordinates of the fragment
     /// (https://drafts.csswg.org/css-transforms-2/#perspective-matrix-computation: a translation to <c>perspective-origin</c>, the
     /// perspective, and the inverse translation), or null when the parent box has no perspective.

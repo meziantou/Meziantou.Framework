@@ -816,4 +816,20 @@ public sealed class CssomViewTests : IDisposable
         Assert.Equal(300, sidebar.GetBoundingClientRect().Width);
         #endregion
     }
+
+    [Fact]
+    public void ScrollableOverflow_PerspectiveChildThatMovesAgainstTheScroll_CanBeScrolledIntoView()
+    {
+        var document = Parse("""
+            <style>#scroller { position: relative; width: 300px; height: 300px; overflow: hidden; perspective: 1px; perspective-origin: left top }
+            #thumb { position: absolute; left: 10px; top: 102px; width: 5px; height: 5px; transform-origin: left top; transform: matrix3d(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,-1) translateZ(-2px) }</style>
+            <div id=scroller><div id=thumb></div></div>
+            """);
+        var scroller = document.GetElementById("scroller")!;
+        var thumb = document.GetElementById("thumb")!;
+        Assert.InRange(thumb.GetBoundingClientRect().Y, -103, -101);
+        scroller.ScrollTop = scroller.ScrollHeight;
+        Assert.True(scroller.ScrollTop > 0);
+        Assert.InRange(thumb.GetBoundingClientRect().Y, -1, 1);
+    }
 }

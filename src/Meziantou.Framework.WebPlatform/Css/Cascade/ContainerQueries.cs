@@ -625,7 +625,8 @@ internal sealed class ContainerQueryContext(ComputedStyle container)
                 return false;
         }
 
-        var query = Container.WithDeclarations(longhands);
+        // The value of the query is not animated
+        var query = Container.WithDeclarations(longhands, overridesAnimations: true);
         foreach (var longhand in longhands)
         {
             bool matches;

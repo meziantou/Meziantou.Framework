@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,150 | 3,182 | 0 | 99% |
+| [Stable](#stable-tests) | 3,154 | 3,182 | 0 | 99% |
 | [Tentative](#tentative-tests) | 208 | 303 | 0 | 69% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,938** | **4,095** | **0** | **96%** |
+| **All** | **3,942** | **4,095** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 23
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 112
+- **NOT IMPLEMENTED**: 108
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
@@ -592,7 +592,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/line-styles/2d.line.width.transformed.html`](https://wpt.fyi/results/html/canvas/element/line-styles/2d.line.width.transformed.html) | Pass | 1 / 1 |  |  |
 | [`element/line-styles/2d.line.width.valid.html`](https://wpt.fyi/results/html/canvas/element/line-styles/2d.line.width.valid.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/context-attributes/canvas-with-padding.html`](https://wpt.fyi/results/html/canvas/element/manual/context-attributes/canvas-with-padding.html) | Pass | 1 / 1 |  |  |
-| [`element/manual/context-attributes/getContextAttributes.html`](https://wpt.fyi/results/html/canvas/element/manual/context-attributes/getContextAttributes.html) | Fail | 12 / 16 | NOT IMPLEMENTED | the HDR settings of the canvases (`toneMapping`, `colorType` in `getContextAttributes()`) |
+| [`element/manual/context-attributes/getContextAttributes.html`](https://wpt.fyi/results/html/canvas/element/manual/context-attributes/getContextAttributes.html) | Pass | 16 / 16 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/desynchronized-crossorigin-snapshot-isolation.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/desynchronized-crossorigin-snapshot-isolation.html) | Pass | 10 / 10 |  |  |
 | [`element/manual/drawing-images-to-the-canvas/drawimage_canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_canvas.html) | Fail | 150 / 151 | BUG | scenario 12 (a source rectangle partly outside of the image, enlarged 2.5 times, `imageSmoothingEnabled = false`): the center of the pixel (82, 82) maps exactly to the corner between four pixels of the image (5, 5); the nearest sampling of Meziantou.Framework.Imaging takes the pixel `floor(u)` (the black inside), where the test expects the pixel before it (the blue border: the exact tie rounded down); changing the rounding of the nearest sampling of every drawing is not attempted |
 | [`element/manual/drawing-images-to-the-canvas/drawimage_crossorigin.sub.html`](https://wpt.fyi/results/html/canvas/element/manual/drawing-images-to-the-canvas/drawimage_crossorigin.sub.html) | Pass | 4 / 4 |  |  |
@@ -628,7 +628,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/imagebitmap/createImageBitmap-colorSpaceConversion.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-colorSpaceConversion.html) | Fail | 2 / 3 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
 | [`element/manual/imagebitmap/createImageBitmap-crop-outside-source.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-crop-outside-source.html) | Pass | 4 / 4 |  |  |
 | [`element/manual/imagebitmap/createImageBitmap-drawImage-closed.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-drawImage-closed.html) | Pass | 1 / 1 |  |  |
-| [`element/manual/imagebitmap/createImageBitmap-drawImage.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-drawImage.html) | Fail | 43 / 55 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
+| [`element/manual/imagebitmap/createImageBitmap-drawImage.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-drawImage.html) | Fail | 45 / 55 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
 | [`element/manual/imagebitmap/createImageBitmap-exif-orientation.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation.html) | Pass | 7 / 7 |  |  |
 | [`element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-exif-orientation_none.html) | Error | 0 / 8 | TEST BUG | `imageOrientation: "none"` is not a value of the `ImageOrientation` enumeration of the HTML Standard (`"from-image"`, `"flipY"`): the conversion of the options throws a TypeError (Chrome accepts it) |
 | [`element/manual/imagebitmap/createImageBitmap-flipY.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/createImageBitmap-flipY.html) | Fail | 18 / 22 | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
@@ -661,8 +661,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html) | Fail | 224 / 240 | TEST BUG | the SVG images filled with `color(display-p3 1 0 0)` and `color(display-p3 0.7333 0 0)` expect the color clipped to the gamut of the canvas (as the browsers do), while the library CSS gamut maps the CSS colors (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced at constant lightness), so `color(display-p3 1 0 0)` is painted (255,52,40) on an sRGB canvas instead of (255,0,0) |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html) | Pass | 8 / 8 |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html) | Pass | 104 / 104 |  |  |
-| [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Fail | 0 / 36 | NOT IMPLEMENTED | the HDR settings of the canvases (`toneMapping` in `CanvasRenderingContext2DSettings`) |
-| [`element/manual/wide-gamut-canvas/imagebitmap-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html) | Fail | 0 / 4 | NOT IMPLEMENTED | the HDR settings of the canvas (`CanvasRenderingContext2DSettings.toneMapping`) |
+| [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Fail | 18 / 36 | NOT IMPLEMENTED | 18 of 36 subtests (`extended` tone mapping): the images are encoded in the standard dynamic range, not in a HDR format |
+| [`element/manual/wide-gamut-canvas/imagebitmap-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html) | Pass | 4 / 4 |  |  |
 | [`element/path-objects/2d.path.arc.angle.1.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.1.html) | Pass | 1 / 1 |  |  |
 | [`element/path-objects/2d.path.arc.angle.2.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.2.html) | Pass | 1 / 1 |  |  |
 | [`element/path-objects/2d.path.arc.angle.3.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.3.html) | Pass | 1 / 1 |  |  |
@@ -2208,8 +2208,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/line-styles/2d.line.width.transformed.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/line-styles/2d.line.width.transformed.worker.js) | Pass | 1 / 1 |  |  |
 | [`offscreen/line-styles/2d.line.width.valid.html`](https://wpt.fyi/results/html/canvas/offscreen/line-styles/2d.line.width.valid.html) | Pass | 1 / 1 |  |  |
 | [`offscreen/line-styles/2d.line.width.valid.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/line-styles/2d.line.width.valid.worker.js) | Pass | 1 / 1 |  |  |
-| [`offscreen/manual/context-attributes/getContextAttributes.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/context-attributes/getContextAttributes.html) | Fail | 12 / 16 | NOT IMPLEMENTED | the HDR settings of the canvases (`toneMapping`, `colorType` in `getContextAttributes()`) |
-| [`offscreen/manual/context-attributes/getContextAttributes.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/context-attributes/getContextAttributes.worker.js) | Fail | 12 / 16 | NOT IMPLEMENTED | the HDR settings of the canvases (`toneMapping` in `getContextAttributes()`, whatwg/html#11734) |
+| [`offscreen/manual/context-attributes/getContextAttributes.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/context-attributes/getContextAttributes.html) | Pass | 16 / 16 |  |  |
+| [`offscreen/manual/context-attributes/getContextAttributes.worker.js`](https://wpt.fyi/results/html/canvas/offscreen/manual/context-attributes/getContextAttributes.worker.js) | Pass | 16 / 16 |  |  |
 | [`offscreen/manual/convert-to-blob/offscreencanvas.convert.to.blob.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/convert-to-blob/offscreencanvas.convert.to.blob.html) | Pass | 8 / 8 |  |  |
 | [`offscreen/manual/convert-to-blob/offscreencanvas.convert.to.blob.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/convert-to-blob/offscreencanvas.convert.to.blob.w.html) | Pass | 16 / 16 |  |  |
 | [`offscreen/manual/draw-generic-family/2d.text.draw.generic.family.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-generic-family/2d.text.draw.generic.family.html) | Pass | 5 / 5 |  |  |

@@ -362,7 +362,8 @@ public static partial class WebPlatformFuzzTargets
     /// Streams HTML (https://github.com/whatwg/html/pull/12758) into several targets, at once and in chunks: the first byte
     /// sets the length of the chunks. The tree does not depend on where the chunks end (unless a write is rejected: each
     /// write checks the reference node, which a template for element of a previous chunk can remove), and a streamed style
-    /// element has its style sheet once the stream is closed.
+    /// element has its style sheet once the stream is closed. The mutation records of the templates that patch content expose the
+    /// attributes of the filter only, and each template starts (or is aborted) before its other records.
     /// </summary>
     public static void HtmlStreaming(ReadOnlySpan<byte> data)
     {
@@ -385,6 +386,8 @@ public static partial class WebPlatformFuzzTargets
         {
             var document = HtmlDocumentParser.ParseDocument(HtmlStreamingDocumentMarkup, new HtmlParserOptions { ScriptingEnabled = true });
             var element = target == "body" ? document.Body! : document.GetElementById(target)!;
+            var observer = new MutationObserver((_, _) => { });
+            observer.Observe(document, new MutationObserverInit { Subtree = true, CharacterData = true, ActiveTemplateAttributeFilter = ["for", "id"] });
             HtmlStreamWriter writer;
             try
             {
@@ -418,6 +421,18 @@ public static partial class WebPlatformFuzzTargets
                 return (document.ToHtml(), true);
             }
 
+            var startedTemplates = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            foreach (var record in observer.TakeRecords())
+            {
+                FuzzAssert.True(record.ActiveTemplateStatus is null == record.ActiveTemplateAttributes is null, "A record has a status and attributes, or none");
+                if (record.ActiveTemplateAttributes is not { } attributes)
+                    continue;
+
+                FuzzAssert.True(attributes.Keys.All(name => name is "for" or "id"), "The attributes of a template are the ones of the filter");
+                FuzzAssert.True(!startedTemplates.Add(attributes) || record.ActiveTemplateStatus is "start" or "abort", "The first record of a template is its start or its abort");
+            }
+
+            FuzzAssert.True(ActiveTemplate.Current.Template is null, "No template is active once the stream is closed");
             if (target == "style" && method is "html" or "append" or "prepend")
             {
                 var style = (HtmlStyleElement)element;

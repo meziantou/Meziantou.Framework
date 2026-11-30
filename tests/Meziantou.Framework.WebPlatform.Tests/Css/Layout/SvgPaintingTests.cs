@@ -706,4 +706,29 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Null(SvgImage.Get(image, host));
         Assert.True(image.SvgImageFailed);
     }
+
+    [Theory]
+    [InlineData("width='10' height='20'", "transform matrix(4, 0, 0, 1, 0, 0)")]
+    [InlineData("width='10'", "transform matrix(4, 0, 0, 1, 0, 0)")]
+    [InlineData("width='50%' height='10'", "transform matrix(2, 0, 0, 2, 0, 0)")]
+    [InlineData("width='-5' height='10'", "transform matrix(1, 0, 0, 2, 0, 0)")]
+    public void SvgImage_WithoutViewBox_SynthesizesTheViewBoxPerAxis(string attributes, string expected)
+    {
+        var host = HtmlDocumentParser.ParseDocument("<p>x</p>");
+        var bytes = System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' {attributes}><rect width='5' height='5' fill='blue'/></svg>");
+        var image = new PaintImage("data:image/svg+xml,", 40, 20, bytes, "image/svg+xml");
+        Assert.Contains(expected, SvgImage.Get(image, host)!.GetDisplayList(new PhysicalSize(40, 20))!.Dump(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("width='100%' height='100%'")]
+    [InlineData("width='0%' height='10'")]
+    public void SvgImage_WithoutViewBox_IsNotScaledWithoutSizeOrWhenItIsEmpty(string attributes)
+    {
+        var host = HtmlDocumentParser.ParseDocument("<p>x</p>");
+        var bytes = System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' {attributes}><rect width='5' height='5' fill='blue'/></svg>");
+        var image = new PaintImage("data:image/svg+xml,", 40, 20, bytes, "image/svg+xml");
+        Assert.DoesNotContain("transform matrix", SvgImage.Get(image, host)!.GetDisplayList(new PhysicalSize(40, 20))?.Dump() ?? "", StringComparison.Ordinal);
+    }
 }

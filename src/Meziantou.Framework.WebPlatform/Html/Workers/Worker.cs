@@ -59,6 +59,15 @@ public class WorkerOptions
     /// <seealso href="https://html.spec.whatwg.org/multipage/workers.html#dom-workeroptions-credentials"/>
     [IdlMember("credentials", "https://html.spec.whatwg.org/multipage/workers.html#dom-workeroptions-credentials")]
     public RequestCredentials Credentials { get; init; } = RequestCredentials.SameOrigin;
+
+    /// <summary>
+    /// Gets the permissions policy of a dedicated worker, as the <c>allow</c> attribute of an iframe: an <c>error</c> event is fired
+    /// at the worker when it delegates a feature that is disabled in the document of its owner.
+    /// </summary>
+    /// <seealso href="https://github.com/w3c/webappsec-permissions-policy/issues/207#allow"/>
+    [IdlMember("allow", "https://github.com/w3c/webappsec-permissions-policy/issues/207#allow")]
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalApis.WorkerAllow, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string Allow { get; init; } = "";
 }
 
 /// <summary>https://html.spec.whatwg.org/multipage/workers.html#sharedworkeroptions</summary>
@@ -161,6 +170,14 @@ public sealed class Worker : EventTarget
         _agent.Start();
 
         var agent = _agent;
+#pragma warning disable WEBPLATEXP0030 // The worker applies the experimental member
+        if (!PermissionsPolicyAlgorithms.CanDelegateToWorker(owner.EnvironmentDocument.EnvironmentRootDocument, url, options.Allow))
+#pragma warning restore WEBPLATEXP0030
+        {
+            owner.QueueGlobalTask(agent.OnScriptLoadFailed);
+            return;
+        }
+
         WorkerScriptFetching.FetchWorkerScript(owner, agent.EventLoop, url, isShared: false, options.Type, options.Credentials, script =>
         {
             if (script is null)

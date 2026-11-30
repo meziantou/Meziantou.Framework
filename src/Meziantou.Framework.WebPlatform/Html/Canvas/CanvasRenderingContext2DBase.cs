@@ -72,6 +72,7 @@ public abstract partial class CanvasRenderingContext2DBase
         ColorSpace = Settings.ColorSpace,
         ColorType = Bitmap.Options.ColorType,
         WillReadFrequently = Settings.WillReadFrequently,
+        ToneMapping = Settings.ToneMapping,
     };
 
     /// <summary>Pushes a copy of the drawing state on the stack (https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-save).</summary>

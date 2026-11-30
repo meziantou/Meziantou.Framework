@@ -335,6 +335,81 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\cfrac{a}{b}", "<mstyle displaystyle=\"true\" scriptlevel=\"0\"><mfrac><mi>a</mi><mi>b</mi></mfrac></mstyle>")]
     public void MathML_Layout(string math, string expected) => AssertMathML(expected, math);
 
+    [Theory]
+    [InlineData("\\newcommand{\\a}{x} \\a", "<mi>x</mi>")]
+    [InlineData("\\newcommand\\a{x}\\a\\a", "<mi>x</mi><mi>x</mi>")]
+    [InlineData("\\newcommand{\\half}[1]{\\frac{#1}{2}} \\half{x}", "<mfrac><mi>x</mi><mn>2</mn></mfrac>")]
+    [InlineData("\\newcommand{\\p}[2][a]{#1#2} \\p{b} \\p[c]{d}", "<mi>a</mi><mi>b</mi><mi>c</mi><mi>d</mi>")]
+    [InlineData("\\def\\s#1#2{#2#1} \\s ab", "<mi>b</mi><mi>a</mi>")]
+    [InlineData("\\def\\a{x}{\\def\\a{y}\\a}\\a", "<mi>y</mi><mi>x</mi>")]
+    [InlineData("\\let\\oldfrac\\frac \\renewcommand{\\frac}[2]{\\oldfrac{#2}{#1}} \\frac ab", "<mfrac><mi>b</mi><mi>a</mi></mfrac>")]
+    [InlineData("\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "<mi>x</mi><mi>y</mi>")]
+    [InlineData("\\providecommand{\\alpha}{x}\\alpha", "<mi>\u03B1</mi>")]
+    [InlineData("\\def\\a{x}\\providecommand{\\a}{y}\\a", "<mi>x</mi>")]
+    [InlineData("\\DeclareMathOperator{\\sn}{sn} \\sn", "<mo lspace=\"0\" rspace=\"0.1667em\">sn</mo>")]
+    [InlineData("\\def\\arraystretch{1.5} x", "<mi>x</mi>")]
+    [InlineData("\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "<mi>x</mi><mi>y</mi>")]
+    public void MathML_Macros(string math, string expected) => AssertMathML(expected, math);
+
+    // Macros that double their content are exponential: the number of expansions and the length are limited
+    [Theory]
+    [InlineData("\\def\\a{\\b\\b}\\def\\b{\\c\\c}\\def\\c{\\d\\d}\\def\\d{\\e\\e}\\def\\e{\\f\\f}\\def\\f{\\g\\g}\\def\\g{\\h\\h}\\def\\h{\\i\\i}\\def\\i{\\j\\j}\\def\\j{\\k\\k}\\def\\k{xx}\\a")]
+    [InlineData("\\def\\a#1{\\a{#1#1}}\\a{x}")]
+    [InlineData("\\def\\a#1{\\a{#1#1\\foooooooooooooooooooooooooooooo}}\\a{x}")]
+    [InlineData("\\def\\a{\\a\\a}\\a")]
+    public void MathML_MacroExpansionIsLimited(string math)
+    {
+        var html = ToMathML("$$\n" + math + "\n$$\n");
+        Assert.Contains("<merror>", html);
+        Assert.HasCountLessThan(1_000_000, html);
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML("$$\n" + math + "\n$$\n", MarkdownMathRendering.MathMLStrict));
+        Assert.Contains("Too many macro expansions", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_MacroThatNestsItselfReachesTheNestingLimit()
+    {
+        const string Markdown = "$\\def\\a{{\\a}}\\a$";
+        Assert.HasCountLessThan(20_000, ToMathML(Markdown));
+        var exception = Assert.Throws<MarkdownMathException>(() => ToMathML(Markdown, MarkdownMathRendering.MathMLStrict));
+        Assert.Contains("nested too deeply", exception.Message);
+    }
+
+    [Fact]
+    public void MathML_MacrosOfAFormulaAreNotDefinedInTheNextOne()
+        => Assert.Equal("<p><math class=\"math\"><mi>x</mi></math> <math class=\"math\"><merror><mtext>\\a</mtext></merror></math></p>\n", ToMathML("$\\def\\a{x}\\a$ $\\a$"));
+
+    [Fact]
+    public void MathML_RenderingWorksAfterAnException()
+    {
+        _ = Assert.Throws<MarkdownMathException>(() => ToMathML("$\\def\\a{\\foo}\\a$", MarkdownMathRendering.MathMLStrict));
+        Assert.Equal("<p><math class=\"math\"><mi>x</mi></math></p>\n", ToMathML("$x$", MarkdownMathRendering.MathMLStrict));
+    }
+
+    [Fact]
+    public void MathML_NodeRenderersWriteTheFormulaFirst()
+    {
+        var tree = MarkdownSyntaxTree.ParseText("$\\foo$", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict, NodeRenderers = [new MathSourceRenderer()] };
+        Assert.Equal("<p><code>\\foo</code></p>\n", MarkdownHtmlRenderer.ToHtml(tree, options));
+    }
+
+    private sealed class MathSourceRenderer : MarkdownHtmlNodeRenderer
+    {
+        public override bool TryWrite(MarkdownSyntaxNode node, MarkdownHtmlWriter writer)
+        {
+            if (node is not MarkdownMathInlineSyntax math)
+            {
+                return false;
+            }
+
+            writer.WriteRawHtml("<code>");
+            writer.WriteText(math.Math);
+            writer.WriteRawHtml("</code>");
+            return true;
+        }
+    }
+
     [Fact]
     public void MathML_SignAfterOperator()
     {
@@ -379,6 +454,10 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\unicode{99999999999999999999}", 0, "<merror><mtext>\\unicode</mtext></merror>")]
     [InlineData("\\begingroup a", 0, "<mrow><mi>a</mi><merror><mtext>\\begingroup</mtext></merror></mrow>")]
     [InlineData("\\root 3 x", 0, "<merror><mtext>\\root</mtext></merror>")]
+    [InlineData("\\newcommand{\\a}[1]{#2}", 0, "<merror><mtext>\\newcommand</mtext></merror>")]
+    [InlineData("\\newcommand{\\a}[1]{x} \\a", 22, "<mi>x</mi><merror><mtext>\\a</mtext></merror>")]
+    [InlineData("\\def\\a{\\foo}b\\a", 13, "<mi>b</mi><merror><mtext>\\foo</mtext></merror>")]
+    [InlineData("\\def\\a{\\a}\\a b", 10, "<merror><mtext>\\a b\n</mtext></merror>")]
     public void MathML_Errors(string math, int position, string expected)
     {
         AssertMathML(expected, math);

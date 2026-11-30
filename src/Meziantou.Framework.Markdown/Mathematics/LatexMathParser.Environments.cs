@@ -208,8 +208,10 @@ internal sealed partial class LatexMathParser
         var topBorder = ParseRules();
         while (true)
         {
+            var changes = _macroChanges.Count;
             cells.Add(ParseNodes());
             _alphabet = alphabet;
+            RestoreMacros(changes);
             var token = Peek();
             if (token.Kind == LatexMathTokenKind.Alignment)
             {

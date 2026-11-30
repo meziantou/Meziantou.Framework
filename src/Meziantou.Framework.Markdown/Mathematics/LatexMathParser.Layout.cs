@@ -529,9 +529,11 @@ internal sealed partial class LatexMathParser
     private MathMLNode ParseBeginGroup(LatexMathToken token)
     {
         var alphabet = _alphabet;
+        var changes = _macroChanges.Count;
         _openGroups++;
         var nodes = ParseNodes();
         _openGroups--;
+        RestoreMacros(changes);
         _alphabet = alphabet;
         if (Peek().IsCommand("\\endgroup"))
         {

@@ -247,6 +247,7 @@ internal sealed partial class LatexMathParser
     {
         List<MathMLNode> nodes = [ParseDelimiter(left, MathAtomClass.Open, " form=\"prefix\" stretchy=\"true\"")];
         var alphabet = _alphabet;
+        var changes = _macroChanges.Count;
         _openFences++;
         while (true)
         {
@@ -274,6 +275,7 @@ internal sealed partial class LatexMathParser
 
         _openFences--;
         _alphabet = alphabet;
+        RestoreMacros(changes);
         return new MathMLNode("mrow") { Children = nodes };
     }
 

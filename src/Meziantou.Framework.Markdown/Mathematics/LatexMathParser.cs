@@ -32,7 +32,9 @@ internal sealed partial class LatexMathParser
     public static List<MathMLNode> Parse(string math, bool strict, TextSpan span, bool block)
     {
         var parser = new LatexMathParser(math, strict, span, block);
-        return parser.ParseFormula();
+        var nodes = parser.ParseFormula();
+        nodes.AddRange(parser._expansionErrors);
+        return nodes;
     }
 
     /// <summary>Every construct that is not supported goes through this method: it is what strict mode throws for.</summary>
@@ -47,19 +49,6 @@ internal sealed partial class LatexMathParser
         }
 
         return MathMLNode.Element("merror", MathMLNode.Token("mtext", source));
-    }
-
-    private LatexMathToken Read() => _pending.TryPop(out var token) ? token : _tokenizer.Read();
-
-    private LatexMathToken Peek()
-    {
-        if (!_pending.TryPeek(out var token))
-        {
-            token = _tokenizer.Read();
-            _pending.Push(token);
-        }
-
-        return token;
     }
 
     private LatexMathToken PeekNonSpace()
@@ -118,6 +107,16 @@ internal sealed partial class LatexMathParser
             {
                 _ = Read();
                 _alphabet = alphabet;
+                continue;
+            }
+
+            if (token.Kind == LatexMathTokenKind.Command && TryParseDefinition(token, out var error))
+            {
+                if (error is not null)
+                {
+                    nodes.Add(error);
+                }
+
                 continue;
             }
 
@@ -406,10 +405,12 @@ internal sealed partial class LatexMathParser
     {
         var alphabet = _alphabet;
         var stop = _stopCharacter;
+        var changes = _macroChanges.Count;
         _stopCharacter = null;
         _openBraces++;
         var nodes = ParseNodes();
         _openBraces--;
+        RestoreMacros(changes);
         _stopCharacter = stop;
         _alphabet = alphabet;
         if (Peek().Kind == LatexMathTokenKind.CloseBrace)

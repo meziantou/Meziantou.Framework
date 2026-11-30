@@ -339,6 +339,50 @@ public sealed class YamlReader : YamlReaderWriterBase
         _state.ReferenceReader?.Register(anchor, value);
     }
 
+    /// <summary>
+    /// Creates the array of the sequence the reader is on and registers it for its anchor, so that the elements can refer to
+    /// the array that contains them. Call <see cref="CompleteArray"/> once the elements are read.
+    /// </summary>
+    /// <typeparam name="T">The type of the elements.</typeparam>
+    /// <returns>
+    /// The array, with the default value for each element, or <see langword="null"/> when the sequence has no anchor or when
+    /// references are not preserved: no alias can refer to the array.
+    /// </returns>
+    /// <remarks>The items are counted by reading the sequence ahead. The reader does not move.</remarks>
+    /// <exception cref="InvalidOperationException">The reader is not positioned on the start of a sequence.</exception>
+    public T[]? CreateAnchoredArray<T>()
+    {
+        var anchor = Anchor;
+        if (anchor is null || !_state.ResolvesAliases)
+            return null;
+
+        var array = new T[_state.CountSequenceItems()];
+        _state.ReferenceReader!.Register(anchor, array);
+        return array;
+    }
+
+    /// <summary>Gets the array of the elements of a sequence, once they are read.</summary>
+    /// <typeparam name="T">The type of the elements.</typeparam>
+    /// <param name="elements">The elements of the sequence.</param>
+    /// <param name="array">The array that <see cref="CreateAnchoredArray"/> returned, which is filled, or <see langword="null"/> to create an array.</param>
+    /// <returns>The array that contains the elements.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="elements"/> is <see langword="null"/>.</exception>
+    /// <exception cref="YamlException">The number of elements is not the length of <paramref name="array"/>: a converter did not read exactly one node.</exception>
+    public T[] CompleteArray<T>(ICollection<T> elements, T[]? array)
+    {
+        ArgumentNullException.ThrowIfNull(elements);
+        if (array is null)
+            return [.. elements];
+
+        if (array.Length != elements.Count)
+        {
+            throw new YamlException(SourceName, Start, End, FormattableString.Invariant($"The sequence has {array.Length} items, but {elements.Count} elements were read. A converter must read exactly one node."));
+        }
+
+        elements.CopyTo(array, 0);
+        return array;
+    }
+
     /// <summary>Buffers the current YAML node to a string while optionally extracting a discriminator value from the root mapping.</summary>
     /// <param name="reader">The reader positioned at the start of the node.</param>
     /// <param name="discriminatorPropertyName">The mapping key name to treat as a discriminator.</param>
@@ -615,6 +659,10 @@ public sealed class YamlReader : YamlReaderWriterBase
         private readonly bool _recordMappings;
         private Stack<ReplayFrame>? _replays;
 
+        // The events that were read to count the items of a sequence, before their turn, and the counts
+        private Queue<ParsingEvent>? _readAhead;
+        private Dictionary<ParsingEvent, int>? _sequenceItemCounts;
+
         // The current token comes from the source; its value, its location and its event are created when asked for
         private bool _fromSource;
         private string? _scalarValue;
@@ -677,6 +725,9 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         public Mark End => _fromSource ? _source.End : _end;
 
+        /// <summary>Gets a value indicating whether the document can have aliases, which refer to the registered values.</summary>
+        public bool ResolvesAliases => _recordMappings;
+
         public bool TryGetRawUtf8Scalar(out ReadOnlySpan<byte> value)
         {
             if (_fromSource && TokenType is YamlTokenType.Scalar)
@@ -724,6 +775,21 @@ public sealed class YamlReader : YamlReaderWriterBase
                 if (TryGetReplayedEvent(out var replayed))
                 {
                     if (ReadEvent(replayed))
+                        return true;
+
+                    continue;
+                }
+
+                if (_readAhead is { Count: > 0 })
+                {
+                    var current = _readAhead.Dequeue();
+                    if (_readAhead.Count == 0)
+                    {
+                        _sequenceItemCounts = null;
+                    }
+
+                    ReferenceReader!.Record(current);
+                    if (ReadEvent(current, isReplayed: false))
                         return true;
 
                     continue;
@@ -827,8 +893,7 @@ public sealed class YamlReader : YamlReaderWriterBase
 
             if (_source.Anchor is { } anchor)
             {
-                Anchor = anchor;
-                ThrowIfAnchorNotAllowed();
+                Anchor = DeclareAnchor(anchor);
             }
         }
 
@@ -854,8 +919,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 case MappingStart mappingStart:
                     TokenType = YamlTokenType.StartMapping;
                     Tag = mappingStart.Tag;
-                    Anchor = isReplayed ? null : mappingStart.Anchor;
-                    ThrowIfAnchorNotAllowed();
+                    Anchor = isReplayed ? null : DeclareAnchor(mappingStart.Anchor);
                     return true;
 
                 case MappingEnd:
@@ -865,8 +929,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                 case SequenceStart sequenceStart:
                     TokenType = YamlTokenType.StartSequence;
                     Tag = sequenceStart.Tag;
-                    Anchor = isReplayed ? null : sequenceStart.Anchor;
-                    ThrowIfAnchorNotAllowed();
+                    Anchor = isReplayed ? null : DeclareAnchor(sequenceStart.Anchor);
                     return true;
 
                 case SequenceEnd:
@@ -878,8 +941,7 @@ public sealed class YamlReader : YamlReaderWriterBase
                     _scalarValue = scalar.Value;
                     ScalarStyle = scalar.Style;
                     Tag = scalar.Tag;
-                    Anchor = isReplayed ? null : scalar.Anchor;
-                    ThrowIfAnchorNotAllowed();
+                    Anchor = isReplayed ? null : DeclareAnchor(scalar.Anchor);
                     ThrowIfInvalidJsonSchemaScalar();
                     if (Anchor is not null)
                     {
@@ -925,12 +987,64 @@ public sealed class YamlReader : YamlReaderWriterBase
             return true;
         }
 
-        private void ThrowIfAnchorNotAllowed()
+        private string? DeclareAnchor(string? anchor)
         {
-            if (Anchor is not null && !_allowAnchors)
+            if (anchor is null)
+                return null;
+
+            if (!_allowAnchors)
             {
                 throw new YamlException(SourceName, Start, End, "YAML anchors are not allowed.");
             }
+
+            return ReferenceReader is null ? anchor : ReferenceReader.Declare(anchor);
+        }
+
+        /// <summary>Gets the number of items of the sequence the reader is on, by reading its events ahead.</summary>
+        // The events read ahead are kept until they are read. The items of the nested sequences are counted at the same
+        // time, so the events are read ahead once, whatever their depth.
+        public int CountSequenceItems()
+        {
+            if (TokenType is not YamlTokenType.StartSequence || CurrentEvent is not SequenceStart current)
+            {
+                throw new InvalidOperationException("The reader is not positioned on the start of a sequence.");
+            }
+
+            if (_sequenceItemCounts is not null && _sequenceItemCounts.TryGetValue(current, out var known))
+                return known;
+
+            _sequenceItemCounts ??= new Dictionary<ParsingEvent, int>(References.ReferenceEqualityComparer.Instance);
+            _readAhead ??= new Queue<ParsingEvent>();
+            var open = new Stack<(ParsingEvent Start, int Count)>();
+            open.Push((current, 0));
+            while (open.Count > 0 && _source.Read())
+            {
+                var parsingEvent = _source.CreateEvent();
+                _readAhead.Enqueue(parsingEvent);
+                switch (parsingEvent)
+                {
+                    case SequenceEnd or MappingEnd:
+                        var (start, count) = open.Pop();
+                        if (start is SequenceStart)
+                        {
+                            _sequenceItemCounts[start] = count;
+                        }
+
+                        break;
+
+                    case NodeEvent or AnchorAlias:
+                        var parent = open.Pop();
+                        open.Push((parent.Start, parent.Count + 1));
+                        if (parsingEvent is SequenceStart or MappingStart)
+                        {
+                            open.Push((parsingEvent, 0));
+                        }
+
+                        break;
+                }
+            }
+
+            return _sequenceItemCounts.GetValueOrDefault(current);
         }
 
         private void ThrowIfInvalidJsonSchemaScalar()

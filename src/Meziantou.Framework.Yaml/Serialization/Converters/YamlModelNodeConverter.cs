@@ -71,22 +71,14 @@ internal sealed class YamlModelNodeConverter : YamlConverter
             case Scalar scalar:
                 reader.Read();
                 var value = new YamlValue(scalar);
-                RegisterAnchor(value, context);
+                context.CompleteAnchor(context.DeclareAnchor(scalar.Anchor), value);
                 return value;
 
             case AnchorAlias alias:
                 reader.Read();
-                if (!context.Anchors.TryGetValue(alias.Value, out var anchored))
-                {
-                    throw new YamlException(
-                        alias.Start,
-                        alias.End,
-                        FormattableString.Invariant($"Found an alias '*{alias.Value}' referencing an unknown anchor."));
-                }
-
                 // The model API does not currently preserve aliases as a distinct node type, so the anchored subtree
                 // is copied. That copy is what makes alias amplification possible, so charge it against a budget first.
-                context.ChargeAliasExpansion(anchored, alias.Value, alias.Start, alias.End);
+                var anchored = context.ResolveAlias(alias.Value, alias.Start, alias.End);
 
                 var clone = (YamlNode)anchored.DeepClone();
                 clone.Anchor = null;
@@ -99,6 +91,7 @@ internal sealed class YamlModelNodeConverter : YamlConverter
 
     private static YamlMapping ReadMapping(YamlReader reader, MappingStart mappingStart, YamlModelLoadContext context)
     {
+        var declaration = context.DeclareAnchor(mappingStart.Anchor);
         reader.Read();
 
         var keys = new List<YamlNode>();
@@ -127,12 +120,13 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         reader.Read();
 
         var mapping = new YamlMapping(mappingStart, mappingEnd, keys, values);
-        RegisterAnchor(mapping, context);
+        context.CompleteAnchor(declaration, mapping);
         return mapping;
     }
 
     private static YamlSequence ReadSequence(YamlReader reader, SequenceStart sequenceStart, YamlModelLoadContext context)
     {
+        var declaration = context.DeclareAnchor(sequenceStart.Anchor);
         reader.Read();
 
         var contents = new List<YamlNode>();
@@ -155,18 +149,8 @@ internal sealed class YamlModelNodeConverter : YamlConverter
         reader.Read();
 
         var sequence = new YamlSequence(sequenceStart, sequenceEnd, contents);
-        RegisterAnchor(sequence, context);
+        context.CompleteAnchor(declaration, sequence);
         return sequence;
-    }
-
-    private static void RegisterAnchor(YamlNode element, YamlModelLoadContext context)
-    {
-        var anchor = element.Anchor;
-        if (!string.IsNullOrEmpty(anchor))
-        {
-            context.Anchors[anchor] = element;
-            context.RegisterNodeCount(element);
-        }
     }
 
     private static void WriteNodeProperties(YamlWriter writer, YamlNode element)

@@ -22,7 +22,58 @@ internal sealed class YamlModelLoadContext
         AllowAliases = allowAliases;
     }
 
-    public Dictionary<string, YamlNode> Anchors { get; } = new(StringComparer.Ordinal);
+    // The last declaration of each anchor of the current document. A collection declares its anchor before its children
+    // are loaded, so that a child with the same anchor replaces it for the aliases that follow.
+    private readonly Dictionary<string, AnchorDeclaration> _anchors = new(StringComparer.Ordinal);
+
+    /// <summary>The declaration of an anchor, whose node is not known until it is loaded.</summary>
+    public sealed class AnchorDeclaration
+    {
+        public YamlNode? Node { get; set; }
+    }
+
+    /// <summary>Forgets the anchors of the previous document: an anchor is only known in its document.</summary>
+    public void StartDocument() => _anchors.Clear();
+
+    /// <summary>Declares the anchor of a node that is about to be loaded, if it has one.</summary>
+    public AnchorDeclaration? DeclareAnchor(string? anchor)
+    {
+        if (string.IsNullOrEmpty(anchor))
+            return null;
+
+        var declaration = new AnchorDeclaration();
+        _anchors[anchor] = declaration;
+        return declaration;
+    }
+
+    /// <summary>Completes a declaration with its node, now that the node is loaded.</summary>
+    public void CompleteAnchor(AnchorDeclaration? declaration, YamlNode node)
+    {
+        if (declaration is not null)
+        {
+            declaration.Node = node;
+            RegisterNodeCount(node);
+        }
+    }
+
+    /// <summary>Gets the node an alias refers to, after charging its copy against the budget.</summary>
+    /// <exception cref="YamlException">The anchor is unknown or names a node that contains the alias, or the copy would exceed the budget.</exception>
+    public YamlNode ResolveAlias(string alias, Mark start, Mark end)
+    {
+        if (!_anchors.TryGetValue(alias, out var declaration))
+        {
+            throw new YamlException(start, end, FormattableString.Invariant($"Found an alias '*{alias}' referencing an unknown anchor."));
+        }
+
+        // The alias is expanded into a copy of the node, which would contain itself
+        if (declaration.Node is null)
+        {
+            throw new YamlException(start, end, FormattableString.Invariant($"The alias '*{alias}' refers to a node that contains it. Recursive aliases are not supported by {nameof(YamlNode)}. Use {nameof(YamlDocument)} to read the document."));
+        }
+
+        ChargeAliasExpansion(declaration.Node, alias, start, end);
+        return declaration.Node;
+    }
 
     public bool AllowAnchors { get; }
 
@@ -33,7 +84,7 @@ internal sealed class YamlModelLoadContext
 
     /// <summary>Charges the nodes an alias is about to materialize against the budget.</summary>
     /// <exception cref="YamlException">Expanding the alias would exceed the budget.</exception>
-    public void ChargeAliasExpansion(YamlNode anchored, string alias, Mark start, Mark end)
+    private void ChargeAliasExpansion(YamlNode anchored, string alias, Mark start, Mark end)
     {
         var remaining = _maxAliasExpansionNodeCount - _aliasExpansionNodeCount;
         var count = CountNodes(anchored, remaining);
@@ -46,7 +97,7 @@ internal sealed class YamlModelLoadContext
     }
 
     /// <summary>Records the node count of an anchored element so later aliases can be charged without rewalking it.</summary>
-    public void RegisterNodeCount(YamlNode element)
+    private void RegisterNodeCount(YamlNode element)
     {
         // Only anchored elements can be expanded later, so nothing else is worth measuring.
         _nodeCounts[element] = CountNodes(element, long.MaxValue);

@@ -139,6 +139,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor ConflictingEnumMemberNames = new(
+        id: "MFY027",
+        title: "Conflicting enum member names",
+        messageFormat: "Several members of the enum '{0}' have the YAML name '{1}'. The names are matched ignoring the case. Change the names set by [YamlEnumMemberName].",
+        category: "Meziantou.Framework.Yaml.SourceGeneration",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     internal static readonly ImmutableArray<DiagnosticDescriptor> SupportedDiagnosticDescriptors = ImmutableArray.Create(
         ContextMustBePartial,
         UnsupportedMemberType,
@@ -153,7 +161,8 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         InferClosedTypePolymorphismOnNonClosedType,
         InferClosedTypePolymorphismWithExplicitDerivedTypes,
         IgnoredInferredDerivedType,
-        DuplicateDerivedTypeRegistration);
+        DuplicateDerivedTypeRegistration,
+        ConflictingEnumMemberNames);
 
     internal sealed class ContextValidationResult
     {
@@ -417,6 +426,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         ValidateSourceGenerationOptions(diagnostics, compilation, model);
         ValidateResolvedTypes(diagnostics, model, resolvedTypes, indexByType, compilation);
+        ValidateEnumMemberNames(diagnostics, model, resolvedTypes, compilation);
 
         // Validate that member types are generated as well (or are known scalars).
         var validatedPolymorphicTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -563,6 +573,101 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         }
 
         return new ContextValidationResult(diagnostics.ToImmutable(), derivedTypeMappings, resolvedTypes, indexByType);
+    }
+
+    /// <summary>
+    /// Reports the enums with a member whose YAML name is read as another member. The reflection-based serializer throws an
+    /// <see cref="InvalidOperationException"/> for the same enums.
+    /// </summary>
+    private static void ValidateEnumMemberNames(ImmutableArray<Diagnostic>.Builder diagnostics, ContextModel model, ImmutableArray<ITypeSymbol> resolvedTypes, Compilation compilation)
+    {
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        foreach (var type in resolvedTypes)
+        {
+            Visit(type, isKey: false);
+            if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Interface } named || IsKnownScalar(named) || IsYamlNodeType(named) || HasYamlConverterAttribute(named))
+            {
+                continue;
+            }
+
+            if (TryGetCSharpUnionCases(named, out var unionCases))
+            {
+                foreach (var unionCase in unionCases)
+                {
+                    Visit(unionCase.Type, isKey: false);
+                }
+
+                continue;
+            }
+
+            foreach (var member in GetSerializableMembers(named))
+            {
+                if (GetMemberType(member) is { } memberType && GetYamlConverterAttributeType(member) is null)
+                {
+                    Visit(memberType, isKey: false);
+                }
+            }
+        }
+
+        // A key is written and read with the names of the enum, even when a converter handles its values
+        void Visit(ITypeSymbol type, bool isKey)
+        {
+            type = GetNullableUnderlyingType(type);
+            if (!isKey && (GetYamlConverterAttributeType(type) is not null || IsTypeHandledByConverter(type, model.SourceGenerationOptions.ConverterTypes, compilation)))
+            {
+                return;
+            }
+
+            if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum } enumType)
+            {
+                if (visited.Add(enumType) && GetConflictingEnumMember(enumType) is { } conflict)
+                {
+                    var location = conflict.Field.Locations.FirstOrDefault(static location => location.IsInSource) ?? model.ContextSymbol.Locations.FirstOrDefault();
+                    diagnostics.Add(Diagnostic.Create(ConflictingEnumMemberNames, location, enumType.ToDisplayString(), conflict.Name));
+                }
+            }
+            else if (TryGetDictionaryTypes(type, out var keyType, out var valueType, out _))
+            {
+                Visit(keyType, isKey: true);
+                Visit(valueType, isKey: false);
+            }
+            else if (TryGetArrayElementType(type, out var elementType) || TryGetSequenceElementType(type, out elementType, out _))
+            {
+                Visit(elementType, isKey: false);
+            }
+            else if (TryGetKeyValuePairTypes(type, out keyType, out valueType))
+            {
+                Visit(keyType, isKey: false);
+                Visit(valueType, isKey: false);
+            }
+        }
+    }
+
+    private static (IFieldSymbol Field, string Name)? GetConflictingEnumMember(INamedTypeSymbol enumType)
+    {
+        var customNames = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        var valuesWithCustomName = new HashSet<object?>();
+        var fields = enumType.GetMembers().OfType<IFieldSymbol>().Where(static field => field is { IsStatic: true, HasConstantValue: true }).ToList();
+        foreach (var field in fields)
+        {
+            if (GetEnumMemberCustomName(field) is not { } name)
+                continue;
+
+            if (customNames.TryGetValue(name, out var other) && !Equals(other, field.ConstantValue))
+                return (field, name);
+
+            customNames[name] = field.ConstantValue;
+            valuesWithCustomName.Add(field.ConstantValue);
+        }
+
+        // A value without custom name is written with its default name, which must not be read as another value
+        foreach (var field in fields)
+        {
+            if (!valuesWithCustomName.Contains(field.ConstantValue) && customNames.TryGetValue(field.Name, out var other) && !Equals(other, field.ConstantValue))
+                return (field, field.Name);
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2391,7 +2496,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
         const int AllowNamedFloatingPointLiterals = 4;
 
         return (numberHandling & AllowReadingFromString) != 0 ||
-               ((numberHandling & AllowNamedFloatingPointLiterals) != 0 && (type.SpecialType is SpecialType.System_Single or SpecialType.System_Double || GetIeee754TypeName(type) is not null));
+               ((numberHandling & AllowNamedFloatingPointLiterals) != 0 && IsNamedFloatType(type));
     }
 
     // Mirrors YamlNumberHandlingConverter.CanReadStringScalar, which is internal to the runtime library.
@@ -2407,14 +2512,14 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         string? condition = null;
         if ((numberHandling & AllowNamedFloatingPointLiterals) != 0 &&
-            (unionCase.RuntimeType.SpecialType is SpecialType.System_Single or SpecialType.System_Double || GetIeee754TypeName(unionCase.RuntimeType) is not null))
+            IsNamedFloatType(unionCase.RuntimeType))
         {
             condition = "reader.ScalarValue is \"NaN\" or \"Infinity\" or \"+Infinity\" or \"-Infinity\"";
         }
 
         if ((numberHandling & AllowReadingFromString) != 0)
         {
-            const string ParseCondition = "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64(reader, out _) || global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out _)";
+            const string ParseCondition = "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseBigInteger(reader, out _) || global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out _)";
             condition = condition is null ? ParseCondition : condition + " || " + ParseCondition;
         }
 
@@ -2959,9 +3064,17 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
             case SpecialType.System_UIntPtr:
                 return true;
             default:
-                return GetIeee754TypeName(underlying) is not null;
+                return GetIeee754TypeName(underlying) is not null || IsBigIntegerType(underlying) || IsSystemType(underlying, "Half") || IsSystemType(underlying, "Int128") || IsSystemType(underlying, "UInt128");
         }
     }
+
+    private static bool IsNamedFloatType(ITypeSymbol type)
+        => type.SpecialType is SpecialType.System_Single or SpecialType.System_Double || GetIeee754TypeName(type) is not null || IsSystemType(type, "Half");
+
+    private static bool IsSystemType(ITypeSymbol type, string name)
+        => type is INamedTypeSymbol { ContainingType: null } named &&
+           string.Equals(named.Name, name, StringComparison.Ordinal) &&
+           string.Equals(named.ContainingNamespace?.ToDisplayString(), "System", StringComparison.Ordinal);
 
     private static List<(string Member, string Scalar)>? GetEnumCustomNames(ITypeSymbol enumType)
     {

@@ -28,7 +28,7 @@ internal sealed class YamlArrayConverter<TElement> : YamlConverter<TElement[]?>
         }
 
         _elementConverter ??= reader.GetConverter(typeof(TElement));
-        var anchor = reader.Anchor;
+        var anchoredArray = reader.CreateAnchoredArray<TElement>();
         reader.Read();
 
         var items = new List<TElement>();
@@ -39,13 +39,7 @@ internal sealed class YamlArrayConverter<TElement> : YamlConverter<TElement[]?>
         }
 
         reader.Read();
-        var array = items.ToArray();
-        if (reader.ReferenceReader is not null && anchor is not null)
-        {
-            reader.ReferenceReader.Register(anchor, array);
-        }
-
-        return array;
+        return reader.CompleteArray(items, anchoredArray);
     }
 
     public override void Write(YamlWriter writer, TElement[]? value)

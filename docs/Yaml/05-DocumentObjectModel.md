@@ -40,7 +40,10 @@ Assert.Equal("Sample product", name);
 ```
 <!-- endref -->
 
-The model expands each alias into a copy of the node of its anchor. When the YAML comes from an untrusted source, pass
+The model expands each alias into a copy of the node of its anchor: the last node before the alias, in the same
+document, that has this anchor. An alias to a node that contains it, such as `&a [*a]`, would be a copy of itself:
+the model does not support these recursive aliases, and loading them throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). A
+[YamlDocument](11-ReadOnlyDocument.md) can read them. When the YAML comes from an untrusted source, pass
 the options that limit this expansion: see [Reading untrusted YAML](09-UntrustedInput.md#document-object-model).
 
 ## Read several documents
@@ -100,7 +103,7 @@ Assert.Equal(["80", "443"], ((YamlSequence)ports).Select(port => ((YamlValue)por
 ```
 <!-- endref -->
 
-A `string` key finds the first scalar key with this text. The keys are nodes, compared by reference: a mapping can
+A `string` key finds the first scalar key whose current text is this one, even when the text of the key was changed. The keys are nodes, compared by reference: a mapping can
 have two keys with the same text, such as `a` and `!!str a`, and a [YamlNode](cref:Meziantou.Framework.Yaml.Nodes.YamlNode) key finds each of them.
 [Keys](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping.Keys) and [Values](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping.Values) are read-only views of the mapping: they show its changes, and their
 enumerators throw when the mapping changes.
@@ -198,6 +201,8 @@ Assert.Equal("""
   smallest node that contains it, in the style of [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
 - A node written again uses the `%TAG` handles of its document. A new tag that needs a directive the document does
   not declare writes the stream again, with the directive.
+- A change of the end marker or of the directives of a document writes the stream again, like
+  [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
 - The model copies the node of an anchor for each of its aliases. When a copy or the anchored node changes, the alias
   is replaced by the content of the copy.
 - A stream that was not loaded from a text, or whose list of documents changed, is written like

@@ -133,8 +133,12 @@ namespace Meziantou.Framework.Yaml
     public class TagDirectiveCollection : System.Collections.ObjectModel.KeyedCollection<string, Meziantou.Framework.Yaml.Tokens.TagDirective>
     {
         public TagDirectiveCollection(System.Collections.Generic.IEnumerable<Meziantou.Framework.Yaml.Tokens.TagDirective> tagDirectives) { }
+        protected override void ClearItems() { }
         public new bool Contains(Meziantou.Framework.Yaml.Tokens.TagDirective directive) => throw null;
         protected override string GetKeyForItem(Meziantou.Framework.Yaml.Tokens.TagDirective item) => throw null;
+        protected override void InsertItem(int index, Meziantou.Framework.Yaml.Tokens.TagDirective item) { }
+        protected override void RemoveItem(int index) { }
+        protected override void SetItem(int index, Meziantou.Framework.Yaml.Tokens.TagDirective item) { }
     }
 
     public ref struct Utf8YamlReader
@@ -1190,8 +1194,10 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static string BufferCurrentNodeToString(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static string BufferCurrentNodeToStringAndFindDiscriminator(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string discriminatorPropertyName, out string? discriminatorValue) => throw null;
         public static string BufferCurrentNodeToStringAndRemoveDiscriminator(Meziantou.Framework.Yaml.Serialization.YamlReader reader, string? discriminatorPropertyName, bool removeTag, out string? discriminatorValue) => throw null;
+        public T[] CompleteArray<T>(System.Collections.Generic.ICollection<T> elements, T[]? array) => throw null;
         public static Meziantou.Framework.Yaml.Serialization.YamlReader Create(System.IO.TextReader reader, Meziantou.Framework.Yaml.YamlSerializerOptions? options = null) => throw null;
         public static Meziantou.Framework.Yaml.Serialization.YamlReader Create(string yaml, Meziantou.Framework.Yaml.YamlSerializerOptions? options = null) => throw null;
+        public T[]? CreateAnchoredArray<T>() => throw null;
         public Meziantou.Framework.Yaml.Serialization.YamlReader CreateReader(string yaml) => throw null;
         public string GetScalarValue() => throw null;
         public string GetScalarValue(System.ReadOnlySpan<string> knownValues) => throw null;
@@ -1225,6 +1231,7 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static bool IsNull(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static bool IsNull(System.ReadOnlySpan<char> value) => throw null;
         public static object? ResolveObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
+        public static bool TryParseBigInteger(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.Numerics.BigInteger result) => throw null;
         public static bool TryParseBool(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out bool result) => throw null;
         public static bool TryParseBool(System.ReadOnlySpan<char> value, out bool result) => throw null;
         public static bool TryParseCultureInfo(string? value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out System.Globalization.CultureInfo? result) => throw null;
@@ -1238,10 +1245,12 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static bool TryParseIeee754<T>(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out T result) where T : struct, System.Numerics.IFloatingPointIeee754<T> => throw null;
         public static bool TryParseIeee754<T>(System.ReadOnlySpan<char> value, out T result) where T : struct, System.Numerics.IFloatingPointIeee754<T> => throw null;
         #endif
+        public static bool TryParseInt128(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.Int128 result) => throw null;
         public static bool TryParseInt32(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out int result) => throw null;
         public static bool TryParseInt32(System.ReadOnlySpan<char> value, out int result) => throw null;
         public static bool TryParseInt64(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out long result) => throw null;
         public static bool TryParseInt64(System.ReadOnlySpan<char> value, out long result) => throw null;
+        public static bool TryParseUInt128(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.UInt128 result) => throw null;
         public static bool TryParseUInt32(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out uint result) => throw null;
         public static bool TryParseUInt32(System.ReadOnlySpan<char> value, out uint result) => throw null;
         public static bool TryParseUInt64(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out ulong result) => throw null;

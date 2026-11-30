@@ -1,11 +1,50 @@
-#if NET11_0_OR_GREATER
 using System.Numerics;
-#endif
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.Tests.Serialization;
 public sealed class YamlNumberHandlingTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HalfAndWideIntegers(bool useSourceGeneration)
+    {
+        var value = new WideNumbersModel
+        {
+            Half = (Half)1.5,
+            SpecialHalf = Half.PositiveInfinity,
+            OptionalSpecialHalf = Half.NaN,
+            Wide = Int128.MinValue,
+            Unsigned = UInt128.MaxValue,
+            Arbitrary = BigInteger.Pow(2, 200),
+            OptionalWide = 42,
+        };
+
+        var context = new NumberHandlingContext();
+        var yaml = useSourceGeneration ? YamlSerializer.Serialize(value, context) : YamlSerializer.Serialize(value);
+        Assert.Equal("""
+            Half: "1.5"
+            SpecialHalf: "Infinity"
+            OptionalSpecialHalf: "NaN"
+            Wide: "-170141183460469231731687303715884105728"
+            Unsigned: "340282366920938463463374607431768211455"
+            Arbitrary: "1606938044258990275541962092341162602522202993782792835301376"
+            OptionalWide: "42"
+            OptionalNull: null
+
+            """.ReplaceLineEndings("\n"), yaml);
+
+        var copy = useSourceGeneration ? YamlSerializer.Deserialize<WideNumbersModel>(yaml, context)! : YamlSerializer.Deserialize<WideNumbersModel>(yaml)!;
+        Assert.Equal(value.Half, copy.Half);
+        Assert.Equal(value.SpecialHalf, copy.SpecialHalf);
+        Assert.Equal(value.OptionalSpecialHalf, copy.OptionalSpecialHalf);
+        Assert.Equal(value.Wide, copy.Wide);
+        Assert.Equal(value.Unsigned, copy.Unsigned);
+        Assert.Equal(value.Arbitrary, copy.Arbitrary);
+        Assert.Equal(value.OptionalWide, copy.OptionalWide);
+        Assert.Null(copy.OptionalNull);
+    }
+
     [Fact]
     public void WriteAsString_EmitsQuotedNumber()
     {
@@ -215,7 +254,35 @@ internal sealed class WriteAsStringIeee754Model
 }
 #endif
 
+internal sealed class WideNumbersModel
+{
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public Half Half { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.AllowNamedFloatingPointLiterals)]
+    public Half SpecialHalf { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.AllowNamedFloatingPointLiterals)]
+    public Half? OptionalSpecialHalf { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public Int128 Wide { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public UInt128 Unsigned { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public BigInteger Arbitrary { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public Int128? OptionalWide { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public BigInteger? OptionalNull { get; set; }
+}
+
 [YamlSerializable(typeof(WriteAsStringModel))]
+[YamlSerializable(typeof(WideNumbersModel))]
 #if NET11_0_OR_GREATER
 [YamlSerializable(typeof(NamedIeee754Model))]
 #endif

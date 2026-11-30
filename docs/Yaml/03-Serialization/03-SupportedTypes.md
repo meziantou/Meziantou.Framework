@@ -37,6 +37,10 @@ A few details of the scalar types:
   wrote for `Complex`, is skipped.
 - `Uri` is written with its original string and read as a relative or absolute URI. `CultureInfo` is written with its
   name. `Version` and `BigInteger` are written with their text, and `Rune` as a one-character scalar.
+- All the integer types read the same forms: `Int128`, `UInt128` and `BigInteger` read the hexadecimal and octal integers,
+  and follow the tags and the rules of the [schema](11-Schemas.md), like `int` does.
+- The keys of a dictionary whose key type is `object` can have several types. Writing it throws a
+  [YamlException](cref:Meziantou.Framework.Yaml.YamlException) when two keys are read back as the same one, such as `1` and `1L`.
 - A string that would be read back as another type, such as `true` or `123`, is quoted: see
   [Quoting](05-OutputFormat.md#strings-that-look-like-other-values).
 

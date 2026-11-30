@@ -173,7 +173,8 @@ entry names follow `PropertyNamingPolicy`. `BigInteger` is written as an integer
 representation, and `Rune` as a one-character scalar.
 
 Enums are written using their member name and read case-insensitively, with a numeric fallback. Use
-`YamlEnumMemberNameAttribute` to control the name of an individual member.
+`YamlEnumMemberNameAttribute` to control the name of an individual member. Two members with the same name, ignoring the
+case, throw an `InvalidOperationException` unless they have the same value.
 
 Apart from a string written with `PreferQuotedForAmbiguousScalars` disabled, a value that is not null is never written as a
 null scalar: an enum member named `Null`, a relative `Uri` such as `~`, a dictionary key, or a custom converter calling
@@ -395,7 +396,7 @@ C: plain
 | `YamlSourceGenerationOptionsAttribute` | context | Configures a generated context. |
 
 `YamlNumberHandlingAttribute` applies to `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `nint`,
-`nuint`, `float`, `double`, `decimal`, and, on `net11.0`, `BFloat16`, `Decimal32`, `Decimal64`, and `Decimal128`, plus
+`nuint`, `Int128`, `UInt128`, `BigInteger`, `Half`, `float`, `double`, `decimal`, and, on `net11.0`, `BFloat16`, `Decimal32`, `Decimal64`, and `Decimal128`, plus
 their `Nullable<T>` counterparts. `AllowNamedFloatingPointLiterals` reads and writes the quoted `NaN`, `Infinity`, and
 `-Infinity` literals for the floating-point types instead of the `.nan`, `.inf`, and `-.inf` scalars of the YAML core
 schema; it has no effect on the integer types.
@@ -1150,6 +1151,7 @@ NativeAOT and trimming understand.
 | `MFY024` | Warning | Inference is replaced by the explicit `[YamlDerivedType]` registrations of the type. |
 | `MFY025` | Warning | An inferred derived type is ignored (visibility, or duplicate discriminator). |
 | `MFY026` | Error | A type registers the same derived type, discriminator, or tag twice, or two default derived types. |
+| `MFY027` | Error | Two members of an enum have the same YAML name, ignoring the case. |
 
 ## NativeAOT and trimming
 

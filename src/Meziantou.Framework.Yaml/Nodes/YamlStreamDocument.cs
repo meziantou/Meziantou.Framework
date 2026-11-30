@@ -52,10 +52,16 @@ public class YamlStreamDocument : IYamlModelNode
     internal static YamlStreamDocument Load(EventReader eventReader, YamlModelLoadContext context)
     {
         var documentStart = eventReader.Expect<DocumentStart>();
+        context.StartDocument();
 
         var contents = YamlNode.ReadElement(eventReader, context);
 
         var documentEnd = eventReader.Expect<DocumentEnd>();
+
+        if (context.TrackSource)
+        {
+            documentStart.Tags?.StartTracking();
+        }
 
         return new YamlStreamDocument(documentStart, documentEnd, contents) { IsTracked = context.TrackSource };
     }
@@ -79,7 +85,7 @@ public class YamlStreamDocument : IYamlModelNode
         [MemberNotNull(nameof(_documentEnd))]
         set
         {
-            YamlSourceEditor.OnModelChanging();
+            OnChanging();
             _documentEnd = value;
         }
     }

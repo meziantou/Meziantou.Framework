@@ -59,6 +59,10 @@ pass only collects the references, and its output is discarded. The serializatio
 but converters run in both passes: a converter with side effects can check [YamlWriter.IsCollectingReferences](cref:Meziantou.Framework.Yaml.Serialization.YamlWriter.IsCollectingReferences), which is
 `true` during the first pass.
 
+A cycle can go through objects, dictionaries, lists, sets, arrays, queues, stacks and concurrent collections. A value that
+is created from its content cannot be read back when its content refers to it: an immutable or frozen collection, or
+an object whose constructor receives the value.
+
 ## Read aliases
 
 Reading an alias requires [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve) or [PreserveMinimal](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.PreserveMinimal). The alias then gives the same
@@ -77,6 +81,8 @@ var config = YamlSerializer.Deserialize<Config>("""
 Assert.Same(config!.First, config.Second);
 ```
 <!-- endref -->
+
+A document can use the same anchor several times: an alias refers to the last node before it that has this anchor.
 
 With the default [None](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.None), a document that contains an alias throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException) that says that aliases need
 [ReferenceHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.ReferenceHandling) to be [Preserve](cref:Meziantou.Framework.Yaml.YamlReferenceHandling.Preserve). An anchor without alias is always accepted. To reject documents that use anchors

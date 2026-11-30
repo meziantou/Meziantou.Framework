@@ -25,6 +25,12 @@ public sealed class YamlDocument : IDisposable
     private readonly Utf8YamlReader.TagDirective[]?[] _documentTagDirectives;
     private LineIndex? _lineIndex;
 
+    // The number of UTF-16 characters before every CharCheckpointSize bytes, created when the position of a node far from
+    // the start of its line is asked for, so that the position does not count the characters of the line again
+    private int[]? _charCheckpoints;
+
+    private const int CharCheckpointSize = 256;
+
     // The row of the anchored node of each alias row, or -1, computed when an alias is first resolved
     private Dictionary<int, int>? _aliasTargets;
 
@@ -420,6 +426,7 @@ public sealed class YamlDocument : IDisposable
         _rowCount = 0;
         _utf8 = default;
         _lineIndex = null;
+        _charCheckpoints = null;
         _aliasTargets = null;
         ArrayPool<Row>.Shared.Return(rows);
         if (_ownedBuffer is not null)
@@ -447,7 +454,8 @@ public sealed class YamlDocument : IDisposable
     internal string? GetTag(int tagIndex) => tagIndex < 0 ? null : _tags![tagIndex];
 
     // The location of a position of the input, like the marks of the parser: UTF-16 index, 0-based line and column.
-    // The lines are indexed on first use, so a location costs a binary search and the length of its line.
+    // The lines are indexed on first use, so a location costs a binary search, and the characters of a
+    // long line are counted from a checkpoint.
     internal Mark GetMark(int offset)
     {
         var buffer = Utf8Span;
@@ -459,17 +467,58 @@ public sealed class YamlDocument : IDisposable
         }
 
         var lineStart = lines.Starts[line];
-        var index = lines.CharStarts[line] + Encoding.UTF8.GetCharCount(buffer[lineStart..offset]);
+        var column = GetCharCount(buffer, lineStart, offset);
+        var index = lines.CharStarts[line] + column;
 
-        // A byte order mark at the start of a line, before a document, is not a column
-        var columnStart = lineStart;
+        // A byte order mark at the start of a line, before a document, is not a column: it is one UTF-16 character
         if (offset >= lineStart + 3 && buffer[lineStart..].StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
         {
-            columnStart += 3;
+            column--;
         }
 
         var lineNumber = lines.Lines is null ? line : lines.Lines[line];
-        return new Mark((int)Math.Min(index, int.MaxValue), lineNumber, Encoding.UTF8.GetCharCount(buffer[columnStart..offset]));
+        return new Mark((int)Math.Min(index, int.MaxValue), lineNumber, column);
+    }
+
+    private int GetCharCount(ReadOnlySpan<byte> buffer, int start, int end)
+    {
+        if (end - start <= 2 * CharCheckpointSize)
+            return Encoding.UTF8.GetCharCount(buffer[start..end]);
+
+        var checkpoints = _charCheckpoints ??= CreateCharCheckpoints(buffer);
+        return CountBefore(buffer, checkpoints, end) - CountBefore(buffer, checkpoints, start);
+
+        static int CountBefore(ReadOnlySpan<byte> buffer, int[] checkpoints, int offset)
+        {
+            var checkpoint = offset / CharCheckpointSize;
+            return checkpoints[checkpoint] + Encoding.UTF8.GetCharCount(buffer[GetCharCheckpointOffset(buffer, checkpoint)..offset]);
+        }
+    }
+
+    // The checkpoint is at the start of a character
+    private static int GetCharCheckpointOffset(ReadOnlySpan<byte> buffer, int checkpoint)
+    {
+        var offset = checkpoint * CharCheckpointSize;
+        while (offset > 0 && offset < buffer.Length && (buffer[offset] & 0xC0) == 0x80)
+        {
+            offset--;
+        }
+
+        return offset;
+    }
+
+    private static int[] CreateCharCheckpoints(ReadOnlySpan<byte> buffer)
+    {
+        var checkpoints = new int[(buffer.Length / CharCheckpointSize) + 1];
+        var start = 0;
+        for (var i = 1; i < checkpoints.Length; i++)
+        {
+            var offset = GetCharCheckpointOffset(buffer, i);
+            checkpoints[i] = checkpoints[i - 1] + Encoding.UTF8.GetCharCount(buffer[start..offset]);
+            start = offset;
+        }
+
+        return checkpoints;
     }
 
     // The offset in the input of an offset of the text: they differ in a clone, whose text is made of parts of the input

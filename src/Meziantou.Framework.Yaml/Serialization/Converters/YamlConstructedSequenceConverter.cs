@@ -2,7 +2,8 @@ namespace Meziantou.Framework.Yaml.Serialization.Converters;
 
 /// <summary>
 /// Converts a sequence type that cannot be filled through <see cref="ICollection{T}"/>: the elements are read into a
-/// list, from which the collection is then created.
+/// list, from which the collection is then created. A collection with an anchor that can be filled is created before its
+/// elements are read, so that they can refer to it.
 /// </summary>
 /// <remarks>
 /// The elements are written in enumeration order. The source generator emits the same shape, so both serializers
@@ -15,6 +16,12 @@ internal abstract class YamlConstructedSequenceConverter<TCollection, TElement> 
     protected abstract string DisplayName { get; }
 
     protected abstract TCollection Create(List<TElement> elements);
+
+    /// <summary>Creates an empty collection that <see cref="Fill"/> fills, or the default value when the collection cannot be filled once created.</summary>
+    protected virtual TCollection? CreateEmpty() => default;
+
+    /// <summary>Adds the elements to a collection that <see cref="CreateEmpty"/> created.</summary>
+    protected virtual void Fill(TCollection collection, List<TElement> elements) => throw new NotSupportedException();
 
     protected abstract bool IsNull(TCollection value);
 
@@ -45,6 +52,16 @@ internal abstract class YamlConstructedSequenceConverter<TCollection, TElement> 
 
         _elementConverter ??= reader.GetConverter(typeof(TElement));
         var anchor = reader.Anchor;
+        var anchored = default(TCollection);
+        if (anchor is not null && reader.ReferenceReader is not null && !typeof(TCollection).IsValueType)
+        {
+            anchored = CreateEmpty();
+            if (anchored is not null)
+            {
+                reader.RegisterAnchor(anchor, anchored);
+            }
+        }
+
         reader.Read();
 
         var elements = new List<TElement>();
@@ -54,6 +71,12 @@ internal abstract class YamlConstructedSequenceConverter<TCollection, TElement> 
         }
 
         reader.Read();
+        if (!typeof(TCollection).IsValueType && anchored is not null)
+        {
+            Fill(anchored, elements);
+            return anchored;
+        }
+
         var result = Create(elements);
         if (anchor is not null && result is not null)
         {

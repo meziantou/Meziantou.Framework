@@ -2,6 +2,33 @@ namespace Meziantou.Framework.Yaml.Tests;
 
 public sealed class YamlDocumentTests
 {
+    [Theory]
+    [InlineData("x")]
+    [InlineData("é")]
+    [InlineData("€")]
+    [InlineData("😀")]
+    [InlineData("aé€😀")]
+    public void Positions_OnLongLines(string item)
+    {
+        foreach (var prefix in new[] { "", "\uFEFF", "# é€😀\n", "a: b\n---\n" })
+        {
+            var yaml = prefix + "[" + string.Join(',', Enumerable.Repeat(item, 2000)) + "]";
+            using var document = YamlDocument.Parse(yaml);
+            var root = document.GetDocumentRoot(document.DocumentCount - 1);
+            var index = yaml.IndexOf('[', StringComparison.Ordinal) + 1;
+            var lineStart = prefix is [.., '\n'] ? prefix.Length : 0;
+            var byteOrderMark = prefix is "\uFEFF" ? 1 : 0;
+            foreach (var node in root.EnumerateSequence())
+            {
+                var expected = new Mark(index, prefix.Count(c => c is '\n'), index - lineStart - byteOrderMark);
+                Assert.Equal(expected, node.Start);
+                index += item.Length + 1;
+            }
+
+            Assert.Equal(root[1999].Start, root[1999].Clone().Start);
+        }
+    }
+
     [Fact]
     public void Parse_ReadsMappingsSequencesAndScalars()
     {

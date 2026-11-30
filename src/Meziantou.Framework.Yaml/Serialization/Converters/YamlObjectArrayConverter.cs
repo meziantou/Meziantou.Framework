@@ -27,7 +27,7 @@ internal sealed class YamlObjectArrayConverter : YamlConverter<object?[]?>
             throw YamlThrowHelper.ThrowExpectedSequence(reader);
         }
 
-        var anchor = reader.Anchor;
+        var anchoredArray = reader.CreateAnchoredArray<object?>();
         reader.Read();
 
         var list = new List<object?>();
@@ -38,13 +38,7 @@ internal sealed class YamlObjectArrayConverter : YamlConverter<object?[]?>
         }
 
         reader.Read();
-        var array = list.ToArray();
-        if (reader.ReferenceReader is not null && anchor is not null)
-        {
-            reader.ReferenceReader.Register(anchor, array);
-        }
-
-        return array;
+        return reader.CompleteArray(list, anchoredArray);
     }
 
     public override void Write(YamlWriter writer, object?[]? value)

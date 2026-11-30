@@ -190,6 +190,9 @@ Assert.Equal(8080, YamlSerializer.Deserialize<Server>(yaml)!.Port);
 [YamlNumberHandling.AllowNamedFloatingPointLiterals](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowNamedFloatingPointLiterals) writes and reads the special floating-point values as the quoted
 `"NaN"`, `"Infinity"` and `"-Infinity"` instead of the YAML `.nan`, `.inf` and `-.inf`.
 
+The attribute applies to the members of all the integer and floating-point types, `Half`, `Int128`, `UInt128` and
+`BigInteger` included, to `decimal`, and to their nullable forms.
+
 ## Key order
 
 Members are written in declaration order, or in the order set by

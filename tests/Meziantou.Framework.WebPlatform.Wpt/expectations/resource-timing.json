@@ -59,6 +59,9 @@
   "resource-timing/buffered-flag.any.js#dedicatedworker": {
     "total": 1
   },
+  "resource-timing/cached-image-from-other-document.html": {
+    "total": 3
+  },
   "resource-timing/cached-image-gets-single-entry.html": {
     "total": 1
   },
@@ -184,6 +187,12 @@
   "resource-timing/initiator-type/iframe.html": {
     "total": 1
   },
+  "resource-timing/initiator-type/img-environment-change.html": {
+    "total": 1
+  },
+  "resource-timing/initiator-type/img-lazy.html": {
+    "total": 1
+  },
   "resource-timing/initiator-type/img-srcset.html": {
     "total": 1
   },
@@ -260,10 +269,23 @@
     "total": 3
   },
   "resource-timing/no-entries-for-cross-origin-css-fetched-memory-cache.sub.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "Make sure that resources fetched by cross origin CSS are not in the timeline.": "FAIL"
+    }
+  },
+  "resource-timing/no-entries-for-cross-origin-css-fetched-svg.sub.html": {
+    "total": 4,
+    "failures": {
+      "Cross-origin no-CORS @import chain suppresses external SVG Resource Timing entries": "FAIL",
+      "Cross-origin no-CORS stylesheet suppresses external SVG Resource Timing entries across all SVG CSS properties": "FAIL"
+    }
   },
   "resource-timing/no-entries-for-cross-origin-css-fetched.sub.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "Make sure that resources fetched by cross origin CSS are not in the timeline.": "FAIL"
+    }
   },
   "resource-timing/object-not-found-adds-entry.html": {
     "total": 3

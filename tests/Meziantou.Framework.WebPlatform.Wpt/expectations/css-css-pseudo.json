@@ -446,6 +446,9 @@
   "css/css-pseudo/first-line-select-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-pseudo/first-line-single-character-font-size.html": {
+    "reftest": "PASS"
+  },
   "css/css-pseudo/first-line-with-before-after.html": {
     "reftest": "PASS"
   },
@@ -1057,6 +1060,9 @@
   },
   "css/css-pseudo/selection-transparent-text-ua-background.html": {
     "reftest": "PASS"
+  },
+  "css/css-pseudo/selection-underline-position.html": {
+    "total": 6
   },
   "css/css-pseudo/selection-universal-shadow-dom.html": {
     "total": 1

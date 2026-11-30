@@ -236,6 +236,24 @@
   "css/motion/offset-path-ray-coord-box-offset-position-normal-002.html": {
     "reftest": "PASS"
   },
+  "css/motion/offset-path-ray-line-clamp-001.html": {
+    "reftest": "PASS"
+  },
+  "css/motion/offset-path-ray-line-clamp-002.html": {
+    "reftest": "PASS"
+  },
+  "css/motion/offset-path-ray-out-of-flow-move-001.html": {
+    "reftest": "PASS"
+  },
+  "css/motion/offset-path-ray-out-of-flow-resize-001.html": {
+    "reftest": "PASS"
+  },
+  "css/motion/offset-path-ray-out-of-flow-resize-002.html": {
+    "reftest": "PASS"
+  },
+  "css/motion/offset-path-ray-out-of-flow-resize-003.html": {
+    "reftest": "PASS"
+  },
   "css/motion/offset-path-ray-sides-fourth-quadrant.html": {
     "reftest": "PASS"
   },
@@ -370,6 +388,9 @@
   },
   "css/motion/offset-path-url-012.html": {
     "reftest": "PASS"
+  },
+  "css/motion/offset-path-url-change.html": {
+    "total": 15
   },
   "css/motion/offset-path-url-crash.html": {
     "crashtest": "PASS"

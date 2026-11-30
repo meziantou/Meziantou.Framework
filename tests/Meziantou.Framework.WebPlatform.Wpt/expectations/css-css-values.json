@@ -181,6 +181,12 @@
   "css/css-values/attr-security-transition-2.html": {
     "total": 1
   },
+  "css/css-values/attr-security-transition-discrete.html": {
+    "total": 6,
+    "failures": {
+      "Discrete fallback transition on union syntax from @starting-style must not lose attr() taint": "FAIL"
+    }
+  },
   "css/css-values/attr-security-transition-interpolated.html": {
     "total": 3
   },
@@ -898,7 +904,10 @@
     "total": 1
   },
   "css/css-values/inherit-function-basic.html": {
-    "total": 7
+    "total": 9,
+    "failures": {
+      "inherit() on root element for registered properties uses initial values": "FAIL"
+    }
   },
   "css/css-values/inherit-function-invalidation.html": {
     "total": 4
@@ -1092,13 +1101,23 @@
     "total": 37
   },
   "css/css-values/random-in-container-query.tentative.html": {
-    "total": 9
+    "total": 13
   },
   "css/css-values/random-in-custom-function.tentative.html": {
     "total": 63
   },
   "css/css-values/random-in-descriptors.tentative.html": {
     "total": 4
+  },
+  "css/css-values/random-in-ident.html": {
+    "total": 5,
+    "failures": {
+      "random() in ident() is indexed across all the ident() functions in a property": "FAIL",
+      "random() in ident() is indexed across all the ident() functions in a shorthand": "FAIL",
+      "random() in ident() is indexed separately from the other random() functions in a property": "FAIL",
+      "random() in ident() is indexed separately from the other random() functions in a shorthand": "FAIL",
+      "random() in ident() shares its value with an explicit ua-early- <random-ua-ident>": "FAIL"
+    }
   },
   "css/css-values/random-in-if.tentative.html": {
     "total": 14
@@ -1108,6 +1127,14 @@
   },
   "css/css-values/random-in-media.tentative.html": {
     "total": 4
+  },
+  "css/css-values/random-in-shorthand.html": {
+    "total": 7,
+    "failures": {
+      "random(auto, ...) in ident() in a shorthand gives every longhand the same value": "FAIL",
+      "random(element-scoped property-index-scoped, ...) in ident() in a shorthand gives every longhand the same value": "FAIL",
+      "random(property-scoped, ...) in ident() in a shorthand gives every longhand the same value": "FAIL"
+    }
   },
   "css/css-values/random-invalid.tentative.html": {
     "total": 39
@@ -1120,6 +1147,14 @@
   },
   "css/css-values/random-item-in-keyframe.html": {
     "total": 1
+  },
+  "css/css-values/random-item-in-shorthand.html": {
+    "total": 8,
+    "failures": {
+      "random-item() functions in a shorthand are indexed before the shorthand is expanded": "FAIL",
+      "random-item() in a longhand is not shared with random-item() in its shorthand": "FAIL",
+      "random-item(property-scoped) in a longhand is not shared with random-item(property-scoped) in its shorthand": "FAIL"
+    }
   },
   "css/css-values/random-item-invalid.html": {
     "total": 14
@@ -1141,6 +1176,13 @@
   },
   "css/css-values/random-serialize.tentative.html": {
     "total": 71
+  },
+  "css/css-values/random-ua-ident-custom-property.html": {
+    "total": 4,
+    "failures": {
+      "random() in a typed attr() in a custom property is named ua-early---a-1": "FAIL",
+      "ua-early---c-1 names the 1st random() in a typed attr() whose syntax has several types": "FAIL"
+    }
   },
   "css/css-values/random-unresolvable-argument.tentative.html": {
     "total": 3
@@ -1239,6 +1281,9 @@
       "sibling-index() and sibling-count() on nested pseudo-element": "FAIL"
     }
   },
+  "css/css-values/tree-counting/sibling-count-rule-cache.html": {
+    "reftest": "PASS"
+  },
   "css/css-values/tree-counting/sibling-function-container-query-invalidation.html": {
     "total": 8
   },
@@ -1333,11 +1378,17 @@
   "css/css-values/update-subpixel-rem-unit.html": {
     "total": 1
   },
+  "css/css-values/urls/cross-origin/url-font-cross-origin-anonymous-credentials.sub.html": {
+    "reftest": "PASS"
+  },
   "css/css-values/urls/cross-origin/url-font-cross-origin-anonymous-negative.sub.html": {
     "total": 1
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-anonymous.sub.html": {
     "total": 1
+  },
+  "css/css-values/urls/cross-origin/url-font-cross-origin-use-credentials-credentials.sub.html": {
+    "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-font-cross-origin-use-credentials-negative.sub.html": {
     "total": 1
@@ -1345,10 +1396,19 @@
   "css/css-values/urls/cross-origin/url-font-cross-origin-use-credentials.sub.html": {
     "total": 1
   },
+  "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-credentials-redirect.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-credentials.sub.html": {
+    "reftest": "PASS"
+  },
   "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous-negative.sub.html": {
     "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-anonymous.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials-credentials.sub.html": {
     "reftest": "PASS"
   },
   "css/css-values/urls/cross-origin/url-image-cross-origin-use-credentials-negative.sub.html": {
@@ -1393,13 +1453,40 @@
   "css/css-values/urls/fragment-only.html": {
     "total": 5
   },
+  "css/css-values/urls/integrity/url-font-integrity-after-load-without-integrity-negative.html": {
+    "reftest": "PASS"
+  },
   "css/css-values/urls/integrity/url-font-integrity-negative.sub.html": {
     "total": 1
+  },
+  "css/css-values/urls/integrity/url-font-integrity-no-cors-negative.sub.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-values/urls/integrity/url-font-integrity-same-origin-negative.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-font-integrity-same-origin.html": {
+    "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-font-integrity.sub.html": {
     "total": 1
   },
+  "css/css-values/urls/integrity/url-image-integrity-after-load-without-integrity-negative.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-image-integrity-after-load-without-integrity.html": {
+    "reftest": "PASS"
+  },
   "css/css-values/urls/integrity/url-image-integrity-negative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-image-integrity-no-cors-negative.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-image-integrity-same-origin-negative.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-image-integrity-same-origin.html": {
     "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-image-integrity.sub.html": {
@@ -1409,6 +1496,9 @@
     "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-import-integrity.sub.html": {
+    "reftest": "PASS"
+  },
+  "css/css-values/urls/integrity/url-svg-filter-integrity-after-load-without-integrity-negative.sub.html": {
     "reftest": "PASS"
   },
   "css/css-values/urls/integrity/url-svg-filter-integrity-negative.sub.html": {

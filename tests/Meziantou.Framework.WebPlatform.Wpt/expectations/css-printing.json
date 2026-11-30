@@ -26,6 +26,12 @@
   "css/printing/existing-transition-in-media-print.tentative.html": {
     "reftest": "FAIL"
   },
+  "css/printing/filter-on-image-001-print.html": {
+    "reftest": "PASS"
+  },
+  "css/printing/filter-on-image-002-print.html": {
+    "reftest": "PASS"
+  },
   "css/printing/fixed-container-query-removal-crash-print.html": {
     "reftest": "PASS"
   },
@@ -51,6 +57,9 @@
     "reftest": "PASS"
   },
   "css/printing/input-password-print.html": {
+    "reftest": "PASS"
+  },
+  "css/printing/input-shadow-type-switch-crash-print.html": {
     "reftest": "PASS"
   },
   "css/printing/mask-and-opacity-offset-print.html": {

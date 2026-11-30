@@ -28,6 +28,39 @@ internal static partial class WptPythonHandlers
             response.Body = ReadWptFile("fonts/Ahem.ttf");
         },
 
+        // css/css-values/urls/support/cross-origin-credentials.py: a font or an image, whose content depends on whether the
+        // request has the cookie (cookie parameter) when it is expected to have it (expect parameter)
+        ["/css/css-values/urls/support/cross-origin-credentials.py"] = (request, response, _) =>
+        {
+            var hasCookie = (request.Header("Cookie") ?? "").Contains(request.Get("cookie") + "=1", StringComparison.Ordinal);
+            var passes = hasCookie == (request.Get("expect") == "cookie");
+            response.Set("Cache-Control", "no-store");
+            if (request.Get("acao") == "origin")
+            {
+                response.Set("Access-Control-Allow-Origin", request.Header("Origin") ?? "");
+                response.Set("Access-Control-Allow-Credentials", "true");
+            }
+            else
+            {
+                response.Set("Access-Control-Allow-Origin", "*");
+            }
+
+            if (request.Get("kind") != "font")
+            {
+                response.Set("Content-Type", "image/png");
+                response.Body = ReadWptFile(passes ? "css/support/1x1-green.png" : "css/support/1x1-red.png");
+            }
+            else if (passes)
+            {
+                response.Set("Content-Type", "font/ttf");
+                response.Body = ReadWptFile("fonts/Ahem.ttf");
+            }
+            else
+            {
+                response.Status = 404;
+            }
+        },
+
         // echo-css.py: a style sheet whose content is the content parameter
         ["/css/fetching/support/echo-css.py"] = (request, response, _) =>
         {

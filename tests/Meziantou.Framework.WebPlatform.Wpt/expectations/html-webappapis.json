@@ -596,6 +596,9 @@
   "html/webappapis/scripting/event-loops/update-the-rendering-resize-autofocus.html": {
     "total": 1
   },
+  "html/webappapis/scripting/event-loops/worker_microtask_after_raf.html": {
+    "total": 1
+  },
   "html/webappapis/scripting/events/body-onload.html": {
     "total": 1
   },
@@ -628,12 +631,7 @@
     "total": 140
   },
   "html/webappapis/scripting/events/event-handler-attributes-no-bc.html": {
-    "total": 3,
-    "failures": {
-      "DOMParser()": "FAIL",
-      "new Document()": "FAIL",
-      "template contents": "FAIL"
-    }
+    "total": 3
   },
   "html/webappapis/scripting/events/event-handler-attributes-window-frameset.html": {
     "total": 118

@@ -586,6 +586,12 @@
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/insert-legend-in-multicol-fieldset-crash.html": {
     "crashtest": "PASS"
   },
+  "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html": {
+    "total": 5
+  },
+  "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-in-scrollable-legend-and-fieldset-crash.html": {
+    "crashtest": "PASS"
+  },
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-justify-self.html": {
     "total": 13
   },
@@ -747,6 +753,17 @@
   },
   "html/rendering/non-replaced-elements/the-page/Document-documentElement-remove-clears-content.html": {
     "reftest": "PASS"
+  },
+  "html/rendering/non-replaced-elements/the-page/body-link-attributes-system-colors.html": {
+    "total": 7,
+    "failures": {
+      "Dynamic changes to the alink attribute on body are reflected in the system color": "FAIL",
+      "Dynamic changes to the link attribute on body are reflected in the system color": "FAIL",
+      "Dynamic changes to the vlink attribute on body are reflected in the system color": "FAIL",
+      "alink attribute on body sets the value of the system color on non-link elements": "FAIL",
+      "link attribute on body sets the value of the system color on non-link elements": "FAIL",
+      "vlink attribute on body sets the value of the system color on non-link elements": "FAIL"
+    }
   },
   "html/rendering/non-replaced-elements/the-page/body-margin-1a.html": {
     "reftest": "PASS"

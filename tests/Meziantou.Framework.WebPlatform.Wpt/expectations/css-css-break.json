@@ -2231,6 +2231,9 @@
   "css/css-break/grid/grid-lanes/column-single-lane-fragmentation-012.html": {
     "reftest": "PASS"
   },
+  "css/css-break/grid/grid-lanes/column-subgrid-fragmentation-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-break/grid/grid-lanes/grid-lanes-container-fragmentation-001.html": {
     "reftest": "PASS"
   },
@@ -2365,6 +2368,9 @@
     "reftest": "FAIL"
   },
   "css/css-break/grid/grid-lanes/row-expansion-008.html": {
+    "reftest": "PASS"
+  },
+  "css/css-break/grid/grid-lanes/row-fragmented-baselines-001.html": {
     "reftest": "PASS"
   },
   "css/css-break/grid/grid-lanes/row-grid-lanes-oof-fragmentation-001.html": {

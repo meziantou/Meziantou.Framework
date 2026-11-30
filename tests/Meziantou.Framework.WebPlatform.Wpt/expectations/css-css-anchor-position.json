@@ -1357,8 +1357,11 @@
   "css/css-anchor-position/position-try-order-basic.html": {
     "total": 27
   },
-  "css/css-anchor-position/position-try-order-include-base.html": {
+  "css/css-anchor-position/position-try-order-include-base-001.html": {
     "reftest": "PASS"
+  },
+  "css/css-anchor-position/position-try-order-include-base-002.html": {
+    "total": 1
   },
   "css/css-anchor-position/position-try-order-inset-modified-containing-block.html": {
     "total": 4
@@ -1412,7 +1415,7 @@
     "reftest": "PASS"
   },
   "css/css-anchor-position/position-visibility-anchor-valid.tentative.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-anchor-position/position-visibility-anchor-visible-after-scroll-in-document.html": {
     "reftest": "PASS"
@@ -1447,6 +1450,9 @@
   "css/css-anchor-position/position-visibility-anchor-visible-clip.html": {
     "reftest": "PASS"
   },
+  "css/css-anchor-position/position-visibility-anchor-visible-cross-document-implicit.html": {
+    "reftest": "PASS"
+  },
   "css/css-anchor-position/position-visibility-anchor-visible-css-visibility.html": {
     "reftest": "PASS"
   },
@@ -1470,6 +1476,9 @@
   },
   "css/css-anchor-position/position-visibility-anchor-visible-stacked-child.tentative.html": {
     "reftest": "PASS"
+  },
+  "css/css-anchor-position/position-visibility-anchor-visible-transform.html": {
+    "reftest": "FAIL"
   },
   "css/css-anchor-position/position-visibility-anchor-visible-with-position.html": {
     "reftest": "PASS"

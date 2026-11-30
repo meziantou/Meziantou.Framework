@@ -92,6 +92,12 @@
   "css/css-images/cross-fade-target-alpha.html": {
     "reftest": "PASS"
   },
+  "css/css-images/cross-fade-target-detach-movebefore-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-images/cross-fade-target-detach-slot-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-images/css-image-fallbacks-and-annotations.html": {
     "reftest": "PASS"
   },

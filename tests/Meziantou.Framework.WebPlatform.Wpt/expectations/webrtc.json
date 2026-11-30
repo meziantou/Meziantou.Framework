@@ -1393,6 +1393,12 @@
       "Remote video track and stream": "FAIL"
     }
   },
+  "webrtc/RTCPeerConnection-remote-track-unmute-after-rollback.https.html": {
+    "total": 1,
+    "failures": {
+      "Remote tracks unmute on the polite peer after implicit rollback of the initial offer": "FAIL"
+    }
+  },
   "webrtc/RTCPeerConnection-removeTrack.https.html": {
     "total": 14,
     "failures": {

@@ -126,6 +126,9 @@
   "css/css-animations/animation-base-response-004.html": {
     "total": 1
   },
+  "css/css-animations/animation-base-response-005.html": {
+    "total": 4
+  },
   "css/css-animations/animation-before-initial-box-construction-001.html": {
     "total": 1
   },
@@ -161,6 +164,9 @@
   },
   "css/css-animations/animation-duration-infinite.html": {
     "reftest": "PASS"
+  },
+  "css/css-animations/animation-fill-mode-forwards-restyle.html": {
+    "total": 2
   },
   "css/css-animations/animation-important-001.html": {
     "total": 7

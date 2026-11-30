@@ -1151,6 +1151,9 @@
   "mixed-content/nested-iframes.window.js": {
     "total": 2
   },
+  "mixed-content/sandboxed-worklet-and-worker.https.html": {
+    "total": 3
+  },
   "mixed-content/tentative/autoupgrades/audio-upgrade.https.sub.html": {
     "total": 2
   },

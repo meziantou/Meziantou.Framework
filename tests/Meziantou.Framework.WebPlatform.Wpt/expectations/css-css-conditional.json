@@ -1135,6 +1135,12 @@
   "css/css-conditional/container-queries/style-container-invalidation-inheritance.html": {
     "total": 2
   },
+  "css/css-conditional/container-queries/style-container-size-unit-invalidation.html": {
+    "total": 7
+  },
+  "css/css-conditional/container-queries/style-container-viewport-unit-invalidation.html": {
+    "total": 1
+  },
   "css/css-conditional/container-queries/style-negation-with-container-name.html": {
     "reftest": "PASS"
   },

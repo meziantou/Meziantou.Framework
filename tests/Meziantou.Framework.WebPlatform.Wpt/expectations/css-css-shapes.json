@@ -53,6 +53,9 @@
   "css/css-shapes/parsing/shape-outside-computed.html": {
     "total": 32
   },
+  "css/css-shapes/parsing/shape-outside-half-border-box-valid.html": {
+    "total": 4
+  },
   "css/css-shapes/parsing/shape-outside-invalid-position.html": {
     "total": 10
   },
@@ -331,6 +334,18 @@
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-content-box-with-margin.html": {
     "reftest": "PASS"
+  },
+  "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-001.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-radii-002.tentative.html": {
+    "reftest": "FAIL"
   },
   "css/css-shapes/shape-outside/shape-box/shape-outside-margin-box-001.html": {
     "reftest": "PASS"

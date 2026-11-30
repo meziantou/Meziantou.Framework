@@ -20,6 +20,9 @@
   "css/css-color-adjust/parsing/print-color-adjust.html": {
     "total": 4
   },
+  "css/css-color-adjust/rendering/dark-color-scheme/color-scheme-animation-light-dark.html": {
+    "total": 2
+  },
   "css/css-color-adjust/rendering/dark-color-scheme/color-scheme-change-checkbox.html": {
     "reftest": "PASS"
   },

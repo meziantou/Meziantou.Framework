@@ -104,7 +104,7 @@
     }
   },
   "custom-elements/element-internals-aria-element-reflection.html": {
-    "total": 9
+    "total": 11
   },
   "custom-elements/element-internals-behaviors.tentative.html": {
     "total": 15,
@@ -607,8 +607,90 @@
   "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-in-xhtml.xhtml": {
     "total": 4
   },
+  "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null-in-xhtml.xhtml": {
+    "total": 3,
+    "failures": {
+      "XHTML parser should ignore customelementregistry on non-HTML elements": "FAIL"
+    }
+  },
+  "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute-keep-null.html": {
+    "total": 19,
+    "failures": {
+      "Adoption preserves a parser-created intentionally null registry subtree": "FAIL",
+      "Changing the attribute after parsing does not change the established registry boundary": "FAIL",
+      "Cloning and adopting preserves a parser-created intentionally null registry subtree": "FAIL",
+      "Importing does not apply a fallback registry to an intentionally null registry subtree": "FAIL",
+      "Importing with an explicit registry leaves an intentionally null registry subtree to initialize()": "FAIL",
+      "customelementregistry has no parser effect on non-HTML elements": "FAIL"
+    }
+  },
   "custom-elements/registries/scoped-custom-element-registry-customelementregistry-attribute.html": {
     "total": 23
+  },
+  "custom-elements/registries/scoped-custom-element-registry-serialization.html": {
+    "total": 25,
+    "failures": {
+      "A detached null registry element serializes the attribute": "FAIL",
+      "A detached scoped registry element serializes the attribute": "FAIL",
+      "A different scoped registry child serializes the attribute": "FAIL",
+      "A literal attribute on a non-HTML element serializes without registry semantics": "FAIL",
+      "A null registry child of a global registry parent serializes the attribute": "FAIL",
+      "A null registry element in a DocumentFragment serializes the attribute like a detached one": "FAIL",
+      "A null registry shadow tree child serializes a boundary from a global registry ShadowRoot": "FAIL",
+      "A serialized null registry boundary survives reparsing without redundant markers": "FAIL",
+      "A serialized scoped registry boundary reparses as null and can be initialized": "FAIL",
+      "A synthesized registry attribute precedes content attributes": "FAIL",
+      "Serialization entry points agree for a scoped registry boundary": "FAIL"
+    }
+  },
+  "custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml": {
+    "total": 32,
+    "failures": {
+      "A namespaced attribute does not suppress the generated XML registry attribute": "FAIL",
+      "An XML-serialized scoped registry boundary reparses as null and can be initialized": "FAIL",
+      "XML document serialization propagates registry context from the document root": "FAIL",
+      "XML registry attribute matching is case-sensitive": "FAIL",
+      "XML serialization detects an HTML registry boundary inside a foreign element": "FAIL",
+      "XML serialization generates the registry attribute before the other attributes": "FAIL",
+      "XML serialization generates the registry attribute for a scoped element in template contents": "FAIL",
+      "XML serialization generates the registry attribute on a prefixed HTML element": "FAIL",
+      "XML serialization keeps each sibling registry context independent": "FAIL",
+      "XML-document innerHTML serializes its children with the parent registry context": "FAIL",
+      "XML-document outerHTML treats an exclusive DocumentFragment parent like no parent": "FAIL",
+      "XMLSerializer compares an element with its parent registry, like outerHTML": "FAIL",
+      "XMLSerializer handles a null registry child of a global registry parent": "FAIL",
+      "XMLSerializer handles a null registry child of a scoped registry parent": "FAIL",
+      "XMLSerializer handles a other registry child of a scoped registry parent": "FAIL",
+      "XMLSerializer handles a scoped registry child of a global registry parent": "FAIL",
+      "XMLSerializer handles a scoped registry child of a null registry parent": "FAIL",
+      "XMLSerializer uses the document context for a detached null registry element": "FAIL",
+      "XMLSerializer uses the document context for a detached scoped registry element": "FAIL",
+      "XMLSerializer uses the document context for top-level fragment children": "FAIL",
+      "XMLSerializer uses the shadow root registry context for shadow root children": "FAIL"
+    }
+  },
+  "custom-elements/registries/scoped-custom-element-registry-xml-serialization.html": {
+    "total": 26,
+    "failures": {
+      "A namespaced attribute does not suppress the generated XML registry attribute": "FAIL",
+      "An XML-serialized scoped registry boundary reparses as null and can be initialized": "FAIL",
+      "XML document serialization propagates registry context from the document root": "FAIL",
+      "XML serialization detects an HTML registry boundary inside a foreign element": "FAIL",
+      "XML serialization generates the registry attribute before the other attributes": "FAIL",
+      "XML serialization generates the registry attribute for a scoped element in template contents": "FAIL",
+      "XML serialization generates the registry attribute on a prefixed HTML element": "FAIL",
+      "XML serialization keeps each sibling registry context independent": "FAIL",
+      "XMLSerializer compares an element with its parent registry, like outerHTML": "FAIL",
+      "XMLSerializer handles a null registry child of a global registry parent": "FAIL",
+      "XMLSerializer handles a null registry child of a scoped registry parent": "FAIL",
+      "XMLSerializer handles a other registry child of a scoped registry parent": "FAIL",
+      "XMLSerializer handles a scoped registry child of a global registry parent": "FAIL",
+      "XMLSerializer handles a scoped registry child of a null registry parent": "FAIL",
+      "XMLSerializer uses the document context for a detached null registry element": "FAIL",
+      "XMLSerializer uses the document context for a detached scoped registry element": "FAIL",
+      "XMLSerializer uses the document context for top-level fragment children": "FAIL",
+      "XMLSerializer uses the shadow root registry context for shadow root children": "FAIL"
+    }
   },
   "custom-elements/registries/scoped-registry-append.html": {
     "total": 17,

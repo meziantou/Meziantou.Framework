@@ -1,4 +1,7 @@
 {
+  "css/css-inline/alignment-baseline/alignment-baseline-atomic-inline-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-inline/alignment-baseline/alignment-baseline-flex-item-export-001.html?class=alphabetic": {
     "reftest": "PASS"
   },
@@ -105,6 +108,18 @@
     "reftest": "PASS"
   },
   "css/css-inline/alignment-baseline/alignment-baseline-horizontal-003.html?class=text-top": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/alignment-baseline/alignment-baseline-inline-box-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/alignment-baseline/alignment-baseline-inline-box-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/alignment-baseline/alignment-baseline-inline-box-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/alignment-baseline/alignment-baseline-inline-box-dynamic-001.html": {
     "reftest": "PASS"
   },
   "css/css-inline/alignment-baseline/alignment-baseline-nested-001.html": {
@@ -279,6 +294,9 @@
   "css/css-inline/baseline-source/baseline-source-last-003.html": {
     "total": 22
   },
+  "css/css-inline/baseline-source/baseline-source-last-004.html": {
+    "reftest": "PASS"
+  },
   "css/css-inline/baseline-source/baseline-source-last-textarea-001.tentative.html": {
     "total": 12
   },
@@ -443,6 +461,9 @@
     "reftest": "PASS"
   },
   "css/css-inline/initial-letter/crashtests/initial-letter-dynamic-crash.html": {
+    "crashtest": "PASS"
+  },
+  "css/css-inline/initial-letter/crashtests/initial-letter-in-float-container-query-crash.html": {
     "crashtest": "PASS"
   },
   "css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby-tall.html": {
@@ -1183,10 +1204,22 @@
   "css/css-inline/text-box-trim/text-box-trim-line-clamp-002.html": {
     "reftest": "PASS"
   },
+  "css/css-inline/text-box-trim/text-box-trim-line-clamp-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/text-box-trim/text-box-trim-line-clamp-004.html": {
+    "reftest": "PASS"
+  },
   "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-001.html": {
     "reftest": "PASS"
   },
   "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003.html": {
+    "reftest": "PASS"
+  },
+  "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-004.html": {
     "reftest": "PASS"
   },
   "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-block-in-inline-001.html": {

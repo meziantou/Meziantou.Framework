@@ -92,7 +92,7 @@
     }
   },
   "ai/language-model/language-model-create.tentative.https.window.js": {
-    "total": 12,
+    "total": 13,
     "failures": {
       "Create multiple system role entries should fail": "FAIL",
       "Create with empty initialPrompts": "FAIL",
@@ -105,7 +105,8 @@
       "LanguageModel.create() notifies its monitor on downloadprogress": "FAIL",
       "LanguageModel.create() rejects when given invalid language tags": "FAIL",
       "LanguageModel.create() returns a valid object with default options": "FAIL",
-      "Progress events are not emitted after aborted.": "FAIL"
+      "Progress events are not emitted after aborted.": "FAIL",
+      "The `oncontextoverflow` event handler attribute can be set and cleared": "FAIL"
     }
   },
   "ai/language-model/language-model-destroy.tentative.https.window.js": {
@@ -221,7 +222,7 @@
   "ai/language-model/prompt/context/overflow.tentative.https.window.js": {
     "total": 1,
     "failures": {
-      "The `contextoverflow` event is fired when overall usage exceeds the context window": "FAIL"
+      "The `contextoverflow` event is fired and `oncontextoverflow` is called when overall usage exceeds the context window": "FAIL"
     }
   },
   "ai/language-model/prompt/context/usage-initial-prompt.tentative.https.window.js": {

@@ -45,7 +45,10 @@
     "total": 1
   },
   "svg/animations/animate-css-xml-attributeType.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "attributeType is ignored, so switching it between XML and CSS changes nothing": "FAIL"
+    }
   },
   "svg/animations/animate-currentColor.html": {
     "total": 1
@@ -299,6 +302,9 @@
   "svg/animations/animateMotion-multiple.html": {
     "total": 1
   },
+  "svg/animations/animateMotion-path-accumulate-sum.html": {
+    "total": 20
+  },
   "svg/animations/animateMotion-path-moveto-only.html": {
     "total": 4
   },
@@ -308,8 +314,11 @@
   "svg/animations/animateMotion-rect.html": {
     "total": 1
   },
+  "svg/animations/animateMotion-rotate-angle-dynamic.html": {
+    "total": 6
+  },
   "svg/animations/animateMotion-rotate-angle.html": {
-    "total": 7
+    "total": 8
   },
   "svg/animations/animateMotion-spline-invalid-keyTimes.html": {
     "total": 1
@@ -575,6 +584,12 @@
     "total": 1,
     "failures": {
       "repeat(3) begins after seeking into the third repeat iteration": "FAIL"
+    }
+  },
+  "svg/animations/seek-to-zero-clears-stale-instance-times.html": {
+    "total": 1,
+    "failures": {
+      "Seeking the timeline backwards clears stale dynamic instance times": "FAIL"
     }
   },
   "svg/animations/seeking-events-1.html": {
@@ -923,7 +938,10 @@
     "total": 1
   },
   "svg/animations/svgpath-animation-invalid-value-2.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "Test SVGPath animation with invalid values: Malformed path in to attribute.": "FAIL"
+    }
   },
   "svg/animations/svgpointlist-animation-1.html": {
     "total": 1
@@ -1128,6 +1146,9 @@
     "reftest": "PASS"
   },
   "svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html": {
     "reftest": "FAIL"
   },
   "svg/coordinate-systems/viewBox-zero-disables-rendering-001.svg": {
@@ -1900,7 +1921,7 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/href-filter-element.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "svg/linking/reftests/href-gradient-element.html": {
     "reftest": "PASS"
@@ -1920,13 +1941,31 @@
   "svg/linking/reftests/media-fragment-override-multiple.html": {
     "reftest": "PASS"
   },
+  "svg/linking/reftests/media-fragment-spatial-bare-name.html": {
+    "reftest": "FAIL"
+  },
   "svg/linking/reftests/media-fragment-spatial-decimal-values.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-iframe.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-img-element.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-invalid-negative-width.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-invalid-number-count.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-invalid-number-syntax.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-invalid-percent-overflow.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-invalid-unit.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-invalid-zero-height.html": {
@@ -1936,6 +1975,9 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-last-wins.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-outside-image.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-overflow-clamped-nonzero-origin.html": {
@@ -1969,6 +2011,15 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-pixel-implicit.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-preserveaspectratio.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-svg-image-element.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/media-fragment-spatial-time-segment.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/media-fragment-spatial-viewbox-only.html": {
@@ -2005,6 +2056,15 @@
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-transform.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/svgview-unspecified-preserveaspectratio.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/svgview-unspecified-synthesized-viewbox.html": {
+    "reftest": "PASS"
+  },
+  "svg/linking/reftests/svgview-unspecified-viewbox.html": {
     "reftest": "PASS"
   },
   "svg/linking/reftests/svgview-viewbox-invalid.html": {
@@ -2473,9 +2533,12 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/marker-path-022.svg": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "svg/painting/reftests/marker-path-023.svg": {
+    "reftest": "FAIL"
+  },
+  "svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke-bounds.svg": {
     "reftest": "PASS"
   },
   "svg/painting/reftests/marker-units-strokewidth-non-scaling-stroke.svg": {
@@ -3259,13 +3322,6 @@
   "svg/render/reftests/visibility-hidden-container-mask-clip.html": {
     "reftest": "PASS"
   },
-  "svg/scripted/attr-script-fetchpriority.optional.html": {
-    "total": 2,
-    "failures": {
-      "default fetchpriority attribute on SVG <script> elements should be 'auto'": "FAIL",
-      "fetchpriority attribute on SVG <script> elements should reflect valid IDL values": "FAIL"
-    }
-  },
   "svg/scripted/script-ancestor-disconnected-before-end-tag.html": {
     "total": 1
   },
@@ -3794,7 +3850,11 @@
     "total": 8
   },
   "svg/styling/css-var-dom-interface.html": {
-    "total": 9
+    "total": 9,
+    "failures": {
+      "SVGLength.convertToSpecifiedUnits with CSS variables": "FAIL",
+      "Setting valueAsString to a CSS variable on a standalone SVGLength throws": "FAIL"
+    }
   },
   "svg/styling/css-var-on-length-attributes-01.svg": {
     "reftest": "PASS"
@@ -3896,10 +3956,10 @@
     "reftest": "PASS"
   },
   "svg/styling/nested-svg-sizing-viewport-units-with-ICB.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/nested-svg-sizing-viewport-units.tentative.svg": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/nested-svg-sizing-with-use.svg": {
     "reftest": "PASS"
@@ -4150,6 +4210,9 @@
   "svg/text/reftests/text-context-fill.svg": {
     "reftest": "PASS"
   },
+  "svg/text/reftests/text-decoration-zero-width-fragment-stroke.svg": {
+    "reftest": "PASS"
+  },
   "svg/text/reftests/text-display-contents-crash.html": {
     "crashtest": "PASS"
   },
@@ -4193,6 +4256,15 @@
     "reftest": "FAIL"
   },
   "svg/text/reftests/text-path-transformed-002.html": {
+    "reftest": "PASS"
+  },
+  "svg/text/reftests/text-path-transformed-fill-box-path-after-text.html": {
+    "reftest": "PASS"
+  },
+  "svg/text/reftests/text-path-transformed-fill-box-path-change.html": {
+    "reftest": "PASS"
+  },
+  "svg/text/reftests/text-path-transformed-fill-box.html": {
     "reftest": "PASS"
   },
   "svg/text/reftests/text-path-transformed.html": {
@@ -4419,6 +4491,13 @@
   },
   "svg/text/scripted/svgtextcontentelement-equality-methods-parameters.html": {
     "total": 1
+  },
+  "svg/text/scripted/text-geometry-in-transformed-group.html": {
+    "total": 11,
+    "failures": {
+      "caretPositionFromPoint() in <text>": "FAIL",
+      "caretPositionFromPoint() in <tspan>": "FAIL"
+    }
   },
   "svg/text/scripted/text-query-bidi.html": {
     "total": 80
@@ -4660,10 +4739,7 @@
     "total": 2
   },
   "svg/types/scripted/SVGGraphicsElement-padding.svg": {
-    "total": 7,
-    "failures": {
-      "getScreenCTM with padding-left, scale": "FAIL"
-    }
+    "total": 7
   },
   "svg/types/scripted/SVGGraphicsElement.getBBox-01.html": {
     "total": 19

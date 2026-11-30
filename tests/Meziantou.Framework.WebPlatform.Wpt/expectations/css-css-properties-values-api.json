@@ -295,7 +295,7 @@
     "total": 24
   },
   "css/css-properties-values-api/at-property.html": {
-    "total": 107,
+    "total": 113,
     "failures": {
       "Attribute 'inherits' returns expected value for [false]": "FAIL",
       "Attribute 'inherits' returns expected value for [true]": "FAIL",
@@ -331,6 +331,12 @@
       "Invalid 'syntax' is ignored for [\"Unset\"]": "FAIL",
       "Invalid 'syntax' is ignored for [\"default\"]": "FAIL",
       "Invalid 'syntax' is ignored for [\"foo bar\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo#bar\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo+ bar\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo+#\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo++\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo+bar | <length>\"]": "FAIL",
+      "Invalid 'syntax' is ignored for [\"foo+bar\"]": "FAIL",
       "Invalid 'syntax' is ignored for [\"foo, bar\"]": "FAIL",
       "Invalid 'syntax' is ignored for [\"inherit\"]": "FAIL",
       "Invalid 'syntax' is ignored for [\"initial\"]": "FAIL",
@@ -413,7 +419,7 @@
     "total": 6
   },
   "css/css-properties-values-api/register-property-syntax-parsing.html": {
-    "total": 246
+    "total": 252
   },
   "css/css-properties-values-api/register-property.html": {
     "total": 7,

@@ -422,6 +422,9 @@
   "html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/initial-content-replacement.html": {
     "total": 10
   },
+  "html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/initial-empty-document-pushState.html": {
+    "total": 1
+  },
   "html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/load-event-iframe-element.html": {
     "total": 5
   },
@@ -553,6 +556,9 @@
   },
   "html/browsers/browsing-the-web/navigating-across-documents/navigation-unload-same-origin.window.js": {
     "total": 1
+  },
+  "html/browsers/browsing-the-web/navigating-across-documents/pending-navigation-pushState-replaceState.html": {
+    "total": 4
   },
   "html/browsers/browsing-the-web/navigating-across-documents/plugin-document.historical.html": {
     "total": 1,
@@ -739,6 +745,9 @@
   },
   "html/browsers/browsing-the-web/navigating-across-documents/unknown-protocol-reload-crash.html": {
     "crashtest": "PASS"
+  },
+  "html/browsers/browsing-the-web/navigating-across-documents/window-stop-cross-origin-pipe-near-stack-limit.sub.html": {
+    "total": 1
   },
   "html/browsers/browsing-the-web/navigating-across-documents/window-stop-in-image-load-handler.html": {
     "total": 1

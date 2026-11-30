@@ -566,6 +566,9 @@
   "css/css-shadow/shadow-shared-style-cache-001.html": {
     "total": 1
   },
+  "css/css-shadow/sibling-invalidation-across-slots.html": {
+    "total": 13
+  },
   "css/css-shadow/slot-non-html-display-value.html": {
     "total": 1
   },

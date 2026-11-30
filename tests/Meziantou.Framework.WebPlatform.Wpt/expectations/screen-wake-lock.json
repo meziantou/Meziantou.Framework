@@ -6,13 +6,28 @@
     "total": 42
   },
   "screen-wake-lock/wakelock-active-document.https.window.js": {
-    "total": 3
+    "total": 3,
+    "failures": {
+      "navigator.wakeLock.request() aborts if the document becomes not active.": "FAIL",
+      "navigator.wakeLock.request() aborts if the document is active, but not fully active.": "FAIL",
+      "navigator.wakeLock.request() aborts if the document is not fully active.": "FAIL"
+    }
   },
   "screen-wake-lock/wakelock-disabled-by-permissions-policy.https.html": {
     "total": 3
   },
+  "screen-wake-lock/wakelock-document-detached-while-pending.https.window.js": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "navigator.wakeLock.request() aborts if the document becomes not active due to iframe removal": "TIMEOUT"
+    }
+  },
   "screen-wake-lock/wakelock-document-hidden.https.html": {
-    "total": 2
+    "total": 2,
+    "failures": {
+      "navigator.wakeLock.request('screen') fails when the document is hidden": "FAIL"
+    }
   },
   "screen-wake-lock/wakelock-enabled-by-permissions-policy-attribute-redirect-on-load.https.html": {
     "total": 2

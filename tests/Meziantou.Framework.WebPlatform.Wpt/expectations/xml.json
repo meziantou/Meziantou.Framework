@@ -2,6 +2,9 @@
   "xml/attlist-defaults.html": {
     "total": 27
   },
+  "xml/custom-element-microtask-detach-crash.html": {
+    "crashtest": "PASS"
+  },
   "xml/eol-normalization.html": {
     "total": 3
   },
@@ -13,6 +16,9 @@
   },
   "xml/retain_undeclared_xmlns.html": {
     "total": 4
+  },
+  "xml/template-adopted-into-detached-doc-crash.html": {
+    "crashtest": "PASS"
   },
   "xml/xml-bom.html": {
     "total": 5
@@ -72,6 +78,9 @@
     "total": 2
   },
   "xml/xslt/xslt-attribute-double-free-crash.html": {
+    "crashtest": "PASS"
+  },
+  "xml/xslt/xslt-embedded-entity-crash.html": {
     "crashtest": "PASS"
   },
   "xml/xslt/xslt-mutation-crash.xhtml": {

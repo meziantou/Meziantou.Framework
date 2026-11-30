@@ -164,6 +164,27 @@
   "navigation-api/navigate-event/cross-window/open-samedocument-sameorigin.html": {
     "total": 1
   },
+  "navigation-api/navigate-event/cross-window/sourceElement-click-crossdocument-crossorigin-sameorigindomain.sub.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin-sameorigindomain.sub.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-sameorigin-crossorigindomain.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin-sameorigindomain.sub.html": {
+    "total": 1
+  },
+  "navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin.html": {
+    "total": 1
+  },
   "navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html": {
     "total": 1
   },
@@ -581,6 +602,9 @@
   "navigation-api/navigate-event/sourceElement-cross-origin.sub.html": {
     "total": 1
   },
+  "navigation-api/navigate-event/sourceElement-opaque-origin.html": {
+    "total": 1
+  },
   "navigation-api/navigate-event/sourceElement-shadow-tree.html": {
     "total": 3
   },
@@ -763,6 +787,13 @@
   },
   "navigation-api/navigation-history-entry/key-id-location-replace.html": {
     "total": 1
+  },
+  "navigation-api/navigation-history-entry/key-id-state-reload-cross-origin.html": {
+    "total": 3,
+    "failures": {
+      "location.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL",
+      "navigation.reload() with cross-origin server redirect does not leak key, id, or state": "FAIL"
+    }
   },
   "navigation-api/navigation-history-entry/no-referrer-dynamic-url-censored.html": {
     "total": 1

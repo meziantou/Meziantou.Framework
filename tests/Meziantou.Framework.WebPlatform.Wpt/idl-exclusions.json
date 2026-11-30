@@ -23,8 +23,6 @@
   "Cache": "Implemented in JavaScript by the WebIDL bindings (Scripting/WebIdl/CacheStorage.js), because the requests and the responses are the objects of Fetch.js",
   "CacheQueryOptions": "Implemented in JavaScript by the WebIDL bindings (Scripting/WebIdl/CacheStorage.js), because the requests and the responses are the objects of Fetch.js",
   "CacheStorage": "Implemented in JavaScript by the WebIDL bindings (Scripting/WebIdl/CacheStorage.js), because the requests and the responses are the objects of Fetch.js",
-  "CanvasRenderingContext2DSettings.toneMapping": "Not implemented: the tone mapping of the high dynamic range canvases (https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping): the canvases are rendered in the standard dynamic range",
-  "CanvasToneMapping": "Not implemented: the tone mapping of the high dynamic range canvases (https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping): the canvases are rendered in the standard dynamic range",
   "CharacterData.streamAfterHTML": "Implemented by the bindings (Scripting/WebIdl/WebIdlRealm.Streams.cs): the WritableStream writes to the HtmlStreamWriter of the .NET method",
   "CharacterData.streamAfterHTMLUnsafe": "Implemented by the bindings (Scripting/WebIdl/WebIdlRealm.Streams.cs): the WritableStream writes to the HtmlStreamWriter of the .NET method",
   "CharacterData.streamBeforeHTML": "Implemented by the bindings (Scripting/WebIdl/WebIdlRealm.Streams.cs): the WritableStream writes to the HtmlStreamWriter of the .NET method",

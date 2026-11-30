@@ -119,6 +119,8 @@ not stop the page: the next scripts run, as in a browser.
 `<script type="module">`, `import()`, the import maps, the JSON and CSS modules, the dedicated and shared workers and the
 worklets are supported. Each worker runs its own event loop on its own thread; the event loop of the page waits for its
 workers in [RunUntilIdleAsync()](cref:Meziantou.Framework.WebPlatform.Dom.DomEventLoop.RunUntilIdleAsync).
+The `allow` option of a dedicated worker ([WorkerOptions.Allow](cref:Meziantou.Framework.WebPlatform.Dom.WorkerOptions.Allow), experimental: `WEBPLATEXP0030`) is its
+permissions policy: an `error` event is fired at the worker when the option delegates a feature that is disabled in the page.
 
 The SVG `script` elements (in an SVG document or inline in HTML) run as the HTML ones: the classic scripts, the module
 scripts and the import maps, with the `async` and `defer` attributes. An external classic script without `async` or

@@ -462,6 +462,9 @@ internal sealed partial class ComputedStyle
     /// </summary>
     private bool MayBeAnimated(string property)
     {
+        if (_propertiesWithoutAnimation is { } ignored && ignored.Contains(property))
+            return false;
+
         var effects = _effects!;
         var version = (Engine.Document.AnimationsOrNull?.Version ?? 0, effects.Count);
         if (_keyframeProperties is null || version != _keyframePropertiesVersion)

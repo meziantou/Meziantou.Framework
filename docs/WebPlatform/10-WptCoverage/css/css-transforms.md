@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-transforms, and w
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 104 | 109 | 0 | 95% |
+| [Stable](#stable-tests) | 105 | 109 | 0 | 96% |
 | [Tentative](#tentative-tests) | 1 | 3 | 0 | 33% |
 | [Reftests](#reftests) | 794 | 797 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 28 | 28 | 0 | 100% |
-| **All** | **927** | **937** | **0** | **99%** |
+| **All** | **928** | **937** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -81,7 +81,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hittest-preserve-3d.html`](https://wpt.fyi/results/css/css-transforms/hittest-preserve-3d.html) | Pass | 1 / 1 |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-transforms/inheritance.html) | Pass | 20 / 20 |  |  |
 | [`inline-with-filter-and-hidden-backface.html`](https://wpt.fyi/results/css/css-transforms/inline-with-filter-and-hidden-backface.html) | Pass | 1 / 1 |  |  |
-| [`overflow-perspective-negative-rate-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-negative-rate-001.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the scrollable overflow of the perspective children that move in the opposite direction to the scrolling: the overflow projected before the scroll origin does not extend the scrollable area |
+| [`overflow-perspective-negative-rate-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-negative-rate-001.html) | Pass | 2 / 2 |  |  |
 | [`overflow-perspective-sticky-001.html`](https://wpt.fyi/results/css/css-transforms/overflow-perspective-sticky-001.html) | Pass | 1 / 1 |  |  |
 | [`parsing/backface-visibility-computed.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-computed.html) | Pass | 2 / 2 |  |  |
 | [`parsing/backface-visibility-invalid.html`](https://wpt.fyi/results/css/css-transforms/parsing/backface-visibility-invalid.html) | Pass | 2 / 2 |  |  |

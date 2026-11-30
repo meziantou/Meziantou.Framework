@@ -84,7 +84,7 @@
     "reftest": "PASS"
   },
   "css/css-images/cross-fade-natural-size.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-images/cross-fade-premultiplied-alpha.html": {
     "reftest": "FAIL"

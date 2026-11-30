@@ -140,6 +140,28 @@ public sealed class WorkerTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    [InlineData("camera", "error")] // The feature is disabled in the document of the owner
+    [InlineData("geolocation", "message")]
+    [InlineData("camera 'none'", "message")]
+    [InlineData("", "message")]
+    public async Task Worker_Allow_FailsWhenItDelegatesADisabledFeature(string allow, string expected)
+    {
+        AddScript("https://example.com/dir/worker.js", "postMessage('ok');");
+        var page = new DocumentResource($$"""
+            <script>
+              const worker = new Worker('worker.js', { allow: "{{allow}}" });
+              worker.onerror = e => { e.preventDefault(); document.title = 'error'; };
+              worker.onmessage = () => document.title = 'message';
+            </script>
+            """)
+        {
+            Headers = [new("Content-Type", "text/html"), new("Permissions-Policy", "camera=()")],
+        };
+        var document = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = _loader }).Navigate("https://example.com/dir/policy.html", _ => page);
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+    }
+
     [Fact]
     public async Task Worker_UnhandledError_IsFiredAtTheWorker()
     {

@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of css/css-mixins, and why t
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 49 | 50 | 0 | 98% |
-| [Tentative](#tentative-tests) | 12 | 18 | 0 | 67% |
+| [Tentative](#tentative-tests) | 13 | 18 | 0 | 72% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **61** | **68** | **0** | **90%** |
+| **All** | **62** | **68** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -86,7 +86,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mixins/mixin-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cssom.tentative.html) | Pass | 8 / 8 |  |  |
 | [`mixins/mixin-cycle.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-cycle.tentative.html) | Pass | 1 / 1 |  |  |
 | [`mixins/mixin-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-invalidation.tentative.html) | Pass | 3 / 3 |  |  |
-| [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Fail | 16 / 17 | NOT IMPLEMENTED | 1 of 17 subtests: the animation taint of the custom properties (https://drafts.csswg.org/css-variables-2/#animation-tainted) is not tracked through the arguments of a mixin |
+| [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 |  |  |
 | [`mixins/mixin-unscoped.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-unscoped.tentative.html) | Pass | 12 / 12 |  |  |
 | [`private/css-private-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-invalidation.tentative.html) | Fail | 7 / 8 | NOT IMPLEMENTED | 1 of 8 subtests: the `CSSStyleRule` API of `CSSPrivateRule` (w3c/csswg-drafts#14427: `cssRules`, `insertRule()`, `selectorText`, `style`, `styleMap`): it is a plain `CSSRule`, so the test cannot change the private declarations with `styleMap.set()` |
 | [`private/css-private-lexical-scope.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-lexical-scope.tentative.html) | Fail | 9 / 11 | BUG | 2 of 11 subtests: a `var()` in a `@private` rule of a nested style rule does not see the private properties of the enclosing style rules (`CssPrivateScope`: "the initial values of the @private rules only see the private properties of their own scope"), the behavior the test expected before; https://github.com/w3c/csswg-drafts/issues/14790 (Nov 2026) resolved that private names are visible in all the nested rules, `@private` declarations included |

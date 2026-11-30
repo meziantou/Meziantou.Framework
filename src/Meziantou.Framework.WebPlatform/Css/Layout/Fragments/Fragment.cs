@@ -1179,6 +1179,23 @@ internal sealed class BoxFragment : Fragment
                     contents = Unite(contents, childContents);
                 }
 
+                // A child projected before the scroll origin by the perspective of the container, which moves in the opposite
+                // direction to the content when it is scrolled, is reachable by scrolling past the end of the content
+                if (child is BoxFragment { Box.Style.Layout.HasTransform: true } transformed && LayoutTransforms.GetScrollRate(transformed) is < 0 and var rate)
+                {
+                    var overhangX = Math.Max(0, padding.Left - childContents.Left) / -rate;
+                    var overhangY = Math.Max(0, padding.Top - childContents.Top) / -rate;
+                    if (scrollOrigin.First is PhysicalSide.Left || scrollOrigin.Second is PhysicalSide.Left)
+                    {
+                        contents = Unite(contents, new PhysicalRect(padding.Right, padding.Top, overhangX, padding.Height));
+                    }
+
+                    if (scrollOrigin.First is PhysicalSide.Top || scrollOrigin.Second is PhysicalSide.Top)
+                    {
+                        contents = Unite(contents, new PhysicalRect(padding.Left, padding.Bottom, padding.Width, overhangY));
+                    }
+                }
+
                 continue;
             }
 

@@ -191,23 +191,29 @@ internal readonly ref struct AuthorCodeScope
     private readonly CustomElementReactionsStack? _stack;
     private readonly int _depth;
 
-    private AuthorCodeScope(CustomElementReactionsStack stack)
+    private readonly (ActiveTemplate? Template, string? Status) _activeTemplate;
+
+    private AuthorCodeScope(CustomElementReactionsStack? stack)
     {
+        // The mutations of the author code are not attributed to the template that the parser patches
+        _activeTemplate = ActiveTemplate.Current;
+        ActiveTemplate.Current = default;
         _stack = stack;
-        _depth = stack.Depth;
-        stack.Depth = 0;
+        if (stack is not null)
+        {
+            _depth = stack.Depth;
+            stack.Depth = 0;
+        }
     }
 
     public static AuthorCodeScope Enter()
     {
-        if (!CustomElementRegistry.HasDefinitions)
-            return default;
-
-        return new AuthorCodeScope(CustomElementReactionsStack.Current);
+        return new AuthorCodeScope(CustomElementRegistry.HasDefinitions ? CustomElementReactionsStack.Current : null);
     }
 
     public void Dispose()
     {
+        ActiveTemplate.Current = _activeTemplate;
         if (_stack is not null)
         {
             _stack.Depth = _depth;

@@ -4,13 +4,17 @@
 // </auto-generated>
 #nullable enable
 
+#pragma warning disable WEBPLATEXP0003 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0004 // The conversions use the experimental Web IDL interfaces
+#pragma warning disable WEBPLATEXP0007 // The conversions use the experimental Web IDL interfaces
+#pragma warning disable WEBPLATEXP0008 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0021 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0022 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0023 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0024 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0025 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0027 // The conversions use the experimental Web IDL interfaces
+#pragma warning disable WEBPLATEXP0030 // The conversions use the experimental Web IDL interfaces
 
 namespace Meziantou.Framework.WebPlatform.Scripting.Generated;
 
@@ -478,6 +482,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_CanvasTextBaseline_Values = new[] { "top", "hanging", "middle", "alphabetic", "ideographic", "bottom" };
 
     internal static readonly string[] Enum_CanvasTextRendering_Values = new[] { "auto", "optimizeSpeed", "optimizeLegibility", "geometricPrecision" };
+
+    internal static readonly string[] Enum_CanvasToneMappingMode_Values = new[] { "standard", "extended" };
 
     internal static readonly string[] Enum_CaptureStartFocusBehavior_Values = new[] { "focus-capturing-application", "focus-captured-surface", "no-focus-change" };
 
@@ -1410,7 +1416,15 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         r.SetMember(result, "colorSpace", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PredefinedColorSpace(value.ColorSpace)));
         r.SetMember(result, "colorType", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_CanvasColorType(value.ColorType)));
         r.SetMember(result, "desynchronized", r.FromBoolean(value.Desynchronized));
+        r.SetMember(result, "toneMapping", (value.ToneMapping is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_CanvasToneMapping(r, dictionaryValue) : r.Adapter.Null));
         r.SetMember(result, "willReadFrequently", r.FromBoolean(value.WillReadFrequently));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_CanvasToneMapping(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "mode", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_CanvasToneMappingMode(value.Mode)));
         return result;
     }
 
@@ -3474,12 +3488,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_MutationObserverInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.MutationObserverInit value)
     {
         var result = r.CreateObject();
+        if (value.ActiveTemplateAttributeFilter is not null) r.SetMember(result, "activeTemplateAttributeFilter", r.FromSequence(value.ActiveTemplateAttributeFilter, static (r, e) => r.FromString(e)));
         if (value.AttributeFilter is not null) r.SetMember(result, "attributeFilter", r.FromSequence(value.AttributeFilter, static (r, e) => r.FromString(e)));
         if (value.AttributeOldValue is not null) r.SetMember(result, "attributeOldValue", r.FromBoolean(value.AttributeOldValue));
         if (value.Attributes is not null) r.SetMember(result, "attributes", r.FromBoolean(value.Attributes));
         if (value.CharacterData is not null) r.SetMember(result, "characterData", r.FromBoolean(value.CharacterData));
         if (value.CharacterDataOldValue is not null) r.SetMember(result, "characterDataOldValue", r.FromBoolean(value.CharacterDataOldValue));
-        r.SetMember(result, "childList", r.FromBoolean(value.ChildList));
+        if (value.HasChildList) r.SetMember(result, "childList", r.FromBoolean(value.ChildList));
         r.SetMember(result, "subtree", r.FromBoolean(value.Subtree));
         return result;
     }
@@ -4590,6 +4605,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_SharedWorkerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions value)
     {
         var result = r.CreateObject();
+        r.SetMember(result, "allow", r.FromString(value.Allow));
         r.SetMember(result, "credentials", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RequestCredentials(value.Credentials)));
         r.SetMember(result, "name", r.FromString(value.Name));
         r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WorkerType(value.Type)));
@@ -5206,6 +5222,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_WorkerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.WorkerOptions value)
     {
         var result = r.CreateObject();
+        r.SetMember(result, "allow", r.FromString(value.Allow));
         r.SetMember(result, "credentials", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RequestCredentials(value.Credentials)));
         r.SetMember(result, "name", r.FromString(value.Name));
         r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WorkerType(value.Type)));
@@ -6196,6 +6213,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.OptimizeSpeed => "optimizeSpeed",
         global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.OptimizeLegibility => "optimizeLegibility",
         global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.GeometricPrecision => "geometricPrecision",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_CanvasToneMappingMode(global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode.Standard => "standard",
+        global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode.Extended => "extended",
         _ => value.ToString(),
     };
 
@@ -8659,15 +8683,29 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"unorm8" : r.ToEnumerationValue(m2_value, "CanvasColorType", WebIdlHelpers<TAdapter, TValue>.Enum_CanvasColorType_Values);
         var m3_value = r.GetDictionaryMember(value, "desynchronized");
         var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
-        var m4_value = r.GetDictionaryMember(value, "willReadFrequently");
-        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)false : r.ToBoolean(m4_value);
+        var m4_value = r.GetDictionaryMember(value, "toneMapping");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasToneMapping(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_CanvasToneMapping(r, m4_value);
+        var m5_value = r.GetDictionaryMember(value, "willReadFrequently");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (bool)false : r.ToBoolean(m5_value);
         return new global::Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings
         {
             Alpha = m0,
             ColorSpace = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_PredefinedColorSpace(m1),
             ColorType = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_CanvasColorType(m2),
             Desynchronized = m3,
-            WillReadFrequently = m4,
+            ToneMapping = m4,
+            WillReadFrequently = m5,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping ToDictionary_Dom_CanvasToneMapping(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "CanvasToneMapping");
+        var m0_value = r.GetDictionaryMember(value, "mode");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"standard" : r.ToEnumerationValue(m0_value, "CanvasToneMappingMode", WebIdlHelpers<TAdapter, TValue>.Enum_CanvasToneMappingMode_Values);
+        return new global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMapping
+        {
+            Mode = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_CanvasToneMappingMode(m0),
         };
     }
 
@@ -12295,34 +12333,53 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.MutationObserverInit ToDictionary_Dom_MutationObserverInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "MutationObserverInit");
-        var m0_value = r.GetDictionaryMember(value, "attributeFilter");
+        var m0_value = r.GetDictionaryMember(value, "activeTemplateAttributeFilter");
         var m0_present = !r.Adapter.IsUndefined(m0_value);
         var m0 = m0_present ? (global::System.Collections.Generic.List<string>?)r.ToSequence<string>(m0_value, static (r, e) => r.ToDomString(e)) : default;
-        var m1_value = r.GetDictionaryMember(value, "attributeOldValue");
+        var m1_value = r.GetDictionaryMember(value, "attributeFilter");
         var m1_present = !r.Adapter.IsUndefined(m1_value);
-        var m1 = m1_present ? (bool?)r.ToBoolean(m1_value) : default;
-        var m2_value = r.GetDictionaryMember(value, "attributes");
+        var m1 = m1_present ? (global::System.Collections.Generic.List<string>?)r.ToSequence<string>(m1_value, static (r, e) => r.ToDomString(e)) : default;
+        var m2_value = r.GetDictionaryMember(value, "attributeOldValue");
         var m2_present = !r.Adapter.IsUndefined(m2_value);
         var m2 = m2_present ? (bool?)r.ToBoolean(m2_value) : default;
-        var m3_value = r.GetDictionaryMember(value, "characterData");
+        var m3_value = r.GetDictionaryMember(value, "attributes");
         var m3_present = !r.Adapter.IsUndefined(m3_value);
         var m3 = m3_present ? (bool?)r.ToBoolean(m3_value) : default;
-        var m4_value = r.GetDictionaryMember(value, "characterDataOldValue");
+        var m4_value = r.GetDictionaryMember(value, "characterData");
         var m4_present = !r.Adapter.IsUndefined(m4_value);
         var m4 = m4_present ? (bool?)r.ToBoolean(m4_value) : default;
-        var m5_value = r.GetDictionaryMember(value, "childList");
-        var m5 = r.Adapter.IsUndefined(m5_value) ? (bool)false : r.ToBoolean(m5_value);
-        var m6_value = r.GetDictionaryMember(value, "subtree");
-        var m6 = r.Adapter.IsUndefined(m6_value) ? (bool)false : r.ToBoolean(m6_value);
+        var m5_value = r.GetDictionaryMember(value, "characterDataOldValue");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (bool?)r.ToBoolean(m5_value) : default;
+        var m6_value = r.GetDictionaryMember(value, "childList");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (bool?)r.ToBoolean(m6_value) : default;
+        var m7_value = r.GetDictionaryMember(value, "subtree");
+        var m7 = r.Adapter.IsUndefined(m7_value) ? (bool)false : r.ToBoolean(m7_value);
+        if (m6_present)
+        {
+            return new global::Meziantou.Framework.WebPlatform.Dom.MutationObserverInit
+            {
+                ActiveTemplateAttributeFilter = m0_present ? m0 : Defaults_Dom_MutationObserverInit.ActiveTemplateAttributeFilter,
+                AttributeFilter = m1_present ? m1 : Defaults_Dom_MutationObserverInit.AttributeFilter,
+                AttributeOldValue = m2_present ? m2 : Defaults_Dom_MutationObserverInit.AttributeOldValue,
+                Attributes = m3_present ? m3 : Defaults_Dom_MutationObserverInit.Attributes,
+                CharacterData = m4_present ? m4 : Defaults_Dom_MutationObserverInit.CharacterData,
+                CharacterDataOldValue = m5_present ? m5 : Defaults_Dom_MutationObserverInit.CharacterDataOldValue,
+                Subtree = m7,
+                ChildList = (bool)(m6!),
+            };
+        }
+
         return new global::Meziantou.Framework.WebPlatform.Dom.MutationObserverInit
         {
-            AttributeFilter = m0_present ? m0 : Defaults_Dom_MutationObserverInit.AttributeFilter,
-            AttributeOldValue = m1_present ? m1 : Defaults_Dom_MutationObserverInit.AttributeOldValue,
-            Attributes = m2_present ? m2 : Defaults_Dom_MutationObserverInit.Attributes,
-            CharacterData = m3_present ? m3 : Defaults_Dom_MutationObserverInit.CharacterData,
-            CharacterDataOldValue = m4_present ? m4 : Defaults_Dom_MutationObserverInit.CharacterDataOldValue,
-            ChildList = m5,
-            Subtree = m6,
+            ActiveTemplateAttributeFilter = m0_present ? m0 : Defaults_Dom_MutationObserverInit.ActiveTemplateAttributeFilter,
+            AttributeFilter = m1_present ? m1 : Defaults_Dom_MutationObserverInit.AttributeFilter,
+            AttributeOldValue = m2_present ? m2 : Defaults_Dom_MutationObserverInit.AttributeOldValue,
+            Attributes = m3_present ? m3 : Defaults_Dom_MutationObserverInit.Attributes,
+            CharacterData = m4_present ? m4 : Defaults_Dom_MutationObserverInit.CharacterData,
+            CharacterDataOldValue = m5_present ? m5 : Defaults_Dom_MutationObserverInit.CharacterDataOldValue,
+            Subtree = m7,
         };
     }
 
@@ -14527,20 +14584,23 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions ToDictionary_Dom_SharedWorkerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "SharedWorkerOptions");
-        var m0_value = r.GetDictionaryMember(value, "credentials");
-        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"same-origin" : r.ToEnumerationValue(m0_value, "RequestCredentials", WebIdlHelpers<TAdapter, TValue>.Enum_RequestCredentials_Values);
-        var m1_value = r.GetDictionaryMember(value, "name");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"" : r.ToDomString(m1_value);
-        var m2_value = r.GetDictionaryMember(value, "type");
-        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"classic" : r.ToEnumerationValue(m2_value, "WorkerType", WebIdlHelpers<TAdapter, TValue>.Enum_WorkerType_Values);
-        var m3_value = r.GetDictionaryMember(value, "extendedLifetime");
-        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        var m0_value = r.GetDictionaryMember(value, "allow");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "credentials");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"same-origin" : r.ToEnumerationValue(m1_value, "RequestCredentials", WebIdlHelpers<TAdapter, TValue>.Enum_RequestCredentials_Values);
+        var m2_value = r.GetDictionaryMember(value, "name");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"" : r.ToDomString(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "type");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"classic" : r.ToEnumerationValue(m3_value, "WorkerType", WebIdlHelpers<TAdapter, TValue>.Enum_WorkerType_Values);
+        var m4_value = r.GetDictionaryMember(value, "extendedLifetime");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)false : r.ToBoolean(m4_value);
         return new global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions
         {
-            Credentials = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RequestCredentials(m0),
-            Name = m1,
-            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WorkerType(m2),
-            ExtendedLifetime = m3,
+            Allow = m0,
+            Credentials = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RequestCredentials(m1),
+            Name = m2,
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WorkerType(m3),
+            ExtendedLifetime = m4,
         };
     }
 
@@ -15658,17 +15718,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.WorkerOptions ToDictionary_Dom_WorkerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "WorkerOptions");
-        var m0_value = r.GetDictionaryMember(value, "credentials");
-        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"same-origin" : r.ToEnumerationValue(m0_value, "RequestCredentials", WebIdlHelpers<TAdapter, TValue>.Enum_RequestCredentials_Values);
-        var m1_value = r.GetDictionaryMember(value, "name");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"" : r.ToDomString(m1_value);
-        var m2_value = r.GetDictionaryMember(value, "type");
-        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"classic" : r.ToEnumerationValue(m2_value, "WorkerType", WebIdlHelpers<TAdapter, TValue>.Enum_WorkerType_Values);
+        var m0_value = r.GetDictionaryMember(value, "allow");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "credentials");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"same-origin" : r.ToEnumerationValue(m1_value, "RequestCredentials", WebIdlHelpers<TAdapter, TValue>.Enum_RequestCredentials_Values);
+        var m2_value = r.GetDictionaryMember(value, "name");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"" : r.ToDomString(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "type");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"classic" : r.ToEnumerationValue(m3_value, "WorkerType", WebIdlHelpers<TAdapter, TValue>.Enum_WorkerType_Values);
         return new global::Meziantou.Framework.WebPlatform.Dom.WorkerOptions
         {
-            Credentials = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RequestCredentials(m0),
-            Name = m1,
-            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WorkerType(m2),
+            Allow = m0,
+            Credentials = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RequestCredentials(m1),
+            Name = m2,
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WorkerType(m3),
         };
     }
 
@@ -17302,6 +17365,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         "optimizeSpeed" => global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.OptimizeSpeed,
         "optimizeLegibility" => global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.OptimizeLegibility,
         "geometricPrecision" => global::Meziantou.Framework.WebPlatform.Dom.CanvasTextRendering.GeometricPrecision,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode ToEnum_Dom_CanvasToneMappingMode(string value) => value switch
+    {
+        "standard" => global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode.Standard,
+        "extended" => global::Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode.Extended,
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 

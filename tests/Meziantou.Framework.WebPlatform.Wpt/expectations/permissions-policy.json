@@ -15,12 +15,7 @@
     "total": 5
   },
   "permissions-policy/dedicated-worker-permissions-policy-allow-option.https.tentative.html": {
-    "total": 7,
-    "failures": {
-      "DedicatedWorker cannot be created with disallowed feature in 'allow'": "FAIL",
-      "Nested DedicatedWorker created from cross-thread opaque blob: URL uses creator's opaque origin for 'allow' checks": "FAIL",
-      "data: URL DedicatedWorker cannot be delegated a feature declared as 'self'": "FAIL"
-    }
+    "total": 7
   },
   "permissions-policy/experimental-features/focus-without-user-activation-click-handler.tentative.html": {
     "total": 2,

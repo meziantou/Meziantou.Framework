@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 260 | 275 | 0 | 95% |
+| [Stable](#stable-tests) | 261 | 275 | 0 | 95% |
 | [Tentative](#tentative-tests) | 21 | 22 | 0 | 95% |
 | [Reftests](#reftests) | 227 | 230 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **530** | **549** | **0** | **97%** |
+| **All** | **531** | **549** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 1
 - **TEST BUG**: 13
 - **NOT IMPLEMENTED**: 3
 - **REQUIRES**: 1
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`attr-security-if.html`](https://wpt.fyi/results/css/css-values/attr-security-if.html) | Fail | 16 / 20 | TEST BUG | 4 of 20 subtests: the new subtests expect `image-set()` to be invalid at computed-value time when the resolution of an option is chosen by an `if()` whose condition uses an attr()-tainted value; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"), and the URLs of the options are not tainted; fails in Edge too |
 | [`attr-security-image-set.html`](https://wpt.fyi/results/css/css-values/attr-security-image-set.html) | Fail | 6 / 16 | TEST BUG | 10 of 16 subtests: the test expects `image-set()` to be invalid at computed-value time when the resolution or the `type()` of an option comes from `attr()`; https://drafts.csswg.org/css-values-5/#attr-security makes a declaration invalid only when an attr()-tainted value is used as or in a `<url>` ("using attr() for other purposes is fine, even if the usage is near a url"), and the URLs of the options are not tainted; fails in Edge too |
 | [`attr-security-transition-2.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-2.html) | Pass | 1 / 1 |  |  |
-| [`attr-security-transition-discrete.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-discrete.html) | Fail | 5 / 6 | BUG | 1 of 6 subtests: the `attr()` taint of a value of `@starting-style` is lost in a discrete transition (union syntax), so the URL is used |
+| [`attr-security-transition-discrete.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-discrete.html) | Pass | 6 / 6 |  |  |
 | [`attr-security-transition-interpolated.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-interpolated.html) | Pass | 3 / 3 |  |  |
 | [`attr-security-transition-retarget-taint.html`](https://wpt.fyi/results/css/css-values/attr-security-transition-retarget-taint.html) | Pass | 1 / 1 |  |  |
 | [`attr-security-transition.html`](https://wpt.fyi/results/css/css-values/attr-security-transition.html) | Pass | 1 / 1 |  |  |

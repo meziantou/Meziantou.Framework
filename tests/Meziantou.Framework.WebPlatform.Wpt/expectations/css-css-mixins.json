@@ -150,10 +150,7 @@
     "total": 1
   },
   "css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html": {
-    "total": 17,
-    "failures": {
-      "An inherited animation-tainted parameter is invalid in animation properties": "FAIL"
-    }
+    "total": 17
   },
   "css/css-mixins/mixins/mixin-parameters.html": {
     "total": 24

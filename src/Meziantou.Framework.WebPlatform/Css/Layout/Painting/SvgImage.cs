@@ -135,10 +135,11 @@ internal sealed class SvgImage
         }
 
         // As in the browsers, an image with a natural width and height but without viewBox is scaled to the size it is drawn at: a
-        // viewBox of its natural size is synthesized (https://github.com/w3c/svgwg/issues/876)
-        if (!root.HasAttribute("viewBox") && view?.ViewBox is null && result.NaturalSize is { Width: > 0 and var naturalWidth, Height: > 0 and var naturalHeight })
+        // viewBox of its natural size is synthesized (https://github.com/w3c/svgwg/issues/876). As in Gecko, it is synthesized per
+        // axis for the other images (see SynthesizeViewBox)
+        if (!root.HasAttribute("viewBox") && view?.ViewBox is null)
         {
-            root.SetAttribute("viewBox", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"0 0 {naturalWidth} {naturalHeight}"));
+            result._synthesizesViewBox = true;
         }
 
         document.SvgImage = result;
@@ -151,6 +152,39 @@ internal sealed class SvgImage
         }
 
         return result;
+    }
+
+    private bool _synthesizesViewBox;
+
+    /// <summary>
+    /// Synthesizes the viewBox of an image that has no viewBox for the size it is drawn at (https://github.com/w3c/svgwg/issues/249):
+    /// in each axis, the size of the root when it is a length, or a percentage of the size of the image, else the size of the image.
+    /// The content is stretched in each axis. Returns whether there is a viewBox: not when an axis is empty.
+    /// </summary>
+    private bool SynthesizeViewBox(Element root, PhysicalSize size)
+    {
+        var width = GetAxisSize("width", NaturalSize.Width, size.Width);
+        var height = GetAxisSize("height", NaturalSize.Height, size.Height);
+        if (!(width > 0) || !(height > 0) || (width == size.Width && height == size.Height))
+        {
+            root.RemoveAttribute("viewBox");
+            return false;
+        }
+
+        root.SetAttribute("viewBox", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"0 0 {width} {height}"));
+        return true;
+
+        double GetAxisSize(string attribute, double? naturalSize, double imageSize)
+        {
+            if (naturalSize is { } length)
+                return length;
+
+            // A negative size is an error: it is ignored
+            var value = root.GetAttributeValue(attribute)?.Trim();
+            return value is [.., '%'] && double.TryParse(value.AsSpan(0, value.Length - 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percentage) && percentage >= 0
+                ? imageSize * percentage / 100
+                : imageSize;
+        }
     }
 
     /// <summary>
@@ -214,7 +248,7 @@ internal sealed class SvgImage
         // The document is private to the image: the preserveAspectRatio of the image element is set on its root
         if (Document.DocumentElement is { } root)
         {
-            var value = preserveAspectRatio ?? _rootPreserveAspectRatio ?? "";
+            var value = _synthesizesViewBox && SynthesizeViewBox(root, size) ? "none" : preserveAspectRatio ?? _rootPreserveAspectRatio ?? "";
             if ((root.GetAttributeValue("preserveAspectRatio") ?? "") != value)
             {
                 if (value.Length == 0)

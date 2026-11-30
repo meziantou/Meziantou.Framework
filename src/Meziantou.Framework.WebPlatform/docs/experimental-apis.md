@@ -61,7 +61,9 @@ The streaming HTML insertion methods (`HtmlStreamWriter`, and `StreamHtml()`, `S
 
 `WebPlatformFeatures.DeclarativePartialUpdatesEnabled`: the `buffer`, `sanitize` and `src` attributes of the template
 elements ([explainer](https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md)). The
-patching of the content (`HtmlTemplateElement.HtmlFor`) is standard.
+patching of the content (`HtmlTemplateElement.HtmlFor`) is standard. `MutationObserverInit.ActiveTemplateAttributeFilter`,
+`MutationRecord.ActiveTemplateStatus` and `MutationRecord.ActiveTemplateAttributes` attribute the mutations of the parser to
+the template that patches the content, as tested by the tentative web-platform-tests of `html/dom/partial-updates`.
 
 <a id="WEBPLATEXP0004"></a>
 
@@ -315,3 +317,12 @@ ignored.
 specification defines: the node that the pointer leaves and the node that it enters (the target or the related target of
 the event, depending on its type). They are null for the pointer events, as
 [Pointer Events](https://w3c.github.io/pointerevents/#attributes-and-default-actions) recommends.
+
+<a id="WEBPLATEXP0030"></a>
+
+## WEBPLATEXP0030: WorkerOptions.allow
+
+`WorkerOptions.Allow` is the permissions policy of a dedicated worker
+([w3c/webappsec-permissions-policy#207](https://github.com/w3c/webappsec-permissions-policy/issues/207)), as tested by the
+tentative web-platform-tests of `permissions-policy`: an `error` event is fired at the worker when it delegates a feature that is
+disabled in the document of its owner. Its API and behavior may change.

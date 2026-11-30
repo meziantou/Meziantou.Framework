@@ -65,6 +65,17 @@ public sealed class WorkerCanvasTests : IDisposable
     }
 
     [Fact]
+    public async Task ContextAttributes_HaveTheToneMapping()
+    {
+        var message = await RunWorkerAsync("""
+            const mode = settings => new OffscreenCanvas(1, 1).getContext('2d', settings).getContextAttributes().toneMapping.mode;
+            postMessage([mode(), mode({ toneMapping: {} }), mode({ toneMapping: { mode: 'extended' } })].join());
+            """);
+
+        Assert.Equal("standard,standard,extended", message);
+    }
+
+    [Fact]
     public async Task Text_UsesTheLoadedFontFacesOfTheWorker()
     {
         // The glyphs of the font are 1em squares with a 0.8em ascent: the text is measured and drawn with the font face once it

@@ -1137,10 +1137,10 @@
     "reftest": "PASS"
   },
   "svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/coordinate-systems/viewBox-zero-disables-rendering-001.svg": {
     "reftest": "PASS"

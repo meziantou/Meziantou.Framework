@@ -355,6 +355,38 @@ public sealed class CanvasRenderingContext2DSettings
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-willreadfrequently"/>
     [IdlMember("willReadFrequently", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-willreadfrequently")]
     public bool WillReadFrequently { get; init; }
+
+    /// <summary>Gets how the colors that are brighter than white are presented (no effect on the bitmap).</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-tonemapping"/>
+    [IdlMember("toneMapping", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-tonemapping")]
+    public CanvasToneMapping ToneMapping { get; init; } = new();
+}
+
+/// <summary>The tone mapping of a canvas (https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping).</summary>
+/// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping"/>
+[IdlInterface("CanvasToneMapping", "https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping")]
+public sealed class CanvasToneMapping
+{
+    /// <summary>Gets the mode of the tone mapping.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemapping-mode"/>
+    [IdlMember("mode", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemapping-mode")]
+    public CanvasToneMappingMode Mode { get; init; }
+}
+
+/// <summary>The modes of the tone mapping of a canvas (https://html.spec.whatwg.org/multipage/canvas.html#canvastonemapping).</summary>
+/// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#canvastonemappingmode"/>
+[IdlInterface("CanvasToneMappingMode", "https://html.spec.whatwg.org/multipage/canvas.html#canvastonemappingmode")]
+public enum CanvasToneMappingMode
+{
+    /// <summary>The colors are clamped to the standard dynamic range.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemappingmode-standard"/>
+    [IdlMember("standard", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemappingmode-standard")]
+    Standard,
+
+    /// <summary>The colors use the extended dynamic range of the screen.</summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemappingmode-extended"/>
+    [IdlMember("extended", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvastonemappingmode-extended")]
+    Extended,
 }
 
 /// <summary>The options of <c>OffscreenCanvas.convertToBlob()</c> (https://html.spec.whatwg.org/multipage/canvas.html#imageencodeoptions).</summary>

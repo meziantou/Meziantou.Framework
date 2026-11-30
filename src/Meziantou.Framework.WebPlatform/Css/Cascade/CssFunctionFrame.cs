@@ -122,16 +122,32 @@ internal sealed class CssFunctionFrame
     private string? GetMixinParameter(int index, out bool tainted)
     {
         var parameter = _parameterDefinitions[index];
-        if (_parameters.TryGetValue(parameter.Name, out var value))
+        if (!_parameters.ContainsKey(parameter.Name))
         {
-            tainted = IsTaintedParameter(parameter.Name);
-            return value;
+            if (CssSubstitution.TrackAnimationReferences(() => ResolveMixinParameter(index)))
+            {
+                (_animationTaintedParameters ??= new(StringComparer.Ordinal)).Add(parameter.Name);
+            }
         }
 
-        tainted = false;
+        // An animation-tainted value is invalid in the animation properties (https://drafts.csswg.org/css-variables-2/#animation-tainted)
+        tainted = IsTaintedParameter(parameter.Name);
+        if (CssSubstitution.IsAnimationPropertyComputation && _animationTaintedParameters?.Contains(parameter.Name) == true)
+            return null;
+
+        return _parameters.GetValueOrDefault(parameter.Name);
+    }
+
+    private HashSet<string>? _animationTaintedParameters;
+
+    private void ResolveMixinParameter(int index)
+    {
+        var parameter = _parameterDefinitions[index];
+        string? value = null;
+        var tainted = false;
         var beingResolved = _parametersBeingResolved ??= [];
         if (!_inScope || !beingResolved.Add(index))
-            return null;
+            return;
 
         try
         {
@@ -162,7 +178,6 @@ internal sealed class CssFunctionFrame
         }
 
         _parameters[parameter.Name] = value;
-        return value;
     }
 
     private string? ResolveDefaultValue(CssFunctionParameterDefinition parameter, string defaultValue, out bool tainted)

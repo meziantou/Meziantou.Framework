@@ -242,4 +242,33 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal(AnimationPlayState.Idle, transition.PlayState);
         Assert.Equal("100px", GetComputed(target, "width"));
     }
+
+    [Fact]
+    public void StyleQuery_DuringATransition_ComparesWithTheValueOfTheQuery()
+    {
+        var document = Load("<style>@property --n { syntax: '<number>'; inherits: false; initial-value: 0 } #target { --n: 1; transition: --n 100s steps(1, end); left: if(style(--n: 1): 1px; style(--n: 2): 2px; else: 3px) }</style><div id=target></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal("1px", GetComputed(target, "left"));
+        target.Style.SetProperty("--n", "2");
+        Assert.Equal("1", GetComputed(target, "--n"));
+        Assert.Equal("1px", GetComputed(target, "left"));
+        Advance(101_000);
+        Assert.Equal("2px", GetComputed(target, "left"));
+    }
+
+    [Fact]
+    public void MixinParameter_AnimationTainted_IsInvalidInTheAnimationProperties()
+    {
+        var document = Load("""
+            <style>
+              @keyframes set { from, to { --d: 7s } }
+              @mixin --m(--time) { & > div { --observed: var(--time); animation-duration: var(--time, 3s) } }
+              #host { animation: set 1s paused both; @apply --m(var(--d)) }
+            </style>
+            <div id=host><div id=target></div></div>
+            """);
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal("7s", GetComputed(target, "--observed").Trim());
+        Assert.Equal("3s", GetComputed(target, "animation-duration"));
+    }
 }

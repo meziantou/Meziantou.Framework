@@ -27,6 +27,12 @@ internal static class Binding_MutationRecord<TAdapter, TValue> where TAdapter : 
     private static TValue Get_attributeName(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MutationRecord>(t, Binding); return r.FromString(o.AttributeName); }
     private static TValue Get_attributeNamespace(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MutationRecord>(t, Binding); return r.FromString(o.AttributeNamespace); }
     private static TValue Get_oldValue(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MutationRecord>(t, Binding); return r.FromString(o.OldValue); }
+    #pragma warning disable WEBPLATEXP0003 // The binding exposes the experimental Web IDL member
+    private static TValue Get_activeTemplateStatus(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MutationRecord>(t, Binding); return r.FromString(o.ActiveTemplateStatus); }
+    #pragma warning restore WEBPLATEXP0003
+    #pragma warning disable WEBPLATEXP0003 // The binding exposes the experimental Web IDL member
+    private static TValue Get_activeTemplateAttributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.MutationRecord>(t, Binding); return r.FromFrozenDictionary(o.ActiveTemplateAttributes); }
+    #pragma warning restore WEBPLATEXP0003
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "type", Get_type, null);
@@ -38,5 +44,7 @@ internal static class Binding_MutationRecord<TAdapter, TValue> where TAdapter : 
         r.DefineAttribute(instanceTarget, "attributeName", Get_attributeName, null);
         r.DefineAttribute(instanceTarget, "attributeNamespace", Get_attributeNamespace, null);
         r.DefineAttribute(instanceTarget, "oldValue", Get_oldValue, null);
+        r.DefineAttribute(instanceTarget, "activeTemplateStatus", Get_activeTemplateStatus, null);
+        r.DefineAttribute(instanceTarget, "activeTemplateAttributes", Get_activeTemplateAttributes, null);
     }
 }

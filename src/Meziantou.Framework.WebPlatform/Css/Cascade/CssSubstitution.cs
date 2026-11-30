@@ -840,6 +840,7 @@ internal static class CssSubstitution
         }
 
         var value = context.Style.GetCustomPropertyValue(nameToken.Value);
+        s_referencesAnimation |= context.Style.IsAnimatedByAnimations(nameToken.Value);
         tainted |= context.Style.IsCustomPropertyTainted(nameToken.Value);
         return value;
     }
@@ -1019,6 +1020,32 @@ internal static class CssSubstitution
 
     private static List<CssComponentValue> AssignEarlyCachingKeys(List<CssComponentValue> values) =>
         CssRandom.AssignCachingKeys(GetEarlyRandomProperty(), values, ref s_computedProperty.Randoms);
+
+    /// <summary>Whether a var() substituted on this thread referenced a custom property animated by @keyframes (see <see cref="TrackAnimationReferences"/>).</summary>
+    [ThreadStatic]
+    private static bool s_referencesAnimation;
+
+    /// <summary>
+    /// Runs a substitution, and returns whether it references a custom property animated by @keyframes: its result is
+    /// animation-tainted (https://drafts.csswg.org/css-variables-2/#animation-tainted).
+    /// </summary>
+    internal static bool TrackAnimationReferences(Action substitution)
+    {
+        var outer = s_referencesAnimation;
+        s_referencesAnimation = false;
+        try
+        {
+            substitution();
+            return s_referencesAnimation;
+        }
+        finally
+        {
+            s_referencesAnimation |= outer;
+        }
+    }
+
+    /// <summary>Whether the property being computed is an animation property, where the animation-tainted values are invalid.</summary>
+    internal static bool IsAnimationPropertyComputation => s_computedProperty.Property?.StartsWith("animation", StringComparison.Ordinal) == true;
 
     /// <summary>Whether the property being computed is a font property: its font-relative lengths refer to the font of the parent (https://drafts.csswg.org/css-values-4/#font-relative-lengths).</summary>
     internal static bool IsFontPropertyComputation => s_computedProperty.Property?.StartsWith("font-", StringComparison.Ordinal) == true;

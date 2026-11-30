@@ -182,10 +182,7 @@
     "total": 1
   },
   "css/css-values/attr-security-transition-discrete.html": {
-    "total": 6,
-    "failures": {
-      "Discrete fallback transition on union syntax from @starting-style must not lose attr() taint": "FAIL"
-    }
+    "total": 6
   },
   "css/css-values/attr-security-transition-interpolated.html": {
     "total": 3

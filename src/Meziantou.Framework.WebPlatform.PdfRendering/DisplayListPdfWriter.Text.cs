@@ -1,6 +1,7 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf;
-using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Rendering;
 
@@ -10,9 +11,10 @@ internal sealed partial class DisplayListPdfWriter
 {
     /// <summary>
     /// Draws a glyph run: the glyphs of the font file of the layout, embedded as a subset, at the positions the layout
-    /// computed, with the text of the run so that it can be extracted. The glyphs of a font that cannot be embedded (an
-    /// instance of a variable font, CFF2 outlines, a license that forbids it) are filled as paths, and the color glyphs
-    /// (COLR, SVG, sbix, CBDT) are rasterized; both are marked with the text of the run (<c>/ActualText</c>).
+    /// computed, with the text of the run so that it can be extracted. The glyphs of a font that cannot be embedded (a
+    /// license that forbids it), the layers of the color glyphs and the glyphs of the runs with a character the font does
+    /// not have are filled as paths, and the other color glyphs (SVG,
+    /// sbix, CBDT) are rasterized; the text of the run is then an invisible text at the same place.
     /// </summary>
     private void DrawGlyphs(DrawGlyphsItem draw)
     {
@@ -30,8 +32,7 @@ internal sealed partial class DisplayListPdfWriter
 
         var openTypeFont = faces[font.FaceIndex];
         var face = openTypeFont.Face;
-        var isInstance = font.Variations.Length > 0 && openTypeFont.Variations.IsVariable;
-        if (isInstance)
+        if (font.Variations.Length > 0 && openTypeFont.Variations.IsVariable)
         {
             try
             {
@@ -50,11 +51,15 @@ internal sealed partial class DisplayListPdfWriter
             // The bounds are estimated from the metrics of the font, but the artwork of a color glyph (an SVG document, an
             // image, a COLR glyph) can extend beyond them: the area rasterized has a margin of one em
             var bounds = PdfGeometry.GetBounds(draw) is { } estimate ? PdfGeometry.Inflate(estimate, font.Size) : (PhysicalRect?)null;
-            WithActualText(run.Text, () => Rasterize([draw], bounds, firstItem: null));
+            Rasterize([draw], bounds, firstItem: null);
+            DrawInvisibleText(face, run);
             return;
         }
 
-        var pdfFont = isInstance ? null : _owner.GetFont(font.File, font.FaceIndex);
+        // The glyphs of the layers of a color glyph are those of no character: embedded, they would have no text. The
+        // documents that conform to PDF/A or PDF/UA cannot show the glyph of the characters the font does not have (.notdef).
+        var isText = run.Source is null && !run.Glyphs.AsSpan(0, count).Contains((ushort)0);
+        var pdfFont = isText ? _owner.GetFont(font.File, font.FaceIndex, face) : null;
         var scaleX = double.IsFinite(run.ScaleX) && run.ScaleX > 0 ? run.ScaleX : 1;
 
         // https://drafts.csswg.org/css-fonts-4/#font-synthesis-weight: the outline is thickened by a stroke;
@@ -79,7 +84,8 @@ internal sealed partial class DisplayListPdfWriter
 
         if (pdfFont is null)
         {
-            WithActualText(run.Text, () => FillOutlines(face, draw, count, scaleX, shear, fills, strokes));
+            FillOutlines(face, draw, count, scaleX, shear, fills, strokes);
+            DrawInvisibleText(face, run);
         }
         else
         {
@@ -197,18 +203,86 @@ internal sealed partial class DisplayListPdfWriter
         }
     }
 
-    /// <summary>Writes content that shows a text without showing its glyphs, marked with the text as its replacement text.</summary>
-    private void WithActualText(string text, Action write)
+    /// <summary>
+    /// Adds the text of a run whose glyphs are drawn without a font, invisible, so that it can be selected, searched and
+    /// extracted: each grapheme at its glyph when there are as many graphemes as glyphs, or spread over the run.
+    /// </summary>
+    private void DrawInvisibleText(FontFace face, GlyphRun run)
     {
-        if (text.Length == 0)
-        {
-            write();
+        if (run.Text.Length == 0)
             return;
+
+        // The layers of color glyphs are drawn by several runs: the first one has the text of the run that was split
+        var source = run.Source ?? run;
+        var scaleX = double.IsFinite(run.ScaleX) && run.ScaleX > 0 ? run.ScaleX : 1;
+        var scale = run.Font.Size / face.UnitsPerEm * scaleX;
+        var glyphs = new List<(double X, double Y, double Width)>();
+        for (var i = 0; i < Math.Min(source.Glyphs.Length, source.Positions.Length); i++)
+        {
+            var position = source.Positions[i];
+            if (double.IsFinite(position.X) && double.IsFinite(position.Y))
+            {
+                glyphs.Add((position.X, position.Y, GetAdvance(face, source.Glyphs[i]) * scale));
+            }
         }
 
-        _builder.BeginMarkedContent("Span", new PdfDictionary { [PdfName.Create("ActualText")] = PdfString.FromText(text) });
-        write();
-        _builder.EndMarkedContent();
+        if (glyphs.Count == 0)
+            return;
+
+        var graphemes = new List<string>();
+        for (var enumerator = StringInfo.GetTextElementEnumerator(run.Text); enumerator.MoveNext();)
+        {
+            graphemes.Add(enumerator.GetTextElement());
+        }
+
+        var isRightToLeft = IsRightToLeft(run.Text);
+        var clusters = new PdfTextCluster[graphemes.Count];
+        var origin = glyphs[0];
+        if (graphemes.Count == glyphs.Count)
+        {
+            // The glyphs of a right-to-left run are in visual order
+            for (var i = 0; i < clusters.Length; i++)
+            {
+                var (x, y, width) = glyphs[isRightToLeft ? glyphs.Count - 1 - i : i];
+                clusters[i] = new PdfTextCluster(graphemes[i], x - origin.X, origin.Y - y, width);
+            }
+        }
+        else
+        {
+            var start = glyphs.Min(glyph => glyph.X);
+            var width = Math.Max(0, glyphs.Max(glyph => glyph.X + glyph.Width) - start) / graphemes.Count;
+            for (var i = 0; i < clusters.Length; i++)
+            {
+                var index = isRightToLeft ? graphemes.Count - 1 - i : i;
+                clusters[i] = new PdfTextCluster(graphemes[i], start + (index * width) - origin.X, 0, width);
+            }
+        }
+
+        _builder.DrawInvisibleText(clusters, run.Font.Size, new PdfMatrix(1, 0, 0, -1, origin.X, origin.Y));
+    }
+
+    private static double GetAdvance(FontFace face, int glyph)
+    {
+        try
+        {
+            return Math.Max(0, face.GetAdvanceWidth(glyph));
+        }
+        catch (FontException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>Returns whether the first character of a run that has a direction is in a right-to-left script (the characters of a run have one direction).</summary>
+    private static bool IsRightToLeft(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsLetter(rune))
+                return rune.Value is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
+        }
+
+        return false;
     }
 
     /// <summary>The width of the stroke of the synthesized bold, as a fraction of the font size: 1/24 up to 9px, 1/32 from 36px.</summary>

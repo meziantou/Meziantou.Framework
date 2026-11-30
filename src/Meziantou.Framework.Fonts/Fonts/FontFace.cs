@@ -1590,6 +1590,9 @@ public sealed class FontFace
         }
     }
 
+    /// <summary>Gathers the points of the TrueType outline of a glyph in the scratch (<see cref="GlyfOutlineReader.CollectPoints"/>).</summary>
+    internal void CollectTrueTypePoints(int glyphId, GlyphScratch scratch, ref GlyphBudget budget) => GlyfOutlineReader.CollectPoints(CreateGlyfContext(), glyphId, scratch, ref budget);
+
     /// <summary>
     /// Gets the hinting values of the private DICT a glyph of a font with CFF or CFF2 outlines uses (for an instance,
     /// blended), or <see langword="null"/> for a font with other outlines.

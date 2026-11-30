@@ -1,3 +1,5 @@
+using System.Globalization;
+using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Layout;
@@ -12,7 +14,7 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 /// <summary>Writes the printed pages of a document into a PDF document: the pages, the metadata, the structure, the links and the outline.</summary>
 internal sealed class PdfDocumentWriter
 {
-    private readonly Dictionary<(FontFile File, int FaceIndex), PdfFont?> _fonts = [];
+    private readonly Dictionary<(FontFile File, int FaceIndex, string Instance), PdfFont?> _fonts = [];
     private readonly Dictionary<(string Url, ExifOrientation Orientation, int Frame), PdfImage?> _images = [];
     private readonly Dictionary<(double Alpha, PdfBlendMode BlendMode), PdfExtGState> _graphicsStates = [];
     private RenderingBackend? _rasterizationBackend;
@@ -140,21 +142,23 @@ internal sealed class PdfDocumentWriter
         }
     }
 
-    /// <summary>Returns the font of a face of a font file, or null when it cannot be embedded.</summary>
-    public PdfFont? GetFont(FontFile file, int faceIndex)
+    /// <summary>Returns the font of a face of a font file, or of an instance of it, or null when it cannot be embedded.</summary>
+    public PdfFont? GetFont(FontFile file, int faceIndex, FontFace face)
     {
-        if (!_fonts.TryGetValue((file, faceIndex), out var font))
+        // The runs of an instance have their own faces: the instance is known by its coordinates
+        var key = (file, faceIndex, face.Instance is { } instance ? string.Join(",", instance.UserCoordinates.ToArray().Select(value => value.ToString(CultureInfo.InvariantCulture))) : "");
+        if (!_fonts.TryGetValue(key, out var font))
         {
             try
             {
-                font = PdfFont.FromFace(file.Faces[faceIndex].Face);
+                font = PdfFont.FromFace(face, new PdfFontOptions { IgnoreEmbeddingRestrictions = Options.IgnoreFontEmbeddingRestrictions });
             }
             catch (UnsupportedPdfFeatureException)
             {
                 font = null;
             }
 
-            _fonts.Add((file, faceIndex), font);
+            _fonts.Add(key, font);
         }
 
         return font;

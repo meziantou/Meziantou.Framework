@@ -466,6 +466,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfContentBuilder CurveToFromCurrentPoint(double x2, double y2, double x3, double y3) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawForm(Meziantou.Framework.Pdf.PdfForm form) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawImage(Meziantou.Framework.Pdf.PdfImage image, double x, double y, double width, double height) => throw null;
+        public Meziantou.Framework.Pdf.PdfContentBuilder DrawInvisibleText(System.ReadOnlySpan<Meziantou.Framework.Pdf.PdfTextCluster> clusters, double fontSize, Meziantou.Framework.Pdf.PdfMatrix textMatrix) => throw null;
         public Meziantou.Framework.Pdf.PdfTableDrawResult DrawTable(Meziantou.Framework.Pdf.PdfTable table, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfTableDrawResult? previous = null) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawText(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, double x, double y) => throw null;
         public Meziantou.Framework.Pdf.PdfContentBuilder DrawTextBox(string text, Meziantou.Framework.Pdf.PdfFont font, double fontSize, Meziantou.Framework.Pdf.PdfRectangle rectangle, Meziantou.Framework.Pdf.PdfTextBoxOptions? options = null) => throw null;
@@ -944,10 +945,25 @@ namespace Meziantou.Framework.Pdf
         public abstract string PostScriptName { get; }
         public abstract bool CanEncode(string text);
         public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face) => throw null;
+        public static Meziantou.Framework.Pdf.PdfFont FromFace(Meziantou.Framework.Fonts.FontFace face, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont GetStandardFont(Meziantou.Framework.Pdf.PdfStandardFont font) => throw null;
         public double GetTextWidth(string text, double fontSize) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont Load(System.ReadOnlySpan<byte> data, int faceIndex = 0) => throw null;
         public static Meziantou.Framework.Pdf.PdfFont Load(string path, int faceIndex = 0) => throw null;
+        public static Meziantou.Framework.Pdf.PdfFont Load(System.ReadOnlySpan<byte> data, int faceIndex, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
+        public static Meziantou.Framework.Pdf.PdfFont Load(string path, int faceIndex, Meziantou.Framework.Pdf.PdfFontOptions options) => throw null;
+    }
+
+    public sealed class PdfFontOptions : System.IEquatable<Meziantou.Framework.Pdf.PdfFontOptions>
+    {
+        public static Meziantou.Framework.Pdf.PdfFontOptions Default { get => throw null; }
+        public bool IgnoreEmbeddingRestrictions { get => throw null; init { } }
+        public bool Equals(Meziantou.Framework.Pdf.PdfFontOptions? other) => throw null;
+        public override bool Equals(object? obj) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.Pdf.PdfFontOptions? left, Meziantou.Framework.Pdf.PdfFontOptions? right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Pdf.PdfFontOptions? left, Meziantou.Framework.Pdf.PdfFontOptions? right) => throw null;
     }
 
     public sealed class PdfForm
@@ -2381,6 +2397,26 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.PdfTextAlignment Alignment { get => throw null; set { } }
         public Meziantou.Framework.Pdf.IPdfHyphenator? Hyphenator { get => throw null; set { } }
         public double LineHeight { get => throw null; set { } }
+    }
+
+    public readonly struct PdfTextCluster : System.IEquatable<Meziantou.Framework.Pdf.PdfTextCluster>
+    {
+        public string Text { get => throw null; init { } }
+        public double Width { get => throw null; init { } }
+        public double X { get => throw null; init { } }
+        public double Y { get => throw null; init { } }
+        public PdfTextCluster(string Text, double X, double Y, double Width) { }
+        public void Deconstruct(out string Text, out double X, out double Y, out double Width) => throw null;
+        public bool Equals(Meziantou.Framework.Pdf.PdfTextCluster other) => throw null;
+        #nullable disable
+        public override bool Equals(object obj) => throw null;
+        #nullable restore
+        public override int GetHashCode() => throw null;
+        #nullable disable
+        public override string ToString() => throw null;
+        #nullable restore
+        public static bool operator ==(Meziantou.Framework.Pdf.PdfTextCluster left, Meziantou.Framework.Pdf.PdfTextCluster right) => throw null;
+        public static bool operator !=(Meziantou.Framework.Pdf.PdfTextCluster left, Meziantou.Framework.Pdf.PdfTextCluster right) => throw null;
     }
 
     public sealed class PdfTextElement : System.IEquatable<Meziantou.Framework.Pdf.PdfTextElement>

@@ -59,7 +59,10 @@ context.PrintToPdf(stream, new PrintOptions
 ## What the PDF contains
 
 - **Text** that can be selected, searched and extracted: the glyphs of the fonts the layout used, embedded as subsets, at
-  the positions the layout computed.
+  the positions the layout computed. Each instance of a variable font (such as the bold of the bundled sans-serif font)
+  is embedded as a static font. The text that is drawn as paths has an invisible text at its place, so it can be
+  selected, searched and extracted too: the fonts whose license does not allow embedding, the color glyphs made of
+  layers, and the runs with a character the font does not have.
 - **Images**, embedded once each. A JPEG image is embedded as it is. The browsing context needs a [RenderingBackend](cref:Meziantou.Framework.WebPlatform.Rendering.RenderingBackend)
   ([ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackend)) to keep the bytes of the images.
 - **Links**: the `a` elements are link annotations; a link to a fragment of the document goes to its place in the PDF.
@@ -78,10 +81,12 @@ context.PrintToPdf(stream, new PrintOptions
 | [PdfUAConformance](cref:Meziantou.Framework.Pdf.PdfUAConformance) | none | Writes a PDF/UA-1 document (accessible PDF) |
 | [PdfAConformance](cref:Meziantou.Framework.Pdf.PdfAConformance) | none | Writes a PDF/A document (archiving) |
 | [Title](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.Title) | the `title` element | The title of the PDF |
+| [IgnoreFontEmbeddingRestrictions](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.IgnoreFontEmbeddingRestrictions) | false | Embeds the fonts whose embedding permissions do not allow it: you are responsible for having the right to |
 | [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale) | 2 | The pixels per CSS pixel of what PDF cannot draw |
 
 ## What is drawn as an image
 
 PDF cannot draw everything that CSS can: the blurred shadows, the filters, the masks, the compositing operators other
 than the default one (source-over), the 3D transforms, the conic gradients and the color glyphs are drawn as images, at [RasterizationScale](cref:Meziantou.Framework.WebPlatform.PdfRendering.PdfPrintOptions.RasterizationScale)
-pixels per CSS pixel, in place.
+pixels per CSS pixel, in place. The color glyphs, such as the emoji, have an invisible text under their image. The text
+of the other ones (a filter, a mask, a 3D transform) cannot be extracted.

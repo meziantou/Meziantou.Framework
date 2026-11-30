@@ -32,6 +32,14 @@ public sealed record PdfPrintOptions
     public string? Title { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the fonts whose embedding permissions (<c>fsType</c> in the <c>OS/2</c> table) do
+    /// not allow embedding their outlines are embedded anyway. The default is <see langword="false"/>: their text is drawn
+    /// as paths, over an invisible text that can be selected, searched and extracted.
+    /// </summary>
+    /// <remarks>The permissions are those the fonts declare. The caller is responsible for having the right to embed the fonts.</remarks>
+    public bool IgnoreFontEmbeddingRestrictions { get; init; }
+
+    /// <summary>
     /// Gets the number of image pixels per CSS pixel of the parts of the pages that PDF cannot draw as vector graphics
     /// (blurred shadows, filters, some compositing operators, 3D transforms), which are drawn as images. The default is 2
     /// (192 pixels per inch).

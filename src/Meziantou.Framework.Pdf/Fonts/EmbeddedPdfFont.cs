@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf.Objects;
@@ -34,12 +35,12 @@ internal sealed class EmbeddedPdfFont : PdfFont
     private readonly Dictionary<string, ShapedText> _shapes = new(StringComparer.Ordinal);
     private Dictionary<int, string>? _characterTexts;
 
-    public EmbeddedPdfFont(FontFace face)
+    public EmbeddedPdfFont(FontFace face, PdfFontOptions options)
     {
-        if (face.Outlines is not (FontOutlineKind.TrueType or FontOutlineKind.Cff))
-            throw new UnsupportedPdfFeatureException($"The outlines of the font '{face.FamilyName}' cannot be embedded: only TrueType and CFF outlines can");
+        if (face.Outlines is not (FontOutlineKind.TrueType or FontOutlineKind.Cff or FontOutlineKind.Cff2))
+            throw new UnsupportedPdfFeatureException($"The outlines of the font '{face.FamilyName}' cannot be embedded: only TrueType, CFF and CFF2 outlines can");
 
-        if (face.TryGetTable(Os2Tag, out var os2) && os2.Length >= 10)
+        if (!options.IgnoreEmbeddingRestrictions && face.TryGetTable(Os2Tag, out var os2) && os2.Length >= 10)
         {
             // The embedding permissions (OpenType specification, "OS/2", fsType): restricted license, or bitmaps only
             var type = (os2.Span[8] << 8) | os2.Span[9];
@@ -49,7 +50,8 @@ internal sealed class EmbeddedPdfFont : PdfFont
 
         Face = face;
         _scale = 1000d / face.UnitsPerEm;
-        PostScriptName = CreatePostScriptName(face);
+        PostScriptName = face.Instance is null ? CreatePostScriptName(face) : CreateInstanceName(face);
+        ItalicAngle = GetItalicAngle(face);
         var (ascent, descent, _) = face.GetLineMetrics();
         Ascent = ascent * _scale;
         Descent = Math.Min(0, descent * _scale);
@@ -57,6 +59,9 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     public FontFace Face { get; }
+
+    /// <summary>Gets the italic angle: the one of the slant axis of an instance of a variable font, or the one of the font.</summary>
+    public double ItalicAngle { get; }
 
     public override string PostScriptName { get; }
 
@@ -79,7 +84,21 @@ internal sealed class EmbeddedPdfFont : PdfFont
     }
 
     /// <summary>Gets the width of a glyph in the <c>W</c> array of the font, in glyph space units.</summary>
-    public double GetWidth(int glyph) => Math.Round(Face.GetAdvanceWidth(glyph) * _scale, 3, MidpointRounding.AwayFromZero);
+    public double GetWidth(int glyph)
+    {
+        int width;
+        try
+        {
+            width = Math.Max(0, Face.GetAdvanceWidth(glyph));
+        }
+        catch (FontException) when (Face.Instance is not null)
+        {
+            // The variations of the glyph are malformed: the subset gives it no advance and no outline
+            width = 0;
+        }
+
+        return Math.Round(width * _scale, 3, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Gets the text of each glyph of the character map of the font: the smallest code point mapped to it, control characters excepted.</summary>
     /// <remarks>The result is shared: it must not be modified.</remarks>
@@ -385,12 +404,55 @@ internal sealed class EmbeddedPdfFont : PdfFont
         return style.Length == 0 ? name : name + "-" + style;
     }
 
-    private static string Sanitize(string value)
+    /// <summary>
+    /// Creates the name of an instance of a variable font: the name of the font, then the value and the tag of each axis
+    /// (Adobe Technical Note #5902), so that the instances of a font have distinct names. A long name ends with a hash of
+    /// the coordinates instead.
+    /// </summary>
+    private static string CreateInstanceName(FontFace face)
     {
-        var builder = new StringBuilder(Math.Min(value.Length, 63));
+        var suffix = new StringBuilder();
+        var coordinates = face.Instance!.UserCoordinates;
+        for (var i = 0; i < coordinates.Length; i++)
+        {
+            var tag = face.Axes[i].Tag;
+            suffix.Append('_').Append((coordinates[i] / 65536d).ToString("0.#####", CultureInfo.InvariantCulture));
+            suffix.Append((char)(byte)(tag >> 24)).Append((char)(byte)(tag >> 16)).Append((char)(byte)(tag >> 8)).Append((char)(byte)tag);
+        }
+
+        const int MaxLength = 63;
+        var name = CreatePostScriptName(face);
+        var full = Sanitize(suffix.ToString(), int.MaxValue);
+        if (name.Length + full.Length > MaxLength)
+        {
+            full = "-" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(full)).AsSpan(0, 8));
+            name = name[..Math.Min(name.Length, MaxLength - full.Length)];
+        }
+
+        return name + full;
+    }
+
+    private static double GetItalicAngle(FontFace face)
+    {
+        if (face.Instance is { } instance)
+        {
+            var slant = ((uint)'s' << 24) | ((uint)'l' << 16) | ((uint)'n' << 8) | 't';
+            for (var i = 0; i < face.Axes.Length; i++)
+            {
+                if (face.Axes[i].Tag == slant)
+                    return instance.UserCoordinates[i] / 65536d;
+            }
+        }
+
+        return face.ItalicAngle;
+    }
+
+    private static string Sanitize(string value, int maxLength = 63)
+    {
+        var builder = new StringBuilder(Math.Min(value.Length, maxLength));
         foreach (var c in value)
         {
-            if (builder.Length < 63 && c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.')
+            if (builder.Length < maxLength && c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.')
             {
                 builder.Append(c);
             }

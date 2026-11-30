@@ -746,7 +746,7 @@ public static class FontsFuzzTargets
         CheckHinting(face, size, GlyphHinting.Full, hinted);
     }
 
-    /// <summary>Subsets a font file: option bytes give whether the instructions are kept and the glyphs to keep.</summary>
+    /// <summary>Subsets a font file, or an instance of it: option bytes give whether the instructions are kept, the glyphs to keep and the instance.</summary>
     private static void Subset(ReadOnlySpan<byte> data)
     {
         var flags = FuzzInput.ReadByte(ref data);
@@ -764,6 +764,15 @@ public static class FontsFuzzTargets
         foreach (var face in faces.Take(2))
         {
             SubsetFace(face, keepHinting: (flags & 1) != 0, stride: ((flags >> 1) % 16) + 1, count: (count % 64) + 1);
+
+            // The instances depend on the bits the other options do not use, with every end of the first axis
+            for (var selector = 1; selector <= 3 && face.Axes.Length > 0; selector++)
+            {
+                if (TryGetInstance(face, selector | ((flags >> 5) << 2)) is { Instance: not null } instance)
+                {
+                    SubsetFace(instance, keepHinting: (flags & 1) != 0, stride: ((flags >> 1) % 16) + 1, count: (count % 64) + 1);
+                }
+            }
         }
     }
 
@@ -1219,6 +1228,11 @@ public static class FontsFuzzTargets
 
         switch (face.Outlines)
         {
+            case FontOutlineKind.Cff2:
+            case FontOutlineKind.TrueType when face.Instance is not null:
+                SubsetInstance(face, requested, closure, keepHinting);
+                break;
+
             case FontOutlineKind.TrueType:
                 SubsetTrueType(face, requested, closure, keepHinting);
                 break;
@@ -1232,6 +1246,103 @@ public static class FontsFuzzTargets
                 CheckThrows<ArgumentException>(() => FontSubsetter.SubsetCff(face, requested, "ABCDEF+Fuzz"), $"SubsetCff accepts a face with {face.Outlines} outlines");
                 break;
         }
+    }
+
+    /// <summary>
+    /// Subsets an instance of a variable font, or a font with CFF2 outlines: the result is a static font, whose glyphs have
+    /// the box of those of the face, rounded, or are empty when those of the face cannot be read or described.
+    /// </summary>
+    private static void SubsetInstance(FontFace face, List<int> requested, SortedSet<int> closure, bool keepHinting)
+    {
+        var isTrueType = face.Outlines == FontOutlineKind.TrueType;
+        var tables = new SortedDictionary<uint, byte[]>();
+        byte[] program;
+        try
+        {
+            program = isTrueType ? FontSubsetter.SubsetTrueType(face, requested, keepHinting) : FontSubsetter.SubsetCff(face, requested, "ABCDEF+Fuzz");
+        }
+        catch (FontException)
+        {
+            return;
+        }
+
+        foreach (var (tag, table) in CopyTables(face))
+        {
+            if (tag is FontTags.Cmap or FontTags.Head or FontTags.Hhea or FontTags.Maxp or FontTags.Hmtx)
+            {
+                tables[tag] = table;
+            }
+        }
+
+        if (isTrueType)
+        {
+            foreach (var (tag, table) in ReadTables(program))
+            {
+                FuzzAssert.True(tag is not (FontTags.Fvar or FontTags.Gvar or FontTags.Avar or FontTags.Hvar or FontTags.Mvar), "The subset of an instance has a table of variations");
+                tables[tag] = table;
+            }
+        }
+        else
+        {
+            tables[FontTags.Cff] = program;
+        }
+
+        var subset = LoadSingle(FontSubsetter.WriteSfnt(isTrueType ? FontTags.TrueType : FontTags.OpenTypeCff, tables), "The subset of the instance");
+        FuzzAssert.Equal(face.GlyphCount, subset.GlyphCount, "The subset of the instance does not have the glyphs of the font");
+        using var scratch = new GlyphScratch(SharedEnvironment.CreateAllocator("fuzz"));
+        foreach (var glyph in closure)
+        {
+            if (isTrueType)
+            {
+                FuzzAssert.Equal(GlyfInstanceWriter.GetAdvance(face, glyph), subset.GetAdvanceWidth(glyph), $"The subset of the instance changes the advance of the glyph {glyph}");
+            }
+
+            GlyphBox? expected = null;
+            var isMalformed = false;
+            try
+            {
+                expected = DecodeBounds(face, glyph, scratch);
+            }
+            catch (FontException)
+            {
+                isMalformed = true;
+            }
+
+            var subsetBox = DecodeBounds(subset, glyph, scratch);
+            if (isMalformed || expected is not { } bounds)
+            {
+                // The points of a glyph without curve have no box, and may be written
+                FuzzAssert.True(subsetBox is null || !isMalformed, $"The subset of the instance has the glyph {glyph}, which is malformed");
+                continue;
+            }
+
+            // The differences between the points of a glyph in this range can always be described
+            const int MaxCoordinate = 16000;
+            if (subsetBox is not { } actual)
+            {
+                FuzzAssert.True(Math.Max(Math.Max(Math.Abs((long)bounds.XMin), Math.Abs((long)bounds.YMin)), Math.Max(Math.Abs((long)bounds.XMax), Math.Abs((long)bounds.YMax))) > MaxCoordinate, $"The subset of the instance does not have the glyph {glyph}");
+                continue;
+            }
+
+            FuzzAssert.True(
+                Math.Abs(bounds.XMin - actual.XMin) <= 1 && Math.Abs(bounds.YMin - actual.YMin) <= 1 && Math.Abs(bounds.XMax - actual.XMax) <= 1 && Math.Abs(bounds.YMax - actual.YMax) <= 1,
+                $"The subset of the instance changes the bounds of the glyph {glyph}: {bounds}, {actual}");
+        }
+
+        if (isTrueType)
+        {
+            var again = ReadTables(FontSubsetter.SubsetTrueType(subset, closure, keepHinting));
+            FuzzAssert.True(again[FontTags.Glyf].AsSpan().SequenceEqual(tables[FontTags.Glyf]), "Subsetting the subset of the instance gives another 'glyf' table");
+        }
+    }
+
+    /// <summary>Gets the box of the outline of a glyph; the box the glyph declares, that <see cref="FontFace.TryGetGlyphBounds"/> can return, is not read.</summary>
+    private static GlyphBox? DecodeBounds(FontFace face, int glyph, GlyphScratch scratch)
+    {
+        var sink = new GlyphBoundsSink();
+        var budget = new GlyphBudget(Limits);
+        face.DecodeOutline(glyph, sink, scratch, ref budget);
+        return sink.IsEmpty ? null : new GlyphBox((int)Math.Floor(sink.MinX), (int)Math.Floor(sink.MinY), (int)Math.Ceiling(sink.MaxX), (int)Math.Ceiling(sink.MaxY));
     }
 
     private static void SubsetTrueType(FontFace face, List<int> requested, SortedSet<int> closure, bool keepHinting)

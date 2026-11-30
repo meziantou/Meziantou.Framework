@@ -54,6 +54,7 @@ public static partial class UriFuzzTargets
         new("uri-canonicalizer", CanonicalizerTarget) { Seeds = GetCanonicalizerSeeds, Dictionary = UrlTokens },
         new("uri-public-suffix", PublicSuffixTarget) { Seeds = GetPublicSuffixSeeds, Dictionary = DomainTokens },
         new("uri-query-string", QueryStringTarget) { Seeds = GetQueryStringSeeds, Dictionary = QueryStringTokens },
+        new("uri-query-string-collection", QueryStringCollectionTarget) { Seeds = GetQueryStringCollectionSeeds },
     ];
 
     private static List<string> ReadTexts(ReadOnlySpan<byte> data, int max)

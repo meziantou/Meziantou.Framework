@@ -93,7 +93,7 @@ the result of [FindPattern](cref:Meziantou.Framework.UrlPatternCollection.FindPa
 
 [UrlPatternCollection](cref:Meziantou.Framework.UrlPatternCollection) implements `IReadOnlyList<UrlPattern>` ([Count](cref:Meziantou.Framework.UrlPatternCollection.Count), the indexer and enumeration) and has [Add](cref:Meziantou.Framework.UrlPatternCollection.Add),
 [Remove](cref:Meziantou.Framework.UrlPatternCollection.Remove), [Contains](cref:Meziantou.Framework.UrlPatternCollection.Contains) and [Clear](cref:Meziantou.Framework.UrlPatternCollection.Clear).
-Matching tries every pattern until one matches, so its cost grows with the number of patterns.
+Matching parses the URL once, then tries every pattern until one matches, so its cost grows with the number of patterns.
 
 The collection is not synchronized: build it first, then match from as many threads as you need, but do not add or
 remove patterns while other threads use it.

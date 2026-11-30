@@ -347,7 +347,7 @@ internal sealed class WptWebSocketConnection
     public bool ServerSentCloseFrame { get; private set; }
 
     /// <summary>
-    /// Sends a Close frame. The handler then reads the bytes of the browser only once the browser has read the frame (see
+    /// Sends a Close frame. The handler then reads the bytes of the browser only once the browser has processed the frame (see
     /// <see cref="WaitForCloseFrameReadAsync"/>).
     /// </summary>
     public void WriteCloseFrame(ReadOnlySpan<byte> frame)
@@ -358,8 +358,8 @@ internal sealed class WptWebSocketConnection
     }
 
     /// <summary>
-    /// Waits until the browser has read the Close frame sent by the handler, if any. Both sides run on the thread pool: without
-    /// waiting, the handler may read a whole message the browser is sending before the browser reads the frame, whereas the tests
+    /// Waits until the browser has queued the task of the Close frame sent by the handler, if any. Both sides run on the thread pool: without
+    /// waiting, the handler may read a whole message the browser is sending before the browser processes the frame, whereas the tests
     /// expect that a message larger than the buffers is not sent when the Close frame is received. The browser does not read the
     /// frame while the readable stream of its WebSocketStream is full, so the handler does not wait in that case.
     /// </summary>
@@ -415,6 +415,7 @@ internal sealed class WptWebSocketPipe
     private long _writtenCount;
     private long _readCount;
     private long _closeFrameEnd;
+    private bool _closeFrameProcessed;
     private bool _completed;
     private bool _readerProcessing;
     private bool _readerPaused;
@@ -614,12 +615,32 @@ internal sealed class WptWebSocketPipe
         }
     }
 
-    /// <summary>Waits until the reader has read the Close frame, if any, unless it is paused or no longer reads.</summary>
+    /// <summary>The reader has queued the task that processes the Close frame.</summary>
+    public void OnCloseFrameProcessed()
+    {
+        TaskCompletionSource? closeFrameWaiter;
+        lock (_lock)
+        {
+            closeFrameWaiter = TakeCloseFrameWaiter();
+        }
+
+        closeFrameWaiter?.TrySetResult();
+    }
+
+    private TaskCompletionSource? TakeCloseFrameWaiter()
+    {
+        _closeFrameProcessed = true;
+        var result = _closeFrameWaiter;
+        _closeFrameWaiter = null;
+        return result;
+    }
+
+    /// <summary>Waits until the reader has processed the Close frame, if any, unless it is paused or no longer reads.</summary>
     public Task WaitForCloseFrameReadAsync()
     {
         lock (_lock)
         {
-            if (_readCount >= _closeFrameEnd || _readerPaused || _completed || _detached)
+            if (_closeFrameEnd == 0 || _closeFrameProcessed || _readerPaused || _completed || _detached)
                 return Task.CompletedTask;
 
             _closeFrameWaiter ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -638,15 +659,16 @@ internal sealed class WptWebSocketPipe
             var count = 0;
             lock (_lock)
             {
+                // A reader that asks for more bytes after the Close frame has processed it (e.g. it waits for the end of the stream)
+                if (_closeFrameEnd > 0 && _readCount >= _closeFrameEnd)
+                {
+                    closeFrameWaiter = TakeCloseFrameWaiter();
+                }
+
                 if (_bytes.Count > 0 && !_detached)
                 {
                     count = _bytes.Dequeue(buffer.Span);
                     _readCount += count;
-                    if (_readCount >= _closeFrameEnd)
-                    {
-                        closeFrameWaiter = _closeFrameWaiter;
-                        _closeFrameWaiter = null;
-                    }
 
                     // A writer waiting for the reader can write again
                     _readerProcessing = true;
@@ -658,17 +680,20 @@ internal sealed class WptWebSocketPipe
                     // The end of the stream is processed by the reader until it detaches (e.g. the browser closes the connection)
                     _readerProcessing = _completed && !_detached;
                     if (_completed || _detached)
+                    {
+                        closeFrameWaiter?.TrySetResult();
                         return 0;
+                    }
 
                     _waiter ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     wait = _waiter.Task;
                 }
             }
 
+            closeFrameWaiter?.TrySetResult();
             if (wait is null)
             {
                 spaceWaiter?.TrySetResult();
-                closeFrameWaiter?.TrySetResult();
                 return count;
             }
 
@@ -752,6 +777,9 @@ internal sealed class WptWebSocketClientStream(WptWebSocketConnection connection
 
     /// <summary>The WebSocket of a WebSocketStream stops reading while its readable stream is full: the bytes of the server are not waiting to be processed.</summary>
     void IWebSocketReceiveFlowControl.SetReceivePaused(bool paused) => connection.ServerToClient.IsReaderPaused = paused;
+
+    /// <summary>The server reads the bytes of the browser again: the task of the Close frame runs before the ones of the messages it reads.</summary>
+    void IWebSocketReceiveFlowControl.OnCloseFrameQueued() => connection.ServerToClient.OnCloseFrameProcessed();
 
     public override void Flush()
     {

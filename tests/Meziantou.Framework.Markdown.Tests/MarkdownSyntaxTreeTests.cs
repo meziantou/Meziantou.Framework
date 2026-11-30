@@ -559,6 +559,37 @@ public sealed class MarkdownSyntaxTreeTests
     }
 
     [Fact]
+    public void DocumentationExample_MathML()
+    {
+        #region MarkdownHtmlRenderer_MathML
+        var parseOptions = new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics };
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathML };
+
+        var html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("$\\frac{x^2}{3}$", parseOptions), options);
+        Assert.Equal("<p><math class=\"math\"><mfrac><msup><mi>x</mi><mn>2</mn></msup><mn>3</mn></mfrac></math></p>\n", html);
+
+        // A command that is not supported is an error in the formula
+        html = MarkdownHtmlRenderer.ToHtml(MarkdownSyntaxTree.ParseText("$x + \\unknown$", parseOptions), options);
+        Assert.Equal("<p><math class=\"math\"><mi>x</mi><mo>+</mo><merror><mtext>\\unknown</mtext></merror></math></p>\n", html);
+        #endregion
+    }
+
+    [Fact]
+    public void DocumentationExample_MathMLStrict()
+    {
+        #region MarkdownHtmlRenderer_MathMLStrict
+        var text = "The sum is $x + \\unknown$.";
+        var tree = MarkdownSyntaxTree.ParseText(text, new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
+        var options = new MarkdownHtmlRendererOptions { MathRendering = MarkdownMathRendering.MathMLStrict };
+
+        var exception = Assert.Throws<MarkdownMathException>(() => MarkdownHtmlRenderer.ToHtml(tree, options));
+        Assert.Equal("x + \\unknown", exception.Math);
+        Assert.Equal(4, exception.MathPosition);
+        Assert.Equal("$x + \\unknown$", text.Substring(exception.FormulaSpan.Start, exception.FormulaSpan.Length));
+        #endregion
+    }
+
+    [Fact]
     public void DocumentationExample_Mathematics()
     {
         #region MarkdownSyntaxTree_Mathematics

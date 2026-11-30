@@ -94,6 +94,11 @@ attributes. The sanitizer never adds attributes: set
 [LinkRel](cref:Meziantou.Framework.Markdown.MarkdownHtmlRendererOptions.LinkRel), such as `nofollow ugc`, on the
 renderer.
 
+`Meziantou.Framework.HtmlSanitizer` removes the MathML elements and keeps their text: for untrusted Markdown, write the
+formulas as [LaTeX](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.Latex), the default. An author can make
+[MathMLStrict](cref:Meziantou.Framework.Markdown.MarkdownMathRendering.MathMLStrict) throw: catch
+[MarkdownMathException](cref:Meziantou.Framework.Markdown.MarkdownMathException).
+
 ## Keep generic attributes for trusted authors
 
 [GenericAttributes](cref:Meziantou.Framework.Markdown.MarkdownExtensions.GenericAttributes) lets the author add

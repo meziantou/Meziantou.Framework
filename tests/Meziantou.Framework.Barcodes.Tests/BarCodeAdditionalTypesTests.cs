@@ -772,6 +772,19 @@ public class BarCodeAdditionalTypesTests
         Assert.Equal("(93)2" + value, result.Text);
     }
 
+    [Fact]
+    public void CreateGs1DataBarExpandedStacked_SeparatorPatternIsNotReadAsARow()
+    {
+        // The separator pattern below the first row is the complement of the row: it reads as a row that passes the check
+        // character in place of the second row, but it does not start at the left of the symbol
+        var barcode = Barcode.CreateGs1DataBarExpandedStacked(12, new Gs1Element("8215", "at:ple.caov/bcc9"));
+
+        var result = BarcodeDecoder.Decode(barcode);
+
+        Assert.Equal(BarcodeType.Gs1DataBarExpandedStacked, result.Type);
+        Assert.Equal("8215at:ple.caov/bcc9", result.Text);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("095011015300")] // 12 digits

@@ -116,8 +116,11 @@
   "subresource-integrity/signatures/tentative/unknown-parameter.window.js": {
     "total": 12
   },
+  "subresource-integrity/subresource-integrity-after-load-without-integrity.html": {
+    "total": 2
+  },
   "subresource-integrity/subresource-integrity.html": {
-    "total": 60
+    "total": 62
   },
   "subresource-integrity/unencoded-digest/tentative/fetch.any.js#dedicatedworker?include=integrity-fail": {
     "total": 14

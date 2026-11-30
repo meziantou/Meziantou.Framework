@@ -236,6 +236,9 @@
   "fullscreen/crashtests/frameset-crash.html": {
     "crashtest": "PASS"
   },
+  "fullscreen/crashtests/slotted-element-host-removal.html": {
+    "crashtest": "PASS"
+  },
   "fullscreen/idlharness.window.js": {
     "total": 42
   },

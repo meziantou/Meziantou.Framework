@@ -85,6 +85,9 @@
   "css/css-fonts/crash-large-grapheme-cluster.html": {
     "total": 1
   },
+  "css/css-fonts/crashtests/font-face-weight-calc-ch-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-fonts/discrete-no-interpolation.html": {
     "total": 546
   },
@@ -216,6 +219,9 @@
   },
   "css/css-fonts/font-face-weight-auto-variable.html": {
     "reftest": "PASS"
+  },
+  "css/css-fonts/font-face-weight-calc-fallback.html": {
+    "total": 3
   },
   "css/css-fonts/font-face-weight-default-variable.html": {
     "reftest": "PASS"

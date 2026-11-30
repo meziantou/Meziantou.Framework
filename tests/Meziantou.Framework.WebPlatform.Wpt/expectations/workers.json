@@ -467,6 +467,9 @@
   "workers/interfaces/DedicatedWorkerGlobalScope/postMessage/imagedata-cloned-canvas-in-array.html": {
     "total": 1
   },
+  "workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event-in-worker.html": {
+    "total": 1
+  },
   "workers/interfaces/DedicatedWorkerGlobalScope/postMessage/message-event.html": {
     "total": 1
   },

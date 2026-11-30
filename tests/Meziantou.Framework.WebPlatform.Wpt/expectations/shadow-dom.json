@@ -1,4 +1,10 @@
 {
+  "shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html": {
+    "total": 1,
+    "failures": {
+      "offsetNode stays the input when the input type changes": "FAIL"
+    }
+  },
   "shadow-dom/Document-caretPositionFromPoint.tentative.html": {
     "total": 14
   },
@@ -1044,10 +1050,11 @@
     }
   },
   "shadow-dom/reference-target/tentative/gethtml-serialization.html": {
-    "total": 3,
+    "total": 4,
     "failures": {
       "shadowrootreferencetarget is serialized before shadowrootcustomelementregistry": "FAIL",
       "shadowrootreferencetarget is serialized in the expected order": "FAIL",
+      "shadowrootreferencetarget value is escaped in attribute mode": "FAIL",
       "shadowrootreferencetarget with no value is serialized as empty string": "FAIL"
     }
   },
@@ -1244,6 +1251,12 @@
     "reftest": "PASS"
   },
   "shadow-dom/slot-fallback-content-008.html": {
+    "reftest": "PASS"
+  },
+  "shadow-dom/slot-fallback-content-009.html": {
+    "reftest": "PASS"
+  },
+  "shadow-dom/slot-reassignment-with-pending-style-change.html": {
     "reftest": "PASS"
   },
   "shadow-dom/slot-reconciliation-at-node-removal.html": {

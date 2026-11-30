@@ -101,6 +101,16 @@
   "html/semantics/document-metadata/the-link-element/link-error-handler-triggers-abort-crash.html": {
     "crashtest": "PASS"
   },
+  "html/semantics/document-metadata/the-link-element/link-header-stylesheet-crossorigin.tentative.html": {
+    "total": 5,
+    "failures": {
+      "Empty crossorigin attribute with CORS headers": "FAIL",
+      "No crossorigin attribute": "FAIL",
+      "crossorigin=anonymous with CORS headers": "FAIL",
+      "crossorigin=anonymous without CORS headers": "FAIL",
+      "crossorigin=use-credentials with wildcard CORS headers": "FAIL"
+    }
+  },
   "html/semantics/document-metadata/the-link-element/link-href-attribute-crash.html": {
     "crashtest": "PASS"
   },
@@ -782,6 +792,9 @@
       "Test controlsList allowed values for <audio>": "FAIL",
       "Test controlsList allowed values for <video>": "FAIL"
     }
+  },
+  "html/semantics/embedded-content/media-elements/crashtests/domparser-quirks-media-controls-crash.html": {
+    "crashtest": "PASS"
   },
   "html/semantics/embedded-content/media-elements/crashtests/no-blocking-loads-gc-crash.html": {
     "crashtest": "PASS"
@@ -3170,7 +3183,7 @@
     "total": 9
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode.html": {
-    "total": 15
+    "total": 17
   },
   "html/semantics/embedded-content/the-img-element/delay-load-event-detached.html": {
     "total": 3
@@ -3540,6 +3553,16 @@
   },
   "html/semantics/embedded-content/the-img-element/sizes/sizes-auto-many-commas-crash.html": {
     "crashtest": "PASS"
+  },
+  "html/semantics/embedded-content/the-img-element/sizes/sizes-auto-parsing.html": {
+    "total": 14,
+    "failures": {
+      "<source sizes='(min-width: 0px) auto'> is invalid even when img allows auto-sizes": "FAIL",
+      "<source sizes='(min-width: 0px) auto, 10px'> ignores invalid entry and uses 10px fallback": "FAIL",
+      "Changing <img sizes> updates the size used for <source> without sizes": "FAIL",
+      "Omitted <source sizes> uses <img sizes='300px'> when img does not allow auto-sizes": "FAIL",
+      "Unrendered img with sizes='auto, 300px' and omitted <source sizes> falls back to 300px": "FAIL"
+    }
   },
   "html/semantics/embedded-content/the-img-element/sizes/sizes-auto-rendering-2.html": {
     "reftest": "PASS"
@@ -4060,6 +4083,13 @@
   },
   "html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html": {
     "total": 4
+  },
+  "html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html": {
+    "total": 12,
+    "failures": {
+      "Moving a form elsewhere with appendChild() resets the form owner of controls it leaves behind": "FAIL",
+      "Moving a form elsewhere with appendChild() resets the form owner to the control's nearest ancestor form": "FAIL"
+    }
   },
   "html/semantics/forms/form-control-infrastructure/form.html": {
     "total": 17
@@ -5279,16 +5309,16 @@
     "total": 12
   },
   "html/semantics/forms/the-output-element/mutations.window.js": {
-    "total": 2
+    "total": 6
   },
   "html/semantics/forms/the-output-element/output-setcustomvalidity.html": {
-    "total": 1
+    "total": 2
   },
   "html/semantics/forms/the-output-element/output-validity.html": {
     "total": 1
   },
   "html/semantics/forms/the-output-element/output.html": {
-    "total": 1
+    "total": 2
   },
   "html/semantics/forms/the-progress-element/progress-2.html": {
     "total": 4
@@ -5659,6 +5689,9 @@
   "html/semantics/forms/the-select-element/customizable-select/select-explicit-size.html": {
     "reftest": "PASS"
   },
+  "html/semantics/forms/the-select-element/customizable-select/select-first-child-button-change-after-rendering.html": {
+    "reftest": "PASS"
+  },
   "html/semantics/forms/the-select-element/customizable-select/select-focus-visible-with-mouse.html": {
     "total": 1
   },
@@ -5739,6 +5772,9 @@
   },
   "html/semantics/forms/the-select-element/customizable-select/select-optgroup-crash.html": {
     "crashtest": "PASS"
+  },
+  "html/semantics/forms/the-select-element/customizable-select/select-optgroup-legend-label-dynamic.html": {
+    "reftest": "PASS"
   },
   "html/semantics/forms/the-select-element/customizable-select/select-optgroup-legend-label-mutation.html": {
     "reftest": "PASS"
@@ -6493,6 +6529,9 @@
   "html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html": {
     "total": 1
   },
+  "html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html": {
+    "reftest": "PASS"
+  },
   "html/semantics/interactive-elements/the-details-element/details-toggle-source-commandfor.tentative.html": {
     "total": 1,
     "failures": {
@@ -6775,6 +6814,9 @@
     "failures": {
       "when opening multiple dialogs, the most recently opened is rendered on top": "FAIL"
     }
+  },
+  "html/semantics/interactive-elements/the-dialog-element/dialog-slotted-host-removal-crash.html": {
+    "crashtest": "PASS"
   },
   "html/semantics/interactive-elements/the-dialog-element/dialog-synthetic-keydown.html": {
     "total": 1
@@ -7424,6 +7466,31 @@
   },
   "html/semantics/interfaces.html": {
     "total": 438
+  },
+  "html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html": {
+    "total": 2,
+    "failures": {
+      "Mutating referrerpolicy during the navigate event does not affect the download request": "FAIL",
+      "Mutating rel during the navigate event does not affect the download request": "FAIL"
+    }
+  },
+  "html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html": {
+    "total": 4,
+    "failures": {
+      "<a download referrerpolicy=unsafe-url> overrides the document's no-referrer policy": "FAIL",
+      "<area download referrerpolicy=unsafe-url> overrides the document's no-referrer policy": "FAIL"
+    }
+  },
+  "html/semantics/links/downloading-resources/download-referrerpolicy.html": {
+    "total": 10,
+    "failures": {
+      "<a download referrerpolicy=no-referrer> sends no Referer": "FAIL",
+      "<a download referrerpolicy=origin> sends the origin": "FAIL",
+      "<a download rel=noreferrer> wins over referrerpolicy": "FAIL",
+      "<area download referrerpolicy=no-referrer> sends no Referer": "FAIL",
+      "<area download referrerpolicy=origin> sends the origin": "FAIL",
+      "<area download rel=noreferrer> wins over referrerpolicy": "FAIL"
+    }
   },
   "html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html": {
     "total": 1
@@ -8204,6 +8271,9 @@
     "total": 4
   },
   "html/semantics/popovers/popover-show-after-show-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/popovers/popover-slotted-host-removal-crash.html": {
     "crashtest": "PASS"
   },
   "html/semantics/popovers/popover-source-crash.html": {
@@ -9957,6 +10027,12 @@
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-case-sensitive.html": {
     "total": 1
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html": {
+    "total": 3
+  },
+  "html/semantics/scripting-1/the-template-element/template-for/template-for-duplicate-scope-and-mutations.html": {
+    "total": 3
   },
   "html/semantics/scripting-1/the-template-element/template-for/template-for-empty-hash.html": {
     "total": 1

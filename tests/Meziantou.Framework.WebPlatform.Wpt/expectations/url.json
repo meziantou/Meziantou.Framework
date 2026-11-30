@@ -6,31 +6,31 @@
     "total": 2676
   },
   "url/a-element-origin-xhtml.xhtml": {
-    "total": 423
+    "total": 430
   },
   "url/a-element-origin.html": {
-    "total": 423
+    "total": 430
   },
   "url/a-element-xhtml.xhtml?exclude=(file|javascript|mailto)": {
-    "total": 747
+    "total": 755
   },
   "url/a-element-xhtml.xhtml?include=file": {
     "total": 137
   },
   "url/a-element-xhtml.xhtml?include=javascript": {
-    "total": 13
+    "total": 17
   },
   "url/a-element-xhtml.xhtml?include=mailto": {
     "total": 14
   },
   "url/a-element.html?exclude=(file|javascript|mailto)": {
-    "total": 748
+    "total": 756
   },
   "url/a-element.html?include=file": {
     "total": 138
   },
   "url/a-element.html?include=javascript": {
-    "total": 14
+    "total": 18
   },
   "url/a-element.html?include=mailto": {
     "total": 15
@@ -39,7 +39,7 @@
     "total": 1
   },
   "url/failure.html": {
-    "total": 1177
+    "total": 1207
   },
   "url/historical.any.js": {
     "total": 8
@@ -63,34 +63,34 @@
     "total": 784
   },
   "url/url-constructor.any.js#dedicatedworker?exclude=(file|javascript|mailto)": {
-    "total": 749
+    "total": 757
   },
   "url/url-constructor.any.js#dedicatedworker?include=file": {
     "total": 137
   },
   "url/url-constructor.any.js#dedicatedworker?include=javascript": {
-    "total": 13
+    "total": 17
   },
   "url/url-constructor.any.js#dedicatedworker?include=mailto": {
     "total": 14
   },
   "url/url-constructor.any.js?exclude=(file|javascript|mailto)": {
-    "total": 749
+    "total": 757
   },
   "url/url-constructor.any.js?include=file": {
     "total": 137
   },
   "url/url-constructor.any.js?include=javascript": {
-    "total": 13
+    "total": 17
   },
   "url/url-constructor.any.js?include=mailto": {
     "total": 14
   },
   "url/url-origin.any.js": {
-    "total": 424
+    "total": 431
   },
   "url/url-origin.any.js#dedicatedworker": {
-    "total": 424
+    "total": 431
   },
   "url/url-searchparams.any.js": {
     "total": 4

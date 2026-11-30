@@ -590,7 +590,10 @@
     "total": 3
   },
   "css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-root-scroll.tentative.html?include=wheel": {
-    "total": 2
+    "total": 2,
+    "failures": {
+      "scrollsnapchanging doesn't fire if scroll doesn't reach different snap targets.": "FAIL"
+    }
   },
   "css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-scroll.tentative.html": {
     "total": 7

@@ -91,6 +91,9 @@
   "navigation-timing/nav2-test-unique-nav-instances.html": {
     "total": 1
   },
+  "navigation-timing/navigation-entry-live.html": {
+    "total": 1
+  },
   "navigation-timing/navigation-type-post-backforward.html": {
     "total": 1
   },
@@ -99,6 +102,9 @@
   },
   "navigation-timing/nested-unload-timing.html": {
     "total": 1
+  },
+  "navigation-timing/not-fetched-documents.html": {
+    "total": 2
   },
   "navigation-timing/po-navigation.html": {
     "total": 1

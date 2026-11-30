@@ -329,6 +329,9 @@
   "css/css-layout-api/fallback-layout/unresolved-promise.https.html": {
     "reftest": "PASS"
   },
+  "css/css-layout-api/fallback-synchronous-errors.https.html": {
+    "total": 1
+  },
   "css/css-layout-api/fragment-data-function-failure.https.html": {
     "reftest": "PASS"
   },

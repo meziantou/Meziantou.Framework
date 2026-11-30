@@ -239,6 +239,9 @@
   "editing/crashtests/inserthtml-indent-delete-when-input-element-in-editing-host-has-focus.html": {
     "crashtest": "PASS"
   },
+  "editing/crashtests/inserthtml-ol-before-iframe-and-reparent-ancestor-list-at-insertion-point-at-unload-iframe.html": {
+    "crashtest": "PASS"
+  },
   "editing/crashtests/inserthtml-only-non-editable-nodes.html": {
     "crashtest": "PASS"
   },
@@ -528,6 +531,19 @@
       "Text insertion with non-collapsed selection with div": "FAIL",
       "Textupdate event should be fired on edit context when the editor element is moved to an iframe": "FAIL",
       "beforeInput(insertText) should be cancelable": "FAIL"
+    }
+  },
+  "editing/edit-context/edit-context-on-demand.tentative.html": {
+    "total": 8,
+    "failures": {
+      "Animation frames after invalidate() do not eagerly fire contextrequest before actual input": "FAIL",
+      "Calling invalidate() inside contextrequest keeps EditContext dirty for subsequent input": "FAIL",
+      "EditContext exposes invalidate() and oncontextrequest": "FAIL",
+      "contextrequest listener not calling updateText() falls back to existing state and clears dirty bit": "FAIL",
+      "contextrequest shrinking text via updateText() without updateSelection() clamps selection before inserting input": "FAIL",
+      "editContext.invalidate() triggers contextrequest before Backspace deletion": "FAIL",
+      "editContext.invalidate() triggers synchronous contextrequest Event before text insertion": "FAIL",
+      "updateSelection() and updateText() outside contextrequest do not clear dirty state": "FAIL"
     }
   },
   "editing/edit-context/edit-context-paste-handler-changes-active.tentative.html": {

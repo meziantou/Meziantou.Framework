@@ -359,6 +359,9 @@
   "css/css-cascade/scope-has-crash.html": {
     "crashtest": "PASS"
   },
+  "css/css-cascade/scope-has-inner-crash.html": {
+    "crashtest": "PASS"
+  },
   "css/css-cascade/scope-hover.html": {
     "total": 4
   },
@@ -444,6 +447,9 @@
     "total": 1
   },
   "css/css-cascade/scope-part.html": {
+    "reftest": "PASS"
+  },
+  "css/css-cascade/scope-placeholder.html": {
     "reftest": "PASS"
   },
   "css/css-cascade/scope-proximity.html": {

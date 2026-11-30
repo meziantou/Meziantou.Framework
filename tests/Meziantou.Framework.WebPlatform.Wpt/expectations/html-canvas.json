@@ -2234,6 +2234,9 @@
   "html/canvas/element/manual/draw-element-image/css-transform-on-div.tentative.html": {
     "reftest": "PASS"
   },
+  "html/canvas/element/manual/draw-element-image/css-transform-on-siblings.html": {
+    "reftest": "PASS"
+  },
   "html/canvas/element/manual/draw-element-image/date-input-slot-assignment-crash.tentative.html": {
     "crashtest": "PASS"
   },
@@ -3710,26 +3713,53 @@
     "total": 104
   },
   "html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html": {
-    "total": 18,
+    "total": 36,
     "failures": {
-      "convertToBlob image/jpeg toneMapping=extended": "FAIL",
-      "convertToBlob image/jpeg toneMapping=standard": "FAIL",
-      "convertToBlob image/png toneMapping=extended": "FAIL",
-      "convertToBlob image/png toneMapping=standard": "FAIL",
-      "convertToBlob image/webp toneMapping=extended": "FAIL",
-      "convertToBlob image/webp toneMapping=standard": "FAIL",
-      "toBlob image/jpeg toneMapping=extended": "FAIL",
-      "toBlob image/jpeg toneMapping=standard": "FAIL",
-      "toBlob image/png toneMapping=extended": "FAIL",
-      "toBlob image/png toneMapping=standard": "FAIL",
-      "toBlob image/webp toneMapping=extended": "FAIL",
-      "toBlob image/webp toneMapping=standard": "FAIL",
-      "toDataURL image/jpeg toneMapping=extended": "FAIL",
-      "toDataURL image/jpeg toneMapping=standard": "FAIL",
-      "toDataURL image/png toneMapping=extended": "FAIL",
-      "toDataURL image/png toneMapping=standard": "FAIL",
-      "toDataURL image/webp toneMapping=extended": "FAIL",
-      "toDataURL image/webp toneMapping=standard": "FAIL"
+      "convertToBlob HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
+      "convertToBlob HTMLImageElement image/jpeg toneMapping=standard": "FAIL",
+      "convertToBlob HTMLImageElement image/png toneMapping=extended": "FAIL",
+      "convertToBlob HTMLImageElement image/png toneMapping=standard": "FAIL",
+      "convertToBlob HTMLImageElement image/webp toneMapping=extended": "FAIL",
+      "convertToBlob HTMLImageElement image/webp toneMapping=standard": "FAIL",
+      "convertToBlob createImageBitmap image/jpeg toneMapping=extended": "FAIL",
+      "convertToBlob createImageBitmap image/jpeg toneMapping=standard": "FAIL",
+      "convertToBlob createImageBitmap image/png toneMapping=extended": "FAIL",
+      "convertToBlob createImageBitmap image/png toneMapping=standard": "FAIL",
+      "convertToBlob createImageBitmap image/webp toneMapping=extended": "FAIL",
+      "convertToBlob createImageBitmap image/webp toneMapping=standard": "FAIL",
+      "toBlob HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
+      "toBlob HTMLImageElement image/jpeg toneMapping=standard": "FAIL",
+      "toBlob HTMLImageElement image/png toneMapping=extended": "FAIL",
+      "toBlob HTMLImageElement image/png toneMapping=standard": "FAIL",
+      "toBlob HTMLImageElement image/webp toneMapping=extended": "FAIL",
+      "toBlob HTMLImageElement image/webp toneMapping=standard": "FAIL",
+      "toBlob createImageBitmap image/jpeg toneMapping=extended": "FAIL",
+      "toBlob createImageBitmap image/jpeg toneMapping=standard": "FAIL",
+      "toBlob createImageBitmap image/png toneMapping=extended": "FAIL",
+      "toBlob createImageBitmap image/png toneMapping=standard": "FAIL",
+      "toBlob createImageBitmap image/webp toneMapping=extended": "FAIL",
+      "toBlob createImageBitmap image/webp toneMapping=standard": "FAIL",
+      "toDataURL HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
+      "toDataURL HTMLImageElement image/jpeg toneMapping=standard": "FAIL",
+      "toDataURL HTMLImageElement image/png toneMapping=extended": "FAIL",
+      "toDataURL HTMLImageElement image/png toneMapping=standard": "FAIL",
+      "toDataURL HTMLImageElement image/webp toneMapping=extended": "FAIL",
+      "toDataURL HTMLImageElement image/webp toneMapping=standard": "FAIL",
+      "toDataURL createImageBitmap image/jpeg toneMapping=extended": "FAIL",
+      "toDataURL createImageBitmap image/jpeg toneMapping=standard": "FAIL",
+      "toDataURL createImageBitmap image/png toneMapping=extended": "FAIL",
+      "toDataURL createImageBitmap image/png toneMapping=standard": "FAIL",
+      "toDataURL createImageBitmap image/webp toneMapping=extended": "FAIL",
+      "toDataURL createImageBitmap image/webp toneMapping=standard": "FAIL"
+    }
+  },
+  "html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html": {
+    "total": 4,
+    "failures": {
+      "OffscreenCanvas.transferToImageBitmap toneMapping=extended": "FAIL",
+      "bitmaprenderer.transferFromImageBitmap toneMapping=extended": "FAIL",
+      "createImageBitmap(OffscreenCanvas) toneMapping=extended": "FAIL",
+      "createImageBitmap(canvas) toneMapping=extended": "FAIL"
     }
   },
   "html/canvas/element/manual/wide-gamut-canvas/imagedata-no-color-settings-crash.html": {
@@ -4501,7 +4531,10 @@
     "total": 1
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.basics.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "Testing different type of ImageData constructor": "FAIL"
+    }
   },
   "html/canvas/element/pixel-manipulation/2d.imageData.object.ctor.pixelFormat.html": {
     "total": 1

@@ -1547,6 +1547,9 @@
   "css/css-view-transitions/sibling-frames-transition.html": {
     "reftest": "PASS"
   },
+  "css/css-view-transitions/skip-after-update-callback-done.html": {
+    "total": 3
+  },
   "css/css-view-transitions/small-scale.html": {
     "reftest": "PASS"
   },

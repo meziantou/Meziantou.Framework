@@ -983,6 +983,9 @@
   "mathml/presentation-markup/operators/symmetric-largeop.html": {
     "total": 1
   },
+  "mathml/presentation-markup/radicals/dynamic-radical-abspos-child-move.html": {
+    "reftest": "PASS"
+  },
   "mathml/presentation-markup/radicals/dynamic-radical-paint-invalidation-001.html": {
     "reftest": "PASS"
   },
@@ -1303,6 +1306,9 @@
   "mathml/presentation-markup/tokens/ms-001.html": {
     "reftest": "PASS"
   },
+  "mathml/presentation-markup/tokens/mtext-non-text-child-ink-overflow.html": {
+    "total": 5
+  },
   "mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html": {
     "total": 5
   },
@@ -1369,6 +1375,9 @@
   },
   "mathml/relations/css-styling/display-contents.html": {
     "total": 1
+  },
+  "mathml/relations/css-styling/display-with-overflow-002.html": {
+    "total": 2
   },
   "mathml/relations/css-styling/display-with-overflow.html": {
     "reftest": "PASS"

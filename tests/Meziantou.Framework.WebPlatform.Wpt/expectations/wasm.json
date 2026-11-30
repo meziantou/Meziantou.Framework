@@ -872,10 +872,10 @@
     "total": 5
   },
   "wasm/jsapi/esm-integration/resolve-export.tentative.any.js": {
-    "total": 1
+    "total": 4
   },
   "wasm/jsapi/esm-integration/resolve-export.tentative.any.js#dedicatedworker": {
-    "total": 1
+    "total": 4
   },
   "wasm/jsapi/esm-integration/source-phase-string-builtins.tentative.any.js": {
     "total": 3
@@ -1334,6 +1334,12 @@
   "wasm/jsapi/tag/constructor.tentative.any.js#dedicatedworker": {
     "total": 6
   },
+  "wasm/jsapi/tag/identity.tentative.any.js": {
+    "total": 3
+  },
+  "wasm/jsapi/tag/identity.tentative.any.js#dedicatedworker": {
+    "total": 3
+  },
   "wasm/jsapi/tag/toString.tentative.any.js": {
     "total": 2
   },
@@ -1567,6 +1573,15 @@
   },
   "wasm/webapi/instantiateStreaming-bad-imports.any.js#sharedworker": {
     "total": 106
+  },
+  "wasm/webapi/instantiateStreaming-omitted-imports.any.js": {
+    "total": 2
+  },
+  "wasm/webapi/instantiateStreaming-omitted-imports.any.js#dedicatedworker": {
+    "total": 2
+  },
+  "wasm/webapi/instantiateStreaming-omitted-imports.any.js#sharedworker": {
+    "total": 2
   },
   "wasm/webapi/instantiateStreaming.any.js": {
     "total": 25

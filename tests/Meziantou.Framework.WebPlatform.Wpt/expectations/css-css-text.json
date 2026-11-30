@@ -2763,6 +2763,15 @@
   "css/css-text/parsing/word-wrap-valid.html": {
     "total": 3
   },
+  "css/css-text/parsing/wrap-inside-computed.html": {
+    "total": 4
+  },
+  "css/css-text/parsing/wrap-inside-invalid.html": {
+    "total": 18
+  },
+  "css/css-text/parsing/wrap-inside-valid.html": {
+    "total": 9
+  },
   "css/css-text/removing-collapsible-crash.html": {
     "crashtest": "PASS"
   },
@@ -6251,9 +6260,6 @@
   },
   "css/css-text/wrap-inside/wrap-inside-avoid-single-word.html": {
     "reftest": "PASS"
-  },
-  "css/css-text/wrap-inside/wrap-inside-computed.html": {
-    "total": 6
   },
   "css/css-text/writing-system/writing-system-font-001.html": {
     "reftest": "PASS"

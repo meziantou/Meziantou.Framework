@@ -695,6 +695,15 @@
   "css/css-masking/clip-path/clip-path-descendant-text-mutated-001.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/clip-path-document-element-dynamic-001.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-document-element-dynamic-002.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-document-element-iframe-001.html": {
+    "reftest": "PASS"
+  },
   "css/css-masking/clip-path/clip-path-document-element-will-change.html": {
     "reftest": "PASS"
   },
@@ -763,6 +772,24 @@
   },
   "css/css-masking/clip-path/clip-path-geometryBox-2.html": {
     "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-1a.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-1b.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-1c.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-1d.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-2a.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-halfBorderBox-radii-001.tentative.html": {
+    "reftest": "FAIL"
   },
   "css/css-masking/clip-path/clip-path-inline-001.html": {
     "reftest": "PASS"
@@ -1019,6 +1046,12 @@
   "css/css-masking/clip-path/clip-path-strokeBox-1c.html": {
     "reftest": "PASS"
   },
+  "css/css-masking/clip-path/clip-path-svg-child-transform-origin-fill-box.html": {
+    "reftest": "FAIL"
+  },
+  "css/css-masking/clip-path/clip-path-svg-child-transform-origin.html": {
+    "reftest": "PASS"
+  },
   "css/css-masking/clip-path/clip-path-svg-invalidate.html": {
     "reftest": "PASS"
   },
@@ -1029,6 +1062,9 @@
     "reftest": "PASS"
   },
   "css/css-masking/clip-path/clip-path-svg-text-font-loading.html": {
+    "reftest": "PASS"
+  },
+  "css/css-masking/clip-path/clip-path-svg-use-child-transform-origin.html": {
     "reftest": "PASS"
   },
   "css/css-masking/clip-path/clip-path-transform-mutated-001.html": {
@@ -1410,6 +1446,9 @@
   "css/css-masking/mask-image/mask-image-multi-layer-while-loading.tentative.html": {
     "reftest": "FAIL"
   },
+  "css/css-masking/mask-image/mask-image-on-themed-element.html": {
+    "reftest": "PASS"
+  },
   "css/css-masking/mask-image/mask-image-svg-child-will-change.html": {
     "reftest": "PASS"
   },
@@ -1665,6 +1704,9 @@
   "css/css-masking/parsing/clip-path-computed.html": {
     "total": 21
   },
+  "css/css-masking/parsing/clip-path-half-border-box-valid.html": {
+    "total": 4
+  },
   "css/css-masking/parsing/clip-path-invalid.html": {
     "total": 44
   },
@@ -1738,15 +1780,7 @@
     "total": 4
   },
   "css/css-masking/parsing/mask-shorthand.html": {
-    "total": 84,
-    "failures": {
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") no-repeat 12px\" should not set unrelated longhands": "FAIL",
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") repeat center\" should not set unrelated longhands": "FAIL",
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") repeat-x top left\" should not set unrelated longhands": "FAIL",
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") repeat-y 50% 50%\" should not set unrelated longhands": "FAIL",
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") round left 50px\" should not set unrelated longhands": "FAIL",
-      "e.style['mask'] = \"url(\\\"https://example.com/\\\") space 25px 25px\" should not set unrelated longhands": "FAIL"
-    }
+    "total": 90
   },
   "css/css-masking/parsing/mask-size-computed.html": {
     "total": 16

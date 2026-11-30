@@ -559,6 +559,27 @@
   "fetch/api/credentials/cookies.any.js#sharedworker": {
     "total": 7
   },
+  "fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js": {
+    "total": 6,
+    "failures": {
+      "Available-Dictionary is a forbidden request header name": "FAIL",
+      "Dictionary-ID is a forbidden request header name": "FAIL"
+    }
+  },
+  "fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js#dedicatedworker": {
+    "total": 6,
+    "failures": {
+      "Available-Dictionary is a forbidden request header name": "FAIL",
+      "Dictionary-ID is a forbidden request header name": "FAIL"
+    }
+  },
+  "fetch/api/headers/header-forbidden-compression-dictionary.tentative.any.js#sharedworker": {
+    "total": 6,
+    "failures": {
+      "Available-Dictionary is a forbidden request header name": "FAIL",
+      "Dictionary-ID is a forbidden request header name": "FAIL"
+    }
+  },
   "fetch/api/headers/header-setcookie.any.js": {
     "total": 24
   },

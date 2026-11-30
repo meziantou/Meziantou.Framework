@@ -330,6 +330,134 @@
   "webcodecs/audioDecoder-pcm-output.https.any.js?pcm-u8": {
     "total": 1
   },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?adts_aac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?flac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?mp3": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?mp4_aac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?opus": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_alaw": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_f32": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s16": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s24": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_s32": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_u8": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?pcm_ulaw": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?vorbis": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?adts_aac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?flac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?mp3": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?mp4_aac": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?opus": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_alaw": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_f32": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s16": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s24": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_s32": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_u8": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?pcm_ulaw": {
+    "total": 2
+  },
+  "webcodecs/audioDecoder-reconfigure.https.any.js?vorbis": {
+    "harness": "ERROR",
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
+      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
+    }
+  },
   "webcodecs/chunk-serialization.any.js": {
     "total": 3
   },
@@ -2048,6 +2176,104 @@
       "Test decoding h.264 interlaced content": "PRECONDITION_FAILED"
     }
   },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?av1": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h264_annexb": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h264_avc": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_annexb": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_hevc": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp8": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "FAIL",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "FAIL"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp9": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?av1": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?h264_annexb": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?h264_avc": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?h265_annexb": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?h265_hevc": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?vp8": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "FAIL",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "FAIL"
+    }
+  },
+  "webcodecs/videoDecoder-reconfigure.https.any.js?vp9": {
+    "total": 2,
+    "failures": {
+      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
+      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
+    }
+  },
   "webcodecs/videoFrame-alpha-discard.any.js": {
     "total": 14
   },
@@ -2068,6 +2294,12 @@
     "failures": {
       "<video> and VideoFrame constructed VideoFrame": "FAIL"
     }
+  },
+  "webcodecs/videoFrame-construction-layout.any.js": {
+    "total": 13
+  },
+  "webcodecs/videoFrame-construction-layout.any.js#dedicatedworker": {
+    "total": 13
   },
   "webcodecs/videoFrame-construction.any.js": {
     "total": 54
@@ -2115,10 +2347,10 @@
     "total": 14
   },
   "webcodecs/videoFrame-copyTo.any.js": {
-    "total": 24
+    "total": 53
   },
   "webcodecs/videoFrame-copyTo.any.js#dedicatedworker": {
-    "total": 24
+    "total": 53
   },
   "webcodecs/videoFrame-copyTo.crossOriginIsolated.https.any.js": {
     "total": 2

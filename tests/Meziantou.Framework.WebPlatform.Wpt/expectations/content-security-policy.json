@@ -1253,6 +1253,9 @@
   "content-security-policy/generic/directive-name-case-insensitive.sub.html": {
     "total": 3
   },
+  "content-security-policy/generic/domparser-document-report-only-inline-style.html": {
+    "total": 3
+  },
   "content-security-policy/generic/domparser-document-suppresses-csp-warning-for-inline-style.tentative.html": {
     "total": 1
   },

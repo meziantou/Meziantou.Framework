@@ -40,10 +40,44 @@ Each waypoint, route and track is a feature, in the order of the document:
 - The property named by [Gpx.TypePropertyName](cref:Meziantou.Framework.Geo.Gpx.TypePropertyName), `gpxType`, is
   `wpt`, `rte` or `trk`.
 - The other properties are `name`, `cmt`, `desc`, `src`, `type` and `sym` as strings, the `number` of a route or a
-  track as a `double`, and the `time` of a waypoint as a `DateTimeOffset`.
-- The `time` of each point is the [Time](cref:Meziantou.Framework.Geo.GeoPosition.Time) of its position. The other
-  data of the points of the routes and tracks, such as the heart rate of their `extensions`, is dropped. The links and
-  the other data of the waypoints are dropped too.
+  track as a `double`, the `time` of a waypoint as a `DateTimeOffset`, and the first link as `link`, `linkText` and
+  `linkType`. A waypoint also has its GPS quality: `magvar`, `geoidheight`, `sat`, `hdop`, `vdop`, `pdop`,
+  `ageofdgpsdata` and `dgpsid` as a `double`, and `fix` as a string.
+- The `time` of each point is the [Time](cref:Meziantou.Framework.Geo.GeoPosition.Time) of its position. Its other elements
+  (texts, links and GPS quality) are columns of the same names in the
+  [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) of the route or of the track.
+- The other metadata of the file are in the
+  [Properties](cref:Meziantou.Framework.Geo.GeoFeatureCollection.Properties) of the collection: `desc`, `author`, `authorEmail`,
+  `authorLink`, `copyright`, `copyrightYear`, `copyrightLicense`, `link`, `linkText`, `linkType` and `keywords` as
+  strings, and `time` as a `DateTimeOffset`.
+- Optional data that is not valid, such as an `hdop` that is not a number, is ignored. The other links and extensions
+  are dropped.
+
+## Sensors
+
+The heart rate, the cadence, the temperatures, the depth, the speed, the course and the bearing of the Garmin
+`TrackPointExtension` (versions 1 and 2), and the power that Strava and Garmin write, are columns of
+[PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData), named by the constants of
+[GeoPositionData](cref:Meziantou.Framework.Geo.GeoPositionData):
+
+<!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/GpxTests.cs;region=Geo_GpxSensors;format=md-fenced-code-block;dedent=true -->
+```csharp
+GeoFeatureCollection features;
+using (var stream = File.OpenRead("ride.gpx"))
+{
+    features = Gpx.Read(stream);
+}
+
+// A value per position of the track, in the order of its segments, null when the device recorded none
+var track = features.Single(feature => (string?)feature.Properties[Gpx.TypePropertyName] is "trk");
+var heartRates = track.PositionData!.Numbers[GeoPositionData.HeartRate];
+
+Assert.Equal(track.Geometry!.GetPositions().Count(), heartRates.Count);
+Assert.Equal(96.5, heartRates.Average());
+```
+<!-- endref -->
+
+## Times
 
 The times give the speed of a track:
 
@@ -97,8 +131,10 @@ using (var stream = File.Create("mont-blanc.gpx"))
 - As GPX requires, the waypoints come first, then the routes, then the tracks.
 - The time of a position is the `time` of its point, in UTC. A waypoint whose position has no time gets its `time`
   property.
-- The writer writes the properties the reader reads; the other properties, the identifiers and the measures are
-  dropped, as GPX has no element for them.
+- The writer writes the properties, the columns of [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) and the
+  metadata the reader reads. The sensors are written as a `TrackPointExtension` of version 2 and a `power` element. The
+  data of a position wins over the property of the same name. The values the schemas do not allow, such as a negative
+  heart rate, the other properties, the identifiers and the measures are dropped.
 - GPX has no polygons: writing a polygon, a collection or a feature without a geometry throws an `ArgumentException`.
 - [GpxWriterOptions](cref:Meziantou.Framework.Geo.GpxWriterOptions) sets the
   [Creator](cref:Meziantou.Framework.Geo.GpxWriterOptions.Creator) of the file and whether it is

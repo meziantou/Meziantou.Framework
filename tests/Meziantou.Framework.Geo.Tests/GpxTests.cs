@@ -57,10 +57,19 @@ public sealed class GpxTests
         Assert.Equal("Flag, Green", waypoint.Properties["sym"]);
         Assert.Equal("user", waypoint.Properties["type"]);
 
-        // The extensions of the track and of its points (heart rate, cadence…) are ignored; the times of the points are kept
+        Assert.Equal(["link", "linkText", "time"], features.Properties.Keys);
+        Assert.Equal("connect.garmin.com", features.Properties["link"]);
+        Assert.Equal("Garmin Connect", features.Properties["linkText"]);
+        Assert.Equal(new DateTimeOffset(2024, 6, 15, 6, 12, 3, TimeSpan.Zero), features.Properties["time"]);
+        Assert.Null(waypoint.PositionData);
+
+        // The extensions of the track are ignored; the ones of its points are the data of its positions
         var track = features[1];
         Assert.Equal(["gpxType", "name", "type"], track.Properties.Keys);
         Assert.Equal("cycling", track.Properties["type"]);
+        Assert.Equal([92.0, 101.0, null, null, null], track.PositionData!.Numbers[GeoPositionData.HeartRate]);
+        Assert.Equal([71.0, 80.0, null, null, null], track.PositionData.Numbers[GeoPositionData.Cadence]);
+        Assert.Equal([18.0, 18.0, null, null, null], track.PositionData.Numbers[GeoPositionData.Temperature]);
         var segments = Assert.IsType<GeoMultiLineString>(track.Geometry).LineStrings;
         Assert.Equal([3, 2], segments.Select(segment => segment.Positions.Count));
         Assert.Equal(new GeoPosition(5.72449999954551458358764648437, 45.18850000016391277313232421875, 212.39999389648438) { Time = new DateTimeOffset(2024, 6, 15, 6, 12, 3, TimeSpan.Zero) }, segments[0].Positions[0]);
@@ -89,12 +98,18 @@ public sealed class GpxTests
         var features = ReadTestData("gpx10.gpx");
         Assert.Equal("Boston Freedom Trail", features.Name);
         Assert.Equal(["wpt", "wpt", "rte", "trk"], features.Select(feature => feature.Properties[Gpx.TypePropertyName]));
-        Assert.Equal(["gpxType", "time", "name", "cmt", "desc", "sym", "type"], features[0].Properties.Keys);
+        Assert.Equal(["gpxType", "time", "name", "cmt", "desc", "sym", "type", "link", "linkText"], features[0].Properties.Keys);
         Assert.Equal(new GeoPosition(-71.063353, 42.355001, 12.192) { Time = new DateTimeOffset(2002, 2, 10, 21, 1, 29, TimeSpan.Zero) }, Assert.IsType<GeoPoint>(features[0].Geometry).Position);
         Assert.Equal("Park", features[0].Properties["sym"]);
         Assert.Equal(["gpxType", "name", "desc", "number"], features[2].Properties.Keys);
         Assert.Equal(1.0, features[2].Properties["number"]);
         Assert.Equal([new GeoPosition(-71.063353, 42.355001, 12.192), new(-71.0622, 42.3578, 16.764), new(-71.06027, 42.35834)], Assert.IsType<GeoLineString>(features[2].Geometry).Positions);
+        Assert.Equal("http://www.cityofboston.gov/parks/", features[0].Properties["link"]);
+        Assert.Equal("Boston Common", features[0].Properties["linkText"]);
+        Assert.Equal(["BOSTCOMMON", "PARKSTCH", "OLDCORNER"], features[2].PositionData!.Texts["name"]);
+        Assert.Equal(["desc", "time"], features.Properties.Keys);
+        Assert.Equal([1.3, null], features[3].PositionData!.Numbers[GeoPositionData.Speed]);
+        Assert.Equal([12.5, null], features[3].PositionData!.Numbers[GeoPositionData.Course]);
         Assert.Equal(2.0, features[3].Properties["number"]);
         Assert.Equal(
             [new GeoPosition(-71.063353, 42.355001, 12.192) { Time = new DateTimeOffset(2002, 2, 27, 17, 18, 33, TimeSpan.Zero) }, new(-71.0622, 42.3578, 16.764) { Time = new DateTimeOffset(2002, 2, 27, 17, 25, 10, TimeSpan.Zero) }],
@@ -110,7 +125,7 @@ public sealed class GpxTests
               <wpt lat="-90" lon="180"><ele> </ele><time>2024-01-02T03:04:05</time><name><![CDATA[A & B]]></name></wpt>
               <wpt lat="1e1" lon="-0.5"/>
               <rte/>
-              <trk><trkseg/><trkseg><trkpt lat="1" lon="2"><name>ignored</name></trkpt></trkseg></trk>
+              <trk><trkseg/><trkseg><trkpt lat="1" lon="2"><name>kept</name></trkpt></trkseg></trk>
               <unknown><wpt lat="5" lon="5"/></unknown>
             </gpx>
             """);
@@ -192,10 +207,12 @@ public sealed class GpxTests
             var copy = Gpx.Parse(gpx);
             Assert.Equal(gpx, Gpx.Format(copy));
             Assert.Equal(features.Name, copy.Name);
+            Assert.Equal(features.Properties.OrderBy(property => property.Key, StringComparer.Ordinal), copy.Properties.OrderBy(property => property.Key, StringComparer.Ordinal));
             Assert.Equal(features.Select(feature => feature.Geometry?.Type), copy.Select(feature => feature.Geometry?.Type));
             Assert.Equal(features.SelectMany(feature => feature.Geometry!.GetPositions()), copy.SelectMany(feature => feature.Geometry!.GetPositions()));
             for (var i = 0; i < features.Count; i++)
             {
+                AssertData(features[i].PositionData, copy[i].PositionData);
                 Assert.Equal(features[i].Properties.OrderBy(property => property.Key, StringComparer.Ordinal), copy[i].Properties.OrderBy(property => property.Key, StringComparer.Ordinal));
             }
         }
@@ -344,5 +361,193 @@ public sealed class GpxTests
         // one as several bytes, past the bytes read so far
         var document = "<?xml version=\"1.0"u8.ToArray().Concat(Enumerable.Repeat((byte)0xFF, 141)).Concat("\" encoding=\"UTF-8\"?>\n<a>"u8.ToArray()).Concat(Enumerable.Repeat((byte)'a', 80)).ToArray();
         Assert.Throws<FormatException>(() => Gpx.Read(new MemoryStream(document)));
+    }
+
+    private static void AssertData(GeoPositionData? expected, GeoPositionData? actual)
+    {
+        Assert.Equal(expected?.Numbers.Keys.Order(StringComparer.Ordinal), actual?.Numbers.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(expected?.Texts.Keys.Order(StringComparer.Ordinal), actual?.Texts.Keys.Order(StringComparer.Ordinal));
+        foreach (var (name, values) in expected?.Numbers ?? new Dictionary<string, IReadOnlyList<double?>>(StringComparer.Ordinal))
+        {
+            Assert.Equal(values, actual!.Numbers[name]);
+        }
+
+        foreach (var (name, values) in expected?.Texts ?? new Dictionary<string, IReadOnlyList<string?>>(StringComparer.Ordinal))
+        {
+            Assert.Equal(values, actual!.Texts[name]);
+        }
+    }
+
+    [Fact]
+    public void RoundTrip_EveryElement()
+    {
+        // Every element the reader keeps, in the order of the schemas, as the writer writes it
+        const string PointData = "<magvar>1.5</magvar><geoidheight>-2.5</geoidheight><name>N</name><cmt>C</cmt><desc>D</desc><src>S</src><link href=\"L\"><text>T</text><type>t</type></link><sym>Y</sym><type>P</type><fix>3d</fix><sat>8</sat><hdop>1</hdop><vdop>2</vdop><pdop>3</pdop><ageofdgpsdata>4</ageofdgpsdata><dgpsid>5</dgpsid>"
+            + "<extensions><power>250.5</power><gpxtpx:TrackPointExtension><gpxtpx:atemp>-1.5</gpxtpx:atemp><gpxtpx:wtemp>12</gpxtpx:wtemp><gpxtpx:depth>3</gpxtpx:depth><gpxtpx:hr>120</gpxtpx:hr><gpxtpx:cad>80</gpxtpx:cad><gpxtpx:speed>2.5</gpxtpx:speed><gpxtpx:course>90</gpxtpx:course><gpxtpx:bearing>360</gpxtpx:bearing></gpxtpx:TrackPointExtension></extensions>";
+        const string Document = "<?xml version=\"1.0\" encoding=\"utf-8\"?><gpx version=\"1.1\" creator=\"Meziantou.Framework.Geo\" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
+            + "<metadata><name>N</name><desc>D</desc><author><name>A</name><email id=\"a.b\" domain=\"example.com\" /><link href=\"AL\" /></author><copyright author=\"C\"><year>2024</year><license>CL</license></copyright><link href=\"L\"><text>T</text><type>t</type></link><time>2024-01-02T03:04:05Z</time><keywords>a, b</keywords></metadata>"
+            + "<wpt lat=\"1\" lon=\"2\">" + PointData + "</wpt>"
+            + "<rte><link href=\"R\" /><number>1</number><rtept lat=\"1\" lon=\"2\">" + PointData + "</rtept><rtept lat=\"3\" lon=\"4\" /></rte>"
+            + "<trk><link href=\"K\"><text>T</text></link><trkseg><trkpt lat=\"1\" lon=\"2\" /></trkseg><trkseg /><trkseg><trkpt lat=\"3\" lon=\"4\"><ele>5</ele><time>2024-01-02T03:04:05Z</time>" + PointData + "</trkpt></trkseg></trk></gpx>";
+
+        var features = Gpx.Parse(Document);
+        Assert.Equal(Document, Gpx.Format(features));
+        Assert.Equal("a.b@example.com", features.Properties["authorEmail"]);
+
+        // The values of a waypoint are its properties, except the sensors
+        Assert.Equal(1.5, features[0].Properties["magvar"]);
+        Assert.Equal("3d", features[0].Properties["fix"]);
+        Assert.Equal(120, features[0].PositionData!.GetNumber(GeoPositionData.HeartRate, 0));
+        Assert.Empty(features[0].PositionData!.Texts);
+        Assert.Equal([1.0, null], features[1].PositionData!.Numbers["hdop"]);
+        Assert.Equal([null, "L"], features[2].PositionData!.Texts["link"]);
+    }
+
+    [Fact]
+    public void Parse_Extensions()
+    {
+        // The elements are found by their namespace, whatever the prefix
+        var features = Gpx.Parse("""
+            <gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:a="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" xmlns:b="http://www.garmin.com/xmlschemas/TrackPointExtension/v2" xmlns:c="http://www.garmin.com/xmlschemas/PowerExtension/v1" xmlns:gpxtpx="urn:other">
+            <trk><trkseg>
+            <trkpt lat="1" lon="1"><extensions><a:TrackPointExtension><a:hr>1</a:hr><b:cad>1</b:cad></a:TrackPointExtension><power>2</power></extensions></trkpt>
+            <trkpt lat="1" lon="1"><extensions><b:TrackPointExtension><b:hr>3</b:hr></b:TrackPointExtension><c:PowerInWatts>4</c:PowerInWatts></extensions></trkpt>
+            <trkpt lat="1" lon="1"><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>5</gpxtpx:hr></gpxtpx:TrackPointExtension><gpxtpx:power>6</gpxtpx:power></extensions></trkpt>
+            </trkseg></trk></gpx>
+            """);
+        var data = Assert.Single(features).PositionData!;
+        Assert.Equal([1.0, 3.0, null], data.Numbers[GeoPositionData.HeartRate]);
+        Assert.Equal([2.0, 4.0, null], data.Numbers[GeoPositionData.Power]);
+        Assert.HasCount(2, data.Numbers);
+    }
+
+    [Fact]
+    public void Parse_InvalidOptionalData()
+    {
+        // The data that older versions ignored cannot make a document invalid
+        var features = Gpx.Parse("""
+            <gpx xmlns:a="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+            <desc><b/></desc><time>yesterday</time><urlname>no url</urlname><email>nobody</email><author><email/><link/></author><copyright/><link/>
+            <trk><link><text>no reference</text></link><trkseg><trkpt lat="1" lon="1"><hdop>bad</hdop><sat>NaN</sat><name><b>bold</b></name><link/><speed/><extensions><a:TrackPointExtension><a:hr>-</a:hr><a:cad><b/></a:cad></a:TrackPointExtension><power>x</power></extensions></trkpt></trkseg></trk></gpx>
+            """);
+        Assert.Equal(["gpxType"], Assert.Single(features).Properties.Keys);
+        Assert.Null(features[0].PositionData);
+        Assert.Equal(["authorEmail"], features.Properties.Keys);
+    }
+
+    [Fact]
+    public void Format_BlankText()
+    {
+        // Fuzz regression: a text of white space only is read back as an empty one
+        var gpx = Gpx.Format(Gpx.Parse("<gpx><wpt lat='1' lon='2'><name><![CDATA[ ]]></name></wpt></gpx>"));
+        Assert.Contains("<name />", gpx);
+        Assert.Equal(gpx, Gpx.Format(Gpx.Parse(gpx)));
+    }
+
+    [Fact]
+    public void Parse_Gpx10Metadata()
+    {
+        var features = Gpx.Parse("<gpx><author>Someone</author><email>a@b.c</email><urlname>Site</urlname><url>http://example.com</url><keywords>a</keywords></gpx>");
+        Assert.Equal("Someone", features.Properties["author"]);
+        Assert.Equal("a@b.c", features.Properties["authorEmail"]);
+        Assert.Equal("Site", features.Properties["linkText"]);
+        Assert.Equal("http://example.com", features.Properties["link"]);
+        Assert.Contains("""<author><name>Someone</name><email id="a" domain="b.c" /></author>""", Gpx.Format(features));
+    }
+
+    [Fact]
+    public void Format_PositionData()
+    {
+        // The data follows the positions of the multi-geometries that are split, and wins over the properties
+        GeoPositionData data = new([new(GeoPositionData.HeartRate, [100, 101.5, null])], [new("name", ["A", null, "C"])]);
+        var line = new GeoMultiLineString([new GeoLineString([new(1, 1)]), new GeoLineString([new(2, 2), new(3, 3)])]);
+        GeoFeatureCollection features =
+        [
+            new GeoFeature(line, new Dictionary<string, object?>(StringComparer.Ordinal) { [Gpx.TypePropertyName] = "rte" }) { PositionData = data },
+            new GeoFeature(new GeoMultiPoint([new(1, 1), new(2, 2), new(3, 3)]), new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = "P" }) { PositionData = data },
+        ];
+        var copy = Gpx.Parse(Gpx.Format(features));
+        Assert.Equal(["A", "P", "C"], copy.Take(3).Select(feature => feature.Properties["name"]));
+        Assert.Equal([100.0, 102.0, null], copy.Take(3).Select(feature => feature.PositionData?.GetNumber(GeoPositionData.HeartRate, 0)));
+        Assert.Equal(["A"], copy[3].PositionData!.Texts["name"]);
+        Assert.Equal([102.0, null], copy[4].PositionData!.Numbers[GeoPositionData.HeartRate]);
+        Assert.Equal([null, "C"], copy[4].PositionData!.Texts["name"]);
+    }
+
+    [Theory]
+    [InlineData(GeoPositionData.HeartRate, 0)]
+    [InlineData(GeoPositionData.HeartRate, 256)]
+    [InlineData(GeoPositionData.Cadence, -1)]
+    [InlineData(GeoPositionData.Course, 361)]
+    [InlineData(GeoPositionData.Power, -1)]
+    [InlineData(GeoPositionData.Speed, double.NaN)]
+    [InlineData("sat", 1.5)]
+    [InlineData("dgpsid", 1024)]
+    [InlineData("magvar", 360)]
+    [InlineData("hdop", double.PositiveInfinity)]
+    [InlineData("other", 1)]
+    public void Format_ValuesOutsideTheSchema(string name, double value)
+    {
+        var line = new GeoLineString([new(1, 2)]);
+        Assert.Equal(Gpx.Format([new GeoFeature(line)]), Gpx.Format([new GeoFeature(line) { PositionData = new([new(name, [value])]) }]));
+    }
+
+    [Fact]
+    public void PositionData_Validation()
+    {
+        Assert.Throws<ArgumentException>("numbers", () => new GeoPositionData(numbers: null));
+        Assert.Throws<ArgumentException>("numbers", () => new GeoPositionData([new("a", [1]), new("b", [1, 2])]));
+        Assert.Throws<ArgumentException>("texts", () => new GeoPositionData([new("a", [1])], [new("a", ["x"])]));
+        Assert.Throws<ArgumentException>("texts", () => new GeoPositionData([new("a", [1])], [new("b", ["x", "y"])]));
+        GeoPositionData data = new([new("a", [1, null])]);
+        Assert.Equal(2, data.Count);
+        Assert.Null(data.GetNumber("a", 1));
+        Assert.Null(data.GetNumber("b", 1));
+        Assert.Null(data.GetText("a", 1));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => data.GetNumber("a", 2));
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => data.GetText("a", -1));
+        Assert.Throws<ArgumentException>("value", () => new GeoFeature(new GeoPoint(new(1, 2))) { PositionData = data });
+        Assert.Throws<ArgumentException>("value", () => new GeoFeature(geometry: null) { PositionData = data });
+        Assert.Same(data, new GeoFeature(new GeoLineString([new(1, 2), new(3, 4)])) { PositionData = data }.PositionData);
+    }
+
+    [Fact]
+    public void Sensors_Example()
+    {
+        File.Copy(GetTestDataPath("garmin.gpx"), "ride.gpx", overwrite: true);
+
+        #region Geo_GpxSensors
+        GeoFeatureCollection features;
+        using (var stream = File.OpenRead("ride.gpx"))
+        {
+            features = Gpx.Read(stream);
+        }
+
+        // A value per position of the track, in the order of its segments, null when the device recorded none
+        var track = features.Single(feature => (string?)feature.Properties[Gpx.TypePropertyName] is "trk");
+        var heartRates = track.PositionData!.Numbers[GeoPositionData.HeartRate];
+
+        Assert.Equal(track.Geometry!.GetPositions().Count(), heartRates.Count);
+        Assert.Equal(96.5, heartRates.Average());
+        #endregion
+    }
+
+    [Fact]
+    public void PositionData_Example()
+    {
+        #region Geo_PositionData
+        // A column per kind of data, with a value or null per position
+        var ride = new GeoFeature(new GeoLineString([new(5.72, 45.18), new(5.73, 45.19)]))
+        {
+            PositionData = new GeoPositionData(
+            [
+                new(GeoPositionData.HeartRate, [92, 101]),
+                new(GeoPositionData.Power, [210, null]),
+            ]),
+        };
+
+        Assert.Equal(101, ride.PositionData.GetNumber(GeoPositionData.HeartRate, index: 1));
+        Assert.Null(ride.PositionData.GetNumber(GeoPositionData.Power, index: 1));
+        #endregion
     }
 }

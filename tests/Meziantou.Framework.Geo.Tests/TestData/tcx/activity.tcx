@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Activities>
+    <Activity Sport="Biking">
+      <Id>2024-06-15T06:12:03.000Z</Id>
+      <Lap StartTime="2024-06-15T06:12:03.000Z">
+        <TotalTimeSeconds>10.0</TotalTimeSeconds>
+        <DistanceMeters>250.5</DistanceMeters>
+        <Calories>12</Calories>
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+        <Track>
+          <Trackpoint>
+            <Time>2024-06-15T06:12:03.000Z</Time>
+            <Position>
+              <LatitudeDegrees>45.1885</LatitudeDegrees>
+              <LongitudeDegrees>5.7245</LongitudeDegrees>
+            </Position>
+            <AltitudeMeters>212.4</AltitudeMeters>
+            <DistanceMeters>0.0</DistanceMeters>
+            <HeartRateBpm>
+              <Value>92</Value>
+            </HeartRateBpm>
+            <Cadence>71</Cadence>
+            <Extensions>
+              <ns3:TPX>
+                <ns3:Speed>5.25</ns3:Speed>
+                <ns3:Watts>210</ns3:Watts>
+              </ns3:TPX>
+            </Extensions>
+          </Trackpoint>
+          <Trackpoint>
+            <Time>2024-06-15T06:12:05.000Z</Time>
+            <HeartRateBpm>
+              <Value>95</Value>
+            </HeartRateBpm>
+          </Trackpoint>
+          <Trackpoint>
+            <Time>2024-06-15T06:12:08.000Z</Time>
+            <Position>
+              <LatitudeDegrees>45.1891</LatitudeDegrees>
+              <LongitudeDegrees>5.7257</LongitudeDegrees>
+            </Position>
+            <Extensions>
+              <ns3:TPX>
+                <ns3:RunCadence>85</ns3:RunCadence>
+              </ns3:TPX>
+            </Extensions>
+          </Trackpoint>
+        </Track>
+      </Lap>
+      <Lap StartTime="2024-06-15T06:20:41.000Z">
+        <Track>
+          <Trackpoint>
+            <Time>2024-06-15T08:20:41+02:00</Time>
+            <Position>
+              <LatitudeDegrees>45.1925</LatitudeDegrees>
+              <LongitudeDegrees>5.7311</LongitudeDegrees>
+            </Position>
+          </Trackpoint>
+        </Track>
+        <Track />
+      </Lap>
+      <Notes>Morning ride</Notes>
+      <Creator>
+        <Name>Device</Name>
+      </Creator>
+    </Activity>
+    <MultiSportSession>
+      <Id>2024-06-16T06:00:00Z</Id>
+      <FirstSport>
+        <Activity Sport="Running">
+          <Id>2024-06-16T06:00:00Z</Id>
+          <Lap StartTime="2024-06-16T06:00:00Z">
+            <Track>
+              <Trackpoint>
+                <Time>2024-06-16T06:00:00Z</Time>
+                <Position>
+                  <LatitudeDegrees>1</LatitudeDegrees>
+                  <LongitudeDegrees>2</LongitudeDegrees>
+                </Position>
+              </Trackpoint>
+            </Track>
+          </Lap>
+        </Activity>
+      </FirstSport>
+      <NextSport>
+        <Activity Sport="Other">
+          <Id>indoor</Id>
+          <Lap>
+            <Track>
+              <Trackpoint>
+                <Time>2024-06-16T07:00:00Z</Time>
+              </Trackpoint>
+            </Track>
+          </Lap>
+        </Activity>
+      </NextSport>
+    </MultiSportSession>
+  </Activities>
+</TrainingCenterDatabase>

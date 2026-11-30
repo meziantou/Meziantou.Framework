@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using Meziantou.Framework.Geo.Internals;
+using static Meziantou.Framework.Geo.Internals.XmlElementReader;
 
 namespace Meziantou.Framework.Geo;
 
@@ -20,11 +21,22 @@ namespace Meziantou.Framework.Geo;
 /// The properties of a feature are the <see cref="TypePropertyName"/> property, <c>wpt</c>, <c>rte</c> or <c>trk</c>,
 /// and the elements <c>name</c>, <c>cmt</c>, <c>desc</c>, <c>src</c> and <c>type</c> as a <see cref="string"/>, the
 /// <c>sym</c> of a waypoint as a <see cref="string"/>, the <c>number</c> of a route or a track as a <see cref="double"/>,
-/// and the <c>time</c> of a waypoint as a <see cref="DateTimeOffset"/>, also kept as the time of its position. The other
-/// elements are ignored: <c>link</c> (<c>url</c> in GPX 1.0), <c>extensions</c> (such as the heart rate or the cadence of
-/// a Garmin device), the other data of a waypoint (<c>magvar</c>, <c>fix</c>, <c>hdop</c>…), the metadata other than its
-/// name, and every element of the points of the routes and tracks except <c>ele</c> and <c>time</c>. The features have no
-/// <see cref="GeoFeature.Id"/>.
+/// the <c>time</c> of a waypoint as a <see cref="DateTimeOffset"/>, also kept as the time of its position, and the first
+/// <c>link</c> as the <c>link</c>, <c>linkText</c> and <c>linkType</c> properties (<c>url</c> and <c>urlname</c> in
+/// GPX 1.0). A waypoint also has its <c>magvar</c>, <c>geoidheight</c>, <c>sat</c>, <c>hdop</c>, <c>vdop</c>,
+/// <c>pdop</c>, <c>ageofdgpsdata</c> and <c>dgpsid</c> as a <see cref="double"/>, and its <c>fix</c> as a
+/// <see cref="string"/>. The features have no <see cref="GeoFeature.Id"/>.
+/// </para>
+/// <para>
+/// The same elements of the points of the routes and tracks are the columns of <see cref="GeoFeature.PositionData"/>. So
+/// are the sensors of the points and of the waypoints: the Garmin <c>TrackPointExtension</c> (versions 1 and 2), the
+/// <c>power</c> element and the Garmin <c>PowerInWatts</c> element, and the <c>speed</c> and the <c>course</c> of
+/// GPX 1.0, in the columns named by the constants of <see cref="GeoPositionData"/>. The metadata are the
+/// <see cref="GeoFeatureCollection.Properties"/> <c>desc</c>, <c>author</c>, <c>authorEmail</c>, <c>authorLink</c>,
+/// <c>copyright</c>, <c>copyrightYear</c>, <c>copyrightLicense</c>, <c>link</c>, <c>linkText</c>, <c>linkType</c>,
+/// <c>keywords</c> (strings) and <c>time</c> (a <see cref="DateTimeOffset"/>). The links, the metadata, the sensors, the
+/// quality data and the texts of the points are ignored when they are not valid. The other extensions and the other links
+/// are ignored.
 /// </para>
 /// <para>
 /// The writer writes GPX 1.1. A <see cref="GeoPoint"/> is a <c>wpt</c>, a <see cref="GeoMultiPoint"/> is one <c>wpt</c>
@@ -36,8 +48,10 @@ namespace Meziantou.Framework.Geo;
 /// writes the properties named after the elements the reader reads, as their text; the <c>time</c> property of a
 /// waypoint whose position has no time is written in UTC when it is a <see cref="DateTimeOffset"/>, a
 /// <see cref="DateTime"/> or a text that is a date, and the <c>number</c> when it is a non-negative integer. The
-/// measures are not written. The other properties and the identifiers are not
-/// written, as GPX has no element for them.
+/// data of a position wins over the property of a waypoint. The sensors are written as a <c>TrackPointExtension</c> of
+/// version 2 and a <c>power</c> element, and <see cref="GeoFeatureCollection.Properties"/> as the metadata. The values that
+/// the schemas do not allow, such as a negative heart rate, the measures, the other properties and columns, and the
+/// identifiers are not written.
 /// </para>
 /// </remarks>
 public static class Gpx
@@ -45,7 +59,24 @@ public static class Gpx
     /// <summary>The name of the property that holds the GPX element of a feature: <c>wpt</c>, <c>rte</c> or <c>trk</c>.</summary>
     public const string TypePropertyName = "gpxType";
 
+    private const string TrackPointExtension1Namespace = "http://www.garmin.com/xmlschemas/TrackPointExtension/v1";
+    private const string TrackPointExtension2Namespace = "http://www.garmin.com/xmlschemas/TrackPointExtension/v2";
+    private const string TrackPointExtensionPrefix = "gpxtpx";
+    private const string PowerExtensionNamespace = "http://www.garmin.com/xmlschemas/PowerExtension/v1";
     private const string Gpx11Namespace = "http://www.topografix.com/GPX/1/1";
+
+    // The elements of a TrackPointExtension, in the order of the schema
+    private static readonly (string Element, string Column)[] Sensors =
+    [
+        ("atemp", GeoPositionData.Temperature),
+        ("wtemp", GeoPositionData.WaterTemperature),
+        ("depth", GeoPositionData.Depth),
+        ("hr", GeoPositionData.HeartRate),
+        ("cad", GeoPositionData.Cadence),
+        ("speed", GeoPositionData.Speed),
+        ("course", GeoPositionData.Course),
+        ("bearing", GeoPositionData.Bearing),
+    ];
 
     /// <summary>Reads the waypoints, routes and tracks of a GPX document.</summary>
     /// <param name="gpx">The GPX text.</param>
@@ -55,7 +86,7 @@ public static class Gpx
     {
         ArgumentNullException.ThrowIfNull(gpx);
         using var textReader = new StringReader(gpx);
-        using var reader = XmlReader.Create(textReader, CreateReaderSettings());
+        using var reader = XmlReader.Create(textReader, XmlElementReader.CreateSettings());
         return ReadDocument(reader);
     }
 
@@ -67,7 +98,7 @@ public static class Gpx
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        using (var reader = XmlStreamReader.Open(stream, CreateReaderSettings(), "The document is not valid XML: "))
+        using (var reader = XmlStreamReader.Open(stream, XmlElementReader.CreateSettings(), "The document is not valid XML: "))
         {
             return ReadDocument(reader);
         }
@@ -98,8 +129,9 @@ public static class Gpx
         options ??= new GpxWriterOptions();
 
         // Sort the features before writing anything, so an invalid feature leaves the stream untouched
-        var waypoints = new List<(GeoPosition Position, GeoFeature Feature)>();
-        var routes = new List<(GeoLineString Line, GeoFeature Feature)>();
+        // The offset is the index of the first position in the data of the positions of the feature
+        var waypoints = new List<(GeoPosition Position, GeoFeature Feature, int Offset)>();
+        var routes = new List<(GeoLineString Line, GeoFeature Feature, int Offset)>();
         var tracks = new List<(IReadOnlyList<GeoLineString> Segments, GeoFeature Feature)>();
         foreach (var feature in features)
         {
@@ -107,19 +139,25 @@ public static class Gpx
             switch (feature.Geometry)
             {
                 case GeoPoint point:
-                    waypoints.Add((point.Position, feature));
+                    waypoints.Add((point.Position, feature, 0));
                     break;
                 case GeoMultiPoint multiPoint:
-                    waypoints.AddRange(multiPoint.Positions.Select(position => (position, feature)));
+                    waypoints.AddRange(multiPoint.Positions.Select((position, index) => (position, feature, index)));
                     break;
                 case GeoLineString line when type is "trk":
                     tracks.Add(([line], feature));
                     break;
                 case GeoLineString line:
-                    routes.Add((line, feature));
+                    routes.Add((line, feature, 0));
                     break;
                 case GeoMultiLineString multiLine when type is "rte":
-                    routes.AddRange(multiLine.LineStrings.Select(line => (line, feature)));
+                    var offset = 0;
+                    foreach (var route in multiLine.LineStrings)
+                    {
+                        routes.Add((route, feature, offset));
+                        offset += route.Positions.Count;
+                    }
+
                     break;
                 case GeoMultiLineString multiLine:
                     tracks.Add((multiLine.LineStrings, feature));
@@ -142,25 +180,24 @@ public static class Gpx
         writer.WriteStartElement("gpx", Gpx11Namespace);
         writer.WriteAttributeString("version", "1.1");
         writer.WriteAttributeString("creator", options.Creator);
-        if (features.Name is not null)
+        if (features.Any(HasSensors))
         {
-            writer.WriteStartElement("metadata", Gpx11Namespace);
-            writer.WriteElementString("name", Gpx11Namespace, features.Name);
-            writer.WriteEndElement();
+            writer.WriteAttributeString("xmlns", TrackPointExtensionPrefix, ns: null, TrackPointExtension2Namespace);
         }
 
-        foreach (var (position, feature) in waypoints)
+        WriteMetadata(writer, features);
+        foreach (var (position, feature, index) in waypoints)
         {
-            WriteWaypoint(writer, position, feature.Properties);
+            WritePoint(writer, "wpt", position, feature.Properties, feature.PositionData, index);
         }
 
-        foreach (var (line, feature) in routes)
+        foreach (var (line, feature, start) in routes)
         {
             writer.WriteStartElement("rte", Gpx11Namespace);
             WriteDescription(writer, feature.Properties);
-            foreach (var position in line.Positions)
+            for (var i = 0; i < line.Positions.Count; i++)
             {
-                WritePoint(writer, "rtept", position);
+                WritePoint(writer, "rtept", line.Positions[i], properties: null, feature.PositionData, start + i);
             }
 
             writer.WriteEndElement();
@@ -170,12 +207,13 @@ public static class Gpx
         {
             writer.WriteStartElement("trk", Gpx11Namespace);
             WriteDescription(writer, feature.Properties);
+            var index = 0;
             foreach (var segment in segments)
             {
                 writer.WriteStartElement("trkseg", Gpx11Namespace);
                 foreach (var position in segment.Positions)
                 {
-                    WritePoint(writer, "trkpt", position);
+                    WritePoint(writer, "trkpt", position, properties: null, feature.PositionData, index++);
                 }
 
                 writer.WriteEndElement();
@@ -187,18 +225,6 @@ public static class Gpx
         writer.WriteEndElement();
         writer.WriteEndDocument();
     }
-
-    // The DTD is ignored rather than prohibited, so a document with a DOCTYPE is still read; it is never processed, so
-    // no entity is expanded and no external resource is loaded
-    private static XmlReaderSettings CreateReaderSettings() => new()
-    {
-        DtdProcessing = DtdProcessing.Ignore,
-        XmlResolver = null,
-        IgnoreComments = true,
-        IgnoreProcessingInstructions = true,
-        IgnoreWhitespace = true,
-        CloseInput = false,
-    };
 
     private static GeoFeatureCollection ReadDocument(XmlReader reader)
     {
@@ -223,7 +249,7 @@ public static class Gpx
                             }
                             else
                             {
-                                reader.Skip();
+                                ReadMetadata(reader, ns, collection.Properties);
                             }
                         }
 
@@ -235,8 +261,9 @@ public static class Gpx
 
                     case "wpt":
                         var properties = CreateProperties("wpt");
-                        var position = ReadPoint(reader, ns, properties);
-                        collection.Add(new GeoFeature(new GeoPoint(position), properties));
+                        var data = new GeoPositionDataBuilder();
+                        var position = ReadPoint(reader, ns, properties, data);
+                        collection.Add(new GeoFeature(new GeoPoint(position), properties) { PositionData = data.Build() });
                         break;
 
                     case "rte":
@@ -247,12 +274,13 @@ public static class Gpx
                         collection.Add(ReadTrack(reader, ns));
                         break;
 
-                    default:
-                        reader.Skip();
+                    default: // The metadata of GPX 1.0
+                        ReadMetadata(reader, ns, collection.Properties);
                         break;
                 }
             }
 
+            RemoveLinkWithoutReference(collection.Properties);
             return collection;
         }
         catch (XmlException ex)
@@ -266,12 +294,13 @@ public static class Gpx
     private static GeoFeature ReadRoute(XmlReader reader, string ns)
     {
         var properties = CreateProperties("rte");
+        var data = new GeoPositionDataBuilder();
         var positions = new List<GeoPosition>();
         for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
         {
             if (reader.NamespaceURI == ns && reader.LocalName is "rtept")
             {
-                positions.Add(ReadPoint(reader, ns, properties: null));
+                positions.Add(ReadPoint(reader, ns, properties: null, data));
             }
             else
             {
@@ -279,12 +308,14 @@ public static class Gpx
             }
         }
 
-        return new GeoFeature(new GeoLineString(positions), properties);
+        RemoveLinkWithoutReference(properties);
+        return new GeoFeature(new GeoLineString(positions), properties) { PositionData = data.Build() };
     }
 
     private static GeoFeature ReadTrack(XmlReader reader, string ns)
     {
         var properties = CreateProperties("trk");
+        var data = new GeoPositionDataBuilder();
         var segments = new List<GeoLineString>();
         for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
         {
@@ -295,7 +326,7 @@ public static class Gpx
                 {
                     if (reader.NamespaceURI == ns && reader.LocalName is "trkpt")
                     {
-                        positions.Add(ReadPoint(reader, ns, properties: null));
+                        positions.Add(ReadPoint(reader, ns, properties: null, data));
                     }
                     else
                     {
@@ -311,7 +342,8 @@ public static class Gpx
             }
         }
 
-        return new GeoFeature(new GeoMultiLineString(segments), properties);
+        RemoveLinkWithoutReference(properties);
+        return new GeoFeature(new GeoMultiLineString(segments), properties) { PositionData = data.Build() };
     }
 
     // Reads an element of a route or a track other than its points, and skips the elements that are not kept
@@ -326,20 +358,24 @@ public static class Gpx
             case "number":
                 properties["number"] = ParseNumber(reader.ReadElementContentAsString(), "number");
                 break;
+            case "link" or "url" or "urlname":
+                ReadLink(reader, ns, properties);
+                break;
             default:
                 reader.Skip();
                 break;
         }
     }
 
-    // Reads a wpt, rtept or trkpt; the properties are null for the points of a route or a track, whose data is not kept
-    private static GeoPosition ReadPoint(XmlReader reader, string ns, Dictionary<string, object?>? properties)
+    // Reads a wpt, rtept or trkpt; the properties are null for the points of a route or a track, whose values are all in the data
+    private static GeoPosition ReadPoint(XmlReader reader, string ns, Dictionary<string, object?>? properties, GeoPositionDataBuilder data)
     {
         var name = reader.LocalName;
         var latitude = ParseCoordinate(reader.GetAttribute("lat"), name, "lat", 90);
         var longitude = ParseCoordinate(reader.GetAttribute("lon"), name, "lon", 180);
         double? altitude = null;
         DateTimeOffset? time = null;
+        Dictionary<string, object?>? links = null;
         for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
         {
             switch (reader.NamespaceURI == ns ? reader.LocalName : null)
@@ -350,7 +386,7 @@ public static class Gpx
                     break;
                 case "time":
                     var timeText = reader.ReadElementContentAsString();
-                    time = string.IsNullOrWhiteSpace(timeText) ? null : ParseTime(timeText);
+                    time = string.IsNullOrWhiteSpace(timeText) ? null : ParseTime(timeText, "time");
                     if (properties is not null && time is not null)
                     {
                         properties["time"] = time;
@@ -361,92 +397,325 @@ public static class Gpx
                     var property = reader.LocalName;
                     properties[property] = reader.ReadElementContentAsString();
                     break;
+                case "name" or "cmt" or "desc" or "src" or "sym" or "type" or "fix":
+                    var textName = reader.LocalName;
+                    if (ReadOptionalText(reader) is { } textValue)
+                    {
+                        SetText(textName, textValue);
+                    }
+
+                    break;
+                case "magvar" or "geoidheight" or "sat" or "hdop" or "vdop" or "pdop" or "ageofdgpsdata" or "dgpsid":
+                    var numberName = reader.LocalName;
+                    if (ReadOptionalNumber(reader) is { } number)
+                    {
+                        if (properties is not null)
+                        {
+                            properties[numberName] = number;
+                        }
+                        else
+                        {
+                            data.Set(numberName, number);
+                        }
+                    }
+
+                    break;
+                case "link" or "url" or "urlname":
+                    ReadLink(reader, ns, links ??= new(StringComparer.Ordinal));
+                    break;
+                case "speed": // GPX 1.0
+                    data.Set(GeoPositionData.Speed, ReadOptionalNumber(reader));
+                    break;
+                case "course": // GPX 1.0
+                    data.Set(GeoPositionData.Course, ReadOptionalNumber(reader));
+                    break;
+                case "extensions":
+                    ReadExtensions(reader, ns, data);
+                    break;
                 default:
                     reader.Skip();
                     break;
             }
         }
 
-        return new GeoPosition(longitude, latitude, altitude) { Time = time };
-    }
-
-    private static double ParseCoordinate(string? text, string element, string attribute, double limit)
-    {
-        if (text is null)
-            throw new FormatException($"A '{element}' element must have a '{attribute}' attribute.");
-
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !(Math.Abs(value) <= limit))
-            throw new FormatException($"The '{attribute}' attribute of a '{element}' element must be a number from -{limit} to {limit}: '{text}'.");
-
-        return value;
-    }
-
-    private static double ParseNumber(string text, string element)
-    {
-        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
-            throw new FormatException($"The '{element}' element must be a number: '{text}'.");
-
-        return value;
-    }
-
-    private static DateTimeOffset ParseTime(string text)
-    {
-        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces, out var value))
-            throw new FormatException($"The 'time' element must be a date and a time: '{text}'.");
-
-        return value;
-    }
-
-    // Moves to the first child element of the current element, or after the element when it has none
-    private static bool MoveToFirstChild(XmlReader reader)
-    {
-        if (reader.IsEmptyElement)
+        if (links is not null)
         {
-            reader.Read();
-            return false;
+            RemoveLinkWithoutReference(links);
+            foreach (var (linkName, value) in links)
+            {
+                SetText(linkName, (string)value!);
+            }
         }
 
-        reader.Read();
-        return MoveToNextChild(reader);
+        data.MoveNext();
+        return new GeoPosition(longitude, latitude, altitude) { Time = time };
+
+        void SetText(string key, string value)
+        {
+            if (properties is not null)
+            {
+                properties[key] = value;
+            }
+            else
+            {
+                data.Set(key, value);
+            }
+        }
     }
 
-    // Moves to the next child element, or after the end of the parent element when there is none
-    private static bool MoveToNextChild(XmlReader reader)
+    private static void ReadExtensions(XmlReader reader, string ns, GeoPositionDataBuilder data)
     {
-        while (true)
+        for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
         {
-            switch (reader.NodeType)
+            switch (reader.LocalName)
             {
-                case XmlNodeType.Element:
-                    return true;
-                case XmlNodeType.EndElement:
-                    reader.Read();
-                    return false;
-                default:
-                    if (!reader.Read())
-                        throw new FormatException("The GPX document ends before the end of an element.");
+                // Several applications, such as Strava, write a power element in the namespace of GPX
+                case "power" when reader.NamespaceURI == ns || reader.NamespaceURI.Length is 0:
+                case "PowerInWatts" when reader.NamespaceURI is PowerExtensionNamespace:
+                    data.Set(GeoPositionData.Power, ReadOptionalNumber(reader));
+                    break;
 
+                case "TrackPointExtension" when reader.NamespaceURI is TrackPointExtension1Namespace or TrackPointExtension2Namespace:
+                    var extensionNamespace = reader.NamespaceURI;
+                    for (var child = MoveToFirstChild(reader); child; child = MoveToNextChild(reader))
+                    {
+                        var index = reader.NamespaceURI == extensionNamespace ? Array.FindIndex(Sensors, sensor => sensor.Element == reader.LocalName) : -1;
+                        if (index >= 0)
+                        {
+                            data.Set(Sensors[index].Column, ReadOptionalNumber(reader));
+                        }
+                        else
+                        {
+                            reader.Skip();
+                        }
+                    }
+
+                    break;
+
+                default:
+                    reader.Skip();
                     break;
             }
         }
     }
 
-    private static void WriteWaypoint(XmlWriter writer, GeoPosition position, IReadOnlyDictionary<string, object?> properties)
+    // Reads a link (GPX 1.1), a url or a urlname (GPX 1.0). The first link wins.
+    private static void ReadLink(XmlReader reader, string ns, IDictionary<string, object?> properties)
     {
-        writer.WriteStartElement("wpt", Gpx11Namespace);
-        WriteCoordinates(writer, position);
-        if (position.Time is null && properties.TryGetValue("time", out var value) && FormatTime(value) is { } time)
+        if (reader.LocalName is not "link")
         {
-            writer.WriteElementString("time", Gpx11Namespace, time);
+            var name = reader.LocalName is "url" ? "link" : "linkText";
+            if (ReadOptionalText(reader) is { } value)
+            {
+                properties.TryAdd(name, value);
+            }
+
+            return;
         }
 
-        WriteText(writer, properties, "name");
-        WriteText(writer, properties, "cmt");
-        WriteText(writer, properties, "desc");
-        WriteText(writer, properties, "src");
-        WriteText(writer, properties, "sym");
-        WriteText(writer, properties, "type");
+        var isFirst = reader.GetAttribute("href") is { } reference && properties.TryAdd("link", reference);
+        for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
+        {
+            var name = reader.NamespaceURI != ns || !isFirst ? null : reader.LocalName switch { "text" => "linkText", "type" => "linkType", _ => null };
+            if (name is null)
+            {
+                reader.Skip();
+            }
+            else if (ReadOptionalText(reader) is { } value)
+            {
+                properties.TryAdd(name, value);
+            }
+        }
+    }
+
+    // The elements of GPX 1.0 can be in any order, so a urlname without a url is only known at the end
+    private static void RemoveLinkWithoutReference(IDictionary<string, object?> properties)
+    {
+        if (!properties.ContainsKey("link"))
+        {
+            properties.Remove("linkText");
+            properties.Remove("linkType");
+        }
+    }
+
+    // Reads a child of the metadata element, or of the gpx element in GPX 1.0
+    private static void ReadMetadata(XmlReader reader, string ns, IDictionary<string, object?> properties)
+    {
+        switch (reader.NamespaceURI == ns ? reader.LocalName : null)
+        {
+            case "desc" or "keywords":
+                var name = reader.LocalName;
+                SetText(name, ReadOptionalText(reader));
+                break;
+
+            case "time":
+                if (TryParseTime(ReadOptionalText(reader), out var time))
+                {
+                    properties["time"] = time;
+                }
+
+                break;
+
+            case "author":
+                ReadAuthor(reader, ns, properties);
+                break;
+
+            case "email": // GPX 1.0
+                SetEmail(properties, ReadOptionalText(reader));
+                break;
+
+            case "copyright":
+                SetText("copyright", reader.GetAttribute("author"));
+                for (var found = MoveToFirstChild(reader); found; found = MoveToNextChild(reader))
+                {
+                    switch (reader.NamespaceURI == ns ? reader.LocalName : null)
+                    {
+                        case "year":
+                            SetText("copyrightYear", ReadOptionalText(reader));
+                            break;
+                        case "license":
+                            SetText("copyrightLicense", ReadOptionalText(reader));
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+
+                break;
+
+            case "link" or "url" or "urlname":
+                ReadLink(reader, ns, properties);
+                break;
+
+            default:
+                reader.Skip();
+                break;
+        }
+
+        void SetText(string key, string? value)
+        {
+            if (value is not null)
+            {
+                properties[key] = value;
+            }
+        }
+    }
+
+    // The author is an element with a name, an email and a link in GPX 1.1, and a text in GPX 1.0
+    private static void ReadAuthor(XmlReader reader, string ns, IDictionary<string, object?> properties)
+    {
+        var isEmpty = reader.IsEmptyElement;
+        reader.Read();
+        if (isEmpty)
+            return;
+
+        while (reader.NodeType is not XmlNodeType.EndElement)
+        {
+            if (reader.NodeType is not XmlNodeType.Element)
+            {
+                if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                {
+                    properties.TryAdd("author", reader.Value);
+                }
+
+                if (!reader.Read())
+                    throw new FormatException("The GPX document ends before the end of an element.");
+
+                continue;
+            }
+
+            switch (reader.NamespaceURI == ns ? reader.LocalName : null)
+            {
+                case "name":
+                    if (ReadOptionalText(reader) is { } name)
+                    {
+                        properties["author"] = name;
+                    }
+
+                    break;
+                case "email":
+                    SetEmail(properties, reader.GetAttribute("id") + "@" + reader.GetAttribute("domain"));
+                    reader.Skip();
+                    break;
+                case "link":
+                    if (reader.GetAttribute("href") is { } reference)
+                    {
+                        properties.TryAdd("authorLink", reference);
+                    }
+
+                    reader.Skip();
+                    break;
+                default:
+                    reader.Skip();
+                    break;
+            }
+        }
+
+        reader.Read();
+    }
+
+    private static void SetEmail(IDictionary<string, object?> properties, string? email)
+    {
+        if (email?.Contains('@', StringComparison.Ordinal) is true)
+        {
+            properties["authorEmail"] = email;
+        }
+    }
+
+    private static void WriteMetadata(XmlWriter writer, GeoFeatureCollection features)
+    {
+        var properties = features.Properties;
+        var author = GetText("author");
+        var email = GetText("authorEmail");
+        var separator = email.AsSpan().LastIndexOf('@');
+        var authorLink = GetText("authorLink");
+        var hasAuthor = author is not null || separator >= 0 || authorLink is not null;
+        var description = GetText("desc");
+        var copyright = GetText("copyright");
+        var year = GetText("copyrightYear");
+        var license = GetText("copyrightLicense");
+        var hasCopyright = copyright is not null || year is not null || license is not null;
+        var link = GetText("link");
+        var time = properties.TryGetValue("time", out var timeValue) ? FormatTime(timeValue) : null;
+        var keywords = GetText("keywords");
+        if (features.Name is null && description is null && !hasAuthor && !hasCopyright && link is null && time is null && keywords is null)
+            return;
+
+        writer.WriteStartElement("metadata", Gpx11Namespace);
+        WriteElement(writer, "name", features.Name);
+        WriteElement(writer, "desc", description);
+        if (hasAuthor)
+        {
+            writer.WriteStartElement("author", Gpx11Namespace);
+            WriteElement(writer, "name", author);
+            if (separator >= 0)
+            {
+                writer.WriteStartElement("email", Gpx11Namespace);
+                writer.WriteAttributeString("id", email![..separator]);
+                writer.WriteAttributeString("domain", email[(separator + 1)..]);
+                writer.WriteEndElement();
+            }
+
+            WriteLink(writer, authorLink, text: null, type: null);
+            writer.WriteEndElement();
+        }
+
+        if (hasCopyright)
+        {
+            writer.WriteStartElement("copyright", Gpx11Namespace);
+            writer.WriteAttributeString("author", copyright ?? "");
+            WriteElement(writer, "year", year);
+            WriteElement(writer, "license", license);
+            writer.WriteEndElement();
+        }
+
+        WriteLink(writer, link, GetText("linkText"), GetText("linkType"));
+        WriteElement(writer, "time", time);
+        WriteElement(writer, "keywords", keywords);
         writer.WriteEndElement();
+
+        string? GetText(string name) => properties.TryGetValue(name, out var value) ? GeoPropertyValue.ToText(value) : null;
     }
 
     // The elements of a route or a track before its points, in the order of the schema
@@ -456,6 +725,7 @@ public static class Gpx
         WriteText(writer, properties, "cmt");
         WriteText(writer, properties, "desc");
         WriteText(writer, properties, "src");
+        WriteLink(writer, GetPropertyText(properties, "link"), GetPropertyText(properties, "linkText"), GetPropertyText(properties, "linkType"));
         if (properties.TryGetValue("number", out var value) && FormatNumber(value) is { } number)
         {
             writer.WriteElementString("number", Gpx11Namespace, number);
@@ -464,12 +734,137 @@ public static class Gpx
         WriteText(writer, properties, "type");
     }
 
-    private static void WritePoint(XmlWriter writer, string name, GeoPosition position)
+    // Writes a wpt, rtept or trkpt, in the order of the schema; the properties are null for the points of a route or a track
+    private static void WritePoint(XmlWriter writer, string elementName, GeoPosition position, IReadOnlyDictionary<string, object?>? properties, GeoPositionData? data, int index)
     {
-        writer.WriteStartElement(name, Gpx11Namespace);
+        writer.WriteStartElement(elementName, Gpx11Namespace);
         WriteCoordinates(writer, position);
+        if (position.Time is null && properties is not null && properties.TryGetValue("time", out var value))
+        {
+            WriteElement(writer, "time", FormatTime(value));
+        }
+
+        if (properties is not null || data is not null)
+        {
+            WritePointData(writer, properties, data, index);
+        }
+
         writer.WriteEndElement();
     }
+
+    private static void WritePointData(XmlWriter writer, IReadOnlyDictionary<string, object?>? properties, GeoPositionData? data, int index)
+    {
+        WriteElement(writer, "magvar", FormatDegrees(GetNumber("magvar"), isMaximumIncluded: false));
+        WriteElement(writer, "geoidheight", FormatFinite(GetNumber("geoidheight")));
+        WriteElement(writer, "name", GetText("name"));
+        WriteElement(writer, "cmt", GetText("cmt"));
+        WriteElement(writer, "desc", GetText("desc"));
+        WriteElement(writer, "src", GetText("src"));
+
+        // The text and the type of a link belong to its reference
+        var isLinkInData = data?.GetText("link", index) is not null;
+        var linkProperties = isLinkInData ? null : properties;
+        WriteLink(writer, GetText("link"), data?.GetText("linkText", index) ?? GetPropertyText(linkProperties, "linkText"), data?.GetText("linkType", index) ?? GetPropertyText(linkProperties, "linkType"));
+        WriteElement(writer, "sym", GetText("sym"));
+        WriteElement(writer, "type", GetText("type"));
+        WriteElement(writer, "fix", GetText("fix") is "none" or "2d" or "3d" or "dgps" or "pps" ? GetText("fix") : null);
+        WriteElement(writer, "sat", FormatNumber(GetNumber("sat")));
+        WriteElement(writer, "hdop", FormatFinite(GetNumber("hdop")));
+        WriteElement(writer, "vdop", FormatFinite(GetNumber("vdop")));
+        WriteElement(writer, "pdop", FormatFinite(GetNumber("pdop")));
+        WriteElement(writer, "ageofdgpsdata", FormatFinite(GetNumber("ageofdgpsdata")));
+        WriteElement(writer, "dgpsid", GetNumber("dgpsid") is <= 1023 and var station ? FormatNumber(station) : null);
+        if (data is not null)
+        {
+            WriteExtensions(writer, data, index);
+        }
+
+        string? GetText(string name) => data?.GetText(name, index) ?? GetPropertyText(properties, name);
+
+        double? GetNumber(string name)
+        {
+            if (data?.GetNumber(name, index) is { } number)
+                return number;
+
+            if (properties is null || !properties.TryGetValue(name, out var property))
+                return null;
+
+            return GeoPropertyValue.TryGetNumber(property, out var result) ? result : null;
+        }
+    }
+
+    private static void WriteExtensions(XmlWriter writer, GeoPositionData data, int index)
+    {
+        var power = data.GetNumber(GeoPositionData.Power, index) is >= 0 and var value ? FormatFinite(value) : null;
+        var hasSensors = HasSensors(data, index);
+        if (power is null && !hasSensors)
+            return;
+
+        writer.WriteStartElement("extensions", Gpx11Namespace);
+        WriteElement(writer, "power", power);
+        if (hasSensors)
+        {
+            writer.WriteStartElement(TrackPointExtensionPrefix, "TrackPointExtension", TrackPointExtension2Namespace);
+            foreach (var (element, column) in Sensors)
+            {
+                if (FormatSensor(column, data.GetNumber(column, index)) is { } text)
+                {
+                    writer.WriteElementString(TrackPointExtensionPrefix, element, TrackPointExtension2Namespace, text);
+                }
+            }
+
+            writer.WriteEndElement();
+        }
+
+        writer.WriteEndElement();
+    }
+
+    private static bool HasSensors(GeoFeature feature)
+    {
+        if (feature.PositionData is not { } data)
+            return false;
+
+        for (var i = 0; i < data.Count; i++)
+        {
+            if (HasSensors(data, i))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasSensors(GeoPositionData data, int index)
+    {
+        foreach (var (_, column) in Sensors)
+        {
+            if (FormatSensor(column, data.GetNumber(column, index)) is not null)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The heart rate and the cadence are integers in the schema
+    private static string? FormatSensor(string column, double? value) => column switch
+    {
+        GeoPositionData.HeartRate => FormatInteger(value, 1, 255),
+        GeoPositionData.Cadence => FormatInteger(value, 0, 254),
+        GeoPositionData.Course or GeoPositionData.Bearing => FormatDegrees(value, isMaximumIncluded: true),
+        _ => FormatFinite(value),
+    };
+
+    private static string? FormatInteger(double? value, int minimum, int maximum)
+    {
+        if (value is not { } number)
+            return null;
+
+        var rounded = Math.Round(number, MidpointRounding.AwayFromZero);
+        return rounded >= minimum && rounded <= maximum ? ((int)rounded).ToString(CultureInfo.InvariantCulture) : null;
+    }
+
+    private static string? FormatDegrees(double? value, bool isMaximumIncluded) => value >= 0 && (value < 360 || (isMaximumIncluded && value <= 360)) ? FormatFinite(value) : null;
+
+    private static string? FormatFinite(double? value) => value is { } number && double.IsFinite(number) ? number.ToString("R", CultureInfo.InvariantCulture) : null;
 
     // The attributes and the ele and time elements, which come first in the schema
     private static void WriteCoordinates(XmlWriter writer, GeoPosition position)
@@ -487,13 +882,30 @@ public static class Gpx
         }
     }
 
-    private static void WriteText(XmlWriter writer, IReadOnlyDictionary<string, object?> properties, string name)
+    private static void WriteLink(XmlWriter writer, string? reference, string? text, string? type)
     {
-        if (properties.TryGetValue(name, out var value) && GeoPropertyValue.ToText(value) is { } text)
+        if (reference is null)
+            return;
+
+        writer.WriteStartElement("link", Gpx11Namespace);
+        writer.WriteAttributeString("href", reference);
+        WriteElement(writer, "text", text);
+        WriteElement(writer, "type", type);
+        writer.WriteEndElement();
+    }
+
+    private static void WriteElement(XmlWriter writer, string name, string? text)
+    {
+        if (text is not null)
         {
-            writer.WriteElementString(name, Gpx11Namespace, text);
+            // The reader ignores a text of white space only, so it is written as it is read back
+            writer.WriteElementString(name, Gpx11Namespace, text.AsSpan().ContainsAnyExcept(" \t\r\n") ? text : "");
         }
     }
+
+    private static void WriteText(XmlWriter writer, IReadOnlyDictionary<string, object?> properties, string name) => WriteElement(writer, name, GetPropertyText(properties, name));
+
+    private static string? GetPropertyText(IReadOnlyDictionary<string, object?>? properties, string name) => properties is not null && properties.TryGetValue(name, out var value) ? GeoPropertyValue.ToText(value) : null;
 
     private static string? FormatTime(object? value)
     {

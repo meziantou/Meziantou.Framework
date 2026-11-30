@@ -93,6 +93,14 @@ internal static class GeoPositionSpans
         return visitor.GetBounds();
     }
 
+    /// <summary>Gets the number of positions of a geometry.</summary>
+    public static int Count(GeoGeometry geometry)
+    {
+        var visitor = new CountVisitor();
+        Visit(geometry, ref visitor);
+        return visitor.Count;
+    }
+
     /// <summary>Gets a value that indicates whether a geometry has at least a position.</summary>
     public static bool HasPositions(GeoGeometry geometry)
     {
@@ -106,6 +114,18 @@ internal static class GeoPositionSpans
         var visitor = new DimensionsVisitor();
         Visit(geometry, ref visitor);
         return (visitor.HasAltitude, visitor.HasMeasure);
+    }
+
+    [StructLayout(LayoutKind.Auto)]
+    private struct CountVisitor : IGeoPositionSpanVisitor
+    {
+        public int Count { get; private set; }
+
+        public bool Visit(ReadOnlySpan<GeoPosition> positions)
+        {
+            Count += positions.Length;
+            return true;
+        }
     }
 
     /// <summary>Gets the smallest box that contains positions; the same comparisons as <see cref="GeoBounds.FromPositions"/>, in the same order.</summary>

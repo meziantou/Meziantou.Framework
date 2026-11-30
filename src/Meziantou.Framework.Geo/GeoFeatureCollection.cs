@@ -22,6 +22,12 @@ public sealed class GeoFeatureCollection : Collection<GeoFeature>
     public string? Name { get; set; }
 
     /// <summary>
+    /// Gets the properties of the collection, such as the author of a GPX document. Each format documents the ones it reads;
+    /// only GPX writes them.
+    /// </summary>
+    public IDictionary<string, object?> Properties { get; } = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Gets or sets the coordinate reference system of the positions, such as the one of the <c>.prj</c> file of a shapefile,
     /// or <see langword="null"/> when it is not known: the positions are then expected to be longitudes and latitudes of WGS 84.
     /// </summary>

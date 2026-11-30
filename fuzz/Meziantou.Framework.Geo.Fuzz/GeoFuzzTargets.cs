@@ -41,7 +41,8 @@ public static partial class GeoFuzzTargets
         "kml", "Document", "Folder", "Placemark", "name", "description", "ExtendedData", "Data", "value", "Schema", "SimpleField", "SchemaData", "SimpleData", "schemaUrl", "type=\"int\"", "type=\"bool\"", "Point", "LineString", "LinearRing",
         "Polygon", "outerBoundaryIs", "innerBoundaryIs", "MultiGeometry", "coordinates", "gx:Track", "gx:MultiTrack", "gx:coord", "altitudeMode", " id=\"",
         "gpx", "metadata", "wpt", "rte", "rtept", "trk", "trkseg", "trkpt", " lat=\"", " lon=\"", "ele", "time", "cmt", "desc", "src", "sym", "number", "extensions", "2024-02-29T13:45:00Z", "0001-01-01T00:00:00+14:00",
-        "9999-12-31T23:59:59-14:00",
+        "9999-12-31T23:59:59-14:00", "link", " href=\"", "text", "author", "email", " id=\"", " domain=\"", "copyright", "year", "license", "keywords", "url", "urlname", "magvar", "geoidheight", "fix", "sat", "hdop", "vdop", "pdop", "ageofdgpsdata", "dgpsid", "3d",
+        "TrackPointExtension", " xmlns=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\"", "hr", "cad", "atemp", "wtemp", "depth", "speed", "course", "bearing", "power", "PowerInWatts", " xmlns=\"http://www.garmin.com/xmlschemas/PowerExtension/v1\"",
     ];
 
     private static readonly string[] PolylineTokens = ["?", "@", "_", "~", "`", "_p~iF~ps|U_ulLnnqC_mqNvxq`@", "~~~~~~~", "??"];
@@ -72,6 +73,9 @@ public static partial class GeoFuzzTargets
         new("geo-geojson-stream", GeoJsonStreamTarget) { Seeds = GetGeoJsonStreamSeeds, Dictionary = JsonTokens },
         new("geo-shapefile-stream", ShapefileStreamTarget) { Seeds = GetShapefileStreamSeeds, Dictionary = ShapefileTokens },
         new("geo-flatgeobuf-stream", FlatGeobufStreamTarget) { Seeds = GetFlatGeobufStreamSeeds, Dictionary = FlatGeobufTokens },
+        new("geo-tcx", TcxTarget) { Seeds = GetTcxSeeds, Dictionary = TcxTokens },
+        new("geo-fit", FitTarget) { Seeds = GetFitSeeds, Dictionary = FitTokens },
+        new("geo-geojson-seq", GeoJsonSequenceTarget) { Seeds = GetGeoJsonSequenceSeeds, Dictionary = [.. JsonTokens, "\u001E", "\n"] },
         new("geo-operations", OperationsTarget) { Seeds = GetOperationsSeeds },
         new("geo-projection", ProjectionTarget) { Seeds = GetProjectionSeeds },
     ];
@@ -236,7 +240,9 @@ public static partial class GeoFuzzTargets
             return;
 
         Exercise(features);
-        AssertStable(features, collection => Gpx.Format(collection), Gpx.Parse, "GPX");
+        var gpx = AssertStable(features, collection => Gpx.Format(collection), Gpx.Parse, "GPX");
+        var reread = Gpx.Parse(gpx);
+        FuzzAssert.Equal(Describe(reread), Describe(Gpx.Parse(Gpx.Format(reread))), "The properties and the data of the positions written are not read back");
     }
 
     /// <summary>
@@ -419,6 +425,7 @@ public static partial class GeoFuzzTargets
         foreach (var feature in features)
         {
             FuzzAssert.True(feature.Properties is not null, "A feature has no property dictionary");
+            FuzzAssert.True(feature.PositionData is not { } data || data.Count == feature.Geometry?.GetPositions().Count(), "The data of the positions does not have a value per position");
             if (feature.Geometry is not null)
             {
                 Exercise(feature.Geometry);
@@ -488,15 +495,30 @@ public static partial class GeoFuzzTargets
 
         var builder = new StringBuilder();
         builder.Append("Name: ").Append(features.Name).Append('\n');
+        DescribeProperties(builder, features.Properties);
         foreach (var feature in features)
         {
             builder.Append("Feature ").Append(feature.Id).Append(": ").Append(Describe(feature.Geometry)).Append('\n');
-            foreach (var (name, value) in feature.Properties)
+            DescribeProperties(builder, feature.Properties);
+            foreach (var (name, values) in feature.PositionData?.Numbers.OrderBy(column => column.Key, StringComparer.Ordinal) ?? Enumerable.Empty<KeyValuePair<string, IReadOnlyList<double?>>>())
             {
-                builder.Append("  ").Append(name).Append(" = ").Append(FuzzAssert.Format(value is byte[] binary ? Convert.ToHexString(binary) : value is IFormattable formattable ? formattable.ToString(format: null, CultureInfo.InvariantCulture) : value?.ToString())).Append('\n');
+                builder.Append("  [").Append(name).Append("] ").AppendJoin(", ", values.Select(value => value?.ToString("R", CultureInfo.InvariantCulture) ?? "null")).Append('\n');
+            }
+
+            foreach (var (name, values) in feature.PositionData?.Texts.OrderBy(column => column.Key, StringComparer.Ordinal) ?? Enumerable.Empty<KeyValuePair<string, IReadOnlyList<string?>>>())
+            {
+                builder.Append("  [").Append(name).Append("] ").AppendJoin(", ", values.Select(FuzzAssert.Format)).Append('\n');
             }
         }
 
         return builder.ToString();
+
+        static void DescribeProperties(StringBuilder builder, IEnumerable<KeyValuePair<string, object?>> properties)
+        {
+            foreach (var (name, value) in properties)
+            {
+                builder.Append("  ").Append(name).Append(" = ").Append(FuzzAssert.Format(value is byte[] binary ? Convert.ToHexString(binary) : value is IFormattable formattable ? formattable.ToString(format: null, CultureInfo.InvariantCulture) : value?.ToString())).Append('\n');
+            }
+        }
     }
 }

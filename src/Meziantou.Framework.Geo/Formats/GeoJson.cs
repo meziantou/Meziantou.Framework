@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -174,6 +175,9 @@ public static class GeoJson
 
     // The text of a file: only the characters JSON requires are escaped, so the names in other scripts stay readable
     private static JsonWriterOptions CreateWriterOptions(GeoJsonWriterOptions options) => new() { Indented = options.Indented, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Creates a writer of JSON on a single line.</summary>
+    internal static Utf8JsonWriter CreateWriter(IBufferWriter<byte> buffer) => new(buffer, CreateWriterOptions(new GeoJsonWriterOptions()));
 
     /// <summary>Reads the features of a GeoJSON document.</summary>
     internal static GeoFeatureCollection ReadFeatures(JsonElement root)
@@ -425,40 +429,46 @@ public static class GeoJson
         writer.WriteStartArray("features");
         foreach (var feature in features)
         {
-            writer.WriteStartObject();
-            writer.WriteString("type", "Feature");
-            if (feature.Id is not null)
-            {
-                writer.WriteString("id", feature.Id);
-            }
-
-            if (options.WriteBoundingBoxes && feature.Geometry?.GetBounds() is { } featureBounds)
-            {
-                WriteBounds(writer, featureBounds);
-            }
-
-            writer.WritePropertyName("geometry");
-            if (feature.Geometry is null)
-            {
-                writer.WriteNullValue();
-            }
-            else
-            {
-                WriteGeometry(writer, feature.Geometry, options);
-            }
-
-            writer.WriteStartObject("properties");
-            foreach (var (name, value) in feature.Properties)
-            {
-                writer.WritePropertyName(name);
-                WriteValue(writer, value);
-            }
-
-            writer.WriteEndObject();
-            writer.WriteEndObject();
+            WriteFeature(writer, feature, options);
         }
 
         writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    /// <summary>Writes a feature.</summary>
+    internal static void WriteFeature(Utf8JsonWriter writer, GeoFeature feature, GeoJsonWriterOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("type", "Feature");
+        if (feature.Id is not null)
+        {
+            writer.WriteString("id", feature.Id);
+        }
+
+        if (options.WriteBoundingBoxes && feature.Geometry?.GetBounds() is { } featureBounds)
+        {
+            WriteBounds(writer, featureBounds);
+        }
+
+        writer.WritePropertyName("geometry");
+        if (feature.Geometry is null)
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            WriteGeometry(writer, feature.Geometry, options);
+        }
+
+        writer.WriteStartObject("properties");
+        foreach (var (name, value) in feature.Properties)
+        {
+            writer.WritePropertyName(name);
+            WriteValue(writer, value);
+        }
+
+        writer.WriteEndObject();
         writer.WriteEndObject();
     }
 

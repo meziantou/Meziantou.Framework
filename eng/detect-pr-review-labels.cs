@@ -13,7 +13,8 @@ using Meziantou.Framework.DependencyScanning;
 // Finds what a pull request changes that needs a closer review:
 // - dependencies: a dependency that no file of the base revision references (a version bump does not count),
 // - tests: a file of tests/ that is deleted, renamed, or modified with lines removed or changed (adding files or lines
-//   does not count).
+//   does not count),
+// - public API: a file of ref/ that is added, deleted, renamed or modified, whatever the change.
 // The pr-review-labels workflow runs it on the merge commit of the pull request with a token that can write, so it
 // must only read the files of the pull request, never run them.
 string? baseRevision = null;
@@ -25,8 +26,8 @@ for (var i = 0; i < args.Length; i++)
     {
         case "--help" or "-h":
             Console.WriteLine("Usage: dotnet run ./eng/detect-pr-review-labels.cs -- --base <revision> [--head <revision>]");
-            Console.WriteLine("Detects new dependencies and changes to existing tests between two revisions.");
-            Console.WriteLine("Writes dependencies=true|false and tests=true|false to $GITHUB_OUTPUT when it is set.");
+            Console.WriteLine("Detects new dependencies, changes to existing tests and changes to the public API between two revisions.");
+            Console.WriteLine("Writes dependencies=true|false, tests=true|false and public_api=true|false to $GITHUB_OUTPUT when it is set.");
             Console.WriteLine("Options:");
             Console.WriteLine("  --base <revision>   The revision of the target branch");
             Console.WriteLine("  --head <revision>   The revision of the pull request (default: HEAD)");
@@ -53,6 +54,7 @@ var rootPath = FullPath.CurrentDirectory().FindRequiredGitRepositoryRoot();
 var summary = new StringBuilder();
 
 var changedTests = GetChangedTests(rootPath, baseRevision, headRevision);
+var changedPublicApi = GetChangedFiles(rootPath, baseRevision, headRevision, "ref/");
 var newDependencies = await GetNewDependenciesAsync(rootPath, baseRevision, headRevision);
 
 summary.AppendLine("## Review labels");
@@ -83,20 +85,30 @@ else
     }
 }
 
+if (changedPublicApi.Count is 0)
+{
+    summary.AppendLine("- No public API changed");
+}
+else
+{
+    summary.AppendLine(CultureInfo.InvariantCulture, $"- `review:public-api`: {changedPublicApi.Count} files of ref/ changed");
+    foreach (var (status, path) in changedPublicApi)
+    {
+        summary.AppendLine($"  - {status} `{path}`");
+    }
+}
+
 Console.WriteLine(summary);
 AppendToGitHubFile("GITHUB_STEP_SUMMARY", summary.ToString());
-AppendToGitHubFile("GITHUB_OUTPUT", $"dependencies={(newDependencies.Count > 0 ? "true" : "false")}\ntests={(changedTests.Count > 0 ? "true" : "false")}\n");
+AppendToGitHubFile("GITHUB_OUTPUT", $"dependencies={(newDependencies.Count > 0 ? "true" : "false")}\ntests={(changedTests.Count > 0 ? "true" : "false")}\npublic_api={(changedPublicApi.Count > 0 ? "true" : "false")}\n");
 return 0;
 
 static List<(string Status, string Path)> GetChangedTests(FullPath rootPath, string baseRevision, string headRevision)
 {
-    // Without rename detection, a renamed file is a deleted file and an added file, so it is reported
-    string[] diffArguments = ["--no-renames", "-z", baseRevision, headRevision, "--", "tests/"];
-
     // A modified file is reported only when it loses lines: a changed line is a deleted line and an added line, while
     // appending tests to an existing file only adds lines. Git reports "-" for the line counts of a binary file.
     var filesWithDeletedLines = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var line in RunGit(rootPath, ["diff", "--numstat", .. diffArguments]).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+    foreach (var line in RunGit(rootPath, ["diff", "--numstat", .. GetDiffArguments(baseRevision, headRevision, "tests/")]).Split('\0', StringSplitOptions.RemoveEmptyEntries))
     {
         var columns = line.Split('\t', 3);
         if (columns.Length is 3 && columns[1] is not "0")
@@ -105,11 +117,9 @@ static List<(string Status, string Path)> GetChangedTests(FullPath rootPath, str
         }
     }
 
-    var parts = RunGit(rootPath, ["diff", "--name-status", .. diffArguments]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
     var result = new List<(string Status, string Path)>();
-    for (var i = 0; i + 1 < parts.Length; i += 2)
+    foreach (var (status, path) in GetChangedFiles(rootPath, baseRevision, headRevision, "tests/"))
     {
-        var (status, path) = (parts[i], parts[i + 1]);
         var isChanged = status switch
         {
             "A" => false,
@@ -125,6 +135,22 @@ static List<(string Status, string Path)> GetChangedTests(FullPath rootPath, str
 
     return result;
 }
+
+static List<(string Status, string Path)> GetChangedFiles(FullPath rootPath, string baseRevision, string headRevision, string directory)
+{
+    var parts = RunGit(rootPath, ["diff", "--name-status", .. GetDiffArguments(baseRevision, headRevision, directory)]).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    var result = new List<(string Status, string Path)>();
+    for (var i = 0; i + 1 < parts.Length; i += 2)
+    {
+        result.Add((parts[i], parts[i + 1]));
+    }
+
+    return result;
+}
+
+// Without rename detection, a renamed file is a deleted file and an added file, so it is reported
+static string[] GetDiffArguments(string baseRevision, string headRevision, string directory)
+    => ["--no-renames", "-z", baseRevision, headRevision, "--", directory];
 
 static async Task<List<NewDependency>> GetNewDependenciesAsync(FullPath rootPath, string baseRevision, string headRevision)
 {

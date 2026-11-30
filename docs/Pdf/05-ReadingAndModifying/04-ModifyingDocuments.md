@@ -213,6 +213,7 @@ var ranges = PdfBates.Apply([first, second], new PdfHeaderFooterOptions
 [PdfBatesNumbering](cref:Meziantou.Framework.Pdf.PdfBatesNumbering) has the prefix, the suffix, the number of digits and the first number; the `{bates}` token of the
 texts is the number of the page. Each [PdfBatesRange](cref:Meziantou.Framework.Pdf.PdfBatesRange) gives the first and last numbers of a document, for the index of
 the production. For one document, set [Bates](cref:Meziantou.Framework.Pdf.PdfHeaderFooterOptions.Bates) and call [AddHeaderFooter](cref:Meziantou.Framework.Pdf.PdfDocument.AddHeaderFooter).
+Numbers greater than `long.MaxValue` throw `ArgumentException` before any document changes.
 
 ## Full and incremental saves
 

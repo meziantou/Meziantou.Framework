@@ -9,9 +9,6 @@ namespace Meziantou.Framework.Pdf;
 /// </summary>
 internal static class PdfPageReferenceRemover
 {
-    private const int MaxOutlineItems = 100_000;
-    private const int MaxDepth = 64;
-
     private static readonly PdfName OpenActionName = PdfName.Create("OpenAction");
 
     public static void Remove(PdfDocument document, PdfPage page)
@@ -102,43 +99,43 @@ internal static class PdfPageReferenceRemover
         // The outline read by the document is written back when it is saved: its items are changed
         if (document.LoadedOutlines is { } outlines)
         {
-            RemoveFromOutline(outlines, page, depth: 0);
+            RemoveFromOutline(outlines, page);
             return;
         }
 
         if (document.Catalog.Get<PdfDictionary>(PdfNames.Outlines) is not { } root)
             return;
 
+        // Every item, however deep: a save writes them all, so an item skipped would keep its destination. The items are
+        // visited once, and they are objects of the file, so the walk is bounded by its size
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
-        var stack = new Stack<(PdfDictionary Node, int Depth)>();
-        stack.Push((root, 0));
-        while (stack.Count > 0 && visited.Count < MaxOutlineItems)
+        var stack = new Stack<PdfDictionary>();
+        stack.Push(root);
+        while (stack.TryPop(out var node))
         {
-            var (node, depth) = stack.Pop();
             for (var item = node.Get<PdfDictionary>(PdfNames.First); item is not null && visited.Add(item); item = item.Get<PdfDictionary>(PdfNames.Next))
             {
                 RemoveDestination(item, page.Reference);
-                if (depth < MaxDepth)
-                {
-                    stack.Push((item, depth + 1));
-                }
+                stack.Push(item);
             }
         }
     }
 
-    private static void RemoveFromOutline(PdfOutlineCollection items, PdfPage page, int depth)
+    private static void RemoveFromOutline(PdfOutlineCollection items, PdfPage page)
     {
-        if (depth > MaxDepth)
-            return;
-
-        foreach (var item in items)
+        var stack = new Stack<PdfOutlineCollection>();
+        stack.Push(items);
+        while (stack.TryPop(out var level))
         {
-            if (item.Destination?.Page == page)
+            foreach (var item in level)
             {
-                item.Destination = null;
-            }
+                if (item.Destination?.Page == page)
+                {
+                    item.Destination = null;
+                }
 
-            RemoveFromOutline(item.Children, page, depth + 1);
+                stack.Push(item.Children);
+            }
         }
     }
 }

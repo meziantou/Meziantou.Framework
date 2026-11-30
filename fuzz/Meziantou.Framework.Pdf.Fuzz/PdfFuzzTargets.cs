@@ -57,6 +57,8 @@ public static class PdfFuzzTargets
 
     private static readonly Rendering.PdfRenderOptions RenderOptions = new() { Dpi = 18, MaxOperations = 200_000, UseSystemFonts = false };
 
+    private static readonly string[] EndOfFileTokens = ["startxref", "%%EOF", "stream", "endstream", "endobj", "%", "(", ")", "\\", "<", "<<", ">", ">>", "/", "[", "]", "{", "}", "\r", "\n", " ", "0", "12", "+1", "1.5"];
+
     private static readonly string[] HeaderFooterTokens = ["{page}", "{pages}", "{label}", "{date}", "{bates}", "{{", "}}", "{", "}", "Page ", " of "];
 
     private static readonly string[] WatermarkTokens = ["DRAFT", "CONFIDENTIAL", "COPY", "TOP SECRET", " ", "€", "é", "Ā", "中", "\0", "\t", "\n", "W"];
@@ -139,6 +141,12 @@ public static class PdfFuzzTargets
         new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
         new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
         new("pdf-text-wrapping", TextWrapping) { Seeds = GetTextWrappingSeeds, Dictionary = TextWrappingTokens },
+        new("pdf-end-of-file", EndOfFile) { Seeds = GetEndOfFileSeeds, Dictionary = EndOfFileTokens },
+        new("pdf-bates", Bates) { Seeds = GetBatesSeeds },
+        new("pdf-page-labels", PageLabels) { Seeds = GetPageLabelSeeds },
+        new("pdf-remove-page", RemovePage) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
+        new("pdf-pdfa-conversion", PdfAConversion) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
+        new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens },
     ];
 
@@ -938,6 +946,280 @@ public static class PdfFuzzTargets
         }
 
         FuzzAssert.Equal(3, PdfDocument.Open(document.ToByteArray()).Pages.Count, "The stamped document lost pages");
+    }
+
+    /// <summary>
+    /// The input is a byte of padding, then PDF tokens: the end of file trailer the scanner finds, which reads the input in
+    /// chunks, is the one the tokens of the lexer give. The padding moves the tokens around the end of the first chunk.
+    /// </summary>
+    private static void EndOfFile(ReadOnlySpan<byte> data)
+    {
+        var padding = FuzzInput.ReadByte(ref data);
+        byte[] input = [.. padding == 0 ? [] : Enumerable.Repeat((byte)' ', 4096 - padding), .. data];
+
+        FuzzAssert.Equal(FindWithLexer(input), new PdfEndOfFileScanner(new MemoryPdfInput(input), 0).Find(), "The scanner and the lexer find another end of file");
+
+        static long FindWithLexer(byte[] input)
+        {
+            var lexer = new PdfLexer(input);
+            var previous = default(PdfToken);
+            while (true)
+            {
+                var token = lexer.Next();
+                if (token.Kind == PdfTokenKind.EndOfInput)
+                    return -1;
+
+                if (lexer.IsKeyword(token, "stream"u8))
+                {
+                    var streamData = lexer.Span[token.End..];
+                    var endOfStream = streamData.IndexOf("endstream"u8);
+                    var endOfObject = (endOfStream >= 0 ? streamData[..endOfStream] : streamData).IndexOf("endobj"u8);
+                    if (endOfObject < 0 && endOfStream < 0)
+                        return -1;
+
+                    lexer.Position = token.End + (endOfObject >= 0 ? endOfObject : endOfStream + "endstream".Length);
+                }
+                else if (token.Kind == PdfTokenKind.Integer && lexer.IsKeyword(previous, "startxref"u8))
+                {
+                    lexer.SkipWhitespace();
+                    if (lexer.Span[lexer.Position..].StartsWith("%%EOF"u8))
+                        return lexer.Position + 5;
+
+                    lexer.Position = token.End;
+                }
+
+                previous = token;
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetEndOfFileSeeds()
+    {
+        string[] texts =
+        [
+            "trailer << /Size 1 >> startxref 12 %%EOF", "% startxref 0 %%EOF\n startxref 1 %%EOF", "/X (startxref (0) %%EOF \\) ) startxref 1 %%EOF", "<00 startxref 0 %%EOF> startxref 1 %%EOF",
+            "1 0 obj << >> stream startxref 0 %%EOF endstream endobj startxref 1\n%%EOF", "stream startxref 0 %%EOF endobj startxref 1\n%%EOF endstream", "stream endstrendobj startxref 1 %%EOF",
+            "startxref % c\n 1 %%EO\n startxref +1 \n%%EOF", "startxref 1.5 %%EOF", "startxref",
+        ];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            foreach (byte padding in (byte[])[0, 1, 12, 30])
+            {
+                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i}-{padding}"), (byte[])[padding, .. Encoding.Latin1.GetBytes(texts[i])]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The input is a first number (its distance to the greatest one), a first and a last page, then a number of pages per
+    /// document. The Bates numbers either are rejected and leave the documents unchanged, or are contiguous.
+    /// </summary>
+    private static void Bates(ReadOnlySpan<byte> data)
+    {
+        var start = FuzzInput.ReadByte(ref data);
+        var firstPage = FuzzInput.ReadByte(ref data) % 4;
+        var lastPage = FuzzInput.ReadByte(ref data);
+        var documents = new List<PdfDocument>();
+        foreach (var count in data[..Math.Min(data.Length, 6)])
+        {
+            var document = new PdfDocument();
+            for (var i = 0; i < count % 5; i++)
+            {
+                document.Pages.Add(PdfSize.A5);
+            }
+
+            documents.Add(document);
+        }
+
+        var before = documents.Select(document => document.ToByteArray()).ToList();
+        var options = new PdfHeaderFooterOptions
+        {
+            FooterCenter = "{bates}",
+            FirstPageIndex = firstPage,
+            LastPageIndex = lastPage == 0xFF ? null : lastPage == 0xFE ? int.MinValue : lastPage % 5,
+            Bates = new PdfBatesNumbering { StartNumber = long.MaxValue - start },
+        };
+        IReadOnlyList<PdfBatesRange> ranges;
+        try
+        {
+            ranges = PdfBates.Apply(documents, options);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.True(documents.Zip(before).All(pair => pair.First.ToByteArray().AsSpan().SequenceEqual(pair.Second)), "Rejected Bates numbers changed a document");
+            return;
+        }
+
+        var expected = long.MaxValue - start;
+        FuzzAssert.Equal(documents.Count, ranges.Count, "A document has no range");
+        foreach (var range in ranges)
+        {
+            FuzzAssert.Equal(expected, range.FirstNumber, "The numbers are not contiguous");
+            FuzzAssert.True(range.LastNumber >= range.FirstNumber - 1, "A range ends before it starts");
+            expected = unchecked(range.LastNumber + 1);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetBatesSeeds()
+    {
+        yield return new FuzzSeed("one-document", (byte[])[0, 0, 0xFF, 2]);
+        yield return new FuzzSeed("last-number", (byte[])[2, 0, 0xFF, 2, 1]);
+        yield return new FuzzSeed("several-documents", (byte[])[1, 0, 0xFF, 2, 1]);
+        yield return new FuzzSeed("empty-document", (byte[])[1, 0, 0xFF, 2, 0]);
+        yield return new FuzzSeed("page-range", (byte[])[200, 1, 2, 4, 1, 3]);
+        yield return new FuzzSeed("no-page", (byte[])[200, 3, 0xFE, 4, 1, 3]);
+    }
+
+    /// <summary>
+    /// The input is changes of the pages and of their labels, three bytes each. The index and the label of each page, which
+    /// the document keeps between the changes, are those of the list of pages and of a document that just read the labels.
+    /// </summary>
+    private static void PageLabels(ReadOnlySpan<byte> data)
+    {
+        var document = new PdfDocument();
+        var pages = new List<PdfPage>();
+        for (var changes = 0; changes < 40 && data.Length > 0; changes++)
+        {
+            var kind = FuzzInput.ReadByte(ref data);
+            var first = FuzzInput.ReadByte(ref data);
+            var second = FuzzInput.ReadByte(ref data);
+            switch (kind % 7)
+            {
+                case 0 or 1:
+                    pages.Insert(first % (pages.Count + 1), document.Pages.Insert(first % (pages.Count + 1), PdfSize.A5));
+                    break;
+                case 2 when pages.Count > 0:
+                    var removed = pages[first % pages.Count];
+                    document.Pages.RemoveAt(first % pages.Count);
+                    pages.Remove(removed);
+                    FuzzAssert.True(document.Pages.IndexOf(removed) == -1 && removed.Label is null, "A removed page is in the document");
+                    break;
+                case 3 when pages.Count > 0:
+                    var moved = pages[first % pages.Count];
+                    document.Pages.Move(first % pages.Count, second % pages.Count);
+                    pages.Remove(moved);
+                    pages.Insert(second % (pages.Count + 1), moved);
+                    break;
+                case 4:
+                    document.PageLabels.Set(first % 8, new PdfPageLabel((PdfPageLabelStyle)(second % 6), prefix: second > 128 ? "P" : null, startNumber: 1 + second));
+                    break;
+                case 5:
+                    document.PageLabels.Remove(first % 8);
+                    break;
+                case 6 when document.Catalog.Get<PdfDictionary>(PdfName.Create("PageLabels"))?.Get<PdfArray>(PdfName.Create("Nums")) is { Count: > 1 } nums:
+                    // The object model: the start number of a range
+                    ((PdfDictionary)nums.GetResolved(((first % (nums.Count / 2)) * 2) + 1))[PdfName.Create("St")] = PdfInteger.Get(1 + second);
+                    break;
+            }
+
+            FuzzAssert.True(pages.Select(document.Pages.IndexOf).SequenceEqual(Enumerable.Range(0, pages.Count)), "The index of a page is not its position");
+            var fresh = new PdfPageLabelCollection(document);
+            FuzzAssert.True(pages.Select(page => page.Label).SequenceEqual(pages.Select((_, index) => fresh.GetLabel(index))), "The label of a page is not the one of the objects");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetPageLabelSeeds()
+    {
+        yield return new FuzzSeed("pages", (byte[])[0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 2, 2, 1, 0, 0, 1, 0]);
+        yield return new FuzzSeed("labels", (byte[])[0, 0, 0, 0, 1, 0, 0, 2, 0, 4, 0, 1, 4, 1, 200, 6, 1, 7, 5, 0, 0, 4, 2, 5, 3, 2, 0]);
+        yield return new FuzzSeed("letters", (byte[])[0, 0, 0, 4, 0, 4, 6, 0, 200, 4, 0, 5, 2, 0, 0]);
+    }
+
+    /// <summary>The input is a PDF file, whose first page is removed: no object of the saved document has a destination on the page.</summary>
+    private static void RemovePage(ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            var document = PdfDocument.Open(data.ToArray(), ReadOptions);
+            if (document.Pages.Count == 0)
+                return;
+
+            var removed = document.Pages[0].Reference;
+            document.Pages.RemoveAt(0);
+
+            var pending = new Stack<PdfDictionary>();
+            var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            if (document.Catalog.Get<PdfDictionary>(PdfNames.Outlines) is { } root)
+            {
+                pending.Push(root);
+            }
+
+            while (pending.TryPop(out var item))
+            {
+                if (!visited.Add(item))
+                    continue;
+
+                if (visited.Count > 1)
+                {
+                    FuzzAssert.False(item.Get<PdfArray>(PdfNames.Dest) is { Count: > 0 } destination && removed.Equals(destination[0]), "A bookmark goes to a removed page");
+                }
+
+                if (item.Get<PdfDictionary>(PdfNames.First) is { } child)
+                {
+                    pending.Push(child);
+                }
+
+                if (visited.Count > 1 && item.Get<PdfDictionary>(PdfNames.Next) is { } next)
+                {
+                    pending.Push(next);
+                }
+            }
+        }
+        catch (PdfException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The input is a PDF file, converted to PDF/A-2b: a converted document has no file associated with one of its pages
+    /// that is a file PDF/A-2 does not embed (a file that is not a PDF).
+    /// </summary>
+    private static void PdfAConversion(ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            var document = PdfDocument.Open(data.ToArray(), ReadOptions);
+            if (document.Pages.Count > 0)
+            {
+                // Only the page refers to the file
+                var stream = new PdfStream(new PdfDictionary());
+                stream.SetData("text"u8);
+                document.Pages[0].Dictionary[PdfName.Create("AF")] = new PdfArray(document.Objects.Add(new PdfDictionary { [PdfName.Create("EF")] = new PdfDictionary { [PdfNames.F] = document.Objects.Add(stream) } }));
+            }
+
+            var result = document.ConvertToPdfA(PdfAConformance.PdfA2B);
+            FuzzAssert.Equal(result.Succeeded, document.PdfAConformance == PdfAConformance.PdfA2B, "The conformance is not the result of the conversion");
+            if (document.Pages.Count > 0)
+            {
+                FuzzAssert.False(document.Pages[0].Dictionary.ContainsKey(PdfName.Create("AF")), "The page is still associated with a file that is not PDF/A");
+            }
+        }
+        catch (PdfException)
+        {
+        }
+    }
+
+    /// <summary>The input is an ICC profile: the document it is the output profile of is converted to PDF/A only when a renderer can read the profile, and it is then saved.</summary>
+    private static void PdfAOutputProfile(ReadOnlySpan<byte> data)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A5);
+        var result = document.ConvertToPdfA(PdfAConformance.PdfA2B, new PdfAConversionOptions { OutputIntentProfile = data.ToArray() });
+        if (!result.Succeeded)
+            return;
+
+        FuzzAssert.True(data.Length > 132 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(data) == data.Length && data.Slice(36, 4).SequenceEqual("acsp"u8), "An output profile that is not complete is accepted");
+        FuzzAssert.Equal(1, PdfDocument.Open(document.ToByteArray()).Catalog.Get<PdfArray>(PdfName.Create("OutputIntents"))?.Count, "The document does not have one output intent");
+    }
+
+    private static IEnumerable<FuzzSeed> GetOutputProfileSeeds()
+    {
+        var srgb = Imaging.Metadata.IccProfile.Srgb.Data.ToArray();
+        yield return new FuzzSeed("srgb", srgb);
+        yield return new FuzzSeed("gray", Imaging.Metadata.IccProfile.SrgbGray.Data.ToArray());
+        yield return new FuzzSeed("cmyk", Imaging.Metadata.IccProfile.Cgats001CompatibleCmyk.Data.ToArray());
+        yield return new FuzzSeed("truncated", srgb.AsMemory(0, srgb.Length - 4));
+        yield return new FuzzSeed("header", (byte[])[0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, .. "prtrRGB "u8]);
     }
 
     /// <summary>

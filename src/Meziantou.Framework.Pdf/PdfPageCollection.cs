@@ -26,6 +26,9 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     private readonly List<PdfPage> _pages = [];
     private readonly Dictionary<PdfReference, PdfPage> _pagesByReference = [];
 
+    // Whether the pages know their index (PdfPage.CachedIndex), which IndexOf sets again after the pages moved
+    private bool _areIndexesStale;
+
     // The pages whose /Parent is not the node of the page tree that holds them, with that node (null when the page is
     // the root of the tree), or the node itself when it is a direct object: the tree is repaired before it changes,
     // since the pages are inserted next to their parent
@@ -133,6 +136,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         var (parentReference, parent, position) = GetInsertionPoint(toIndex);
         Attach(page.Dictionary, page.Reference, parentReference, parent, position);
         _pages.Insert(toIndex, page);
+        _areIndexesStale = true;
     }
 
     /// <summary>Inserts a copy of a page of the document after it.</summary>
@@ -154,6 +158,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         var page = _pages[index];
         Detach(page);
         _pages.RemoveAt(index);
+        page.CachedIndex = -1;
+        _areIndexesStale |= index < _pages.Count;
         _pagesByReference.Remove(GetKey(page.Reference));
         PdfPageReferenceRemover.Remove(_document, page);
     }
@@ -161,7 +167,23 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// <summary>Gets the index of a page.</summary>
     /// <param name="page">The page.</param>
     /// <returns>The index, or -1 when the page is not in the document.</returns>
-    public int IndexOf(PdfPage page) => _pages.IndexOf(page);
+    public int IndexOf(PdfPage page)
+    {
+        if (page is null || page.Document != _document)
+            return -1;
+
+        if (_areIndexesStale)
+        {
+            for (var i = 0; i < _pages.Count; i++)
+            {
+                _pages[i].CachedIndex = i;
+            }
+
+            _areIndexesStale = false;
+        }
+
+        return page.CachedIndex;
+    }
 
     /// <summary>Finds the page of a page object.</summary>
     internal PdfPage? Find(PdfReference reference) => _pagesByReference.GetValueOrDefault(GetKey(reference));
@@ -192,6 +214,8 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         Attach(dictionary, reference, parentReference, parent, position);
         var page = new PdfPage(_document, reference, dictionary);
         _pages.Insert(index, page);
+        page.CachedIndex = index;
+        _areIndexesStale |= index < _pages.Count - 1;
         _pagesByReference[GetKey(reference)] = page;
         return page;
     }
@@ -460,6 +484,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
         if (reference is not null && (node.IsType(PdfNames.Page) || !node.IsType(PdfNames.Pages)) && !_pagesByReference.ContainsKey(GetKey(reference)))
         {
             var page = new PdfPage(_document, reference, node);
+            page.CachedIndex = _pages.Count;
             _pages.Add(page);
             _pagesByReference[GetKey(reference)] = page;
 

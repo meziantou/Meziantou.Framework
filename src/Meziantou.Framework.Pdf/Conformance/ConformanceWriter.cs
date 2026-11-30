@@ -500,7 +500,7 @@ internal static partial class ConformanceWriter
         if (part == 0)
             return;
 
-        var files = GetEmbeddedFiles(document);
+        var files = GetEmbeddedFiles(document, GetReachableObjects(document));
         if (part == 1)
         {
             if (files.Count > 0 || document.EmbeddedFiles.Count > 0)
@@ -550,8 +550,84 @@ internal static partial class ConformanceWriter
         }
     }
 
+    /// <summary>
+    /// Gets the files a save writes: those of the name tree of the document and of the file attachment annotations of its
+    /// pages, then those only another object refers to, such as the files associated with a page (ISO 32000-2, 14.13).
+    /// </summary>
+    private static List<PdfEmbeddedFile> GetEmbeddedFiles(PdfDocument document, List<(PdfDictionary Dictionary, PdfReference? Reference)> reachable)
+    {
+        var result = GetDocumentAndAnnotationFiles(document);
+        var visited = new HashSet<PdfDictionary>(result.Select(file => file.Dictionary), ReferenceEqualityComparer.Instance);
+        foreach (var (dictionary, reference) in reachable)
+        {
+            if (dictionary.Get<PdfDictionary>(PdfEmbeddedFile.EFName) is null)
+                continue;
+
+            var file = new PdfEmbeddedFile(document, dictionary, reference, key: null);
+            if (file.Stream is not null && visited.Add(dictionary))
+            {
+                result.Add(file);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the dictionaries the catalog leads to, those of the streams included, with the reference to them when they are indirect objects.</summary>
+    private static List<(PdfDictionary Dictionary, PdfReference? Reference)> GetReachableObjects(PdfDocument document)
+    {
+        var result = new List<(PdfDictionary Dictionary, PdfReference? Reference)>();
+        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<(PdfObject Value, PdfReference? Reference)>();
+        stack.Push((document.Catalog, null));
+        while (stack.TryPop(out var item))
+        {
+            var (value, reference) = item;
+            if (value is PdfReference target)
+            {
+                try
+                {
+                    value = PdfReference.ResolveIfReference(target);
+                    reference = target;
+                }
+                catch (PdfException)
+                {
+                    // The save reports the objects that cannot be read
+                    continue;
+                }
+            }
+
+            if (value is not (PdfDictionary or PdfArray or PdfStream) || !visited.Add(value))
+                continue;
+
+            switch (value)
+            {
+                case PdfArray array:
+                    foreach (var child in array)
+                    {
+                        stack.Push((child, null));
+                    }
+
+                    break;
+                case PdfStream stream:
+                    stack.Push((stream.Dictionary, null));
+                    break;
+                case PdfDictionary dictionary:
+                    result.Add((dictionary, reference));
+                    foreach (var (_, child) in dictionary)
+                    {
+                        stack.Push((child, null));
+                    }
+
+                    break;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Gets the files of the name tree of the document and of the file attachment annotations of its pages.</summary>
-    private static List<PdfEmbeddedFile> GetEmbeddedFiles(PdfDocument document)
+    private static List<PdfEmbeddedFile> GetDocumentAndAnnotationFiles(PdfDocument document)
     {
         var result = document.EmbeddedFiles.Where(file => file.Stream is not null).ToList();
         var visited = new HashSet<PdfDictionary>(result.Select(file => file.Dictionary), ReferenceEqualityComparer.Instance);

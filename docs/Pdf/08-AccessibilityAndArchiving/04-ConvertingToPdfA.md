@@ -44,9 +44,10 @@ document even when some requirements cannot be met: open the file again to start
   with FlateDecode.
 - **Images and graphics states**: the alternate images, the OPI entries, the PostScript XObjects and the transfer
   functions are removed, and the interpolation of the images is turned off.
-- **Embedded files**: PDF/A-2 embeds PDF/A documents only, so the other files are removed (use PDF/A-3 to keep them).
+- **Embedded files**: PDF/A-2 embeds PDF/A documents only, so the other files are removed (use PDF/A-3 to keep them),
+  with the references of the pages and of the other objects associated with them (`AF`).
   PDF/A-3 gets their missing names, MIME type (`application/octet-stream`) and relationship (`Unspecified`), and
-  associates them with the document.
+  associates them with the document, unless they are only files of one of its parts.
 - **Colors**: a document without output intent gets the sRGB one, or the profile of
   [OutputIntentProfile](cref:Meziantou.Framework.Pdf.PdfAConversionOptions.OutputIntentProfile). When the output intent is not RGB, an sRGB `DefaultRGB` color space gives DeviceRGB its
   meaning.
@@ -62,6 +63,8 @@ The conversion reports these, and does not set the level:
   the library has no substitute for it. Embed it with the tool that made the document.
 - DeviceCMYK without a CMYK output intent: pass the profile of the printing condition in
   [OutputIntentProfile](cref:Meziantou.Framework.Pdf.PdfAConversionOptions.OutputIntentProfile).
+- An output profile that is not a valid ICC profile, such as a truncated one, in
+  [OutputIntentProfile](cref:Meziantou.Framework.Pdf.PdfAConversionOptions.OutputIntentProfile) or in the document.
 - An annotation without appearance that the library cannot draw, such as a note or a stamp: remove it.
 - For the levels u and a, text whose font gives no Unicode value: convert to the level b.
 - A stream whose data is in an external file, or encoded with LZW data that cannot be decoded.

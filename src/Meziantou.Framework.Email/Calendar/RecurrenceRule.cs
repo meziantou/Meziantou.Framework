@@ -214,6 +214,7 @@ public sealed class RecurrenceRule
             yield break;
         }
 
+        var parts = new ByParts(this);
         var emptyPeriods = 0;
         for (long period = 0; ; period++)
         {
@@ -222,7 +223,7 @@ public sealed class RecurrenceRule
                 yield break;
             }
 
-            var dates = GetDates(start, periodStart);
+            var dates = GetDates(parts, start, periodStart);
             if (dates.Count == 0)
             {
                 if (++emptyPeriods > MaxEmptyPeriods)
@@ -302,13 +303,13 @@ public sealed class RecurrenceRule
     }
 
     /// <summary>Returns the dates of a period, in order, after the BYxxx parts and BYSETPOS.</summary>
-    private List<DateTime> GetDates(DateTime start, DateTime periodStart)
+    private List<DateTime> GetDates(ByParts parts, DateTime start, DateTime periodStart)
     {
         var dates = new List<DateTime>();
         switch (Frequency)
         {
             case RecurrenceFrequency.Daily:
-                if (MatchesMonth(periodStart) && MatchesMonthDay(periodStart) && (ByDay.Count == 0 || ByDay.Any(day => day.Day == periodStart.DayOfWeek)))
+                if (parts.MatchesMonth(periodStart) && parts.MatchesMonthDay(periodStart) && (!parts.HasDays || parts.ContainsDay(periodStart.DayOfWeek)))
                 {
                     dates.Add(periodStart);
                 }
@@ -323,8 +324,8 @@ public sealed class RecurrenceRule
                     }
 
                     var date = periodStart.AddDays(i);
-                    var matchesDay = ByDay.Count == 0 ? date.DayOfWeek == start.DayOfWeek : ByDay.Any(day => day.Day == date.DayOfWeek);
-                    if (matchesDay && MatchesMonth(date) && MatchesMonthDay(date))
+                    var matchesDay = parts.HasDays ? parts.ContainsDay(date.DayOfWeek) : date.DayOfWeek == start.DayOfWeek;
+                    if (matchesDay && parts.MatchesMonth(date) && parts.MatchesMonthDay(date))
                     {
                         dates.Add(date);
                     }
@@ -332,30 +333,30 @@ public sealed class RecurrenceRule
 
                 break;
             case RecurrenceFrequency.Monthly:
-                if (MatchesMonth(periodStart))
+                if (parts.MatchesMonth(periodStart))
                 {
-                    dates.AddRange(GetDaysOfMonth(start, periodStart.Year, periodStart.Month));
+                    dates.AddRange(GetDaysOfMonth(parts, start, periodStart.Year, periodStart.Month));
                 }
 
                 break;
             default:
-                if (ByMonth.Count > 0)
+                if (parts.Months.Length > 0)
                 {
-                    foreach (var month in ByMonth.Distinct().Order())
+                    foreach (var month in parts.Months)
                     {
-                        dates.AddRange(GetDaysOfMonth(start, periodStart.Year, month));
+                        dates.AddRange(GetDaysOfMonth(parts, start, periodStart.Year, month));
                     }
                 }
-                else if (ByDay.Count > 0)
+                else if (parts.HasDays)
                 {
                     // The days of the week in the year, at their positions in the year
-                    dates.AddRange(GetDaysOfWeek(new DateTime(periodStart.Year, 1, 1), new DateTime(periodStart.Year, 12, 31)).Where(MatchesMonthDay));
+                    dates.AddRange(GetDaysOfWeek(parts, new DateTime(periodStart.Year, 1, 1), new DateTime(periodStart.Year, 12, 31)).Where(parts.MatchesMonthDay));
                 }
-                else if (ByMonthDay.Count > 0)
+                else if (parts.MonthDays.Length > 0)
                 {
                     for (var month = 1; month <= 12; month++)
                     {
-                        dates.AddRange(GetDaysOfMonth(start, periodStart.Year, month));
+                        dates.AddRange(GetDaysOfMonth(parts, start, periodStart.Year, month));
                     }
                 }
                 else if (start.Day <= DateTime.DaysInMonth(periodStart.Year, start.Month))
@@ -367,13 +368,13 @@ public sealed class RecurrenceRule
         }
 
         dates = [.. dates.Distinct().Order()];
-        if (BySetPosition.Count == 0 || dates.Count == 0)
+        if (parts.SetPositions.Length == 0 || dates.Count == 0)
         {
             return dates;
         }
 
         var selected = new List<DateTime>();
-        foreach (var position in BySetPosition)
+        foreach (var position in parts.SetPositions)
         {
             var index = position > 0 ? position - 1 : dates.Count + position;
             if (position != 0 && index >= 0 && index < dates.Count)
@@ -385,18 +386,18 @@ public sealed class RecurrenceRule
         return [.. selected.Distinct().Order()];
     }
 
-    private List<DateTime> GetDaysOfMonth(DateTime start, int year, int month)
+    private static List<DateTime> GetDaysOfMonth(ByParts parts, DateTime start, int year, int month)
     {
         var first = new DateTime(year, month, 1);
         var last = new DateTime(year, month, DateTime.DaysInMonth(year, month));
         var result = new List<DateTime>();
-        if (ByDay.Count > 0)
+        if (parts.HasDays)
         {
-            result.AddRange(GetDaysOfWeek(first, last).Where(MatchesMonthDay));
+            result.AddRange(GetDaysOfWeek(parts, first, last).Where(parts.MatchesMonthDay));
         }
-        else if (ByMonthDay.Count > 0)
+        else if (parts.MonthDays.Length > 0)
         {
-            foreach (var day in ByMonthDay)
+            foreach (var day in parts.MonthDays)
             {
                 var value = day > 0 ? day : last.Day + day + 1;
                 if (value >= 1 && value <= last.Day)
@@ -414,52 +415,28 @@ public sealed class RecurrenceRule
     }
 
     /// <summary>Returns the days of BYDAY between two dates: all of them for a day without a position, else the day at its position (negative from the end).</summary>
-    private IEnumerable<DateTime> GetDaysOfWeek(DateTime first, DateTime last)
+    private static IEnumerable<DateTime> GetDaysOfWeek(ByParts parts, DateTime first, DateTime last)
     {
-        foreach (var day in ByDay)
+        for (var day = DayOfWeek.Sunday; day <= DayOfWeek.Saturday; day++)
         {
-            var days = new List<DateTime>();
-            var date = first.AddDays(((int)day.Day - (int)first.DayOfWeek + 7) % 7);
-            while (date <= last)
+            if (!parts.ContainsDay(day))
             {
-                days.Add(date);
-                if (date > DateTime.MaxValue.AddDays(-8))
-                {
-                    break;
-                }
-
-                date = date.AddDays(7);
+                continue;
             }
 
-            if (day.Position == 0)
+            var date = first.AddDays(((int)day - (int)first.DayOfWeek + 7) % 7);
+
+            // The days of the week never expand to December 31st, 9999, the last date
+            var lastOfExpansion = last == DateTime.MaxValue.Date ? last.AddDays(-1) : last;
+            var count = ((lastOfExpansion - date).Days / 7) + 1;
+            for (var i = 0; i < count; i++)
             {
-                foreach (var item in days)
+                if (parts.MatchesPosition(day, i, count))
                 {
-                    yield return item;
-                }
-            }
-            else
-            {
-                var index = day.Position > 0 ? day.Position - 1 : days.Count + day.Position;
-                if (index >= 0 && index < days.Count)
-                {
-                    yield return days[index];
+                    yield return date.AddDays(i * 7);
                 }
             }
         }
-    }
-
-    private bool MatchesMonth(DateTime date) => ByMonth.Count == 0 || ByMonth.Contains(date.Month);
-
-    private bool MatchesMonthDay(DateTime date)
-    {
-        if (ByMonthDay.Count == 0)
-        {
-            return true;
-        }
-
-        var daysInMonth = DateTime.DaysInMonth(date.Year, date.Month);
-        return ByMonthDay.Any(day => day > 0 ? day == date.Day : daysInMonth + day + 1 == date.Day);
     }
 
     private static bool ParseNumbers(string text, IList<int> values, int max)
@@ -482,6 +459,94 @@ public sealed class RecurrenceRule
         if (values.Count > 0)
         {
             builder.Append(';').Append(name).Append('=').AppendJoin(',', values.Select(value => value.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    /// <summary>
+    /// The BYxxx parts of a rule, without the repeated values. The lists of a rule can be as long as its text and the parts are
+    /// evaluated in each period: the work of a period must not depend on the lengths of the lists.
+    /// </summary>
+    private sealed class ByParts
+    {
+        // A year has at most 53 occurrences of a day of the week
+        private const int MaxPosition = 53;
+
+        // For each day of the week, the bit i is the position i + 1 (from the start or from the end)
+        private readonly ulong[] _positionsFromStart = new ulong[7];
+        private readonly ulong[] _positionsFromEnd = new ulong[7];
+        private readonly bool[] _days = new bool[7];
+
+        // The bit i is the day i of the month (from the start or from the end)
+        private readonly uint _monthDaysFromStart;
+        private readonly uint _monthDaysFromEnd;
+
+        public ByParts(RecurrenceRule rule)
+        {
+            HasDays = rule.ByDay.Count > 0;
+            foreach (var (day, position) in rule.ByDay)
+            {
+                if (!Enum.IsDefined(day))
+                {
+                    continue;
+                }
+
+                _days[(int)day] = true;
+                switch (position)
+                {
+                    case 0:
+                        _positionsFromStart[(int)day] = ulong.MaxValue;
+                        break;
+                    case > 0 and <= MaxPosition:
+                        _positionsFromStart[(int)day] |= 1uL << (position - 1);
+                        break;
+                    case < 0 and >= -MaxPosition:
+                        _positionsFromEnd[(int)day] |= 1uL << (-position - 1);
+                        break;
+                }
+            }
+
+            Months = [.. rule.ByMonth.Distinct().Order()];
+            MonthDays = [.. rule.ByMonthDay.Distinct()];
+            foreach (var day in MonthDays)
+            {
+                switch (day)
+                {
+                    case > 0 and <= 31:
+                        _monthDaysFromStart |= 1u << day;
+                        break;
+                    case < 0 and >= -31:
+                        _monthDaysFromEnd |= 1u << -day;
+                        break;
+                }
+            }
+
+            SetPositions = [.. rule.BySetPosition.Distinct()];
+        }
+
+        public bool HasDays { get; }
+
+        public int[] Months { get; }
+
+        public int[] MonthDays { get; }
+
+        public int[] SetPositions { get; }
+
+        public bool ContainsDay(DayOfWeek day) => _days[(int)day];
+
+        /// <summary>Indicates whether BYDAY selects the day at an index among the <paramref name="count"/> occurrences of a day of the week in a month or a year.</summary>
+        public bool MatchesPosition(DayOfWeek day, int index, int count) => (_positionsFromStart[(int)day] & (1uL << index)) != 0 || (_positionsFromEnd[(int)day] & (1uL << (count - index - 1))) != 0;
+
+        public bool MatchesMonth(DateTime date) => Months.Length == 0 || Months.AsSpan().Contains(date.Month);
+
+        public bool MatchesMonthDay(DateTime date)
+        {
+            if (MonthDays.Length == 0)
+            {
+                return true;
+            }
+
+            var dayFromEnd = DateTime.DaysInMonth(date.Year, date.Month) - date.Day + 1;
+            return (_monthDaysFromStart & (1u << date.Day)) != 0 || (_monthDaysFromEnd & (1u << dayFromEnd)) != 0;
         }
     }
 }

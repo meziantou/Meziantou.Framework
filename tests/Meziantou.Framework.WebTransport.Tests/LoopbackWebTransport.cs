@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Meziantou.Framework.MsQuic;
+using TestUtilities;
 
 namespace Meziantou.Framework.WebTransport.Tests;
 
@@ -20,6 +21,7 @@ internal sealed class LoopbackWebTransport : IAsyncDisposable
 
     public static async Task<LoopbackWebTransport> StartAsync()
     {
+        QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

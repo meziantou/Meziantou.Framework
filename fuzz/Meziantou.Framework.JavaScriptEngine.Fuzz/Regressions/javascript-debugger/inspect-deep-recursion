@@ -1,0 +1,2 @@
+function r(n) { return n === 2 ? 10 : r(n - 1) + 1; }
+r(990)

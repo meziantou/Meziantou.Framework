@@ -23,6 +23,10 @@ public static partial class JavaScriptEngineFuzzTargets
     // statement limit takes seconds, as the callback runs more statements than the event
     private const int MaxInspectedEvents = 1_000;
 
+    // The Inspect mode inspects the innermost and the outermost frames of a deep stack only: inspecting each frame of
+    // each event costs the square of the recursion depth (a recursion of depth 1,000 compiles and runs code in 500,000 frames)
+    private const int MaxInspectedFramesPerEnd = 8;
+
     private enum DebuggerMode
     {
         // Records the events
@@ -388,7 +392,8 @@ public static partial class JavaScriptEngineFuzzTargets
                 Fail($"The first frame of the call stack is {stack[0].FunctionName}@{stack[0].Location}, the statement is {debugEvent.FunctionName}@{location}");
             }
 
-            foreach (var frame in stack)
+            var inspectedFrames = stack.Count <= 2 * MaxInspectedFramesPerEnd ? stack : [.. stack.Take(MaxInspectedFramesPerEnd), .. stack.TakeLast(MaxInspectedFramesPerEnd)];
+            foreach (var frame in inspectedFrames)
             {
                 var scopes = frame.GetScopes();
                 if (scopes.Count == 0 || scopes[^1] is not { Kind: JsDebugScopeKind.Global } global || !ReferenceEquals(global.BindingObject, frame.Realm.GlobalObject))

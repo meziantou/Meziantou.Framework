@@ -333,6 +333,54 @@ public sealed class GeometryTests
     }
 
     [Fact]
+    public void PolygonOperations_LineGoneOverManyTimes()
+    {
+        // The passes over the line cancel each other two by two: an odd number of them gives the same area as one
+        var once = CreatePolygon(passes: 1);
+        var manyTimes = CreatePolygon(passes: 1201);
+        var bounds = new GeoBounds(1, 1, 8, 20);
+        var square = new GeoPolygon([[new(1, 1), new(8, 1), new(8, 20), new(1, 20), new(1, 1)]]);
+
+        var repaired = once.MakeValid();
+        Assert.False(repaired.IsEmpty);
+        AssertSamePositions(repaired, manyTimes.MakeValid());
+        AssertSamePositions(once.Clip(bounds), manyTimes.Clip(bounds));
+        AssertSamePositions(once.Union(square), manyTimes.Union(square));
+        AssertSamePositions(once.Intersection(square), manyTimes.Intersection(square));
+        AssertSamePositions(once.Difference(square), manyTimes.Difference(square));
+        AssertSamePositions(once.Simplify(0.01), manyTimes.Simplify(0.01));
+
+        // A line that goes over the polygon an even number of times, half of them each way, separates nothing
+        AssertSamePositions(CreatePolygon(passes: 2).MakeValid(), CreatePolygon(passes: 1200).MakeValid());
+
+        // A ring that zigzags 600 times, then goes over a line that crosses the zigzags
+        static GeoPolygon CreatePolygon(int passes)
+        {
+            var ring = new List<GeoPosition>();
+            for (var i = 0; i < 300; i++)
+            {
+                ring.Add(new(0, i * 0.1));
+                ring.Add(new(10, (i * 0.1) + 0.03));
+            }
+
+            for (var i = 0; i <= passes; i++)
+            {
+                ring.Add(new(5, i % 2 is 0 ? -1 : 40));
+            }
+
+            ring.Add(ring[0]);
+            return new GeoPolygon([ring]);
+        }
+
+        static void AssertSamePositions(GeoGeometry? expected, GeoGeometry? actual)
+        {
+            Assert.NotNull(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(WellKnownText.Format(expected), WellKnownText.Format(actual));
+        }
+    }
+
+    [Fact]
     public void Clip()
     {
         #region GeoGeometry_Clip

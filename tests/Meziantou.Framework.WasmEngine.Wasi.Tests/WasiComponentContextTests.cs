@@ -591,6 +591,25 @@ public sealed class WasiComponentContextTests
     [InlineData("bad:name", false)]
     public void HttpSyntax_FieldNames(string name, bool valid) => Assert.Equal(valid, Components.WasiHttpSyntax.IsValidFieldName(name));
 
+    [Theory]
+    [InlineData("[fe80::1%3]", true)]
+    [InlineData("[fe80::1%eth0]:8080", true)]
+    [InlineData("user@[fe80::1%25en0.1]:443", true)]
+    [InlineData("[fe80::1%a-._~!$&'()*+,;=:b]", true)]
+    [InlineData("[::ffff:192.0.2.1]", true)]
+    [InlineData("user@[::%\0\v\0" + "1]:443", false)]
+    [InlineData("[fe80::1%a\r\nb]", false)]
+    [InlineData("[fe80::1%a\tb]", false)]
+    [InlineData("[fe80::1%a b]", false)]
+    [InlineData("[fe80::1%a/b]", false)]
+    [InlineData("[fe80::1%a?b]", false)]
+    [InlineData("[fe80::1%a#b]", false)]
+    [InlineData("[fe80::1%a\\b]", false)]
+    [InlineData("[fe80::1%a[b]", false)]
+    [InlineData("[fe80::1%a\u007Fb]", false)]
+    [InlineData("[fe80::1%aéb]", false)]
+    public void HttpSyntax_AuthorityWithIPv6Address(string authority, bool valid) => Assert.Equal(valid, Components.WasiHttpSyntax.IsValidAuthority(authority));
+
     [Fact]
     public void HttpSyntax()
     {

@@ -388,6 +388,61 @@ public sealed class DrawingReferenceTests
     }
 
     [Theory]
+    [InlineData(FillRule.NonZero)]
+    [InlineData(FillRule.EvenOdd)]
+    public void ManyEdgesAtTheSamePlaceDoNotChangeTheSweepOfTheOthers(FillRule fillRule)
+    {
+        // The edges of a contour on the left of the frame are moved onto its left side: thousands of them are then at the
+        // same place, far from the positions they had when they started (CoverageRasterizer.FindPosition). The contour is
+        // closed, so it changes no pixel, and the edges of the triangle cross its edges
+        const int ZigzagEdges = 5000;
+        var expected = Rasterize(hasZigzag: false, out _);
+        var actual = Rasterize(hasZigzag: true, out var edgeCount);
+        Assert.True(edgeCount >= ZigzagEdges, $"{edgeCount} edges");
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, actual);
+
+        List<string> Rasterize(bool hasZigzag, out int edgeCount)
+        {
+            var scope = AllocationScope.Create(configuration: null);
+            using var edges = new EdgeBuilder(scope, 40, 4);
+            edges.Add(-9, 0.25, 30, 0.75);
+            edges.Add(30, 0.75, 20, 2.5);
+            edges.Add(20, 2.5, -9, 0.25);
+            if (hasZigzag)
+            {
+                // Heights in the first row, many of them shared, above and below the middle of the row in turn
+                var random = new Random(Seed);
+                var first = GetHeight(random, index: 0);
+                var previous = first;
+                for (var i = 1; i < ZigzagEdges; i++)
+                {
+                    var current = GetHeight(random, i);
+                    edges.Add(-5, previous, -6, current);
+                    previous = current;
+                }
+
+                edges.Add(-5, previous, -6, first);
+            }
+
+            edgeCount = edges.Count;
+            using var rasterizer = new CoverageRasterizer(scope, 40, 4);
+            var runs = new List<string>();
+            if (rasterizer.Begin(edges, fillRule, CancellationToken.None))
+            {
+                while (rasterizer.MoveNext())
+                {
+                    runs.Add(FormattableString.Invariant($"{rasterizer.Y}:{rasterizer.X}:{string.Join(',', rasterizer.Coverage.ToArray())}"));
+                }
+            }
+
+            return runs;
+        }
+
+        static double GetHeight(Random random, int index) => (random.Next(1, 500) / 1024d) + (index % 2 == 0 ? 0 : 0.5);
+    }
+
+    [Theory]
     [InlineData(9.3, 0.37, 0.61, FillRule.NonZero)]
     [InlineData(23.7, 0.5, 0.25, FillRule.EvenOdd)]
     public void ThePiecesOfBoundaryOfTheRowsGiveTheCoveragesOfTheSweep(double size, double originX, double originY, FillRule fillRule)

@@ -8,7 +8,8 @@ namespace Meziantou.Framework.Pdf.Optimization;
 /// </summary>
 internal sealed class ObjectGraph
 {
-    private const int MaxDepth = 512;
+    // The references of a chain of references to references
+    private const int MaxReferenceChain = 512;
 
     private readonly Dictionary<PdfObject, List<PdfObject>> _containers = new(ReferenceEqualityComparer.Instance);
 
@@ -26,7 +27,7 @@ internal sealed class ObjectGraph
     {
         var graph = new ObjectGraph();
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<(PdfObject Value, PdfObject? Container, PdfReference? Reference, int Depth)>();
+        var pending = new Stack<(PdfObject Value, PdfObject? Container, PdfReference? Reference, int ReferenceChain)>();
         pending.Push((document.Trailer, null, null, 0));
         while (pending.TryPop(out var item))
         {
@@ -46,9 +47,9 @@ internal sealed class ObjectGraph
                 }
 
                 // An indirect object whose value is a reference: the document follows the chain (PdfReference.ResolveIfReference)
-                if (value is PdfReference && item.Depth <= MaxDepth)
+                if (value is PdfReference && item.ReferenceChain <= MaxReferenceChain)
                 {
-                    pending.Push((value, item.Container, null, item.Depth + 1));
+                    pending.Push((value, item.Container, null, item.ReferenceChain + 1));
                     continue;
                 }
             }
@@ -61,7 +62,8 @@ internal sealed class ObjectGraph
                 graph.AddContainer(value, item.Container);
             }
 
-            if (!visited.Add(value) || item.Depth > MaxDepth)
+            // Each object is visited once, however deep it is: the items of an outline are a chain through their /Next
+            if (!visited.Add(value))
                 continue;
 
             switch (value)
@@ -69,7 +71,7 @@ internal sealed class ObjectGraph
                 case PdfDictionary dictionary:
                     foreach (var (_, child) in dictionary)
                     {
-                        pending.Push((child, dictionary, null, item.Depth + 1));
+                        pending.Push((child, dictionary, null, 0));
                     }
 
                     break;
@@ -78,7 +80,7 @@ internal sealed class ObjectGraph
                     graph.Streams.Add((stream, reference));
                     foreach (var (_, child) in stream.Dictionary)
                     {
-                        pending.Push((child, stream, null, item.Depth + 1));
+                        pending.Push((child, stream, null, 0));
                     }
 
                     break;
@@ -86,7 +88,7 @@ internal sealed class ObjectGraph
                 case PdfArray array:
                     foreach (var child in array)
                     {
-                        pending.Push((child, array, null, item.Depth + 1));
+                        pending.Push((child, array, null, 0));
                     }
 
                     break;

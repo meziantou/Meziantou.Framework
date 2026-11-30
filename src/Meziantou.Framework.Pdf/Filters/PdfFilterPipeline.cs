@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.Pdf.Objects;
 
 namespace Meziantou.Framework.Pdf.Filters;
@@ -79,6 +80,19 @@ internal static class PdfFilterPipeline
         return Decode(stream.EncodedData, stream.Dictionary, stream.DecodeLimits, stopBeforeImageFilters, out imageFilter, stream);
     }
 
+    /// <summary>Decodes the data of a stream that may not be longer than a length, in addition to its own limits: what is left of a budget that several streams share.</summary>
+    /// <exception cref="PdfResourceLimitException">The decoded data exceeds the limits of the stream, or <paramref name="maxLength"/>.</exception>
+    public static byte[] Decode(PdfStream stream, long maxLength)
+    {
+        var limits = stream.DecodeLimits;
+        if (maxLength < limits.MaxDecodedStreamLength)
+        {
+            limits = new PdfDecodeLimits(maxLength) { Diagnostics = limits.Diagnostics };
+        }
+
+        return Decode(stream.EncodedData, stream.Dictionary, limits, stopBeforeImageFilters: false, out _, stream);
+    }
+
     /// <summary>Decodes data with the filters of a dictionary (a stream or an inline image).</summary>
     /// <param name="data">The encoded data.</param>
     /// <param name="dictionary">The dictionary that declares the filters and their parameters.</param>
@@ -114,6 +128,10 @@ internal static class PdfFilterPipeline
                 return current ?? data.ToArray();
             }
 
+            // The crypt filters are applied when the objects of an encrypted document are loaded (7.6.6)
+            if (filter.Value == "Crypt")
+                continue;
+
             current = filter.Value switch
             {
                 "FlateDecode" => Predictor.Decode(DecodeFlate(input, limit, limits, source ?? dictionary), filterParameters, limit),
@@ -121,7 +139,6 @@ internal static class PdfFilterPipeline
                 "ASCIIHexDecode" => AsciiHexFilter.Decode(input.Span, limit),
                 "ASCII85Decode" => Ascii85Filter.Decode(input.Span, limit),
                 "RunLengthDecode" => RunLengthFilter.Decode(input.Span, limit),
-                "Crypt" => current ?? data.ToArray(), // The crypt filters are applied when the objects of an encrypted document are loaded (7.6.6)
                 "DCTDecode" => ImageFilters.DecodeDct(input.Span, filterParameters, limit),
                 "JPXDecode" => ImageFilters.DecodeJpx(input.Span, limit),
                 "CCITTFaxDecode" => CcittFaxFilter.Decode(input.Span, filterParameters, limit),
@@ -130,7 +147,14 @@ internal static class PdfFilterPipeline
             };
         }
 
-        return current ?? data.ToArray();
+        if (current is not null)
+            return current;
+
+        // No filter changes the data: it is checked before it is copied
+        if (data.Length > limit)
+            throw new PdfResourceLimitException($"The decoded data of a stream exceeds {limit.ToString(CultureInfo.InvariantCulture)} bytes ({nameof(PdfReadOptions)}.{nameof(PdfReadOptions.MaxDecodedStreamLength)})");
+
+        return data.ToArray();
     }
 
     private static byte[] DecodeFlate(ReadOnlyMemory<byte> input, long limit, PdfDecodeLimits limits, object source)

@@ -120,48 +120,8 @@ internal sealed partial class TextExtractor : IDisposable
         // The fonts a document that is being built embeds are written when it is saved: their ToUnicode CMaps are written now
         page.Document.WriteEmbeddedFonts();
 
-        // The content streams of a page are one content: an operator and its operands may be in two streams (7.8.2).
-        // One stream is read in place; several are copied once, with a line feed between them.
-        var streams = new List<byte[]>();
-        foreach (var stream in page.GetContentStreams())
-        {
-            try
-            {
-                streams.Add(stream.GetDecodedData());
-            }
-            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
-            {
-            }
-        }
-
-        ReadOnlyMemory<byte> content;
-        if (streams.Count == 1)
-        {
-            content = streams[0];
-        }
-        else
-        {
-            var length = 0L;
-            foreach (var data in streams)
-            {
-                length += data.Length + 1;
-            }
-
-            if (length > Array.MaxLength)
-                throw new PdfResourceLimitException("The content streams of the page are too long");
-
-            var buffer = new byte[length];
-            var position = 0;
-            foreach (var data in streams)
-            {
-                data.CopyTo(buffer, position);
-                position += data.Length;
-                buffer[position++] = (byte)'\n';
-            }
-
-            content = buffer;
-        }
-
+        // The content streams of a page are one content: an operator and its operands may be in two streams (7.8.2)
+        var content = page.ReadContent(skipUndecodable: true);
         var state = new TextGraphicsState();
         Run(content, page.Resources, ref state, depth: 0);
     }

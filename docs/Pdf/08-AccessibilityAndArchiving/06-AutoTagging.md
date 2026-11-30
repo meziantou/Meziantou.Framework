@@ -25,7 +25,8 @@ var result = document.AutoTag(new PdfAutoTagOptions
   its element. The headers, the footers, the rules and the shapes are artifacts. Only marked-content operators are
   added: the pages look the same.
 - [FigureAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagOptions.FigureAlternateText) gives the alternate description of each image, which PDF/UA requires; the result counts the
-  figures without one ([FiguresWithoutAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagResult.FiguresWithoutAlternateText)).
+  figures without one ([FiguresWithoutAlternateText](cref:Meziantou.Framework.Pdf.PdfAutoTagResult.FiguresWithoutAlternateText)). The images a form paints are one
+  figure, with the descriptions of all of them, and belong to the element of the text when the form also has text.
 - A document that is already tagged throws `InvalidOperationException`.
 
 Then check the result with [PdfAccessibilityInspector](cref:Meziantou.Framework.Pdf.PdfAccessibilityInspector) ([Inspecting accessibility](05-InspectingAccessibility.md)), correct

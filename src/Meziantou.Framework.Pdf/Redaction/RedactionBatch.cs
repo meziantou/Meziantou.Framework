@@ -1,0 +1,92 @@
+using Meziantou.Framework.Pdf.Objects;
+using Meziantou.Framework.Pdf.Rendering;
+
+namespace Meziantou.Framework.Pdf.Redaction;
+
+/// <summary>
+/// What the redactions of the pages of a document share: the fonts and the images they read, and the pages that use the
+/// resources of the nodes of the page tree, so that the pages are inspected once and not for each page that is redacted.
+/// </summary>
+internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages) : IDisposable
+{
+    private const int MaxTreeDepth = 256;
+
+    private Dictionary<PdfDictionary, HashSet<PdfDictionary>>? _inheritingPages;
+
+    public RenderCache RenderCache { get; } = new(new PdfRenderOptions { UseSystemFonts = false });
+
+    public void Dispose() => RenderCache.Dispose();
+
+    /// <summary>
+    /// Finds the nodes of the page tree whose resources no page inherits once a page has resources of its own: the
+    /// resources the page inherited are copied to the page when its content changes.
+    /// </summary>
+    public List<PdfDictionary> FindUnusedInheritedResources(PdfPage page)
+    {
+        var result = new List<PdfDictionary>();
+        var node = page.Dictionary.GetResolved(PdfNames.Parent) as PdfDictionary;
+        for (var depth = 0; node is not null && depth < MaxTreeDepth; depth++)
+        {
+            // The other pages are inspected only when a node has resources
+            if (node.GetResolved(PdfNames.Resources) is PdfDictionary resources && !IsInheritedByAnotherPage(resources, page))
+            {
+                result.Add(node);
+            }
+
+            node = node.GetResolved(PdfNames.Parent) as PdfDictionary;
+        }
+
+        return result;
+    }
+
+    private bool IsInheritedByAnotherPage(PdfDictionary resources, PdfPage page)
+    {
+        if (!hasSeveralPages)
+            return document.Pages.Any(item => !ReferenceEquals(item.Dictionary, page.Dictionary) && item.Dictionary[PdfNames.Resources] is null && ReferenceEquals(item.Resources, resources));
+
+        if (_inheritingPages is null)
+        {
+            _inheritingPages = new(ReferenceEqualityComparer.Instance);
+            foreach (var item in document.Pages)
+            {
+                if (item.Dictionary[PdfNames.Resources] is null && item.Resources is { } inherited)
+                {
+                    if (!_inheritingPages.TryGetValue(inherited, out var list))
+                    {
+                        list = new(ReferenceEqualityComparer.Instance);
+                        _inheritingPages.Add(inherited, list);
+                    }
+
+                    list.Add(item.Dictionary);
+                }
+            }
+        }
+
+        if (!_inheritingPages.TryGetValue(resources, out var pages))
+            return false;
+
+        // The pages redacted since have resources of their own: each one is removed once
+        while (pages.Count > 0)
+        {
+            PdfDictionary? candidate = null;
+            foreach (var item in pages)
+            {
+                if (!ReferenceEquals(item, page.Dictionary))
+                {
+                    candidate = item;
+                    break;
+                }
+            }
+
+            if (candidate is null)
+                return false;
+
+            if (candidate[PdfNames.Resources] is null)
+                return true;
+
+            pages.Remove(candidate);
+        }
+
+        return false;
+    }
+}

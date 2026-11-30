@@ -12,7 +12,7 @@ public enum PdfOptimizationActionKind
     /// <summary>Removes JavaScript: the <c>/JavaScript</c> name tree, and the actions that run JavaScript (12.6.4.17).</summary>
     RemoveJavaScript,
 
-    /// <summary>Removes the embedded files of the document (the <c>/EmbeddedFiles</c> name tree and the associated files, 7.11.4).</summary>
+    /// <summary>Removes embedded files (7.11.4): the <c>/EmbeddedFiles</c> name tree, the files associated with an object (<c>/AF</c>), or the embedded data of another file specification.</summary>
     RemoveEmbeddedFiles,
 
     /// <summary>Removes a file attachment annotation (12.5.6.15).</summary>

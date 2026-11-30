@@ -93,7 +93,7 @@ public sealed class PdfPageElements
                 images.Add(new PdfImageElement(image.Bounds, image.Width, image.Height, digest) { Matrix = image.Matrix });
             }
         }
-        catch (PdfException)
+        catch (PdfException ex) when (ex is not PdfResourceLimitException)
         {
         }
 

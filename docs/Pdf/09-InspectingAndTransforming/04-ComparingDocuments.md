@@ -41,7 +41,7 @@ The pages are compared in order, the page n of a document with the page n of the
 - The images are compared by their decoded samples and by the entries that change what they show (color space, decode
   array, masks): their lossless compression does not matter. A JPEG or JPEG 2000 image is compared by its file, which is
   not decoded, and an image whose data cannot be decoded by its encoded data and its filters.
-- Positions closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfComparisonOptions.Tolerance) (half a point by default) are the same. [MaxDetails](cref:Meziantou.Framework.Pdf.PdfComparisonOptions.MaxDetails)
+- Positions closer than [Tolerance](cref:Meziantou.Framework.Pdf.PdfComparisonOptions.Tolerance) (half a point by default, a finite number) are the same. [MaxDetails](cref:Meziantou.Framework.Pdf.PdfComparisonOptions.MaxDetails)
   limits the lines given for each kind of change.
 - The colors of the paths are compared by the operators that set them (`1 0 0 rg`), and the elements by their bounding
   boxes: a path whose shape changes inside the same box is not reported. Render the pages to compare their pixels.

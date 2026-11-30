@@ -7,13 +7,15 @@ public sealed class PdfComparisonOptions
     public static PdfComparisonOptions Default { get; } = new();
 
     /// <summary>Gets the distance, in points, below which two positions are the same. The default is 0.5.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative, infinite or not a number.</exception>
     public double Tolerance
     {
         get;
         init
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (!double.IsFinite(value) || value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The tolerance must be a finite number that is not negative");
+
             field = value;
         }
     } = 0.5;

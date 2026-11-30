@@ -45,8 +45,8 @@ Every option of [PdfOptimizationOptions](cref:Meziantou.Framework.Pdf.PdfOptimiz
 | Option | Changes |
 | --- | --- |
 | [RemoveMetadata](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveMetadata) | The document information dictionary and the XMP metadata |
-| [RemoveJavaScript](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveJavaScript) | The scripts of the document, and the actions that run scripts: of the document, its pages, annotations and fields |
-| [RemoveAttachments](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveAttachments) | The embedded files and the file attachment annotations |
+| [RemoveJavaScript](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveJavaScript) | The scripts of the document, and the actions that run scripts: of the document, its pages, annotations, fields and bookmarks |
+| [RemoveAttachments](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveAttachments) | The embedded files, the files associated with any object (pages, structure elements, images...), the embedded data of the other file specifications, and the file attachment annotations |
 | [RemovePageThumbnails](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemovePageThumbnails) | The thumbnail images of the pages |
 | [RemoveComments](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveComments) | The markup annotations (notes, highlights, stamps, drawings...) and their pop-ups; links and widgets are kept |
 | [RemoveOpenAction](cref:Meziantou.Framework.Pdf.PdfOptimizationOptions.RemoveOpenAction) | The action run when the document is opened |
@@ -66,7 +66,9 @@ Every option of [PdfOptimizationOptions](cref:Meziantou.Framework.Pdf.PdfOptimiz
 - The unused resources are removed from the resource dictionaries that only pages use, by the names of their content.
   A dictionary that a form, a pattern or an annotation shares with the pages is kept as it is, and so are the resources
   of a page whose content cannot be read.
-- The resolution of an image is the highest of its placements on the pages. The images of 8 bits per component in
+- An image painted several times is resampled for its largest placement, horizontally and vertically, so that no placement
+  goes below the resolution. An image that an annotation, a pattern, a soft mask or a Type 3 font also uses is kept, and so
+  are the images of a page whose images cannot all be listed. The images of 8 bits per component in
   gray or RGB (device or ICC-based color spaces) are resampled; the others (CMYK, indexed, masks, decode arrays) are
   kept. A JPEG image is compressed as JPEG again, the others without loss. A resampled image is stored in sRGB.
 - The optional content is evaluated with the default configuration of the document, without its visibility

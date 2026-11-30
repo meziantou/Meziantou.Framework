@@ -181,7 +181,7 @@ public sealed class PdfRenderSession : IDisposable
                         IsKnockoutContext = isKnockout,
                         Plate = _cache.Plate,
                     };
-                    renderer.Run(surface, GetContent(page), page.Resources);
+                    renderer.Run(surface, page.ReadContent(skipUndecodable: true), page.Resources);
                 }
 
                 if (isKnockout)
@@ -287,25 +287,5 @@ public sealed class PdfRenderSession : IDisposable
 
         _isDisposed = true;
         _cache.Dispose();
-    }
-
-    /// <summary>Gets the content of a page: its streams joined, each that cannot be decoded left out (7.8.2).</summary>
-    private static byte[] GetContent(PdfPage page)
-    {
-        var output = new MemoryStream();
-        foreach (var stream in page.GetContentStreams())
-        {
-            try
-            {
-                var data = stream.GetDecodedData();
-                output.Write(data);
-                output.WriteByte((byte)'\n');
-            }
-            catch (Exception ex) when (ex is InvalidPdfContentException or UnsupportedPdfFeatureException)
-            {
-            }
-        }
-
-        return output.ToArray();
     }
 }

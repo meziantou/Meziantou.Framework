@@ -5,11 +5,9 @@ namespace Meziantou.Framework.Pdf;
 
 public sealed partial class PdfPage
 {
-    private const int MaxStructureDepth = 256;
-
     /// <summary>
-    /// Removes what the page shows in areas: the content is rewritten without the glyphs whose box touches an area (the
-    /// invisible text included), the subpaths inside an area (the paths that cross one are clipped), and the pixels of
+    /// Removes what the page shows in areas: the content is rewritten without the glyphs whose box or outline touches an area
+    /// (the invisible text included), the subpaths inside an area (the paths that cross one are clipped), and the pixels of
     /// the images under an area, in the content of the page and of the forms it paints; the annotations that touch an
     /// area are removed, with the values of their form fields. The areas are then painted with
     /// <see cref="PdfRedactionOptions.FillColor"/>.
@@ -31,6 +29,12 @@ public sealed partial class PdfPage
     /// content are removed. The content of patterns, soft masks, Type 3 glyphs and the appearances of the annotations that
     /// are kept is not changed.
     /// </para>
+    /// <para>
+    /// A form, an image or a content stream that something else uses (another placement on the page, another page, an
+    /// annotation) keeps all its content, and a full save writes it: what was removed from this page can then still be
+    /// extracted from the file. <see cref="PdfRedactionResult.FindRetainedResources"/> lists these resources once all the
+    /// pages are redacted. To remove the content from the whole document, redact every place that shows it.
+    /// </para>
     /// <para>The page is not changed when the method throws.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="areas"/> is <see langword="null"/>.</exception>
@@ -41,11 +45,20 @@ public sealed partial class PdfPage
     public PdfRedactionResult Redact(IEnumerable<PdfRectangle> areas, PdfRedactionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(areas);
-        options ??= PdfRedactionOptions.Default;
+        using var batch = new RedactionBatch(Document, hasSeveralPages: false);
+        return RedactCore(areas, options ?? PdfRedactionOptions.Default, batch);
+    }
+
+    internal PdfRedactionResult RedactCore(IEnumerable<PdfRectangle> areas, PdfRedactionOptions options, RedactionBatch batch)
+    {
         var list = areas.Where(area => area.Width > 0 && area.Height > 0 && double.IsFinite(area.Width) && double.IsFinite(area.Height)).ToArray();
-        var result = new PdfRedactionResult();
+        var result = new PdfRedactionResult(Document);
         if (list.Length == 0)
             return result;
+
+        // The fonts a document that is being built embeds are written when it is saved: their widths and outlines are
+        // needed now
+        Document.WriteEmbeddedFonts();
 
         // The rectangle the clipping paths cut the areas out of: everything the page can show
         var world = MediaBox;
@@ -57,7 +70,7 @@ public sealed partial class PdfPage
         world = new PdfRectangle(world.Left - 10, world.Bottom - 10, world.Right + 10, world.Top + 10);
 
         RedactedContent? content;
-        using (var redactor = new ContentRedactor(Document, list, world, result))
+        using (var redactor = new ContentRedactor(Document, list, world, result, batch.RenderCache))
         {
             content = redactor.Redact(GetContentData(), Resources, PdfMatrix.Identity, depth: 0);
         }
@@ -66,7 +79,14 @@ public sealed partial class PdfPage
 
         // The resources of the page tree that only this page inherits: found before the page changes, as reading the other
         // pages can fail
-        var unusedInheritedResources = content is not null ? FindUnusedInheritedResources() : [];
+        var unusedInheritedResources = content is not null ? batch.FindUnusedInheritedResources(this) : [];
+        if (content is not null)
+        {
+            foreach (var stream in GetContentStreams())
+            {
+                result.AddSource(stream);
+            }
+        }
 
         // The new content: the redacted content, then the areas painted over it. Its object is added before the page
         // changes, so that the page does not change when no object number is left.
@@ -116,36 +136,6 @@ public sealed partial class PdfPage
         RemoveAnnotations(annotations);
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
-        return result;
-    }
-
-    /// <summary>
-    /// Finds the nodes of the page tree whose resources no page inherits once this page has resources of its own: the
-    /// resources the page inherited are copied to the page when its content changes.
-    /// </summary>
-    private List<PdfDictionary> FindUnusedInheritedResources()
-    {
-        var inherited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        foreach (var page in Document.Pages)
-        {
-            if (!ReferenceEquals(page.Dictionary, Dictionary) && page.Dictionary[PdfNames.Resources] is null && page.Resources is { } resources)
-            {
-                inherited.Add(resources);
-            }
-        }
-
-        var result = new List<PdfDictionary>();
-        var node = Dictionary.GetResolved(PdfNames.Parent) as PdfDictionary;
-        for (var depth = 0; node is not null && depth < MaxStructureDepth; depth++)
-        {
-            if (node.GetResolved(PdfNames.Resources) is PdfDictionary resources && !inherited.Contains(resources))
-            {
-                result.Add(node);
-            }
-
-            node = node.GetResolved(PdfNames.Parent) as PdfDictionary;
-        }
-
         return result;
     }
 

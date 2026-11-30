@@ -28,7 +28,7 @@ internal static class AutoTagger
         {
             var elements = new Dictionary<int, PdfStructureElement>();
             var pagination = new HashSet<int>();
-            foreach (var node in page.Nodes)
+            foreach (var node in GroupFigures(page.Nodes))
             {
                 AddNode(root, node, elements, pagination, options, result);
             }
@@ -44,8 +44,52 @@ internal static class AutoTagger
         return result;
     }
 
-    private static void AddNode(PdfStructureElement parent, PdfLayoutNode node, Dictionary<int, PdfStructureElement> elements, HashSet<int> pagination, PdfAutoTagOptions options, PdfAutoTagResult result)
+    /// <summary>
+    /// Gets the nodes to tag: the figures of the images a form paints are one node, since the content of the page has one
+    /// operator for all of them (its Do), which is in one marked-content sequence. The figures whose operator shows a text
+    /// of an element too (a form with text and images) are left out: the operator is in the element of the text.
+    /// </summary>
+    private static IEnumerable<TagNode> GroupFigures(IReadOnlyList<PdfLayoutNode> nodes)
     {
+        var textOperations = new HashSet<int>();
+        var images = new Dictionary<int, List<PdfLayoutNode>>();
+        foreach (var node in nodes)
+        {
+            if (node.Kind == PdfLayoutNodeKind.Figure)
+            {
+                foreach (var operation in node.Operations)
+                {
+                    if (!images.TryGetValue(operation, out var list))
+                    {
+                        list = [];
+                        images.Add(operation, list);
+                    }
+
+                    list.Add(node);
+                }
+            }
+            else if (node.Kind is not (PdfLayoutNodeKind.Header or PdfLayoutNodeKind.Footer))
+            {
+                textOperations.UnionWith(node.Operations);
+            }
+        }
+
+        foreach (var node in nodes)
+        {
+            if (node.Kind != PdfLayoutNodeKind.Figure)
+            {
+                yield return new TagNode(node, []);
+            }
+            else if (node.Operations.Count == 1 && node.Operations.First() is var operation && !textOperations.Contains(operation) && images.Remove(operation, out var group))
+            {
+                yield return new TagNode(node, group);
+            }
+        }
+    }
+
+    private static void AddNode(PdfStructureElement parent, TagNode tagNode, Dictionary<int, PdfStructureElement> elements, HashSet<int> pagination, PdfAutoTagOptions options, PdfAutoTagResult result)
+    {
+        var node = tagNode.Node;
         switch (node.Kind)
         {
             case PdfLayoutNodeKind.Header or PdfLayoutNodeKind.Footer:
@@ -92,16 +136,27 @@ internal static class AutoTagger
                 break;
             case PdfLayoutNodeKind.Figure:
                 var figure = parent.AddElement("Figure");
-                if (node.Image is { } image && options.FigureAlternateText?.Invoke(image) is { } alternate)
+                var alternates = tagNode.Figures
+                    .Select(item => item.Image is { } image ? options.FigureAlternateText?.Invoke(image) : null)
+                    .OfType<string>()
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (alternates.Count > 0)
                 {
-                    figure.AlternateDescription = alternate;
+                    figure.AlternateDescription = string.Join('\n', alternates);
                 }
                 else
                 {
                     result.FiguresWithoutAlternateText++;
                 }
 
-                figure.SetAttribute("Layout", "BBox", node.Bounds.ToArray());
+                var bounds = node.Bounds;
+                foreach (var item in tagNode.Figures)
+                {
+                    bounds = new PdfRectangle(Math.Min(bounds.Left, item.Bounds.Left), Math.Min(bounds.Bottom, item.Bounds.Bottom), Math.Max(bounds.Right, item.Bounds.Right), Math.Max(bounds.Top, item.Bounds.Top));
+                }
+
+                figure.SetAttribute("Layout", "BBox", bounds.ToArray());
                 Map(figure, node.Operations, elements);
                 result.Figures++;
                 break;
@@ -224,6 +279,9 @@ internal static class AutoTagger
 
         page.Dictionary[PdfNames.Contents] = document.Objects.Add(new PdfStream(new PdfDictionary(), writer.ToArray()));
     }
+
+    /// <summary>A node to tag, and the figures it stands for when it is a figure: itself, and the other images of its form.</summary>
+    private sealed record TagNode(PdfLayoutNode Node, IReadOnlyList<PdfLayoutNode> Figures);
 
     /// <summary>An operation of the content: its bytes in the original content, or a marked-content operator to write.</summary>
     private sealed record Segment(int Start, int End, string? Name, PdfObject[] Operands)

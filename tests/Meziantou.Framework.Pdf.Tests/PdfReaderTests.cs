@@ -890,6 +890,155 @@ public sealed class PdfReaderTests
         Assert.Empty(PdfDocument.Open(written.ToByteArray(), new PdfReadOptions { LoadAllObjects = true }).Diagnostics);
     }
 
+    [Theory]
+    [InlineData(65536, 1, true)]
+    [InlineData(65536, 2, false)]
+    [InlineData(65536, 100, false)]
+    [InlineData(131072, 2, true)]
+    public void TheContentStreamsOfAPageShareTheLimitOfTheDecodedData(int limit, int count, bool isValid)
+    {
+        using var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(Encoding.ASCII.GetBytes(new string(' ', 65536)));
+        }
+
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents [" + string.Concat(Enumerable.Repeat("4 0 R ", count)) + "] >>")
+            .Add(4, HandWrittenPdf.Stream(Encoding.Latin1.GetString(compressed.ToArray()), " /Filter /FlateDecode"));
+        var page = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamLength = limit }).Pages[0];
+
+        if (isValid)
+        {
+            Assert.HasCount((65537 * count) - 1, page.GetContentData());
+            Assert.Equal("", page.ExtractText());
+            return;
+        }
+
+        Assert.Throws<PdfResourceLimitException>(() => page.GetContentData());
+        Assert.Throws<PdfResourceLimitException>(() => page.ExtractText());
+        Assert.Throws<PdfResourceLimitException>(() => page.GetImages());
+        Assert.Throws<PdfResourceLimitException>(() => page.Redact([new PdfRectangle(0, 0, 10, 10)]));
+        Assert.Throws<PdfResourceLimitException>(() => Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { UseSystemFonts = false }));
+    }
+
+    [Fact]
+    public void TheContentTheApplicationAddsDoesNotCountInTheLimitOfTheFile()
+    {
+        var content = "BT /F1 12 Tf 72 720 Td (Hello) Tj ET";
+        var document = PdfDocument.Open(HandWrittenPdf.CreateSimple().ToArray(), new PdfReadOptions { MaxDecodedStreamLength = content.Length });
+
+        document.Pages[0].CreateContentBuilder().DrawText("World", PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 600);
+
+        Assert.Equal(["Hello", "World"], document.Pages[0].ExtractText().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" /Filter /Crypt")]
+    [InlineData(" /Filter [/Crypt]")]
+    [InlineData(" /Filter []")]
+    public void TheDataOfAStreamWithoutFilterIsWithinTheLimit(string filter)
+    {
+        var file = HandWrittenPdf.CreateSimple();
+        file.Add(6, HandWrittenPdf.Stream(new string('a', 100), filter));
+        PdfStream Open(int limit)
+        {
+            var document = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxDecodedStreamLength = limit });
+            Assert.True(document.Objects.TryGetReference(6, out var reference));
+            return (PdfStream)reference.Resolve();
+        }
+
+        Assert.HasCount(100, Open(100).GetDecodedData());
+        Assert.Throws<PdfResourceLimitException>(() => Open(99).GetDecodedData());
+    }
+
+    [Fact]
+    public async Task APrefetchReportsTheErrorOfARequestAndCanBeStartedAgain()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents [" + string.Concat(Enumerable.Range(0, 20).Select(i => $"{10 + (2 * i)} 0 R ")) + "] >>");
+        for (var i = 0; i < 20; i++)
+        {
+            file.Add(10 + (2 * i), HandWrittenPdf.Stream("q Q" + new string(' ', 20_000)));
+            file.Add(11 + (2 * i), HandWrittenPdf.Stream(new string('x', 40_000)));
+        }
+
+        using var handler = new RangeHandler(file.ToArray()) { Delay = true };
+        using var client = new HttpClient(handler, disposeHandler: false);
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        handler.FailingRequest = handler.Requests + 6;
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => document.PrefetchPageAsync(0));
+        Assert.Equal("The connection was closed", exception.Message);
+
+        handler.FailingRequest = null;
+        await document.PrefetchPageAsync(0);
+        Assert.HasCount((20_003 * 20) + 19, document.Pages[0].GetContentData());
+        Assert.Equal(0, handler.SynchronousRequests);
+        Assert.InRange(handler.MaxConcurrency, 2, 4);
+    }
+
+    [Fact]
+    public async Task APrefetchDownloadsTheResourcesOfAPageTogether()
+    {
+        // Each resource is in blocks of its own, with a block that the page does not use between two of them
+        const int Count = 40;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << " + string.Concat(Enumerable.Range(0, Count).Select(i => $"/X{i} {10 + (2 * i)} 0 R ")) + ">> >> >>");
+        for (var i = 0; i < Count; i++)
+        {
+            file.Add(10 + (2 * i), HandWrittenPdf.Stream(new string(' ', 20_000), " /Type /XObject /Subtype /Form /BBox [0 0 1 1]"));
+            file.Add(11 + (2 * i), HandWrittenPdf.Stream(new string('x', 40_000)));
+        }
+
+        var bytes = file.ToArray();
+        using var handler = new RangeHandler(bytes);
+        using var client = new HttpClient(handler, disposeHandler: false);
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        var before = handler.Requests;
+
+        await document.PrefetchPageAsync(0);
+
+        // The objects, then the data of their streams: the ranges that are next to each other are requested together, and
+        // no block is requested twice
+        Assert.True(handler.Requests - before <= 2 * Count, $"{handler.Requests - before} requests");
+        Assert.HasCount(handler.Ranges.Count, handler.Ranges.Select(range => range.From).Distinct());
+        Assert.True(handler.ServedBytes < bytes.Length * 3 / 4, $"{handler.ServedBytes} of {bytes.Length} bytes were downloaded");
+        foreach (var value in document.Pages[0].Resources!.Get<PdfDictionary>(PdfNames.XObject)!.Select(entry => PdfReference.ResolveIfReference(entry.Value)))
+        {
+            Assert.HasCount(20_000, ((PdfStream)value).GetDecodedData());
+        }
+
+        Assert.Equal(0, handler.SynchronousRequests);
+
+        // A prefetch that has nothing to download sends no request
+        var after = handler.Requests;
+        await document.PrefetchPageAsync(0);
+        Assert.Equal(after, handler.Requests);
+    }
+
+    [Fact]
+    public async Task APrefetchCanBeCanceledBetweenItsDownloads()
+    {
+        var bytes = CreateLargeDocument(pageCount: 20, linearize: false);
+        using var handler = new RangeHandler(bytes);
+        using var client = new HttpClient(handler, disposeHandler: false);
+        var document = await PdfDocument.OpenAsync(client, new Uri("https://example.com/a.pdf"));
+        Assert.Equal(20, document.Pages.Count);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => document.PrefetchPageAsync(10, new CancellationToken(canceled: true)));
+
+        await document.PrefetchPageAsync(10);
+        Assert.Equal("Page 11", document.Pages[10].ExtractText().Trim());
+    }
+
     [Fact]
     public void TheRepairsOfAnObjectAreBounded()
     {
@@ -1104,6 +1253,8 @@ public sealed class PdfReaderTests
     /// <summary>Serves a file with range requests (RFC 9110, 14), synchronously or not, and counts what it serves.</summary>
     private sealed class RangeHandler(byte[] file) : HttpMessageHandler
     {
+        private readonly Lock _lock = new();
+
         public bool IgnoreRanges { get; init; }
 
         public System.Net.HttpStatusCode? StatusCode { get; init; }
@@ -1116,6 +1267,17 @@ public sealed class PdfReaderTests
 
         public List<(long From, long Length)> Ranges { get; } = [];
 
+        /// <summary>Gets or sets a value indicating whether the responses are sent asynchronously.</summary>
+        public bool Delay { get; set; }
+
+        /// <summary>Gets or sets the number of requests served before the next ones fail.</summary>
+        public int? FailingRequest { get; set; }
+
+        /// <summary>Gets the most requests served at the same time.</summary>
+        public int MaxConcurrency { get; private set; }
+
+        private int _running;
+
         /// <summary>Gets the bytes the server adds to (positive) or removes from (negative) the ranges it returns after the first one.</summary>
         public int LengthError { get; init; }
 
@@ -1125,10 +1287,37 @@ public sealed class PdfReaderTests
             return Serve(request);
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(Serve(request));
+            lock (_lock)
+            {
+                if (Requests >= FailingRequest)
+                    throw new HttpRequestException("The connection was closed");
+
+                _running++;
+                MaxConcurrency = Math.Max(MaxConcurrency, _running);
+            }
+
+            try
+            {
+                if (Delay)
+                {
+                    await Task.Delay(5, cancellationToken);
+                }
+
+                lock (_lock)
+                {
+                    return Serve(request);
+                }
+            }
+            finally
+            {
+                lock (_lock)
+                {
+                    _running--;
+                }
+            }
         }
 
         private HttpResponseMessage Serve(HttpRequestMessage request)

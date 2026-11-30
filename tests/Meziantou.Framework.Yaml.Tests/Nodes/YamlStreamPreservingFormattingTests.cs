@@ -654,6 +654,55 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.Equal("- x\n- |+\n    a\n\n", stream.ToStringPreservingFormatting());
     }
 
+    [Theory]
+    [InlineData("k: x # c\nz: 1\n", "a\nb\n", "k: | # c\n     a\n     b\nz: 1\n")]
+    [InlineData("k: x # c", "a\n", "k: | # c\n     a")]
+    [InlineData("k: x # c", "a\n\n", "k: |+ # c\n     a\n\n")]
+    [InlineData("k: x # c\n\nz: 1\n", "a\n\n", "k: |+ # c\n     a\n\nz: 1\n")]
+    [InlineData("k: # c\nz: 1\n", "a\n", "k: | # c\n    a\nz: 1\n")]
+    [InlineData("k: x # c\r\nz: 1\r\n", "a\n", "k: | # c\r\n     a\r\nz: 1\r\n")]
+    public void ToStringPreservingFormatting_BlockScalarReplacesAValueBeforeAComment(string yaml, string text, string expected)
+    {
+        var stream = Load(yaml);
+        Root(stream)["k"] = new YamlValue(text) { Style = ScalarStyle.Literal };
+
+        var written = stream.ToStringPreservingFormatting();
+        Assert.Equal(text, ((YamlValue)Root(Load(written))["k"]!).Value);
+        Assert.Equal(expected, written);
+    }
+
+    [Theory]
+    [InlineData("k: x # c\nz: 1\n", false)]
+    [InlineData("k: x # c", false)]
+    [InlineData("- x # c\n", true)]
+    [InlineData("- x # c\n\n- z\n", true)]
+    public void ToStringPreservingFormatting_CollectionEndingWithABlockScalarReplacesAValueBeforeAComment(string yaml, bool isSequence)
+    {
+        foreach (var text in new[] { "a\n", "a\n\n", "a" })
+        {
+            var stream = Load(yaml);
+            var value = new YamlMapping
+            {
+                { new YamlValue("first"), new YamlValue("1") },
+                { new YamlValue("last"), new YamlValue(text) { Style = ScalarStyle.Literal } },
+            };
+            if (isSequence)
+            {
+                ((YamlSequence)stream[0].Contents!)[0] = value;
+            }
+            else
+            {
+                Root(stream)["k"] = value;
+            }
+
+            var written = stream.ToStringPreservingFormatting();
+            var contents = Load(written)[0].Contents!;
+            var reloaded = (YamlMapping)(isSequence ? ((YamlSequence)contents)[0] : ((YamlMapping)contents)["k"]!);
+            Assert.Equal(text, ((YamlValue)reloaded["last"]!).Value);
+            Assert.Contains("# c", written);
+        }
+    }
+
     // The text written again is reused until a node of a model changes, in any thread: every change gives the text of the change
     [Fact]
     public void ToStringPreservingFormatting_AfterEachChange_WritesTheChange()

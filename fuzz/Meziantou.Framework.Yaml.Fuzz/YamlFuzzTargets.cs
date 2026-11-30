@@ -698,15 +698,6 @@ public static class YamlFuzzTargets
 
         FuzzAssert.Equal(yaml, stream.ToStringPreservingFormatting(), "An unchanged stream is not written as its text");
 
-        var changed = 0;
-        foreach (var document in stream)
-        {
-            if (document.Contents is not null)
-            {
-                changed += ChangeScalars(document.Contents);
-            }
-        }
-
         for (var addedCount = 0; addedCount <= 2; addedCount++)
         {
             ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.None);
@@ -715,6 +706,28 @@ public static class YamlFuzzTargets
         }
 
         ModelPreservingFormattingDocument(yaml);
+        for (var kind = 0; kind <= 4; kind++)
+        {
+            ModelPreservingFormattingValues(yaml, kind);
+        }
+    }
+
+    /// <summary>
+    /// Values are replaced with a plain scalar, a block scalar, or a mapping that ends with a block scalar, whose value must not
+    /// include the lines and the comment that follow it.
+    /// </summary>
+    private static void ModelPreservingFormattingValues(string yaml, int kind)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+        var changed = 0;
+        foreach (var document in stream)
+        {
+            if (document.Contents is not null)
+            {
+                changed += ChangeScalars(document.Contents, kind);
+            }
+        }
+
         if (changed == 0)
             return;
 
@@ -732,7 +745,7 @@ public static class YamlFuzzTargets
         FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after a change loads to different nodes: {FuzzAssert.Format(written)}");
 
         // Every other untagged scalar value of a mapping becomes a new scalar
-        static int ChangeScalars(YamlNode node)
+        static int ChangeScalars(YamlNode node, int kind)
         {
             var count = 0;
             switch (node)
@@ -743,12 +756,12 @@ public static class YamlFuzzTargets
                     {
                         if (entry.Value is YamlValue { Tag: null } && index++ % 2 == 0)
                         {
-                            mapping[entry.Key] = new YamlValue("new value " + index.ToString(CultureInfo.InvariantCulture));
+                            mapping[entry.Key] = CreateValue(index, kind);
                             count++;
                         }
                         else if (entry.Value is not null)
                         {
-                            count += ChangeScalars(entry.Value);
+                            count += ChangeScalars(entry.Value, kind);
                         }
                     }
 
@@ -757,7 +770,7 @@ public static class YamlFuzzTargets
                 case YamlSequence sequence:
                     foreach (var item in sequence)
                     {
-                        count += ChangeScalars(item);
+                        count += ChangeScalars(item, kind);
                     }
 
                     break;
@@ -765,6 +778,15 @@ public static class YamlFuzzTargets
 
             return count;
         }
+
+        static YamlNode CreateValue(int index, int kind) => kind switch
+        {
+            0 => new YamlValue("new value " + index.ToString(CultureInfo.InvariantCulture)),
+            1 => new YamlValue("new\nvalue\n") { Style = ScalarStyle.Literal },
+            2 => new YamlValue("new\nvalue\n\n") { Style = ScalarStyle.Folded },
+            3 => new YamlMapping { { new YamlValue("first"), new YamlValue("one") }, { new YamlValue("last"), new YamlValue("new\n\n") { Style = ScalarStyle.Literal } } },
+            _ => new YamlMapping { { new YamlValue("last"), new YamlValue("new") { Style = ScalarStyle.Literal } } },
+        };
     }
 
     // The end marker and the %TAG directives of the first document change: they are written like WriteTo writes them

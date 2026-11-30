@@ -268,9 +268,21 @@ internal static class YamlSourceEditor
             builder.Append(source, position, edit.Start - position);
             var text = edit.Text;
 
+            // The comment on the last line of the edit would be part of the block scalar that ends the text
+            var replacedEndsLine = edit.End > edit.Start && EndsLine(source.AsSpan(edit.Start, edit.End - edit.Start));
+            var comment = edit.BlockEnd is BlockEnd.None || replacedEndsLine ? "" : CommentAfter(source, edit.End);
+            if (comment.Length > 0)
+            {
+                text = InsertComment(text, comment, Indentation(source, edit.Start));
+            }
+
+            position = edit.End + comment.Length;
+
             // A replaced text that ends with a line break, such as a kept block scalar, is replaced by a text that ends with one,
             // like at the end of the source, where a kept block scalar would lose its last line break
-            var addsLineBreak = text.Length > 0 && edit.End > edit.Start && ((edit.BlockEnd is BlockEnd.Kept && source.AsSpan(edit.End).IndexOfAnyExcept(' ', '\t') < 0) || EndsLine(source.AsSpan(edit.Start, edit.End - edit.Start)));
+            var addsLineBreak = replacedEndsLine
+                ? text.Length > 0
+                : text.Length > 0 && edit.BlockEnd is BlockEnd.Kept && source.AsSpan(position).IndexOfAnyExcept(' ', '\t') < 0;
             if (addsLineBreak)
             {
                 text += "\n";
@@ -283,7 +295,6 @@ internal static class YamlSourceEditor
             }
 
             builder.Append(crlf ? text.Replace("\n", "\r\n", StringComparison.Ordinal) : text);
-            position = edit.End;
 
             // A text of several lines can end with a block scalar written again with a smaller indentation, which would read
             // the lines of spaces and the comments that follow as its content
@@ -400,6 +411,39 @@ internal static class YamlSourceEditor
         public override string ToString() => new(_chars, 0, _length);
 
         public void Dispose() => ArrayPool<char>.Shared.Return(_chars);
+    }
+
+    // The spaces and the comment between a node and the end of its line, or an empty text when there is no comment
+    private static string CommentAfter(string source, int index)
+    {
+        // The line after a removal, or an insertion, is not the line of a node
+        if (LineStart(source, index) == index)
+            return "";
+
+        var text = source.AsSpan(index);
+        var lineBreak = text.IndexOfAny('\r', '\n');
+        var rest = lineBreak < 0 ? text : text[..lineBreak];
+        var trimmed = rest.TrimStart(" \t");
+        return trimmed is ['#', ..] && (trimmed.Length < rest.Length || source[index - 1] is ' ' or '\t') ? rest.ToString() : "";
+    }
+
+    private static string Indentation(string source, int index)
+    {
+        var line = source.AsSpan(LineStart(source, index)).TrimStart(ByteOrderMark);
+        return new string(' ', line.Length - line.TrimStart(' ').Length);
+    }
+
+    // Writes a comment on the first line of a text that ends with a block scalar, when that line is empty or the header of
+    // the scalar, or else on its own line after the text, at the left of the content of the scalar
+    private static string InsertComment(string text, string comment, string indentation)
+    {
+        var firstLineEnd = text.IndexOf('\n', StringComparison.Ordinal);
+        var firstLine = (firstLineEnd < 0 ? text : text.AsSpan(0, firstLineEnd)).Trim(' ');
+        var header = firstLine[(firstLine.LastIndexOf(' ') + 1)..];
+        if (firstLine.IsEmpty || (firstLine[0] is '|' or '>' or '&' or '!' && header is ['|' or '>', ..]))
+            return text.Insert(firstLineEnd < 0 ? text.Length : firstLineEnd, comment[0] == '#' ? " " + comment : comment);
+
+        return text + "\n" + indentation + comment.TrimStart(' ', '\t');
     }
 
     private static bool AddDocumentEdits(YamlStreamDocument document, string source, List<Edit> edits)
@@ -681,13 +725,7 @@ internal static class YamlSourceEditor
         if (pending.Length > 0)
         {
             var position = LineStartAfter(source, snapshot.End.Index);
-            var text = pending.ToString();
-            if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
-            {
-                text = "\n" + (pendingEnd is BlockEnd.Kept ? text : text.TrimEnd('\n'));
-            }
-
-            edits.Add(new Edit(position, position, text, pendingEnd));
+            edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
         return true;
@@ -810,13 +848,7 @@ internal static class YamlSourceEditor
         if (pending.Length > 0)
         {
             var position = LineStartAfter(source, snapshot.End.Index);
-            var text = pending.ToString();
-            if (position == source.Length && (source.Length == 0 || source[^1] is not '\n'))
-            {
-                text = "\n" + (pendingEnd is BlockEnd.Kept ? text : text.TrimEnd('\n'));
-            }
-
-            edits.Add(new Edit(position, position, text, pendingEnd));
+            edits.Add(CreateAdditionAtEnd(source, position, pending.ToString(), pendingEnd));
         }
 
         return true;
@@ -999,6 +1031,30 @@ internal static class YamlSourceEditor
 
         var position = index + lineBreak;
         return source[position] == '\r' && position + 1 < source.Length && source[position + 1] == '\n' ? position + 2 : position + 1;
+    }
+
+    // At the end of the source, the last line break of a kept block scalar is added when the edit is applied
+    private static Edit CreateAdditionAtEnd(string source, int position, string text, BlockEnd blockEnd)
+    {
+        if (position == source.Length)
+        {
+            var needsLineBreak = source.Length == 0 || source[^1] is not '\n';
+            if (blockEnd is BlockEnd.Kept)
+            {
+                text = text[..^1];
+            }
+            else if (needsLineBreak)
+            {
+                text = text.TrimEnd('\n');
+            }
+
+            if (needsLineBreak)
+            {
+                text = "\n" + text;
+            }
+        }
+
+        return new Edit(position, position, text, blockEnd);
     }
 
     // The start of the line after a node that ends at index. A block scalar that keeps its last line breaks, and the

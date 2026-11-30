@@ -194,7 +194,8 @@ Assert.Equal("""
 ```
 <!-- endref -->
 
-- A changed scalar replaces the text of the scalar; the comment after it stays.
+- A changed scalar replaces the text of the scalar; the comment after it stays. When the new text ends with a block
+  scalar, the comment moves to the first line of the new text, such as the `|` line, or to its own line after it.
 - An entry added to a block mapping, or an item added to a block sequence, is written on new lines at the indentation
   of the others. A removed entry or item removes its lines.
 - The lines after a change that would become part of the block scalar before them, such as the ones after a removed

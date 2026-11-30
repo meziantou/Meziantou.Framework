@@ -236,8 +236,7 @@ public sealed class DngRawImage : IDisposable
     private static UnknownImageFormatException CreateNotDngException() => new("The data is not a DNG file: a TIFF file whose first image file directory has a DNGVersion tag.");
 
     private static DngRawImage Decode(RandomAccessSource source, ImageCodecContext context)
-    {
-        try
+        => DngDecoder.Translate(() =>
         {
             var header = TiffHeader.Read(source);
             var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
@@ -259,10 +258,5 @@ public sealed class DngRawImage : IDisposable
                 raw.Dispose();
                 throw;
             }
-        }
-        catch (InvalidImageContentException exception) when (exception.Format == ImageFormat.Tiff)
-        {
-            throw new InvalidImageContentException(exception.Message, ImageFormat.Dng, exception);
-        }
-    }
+        });
 }

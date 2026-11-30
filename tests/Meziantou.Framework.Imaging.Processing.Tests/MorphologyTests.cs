@@ -499,4 +499,18 @@ public sealed class MorphologyTests
 
         return bytes;
     }
+
+    [Theory]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void StructuringElementsHoldNoOffsetOutsideTheirRadius(int offset)
+    {
+        foreach (var element in new[] { StructuringElement.CreateRectangle(1, 1), StructuringElement.CreateEllipse(2, 3) })
+        {
+            Assert.False(element.Contains(offset, 0));
+            Assert.False(element.Contains(0, offset));
+            Assert.False(element.Contains(offset, offset));
+            Assert.True(element.Contains(0, 0));
+        }
+    }
 }

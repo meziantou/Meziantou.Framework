@@ -436,21 +436,21 @@ internal static class AstcBlockDecoder
         if (trits != 0)
         {
             Span<int> t = stackalloc int[5];
+            Span<int> m = stackalloc int[5];
             for (var i = 0; i < count; i += 5)
             {
                 // Table 169: m0, T1..0, m1, T3..2, m2, T4, m3, T6..5, m4, T7
-                var m0 = Read(bits, ref position, end, bitCount);
+                m[0] = Read(bits, ref position, end, bitCount);
                 var packed = Read(bits, ref position, end, 2);
-                var m1 = Read(bits, ref position, end, bitCount);
+                m[1] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 2) << 2;
-                var m2 = Read(bits, ref position, end, bitCount);
+                m[2] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 1) << 4;
-                var m3 = Read(bits, ref position, end, bitCount);
+                m[3] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 2) << 5;
-                var m4 = Read(bits, ref position, end, bitCount);
+                m[4] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 1) << 7;
                 DecodeTrits(packed, t);
-                int[] m = [m0, m1, m2, m3, m4];
                 for (var j = 0; j < 5 && i + j < count; j++)
                 {
                     values[i + j] = (t[j] << bitCount) | m[j];
@@ -463,17 +463,17 @@ internal static class AstcBlockDecoder
         if (quints != 0)
         {
             Span<int> q = stackalloc int[3];
+            Span<int> m = stackalloc int[3];
             for (var i = 0; i < count; i += 3)
             {
                 // Table 170: m0, Q2..0, m1, Q4..3, m2, Q6..5
-                var m0 = Read(bits, ref position, end, bitCount);
+                m[0] = Read(bits, ref position, end, bitCount);
                 var packed = Read(bits, ref position, end, 3);
-                var m1 = Read(bits, ref position, end, bitCount);
+                m[1] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 2) << 3;
-                var m2 = Read(bits, ref position, end, bitCount);
+                m[2] = Read(bits, ref position, end, bitCount);
                 packed |= Read(bits, ref position, end, 2) << 5;
                 DecodeQuints(packed, q);
-                int[] m = [m0, m1, m2];
                 for (var j = 0; j < 3 && i + j < count; j++)
                 {
                     values[i + j] = (q[j] << bitCount) | m[j];

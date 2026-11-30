@@ -200,8 +200,10 @@ internal sealed class QoiEncoderCodec : ImageEncoderCodec
             var previous = _previous;
             var run = _run;
             var o = 0;
-            foreach (var pixel in pixels)
+            foreach (var value in pixels)
             {
+                // The pixels are the bytes R, G, B and A: a packed pixel has R in its low byte, whatever the byte order
+                var pixel = BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
                 if (pixel == previous)
                 {
                     run++;

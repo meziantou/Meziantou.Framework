@@ -40,11 +40,35 @@ internal sealed class AvifBinding : HeifCodecBinding
         if (reader.ReadByte() is not 0x81)
             throw Invalid("the AV1 configuration record is not valid.");
 
-        reader.ReadByte();
+        var profile = reader.ReadByte() >> 5;
         var flags = reader.ReadByte();
+        var presentation = reader.ReadByte();
         var highBitDepth = (flags & 0x40) is not 0;
         var twelveBit = (flags & 0x20) is not 0;
-        return new HeifSampleFormat(highBitDepth ? (twelveBit ? 12 : 10) : 8, (flags & 0x10) is not 0, (flags >> 3) & 1, (flags >> 2) & 1);
+        var isMonochrome = (flags & 0x10) is not 0;
+        var subsamplingX = (flags >> 3) & 1;
+        var subsamplingY = (flags >> 2) & 1;
+
+        // AV1 specification, section 5.5.2 "Color config syntax": the depths and the subsamplings of each profile
+        if (profile > 2 || (twelveBit && (profile is not 2 || !highBitDepth)))
+            throw Invalid("the AV1 configuration record has a reserved profile or a bit depth that its profile does not have.");
+
+        var isValidSampling = (profile, isMonochrome) switch
+        {
+            (1, true) => false,
+            (_, true) => (subsamplingX, subsamplingY) is (1, 1),
+            (0, _) => (subsamplingX, subsamplingY) is (1, 1),
+            (1, _) => (subsamplingX, subsamplingY) is (0, 0),
+            _ => twelveBit ? (subsamplingX, subsamplingY) is not (0, 1) : (subsamplingX, subsamplingY) is (1, 0),
+        };
+        if (!isValidSampling)
+            throw Invalid("the AV1 configuration record has a chroma subsampling that its profile does not have.");
+
+        // The delay is four bits, which are reserved without it
+        if ((presentation & 0xE0) is not 0 || ((presentation & 0x10) is 0 && (presentation & 0x0F) is not 0))
+            throw Invalid("the AV1 configuration record has reserved bits that are not zero.");
+
+        return new HeifSampleFormat(highBitDepth ? (twelveBit ? 12 : 10) : 8, isMonochrome, subsamplingX, subsamplingY);
     }
 
     public override bool TryReadItemProperty(uint type, ref HeifBoxReader reader, bool isCodedItem, HeifCodedImage image)

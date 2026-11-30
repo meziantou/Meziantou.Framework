@@ -501,4 +501,17 @@ public sealed class ColorValueTests
         Assert.Equal(expected.A, actual.A, tolerance);
         Assert.Equal(expected.B, actual.B, tolerance);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void DeltaE2000RejectsParametricFactorsThatAreNotPositiveAndFinite(double weight)
+    {
+        var color = new CieLab(50, 0, 0);
+        Assert.Equal("lightnessWeight", Assert.Throws<ArgumentOutOfRangeException>(() => ColorDifference.DeltaE2000(color, color, lightnessWeight: weight)).ParamName);
+        Assert.Equal("chromaWeight", Assert.Throws<ArgumentOutOfRangeException>(() => ColorDifference.DeltaE2000(color, color, chromaWeight: weight)).ParamName);
+        Assert.Equal("hueWeight", Assert.Throws<ArgumentOutOfRangeException>(() => ColorDifference.DeltaE2000(color, color, hueWeight: weight)).ParamName);
+    }
 }

@@ -47,6 +47,9 @@ internal static class DdsFormat
     public const uint MiscTextureCube = 0x4;
     public const uint AlphaModeMask = 0x7;
 
+    /// <summary>The alpha mode of a texture whose alpha channel is ignored: every pixel is opaque (<c>DDS_ALPHA_MODE_OPAQUE</c>).</summary>
+    public const int AlphaModeOpaque = 3;
+
     /// <summary>Creates the value of a FourCC.</summary>
     public static uint FourCC(string code) => code[0] | ((uint)code[1] << 8) | ((uint)code[2] << 16) | ((uint)code[3] << 24);
 

@@ -18,6 +18,7 @@ public sealed class TransferFunction
     {
         Kind = kind;
         _values = values;
+        Values = Array.AsReadOnly(_values);
         switch (kind)
         {
             case TransferFunctionKind.Linear:
@@ -40,7 +41,7 @@ public sealed class TransferFunction
     public TransferFunctionKind Kind { get; }
 
     /// <summary>Gets the values of a table: <c>tableValues</c>.</summary>
-    public IReadOnlyList<double> Values => _values;
+    public IReadOnlyList<double> Values { get; }
 
     /// <summary>Gets the slope of a linear function.</summary>
     public double Slope { get; }

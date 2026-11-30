@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Meziantou.Framework.Imaging.Drawing;
 using Meziantou.Framework.Imaging.Internals;
 
@@ -26,8 +27,7 @@ public sealed class Font
 
     private readonly FontVariationAxis[] _axes;
     private readonly FontNamedInstance[] _namedInstances;
-    private readonly FontVariationSetting[] _variations;
-    private FontColorPalette[]? _palettes;
+    private ReadOnlyCollection<FontColorPalette>? _palettes;
     private WeakReference<ShapingCache?>? _shapingCache;
 
     internal Font(FontFace face, object? owner = null)
@@ -35,7 +35,7 @@ public sealed class Font
     {
     }
 
-    private Font(FontFace face, FontVariationAxis[] axes, FontNamedInstance[]? namedInstances, object? owner)
+    private Font(FontFace face, FontVariationAxis[] axes, FontNamedInstance[]? namedInstances, object? owner, Font? source = null)
     {
         Face = face;
         Owner = owner;
@@ -44,11 +44,15 @@ public sealed class Font
         _namedInstances = namedInstances ?? CreateNamedInstances(face, axes);
 
         // The value of each axis: the ones of the instance, or the defaults.
-        _variations = axes.Length == 0 ? [] : new FontVariationSetting[axes.Length];
-        for (var i = 0; i < _variations.Length; i++)
+        var variations = axes.Length == 0 ? [] : new FontVariationSetting[axes.Length];
+        for (var i = 0; i < variations.Length; i++)
         {
-            _variations[i] = new FontVariationSetting(axes[i].Tag, face.Instance is { } instance ? instance.UserCoordinates[i] / 65536.0 : axes[i].Default);
+            variations[i] = new FontVariationSetting(axes[i].Tag, face.Instance is { } instance ? instance.UserCoordinates[i] / 65536.0 : axes[i].Default);
         }
+
+        VariationAxes = source?.VariationAxes ?? Array.AsReadOnly(_axes);
+        NamedInstances = source?.NamedInstances ?? Array.AsReadOnly(_namedInstances);
+        Variations = Array.AsReadOnly(variations);
     }
 
     internal FontFace Face { get; }
@@ -153,20 +157,20 @@ public sealed class Font
     public bool HasColorGlyphs => Face.HasColorGlyphs;
 
     /// <summary>Gets the palettes of a color font (the <c>CPAL</c> table). Empty for a font without palette.</summary>
-    public IReadOnlyList<FontColorPalette> ColorPalettes => _palettes ??= CreatePalettes(Face);
+    public IReadOnlyList<FontColorPalette> ColorPalettes => _palettes ??= Array.AsReadOnly(CreatePalettes(Face));
 
     /// <summary>Gets the axes of a variable font: what can vary, and in what range. Empty for a font that does not vary.</summary>
-    public IReadOnlyList<FontVariationAxis> VariationAxes => _axes;
+    public IReadOnlyList<FontVariationAxis> VariationAxes { get; }
 
     /// <summary>Gets the instances a variable font names, such as "Light" or "Bold Condensed". Empty for a font that names none.</summary>
-    public IReadOnlyList<FontNamedInstance> NamedInstances => _namedInstances;
+    public IReadOnlyList<FontNamedInstance> NamedInstances { get; }
 
     /// <summary>
     /// Gets the value of each axis of a variable font for this font, in the order of <see cref="VariationAxes"/>: the
     /// defaults for a font as it is loaded, the values of the instance for a font <see cref="WithVariations(ReadOnlySpan{FontVariationSetting})"/>
     /// returned. Empty for a font that does not vary.
     /// </summary>
-    public IReadOnlyList<FontVariationSetting> Variations => _variations;
+    public IReadOnlyList<FontVariationSetting> Variations { get; }
 
     /// <summary>Gets an instance of a variable font: the same font with other values of its axes.</summary>
     /// <param name="settings">
@@ -222,7 +226,7 @@ public sealed class Font
             throw FontExceptionTranslation.Translate(exception);
         }
 
-        return new Font(instance, _axes, _namedInstances, Owner);
+        return new Font(instance, _axes, _namedInstances, Owner, this);
     }
 
     /// <summary>Gets a named instance of a variable font.</summary>

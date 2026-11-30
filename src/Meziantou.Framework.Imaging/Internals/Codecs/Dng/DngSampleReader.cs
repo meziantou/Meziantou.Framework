@@ -71,37 +71,36 @@ internal static class DngSampleReader
         using (stored)
         {
             var result = DngPlanes.Create(context, stored.Width, stored.Height, stored.Planes);
-            var rows = GetFieldOrder(stored.Height, raw.RowInterleaveFactor);
-            var columns = GetFieldOrder(stored.Width, raw.ColumnInterleaveFactor);
-            var planes = stored.Planes;
-            for (var storedY = 0; storedY < stored.Height; storedY++)
+            try
             {
-                var source = stored.GetRow(storedY);
-                var destination = result.GetRow(rows[storedY]);
-                for (var storedX = 0; storedX < stored.Width; storedX++)
+                var planes = stored.Planes;
+                var storedY = 0;
+                for (var rowField = 0; rowField < raw.RowInterleaveFactor; rowField++)
                 {
-                    source.Slice(storedX * planes, planes).CopyTo(destination[(columns[storedX] * planes)..]);
+                    for (var y = rowField; y < stored.Height; y += raw.RowInterleaveFactor)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        var source = stored.GetRow(storedY++);
+                        var destination = result.GetRow(y);
+                        for (var columnField = 0; columnField < raw.ColumnInterleaveFactor; columnField++)
+                        {
+                            for (var x = columnField; x < stored.Width; x += raw.ColumnInterleaveFactor)
+                            {
+                                source[..planes].CopyTo(destination[(x * planes)..]);
+                                source = source[planes..];
+                            }
+                        }
+                    }
                 }
+
+                return result;
             }
-
-            return result;
-        }
-    }
-
-    /// <summary>Gets the line of the image of each stored line of fields.</summary>
-    private static int[] GetFieldOrder(int length, int fields)
-    {
-        var order = new int[length];
-        var position = 0;
-        for (var field = 0; field < fields; field++)
-        {
-            for (var line = field; line < length; line += fields)
+            catch
             {
-                order[position++] = line;
+                result.Dispose();
+                throw;
             }
         }
-
-        return order;
     }
 
     /// <summary>
@@ -142,6 +141,10 @@ internal static class DngSampleReader
                 catch (InvalidImageContentException exception) when (exception.Format == ImageFormat.JpegXl)
                 {
                     throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG XL block {index} of the raw image of the DNG file is malformed: {exception.Message}"), exception);
+                }
+                catch (UnsupportedImageFeatureException exception) when (exception.Format == ImageFormat.JpegXl)
+                {
+                    throw DngFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The JPEG XL block {index} of the raw image of the DNG file is not supported: {exception.Message}"), exception.Feature ?? "JPEG XL");
                 }
                 catch (UnknownImageFormatException exception)
                 {

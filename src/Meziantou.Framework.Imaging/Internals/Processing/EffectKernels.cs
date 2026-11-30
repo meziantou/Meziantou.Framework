@@ -123,7 +123,9 @@ internal static class EffectKernels
         var alpha = PixelFormats.HasAlpha(format) ? WorkingAlpha.Premultiplied : WorkingAlpha.None;
         var max = WorkingSamples.GetMaxValue(format);
         var rowLength = width * channels;
-        var blocks = (width + size - 1) / size;
+        // A block wider than the image is the whole image: the positions below then stay within it
+        size = Math.Min(size, Math.Max(width, height));
+        var blocks = (int)(((long)width + size - 1) / size);
         var working = scratch[..rowLength];
         var output = scratch.Slice(rowLength, rowLength);
         var sums = scratch.Slice(2 * rowLength, blocks * channels);

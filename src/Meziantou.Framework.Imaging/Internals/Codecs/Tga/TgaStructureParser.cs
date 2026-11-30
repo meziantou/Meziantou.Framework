@@ -22,9 +22,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// The TGA 2.0 footer is the last 26 bytes of the file, and it holds the offset of the extension area: nothing after the
-/// image data can be interpreted before the end of the input is known. The parser therefore asks the driver for every
-/// byte that follows the last pixel (<see cref="ParseStatus.NeedMoreDataOrEnd"/>), and reads the trailer once the input
-/// ended. A file without a footer is a TGA 1.0 file, whose trailing bytes mean nothing. The extension area can only
+/// image data can be interpreted before the end of the input is known. The parser therefore reads every byte that follows
+/// the last pixel (<see cref="ParseStatus.NeedMoreDataOrEnd"/>) and keeps the last ones, with what an extension area at
+/// each of the others would declare (<see cref="TgaExtensionAreas"/>), and reads the trailer once the input ended. A file without a footer is a TGA 1.0 file, whose trailing bytes mean nothing. The extension area can only
 /// <em>reject</em> the image (premultiplied alpha): the representation was fixed from the image descriptor before the first
 /// pixel, so the descriptor stays the only source of the alpha channel. The developer area is application data and is not
 /// interpreted.
@@ -38,6 +38,9 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
     private readonly DecodedMetadataBuilder _metadata;
     // A packet of at most this many bytes is expanded by one 16-byte store: the stored row has as many spare bytes after it
     private const int ShortPacketLength = 16;
+
+    /// <summary>The number of bytes at the end of the input that are kept while it is read after the image data.</summary>
+    private const int TrailerWindowLength = 4096;
 
     private readonly byte[] _runPixel = new byte[4];
 
@@ -54,6 +57,8 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
     private PooledBuffer? _sourceRow;
     private PooledBuffer? _colorMap;
     private ImageInfo? _result;
+    private long _trailerStart = -1;
+    private TgaExtensionAreas? _extensionAreas;
 
     public TgaStructureParser(ImageCodecContext context, StructureWalk walk, TgaDecoder? decoder = null)
         : base(ImageFormat.Tga)
@@ -184,14 +189,26 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
 
                 case State.Trailer:
                 {
-                    // Every byte after the image data is needed at once, and one more byte than the largest buffer cannot
-                    // be held
-                    var trailer = buffer[consumed..];
-                    if (trailer.Length >= CheckedSizes.MaxBufferLength)
-                        throw CheckedSizes.CreateOverflowException(_context.Limits);
+                    if (_trailerStart < 0)
+                    {
+                        _trailerStart = _position;
+                    }
 
+                    var trailer = buffer[consumed..];
                     if (!isEndOfInput)
+                    {
+                        // What the footer can need of the bytes is kept, not the bytes
+                        var extra = trailer.Length - TrailerWindowLength;
+                        if (extra > 0)
+                        {
+                            _extensionAreas ??= new TgaExtensionAreas(_context.Scope);
+                            _extensionAreas.Add(trailer[..(extra + TgaFormat.ExtensionAreaLength - 1)]);
+                            Advance(ref consumed, extra);
+                            trailer = trailer[extra..];
+                        }
+
                         return ParseStatus.NeedMoreDataOrEnd(trailer.Length + 1);
+                    }
 
                     ValidateTrailer(trailer);
                     Advance(ref consumed, trailer.Length);
@@ -217,6 +234,8 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
             _storedRow = null;
             _sourceRow?.Dispose();
             _sourceRow = null;
+            _extensionAreas?.Dispose();
+            _extensionAreas = null;
             if (_colorMap is not null)
             {
                 // The layout outlives the parser (the decoder keeps it): it must not keep a view of the returned buffer
@@ -515,15 +534,15 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
     }
 
     /// <summary>Reads the TGA 2.0 footer and the extension area it points at.</summary>
-    /// <param name="trailer">Every byte between the end of the image data (the current position) and the end of the input.</param>
+    /// <param name="trailer">The last bytes of the input, from the current position: every byte after the image data, or the window that is kept of them.</param>
     private void ValidateTrailer(ReadOnlySpan<byte> trailer)
     {
         // Without the signature in its last bytes, the file is a TGA 1.0 file: what follows the image data is not a trailer
         if (trailer.Length < TgaFormat.FooterLength || !trailer.EndsWith(TgaFormat.FooterSignature))
             return;
 
-        var imageDataEnd = _position;
-        var footerOffset = imageDataEnd + trailer.Length - TgaFormat.FooterLength;
+        var imageDataEnd = _trailerStart;
+        var footerOffset = _position + trailer.Length - TgaFormat.FooterLength;
         long extensionOffset = BinaryPrimitives.ReadUInt32LittleEndian(trailer[^TgaFormat.FooterLength..]);
         if (extensionOffset == 0)
             return;
@@ -531,14 +550,23 @@ internal sealed class TgaStructureParser : ImageParser<ImageInfo>
         if (extensionOffset < imageDataEnd || extensionOffset > footerOffset - TgaFormat.ExtensionAreaLength)
             throw TgaFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TGA footer locates the {TgaFormat.ExtensionAreaLength}-byte extension area at offset {extensionOffset}, outside the bytes between the end of the image data ({imageDataEnd}) and the footer ({footerOffset})."));
 
-        var extension = trailer.Slice((int)(extensionOffset - imageDataEnd), TgaFormat.ExtensionAreaLength);
-        var extensionSize = BinaryPrimitives.ReadUInt16LittleEndian(extension);
-        if (extensionSize < TgaFormat.ExtensionAreaLength)
-            throw TgaFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TGA extension area at offset {extensionOffset} declares {extensionSize} bytes, fewer than the {TgaFormat.ExtensionAreaLength} bytes of a TGA 2.0 extension area."));
+        // The area is in the bytes that are kept, or its fields were noted when its bytes were read
+        TgaExtensionAreaKind kind;
+        if (extensionOffset >= _position)
+        {
+            kind = TgaExtensionAreas.GetKind(trailer.Slice((int)(extensionOffset - _position), TgaFormat.ExtensionAreaLength));
+        }
+        else
+        {
+            kind = _extensionAreas!.Get(extensionOffset - imageDataEnd);
+        }
+
+        if (kind == TgaExtensionAreaKind.TooShort)
+            throw TgaFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TGA extension area at offset {extensionOffset} declares fewer bytes than the {TgaFormat.ExtensionAreaLength} bytes of a TGA 2.0 extension area."));
 
         // The other attributes types say whether the alpha data is meaningful, which the image descriptor already decided
         // before the first pixel was read
-        if (extension[TgaFormat.ExtensionAttributesTypeOffset] == TgaFormat.AttributesTypePremultipliedAlpha && HasAlpha)
+        if (kind == TgaExtensionAreaKind.PremultipliedAlpha && HasAlpha)
             throw TgaFormat.Unsupported("The TGA extension area declares premultiplied alpha (attributes type 4); the working pixel formats store straight alpha and this version never divides it out.", "Attributes type: premultiplied alpha");
     }
 

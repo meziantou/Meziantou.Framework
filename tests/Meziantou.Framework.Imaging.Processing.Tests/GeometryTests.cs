@@ -934,4 +934,104 @@ public sealed class GeometryTests
         using var cmyk = new Image<Cmyk32>(2, 2);
         Assert.Throws<UnsupportedImageFeatureException>(() => cmyk.Frames[0].EstimateSkew());
     }
+
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(1e-200)]
+    [InlineData(1e-100)]
+    [InlineData(1e100)]
+    [InlineData(1e200)]
+    [InlineData(1e300)]
+    public void TheScaleOfTheCoefficientsDoesNotChangeAProjectiveTransform(double scale)
+    {
+        var transform = new ProjectiveTransform(1, 0.25, 0.001, -0.5, 1, 0.002, 3, -2, 1);
+        var scaled = new ProjectiveTransform(1 * scale, 0.25 * scale, 0.001 * scale, -0.5 * scale, 1 * scale, 0.002 * scale, 3 * scale, -2 * scale, 1 * scale);
+        Assert.False(scaled.IsFlat);
+        Assert.True(transform.TryInvert(out var inverse));
+        Assert.True(scaled.TryInvert(out var scaledInverse));
+        foreach (var point in new PointD[] { new(0, 0), new(1, 1), new(20, 7), new(-5, 3) })
+        {
+            Assert.True(transform.TryTransform(point, out var expected));
+            Assert.True(scaled.TryTransform(point, out var actual));
+            Assert.Equal(expected.X, actual.X, 1e-9);
+            Assert.Equal(expected.Y, actual.Y, 1e-9);
+            Assert.True(inverse.TryTransform(expected, out var back));
+            Assert.True(scaledInverse.TryTransform(expected, out var scaledBack));
+            Assert.Equal(point.X, back.X, 1e-9);
+            Assert.Equal(point.X, scaledBack.X, 1e-9);
+            Assert.Equal(point.Y, scaledBack.Y, 1e-9);
+        }
+
+        using var image = new Image<Rgba32>(4, 4, new Rgba32(10, 20, 30, 255));
+        image.Transform(scaled, new TransformOptions { CanvasMode = TransformCanvasMode.Keep }, TestContext.Current.CancellationToken);
+        Assert.Equal(new Size(4, 4), image.Size);
+
+        // A plane that is really flattened stays so
+        var flat = new ProjectiveTransform(1 * scale, 2 * scale, 0, 2 * scale, 4 * scale, 0, 0, 0, scale);
+        Assert.True(flat.IsFlat);
+        Assert.False(flat.TryInvert(out _));
+        Assert.True(new ProjectiveTransform(0, 0, 0, 0, scale, 0, 0, 0, scale).IsFlat);
+        Assert.False(new ProjectiveTransform(0, 0, 0, 0, scale, 0, 0, 0, scale).TryInvert(out _));
+    }
+
+    [Fact]
+    public void TheInverseOfATransformOutsideTheRangeOfItsCoefficientsIsTheSameTransformation()
+    {
+        // The coefficients of the exact inverse (2e320) overflow
+        var small = new ProjectiveTransform(5e-321, 0, 0, 0, 5e-321, 0, 0, 0, 5e-321);
+        Assert.True(small.TryInvert(out var inverse));
+        Assert.True(inverse.TryTransform(new PointD(3, 4), out var point));
+        Assert.Equal(3, point.X, 1e-9);
+        Assert.Equal(4, point.Y, 1e-9);
+
+        // Rows of different scales, whose determinant underflows
+        Assert.True(new ProjectiveTransform(1e-200, 0, 0, 0, 1e-200, 0, 0, 0, 1).TryInvert(out inverse));
+        Assert.Equal(1e200, inverse.M11, 1e188);
+        Assert.Equal(1e200, inverse.M22, 1e188);
+        Assert.Equal(1, inverse.M33);
+    }
+
+    [Theory]
+    [InlineData(1e200)]
+    [InlineData(1e-200)]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.Epsilon)]
+    public void TheLengthOfTheAxisDoesNotChangeARotation(double length)
+    {
+        foreach (var (x, y, z) in new[] { (1, 0, 0), (0, 1, 0), (0, 0, -1), (1, 1, 1), (1, -1, 0) })
+        {
+            var expected = Transform3D.CreateRotation(x, y, z, 90);
+            var actual = Transform3D.CreateRotation(x * length, y * length, z * length, 90);
+            Assert.Equal(expected.M11, actual.M11, 1e-12);
+            Assert.Equal(expected.M12, actual.M12, 1e-12);
+            Assert.Equal(expected.M13, actual.M13, 1e-12);
+            Assert.Equal(expected.M22, actual.M22, 1e-12);
+            Assert.Equal(expected.M23, actual.M23, 1e-12);
+            Assert.Equal(expected.M33, actual.M33, 1e-12);
+        }
+
+        Assert.Equal(Transform3D.Identity, Transform3D.CreateRotation(0, 0, 0, 90));
+    }
+
+    [Fact]
+    public void ARobustEstimateDoesNotAllocateAnIndexPerCorrespondence()
+    {
+        const int Count = 100_000;
+        var source = new PointD[Count];
+        var destination = new PointD[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            source[i] = new PointD(i % 317, i / 317);
+            destination[i] = new PointD((i % 317) + 5, (i / 317) - 3);
+        }
+
+        _ = ProjectiveTransform.EstimateHomographyRobust(source.AsSpan(0, 1000), destination.AsSpan(0, 1000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var estimate = ProjectiveTransform.EstimateHomographyRobust(source, destination);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(Count, estimate.InlierCount);
+        Assert.True(allocated < Count * 12, $"{allocated} bytes were allocated.");
+        Assert.IsNotAssignableTo<bool[]>(estimate.Inliers);
+        Assert.Throws<NotSupportedException>(() => ((IList<bool>)estimate.Inliers)[0] = false);
+    }
 }

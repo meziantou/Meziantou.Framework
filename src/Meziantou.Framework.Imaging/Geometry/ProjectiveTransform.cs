@@ -188,8 +188,9 @@ public readonly partial struct ProjectiveTransform : IEquatable<ProjectiveTransf
     /// <remarks>The inverse keeps the sign of <c>W</c>: a point in front of the viewer comes back with a positive <c>W</c>.</remarks>
     public bool TryInvert(out ProjectiveTransform inverse)
     {
+        // The product of finite coefficients can overflow or underflow, or lose its precision: the rows are then scaled
         var determinant = Determinant;
-        if (determinant != 0 && double.IsFinite(determinant))
+        if (double.IsNormal(determinant))
         {
             var m11 = ((M22 * M33) - (M23 * M32)) / determinant;
             var m12 = ((M13 * M32) - (M12 * M33)) / determinant;
@@ -207,8 +208,68 @@ public readonly partial struct ProjectiveTransform : IEquatable<ProjectiveTransf
             }
         }
 
+        return TryInvertScaled(out inverse);
+    }
+
+    /// <summary>
+    /// Inverts the matrix whose rows are brought near 1 by powers of two, which are then applied to the columns of the
+    /// inverse. When a coefficient of the inverse is out of range, the inverse is multiplied by a power of two: it is the
+    /// same transformation.
+    /// </summary>
+    private bool TryInvertScaled(out ProjectiveTransform inverse)
+    {
         inverse = default;
-        return false;
+        var scaled = ScaleRows(out var exponent1, out var exponent2, out var exponent3);
+        var determinant = scaled.Determinant;
+        if (determinant == 0 || !double.IsFinite(determinant))
+            return false;
+
+        Span<double> values =
+        [
+            (scaled.M22 * scaled.M33) - (scaled.M23 * scaled.M32), (scaled.M13 * scaled.M32) - (scaled.M12 * scaled.M33), (scaled.M12 * scaled.M23) - (scaled.M13 * scaled.M22),
+            (scaled.M23 * scaled.M31) - (scaled.M21 * scaled.M33), (scaled.M11 * scaled.M33) - (scaled.M13 * scaled.M31), (scaled.M13 * scaled.M21) - (scaled.M11 * scaled.M23),
+            (scaled.M21 * scaled.M32) - (scaled.M22 * scaled.M31), (scaled.M12 * scaled.M31) - (scaled.M11 * scaled.M32), (scaled.M11 * scaled.M22) - (scaled.M12 * scaled.M21),
+        ];
+        Span<int> exponents = [exponent1, exponent2, exponent3];
+        var largest = int.MinValue;
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] /= determinant;
+            if (!double.IsFinite(values[i]))
+                return false;
+
+            if (values[i] != 0)
+            {
+                largest = Math.Max(largest, Math.ILogB(values[i]) + exponents[i % 3]);
+            }
+        }
+
+        var shift = largest is > 1022 or < -1022 ? -largest : 0;
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = Math.ScaleB(values[i], exponents[i % 3] + shift) + 0.0;
+        }
+
+        inverse = new ProjectiveTransform(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]);
+        return true;
+    }
+
+    /// <summary>Multiplies each row by a power of two that brings its largest coefficient to [1, 2), so that the products of the coefficients stay in range.</summary>
+    private ProjectiveTransform ScaleRows(out int exponent1, out int exponent2, out int exponent3)
+    {
+        exponent1 = GetExponent(M11, M12, M13);
+        exponent2 = GetExponent(M21, M22, M23);
+        exponent3 = GetExponent(M31, M32, M33);
+        return new ProjectiveTransform(
+            Math.ScaleB(M11, exponent1), Math.ScaleB(M12, exponent1), Math.ScaleB(M13, exponent1),
+            Math.ScaleB(M21, exponent2), Math.ScaleB(M22, exponent2), Math.ScaleB(M23, exponent2),
+            Math.ScaleB(M31, exponent3), Math.ScaleB(M32, exponent3), Math.ScaleB(M33, exponent3));
+
+        static int GetExponent(double a, double b, double c)
+        {
+            var largest = Math.Max(Math.Max(Math.Abs(a), Math.Abs(b)), Math.Abs(c));
+            return largest > 0 ? -Math.ILogB(largest) : 0;
+        }
     }
 
     /// <summary>Transforms a point.</summary>
@@ -311,12 +372,14 @@ public readonly partial struct ProjectiveTransform : IEquatable<ProjectiveTransf
     {
         get
         {
-            var row1 = Math.Sqrt((M11 * M11) + (M12 * M12) + (M13 * M13));
-            var row2 = Math.Sqrt((M21 * M21) + (M22 * M22) + (M23 * M23));
-            var row3 = Math.Sqrt((M31 * M31) + (M32 * M32) + (M33 * M33));
+            // The scale of a row does not change the ratio, but the products of large or small coefficients are out of range
+            var scaled = ScaleRows(out _, out _, out _);
+            var row1 = Math.Sqrt((scaled.M11 * scaled.M11) + (scaled.M12 * scaled.M12) + (scaled.M13 * scaled.M13));
+            var row2 = Math.Sqrt((scaled.M21 * scaled.M21) + (scaled.M22 * scaled.M22) + (scaled.M23 * scaled.M23));
+            var row3 = Math.Sqrt((scaled.M31 * scaled.M31) + (scaled.M32 * scaled.M32) + (scaled.M33 * scaled.M33));
 
             // Written so that a value that is not a number is flat
-            return !(Math.Abs(Determinant) > row1 * row2 * row3 / 1099511627776);
+            return !(Math.Abs(scaled.Determinant) > row1 * row2 * row3 / 1099511627776);
         }
     }
 

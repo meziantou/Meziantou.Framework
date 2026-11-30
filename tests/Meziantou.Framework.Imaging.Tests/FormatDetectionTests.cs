@@ -100,20 +100,19 @@ public sealed class FormatDetectionTests
 
     /// <summary>
     /// A file type box whose size is in the 64-bit field has its major brand at offset 16: the detection prefix holds its
-    /// first two characters, which decide however many bytes follow, so that a reader that detects the format from the
-    /// prefix only agrees with a detection that sees the whole file.
+    /// first two characters, which select the reader. A generic brand does not tell the format before the prefix holds the
+    /// whole box, whose compatible brands do.
     /// </summary>
     [Theory]
     [InlineData("avif", ImageFormat.Avif)]
-    [InlineData("mif1", ImageFormat.Avif)]
-    [InlineData("msf1", ImageFormat.Avif)]
     [InlineData("MA1B", ImageFormat.Avif)]
-    [InlineData("mi\0\0", ImageFormat.Avif)] // not a brand: the reader rejects the file type box
     [InlineData("heic", ImageFormat.Heic)]
     [InlineData("hevc", ImageFormat.Heic)]
     [InlineData("he\0\0", ImageFormat.Heic)]
     [InlineData("jpeg", ImageFormat.Unknown)]
-    public void LargeSizeFileTypeBoxIsDetectedFromTheDetectionPrefix(string majorBrand, ImageFormat expected)
+    [InlineData("mi\0\0", ImageFormat.Unknown, ImageFormat.Avif)] // not a brand: the reader rejects the file type box
+    [InlineData("mif1", ImageFormat.Unknown, ImageFormat.Unknown)] // no compatible brand of a codec
+    public void LargeSizeFileTypeBoxIsDetectedFromTheDetectionPrefix(string majorBrand, ImageFormat expected, ImageFormat? expectedWithTheMajorBrand = null)
     {
         var box = new byte[32];
         BinaryPrimitives.WriteUInt32BigEndian(box, 1);
@@ -124,7 +123,7 @@ public sealed class FormatDetectionTests
 
         for (var length = Image.FormatDetectionPrefixLength; length <= box.Length; length++)
         {
-            Assert.Equal(expected, Image.DetectFormat(box.AsSpan(0, length)));
+            Assert.Equal(length >= 20 ? expectedWithTheMajorBrand ?? expected : expected, Image.DetectFormat(box.AsSpan(0, length)));
         }
     }
 
@@ -330,5 +329,36 @@ public sealed class FormatDetectionTests
         var found = ImageFormatInfo.TryGetByMimeType(mimeType, out var info);
         Assert.Equal(expected != ImageFormat.Unknown, found);
         Assert.Equal(expected, info?.Format ?? ImageFormat.Unknown);
+    }
+
+    [Theory]
+    [InlineData("mif1", new[] { "mif1", "heic" }, ImageFormat.Heic)]
+    [InlineData("msf1", new[] { "msf1", "hevc" }, ImageFormat.Heic)]
+    [InlineData("mif1", new[] { "mif1", "avif" }, ImageFormat.Avif)]
+    [InlineData("miaf", new[] { "heic", "avif" }, ImageFormat.Avif)]
+    [InlineData("mif1", new[] { "mif1" }, ImageFormat.Unknown)]
+    [InlineData("mif1", new string[0], ImageFormat.Unknown)]
+    public void GenericBrandsOfALargeSizeFileTypeBoxAreDetectedFromTheCompatibleBrands(string majorBrand, string[] compatibleBrands, ImageFormat expected)
+    {
+        var box = new byte[24 + (4 * compatibleBrands.Length)];
+        BinaryPrimitives.WriteUInt32BigEndian(box, 1);
+        Encoding.ASCII.GetBytes("ftyp").CopyTo(box, 4);
+        BinaryPrimitives.WriteUInt64BigEndian(box.AsSpan(8), (ulong)box.Length);
+        Encoding.ASCII.GetBytes(majorBrand).CopyTo(box, 16);
+        for (var i = 0; i < compatibleBrands.Length; i++)
+        {
+            Encoding.ASCII.GetBytes(compatibleBrands[i]).CopyTo(box, 24 + (4 * i));
+        }
+
+        Assert.Equal(expected, Image.DetectFormat(box));
+        Assert.Equal(expected, Image.DetectFormat([.. box, .. new byte[8]]));
+        for (var length = Image.FormatDetectionPrefixLength; length < box.Length; length++)
+        {
+            Assert.Equal(ImageFormat.Unknown, Image.DetectFormat(box.AsSpan(0, length)));
+        }
+
+        // The size of a box can be anything
+        BinaryPrimitives.WriteUInt64BigEndian(box.AsSpan(8), ulong.MaxValue - 3);
+        Assert.Equal(ImageFormat.Unknown, Image.DetectFormat(box));
     }
 }

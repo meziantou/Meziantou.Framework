@@ -29,6 +29,12 @@ internal static class WideSimilarityCalculator
     private const int AlphaChannel = 3;
     private const int StatisticCount = 5;
 
+    // The constants of SSIM are squares of the range, which the score multiplies together: 2^-250 and 2^250 are the ranges
+    // beyond which they underflow or overflow. Their squares are already negligible next to those of the single-precision
+    // samples, or the opposite, so the score of a range beyond them is the one of these
+    private const double MinSsimRange = 5.527147875260445E-76;
+    private const double MaxSsimRange = 1.8092513943330656E+75;
+
     /// <summary>Computes the mean SSIM of two leased frames of the same size.</summary>
     /// <exception cref="ImageResourceLimitException">The buffers exceed the allocation limit.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled between two rows.</exception>
@@ -44,7 +50,7 @@ internal static class WideSimilarityCalculator
         var workers = Math.Min(RowBands.GetWorkerCount(new Size(width, height), maxDegreeOfParallelism), bands);
         var bandSums = new double[bands * ChannelCount];
         var precision = options.Precision;
-        var colorRange = WideRowReader.GetColorRange(precision, options.DataRange);
+        var colorRange = Math.Clamp(WideRowReader.GetColorRange(precision, options.DataRange), MinSsimRange, MaxSsimRange);
         var alphaRange = WideRowReader.GetAlphaRange(precision);
         using var readers = new Readers(scope, expectedFormat, actualFormat, width, precision, workers);
 
@@ -243,7 +249,16 @@ internal static class WideSimilarityCalculator
         }
     }
 
-    private static double ToPsnr(double meanSquaredError, double peak) => meanSquaredError is 0 ? double.PositiveInfinity : 10 * Math.Log10(peak * peak / meanSquaredError);
+    private static double ToPsnr(double meanSquaredError, double peak)
+    {
+        if (meanSquaredError is 0)
+            return double.PositiveInfinity;
+
+        // The square of a very large or a very small peak is out of range, not its logarithm
+        var square = peak * peak;
+        var ratio = square / meanSquaredError;
+        return double.IsNormal(square) && double.IsNormal(ratio) ? 10 * Math.Log10(ratio) : (20 * Math.Log10(peak)) - (10 * Math.Log10(meanSquaredError));
+    }
 
     private static void Premultiply(ReadOnlySpan<double> row, Span<double> destination, SimilarityPrecision precision)
     {

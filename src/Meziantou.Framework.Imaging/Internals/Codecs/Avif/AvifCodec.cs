@@ -48,17 +48,33 @@ internal sealed class AvifCodec : ImageCodec
     /// <summary>
     /// A file with a generic major brand has the format of its compatible brands, which the walker reads: when the prefix
     /// holds the whole file type box, they tell an AVIF file from an HEIC file, and from a file that is neither. A file type
-    /// box that the prefix cuts is reported as AVIF.
+    /// box that the prefix cuts is reported as AVIF, unless its size is in the 64-bit field: nothing tells its format then.
     /// </summary>
     public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix)
     {
-        var size = BinaryPrimitives.ReadUInt32BigEndian(prefix);
-        if (size < 16 || size > (uint)prefix.Length || size % 4 is not 0 || BinaryPrimitives.ReadUInt32BigEndian(prefix[8..]) is not (HeifFormat.Mif1 or HeifFormat.Msf1 or HeifFormat.Miaf))
+        // The major brand, its version, then the compatible brands follow the 32-bit size and the type of the box, and the
+        // 64-bit size when there is one
+        ulong size = BinaryPrimitives.ReadUInt32BigEndian(prefix);
+        var isLargeSize = size is 1;
+        var majorBrandOffset = isLargeSize ? 16 : 8;
+        if (isLargeSize)
+        {
+            size = BinaryPrimitives.ReadUInt64BigEndian(prefix[8..]);
+
+            // The first two characters of the brand are enough for the brands that start with "av" or "MA" (MatchesSignature)
+            if (prefix.Length < majorBrandOffset + 4)
+                return BinaryPrimitives.ReadUInt16BigEndian(prefix[majorBrandOffset..]) is 0x6D69 or 0x6D73 ? ImageFormat.Unknown : Format;
+        }
+
+        if (BinaryPrimitives.ReadUInt32BigEndian(prefix[majorBrandOffset..]) is not (HeifFormat.Mif1 or HeifFormat.Msf1 or HeifFormat.Miaf) || size < (ulong)majorBrandOffset + 8 || size % 4 is not 0)
             return Format;
+
+        if (size > (ulong)prefix.Length)
+            return isLargeSize ? ImageFormat.Unknown : Format;
 
         var isAvif = false;
         var isHeic = false;
-        for (var offset = 16; offset < (int)size; offset += 4)
+        for (var offset = majorBrandOffset + 8; offset < (int)size; offset += 4)
         {
             var brand = BinaryPrimitives.ReadUInt32BigEndian(prefix[offset..]);
             isAvif |= brand is HeifFormat.Avif or HeifFormat.Avis;

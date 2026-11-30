@@ -95,15 +95,15 @@ internal static class DngTagReader
         return result;
     }
 
-    /// <summary>Reads the bytes of a tag of type BYTE, UNDEFINED or ASCII.</summary>
+    /// <summary>Reads the bytes of a tag of the type the specification gives it: BYTE or UNDEFINED.</summary>
     /// <returns>The bytes, or <see langword="null"/> when the tag is absent.</returns>
-    public static byte[]? TryReadBytes(TiffDirectory directory, ushort tag, string name, long maxLength)
+    public static byte[]? TryReadBytes(TiffDirectory directory, ushort tag, string name, TiffFieldType type, long maxLength)
     {
         if (directory.Find(tag) is not { } field)
             return null;
 
-        if (field.Type is not (TiffFieldType.Byte or TiffFieldType.Undefined or TiffFieldType.Ascii or TiffFieldType.SByte))
-            throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The DNG tag {name} uses {TiffFieldTypes.GetName(field.Type)}; bytes are expected."));
+        if (field.Type != type)
+            throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The DNG tag {name} uses {TiffFieldTypes.GetName(field.Type)}; {TiffFieldTypes.GetName(type)} is expected."));
 
         if (field.Count > (ulong)maxLength)
             throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The DNG tag {name} declares {field.Count} bytes; at most {maxLength} are read."));
@@ -124,7 +124,7 @@ internal static class DngTagReader
         if (field.Count > (ulong)maxLength)
             return null;
 
-        var bytes = TryReadBytes(directory, tag, name, maxLength).AsSpan();
+        var bytes = TryReadBytes(directory, tag, name, field.Type, maxLength).AsSpan();
         var end = bytes.IndexOf((byte)0);
         if (end >= 0)
         {

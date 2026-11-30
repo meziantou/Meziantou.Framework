@@ -46,6 +46,7 @@ public sealed class ConvolveMatrixPrimitive : FilterPrimitive
         OrderX = orderX;
         OrderY = orderY;
         _kernel = kernel.ToArray();
+        Kernel = Array.AsReadOnly(_kernel);
         TargetX = orderX / 2;
         TargetY = orderY / 2;
         EdgeMode = FilterEdgeMode.Duplicate;
@@ -58,7 +59,7 @@ public sealed class ConvolveMatrixPrimitive : FilterPrimitive
     public int OrderY { get; }
 
     /// <summary>Gets the weights, row by row.</summary>
-    public IReadOnlyList<double> Kernel => _kernel;
+    public IReadOnlyList<double> Kernel { get; }
 
     /// <summary>Gets what the sum is divided by: <c>divisor</c>. Defaults to <see langword="null"/>: the sum of the weights, or 1 when it is zero.</summary>
     /// <exception cref="ArgumentException">The value is zero or not a finite number.</exception>

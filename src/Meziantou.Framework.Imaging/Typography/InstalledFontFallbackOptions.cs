@@ -36,7 +36,7 @@ public sealed class InstalledFontFallbackOptions
                 names[i] = value[i] ?? throw new ArgumentNullException(nameof(value), "A family name is null.");
             }
 
-            field = names;
+            field = Array.AsReadOnly(names);
         }
     } = [];
 }

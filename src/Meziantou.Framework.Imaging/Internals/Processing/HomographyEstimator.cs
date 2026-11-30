@@ -164,12 +164,6 @@ internal static class HomographyEstimator
     public static bool TryFitRobust(ReadOnlySpan<PointD> source, ReadOnlySpan<PointD> destination, HomographyRansacOptions options, out ProjectiveTransform transform, out bool[] inliers)
     {
         var count = source.Length;
-        var all = new int[count];
-        for (var i = 0; i < count; i++)
-        {
-            all[i] = i;
-        }
-
         transform = default;
         inliers = new bool[count];
         var best = -1;

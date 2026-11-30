@@ -156,7 +156,7 @@ and for BC7 the two-subset ones on blocks they fit much better.
 
 - Premultiplied alpha (`DXT2`, `DXT4`, the alpha mode `DDS_ALPHA_MODE_PREMULTIPLIED`) is rejected with an
   [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): the library never divides the colors by their alpha. The alpha modes
-  straight, opaque and custom keep the stored alpha.
+  straight and custom keep the stored alpha, and the mode opaque ignores it: every pixel is opaque.
 - Video formats (YUY2, NV12...), depth and stencil formats, integer (`_UINT`, `_SINT`) and most signed formats, and
   typeless formats that have no single reading (`BC6H_TYPELESS`, `R32G32B32A32_TYPELESS`) are rejected.
 - The masks of a legacy header are read as they are written. DirectXTex reads the 10:10:10:2 masks with red and blue

@@ -1412,4 +1412,21 @@ public sealed class BmpCodecTests
         body.CopyTo(data, offset);
         return data;
     }
+
+    [Theory]
+    [InlineData(40, new uint[] { 0x00FF0000, 0x0000FF00, 0x000000FF, 0 })] // the masks that follow the header
+    [InlineData(52, new uint[] { 0x00FF0000, 0x0000FF00, 0x000000FF })] // a header without an alpha mask
+    [InlineData(56, new uint[] { 0x00FF0000, 0x0000FF00, 0x000000FF, 0 })]
+    [InlineData(108, new uint[] { 0x00FF0000, 0x0000FF00, 0x000000FF, 0 })]
+    [InlineData(124, new uint[] { 0x00FF0000, 0x0000FF00, 0x000000FF, 0 })]
+    public void AlphaBitFieldsNeedAnAlphaMask(int headerLength, uint[] masks)
+    {
+        var data = Bmp(1, 1, 32, [[1, 2, 3, 4]], compression: BiAlphaBitFields, masks: masks, headerLength: headerLength);
+        Assert.Contains("alpha mask", Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+
+        // BI_BITFIELDS pixels may have none
+        var opaque = Bmp(1, 1, 32, [[1, 2, 3, 4]], compression: BiBitFields, masks: masks[..3], headerLength: headerLength is 40 ? 40 : 52);
+        Assert.Equal([new(3, 2, 1)], Decode(opaque));
+    }
 }

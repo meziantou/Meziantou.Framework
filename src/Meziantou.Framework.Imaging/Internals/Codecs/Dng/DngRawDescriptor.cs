@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class DngRawDescriptor : IDisposable
 {
-    private readonly List<AllocationCharge> _opcodeListCharges = [];
+    private readonly List<AllocationCharge> _charges = [];
 
     private DngRawDescriptor(TiffPage page)
     {
@@ -107,15 +107,15 @@ internal sealed class DngRawDescriptor : IDisposable
         }
     }
 
-    /// <summary>Releases the charge of the opcode lists.</summary>
+    /// <summary>Releases the charges of the opcode lists and of the arrays of the levels.</summary>
     public void Dispose()
     {
-        foreach (var charge in _opcodeListCharges)
+        foreach (var charge in _charges)
         {
             charge.Dispose();
         }
 
-        _opcodeListCharges.Clear();
+        _charges.Clear();
     }
 
     private void ResolveCore(DngDirectory directory, ImageCodecContext context)
@@ -158,12 +158,12 @@ internal sealed class DngRawDescriptor : IDisposable
 
         PatternRows = (int)dimensions[0];
         PatternColumns = (int)dimensions[1];
-        var pattern = DngTagReader.TryReadBytes(Directory, DngFormat.CfaPatternTag, "CFAPattern", PatternRows * PatternColumns)
+        var pattern = DngTagReader.TryReadBytes(Directory, DngFormat.CfaPatternTag, "CFAPattern", TiffFieldType.Byte, PatternRows * PatternColumns)
             ?? throw DngFormat.Invalid("The color filter array of the DNG file has no CFAPattern tag, which is required.");
         if (pattern.Length != PatternRows * PatternColumns)
             throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The CFAPattern of the DNG file has {pattern.Length} values; its {PatternRows}x{PatternColumns} repeating pattern needs {PatternRows * PatternColumns}."));
 
-        var planeColors = DngTagReader.TryReadBytes(Directory, DngFormat.CfaPlaneColorTag, "CFAPlaneColor", 4) ?? [0, 1, 2];
+        var planeColors = DngTagReader.TryReadBytes(Directory, DngFormat.CfaPlaneColorTag, "CFAPlaneColor", TiffFieldType.Byte, 4) ?? [0, 1, 2];
         if (planeColors.Length is < 1 or > 4)
             throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The CFAPlaneColor of the DNG file has {planeColors.Length} colors; 1 to 4 are supported."));
 
@@ -260,6 +260,8 @@ internal sealed class DngRawDescriptor : IDisposable
                 throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The LinearizationTable of the DNG file declares {field.Count} values of {TiffFieldTypes.GetName(field.Type)}; 1 to {DngFormat.MaxLinearizationTableLength} SHORT values are expected."));
 
             context.Tracker.ChargeMetadataBytes((long)field.Count * 2);
+            using var temporary = context.Scope.Charge((long)field.Count * sizeof(ulong), AllocationKind.Temporary);
+            _charges.Add(context.Scope.Charge((long)field.Count * sizeof(ushort), AllocationKind.DecoderState));
             var values = Directory.ReadUnsignedArray(field, (long)field.Count);
             LinearizationTable = [.. values.Select(value => (ushort)value)];
             maxStored = LinearizationTable.Max();
@@ -272,19 +274,30 @@ internal sealed class DngRawDescriptor : IDisposable
         BlackLevelRows = (int)repeat[0];
         BlackLevelColumns = (int)repeat[1];
         var count = BlackLevelRows * BlackLevelColumns * samples;
+        _charges.Add(context.Scope.Charge((long)count * sizeof(double), AllocationKind.DecoderState));
         BlackLevels = DngTagReader.TryReadExactNumbers(Directory, DngFormat.BlackLevelTag, "BlackLevel", count) ?? new double[count];
-        BlackLevelDeltaH = DngTagReader.TryReadExactNumbers(Directory, DngFormat.BlackLevelDeltaHTag, "BlackLevelDeltaH", ActiveArea.Width);
-        BlackLevelDeltaV = DngTagReader.TryReadExactNumbers(Directory, DngFormat.BlackLevelDeltaVTag, "BlackLevelDeltaV", ActiveArea.Height);
-        if (BlackLevelDeltaH is not null || BlackLevelDeltaV is not null)
-        {
-            context.Tracker.ChargeMetadataBytes(((BlackLevelDeltaH?.Length ?? 0) + (BlackLevelDeltaV?.Length ?? 0)) * 8L);
-        }
-
+        BlackLevelDeltaH = ReadDeltas(DngFormat.BlackLevelDeltaHTag, "BlackLevelDeltaH", ActiveArea.Width);
+        BlackLevelDeltaV = ReadDeltas(DngFormat.BlackLevelDeltaVTag, "BlackLevelDeltaV", ActiveArea.Height);
+        _charges.Add(context.Scope.Charge((long)samples * sizeof(double), AllocationKind.DecoderState));
         WhiteLevels = DngTagReader.TryReadExactNumbers(Directory, DngFormat.WhiteLevelTag, "WhiteLevel", samples) ?? [.. Enumerable.Repeat(maxStored, samples)];
         for (var sample = 0; sample < samples; sample++)
         {
             if (!(WhiteLevels[sample] > GetMaxBlackLevel(sample)))
                 throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The white level of the sample {sample} of the DNG file ({WhiteLevels[sample]}) is not above its black level ({GetMaxBlackLevel(sample)})."));
+        }
+
+        // As many values as the active area has rows or columns: both limits apply before the array is allocated
+        double[]? ReadDeltas(ushort tag, string name, int count)
+        {
+            if (Directory.Find(tag) is not { } field)
+                return null;
+
+            if (field.Count != (ulong)count)
+                throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The DNG tag {name} declares {field.Count} values; {count} are expected."));
+
+            context.Tracker.ChargeMetadataBytes(count * (long)sizeof(double));
+            _charges.Add(context.Scope.Charge(count * (long)sizeof(double), AllocationKind.DecoderState));
+            return DngTagReader.TryReadExactNumbers(Directory, tag, name, count);
         }
     }
 
@@ -319,7 +332,7 @@ internal sealed class DngRawDescriptor : IDisposable
             {
                 using (context.Scope.Charge((long)field.Count, AllocationKind.Temporary))
                 {
-                    var data = DngTagReader.TryReadBytes(Directory, tags[i], name, context.Limits.MaxMetadataBytes);
+                    var data = DngTagReader.TryReadBytes(Directory, tags[i], name, TiffFieldType.Undefined, context.Limits.MaxMetadataBytes);
                     OpcodeLists[i] = DngOpcodeList.Parse(data, i + 1, context.IsLenient);
                 }
             }
@@ -329,7 +342,7 @@ internal sealed class DngRawDescriptor : IDisposable
                 throw;
             }
 
-            _opcodeListCharges.Add(retained);
+            _charges.Add(retained);
         }
     }
 }

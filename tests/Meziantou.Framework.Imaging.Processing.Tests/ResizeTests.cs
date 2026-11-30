@@ -2816,4 +2816,46 @@ public sealed class ResizeTests
 
         return pixels;
     }
+
+    [Theory]
+    [InlineData(1, 70)]
+    [InlineData(3, 70)]
+    [InlineData(64, 5)]
+    [InlineData(67, 5)]
+    [InlineData(128, 3)]
+    [InlineData(200, 3)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void FillingAMaskSetsThePixelsOfTheRectangleOnly(int width, int height)
+    {
+        var random = new Random(width);
+        var mask = new PixelMask(width, height);
+        var expected = new bool[width * height];
+        for (var i = 0; i < 300; i++)
+        {
+            // Rectangles that start and end anywhere, also outside the mask, and whole rows
+            var x = random.Next(-5, width + 5);
+            var rectangle = random.Next(4) == 0
+                ? new Rectangle(-1, random.Next(-2, height), width + 2, random.Next(0, height + 2))
+                : new Rectangle(x, random.Next(-2, height + 2), random.Next(0, width + 6), random.Next(0, height + 2));
+            var value = random.Next(3) != 0;
+            mask.Fill(rectangle, value);
+            var count = 0;
+            for (var py = 0; py < height; py++)
+            {
+                for (var px = 0; px < width; px++)
+                {
+                    if (rectangle.Contains(new Point(px, py)))
+                    {
+                        expected[(py * width) + px] = value;
+                    }
+
+                    Assert.Equal(expected[(py * width) + px], mask[px, py]);
+                    count += expected[(py * width) + px] ? 1 : 0;
+                }
+            }
+
+            // The bits after the last pixel stay clear
+            Assert.Equal(count, mask.Count);
+        }
+    }
 }

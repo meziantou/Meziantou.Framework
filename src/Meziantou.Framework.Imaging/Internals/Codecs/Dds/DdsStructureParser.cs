@@ -202,7 +202,7 @@ internal sealed class DdsStructureParser : ImageParser<ImageInfo>
             frameCount: 1,
             isAnimated: false,
             hasPosterFrame: false,
-            mayHaveTransparency: layout.HasAlpha,
+            mayHaveTransparency: layout.MayHaveTransparency,
             animation: null,
             Metadata,
             mode,

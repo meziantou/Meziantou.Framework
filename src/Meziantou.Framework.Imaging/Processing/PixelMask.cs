@@ -100,12 +100,50 @@ public sealed class PixelMask
     public void Fill(Rectangle rectangle, bool value = true)
     {
         var area = Rectangle.Intersect(rectangle, new Rectangle(0, 0, Width, Height));
+        if (area.Width <= 0 || area.Height <= 0)
+            return;
+
+        if (area.Width == Width)
+        {
+            // The rows follow each other in the bits
+            FillBits(area.Y * Width, area.Height * Width, value);
+            return;
+        }
+
         for (var y = area.Y; y < area.Bottom; y++)
         {
-            for (var x = area.X; x < area.Right; x++)
-            {
-                this[x, y] = value;
-            }
+            FillBits((y * Width) + area.X, area.Width, value);
+        }
+    }
+
+    /// <summary>Sets a run of at least one bit: the part of its first and last words, and the whole words between them.</summary>
+    private void FillBits(int start, int count, bool value)
+    {
+        var last = start + (count - 1);
+        var firstWord = start >> 6;
+        var lastWord = last >> 6;
+        var firstMask = ulong.MaxValue << (start & 63);
+        var lastMask = ulong.MaxValue >> (63 - (last & 63));
+        if (firstWord == lastWord)
+        {
+            SetBits(ref _bits[firstWord], firstMask & lastMask, value);
+            return;
+        }
+
+        SetBits(ref _bits[firstWord], firstMask, value);
+        _bits.AsSpan(firstWord + 1, lastWord - firstWord - 1).Fill(value ? ulong.MaxValue : 0);
+        SetBits(ref _bits[lastWord], lastMask, value);
+    }
+
+    private static void SetBits(ref ulong word, ulong mask, bool value)
+    {
+        if (value)
+        {
+            word |= mask;
+        }
+        else
+        {
+            word &= ~mask;
         }
     }
 

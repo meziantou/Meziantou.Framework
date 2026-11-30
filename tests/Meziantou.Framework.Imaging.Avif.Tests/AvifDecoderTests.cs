@@ -25,7 +25,7 @@ public sealed class AvifDecoderTests
         var builder = new HeifFileBuilder { PrimaryItemId = 1 };
         builder.AddItem(1, "av01", Payload,
             builder.AddProperty(HeifFileBuilder.ImageSize(width, height)),
-            -builder.AddProperty(HeifFileBuilder.Av1Configuration(subsampling == 0 && !monochrome ? 1 : 0, 0, bitDepth, monochrome, monochrome ? 1 : subsampling, monochrome ? 1 : subsampling)));
+            -builder.AddProperty(HeifFileBuilder.Av1Configuration(bitDepth == 12 ? 2 : subsampling == 0 && !monochrome ? 1 : 0, 0, bitDepth, monochrome, monochrome ? 1 : subsampling, monochrome ? 1 : subsampling)));
         return builder;
     }
 
@@ -74,7 +74,7 @@ public sealed class AvifDecoderTests
         {
             builder.AddItem(2, "av01", Payload,
                 builder.AddProperty(HeifFileBuilder.ImageSize(13, 7)),
-                -builder.AddProperty(HeifFileBuilder.Av1Configuration(0, 0, bitDepth, monochrome: true, 1, 1)),
+                -builder.AddProperty(HeifFileBuilder.Av1Configuration(bitDepth == 12 ? 2 : 0, 0, bitDepth, monochrome: true, 1, 1)),
                 builder.AddProperty(HeifFileBuilder.AuxiliaryType(ReferenceHeif.AlphaAuxiliaryType)));
             builder.References.Add(("auxl", 2, [1]));
         }
@@ -1922,5 +1922,51 @@ public sealed class AvifDecoderTests
         }
 
         Assert.Empty(AuxiliaryImageCollection.Load(builder.Build()));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x81, 0x20, 0x00 }, false)] // the fourth byte is missing
+    [InlineData(new byte[] { 0x81, 0x20, 0x00, 0x00 }, true)]
+    [InlineData(new byte[] { 0x80, 0x20, 0x00, 0x00 }, false)] // no marker bit
+    [InlineData(new byte[] { 0x82, 0x20, 0x00, 0x00 }, false)] // version 2
+    [InlineData(new byte[] { 0x81, 0x00, 0x0C, 0x00 }, true)] // profile 0, 4:2:0
+    [InlineData(new byte[] { 0x81, 0x00, 0x00, 0x00 }, false)] // profile 0, 4:4:4
+    [InlineData(new byte[] { 0x81, 0x00, 0x1C, 0x00 }, true)] // profile 0, monochrome
+    [InlineData(new byte[] { 0x81, 0x20, 0x1C, 0x00 }, false)] // profile 1, monochrome
+    [InlineData(new byte[] { 0x81, 0x00, 0x10, 0x00 }, false)] // monochrome without the subsampling it implies
+    [InlineData(new byte[] { 0x81, 0x40, 0x08, 0x00 }, true)] // profile 2, 4:2:2
+    [InlineData(new byte[] { 0x81, 0x40, 0x0C, 0x00 }, false)] // profile 2, 8-bit 4:2:0
+    [InlineData(new byte[] { 0x81, 0x40, 0x6C, 0x00 }, true)] // profile 2, 12-bit 4:2:0
+    [InlineData(new byte[] { 0x81, 0x40, 0x64, 0x00 }, false)] // subsampled vertically only
+    [InlineData(new byte[] { 0x81, 0x00, 0x6C, 0x00 }, false)] // 12 bits outside profile 2
+    [InlineData(new byte[] { 0x81, 0x40, 0x28, 0x00 }, false)] // twelve_bit without high_bitdepth
+    [InlineData(new byte[] { 0x81, 0x60, 0x0C, 0x00 }, false)] // profile 3
+    [InlineData(new byte[] { 0x81, 0x20, 0x00, 0x1F }, true)] // a presentation delay of 16 frames
+    [InlineData(new byte[] { 0x81, 0x20, 0x00, 0x0F }, false)] // a delay that is not present
+    [InlineData(new byte[] { 0x81, 0x20, 0x00, 0x20 }, false)] // reserved bits
+    public void TheConfigurationRecordIsValidated(byte[] record, bool isValid)
+    {
+        var still = new HeifFileBuilder { PrimaryItemId = 1 };
+        still.AddItem(1, "av01", Payload,
+            still.AddProperty(HeifFileBuilder.ImageSize(8, 6)),
+            -still.AddProperty(HeifFileBuilder.Box("av1C", record)),
+            still.AddProperty(HeifFileBuilder.ColorNclx(1, 13, 6, fullRange: true)));
+        var sequence = Sequence(configure: track =>
+        {
+            track.SampleEntryBoxes.Clear();
+            track.SampleEntryBoxes.Add(HeifFileBuilder.Box("av1C", record));
+            track.SampleEntryBoxes.Add(HeifFileBuilder.ColorNclx(1, 13, 6, fullRange: true));
+        });
+        foreach (var data in new[] { still.Build(), sequence.Build() })
+        {
+            if (isValid)
+            {
+                Assert.Equal(new Size(8, 6), Image.Identify(data).Size);
+            }
+            else
+            {
+                Assert.Equal(ImageFormat.Avif, Assert.Throws<InvalidImageContentException>(() => Image.Identify(data)).Format);
+            }
+        }
     }
 }

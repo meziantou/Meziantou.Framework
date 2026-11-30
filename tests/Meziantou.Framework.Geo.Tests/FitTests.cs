@@ -16,7 +16,7 @@ public sealed class FitTests
     [Fact]
     public void Read_Activity()
     {
-        var features = Fit.Read(FitFileBuilder.CreateActivity());
+        var features = FitFile.Read(FitFileBuilder.CreateActivity());
         Assert.Null(features.Name);
         var track = Assert.Single(features);
         Assert.Equal("trk", track.Properties[Gpx.TypePropertyName]);
@@ -42,7 +42,7 @@ public sealed class FitTests
     [Fact]
     public void Read_Course()
     {
-        var features = Fit.Read(FitFileBuilder.CreateCourse());
+        var features = FitFile.Read(FitFileBuilder.CreateCourse());
         Assert.Equal("Col d'Èze", features.Name);
         Assert.HasCount(2, features);
         Assert.Equal("Col d'Èze", features[0].Properties["name"]);
@@ -64,15 +64,15 @@ public sealed class FitTests
     {
         var data = FitFileBuilder.CreateActivity();
         using var stream = new CountingStream(data, canSeek: false, maxReadLength: 7);
-        Assert.Equal(Gpx.Format(Fit.Read(data)), Gpx.Format(Fit.Read(stream)));
+        Assert.Equal(Gpx.Format(FitFile.Read(data)), Gpx.Format(FitFile.Read(stream)));
         Assert.Equal(data.Length, stream.BytesRead);
-        Assert.Throws<ArgumentNullException>("stream", () => Fit.Read((Stream)null!));
+        Assert.Throws<ArgumentNullException>("stream", () => FitFile.Read((Stream)null!));
     }
 
     [Fact]
     public void Read_ChainedFiles()
     {
-        var features = Fit.Read([.. FitFileBuilder.CreateActivity(), .. FitFileBuilder.CreateCourse()]);
+        var features = FitFile.Read([.. FitFileBuilder.CreateActivity(), .. FitFileBuilder.CreateCourse()]);
         Assert.Equal(["running", "cycling", null], features.Select(feature => feature.Properties.GetValueOrDefault("type")));
     }
 
@@ -93,7 +93,7 @@ public sealed class FitTests
             .Add(1, Start, 5)
             .Add(1, Start + 5000, 99)
             .Build();
-        var features = Fit.Read(data);
+        var features = FitFile.Read(data);
         Assert.Equal(["swimming", "transition", "cycling"], features.Select(feature => feature.Properties["type"]));
         Assert.Equal([2, 2, 1], features.Select(feature => feature.Geometry!.GetPositions().Count()));
         Assert.All(features, feature => Assert.Single(Assert.IsType<GeoMultiLineString>(feature.Geometry).LineStrings));
@@ -112,7 +112,7 @@ public sealed class FitTests
             .Add(0, FitFileBuilder.Semicircles(91), 2, 0, 0)
             .AddRaw(1, 2, 3)
             .Build();
-        var track = Assert.Single(Fit.Read(data));
+        var track = Assert.Single(FitFile.Read(data));
         Assert.Single(track.Geometry!.GetPositions());
         Assert.Equal(["gpxType"], track.Properties.Keys);
         Assert.Null(track.PositionData);
@@ -121,9 +121,9 @@ public sealed class FitTests
     [Fact]
     public void Read_NoPosition()
     {
-        Assert.Empty(Fit.Read(new FitFileBuilder().Build()));
+        Assert.Empty(FitFile.Read(new FitFileBuilder().Build()));
         var indoor = new FitFileBuilder().Define(0, 20, [(3, 1, FitFileBuilder.UInt8)]).Add(0, 120).Build();
-        Assert.Empty(Fit.Read(indoor));
+        Assert.Empty(FitFile.Read(indoor));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class FitTests
             .Define(0, 32, [(2, 4, FitFileBuilder.SInt32), (3, 4, FitFileBuilder.SInt32), (6, 4, FitFileBuilder.String)])
             .Add(0, 1, 2, " ")
             .Build();
-        Assert.Equal(["gpxType"], Assert.Single(Fit.Read(data)).Properties.Keys);
+        Assert.Equal(["gpxType"], Assert.Single(FitFile.Read(data)).Properties.Keys);
     }
 
     [Fact]
@@ -142,10 +142,10 @@ public sealed class FitTests
         var data = FitFileBuilder.Build([]);
         data[12] = 0;
         data[13] = 0;
-        Assert.Throws<FormatException>(() => Fit.Read(data)); // The CRC of the file covers the header
+        Assert.Throws<FormatException>(() => FitFile.Read(data)); // The CRC of the file covers the header
 
         // Without a CRC in the header, only the one of the file is checked
-        Assert.Empty(Fit.Read([.. data.AsSpan(0, 14), .. GetCrc(data.AsSpan(0, 14))]));
+        Assert.Empty(FitFile.Read([.. data.AsSpan(0, 14), .. GetCrc(data.AsSpan(0, 14))]));
 
         static byte[] GetCrc(ReadOnlySpan<byte> bytes)
         {
@@ -160,10 +160,10 @@ public sealed class FitTests
         var data = FitFileBuilder.CreateActivity();
         for (var i = 0; i < data.Length; i++)
         {
-            Assert.Throws<FormatException>(() => Fit.Read(data.AsSpan(0, i)));
+            Assert.Throws<FormatException>(() => FitFile.Read(data.AsSpan(0, i)));
         }
 
-        Assert.Throws<FormatException>(() => Fit.Read([.. data, 0]));
+        Assert.Throws<FormatException>(() => FitFile.Read([.. data, 0]));
     }
 
     [Fact]
@@ -175,19 +175,19 @@ public sealed class FitTests
             // The protocol version is only covered by the CRC
             var copy = data.ToArray();
             copy[i] ^= 0x10;
-            Assert.Throws<FormatException>(() => Fit.Read(copy));
+            Assert.Throws<FormatException>(() => FitFile.Read(copy));
         }
     }
 
     [Fact]
     public void Read_InvalidRecords()
     {
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x00])));
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x80])));
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x40, 0, 0, 20])));
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x40, 0, 0, 20, 0, 1, 0, 4])));
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x60, 0, 0, 20, 0, 0])));
-        Assert.Throws<FormatException>(() => Fit.Read(FitFileBuilder.Build([0x40, 0, 0, 20, 0, 1, 0, 4, 0x85, 0x00, 1, 2, 3])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x00])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x80])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x40, 0, 0, 20])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x40, 0, 0, 20, 0, 1, 0, 4])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x60, 0, 0, 20, 0, 0])));
+        Assert.Throws<FormatException>(() => FitFile.Read(FitFileBuilder.Build([0x40, 0, 0, 20, 0, 1, 0, 4, 0x85, 0x00, 1, 2, 3])));
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class FitTests
         GeoFeatureCollection features;
         using (var stream = File.OpenRead("activity.fit"))
         {
-            features = Fit.Read(stream);
+            features = FitFile.Read(stream);
         }
 
         // The heart rates of the positions, in the order of their lines

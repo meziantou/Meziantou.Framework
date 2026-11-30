@@ -50,8 +50,8 @@ public static partial class GeoFuzzTargets
             _ => [.. FitFileBuilder.Build(bytes[..(bytes.Length / 2)]), .. FitFileBuilder.Build(bytes[(bytes.Length / 2)..])],
         };
 
-        var features = Read(bytes, static bytes => Fit.Read(bytes));
-        var fromStream = Read(() => Fit.Read(new ShortReadStream(bytes, maxReadLength: 7, canSeek: false)));
+        var features = Read(bytes, static bytes => FitFile.Read(bytes));
+        var fromStream = Read(() => FitFile.Read(new ShortReadStream(bytes, maxReadLength: 7, canSeek: false)));
         FuzzAssert.Equal(Describe(features), Describe(fromStream), "Reading a stream gives other features than reading the memory");
         AssertActivities(features);
     }

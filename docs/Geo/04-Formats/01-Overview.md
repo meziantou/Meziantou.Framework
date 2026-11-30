@@ -20,7 +20,7 @@ and GeoParquet also have `ReadFeaturesAsync`, which returns the features of a la
 | [FlatGeobuf](09-FlatGeobuf.md) | [FlatGeobuf](cref:Meziantou.Framework.Geo.FlatGeobuf) | large datasets: compact, fast to read, with a spatial index to read a region |
 | [GeoPackage](10-GeoPackage.md) | [GeoPackage](cref:Meziantou.Framework.Geo.GeoPackage) | the layers of GDAL, QGIS and ArcGIS in a SQLite file; read only, in the `Meziantou.Framework.Geo.GeoPackage` package |
 | [GeoParquet](11-GeoParquet.md) | [GeoParquet](cref:Meziantou.Framework.Geo.GeoParquet) | large datasets in Parquet files, as data lakes and cloud catalogs store them; read only, in the `Meziantou.Framework.Geo.GeoParquet` package |
-| [FIT](12-Fit.md) | [Fit](cref:Meziantou.Framework.Geo.Fit) | the activities and courses of sports devices, in their binary format; read only |
+| [FIT](12-Fit.md) | [FitFile](cref:Meziantou.Framework.Geo.FitFile) | the activities and courses of sports devices, in their binary format; read only |
 | [TCX](13-Tcx.md) | [Tcx](cref:Meziantou.Framework.Geo.Tcx) | the activities and courses of sports devices and apps, in XML; read only |
 | [GeoJSON sequences](14-GeoJsonSequences.md) | [GeoJsonSequence](cref:Meziantou.Framework.Geo.GeoJsonSequence) | large or growing datasets with a feature per line, such as GeoJSONL and NDJSON files |
 

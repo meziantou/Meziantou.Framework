@@ -26,7 +26,7 @@ namespace Meziantou.Framework.Geo;
 /// in one are read one after the other.
 /// </para>
 /// </remarks>
-public static class Fit
+public static class FitFile
 {
     /// <summary>Reads the activities and the courses of a FIT file.</summary>
     /// <param name="stream">The FIT file. It is left open.</param>

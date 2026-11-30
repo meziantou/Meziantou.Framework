@@ -3,7 +3,7 @@ title: FIT
 description: Read the activities and courses of Garmin, Wahoo, Suunto and Coros devices, with their sensors, and convert them to GPX.
 ---
 
-FIT is the binary format of the activities and courses of sports devices. [Fit](cref:Meziantou.Framework.Geo.Fit) reads it. This example
+FIT is the binary format of the activities and courses of sports devices. [FitFile](cref:Meziantou.Framework.Geo.FitFile) reads it. This example
 reads an activity, gets its heart rates and converts it to GPX:
 
 <!-- ref:../../../tests/Meziantou.Framework.Geo.Tests/FitTests.cs;region=Geo_FitConvert;format=md-fenced-code-block;dedent=true -->
@@ -11,7 +11,7 @@ reads an activity, gets its heart rates and converts it to GPX:
 GeoFeatureCollection features;
 using (var stream = File.OpenRead("activity.fit"))
 {
-    features = Fit.Read(stream);
+    features = FitFile.Read(stream);
 }
 
 // The heart rates of the positions, in the order of their lines

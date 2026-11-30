@@ -92,7 +92,7 @@ namespace Meziantou.Framework.Geo
         protected override (double X, double Y) ProjectRadians(double lambda, double phi) => throw null;
     }
 
-    public static class Fit
+    public static class FitFile
     {
         public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.IO.Stream stream) => throw null;
         public static Meziantou.Framework.Geo.GeoFeatureCollection Read(System.ReadOnlySpan<byte> data) => throw null;

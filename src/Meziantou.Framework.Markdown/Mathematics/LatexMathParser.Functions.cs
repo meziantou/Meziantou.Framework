@@ -584,6 +584,7 @@ internal sealed partial class LatexMathParser
         "\\." => "\u0307",
         "\\\"" => "\u0308",
         "\\r" => "\u030A",
+        "\\textcircled" => "\u20DD",
         "\\H" => "\u030B",
         "\\v" => "\u030C",
         _ => null,

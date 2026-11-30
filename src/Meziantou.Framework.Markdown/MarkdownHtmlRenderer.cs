@@ -1834,7 +1834,7 @@ public static class MarkdownHtmlRenderer
         // The formula is converted before it is written
         private void WriteMathML(MarkdownSyntaxNode node, string math, bool block)
         {
-            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span);
+            var nodes = LatexMathParser.Parse(math, rendererOptions.MathRendering is MarkdownMathRendering.MathMLStrict, node.Span, block);
             Markup.Append("<math");
             AppendAttributes(node, leadingClasses: "math", renderedAttributes: MathAttributes);
             Markup.Append(block ? " display=\"block\">" : ">");

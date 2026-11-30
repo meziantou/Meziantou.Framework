@@ -11,6 +11,7 @@ internal sealed partial class LatexMathParser
     private readonly string _math;
     private readonly bool _strict;
     private readonly TextSpan _span;
+    private readonly bool _block;
     private readonly LatexMathTokenizer _tokenizer;
     private readonly Stack<LatexMathToken> _pending = new();
     private int _depth;
@@ -18,18 +19,19 @@ internal sealed partial class LatexMathParser
     // The constructs that are open, which tell whether a token that ends one of them is expected
     private int _openBraces;
 
-    private LatexMathParser(string math, bool strict, TextSpan span)
+    private LatexMathParser(string math, bool strict, TextSpan span, bool block)
     {
         _math = math;
         _strict = strict;
         _span = span;
+        _block = block;
         _tokenizer = new LatexMathTokenizer(math);
     }
 
     /// <exception cref="MarkdownMathException">The LaTeX is not supported, and <paramref name="strict"/> is <see langword="true"/>.</exception>
-    public static List<MathMLNode> Parse(string math, bool strict, TextSpan span)
+    public static List<MathMLNode> Parse(string math, bool strict, TextSpan span, bool block)
     {
-        var parser = new LatexMathParser(math, strict, span);
+        var parser = new LatexMathParser(math, strict, span, block);
         return parser.ParseFormula();
     }
 
@@ -79,7 +81,8 @@ internal sealed partial class LatexMathParser
     {
         var nodes = new List<MathMLNode>();
         List<MathMLNode>? numerator = null;
-        LatexMathToken fraction = default;
+        MathMLNode? fraction = null;
+        Segments? segments = null;
         while (true)
         {
             var token = PeekNonSpace();
@@ -104,7 +107,8 @@ internal sealed partial class LatexMathParser
                     continue;
                 }
 
-                fraction = token;
+                segments?.Restart(nodes);
+                fraction = CreateInfixFraction(token);
                 numerator = nodes;
                 nodes = [];
                 continue;
@@ -117,10 +121,59 @@ internal sealed partial class LatexMathParser
                 continue;
             }
 
+            if (token.Kind == LatexMathTokenKind.Command && ParseSwitch(token, nodes, ref segments))
+            {
+                continue;
+            }
+
             AddNode(nodes, ParseScripts());
         }
 
-        return numerator is null ? nodes : [CreateInfixFraction(fraction, numerator, nodes)];
+        segments?.Close(nodes);
+        if (numerator is null || fraction is null)
+        {
+            return nodes;
+        }
+
+        // The fraction of an error has no delimiters and is after the error
+        var target = fraction.Name == "mfrac" ? fraction : fraction.Children.First(child => child.Name == "mfrac");
+        target.Children.Add(MathMLNode.Row(numerator));
+        target.Children.Add(MathMLNode.Row(nodes));
+        return [fraction];
+    }
+
+    private bool ParseSwitch(LatexMathToken token, List<MathMLNode> nodes, ref Segments? segments)
+    {
+        if (GetStyle(token.Text) is { } style)
+        {
+            _ = Read();
+            (segments ??= new()).SetStyle(nodes, style);
+            return true;
+        }
+
+        if (GetSize(token.Text) is { } size)
+        {
+            _ = Read();
+            (segments ??= new()).SetSize(nodes, size);
+            return true;
+        }
+
+        if (token.Text == "\\color")
+        {
+            _ = Read();
+            if (ReadColor() is { } color)
+            {
+                (segments ??= new()).SetColor(nodes, color);
+            }
+            else
+            {
+                nodes.Add(ReportColor(token));
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     private bool IsEnd(LatexMathToken token) => token.Kind switch
@@ -129,6 +182,7 @@ internal sealed partial class LatexMathParser
         LatexMathTokenKind.CloseBrace => _openBraces > 0,
         LatexMathTokenKind.Command => token.Text switch
         {
+            "\\endgroup" => _openGroups > 0,
             "\\right" or "\\middle" => _openFences > 0,
             "\\end" => _openTables > 0,
             _ => IsRowSeparator(token) && (_openTables > 0 || _depth == 0),
@@ -138,24 +192,39 @@ internal sealed partial class LatexMathParser
         _ => false,
     };
 
-    private static bool IsInfixFraction(LatexMathToken token) => token is { Kind: LatexMathTokenKind.Command, Text: "\\over" or "\\atop" or "\\choose" or "\\brace" or "\\brack" };
+    private static bool IsInfixFraction(LatexMathToken token) => token is { Kind: LatexMathTokenKind.Command, Text: "\\over" or "\\atop" or "\\above" or "\\choose" or "\\brace" or "\\brack" or "\\overwithdelims" or "\\atopwithdelims" or "\\abovewithdelims" };
 
-    private static MathMLNode CreateInfixFraction(LatexMathToken token, List<MathMLNode> numerator, List<MathMLNode> denominator)
+    // A fraction whose numerator and denominator are added once they are read
+    private MathMLNode CreateInfixFraction(LatexMathToken token)
     {
-        var fraction = MathMLNode.Element("mfrac", MathMLNode.Row(numerator), MathMLNode.Row(denominator));
-        if (token.Text == "\\over")
+        var fraction = MathMLNode.Element("mfrac");
+        var (open, close) = token.Text switch
         {
-            return fraction;
+            "\\choose" => ("(", ")"),
+            "\\brace" => ("{", "}"),
+            "\\brack" => ("[", "]"),
+            _ => ("", ""),
+        };
+        if (token.Text.EndsWith("withdelims", StringComparison.Ordinal) && (!ReadDelimiterArgument(out open) || !ReadDelimiterArgument(out close)))
+        {
+            return MathMLNode.Element("mrow", ReportError(token.Text, token.Position, "Missing delimiter"), fraction);
         }
 
-        fraction.Attributes = " linethickness=\"0\"";
-        return token.Text switch
+        if (token.Text is "\\above" or "\\abovewithdelims")
         {
-            "\\choose" => Fence("(", fraction, ")"),
-            "\\brace" => Fence("{", fraction, "}"),
-            "\\brack" => Fence("[", fraction, "]"),
-            _ => fraction,
-        };
+            if (ReadLength() is not { } thickness)
+            {
+                return MathMLNode.Element("mrow", ReportLength(token), fraction);
+            }
+
+            fraction.Attributes = " linethickness=\"" + thickness + "\"";
+        }
+        else if (token.Text is not ("\\over" or "\\overwithdelims"))
+        {
+            fraction.Attributes = " linethickness=\"0\"";
+        }
+
+        return open.Length == 0 && close.Length == 0 ? fraction : Fence(open, fraction, close);
     }
 
     private static MathMLNode Fence(string open, MathMLNode content, string close) => MathMLNode.Element(
@@ -180,7 +249,7 @@ internal sealed partial class LatexMathParser
     private MathMLNode ParseScripts()
     {
         var first = Peek();
-        var node = first.Kind is LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || first.IsCharacter('\'') ? MathMLNode.Element("mrow") : ParseAtom();
+        var node = first.Kind is LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || first.IsCharacter('\'') || IsScriptCharacter(first, SuperscriptCharacters) || IsScriptCharacter(first, SubscriptCharacters) ? MathMLNode.Element("mrow") : ParseAtom();
         MathMLNode? subscript = null;
         List<MathMLNode>? superscript = null;
         var hasSuperscript = false;
@@ -202,6 +271,15 @@ internal sealed partial class LatexMathParser
                 _ = Read();
                 subscript = ParseArgument(token);
             }
+            else if (IsScriptCharacter(token, SuperscriptCharacters) && !hasSuperscript)
+            {
+                hasSuperscript = true;
+                (superscript ??= []).Add(ParseScriptCharacters(SuperscriptCharacters, SuperscriptValues));
+            }
+            else if (IsScriptCharacter(token, SubscriptCharacters) && subscript is null)
+            {
+                subscript = ParseScriptCharacters(SubscriptCharacters, SubscriptValues);
+            }
             else if (token.IsCommand("\\limits") || token.IsCommand("\\nolimits"))
             {
                 _ = Read();
@@ -217,10 +295,10 @@ internal sealed partial class LatexMathParser
                     node.Attributes = node.Attributes.Replace(" movablelimits=\"true\"", "", StringComparison.Ordinal) + " movablelimits=\"false\"";
                 }
             }
-            else if (token.Kind is LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || token.IsCharacter('\''))
+            else if (token.Kind is LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || token.IsCharacter('\'') || IsScriptCharacter(token, SuperscriptCharacters) || IsScriptCharacter(token, SubscriptCharacters))
             {
                 _ = Read();
-                var error = ReportError(token.Text, token.Position, token.Kind == LatexMathTokenKind.Subscript ? "Double subscript" : "Double superscript");
+                var error = ReportError(token.Text, token.Position, token.Kind == LatexMathTokenKind.Subscript || IsScriptCharacter(token, SubscriptCharacters) ? "Double subscript" : "Double superscript");
                 var result = MathMLNode.Element("mrow", AttachScripts(node, subscript, superscript), error);
                 result.Class = node.Class;
                 return result;
@@ -416,7 +494,7 @@ internal sealed partial class LatexMathParser
             "\\dbinom" => Style(ParseBinomial(token), displayStyle: true),
             "\\tbinom" => Style(ParseBinomial(token), displayStyle: false),
             "\\sqrt" => ParseRoot(token),
-            _ => ParseFunction(token) ?? ReportError(token.Text, token.Position, "Unsupported command"),
+            _ => ParseFunction(token) ?? ParseLayout(token) ?? ReportError(token.Text, token.Position, "Unsupported command"),
         };
     }
 
@@ -455,31 +533,16 @@ internal sealed partial class LatexMathParser
     private MathMLNode ParseOptionalArgument(LatexMathToken owner)
     {
         _ = Read();
-        var braces = _openBraces;
-        var nodes = new List<MathMLNode>();
-        while (true)
+        var alphabet = _alphabet;
+        var nodes = ParseUntil("]");
+        _alphabet = alphabet;
+        if (Peek().IsCharacter(']'))
         {
-            var token = PeekNonSpace();
-            if (token.IsCharacter(']'))
-            {
-                _ = Read();
-                break;
-            }
-
-            if (token.Kind == LatexMathTokenKind.CloseBrace && braces == 0)
-            {
-                _ = Read();
-                nodes.Add(ReportError("}", token.Position, "Unexpected closing brace"));
-                continue;
-            }
-
-            if (IsEnd(token))
-            {
-                nodes.Add(ReportError(owner.Text, owner.Position, "Unclosed optional argument"));
-                break;
-            }
-
-            AddNode(nodes, ParseScripts());
+            _ = Read();
+        }
+        else
+        {
+            nodes.Add(ReportError(owner.Text, owner.Position, "Unclosed optional argument"));
         }
 
         return MathMLNode.Row(nodes);

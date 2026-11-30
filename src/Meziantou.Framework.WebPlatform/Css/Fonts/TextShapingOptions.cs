@@ -3,6 +3,8 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Fonts;
 
@@ -228,7 +230,8 @@ internal readonly record struct TextShapingOptions
                 style.GetComputedValue("font-variant-position"),
                 FontFeatureValues.ResolveAlternates(style, style.GetComputedValue("font-variant-alternates")),
                 disableOptionalLigatures: style.GetComputedValue("letter-spacing") is not ("normal" or "0px" or "0" or "") || IsJustifiedBetweenCharacters(style),
-                style.GetComputedValue("font-feature-settings")),
+                style.GetComputedValue("font-feature-settings"),
+                GetMathFeatures(style)),
             Language = style.Element is { } element ? HtmlElementStates.GetLanguage(element) : null,
             LanguageOverride = ParseLanguageOverride(style.GetComputedValue("font-language-override")),
             Caps = ParseCaps(style.GetComputedValue("font-variant-caps")),
@@ -237,6 +240,29 @@ internal readonly record struct TextShapingOptions
             SynthesizePosition = style.GetComputedValue("font-synthesis-position") != "none",
             Emoji = ParseEmoji(style.GetComputedValue("font-variant-emoji")),
         };
+    }
+
+    /// <summary>
+    /// The default features of a text in a formula (https://learn.microsoft.com/typography/opentype/spec/math): the script
+    /// style alternates (<c>ssty</c> 1 or 2) for the positive script levels of <c>math-depth</c>, and the dotless forms
+    /// (<c>dtls</c>) for an identifier that is the base of an accent. Null when there are none.
+    /// </summary>
+    private static List<FontFeature>? GetMathFeatures(ComputedStyle style)
+    {
+        List<FontFeature>? features = null;
+        if (style.GetComputedValue("math-depth") is var depth && depth != "0" && int.TryParse(depth, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var level) && level > 0)
+        {
+            features = [new FontFeature(OpenTypeTag.ScriptStyleAlternates, (uint)Math.Min(level, 2))];
+        }
+
+        if (style.PseudoElement is null && style.Element is { NamespaceUri: Namespaces.MathML, LocalName: "mi", ParentElement: { NamespaceUri: Namespaces.MathML, LocalName: "mover" or "munderover" } parent } element
+            && ReferenceEquals(parent.FirstElementChild, element)
+            && parent.GetAttributeValue("accent") is { } accent && InfraAscii.EqualsIgnoreAsciiCase(accent, "true"))
+        {
+            (features ??= []).Add(new FontFeature(OpenTypeTag.DotlessForms, 1));
+        }
+
+        return features;
     }
 
     /// <summary>The value of a computed <c>font-variant-emoji</c>.</summary>
@@ -293,9 +319,10 @@ internal readonly record struct TextShapingOptions
     /// justification between the characters disables the optional ligatures (https://drafts.csswg.org/css-text-4/#letter-spacing-property), then
     /// <c>font-feature-settings</c>. Returns null when no feature is set (the default features of the shaping).
     /// </summary>
-    internal static FontFeatureList? GetFeatures(string textRendering, string ligatures, string caps, string numeric, string eastAsian, string position, IReadOnlyList<FontFeature>? alternates, bool disableOptionalLigatures, string featureSettings)
+    internal static FontFeatureList? GetFeatures(string textRendering, string ligatures, string caps, string numeric, string eastAsian, string position, IReadOnlyList<FontFeature>? alternates, bool disableOptionalLigatures, string featureSettings, IReadOnlyList<FontFeature>? mathFeatures = null)
     {
-        var features = new List<FontFeature>();
+        // The features of the math are default features: the font properties take precedence over them
+        var features = new List<FontFeature>(mathFeatures ?? []);
         if (string.Equals(textRendering, "optimizeSpeed", StringComparison.OrdinalIgnoreCase))
         {
             Add("liga", 0);

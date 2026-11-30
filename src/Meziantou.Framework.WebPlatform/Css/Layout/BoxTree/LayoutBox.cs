@@ -253,6 +253,9 @@ internal sealed class ContainerBox : LayoutBox
     /// <summary>Whether the box stays in place when the viewport scrolls: a fixed positioned box, or the view transition layer.</summary>
     public bool IsFixedToViewport => IsViewTransitionRoot || Style.Layout.Position == PositionKind.Fixed;
 
+    /// <summary>The column of the table grid where a MathML <c>mtd</c> cell starts (set when the table grid is built).</summary>
+    public int MathTableColumn { get => _rareData?.MathTableColumn ?? 0; internal set => GetRareData().MathTableColumn = value; }
+
     /// <summary>The image of a box of the generated content (<c>content: url(...)</c>, a <c>list-style-image</c> marker): a computed &lt;image&gt; value, or null.</summary>
     public string? GeneratedImage { get => _rareData?.GeneratedImage; internal set => GetRareData().GeneratedImage = value; }
 
@@ -495,6 +498,7 @@ internal sealed class ContainerBox : LayoutBox
         public bool LaysOutSkippedContents;
         public InitialLetterBox? InitialLetter;
         public Dom.LayoutApiContainer? LayoutApi;
+        public int MathTableColumn;
     }
 
     /// <summary>Enumerates the children of a box without allocation.</summary>

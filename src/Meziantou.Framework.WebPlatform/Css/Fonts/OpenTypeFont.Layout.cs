@@ -34,6 +34,7 @@ internal sealed partial class OpenTypeFont
 {
     private readonly ConcurrentDictionary<int, bool> _verticalAlternates = new();
     private readonly ConcurrentDictionary<uint, bool> _positioningFeatures = new();
+    private readonly ConcurrentDictionary<(ushort Glyph, uint Feature, uint Script, uint Value), ushort> _mathSubstitutions = new();
     private readonly ConcurrentDictionary<(int CodePoint, bool IsVertical, string? Language), (ushort Glyph, double Offset, double Advance)> _halfWidthAdjustments = new();
 
     /// <summary>
@@ -137,6 +138,37 @@ internal sealed partial class OpenTypeFont
         {
             return glyph;
         }
+    }
+
+    /// <summary>
+    /// Returns the glyph that a feature of the math (<c>ssty</c>, <c>dtls</c>, <c>flac</c>, <c>rtlm</c>) substitutes for a glyph, or
+    /// the glyph itself: the feature of the script <c>math</c>, else of the default script. An alternate that the font does
+    /// not have is the previous one (a font may have a single script style).
+    /// </summary>
+    public ushort GetMathSubstitution(ushort glyph, uint feature, uint value = 1)
+    {
+        foreach (var script in (ReadOnlySpan<uint>)[OpenTypeTag.MathScript, OpenTypeTag.DefaultScript])
+        {
+            for (var alternate = value; alternate > 0; alternate--)
+            {
+                var result = _mathSubstitutions.GetOrAdd((glyph, feature, script, alternate), static (key, face) =>
+                {
+                    try
+                    {
+                        return (ushort)LayoutQueries.GetSingleSubstitution(face, key.Feature, key.Glyph, key.Script, key.Value);
+                    }
+                    catch (FontException)
+                    {
+                        return key.Glyph;
+                    }
+                }, Face);
+
+                if (result != glyph)
+                    return result;
+            }
+        }
+
+        return glyph;
     }
 
     /// <summary>

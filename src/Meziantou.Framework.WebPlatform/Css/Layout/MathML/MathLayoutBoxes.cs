@@ -59,6 +59,9 @@ internal enum MathBoxKind : byte
 
     /// <summary><c>mmultiscripts</c>.</summary>
     Multiscripts,
+
+    /// <summary><c>menclose</c> (https://w3c.github.io/mathml/#presm_menclose).</summary>
+    Enclose,
 }
 
 /// <summary>The stretch axis of an embellished operator (https://w3c.github.io/mathml-core/#dfn-stretch-axis).</summary>
@@ -121,18 +124,22 @@ internal static class MathLayoutBoxes
             "mover" => MathBoxKind.Over,
             "munderover" => MathBoxKind.UnderOver,
             "mmultiscripts" => MathBoxKind.Multiscripts,
+            "menclose" => MathBoxKind.Enclose,
 
             // The grouping elements and the unknown MathML elements behave as mrow (https://w3c.github.io/mathml-core/#new-display-math-value)
             _ => MathBoxKind.Row,
         };
     }
 
+    /// <summary>Whether a box is laid out by the math layout and is the one of an outermost MathML element (a <c>math</c> element).</summary>
+    public static bool IsOutermost(ContainerBox box) => !box.IsAnonymous && box.Element?.ParentElement is not { NamespaceUri: Namespaces.MathML } && GetKind(box) != MathBoxKind.None;
+
     /// <summary>Whether a box is a token element laid out as <c>mtext</c> or <c>mo</c>: its contents are laid out as a block container (see <c>BoxTreeBuilder</c>).</summary>
     public static bool IsTokenElement(ContainerBox box) => GetKind(box) is MathBoxKind.Token or MathBoxKind.Operator;
 
     /// <summary>
     /// Whether a box generates an anonymous mrow box around its children (https://w3c.github.io/mathml-core/#anonymous-mrow-boxes):
-    /// <c>msqrt</c> and <c>mpadded</c> laid out by the math layout, and <c>mtd</c> laid out as a table cell.
+    /// <c>msqrt</c>, <c>mpadded</c> and <c>menclose</c> laid out by the math layout, and <c>mtd</c> laid out as a table cell.
     /// </summary>
     public static bool GeneratesAnonymousMrow(ContainerBox box)
     {
@@ -141,7 +148,7 @@ internal static class MathLayoutBoxes
 
         return element.LocalName switch
         {
-            "msqrt" or "mpadded" => GetKind(box) is MathBoxKind.SquareRoot or MathBoxKind.Padded,
+            "msqrt" or "mpadded" or "menclose" => GetKind(box) is MathBoxKind.SquareRoot or MathBoxKind.Padded or MathBoxKind.Enclose,
             "mtd" => box.Display.Internal == DisplayInternal.TableCell,
             _ => false,
         };
@@ -177,7 +184,7 @@ internal static class MathLayoutBoxes
         return null;
     }
 
-    private static bool IsGroupingOrPadded(MathBoxKind kind) => kind is MathBoxKind.Row or MathBoxKind.Padded;
+    private static bool IsGroupingOrPadded(MathBoxKind kind) => kind is MathBoxKind.Row or MathBoxKind.Padded or MathBoxKind.Enclose;
 
     private static bool IsScripted(MathBoxKind kind) => kind is MathBoxKind.Sub or MathBoxKind.Sup or MathBoxKind.SubSup or MathBoxKind.Under or MathBoxKind.Over or MathBoxKind.UnderOver or MathBoxKind.Multiscripts;
 

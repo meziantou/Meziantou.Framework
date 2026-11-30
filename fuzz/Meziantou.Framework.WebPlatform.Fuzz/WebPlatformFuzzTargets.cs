@@ -104,6 +104,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-canvas-filter", CanvasFilterDescription) { Seeds = GetCanvasFilterSeeds, Dictionary = CanvasFilterTokens },
         new("webplatform-svg-text-shapes", SvgTextShapes) { Seeds = GetSvgTextShapesSeeds, Dictionary = SvgTextShapeTokens },
         new("webplatform-svg-length", data => SvgLengthValue(FuzzText.Decode(data.Length > SvgLengthMaxLength ? data[..SvgLengthMaxLength] : data))) { Seeds = GetSvgLengthSeeds, Dictionary = SvgLengthTokens },
+        new("webplatform-math-layout", MathLayout) { Seeds = GetMathLayoutSeeds, Dictionary = MathLayoutTokens },
         new("webplatform-hyphenation", Hyphenation) { Seeds = GetHyphenationSeeds, Dictionary = HyphenationTokens },
         new("webplatform-paged-inline-size", PagedInlineSize) { Seeds = GetPagedInlineSizeSeeds, Dictionary = PagedInlineSizeTokens },
         new("webplatform-paged-inline-size-rows", PagedInlineSizeRows) { Seeds = GetPagedInlineSizeRowSeeds, Dictionary = PagedInlineSizeTokens },

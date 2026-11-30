@@ -3639,12 +3639,31 @@ AccentBaseHeight above the baseline; the OverbarExtraAscender/UnderbarExtraDesce
 **Painting.** `MathFragmentData.PaintItems` are the fraction bars, the radical overbars (rules) and the shaped glyphs
 (stretched operators, radical symbols: `MathShapedGlyph.Glyphs` are origins relative to the inline-start/baseline of the
 item, y down), in the coordinates of the border box; the painter (`Painter.PaintMath`) paints them with the background and
-the borders of the box, in its `color` (a math box is a stacking context, https://w3c.github.io/mathml-core/#stacking-contexts,
-not done). A radical without `rtlm` glyph is not mirrored in right-to-left math (the painter does not flip the glyph).
+the borders of the box, in its `color` or with the layers of its color glyphs. The outermost MathML element is a stacking context
+(https://w3c.github.io/mathml-core/#stacking-contexts) and its descendants are painted in it as blocks (the texts above all
+the backgrounds, WPT `mrow-painting-order.html`): the paint items are a separate item of the painting order
+(`PaintItemPart.MathItems`), after the backgrounds and the texts of the box. A radical without `rtlm` glyph is mirrored
+around the center of its box in right-to-left math (`MathShapedGlyph.IsMirrored`).
 
-**Not done.** The Unicode-based glyph assemblies (fonts without MathVariants), the `ssty`/`dtls`/`flac` features, the
-italic correction of the large operators in the intrinsic sizes, `mtable` alignment attributes, `menclose` (an unknown
-element: a row), the linebreaking of math, the `math` stacking context, the mirroring of the radical in right-to-left math.
+**Font features.** The text of a positive `math-depth` has the feature `ssty` (1 or 2), an `mi` that is the base of an
+accented `mover`/`munderover` (`accent="true"`) has `dtls`, and the `mo` of an accent over a base taller than
+FlattenedAccentBaseHeight has `flac` (the operator is measured again, `ConstraintSpace.MathFlattensAccent`).
+`font-feature-settings` takes precedence over the first two. The fonts define them in the script `math`, the one of no
+character: `TextShaper.SubstituteMathForms` applies them to the shaped glyphs (`OpenTypeFont.GetMathSubstitution`).
+
+**Unicode-based assemblies.** A font without MathVariants table stretches the characters of the table of MathML Core with
+the characters of their pieces (`MathUnicodeAssemblies`), when it has all of them. The extenders of an assembly are repeated
+at most 4096 times.
+
+**Beyond MathML Core** ([MathML 4](https://w3c.github.io/mathml/)). `menclose` (`MathFormattingContext.Enclose.cs`) has the
+notations of the specification; it stays a row for the embellished operators and the space-like elements, as in MathML
+Core. `columnalign` and `rowalign` (of `mtable`, `mtr`, `mtd`) and `align` (of `mtable`, with a row number) align the tables
+(`MathTableAlignment`; the CSS properties take precedence over `rowalign`). The line breaking (`MathLineBreaking`) is
+opt-in, as the browsers do not break the formulas: the row of the `math` element (or the `mrow` that is its whole content) is
+broken at its infix operators with `overflow="linebreak"`, and at the `mo` and `mspace` with `linebreak="newline"`.
+
+**Not done.** The other attributes of `mtable` (spacing, lines, frames), the decimal alignment, the indentation attributes of
+the lines, the line breaks inside of the nested rows, the stretching of the operators of a broken row to their own line.
 
 ### Layout API containers (`Css/Layout/LayoutApi/`, `Css/LayoutApi/`)
 

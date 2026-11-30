@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css.Layout;
@@ -270,5 +271,314 @@ public sealed class MathLayoutTests : IDisposable
     {
         var document = Parse("<math display=block id=m style='width: 50px'><mspace id=s width=100px height=10px></mspace></math>");
         Assert.Equal(0, GetRect(document, "s").X);
+    }
+
+    private static DisplayItem[] GetItems(Document document, string id)
+        => [.. document.GetDisplayList()!.Items.ToArray().Where(item => (item.Source as Element ?? item.Source?.ParentElement)?.Id == id)];
+
+    private static ushort[] GetGlyphs(Document document, string id) => [.. GetItems(document, id).OfType<DrawGlyphsItem>().SelectMany(item => item.Run.Glyphs)];
+
+    private MatchedFont GetArimo()
+    {
+        var document = Parse("<p id=a style='font-family: Arimo'>a</p>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        return engine.BoxTree!.GetPrincipalBox(document.GetElementById("a")!)!.Style.Fonts.PrimaryFont;
+    }
+
+    private static MathConstruction? GetConstruction(MatchedFont font, int codePoint, bool vertical) => MathStretchyGlyphs.GetConstruction(font, font.GetGlyph(codePoint), codePoint, vertical);
+
+    [Fact]
+    public void FontFeatures_ScriptStyleAlternates()
+    {
+        // The prime has script style alternates in the bundled font
+        var document = Parse("<math><msup><mi>f</mi><mo id=script>′</mo></msup><mo id=normal>′</mo><mo id=off style='math-depth: 1; font-feature-settings: \"ssty\" 0'>′</mo></math>", style: "");
+        var normal = GetGlyphs(document, "normal");
+        Assert.NotEqual(normal, GetGlyphs(document, "script"));
+        Assert.Equal(normal, GetGlyphs(document, "off"));
+    }
+
+    [Fact]
+    public void FontFeatures_DotlessBaseOfAnAccent()
+    {
+        var document = Parse("<math><mover accent=true id=m><mi id=accented>i</mi><mo>^</mo></mover><mover><mi id=plain>i</mi><mo>^</mo></mover></math>", style: "");
+        var plain = GetGlyphs(document, "plain");
+        var accented = GetGlyphs(document, "accented");
+        Assert.NotEqual(plain, accented);
+        var font = BundledFonts.GetFamilyFonts(BundledFonts.MathFamily)[0].Font;
+        Assert.Equal([font.GetMathSubstitution(plain[0], OpenTypeTag.DotlessForms)], accented);
+
+        document.GetElementById("m")!.RemoveAttribute("accent");
+        Assert.Equal(plain, GetGlyphs(document, "accented"));
+    }
+
+    [Fact]
+    public void FontFeatures_FlattenedAccentOverATallBase()
+    {
+        var font = BundledFonts.GetFamilyFonts(BundledFonts.MathFamily)[0].Font;
+        var circumflex = font.GetGlyphId(0x302);
+        var flattened = font.GetMathSubstitution(circumflex, OpenTypeTag.FlattenedAccentForms);
+        Assert.NotEqual(circumflex, flattened);
+
+        var document = Parse("<math><mover accent=true><mi>a</mi><mo id=low stretchy=false>&#x302;</mo></mover><mover accent=true><mspace height=40px width=10px></mspace><mo id=tall stretchy=false>&#x302;</mo></mover></math>", style: "");
+        Assert.Equal([circumflex], GetGlyphs(document, "low"));
+        Assert.Equal([flattened], GetGlyphs(document, "tall"));
+    }
+
+    [Theory]
+    [InlineData('|', true, true)]
+    [InlineData('|', false, false)]
+    [InlineData('_', false, true)]
+    [InlineData('x', true, false)]
+    public void UnicodeAssembly_FontWithoutMathVariants(char character, bool vertical, bool expected)
+    {
+        var construction = GetConstruction(GetArimo(), character, vertical);
+        Assert.Equal(expected, construction is not null);
+        if (construction is not null)
+        {
+            Assert.Contains(construction.Parts, part => part.IsExtender);
+            Assert.Equal(0, construction.MinConnectorOverlap);
+        }
+    }
+
+    [Fact]
+    public void UnicodeAssembly_StretchesTheOperator()
+    {
+        var document = Parse("<math><mspace height=100px width=1px></mspace><mo id=o stretchy=true symmetric=false>|</mo></math>", style: "math { font: 20px Arimo }");
+        Assert.InRange(GetRect(document, "o").Height, 100, 130);
+        Assert.True(GetGlyphs(document, "o").Length > 2);
+    }
+
+    [Fact]
+    public void UnicodeAssembly_TheNumberOfRepetitionsIsLimited()
+    {
+        var font = GetArimo();
+        var shaped = MathStretchyGlyphs.Shape(font, 20, font.GetGlyph('|'), '|', vertical: true, 1e12)!;
+        Assert.InRange(shaped.Glyphs.Length, 2, 10_000);
+    }
+
+    [Fact]
+    public void LargeOperator_IntrinsicSizesUseTheItalicCorrectionOfTheDisplayGlyph()
+    {
+        // The subscript of a large operator is moved by the italic correction of the glyph of its display size
+        var document = Parse("<div style='float: left' id=f><math displaystyle=true><msub><mo id=o stretchy=false lspace=0 rspace=0>∫</mo><mspace width=50px height=5px></mspace></msub></math></div>", style: "");
+        var width = GetRect(document, "f").Width;
+        var parameters = MathFontParameters.Get(document.GetLayoutEngine().BoxTree!.GetPrincipalBox(document.GetElementById("o")!)!.Style);
+        var glyph = parameters.Font.GetGlyph('∫');
+        var display = MathStretchyGlyphs.Shape(parameters.Font, parameters.EmSize, glyph, '∫', vertical: true, parameters.DisplayOperatorMinHeight)!;
+        Assert.True(display.ItalicCorrection > 0);
+        Assert.NotEqual(MathStretchyGlyphs.ShapeGlyph(parameters.Font, parameters.EmSize, glyph).ItalicCorrection, display.ItalicCorrection);
+        Assert.Equal(MathStretchyGlyphs.GetPreferredInlineSize(parameters.Font, parameters.EmSize, glyph, '∫') + 50 - display.ItalicCorrection + parameters.SpaceAfterScript, width, 1);
+    }
+
+    [Theory]
+    [InlineData("ltr", false)]
+    [InlineData("rtl", true)]
+    public void SquareRoot_MirroredInRightToLeftMathWithoutRtlmGlyph(string direction, bool isMirrored)
+    {
+        var document = Parse("<math dir=" + direction + "><msqrt id=s><mspace width=20px height=20px></mspace></msqrt></math>", style: "");
+        var items = document.GetDisplayList()!.Items.ToArray();
+        var glyph = Array.FindIndex(items, item => item is DrawGlyphsItem && item.Source == document.GetElementById("s"));
+        Assert.True(glyph > 0);
+        var rect = GetRect(document, "s");
+        Assert.Equal(isMirrored, items[glyph - 1] is TransformItem { Matrix: { A: -1, D: 1 } matrix } && matrix.E / 2 > rect.Left + (rect.Width / 2));
+    }
+
+    [Fact]
+    public void StackingContext_OfTheOutermostElement()
+    {
+        // The z-index of a descendant does not escape the math element
+        var document = Parse("<math id=m><mi id=i style='position: relative; z-index: 10'>X</mi></math><div style='position: absolute; top: 0; left: 0; width: 100px; height: 100px' id=d></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.True(StackingContexts.EstablishesStackingContext(engine.BoxTree!.GetPrincipalBox(document.GetElementById("m")!)!));
+        Assert.Equal("d", document.ElementFromPoint(5, 5)!.Id);
+    }
+
+    [Fact]
+    public void StackingContext_GraphicalItemsPaintedAfterTheTexts()
+    {
+        var document = Parse("<math><mfrac id=f><mn id=n>1</mn><mn id=d>2</mn></mfrac></math>");
+        var items = document.GetDisplayList()!.Items.ToArray();
+        var bar = Array.FindIndex(items, item => item is DrawRectItem && item.Source == document.GetElementById("f"));
+        var lastText = Array.FindLastIndex(items, item => item is DrawGlyphsItem);
+        Assert.True(bar > lastText);
+        Assert.True(lastText > 0);
+    }
+
+    [Fact]
+    public void Table_ColumnAlign()
+    {
+        var document = Parse("""
+            <math><mtable id=t columnalign="left right">
+              <mtr><mtd><mspace width=100px></mspace></mtd><mtd><mspace width=100px></mspace></mtd><mtd><mspace width=100px></mspace></mtd></mtr>
+              <mtr><mtd><mspace id=a width=10px></mspace></mtd><mtd><mspace id=b width=10px></mspace></mtd><mtd columnalign=center><mspace id=c width=10px></mspace></mtd></mtr>
+              <mtr columnalign=right><mtd><mspace id=d width=10px></mspace></mtd><mtd rowspan=2></mtd><mtd></mtd></mtr>
+              <mtr><mtd></mtd><mtd><mspace id=e width=10px></mspace></mtd></mtr>
+            </mtable></math>
+            """, style: "mtd { padding: 0 !important }");
+        Assert.Equal(0, GetRect(document, "a").X, 3);
+        Assert.Equal(190, GetRect(document, "b").X, 3);
+        Assert.Equal(245, GetRect(document, "c").X, 3);
+        Assert.Equal(90, GetRect(document, "d").X, 3);
+
+        // The second cell of the last row is in the third column: the last value of the list is repeated
+        Assert.Equal(290, GetRect(document, "e").X, 3);
+
+        document.GetElementById("t")!.SetAttribute("columnalign", "center");
+        Assert.Equal(45, GetRect(document, "a").X, 3);
+    }
+
+    [Fact]
+    public void Table_ColumnAlignIsPhysicalInRightToLeftMath()
+    {
+        var document = Parse("<math dir=rtl><mtable id=t columnalign=left><mtr><mtd><mspace width=100px></mspace></mtd></mtr><mtr><mtd><mspace id=a width=10px></mspace></mtd></mtr></mtable></math>", style: "mtd { padding: 0 !important }");
+        Assert.Equal(GetRect(document, "t").Left, GetRect(document, "a").Left, 3);
+    }
+
+    [Theory]
+    [InlineData("top", 0)]
+    [InlineData("bottom", 90)]
+    [InlineData("center", 45)]
+    public void Table_RowAlign(string value, double expected)
+    {
+        var document = Parse("<math><mtable id=t rowalign='top " + value + "'><mtr><mtd><mspace height=10px></mspace></mtd></mtr><mtr id=r><mtd rowalign=baseline><mspace height=100px></mspace></mtd><mtd><mspace id=a height=10px></mspace></mtd><mtd style='vertical-align: bottom'><mspace id=b height=10px></mspace></mtd></mtr></mtable></math>", style: "mtd { padding: 0 !important }");
+        var top = GetRect(document, "r").Top;
+        Assert.Equal(expected, GetRect(document, "a").Top - top, 3);
+        Assert.Equal(90, GetRect(document, "b").Top - top, 3);
+    }
+
+    [Theory]
+    [InlineData("top", 0)]
+    [InlineData("bottom", 100)]
+    [InlineData("center", 50)]
+    [InlineData("baseline", 50)]
+    [InlineData("top 2", 20)]
+    [InlineData("bottom 1", 20)]
+    [InlineData("top -1", 20)]
+    [InlineData("top 5", 0)]
+    public void Table_Align(string value, double expected)
+    {
+        var document = Parse("<math><mspace id=s height=10px depth=0px></mspace><mtable id=t align='" + value + "'><mtr><mtd><mspace height=20px></mspace></mtd></mtr><mtr><mtd><mspace height=80px></mspace></mtd></mtr></mtable></math>", style: "mtd { padding: 0 !important }");
+        Assert.Equal(expected, GetRect(document, "s").Bottom - GetRect(document, "t").Top, 3);
+    }
+
+    [Theory]
+    [InlineData("box", 4, 0)]
+    [InlineData("left right", 2, 0)]
+    [InlineData("actuarial", 2, 0)]
+    [InlineData("madruwb", 2, 0)]
+    [InlineData("verticalstrike horizontalstrike", 2, 0)]
+    [InlineData("longdiv", 1, 1)]
+    [InlineData("phasorangle", 1, 1)]
+    [InlineData("roundedbox", 0, 1)]
+    [InlineData("circle", 0, 1)]
+    [InlineData("updiagonalstrike downdiagonalstrike", 0, 2)]
+    [InlineData("northeastarrow northeastarrow", 0, 1)]
+    [InlineData("leftrightarrow", 0, 1)]
+    [InlineData("", 0, 0)]
+    [InlineData("radical unknown", 0, 0)]
+    public void Enclose_Notations(string notation, int rules, int paths)
+    {
+        var document = Parse("<math><menclose id=e notation='" + notation + "'><mspace id=s width=40px height=20px></mspace></menclose></math>", style: "");
+        Assert.Equal(rules, GetItems(document, "e").OfType<DrawRectItem>().Count());
+        Assert.Equal(paths, GetItems(document, "e").OfType<DrawPathItem>().Count());
+
+        var outer = GetRect(document, "e");
+        var inner = GetRect(document, "s");
+        Assert.True(outer.Left <= inner.Left && outer.Top <= inner.Top && outer.Right >= inner.Right && outer.Bottom >= inner.Bottom);
+    }
+
+    [Fact]
+    public void Enclose_DefaultNotationAndSides()
+    {
+        var document = Parse("<math><menclose id=e><mspace id=s width=40px height=20px></mspace></menclose></math>", style: "");
+        Assert.Single(GetItems(document, "e").OfType<DrawPathItem>());
+        Assert.True(GetRect(document, "s").Left > GetRect(document, "e").Left);
+        Assert.Equal(GetRect(document, "e").Right, GetRect(document, "s").Right, 3);
+
+        // The symbol is at the inline-start side, the sides are physical
+        document = Parse("<math dir=rtl><menclose id=e><mspace id=s width=40px height=20px></mspace></menclose></math>", style: "");
+        Assert.Equal(GetRect(document, "e").Left, GetRect(document, "s").Left, 3);
+        document = Parse("<math dir=rtl><menclose id=e notation=left><mspace id=s width=40px height=20px></mspace></menclose></math>", style: "");
+        Assert.Equal(GetRect(document, "e").Right, GetRect(document, "s").Right, 3);
+        Assert.Equal(GetRect(document, "e").Left, GetItems(document, "e").OfType<DrawRectItem>().Single().Rect.X, 3);
+    }
+
+    [Fact]
+    public void LineBreaking_IsOptIn()
+    {
+        const string Content = "<mn id=a>XXX</mn><mo id=o>+</mo><mn id=b>XXX</mn>";
+        var document = Parse("<div style='width: 100px'><math display=block>" + Content + "</math></div>");
+        Assert.Equal(GetRect(document, "a").Top, GetRect(document, "b").Top, 3);
+
+        document = Parse("<div style='width: 100px'><math display=block overflow=linebreak><mrow>" + Content + "</mrow></math></div>");
+        Assert.True(GetRect(document, "b").Top >= GetRect(document, "a").Bottom);
+
+        // The operator starts the line, without the space before it
+        Assert.Equal(GetRect(document, "a").Left, GetRect(document, "o").Left, 3);
+        Assert.True(GetRect(document, "b").Right <= 100);
+    }
+
+    [Theory]
+    [InlineData("<mo id=o linebreakstyle=after>+</mo>", true)]
+    [InlineData("<mo id=o>,</mo>", true)]
+    [InlineData("<mo id=o>+</mo>", false)]
+    public void LineBreaking_Style(string op, bool isAfter)
+    {
+        var document = Parse("<div style='width: 100px'><math display=block overflow=linebreak><mspace id=a width=50px height=10px></mspace>" + op + "<mspace id=b width=50px height=10px></mspace></math></div>");
+        Assert.True(GetRect(document, "b").Top > GetRect(document, "a").Top);
+        Assert.Equal(isAfter, GetRect(document, "o").Left > GetRect(document, "a").Left);
+    }
+
+    [Fact]
+    public void LineBreaking_Example()
+    {
+        #region WebPlatform_MathLineBreaking
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => """
+            <!DOCTYPE html>
+            <div style="width: 100px">
+              <math display="block" overflow="linebreak">
+                <mtext>first term</mtext><mo>+</mo><mtext id="second">second term</mtext>
+              </math>
+            </div>
+            """);
+
+        // The formula is too wide: the operator and the second term are on the next line
+        var first = document.QuerySelector("mtext")!.GetBoundingClientRect();
+        var second = document.GetElementById("second")!.GetBoundingClientRect();
+        Assert.True(second.Top >= first.Bottom);
+        #endregion
+    }
+
+    [Fact]
+    public void LineBreaking_NoBreak()
+    {
+        var document = Parse("<div style='width: 100px'><math display=block overflow=linebreak><mn id=a>XXX</mn><mo linebreak=nobreak>+</mo><mn id=b>XXX</mn></math></div>");
+        Assert.Equal(GetRect(document, "a").Top, GetRect(document, "b").Top, 3);
+    }
+
+    [Theory]
+    [InlineData("<mspace linebreak=newline></mspace>")]
+    [InlineData("<mo linebreak=newline>+</mo>")]
+    public void LineBreaking_Forced(string separator)
+    {
+        var document = Parse("<math id=m><mspace id=a width=60px height=10px></mspace>" + separator + "<mspace id=b width=10px height=10px></mspace></math>");
+        Assert.True(GetRect(document, "b").Top >= GetRect(document, "a").Bottom);
+        Assert.InRange(GetRect(document, "m").Width, 60, 69);
+    }
+
+    [Fact]
+    public void LineBreaking_ManyLines()
+    {
+        var content = string.Concat(Enumerable.Range(0, 8).Select(i => "<mn id=s" + i + ">XX</mn><mo>+</mo>"));
+        var document = Parse("<div style='width: 60px'><math display=block overflow=linebreak id=m>" + content + "</math></div>");
+        for (var i = 1; i < 8; i++)
+        {
+            Assert.True(GetRect(document, "s" + i).Top >= GetRect(document, "s" + (i - 1)).Bottom);
+        }
+
+        Assert.True(GetRect(document, "m").Bottom >= GetRect(document, "s7").Bottom);
     }
 }

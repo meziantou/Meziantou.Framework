@@ -13,7 +13,18 @@ internal readonly record struct MathPlacedGlyph(ushort Glyph, double X, double Y
 /// radical symbol): the glyphs and their origins relative to the inline-start edge and the alphabetic baseline of the
 /// shaped glyph, and its box metrics (https://w3c.github.io/mathml-core/#algorithms-for-glyph-stretching).
 /// </summary>
-internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlacedGlyph[] Glyphs, double Width, double Ascent, double Descent, double ItalicCorrection);
+internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlacedGlyph[] Glyphs, double Width, double Ascent, double Descent, double ItalicCorrection)
+{
+    /// <summary>Whether the glyph is drawn mirrored around the center of its box (a radical symbol in right-to-left math).</summary>
+    public bool IsMirrored { get; init; }
+}
+
+/// <summary>A part of a glyph assembly, in font units.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct MathAssemblyPart(ushort Glyph, int StartConnectorLength, int EndConnectorLength, int FullAdvance, bool IsExtender);
+
+/// <summary>The size variants and the assembly of a glyph in a direction: the ones of the MATH table, or a Unicode-based assembly.</summary>
+internal sealed record MathConstruction(IReadOnlyList<MathGlyphVariant> Variants, MathAssemblyPart[] Parts, int ItalicsCorrection, int MinConnectorOverlap);
 
 /// <summary>
 /// The glyphs of the math layout (https://w3c.github.io/mathml-core/#size-variants-for-operators-mathvariants): the size variants
@@ -21,6 +32,9 @@ internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlac
 /// </summary>
 internal static class MathStretchyGlyphs
 {
+    /// <summary>The maximum number of repetitions of the extenders of an assembly (an extender may be tiny compared with the target size).</summary>
+    private const int MaxRepetitions = 4096;
+
     /// <summary>
     /// "Get a glyph corresponding to a character c given a directionality dir" (https://w3c.github.io/mathml-core/#dfn-get-a-glyph-corresponding-to-a-character):
     /// the glyph of the first available font; in rtl, its <c>rtlm</c> variant (the single substitutions of the feature), else the
@@ -34,7 +48,7 @@ internal static class MathStretchyGlyphs
 
         if (rightToLeft)
         {
-            var mirrored = font.Font.GetSingleSubstitution(glyph, OpenTypeTag.RightToLeftMirroredForms);
+            var mirrored = font.Font.GetMathSubstitution(glyph, OpenTypeTag.RightToLeftMirroredForms);
             if (mirrored != glyph)
             {
                 glyph = mirrored;
@@ -72,22 +86,22 @@ internal static class MathStretchyGlyphs
     /// "The preferred inline size of a glyph stretched along the block axis" (https://w3c.github.io/mathml-core/#dfn-preferred-inline-size-of-a-glyph-stretched-along-the-block-axis):
     /// the largest advance width of the glyph, of its vertical size variants and of its vertical assembly, in CSS px.
     /// </summary>
-    public static double GetPreferredInlineSize(MatchedFont font, double emSize, ushort glyph)
+    public static double GetPreferredInlineSize(MatchedFont font, double emSize, ushort glyph, int codePoint)
     {
         var openType = font.Font;
         double size = openType.GetAdvanceWidth(glyph);
-        if (openType.MathTable?.GetConstruction(glyph, vertical: true) is { } construction)
+        if (GetConstruction(font, glyph, codePoint, vertical: true) is { } construction)
         {
             foreach (var variant in construction.Variants)
             {
                 size = Math.Max(size, openType.GetAdvanceWidth((ushort)variant.Glyph));
             }
 
-            if (IsValidAssembly(construction, openType.MathTable.MinConnectorOverlap))
+            if (IsValidAssembly(construction))
             {
-                foreach (var part in construction.AssemblyParts)
+                foreach (var part in construction.Parts)
                 {
-                    size = Math.Max(size, openType.GetAdvanceWidth((ushort)part.Glyph));
+                    size = Math.Max(size, openType.GetAdvanceWidth(part.Glyph));
                 }
             }
         }
@@ -96,7 +110,39 @@ internal static class MathStretchyGlyphs
     }
 
     /// <summary>Whether the font has a construction to stretch the glyph in a direction.</summary>
-    public static bool CanStretch(MatchedFont font, ushort glyph, bool vertical) => font.Font.MathTable?.GetConstruction(glyph, vertical) is not null;
+    public static bool CanStretch(MatchedFont font, ushort glyph, int codePoint, bool vertical) => GetConstruction(font, glyph, codePoint, vertical) is not null;
+
+    /// <summary>
+    /// Returns the construction of a glyph in a direction: the one of the MATH table, or the Unicode-based assembly of its
+    /// character when the font has no MathVariants table (https://w3c.github.io/mathml-core/#unicode-based-glyph-assemblies).
+    /// </summary>
+    internal static MathConstruction? GetConstruction(MatchedFont font, ushort glyph, int codePoint, bool vertical)
+    {
+        if (font.Font.MathTable is not { HasVariants: true } math)
+            return MathUnicodeAssemblies.GetConstruction(font, codePoint, vertical);
+
+        if (math.GetConstruction(glyph, vertical) is not { } construction)
+            return null;
+
+        var parts = new MathAssemblyPart[construction.AssemblyParts.Count];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = construction.AssemblyParts[i];
+            parts[i] = new MathAssemblyPart((ushort)part.Glyph, part.StartConnectorLength, part.EndConnectorLength, part.FullAdvance, part.IsExtender);
+        }
+
+        return new MathConstruction(construction.Variants, parts, construction.AssemblyItalicsCorrection, math.MinConnectorOverlap);
+    }
+
+    /// <summary>Returns a glyph made of a single glyph with the form that a feature of the font substitutes for it, or the glyph itself.</summary>
+    public static MathShapedGlyph Substitute(MathShapedGlyph shaped, uint feature)
+    {
+        if (shaped.Glyphs is not [var placed])
+            return shaped;
+
+        var substitute = shaped.Font.Font.GetMathSubstitution(placed.Glyph, feature);
+        return substitute == placed.Glyph ? shaped : ShapeGlyph(shaped.Font, shaped.EmSize, substitute);
+    }
 
     /// <summary>
     /// "The algorithm to shape a stretchy glyph to inline (respectively block) dimension T" (https://w3c.github.io/mathml-core/#dfn-shape-a-stretchy-glyph):
@@ -105,13 +151,13 @@ internal static class MathStretchyGlyphs
     /// <param name="font">The first available font.</param>
     /// <param name="emSize">The used em size of the font.</param>
     /// <param name="glyph">The glyph.</param>
+    /// <param name="codePoint">The character of the glyph.</param>
     /// <param name="vertical">Whether the glyph is stretched along the block axis (vertically).</param>
     /// <param name="target">The target size T, in CSS px.</param>
-    public static MathShapedGlyph? Shape(MatchedFont font, double emSize, ushort glyph, bool vertical, double target)
+    public static MathShapedGlyph? Shape(MatchedFont font, double emSize, ushort glyph, int codePoint, bool vertical, double target)
     {
         var openType = font.Font;
-        var math = openType.MathTable;
-        if (math?.GetConstruction(glyph, vertical) is not { } construction)
+        if (GetConstruction(font, glyph, codePoint, vertical) is not { } construction)
             return null;
 
         var scale = emSize / openType.UnitsPerEm;
@@ -130,11 +176,10 @@ internal static class MathStretchyGlyphs
                 return ShapeGlyph(font, emSize, (ushort)variant.Glyph);
         }
 
-        var overlap = math.MinConnectorOverlap;
-        if (!IsValidAssembly(construction, overlap))
+        if (!IsValidAssembly(construction))
             return ShapeGlyph(font, emSize, lastTried);
 
-        return ShapeAssembly(font, emSize, construction, overlap, targetUnits, vertical);
+        return ShapeAssembly(font, emSize, construction, targetUnits, vertical);
     }
 
     /// <summary>
@@ -142,10 +187,10 @@ internal static class MathStretchyGlyphs
     /// make it grow. The connectors shorter than the minimum overlap do not invalidate it (as in the browsers: WPT
     /// mathml/presentation-markup/operators/mo-minsize-maxsize-001.html uses a part without start connector): they limit the overlap.
     /// </summary>
-    private static bool IsValidAssembly(MathGlyphConstruction construction, int minConnectorOverlap)
+    private static bool IsValidAssembly(MathConstruction construction)
     {
-        var parts = construction.AssemblyParts;
-        if (parts.Count == 0)
+        var parts = construction.Parts;
+        if (parts.Length == 0)
             return false;
 
         var extenderCount = 0;
@@ -157,17 +202,17 @@ internal static class MathStretchyGlyphs
                 extenderCount++;
                 extenderSize += part.FullAdvance;
             }
-
         }
 
-        return extenderCount > 0 && extenderSize - (minConnectorOverlap * extenderCount) > 0;
+        return extenderCount > 0 && extenderSize - (construction.MinConnectorOverlap * extenderCount) > 0;
     }
 
     /// <summary>Builds the glyph assembly of a target size (font units): the extenders repeated r_min times with the overlap o_max.</summary>
-    private static MathShapedGlyph ShapeAssembly(MatchedFont font, double emSize, MathGlyphConstruction construction, int minOverlap, double target, bool vertical)
+    private static MathShapedGlyph ShapeAssembly(MatchedFont font, double emSize, MathConstruction construction, double target, bool vertical)
     {
         var openType = font.Font;
-        var parts = construction.AssemblyParts;
+        var parts = construction.Parts;
+        var minOverlap = construction.MinConnectorOverlap;
         var extenderCount = 0;
         var nonExtenderCount = 0;
         double extenderSize = 0;
@@ -187,7 +232,7 @@ internal static class MathStretchyGlyphs
         }
 
         var extenderNonOverlapping = extenderSize - (minOverlap * extenderCount);
-        var repetitions = (int)Math.Max(0, Math.Ceiling((target - nonExtenderSize + (minOverlap * (nonExtenderCount - 1))) / extenderNonOverlapping));
+        var repetitions = (int)Math.Clamp(Math.Ceiling((target - nonExtenderSize + (minOverlap * (nonExtenderCount - 1))) / extenderNonOverlapping), 0, MaxRepetitions);
         var glyphCount = nonExtenderCount + (repetitions * extenderCount);
         double overlap = 0;
         if (glyphCount > 1)
@@ -195,14 +240,14 @@ internal static class MathStretchyGlyphs
             // o_max: the theoretical overlap, limited by the connectors that join two glyphs (the start connector of the first part
             // and the end connector of the last part join nothing, unless they are repeated extenders)
             overlap = ((nonExtenderSize + (repetitions * extenderSize)) - target) / (glyphCount - 1);
-            for (var i = 0; i < parts.Count; i++)
+            for (var i = 0; i < parts.Length; i++)
             {
                 if (i != 0 || parts[i].IsExtender)
                 {
                     overlap = Math.Min(overlap, parts[i].StartConnectorLength);
                 }
 
-                if (i != parts.Count - 1 || parts[i].IsExtender)
+                if (i != parts.Length - 1 || parts[i].IsExtender)
                 {
                     overlap = Math.Min(overlap, parts[i].EndConnectorLength);
                 }
@@ -221,7 +266,7 @@ internal static class MathStretchyGlyphs
         double maxDescent = 0;
         foreach (var part in parts)
         {
-            var (advance, ascent, descent) = GetGlyphMetrics(openType, (ushort)part.Glyph);
+            var (advance, ascent, descent) = GetGlyphMetrics(openType, part.Glyph);
             maxWidth = Math.Max(maxWidth, advance);
             maxAscent = Math.Max(maxAscent, ascent);
             maxDescent = Math.Max(maxDescent, descent);
@@ -230,12 +275,12 @@ internal static class MathStretchyGlyphs
             {
                 // Vertical: the parts are drawn from the bottom (the alphabetic baseline of the assembly) upwards, the bottom of
                 // their bounding box at the position; horizontal: their origins from the left
-                glyphs[index++] = vertical ? new MathPlacedGlyph((ushort)part.Glyph, 0, (-position - descent) * scale) : new MathPlacedGlyph((ushort)part.Glyph, position * scale, 0);
+                glyphs[index++] = vertical ? new MathPlacedGlyph(part.Glyph, 0, (-position - descent) * scale) : new MathPlacedGlyph(part.Glyph, position * scale, 0);
                 position += part.FullAdvance - overlap;
             }
         }
 
-        var italicCorrection = construction.AssemblyItalicsCorrection * scale;
+        var italicCorrection = construction.ItalicsCorrection * scale;
         return vertical
             ? new MathShapedGlyph(font, emSize, glyphs, maxWidth * scale, size * scale, 0, italicCorrection)
             : new MathShapedGlyph(font, emSize, glyphs, size * scale, maxAscent * scale, maxDescent * scale, italicCorrection);

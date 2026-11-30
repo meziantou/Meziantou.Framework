@@ -225,6 +225,9 @@ internal readonly record struct ConstraintSpace
     /// </summary>
     public MathStretchConstraint? MathStretch { get; init; }
 
+    /// <summary>Whether the box is an accent over a base taller than FlattenedAccentBaseHeight: its operator uses the flattened accent forms (<c>flac</c>).</summary>
+    public bool MathFlattensAccent { get; init; }
+
     /// <summary>
     /// The space that the baseline content-alignment of the box adds before its contents
     /// (https://drafts.csswg.org/css-align-3/#baseline-align-content: "Baseline content-alignment effectively increases the

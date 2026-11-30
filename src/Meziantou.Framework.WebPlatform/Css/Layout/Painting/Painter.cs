@@ -1339,6 +1339,18 @@ internal sealed partial class Painter
             return;
         }
 
+        // The graphical items of a MathML box, painted after its backgrounds and its text
+        if (part == PaintItemPart.MathItems)
+        {
+            if (box.Style.Layout.Visibility == Visibility.Visible)
+            {
+                SyncClips(GetClipChain(fragment, includeSelf: false));
+                PaintMath(fragment, fragment.GetOffsetInRoot() - _group.Origin);
+            }
+
+            return;
+        }
+
         if (box.IsAnonymous)
         {
             // An anonymous table paints the backgrounds of its parts and its collapsed borders
@@ -1414,7 +1426,6 @@ internal sealed partial class Painter
             }
 
             PaintGapDecorations(fragment, offset);
-            PaintMath(fragment, offset);
             if (_paintsScrollbars && fragment.ScrollbarsDisplayed != Scrollbars.None)
             {
                 PaintScrollbars(fragment, offset);

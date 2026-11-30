@@ -1239,6 +1239,9 @@ public sealed class FontFace
     /// <summary>Gets a value indicating whether the <c>MATH</c> table of the font has constants.</summary>
     public bool HasMathConstants => _math is { HasConstants: true };
 
+    /// <summary>Gets a value indicating whether the <c>MATH</c> table of the font has the larger forms and the assemblies of glyphs.</summary>
+    public bool HasMathVariants => _math is { HasVariants: true };
+
     /// <summary>Gets a constant of mathematical layout, with the delta of the instance of a variable font; 0 when the font has none.</summary>
     /// <exception cref="InvalidFontException">The value is malformed.</exception>
     public int GetMathConstant(MathConstant constant) => _math?.GetConstant(Data.RawBytes.AsSpan(_mathOffset, _mathLength), this, constant) ?? 0;

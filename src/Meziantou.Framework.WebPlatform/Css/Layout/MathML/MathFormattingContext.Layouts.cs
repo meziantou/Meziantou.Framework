@@ -30,6 +30,16 @@ internal sealed partial class MathFormattingContext
         var addSpace = (box.Element is { NamespaceUri: Namespaces.MathML, LocalName: "math" } && box.PseudoElement is null && !box.IsAnonymous)
             || (box.IsAnonymous && box.Parent?.Display.Internal == DisplayInternal.TableCell)
             || MathLayoutBoxes.GetCoreOperator(box) is null;
+        if (MathLineBreaking.CanBreak(box) && mode switch
+            {
+                MathMode.MinContent => 0,
+                MathMode.MaxContent => double.PositiveInfinity,
+                _ => (box.LayoutState as MathLayoutState)?.AvailableInlineSize ?? double.PositiveInfinity,
+            } is var available && TryLayoutLines(box, content, addSpace, available))
+        {
+            return content;
+        }
+
         double inlineOffset = 0;
         double previousItalicCorrection = 0;
         for (var i = 0; i < children.Length; i++)
@@ -216,21 +226,30 @@ internal sealed partial class MathFormattingContext
         var font = parameters.Font;
         MathShapedGlyph? glyph = null;
         double width = 0;
-        // A font without a mirrored radical (no rtlm variant, U+221A has no Bidi_Mirroring_Glyph) gives the unmirrored glyph in rtl,
-        // as in the browsers (WPT mathml/relations/css-styling/writing-mode/writing-mode-002.html)
+        // A font without a mirrored radical (no rtlm variant, U+221A has no Bidi_Mirroring_Glyph) gives the same metrics in rtl, as
+        // in the browsers (WPT mathml/relations/css-styling/writing-mode/writing-mode-002.html): its glyph is mirrored by the painting
         var rightToLeft = IsRightToLeft(box);
-        if (MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft, out var radical) || (rightToLeft && MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft: false, out radical)))
+        var isMirrored = false;
+        var hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft, out var radical);
+        if (!hasGlyph && rightToLeft)
+        {
+            hasGlyph = MathStretchyGlyphs.TryGetGlyph(font, SquareRootCharacter, rightToLeft: false, out radical);
+            isMirrored = hasGlyph;
+        }
+
+        if (hasGlyph)
         {
             if (mode == MathMode.Layout)
             {
                 // "The radical target size for the stretchy radical glyph is the sum of RadicalRuleThickness, radical gap and the ink height of the base"
                 var target = thickness + gap + baseChild.InkAscent + baseChild.InkDescent;
-                glyph = MathStretchyGlyphs.Shape(font, parameters.EmSize, radical, vertical: true, target) ?? MathStretchyGlyphs.ShapeGlyph(font, parameters.EmSize, radical);
+                glyph = MathStretchyGlyphs.Shape(font, parameters.EmSize, radical, SquareRootCharacter, vertical: true, target) ?? MathStretchyGlyphs.ShapeGlyph(font, parameters.EmSize, radical);
+                glyph = glyph with { IsMirrored = isMirrored };
                 width = glyph.Width;
             }
             else
             {
-                width = MathStretchyGlyphs.GetPreferredInlineSize(font, parameters.EmSize, radical);
+                width = MathStretchyGlyphs.GetPreferredInlineSize(font, parameters.EmSize, radical, SquareRootCharacter);
             }
         }
 

@@ -464,9 +464,12 @@ internal sealed class FragmentSlicer
                 if (item.Box is not null && !item.IsMonolithic)
                 {
                     // (a box displaced from the flow of its container ends where the breaker placed its block-end edge)
+                    // (also a box that overflows its track: its block-end edge is at a position of the content after the track, which is
+                    // shifted after the box, and is in a next fragmentainer when the flow breaks at the end of the track; not a cell that
+                    // spans the next rows, which follows them)
                     // (an item without block size at a break that follows it in the content ends before the break, see
                     // ColumnBreaker.IsBeforeBreakAt)
-                    (int Index, double Offset) containerEnd = item.PushShift > 0 && item.IsBoxDone ? (item.EndIndex, item.EndOffset)
+                    (int Index, double Offset) containerEnd = item.IsBoxDone && (item.PushShift > 0 || (item.CountsForTrack && item.End > group.TrackEnds[item.EndTrack] + 0.01)) ? (item.EndIndex, item.EndOffset)
                         : childBottom - childTop <= 0.01 && _flow.GetEmptyOrdinal(child) is { } emptyOrdinal ? map.MapEmpty(childTop, emptyOrdinal)
                         : map.MapEnd(childBottom, childTop, growsWithTrack: item.Stretches);
                     childEnd = containerEnd;

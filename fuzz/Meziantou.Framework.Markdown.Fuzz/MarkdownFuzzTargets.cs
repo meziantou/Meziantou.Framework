@@ -98,11 +98,11 @@ public static class MarkdownFuzzTargets
     private static readonly Regex UrlScheme = new("^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10));
     private static readonly string[] UrlFilterTokens = [.. ExtensionTokens, "javascript:", "JavaScript:", "vbscript:", "data:", "data:text/html,", "mailto:", "http:", "https:", "c:", "a+b.c-d:", "//", "%09", "&#9;", "&#x0A;", "&colon;", "\\:", "\u0001", "\u001F", "<javascript:x>", "](javascript:", "![](data:", "](<java\tscript:x>)", "{href=x}", "{src=x}"];
 
-    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\0", "\n"];
+    private static readonly string[] MathMLTokens = ["{", "}", "^", "_", "'", "&", "%", "[", "]", "\\\\", "\\frac", "\\over", "\\choose", "\\sqrt", "\\sqrt[", "\\limits", "\\foo", "\\binom", "1.5", "<", "\\left", "\\right", "\\middle", "(", ")", "|", ".", "\\langle", "\\big", "\\hat", "\\underline", "\\overbrace", "\\xrightarrow", "\\not", "=", "\\mathbb", "\\mathbf", "\\rm", "\\text{", "\\textbf{", "$", "\\'", "\\alpha", "\\sum", "\\lim", "\\operatorname{", "\\operatorname*{", "\\pmod", "\\overset", "\\stackrel", "\\mathop", "\\i", "\0", "\n"];
 
-    private static readonly string[] MathMLElements = ["math", "mi", "mn", "mo", "mtext", "mrow", "mfrac", "msqrt", "mroot", "mstyle", "merror", "msub", "msup", "msubsup", "munder", "mover", "munderover"];
+    private static readonly string[] MathMLElements = ["math", "mi", "mn", "mo", "mtext", "mrow", "mfrac", "msqrt", "mroot", "mstyle", "merror", "mpadded", "msub", "msup", "msubsup", "munder", "mover", "munderover"];
 
-    private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits"];
+    private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits", "accent", "accentunder", "minsize", "maxsize", "symmetric", "width"];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -169,7 +169,7 @@ public static class MarkdownFuzzTargets
 
     private static IEnumerable<FuzzSeed> GetMathMLSeeds()
     {
-        string[] formulas = ["x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
+        string[] formulas = ["\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
         return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula));
     }
 

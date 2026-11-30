@@ -245,6 +245,42 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("\\%", "<mi mathvariant=\"normal\">%</mi>")]
     public void MathML(string math, string expected) => AssertMathML(expected, math);
 
+    [Theory]
+    [InlineData("\\alpha", "<mi>\u03B1</mi>")]
+    [InlineData("\\Gamma", "<mi mathvariant=\"normal\">\u0393</mi>")]
+    [InlineData("a \\le b", "<mi>a</mi><mo>\u2264</mo><mi>b</mi>")]
+    [InlineData("\\sum_i^n", "<munderover><mo movablelimits=\"true\">\u2211</mo><mi>i</mi><mi>n</mi></munderover>")]
+    [InlineData("\\int_0^1", "<msubsup><mo>\u222B</mo><mn>0</mn><mn>1</mn></msubsup>")]
+    [InlineData("\\sin x", "<mi>sin</mi><mi>x</mi>")]
+    [InlineData("\\left( x \\right]", "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">]</mo></mrow>")]
+    [InlineData("\\left. x \\right|", "<mrow><mo form=\"prefix\" stretchy=\"true\"></mo><mi>x</mi><mo form=\"postfix\" stretchy=\"true\">|</mo></mrow>")]
+    [InlineData("\\hat x", "<mover accent=\"true\"><mi>x</mi><mo stretchy=\"false\">^</mo></mover>")]
+    [InlineData("\\underline{x}", "<munder accentunder=\"true\"><mi>x</mi><mo stretchy=\"true\">_</mo></munder>")]
+    [InlineData("\\mathbb{R}", "<mi>\u211D</mi>")]
+    [InlineData("\\mathcal{B}", "<mi>\u212C</mi>")]
+    [InlineData("\\mathrm{d}", "<mi mathvariant=\"normal\">d</mi>")]
+    [InlineData("\\mathbf{x1}", "<mrow><mi>\uD835\uDC31</mi><mn>\uD835\uDFCF</mn></mrow>")]
+    [InlineData("\\mathit{h}", "<mi>\u210E</mi>")]
+    [InlineData("{\\rm a} b", "<mi mathvariant=\"normal\">a</mi><mi>b</mi>")]
+    [InlineData("\\not=", "<mo>\u2260</mo>")]
+    [InlineData("\\not\\subset", "<mo>\u2284</mo>")]
+    [InlineData("\\overset{!}{=}", "<mover><mo>=</mo><mo>!</mo></mover>")]
+    [InlineData("\\operatorname{sn} x", "<mo lspace=\"0\" rspace=\"0.1667em\">sn</mo><mi>x</mi>")]
+    [InlineData("\\text{if } x", "<mtext>if\u00A0</mtext><mi>x</mi>")]
+    [InlineData("\\text{a $x^2$ b}", "<mrow><mtext>a\u00A0</mtext><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow><mtext>\u00A0b</mtext></mrow>")]
+    [InlineData("\\text{\\'e<}", "<mtext>e\u0301&lt;</mtext>")]
+    [InlineData("\\text{\\'{e}}", "<mtext>e\u0301</mtext>")]
+    public void MathML_Commands(string math, string expected) => AssertMathML(expected, math);
+
+    [Fact]
+    public void MathML_Limits()
+    {
+        AssertMathML("<munder><mo movablelimits=\"false\">\u222B</mo><mi>i</mi></munder>", "\\int\\limits_i");
+        AssertMathML("<munder><mo movablelimits=\"false\">\u2211</mo><mi>i</mi></munder>", "\\sum\\limits\\limits_i");
+        AssertMathML("<munder><mo movablelimits=\"false\">\u2211</mo><mi>i</mi></munder>", "\\sum\\limits\\nolimits\\limits_i");
+        AssertMathML("<msub><mo movablelimits=\"true\">\u2211</mo><mi>i</mi></msub>", "\\sum\\nolimits_i");
+    }
+
     [Fact]
     public void MathML_SignAfterOperator()
     {
@@ -266,6 +302,12 @@ public sealed class MarkdownSyntaxTreeTests
     [InlineData("a \\over b \\over c", 10, "<mfrac><mi>a</mi><mrow><mi>b</mi><merror><mtext>\\over</mtext></merror><mi>c</mi></mrow></mfrac>")]
     [InlineData("\\sqrt[3", 0, "<mroot><merror><mtext>\\sqrt</mtext></merror><mrow><mn>3</mn><merror><mtext>\\sqrt</mtext></merror></mrow></mroot>")]
     [InlineData("a\\limits", 1, "<mrow><mi>a</mi><merror><mtext>\\limits</mtext></merror></mrow>")]
+    [InlineData("\\left( x", 0, "<mrow><mo form=\"prefix\" stretchy=\"true\">(</mo><mi>x</mi><merror><mtext>\\left</mtext></merror></mrow>")]
+    [InlineData("x \\right)", 2, "<mi>x</mi><merror><mtext>\\right</mtext></merror><mo stretchy=\"false\">)</mo>")]
+    [InlineData("\\text{a", 5, "<mrow><mtext>a\u00A0</mtext><merror><mtext>{</mtext></merror></mrow>")]
+    [InlineData("\\text a", 0, "<merror><mtext>\\text</mtext></merror><mi>a</mi>")]
+    [InlineData("\\not{ab}", 0, "<mrow><merror><mtext>\\not</mtext></merror><mrow><mi>a</mi><mi>b</mi></mrow></mrow>")]
+    [InlineData("\\big x", 0, "<merror><mtext>\\big</mtext></merror><mi>x</mi>")]
     public void MathML_Errors(string math, int position, string expected)
     {
         AssertMathML(expected, math);

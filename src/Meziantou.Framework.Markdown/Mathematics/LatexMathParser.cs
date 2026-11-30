@@ -110,6 +110,13 @@ internal sealed partial class LatexMathParser
                 continue;
             }
 
+            if (token.Kind == LatexMathTokenKind.Command && GetAlphabetSwitch(token.Text) is var alphabet and not LatexMathAlphabet.None)
+            {
+                _ = Read();
+                _alphabet = alphabet;
+                continue;
+            }
+
             AddNode(nodes, ParseScripts());
         }
 
@@ -120,6 +127,8 @@ internal sealed partial class LatexMathParser
     {
         LatexMathTokenKind.End => true,
         LatexMathTokenKind.CloseBrace => _openBraces > 0,
+        LatexMathTokenKind.Command => _openFences > 0 && token.Text is "\\right" or "\\middle",
+        LatexMathTokenKind.Character => _openTextMath > 0 && token.Text == "$",
         _ => false,
     };
 
@@ -197,7 +206,7 @@ internal sealed partial class LatexMathParser
                 }
 
                 node.HasLimits = token.Text == "\\limits";
-                if (node is { Name: "mo", HasLimits: true })
+                if (node is { Name: "mo", HasLimits: true } && !node.Attributes.Contains(" movablelimits=\"false\"", StringComparison.Ordinal))
                 {
                     node.Attributes = node.Attributes.Replace(" movablelimits=\"true\"", "", StringComparison.Ordinal) + " movablelimits=\"false\"";
                 }
@@ -257,7 +266,7 @@ internal sealed partial class LatexMathParser
     private MathMLNode ParseArgument(LatexMathToken owner)
     {
         var token = PeekNonSpace();
-        if (token.Kind is LatexMathTokenKind.End or LatexMathTokenKind.CloseBrace or LatexMathTokenKind.Alignment or LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || IsInfixFraction(token))
+        if (token.Kind is LatexMathTokenKind.End or LatexMathTokenKind.CloseBrace or LatexMathTokenKind.Alignment or LatexMathTokenKind.Superscript or LatexMathTokenKind.Subscript || IsInfixFraction(token) || IsEnd(token))
         {
             return ReportError(owner.Text, owner.Position, "Missing argument");
         }
@@ -265,10 +274,12 @@ internal sealed partial class LatexMathParser
         if (token.Kind == LatexMathTokenKind.Character && char.IsAsciiDigit(token.Text[0]))
         {
             _ = Read();
-            return MathMLNode.Token("mn", token.Text);
+            return ApplyAlphabet(MathMLNode.Token("mn", token.Text));
         }
 
-        return ParseAtom();
+        // The braces of an argument are not a group: {=} is still a relation
+        var node = ParseAtom();
+        return token.Kind == LatexMathTokenKind.OpenBrace && node is { Name: "mrow", Class: MathAtomClass.Ordinary, Children: [var child] } ? child : node;
     }
 
     private MathMLNode ParseAtom()
@@ -309,9 +320,11 @@ internal sealed partial class LatexMathParser
 
     private MathMLNode ParseGroup(LatexMathToken open)
     {
+        var alphabet = _alphabet;
         _openBraces++;
         var nodes = ParseNodes();
         _openBraces--;
+        _alphabet = alphabet;
         if (Peek().Kind == LatexMathTokenKind.CloseBrace)
         {
             _ = Read();
@@ -334,11 +347,11 @@ internal sealed partial class LatexMathParser
 
         if (LatexMathSymbols.TryCreateCharacter(token.Text, out var node))
         {
-            return node;
+            return ApplyAlphabet(node);
         }
 
         var rune = Rune.GetRuneAt(token.Text, 0);
-        return MathMLNode.Token(Rune.IsLetter(rune) ? "mi" : Rune.IsDigit(rune) ? "mn" : "mtext", token.Text);
+        return ApplyAlphabet(MathMLNode.Token(Rune.IsLetter(rune) ? "mi" : Rune.IsDigit(rune) ? "mn" : "mtext", token.Text));
     }
 
     // A decimal separator is part of the number only before a digit
@@ -375,14 +388,14 @@ internal sealed partial class LatexMathParser
             break;
         }
 
-        return MathMLNode.Token("mn", builder.ToString());
+        return ApplyAlphabet(MathMLNode.Token("mn", builder.ToString()));
     }
 
     private MathMLNode ParseCommand(LatexMathToken token)
     {
         if (LatexMathSymbols.TryCreateCommand(token.Text, out var symbol))
         {
-            return symbol;
+            return ApplyAlphabet(symbol);
         }
 
         return token.Text switch
@@ -394,7 +407,7 @@ internal sealed partial class LatexMathParser
             "\\dbinom" => Style(ParseBinomial(token), displayStyle: true),
             "\\tbinom" => Style(ParseBinomial(token), displayStyle: false),
             "\\sqrt" => ParseRoot(token),
-            _ => ReportError(token.Text, token.Position, "Unsupported command"),
+            _ => ParseFunction(token) ?? ReportError(token.Text, token.Position, "Unsupported command"),
         };
     }
 

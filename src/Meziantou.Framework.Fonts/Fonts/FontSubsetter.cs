@@ -119,8 +119,10 @@ public static class FontSubsetter
             if (!closure.Contains(glyph))
                 continue;
 
+            // Data shorter than the header of a glyph describes no outline: it is not copied, as the padding after it would
+            // complete the header with a box the font does not have
             var data = GetGlyphData(glyf, loca, glyph);
-            if (data.Length == 0)
+            if (data.Length < 10)
                 continue;
 
             // The glyphs of a valid font do not overlap: the subset is not larger than the table, with the padding

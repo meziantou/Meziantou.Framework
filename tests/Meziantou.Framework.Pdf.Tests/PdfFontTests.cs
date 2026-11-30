@@ -624,6 +624,45 @@ public sealed class PdfFontTests
         Assert.Throws<InvalidFontException>(() => FontSubsetter.SubsetTrueType(overlapping, Enumerable.Range(0, face.GlyphCount)));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    public void AGlyphShorterThanItsHeaderIsEmptyInTheSubset(int length)
+    {
+        var face = LoadFace("noto-sans/NotoSans-Regular.subset.ttf");
+        var tables = new SortedDictionary<uint, byte[]>();
+        foreach (var tag in face.TableTags)
+        {
+            Assert.True(face.TryGetTable(tag, out var table));
+            tables[tag] = table.ToArray();
+        }
+
+        // Every glyph is empty but the glyph 1, whose data is too short
+        var loca = new byte[(face.GlyphCount + 1) * 4];
+        for (var glyph = 2; glyph <= face.GlyphCount; glyph++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)length);
+        }
+
+        tables[FontTags.Loca] = loca;
+        BinaryPrimitives.WriteInt16BigEndian(tables[FontTags.Head].AsSpan(50), 1);
+        var truncated = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+
+        var program = FontSubsetter.SubsetTrueType(truncated, [1]);
+
+        for (var i = 0; i < BinaryPrimitives.ReadUInt16BigEndian(program.AsSpan(4)); i++)
+        {
+            var record = program.AsSpan(12 + (i * 16));
+            tables[BinaryPrimitives.ReadUInt32BigEndian(record)] = program.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(record[8..]), (int)BinaryPrimitives.ReadUInt32BigEndian(record[12..])).ToArray();
+        }
+
+        var subset = Assert.Single(FontLoader.Load(FontSubsetter.WriteSfnt(0x00010000, tables), face.Data.Environment));
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        Assert.False(truncated.TryGetGlyphBounds(1, scratch, out _));
+        Assert.False(subset.TryGetGlyphBounds(1, scratch, out _));
+        Assert.Empty(tables[FontTags.Glyf]);
+    }
+
     [Fact]
     public void ClosureHasTheComponentsOfCompositeGlyphs()
     {

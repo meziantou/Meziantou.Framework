@@ -132,8 +132,9 @@ Assert.Equal("- Apples", result);
 <!-- endref -->
 
 - The template code runs in a static method: the helpers must be `static`, and can be `protected`.
-- The base class must be public, not nested and not generic, for the same reason as the
-  [types of arguments](04-PassingArguments.md#pass-values-of-your-own-types).
+- The base class must be public. Its name is written as is in the generated code: for a nested or generic class, use the
+  C# syntax (`Contoso.Outer.Inner`, `Contoso.ReportBase<string>`) instead of `Type.FullName`, which returns
+  `Contoso.Outer+Inner`.
 - In the template, the `inherits` directive sets the base class, and `implements` adds interfaces to the generated
   class ([ImplementedInterfaces](cref:Meziantou.Framework.Templating.Template.ImplementedInterfaces)).
 

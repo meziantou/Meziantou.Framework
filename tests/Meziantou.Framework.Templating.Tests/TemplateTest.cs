@@ -407,7 +407,7 @@ public class TemplateTest
 
         // The generated C# class
         var sourceCode = template.SourceCode;
-        Assert.Contains("public static void Run(dynamic __output__, System.String Name)", sourceCode);
+        Assert.Contains("public static void Run(dynamic __output__, global::System.String Name)", sourceCode);
         #endregion
     }
 
@@ -1197,6 +1197,162 @@ public class TemplateTest
     }
 
     [Fact]
+    public void Template_Configuration_IsFrozenAfterBuild()
+    {
+        using var template = new Template();
+        template.Load("Hello");
+        template.Build(CancellationToken.None);
+
+        Assert.Throws<InvalidOperationException>(() => template.OutputParameterName = "changed");
+        Assert.Throws<InvalidOperationException>(() => template.OutputType = typeof(Output));
+        Assert.Throws<InvalidOperationException>(() => template.BaseClassFullTypeName = "System.Object");
+        Assert.Throws<InvalidOperationException>(() => template.StartCodeBlockDelimiter = "{{");
+        Assert.Throws<InvalidOperationException>(() => template.EndCodeBlockDelimiter = "}}");
+        Assert.Throws<InvalidOperationException>(() => template.SourceFileName = "template.txt");
+        Assert.Throws<InvalidOperationException>(() => template.Debug = true);
+
+        template.ThrowOnMissingArgument = true;
+        Assert.Equal("Hello", template.Run(new Dictionary<string, object?>()));
+    }
+
+    [Fact]
+    public void Template_Configuration_CanBeModifiedAfterFailedBuild()
+    {
+        using var template = new Template();
+        template.Load("<%= unknown %>");
+        Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+
+        template.OutputParameterName = "changed";
+        template.Load("<% changed.Write(\"Hello\"); %>");
+        Assert.Equal("Hello", template.Run(new Dictionary<string, object?>()));
+    }
+
+    [Fact]
+    public void Template_CompileFailingOnceBuilt_ReportsTheOriginalException()
+    {
+        using var template = new TemplateFailingOnceCompiled();
+        template.Load("Hello");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Equal("Failed once compiled", exception.Message);
+    }
+
+    [Fact]
+    public void Template_EmptyDelimiter_Throws()
+    {
+        using var template = new Template();
+
+        Assert.Throws<ArgumentException>(() => template.StartCodeBlockDelimiter = "");
+        Assert.Throws<ArgumentException>(() => template.EndCodeBlockDelimiter = "");
+        Assert.Throws<ArgumentNullException>(() => template.StartCodeBlockDelimiter = null!);
+        Assert.Throws<ArgumentNullException>(() => template.EndCodeBlockDelimiter = null!);
+
+        template.Load("<%= 1 %>");
+        Assert.Equal("1", template.Run());
+    }
+
+    [Fact]
+    public void DocumentationExample_GenericArgument()
+    {
+        #region Template_GenericArgument
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("Prices", typeof(Dictionary<string, List<int>>)));
+        template.Load("<%= Prices[\"Apples\"].Count %>");
+
+        var result = template.Run(new Dictionary<string, List<int>> { ["Apples"] = [1, 2] });
+        Assert.Equal("2", result);
+        #endregion
+    }
+
+    public static TheoryData<Type> ArgumentTypes =>
+    [
+        typeof(int),
+        typeof(List<string>),
+        typeof(Dictionary<string, List<int?>>),
+        typeof(KeyValuePair<int, string>),
+        typeof((int, string)),
+        typeof(int?),
+        typeof(int[][,]),
+        typeof(int[,][]),
+        typeof(List<int[][,]>[]),
+        typeof(Dictionary<int, string>.KeyCollection),
+        typeof(Dictionary<int, string>.KeyCollection.Enumerator),
+        typeof(GenericTemplateModel<int>),
+        typeof(GenericTemplateModel<int>.Nested),
+        typeof(GenericTemplateModel<int>.Nested.Generic<string, List<int>>),
+        typeof(GenericTemplateModel<int>.Nested.Generic<string, List<int>>[]),
+        typeof(GenericTemplateModel<int>.@class),
+        typeof(@namespace.@event),
+        typeof(NestedTemplateModel),
+    ];
+
+    [Theory]
+    [MemberData(nameof(ArgumentTypes))]
+    public void Template_ArgumentType_IsTheDeclaredType(Type type)
+    {
+        using var template = new TemplateExposingItsRunMethod();
+        template.AssemblyReferences.Add(typeof(TemplateTest));
+        template.Arguments.Add(new TemplateArgument("Value", type));
+        template.Load("<%= Value %>");
+        template.Build(CancellationToken.None);
+
+        Assert.Equal(type, template.RunMethod!.GetParameters()[1].ParameterType);
+    }
+
+    [Fact]
+    public void Template_ArgumentType_IsNotHiddenByTheMembersOfTheTemplate()
+    {
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("Value", typeof(List<int>)));
+        template.Load("<%+ private class System { } %><%= Value.Count %>");
+
+        Assert.Equal("1", template.Run([new List<int> { 1 }]));
+    }
+
+    [Fact]
+    public void Template_ArgumentType_OpenGenericTypeThrows()
+    {
+        using var template = new Template();
+        template.Arguments.Add(new TemplateArgument("Value", typeof(List<>)));
+        template.Load("text");
+
+        var exception = Assert.Throws<TemplateException>(() => template.Build(CancellationToken.None));
+        Assert.Contains("generic arguments are not specified", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Template_OutputType_CanBeGenericAndNested()
+    {
+        // The type and its generic argument come from different assemblies, both referenced by the template
+        using var template = new TemplateWithGenericOutput { OutputType = typeof(GenericTemplateModel<int>.NestedOutput<System.Text.Json.JsonElement>) };
+        template.Load("Hello <%= 1 + 1 %>");
+
+        Assert.Equal("Hello 2", template.Run(new Dictionary<string, object?>()));
+    }
+
+    [Fact]
+    public void Template_OutputType_ReferencesTheAssembliesOfItsGenericArguments()
+    {
+        using var template = new TemplateExposingItsReferences { OutputType = typeof(Dictionary<int, List<TemplateTest>[]>) };
+
+        Assert.Contains(typeof(TemplateTest).Assembly.Location, template.GetReferencePaths());
+    }
+
+    [Fact]
+    public void IndentedTextWriter_WriteLineNoTabs_IndentsTheNextLine()
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var writer = new IndentedTextWriter(output) { Indent = 1 };
+        writer.Write("before");
+        writer.WriteLineNoTabs(" line");
+        writer.WriteLine("after");
+        writer.WriteLineNoTabs("raw");
+        writer.Write("end");
+
+        Assert.Equal("before line\n    after\nraw\n    end", output.ToString());
+    }
+
+    [Fact]
     public void Template_ManualInterfaces_AreNotClearedByDirectiveApplication()
     {
         using var template = new TemplateWithoutCompilation();
@@ -1673,6 +1829,58 @@ public class TemplateTest
         }
     }
 
+    private sealed class TemplateFailingOnceCompiled : Template
+    {
+        protected override void Compile(string source, CancellationToken cancellationToken)
+        {
+            base.Compile(source, cancellationToken);
+            throw new TemplateException("Failed once compiled");
+        }
+    }
+
+    private sealed class TemplateExposingItsRunMethod : Template
+    {
+        public MethodInfo? RunMethod { get; private set; }
+
+        protected override MethodInfo FindMethod(Assembly assembly)
+        {
+            RunMethod = base.FindMethod(assembly);
+            return RunMethod;
+        }
+    }
+
+    private sealed class TemplateExposingItsReferences : Template
+    {
+        public IEnumerable<string?> GetReferencePaths() => CreateReferences().Select(reference => reference.Display);
+    }
+
+    private sealed class TemplateWithGenericOutput : Template
+    {
+        protected override object CreateOutput(TextWriter writer) => new GenericTemplateModel<int>.NestedOutput<System.Text.Json.JsonElement>(this, writer);
+    }
+
+    public sealed class NestedTemplateModel;
+
+#pragma warning disable IDE1006 // Naming Styles: the types named like keywords must be escaped in the generated code
+    public sealed class GenericTemplateModel<T>
+    {
+        public sealed class Nested
+        {
+            public sealed class Generic<T1, T2>;
+        }
+
+        public sealed class @class;
+
+        public sealed class NestedOutput<TOther>(Template template, TextWriter writer) : Output(template, writer);
+    }
+
+    public static class @namespace
+    {
+        public sealed class @event;
+    }
+
+#pragma warning restore IDE1006
+
     private sealed class TemplateWithCountingStringWriter : Template
     {
         public int CreateStringWriterCallCount { get; private set; }
@@ -1685,8 +1893,8 @@ public class TemplateTest
     }
 }
 
-// The types used by the templates of the documentation. A template references types by their full name, so they must
-// be public and not nested in another type. They stay next to the examples that use them.
+// The types used by the templates of the documentation. They must be public, as the generated code references them. They
+// stay next to the examples that use them.
 #pragma warning disable MA0048 // File name must match type name
 #region Template_InvoiceType
 public sealed record Invoice(string Customer, int ItemCount);

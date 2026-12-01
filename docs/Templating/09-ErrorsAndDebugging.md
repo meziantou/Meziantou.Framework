@@ -72,7 +72,7 @@ template.Build(CancellationToken.None);
 
 // The generated C# class
 var sourceCode = template.SourceCode;
-Assert.Contains("public static void Run(dynamic __output__, System.String Name)", sourceCode);
+Assert.Contains("public static void Run(dynamic __output__, global::System.String Name)", sourceCode);
 ```
 <!-- endref -->
 

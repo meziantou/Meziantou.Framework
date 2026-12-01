@@ -86,11 +86,21 @@ Assert.Equal("Invoice for Contoso: 3 items", result);
 ```
 <!-- endref -->
 
-The generated code refers to the type of an argument by its full name, so the type must be:
+The type must be public, because the generated method is public. It can be nested in other public types, and generic:
 
-- **public**, because the generated method is public;
-- **not nested** in another type and **not generic**, because their full names (`Outer+Inner`, ``List`1[...]``) are not
-  valid C#. Wrap such values in a type of your own, whose properties can have any type.
+<!-- ref:../../tests/Meziantou.Framework.Templating.Tests/TemplateTest.cs;region=Template_GenericArgument;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var template = new Template();
+template.Arguments.Add(new TemplateArgument("Prices", typeof(Dictionary<string, List<int>>)));
+template.Load("<%= Prices[\"Apples\"].Count %>");
+
+var result = template.Run(new Dictionary<string, List<int>> { ["Apples"] = [1, 2] });
+Assert.Equal("2", result);
+```
+<!-- endref -->
+
+- Every generic argument must be public too, and specified: `typeof(List<>)` throws a `TemplateException`.
+- Reference the assemblies that declare the generic arguments, as for any other type.
 
 `string`, the numeric types, `DateTime`, arrays of them and the other types of the core library need no reference.
 

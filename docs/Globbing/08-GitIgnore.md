@@ -165,6 +165,33 @@ Assert.Equal([".gitignore", "src/.gitignore", "src/Program.cs", "src/important.l
   set it to the value of `core.excludesFile`. When that setting is not set, git reads `$XDG_CONFIG_HOME/git/ignore`, or
   `~/.config/git/ignore`.
 
+## Walk a working tree
+
+When you walk the directories yourself, [GitIgnoreMatcher.GetDirectory](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.GetDirectory) returns the rules of one directory, and
+[GetSubdirectory](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.GetSubdirectory) the ones of its subdirectories. It is faster than [IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreMatcher.IsIgnored), which evaluates every parent
+directory of each path:
+
+<!-- ref:../../tests/Meziantou.Framework.Globbing.Tests/GitIgnoreMatcherTests.cs;region=GitIgnoreDirectory_Usage;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var rootDirectory = TemporaryDirectory.Create();
+rootDirectory.CreateTextFile(".gitignore", "*.log\nbin/\n");
+rootDirectory.CreateTextFile("src/.gitignore", "!important.log\n");
+
+var root = new GitIgnoreMatcher(rootDirectory.FullPath).GetDirectory("");
+Assert.True(root.IsIgnored("bin", PathItemType.Directory));
+Assert.False(root.IsIgnored("src", PathItemType.Directory));
+Assert.True(root.IsIgnored("important.log", PathItemType.File));
+
+// The rules of a subdirectory are the ones of its parent, and the ones of its .gitignore file
+var src = root.GetSubdirectory("src");
+Assert.True(src.IsIgnored("trace.log", PathItemType.File));
+Assert.False(src.IsIgnored("important.log", PathItemType.File));
+```
+<!-- endref -->
+
+The directory and its parents are considered as not ignored: do not walk the directories that
+[IsIgnored](cref:Meziantou.Framework.Globbing.GitIgnoreDirectory.IsIgnored) reports. The instances are immutable, so several threads can share them.
+
 ## Use a collection with System.IO.Enumeration
 
 To list the files that one collection does not ignore, match the entries of a `FileSystemEnumerable<T>` against the

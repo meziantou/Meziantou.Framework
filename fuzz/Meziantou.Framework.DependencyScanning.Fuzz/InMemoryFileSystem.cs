@@ -7,6 +7,9 @@ internal sealed class InMemoryFileSystem : IFileSystem
 {
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
 
+    /// <summary>Gets or sets whether <see cref="OpenRead"/> returns streams that the scanners do not know to read synchronously, as a file system reading from a network does.</summary>
+    public bool UseAsynchronousStreams { get; set; }
+
     public void AddFile(string path, byte[] content) => _files[Normalize(path)] = content;
 
     public byte[]? GetContent(string path) => _files.GetValueOrDefault(Normalize(path));
@@ -30,7 +33,7 @@ internal sealed class InMemoryFileSystem : IFileSystem
         if (!_files.TryGetValue(Normalize(path), out var content))
             throw new FileNotFoundException("File not found", path);
 
-        return new MemoryStream(content, writable: false);
+        return UseAsynchronousStreams ? new AsynchronousStream(content) : new MemoryStream(content, writable: false);
     }
 
     public Stream OpenReadWrite(string path)
@@ -65,6 +68,8 @@ internal sealed class InMemoryFileSystem : IFileSystem
     }
 
     private static string Normalize(string path) => path.Replace('\\', '/');
+
+    private sealed class AsynchronousStream(byte[] content) : MemoryStream(content, writable: false);
 
     /// <summary>A file opened for writing: its content replaces the file when it is disposed.</summary>
     private sealed class WritableFile : MemoryStream

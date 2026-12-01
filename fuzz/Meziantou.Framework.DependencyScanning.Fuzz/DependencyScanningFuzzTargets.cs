@@ -160,6 +160,7 @@ public static partial class DependencyScanningFuzzTargets
         CheckInMemoryScan(scenario, fileSystem, filePath, dependencies);
         CheckDependencyTypeFilters(fileSystem, filePath, dependencies, hasFailures);
         CheckMultipleFileScans(fileSystem, filePath, dependencies);
+        CheckAsynchronousStreams(fileSystem, filePath, dependencies);
         CheckUpdatesToSameValue(fileSystem, filePath, dependencies);
         CheckUpdatesToNewValues(fileSystem, filePath, files);
     }
@@ -293,6 +294,15 @@ public static partial class DependencyScanningFuzzTargets
         CheckFailures(failures);
         FuzzAssert.Equal(Describe(expected), Describe(directory), "Scanning the directory found other dependencies than scanning its files one at a time");
         FuzzAssert.Equal(Describe(expected), Describe(list), "Scanning the list of files found other dependencies than scanning them one at a time");
+    }
+
+    /// <summary>The paths that require a stream that reads synchronously find the dependencies that the other paths find.</summary>
+    private static void CheckAsynchronousStreams(InMemoryFileSystem fileSystem, string filePath, IReadOnlyCollection<Dependency> dependencies)
+    {
+        fileSystem.UseAsynchronousStreams = true;
+        var actual = ScanFile(fileSystem, filePath, out _);
+        fileSystem.UseAsynchronousStreams = false;
+        FuzzAssert.Equal(Describe(dependencies), Describe(actual), "Scanning an asynchronous stream found other dependencies than scanning a synchronous one");
     }
 
     /// <summary>Updating a location to the value it holds succeeds, and leaves the file unchanged or holding the same dependencies.</summary>

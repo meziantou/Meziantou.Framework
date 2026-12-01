@@ -15,6 +15,9 @@ internal sealed class JsonNodeDocument
         AllowDuplicateProperties = false,
     };
 
+    // A larger file grows the buffer, rather than allocating it at once
+    private const int MaxInitialCapacity = 16 * 1024 * 1024;
+
     private JsonNodeDocument(JsonNode root)
     {
         Root = root;
@@ -41,7 +44,7 @@ internal sealed class JsonNodeDocument
             return new JsonNodeDocument(ParseNode(text));
         }
 
-        using var memoryStream = new MemoryStream();
+        using var memoryStream = new MemoryStream(capacity: ScannedFileStream.ReadsSynchronously(stream) ? (int)Math.Min(stream.Length, MaxInitialCapacity) : 0);
         await stream.CopyToAsync(memoryStream, cancellationToken).ConfigureAwait(false);
         var utf8Json = memoryStream.GetBuffer().AsSpan(0, (int)memoryStream.Length);
         if (utf8Json is [0xEF, 0xBB, 0xBF, ..])

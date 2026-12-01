@@ -145,6 +145,7 @@ namespace Meziantou.Framework.DependencyScanning
     public sealed class ScannerOptions
     {
         public int DegreeOfParallelism { get => throw null; set { } }
+        public bool ExcludeGitIgnoredFiles { get => throw null; set { } }
         public System.Collections.Immutable.ImmutableHashSet<Meziantou.Framework.DependencyScanning.DependencyType> ExcludedDependencyTypes { get => throw null; set { } }
         public Meziantou.Framework.DependencyScanning.IFileSystem FileSystem { get => throw null; set { } }
         public System.Collections.Immutable.ImmutableHashSet<Meziantou.Framework.DependencyScanning.DependencyType> IncludedDependencyTypes { get => throw null; set { } }

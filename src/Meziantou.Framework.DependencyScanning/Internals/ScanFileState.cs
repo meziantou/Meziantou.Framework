@@ -40,7 +40,7 @@ internal sealed class ScanFileState
 
     private Stream OpenSeekableStream()
     {
-        var stream = _fileSystem.OpenRead(_fullPath);
+        var stream = ReferenceEquals(_fileSystem, FileSystem.Instance) ? ScannedFileStream.Open(_fullPath) : _fileSystem.OpenRead(_fullPath);
         if (stream.CanSeek)
             return stream;
 

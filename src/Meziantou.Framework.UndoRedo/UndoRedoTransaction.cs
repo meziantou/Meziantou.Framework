@@ -3,8 +3,8 @@ namespace Meziantou.Framework.UndoRedo;
 /// <summary>
 /// Groups several actions into a single undoable/redoable unit. Create one with
 /// <see cref="UndoRedoManager.CreateTransaction"/> and commit it to record it as a single step.
-/// Committing is all-or-nothing: if one of the actions fails, the actions that already ran are
-/// reverted before the exception is propagated.
+/// Committing is all-or-nothing: if one of the actions fails, or if the commit is canceled between two
+/// actions, the actions that already ran are reverted before the exception is propagated.
 /// </summary>
 /// <remarks>
 /// Disposal rolls the transaction back unless <see cref="CommitAsync"/> was called, so leaving the scope
@@ -100,10 +100,10 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
 
         for (var i = 0; i < _actions.Count; i++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             try
             {
+                // Must be inside the try block: a cancellation between two actions is compensated like a failure.
+                cancellationToken.ThrowIfCancellationRequested();
                 await _actions[i].ExecuteAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception)
@@ -128,10 +128,10 @@ public sealed class UndoRedoTransaction : IUndoRedoAction, IAsyncDisposable
 
         for (var i = _actions.Count - 1; i >= 0; i--)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             try
             {
+                // Must be inside the try block: a cancellation between two actions is compensated like a failure.
+                cancellationToken.ThrowIfCancellationRequested();
                 await _actions[i].UnExecuteAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception)

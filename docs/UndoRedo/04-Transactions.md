@@ -143,3 +143,40 @@ the outer transaction, and the outer transaction is recorded as a single undo st
   the failure of the revert, and the actions that could not be reverted stay applied.
 - [IsCompleted](cref:Meziantou.Framework.UndoRedo.UndoRedoTransaction.IsCompleted) tells whether the transaction was committed or rolled back. Completing it a second time throws an
   `InvalidOperationException`.
+
+## Cancellation
+
+The `CancellationToken` is passed to each action and checked before each of them. Canceling it between two actions is
+handled like a failure: before the `OperationCanceledException` is thrown, a commit or a redo reverts the actions that
+already ran, and an undo or a rollback applies again the ones it already reverted. These run with
+`CancellationToken.None`, so the canceled token does not interrupt them.
+
+<!-- ref:../../tests/Meziantou.Framework.UndoRedo.Tests/UndoRedoManagerTests.cs;region=UndoRedoTransaction_Canceled;format=md-fenced-code-block;dedent=true -->
+```csharp
+var manager = new UndoRedoManager();
+var list = new List<int>();
+using var cancellationTokenSource = new CancellationTokenSource();
+
+try
+{
+    await using var transaction = manager.CreateTransaction();
+    await manager.RecordActionAsync(() => list.Add(1), () => list.Remove(1));
+    await manager.RecordActionAsync(
+        execute: () => { list.Add(2); cancellationTokenSource.Cancel(); },
+        unexecute: () => list.Remove(2));
+    await manager.RecordActionAsync(() => list.Add(3), () => list.Remove(3));
+
+    // The second action cancels the token, so the commit stops before the third one
+    await transaction.CommitAsync(cancellationTokenSource.Token);
+}
+catch (OperationCanceledException)
+{
+}
+
+// The actions that already ran were reverted
+Assert.Empty(list);
+Assert.False(manager.CanUndo);
+```
+<!-- endref -->
+
+A token canceled once the last action has run has no effect: the operation succeeds.

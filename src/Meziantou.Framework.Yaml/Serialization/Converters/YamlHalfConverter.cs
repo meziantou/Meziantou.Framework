@@ -11,13 +11,13 @@ internal sealed class YamlHalfConverter : YamlConverter<Half>
             throw YamlThrowHelper.ThrowExpectedScalar(reader);
         }
 
-        if (!YamlScalar.TryParseDouble(reader, out var result))
+        if (!YamlScalar.TryParseIeee754<Half>(reader, out var result))
         {
             throw YamlThrowHelper.ThrowInvalidHalfScalar(reader);
         }
 
         reader.Read();
-        return (Half)result;
+        return result;
     }
 
     public override void Write(YamlWriter writer, Half value)

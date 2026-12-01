@@ -705,6 +705,11 @@ public static class YamlFuzzTargets
             ModelPreservingFormattingStructure(yaml, addedCount, BlockScalarRemoval.Next);
         }
 
+        for (var skippedCount = 0; skippedCount <= 2; skippedCount++)
+        {
+            ModelPreservingFormattingAnchors(yaml, skippedCount);
+        }
+
         ModelPreservingFormattingDocument(yaml);
         for (var kind = 0; kind <= 4; kind++)
         {
@@ -787,6 +792,78 @@ public static class YamlFuzzTargets
             3 => new YamlMapping { { new YamlValue("first"), new YamlValue("one") }, { new YamlValue("last"), new YamlValue("new\n\n") { Style = ScalarStyle.Literal } } },
             _ => new YamlMapping { { new YamlValue("last"), new YamlValue("new") { Style = ScalarStyle.Literal } } },
         };
+    }
+
+    /// <summary>
+    /// Entries whose value has the anchor of a node of the text are inserted in the mappings, before, between and after the
+    /// entries of the text: an alias of the text must keep the value of the node it was loaded from.
+    /// </summary>
+    private static void ModelPreservingFormattingAnchors(string yaml, int skippedCount)
+    {
+        var stream = YamlStream.Load(new StringReader(yaml), LoadOptions);
+        foreach (var document in stream)
+        {
+            var anchors = new List<string>();
+            var mappings = new List<YamlMapping>();
+            if (document.Contents is not null)
+            {
+                Collect(document.Contents, anchors, mappings);
+            }
+
+            for (var i = 0; i < mappings.Count && anchors.Count > 0; i++)
+            {
+                var key = "added " + i.ToString(CultureInfo.InvariantCulture);
+                if (mappings[i].ContainsKey(key))
+                    continue;
+
+                mappings[i].Insert(Math.Min(skippedCount, mappings[i].Count), new(new YamlValue(key), new YamlValue("value " + i.ToString(CultureInfo.InvariantCulture)) { Anchor = anchors[i % anchors.Count] }));
+            }
+        }
+
+        var written = stream.ToStringPreservingFormatting();
+        YamlStream reloaded;
+        try
+        {
+            reloaded = YamlStream.Load(new StringReader(written), LoadOptions);
+        }
+        catch (YamlException ex)
+        {
+            throw new FuzzAssertionException($"The text written after the anchors were added cannot be loaded: {FuzzAssert.Format(written)}", ex);
+        }
+
+        FuzzAssert.Equal(Represent(stream), Represent(reloaded), $"The text written after the anchors were added loads to different nodes: {FuzzAssert.Format(written)}");
+
+        static void Collect(YamlNode node, List<string> anchors, List<YamlMapping> mappings)
+        {
+            if (node.Anchor is { Length: > 0 } anchor)
+            {
+                anchors.Add(anchor);
+            }
+
+            switch (node)
+            {
+                case YamlMapping mapping:
+                    mappings.Add(mapping);
+                    foreach (var entry in mapping)
+                    {
+                        Collect(entry.Key, anchors, mappings);
+                        if (entry.Value is not null)
+                        {
+                            Collect(entry.Value, anchors, mappings);
+                        }
+                    }
+
+                    break;
+
+                case YamlSequence sequence:
+                    foreach (var item in sequence)
+                    {
+                        Collect(item, anchors, mappings);
+                    }
+
+                    break;
+            }
+        }
     }
 
     // The end marker and the %TAG directives of the first document change: they are written like WriteTo writes them
@@ -2022,6 +2099,10 @@ public static class YamlFuzzTargets
             FuzzAssert.True(!hasInt64 || bigInteger == int64, "A long and a BigInteger read different values");
             FuzzAssert.True(!hasInt128 || bigInteger == int128, "An Int128 and a BigInteger read different values");
             FuzzAssert.True(!hasUInt128 || bigInteger == uint128, "A UInt128 and a BigInteger read different values");
+            CheckFloatingPoint(yaml, hasBigInteger, bigInteger, integerOptions);
+            CheckEnum<FuzzByteEnum>(yaml, byte.MinValue, byte.MaxValue, hasBigInteger, bigInteger, integerOptions);
+            CheckEnum<FuzzUInt64Enum>(yaml, ulong.MinValue, ulong.MaxValue, hasBigInteger, bigInteger, integerOptions);
+            CheckEnum<FuzzInt16Enum>(yaml, short.MinValue, short.MaxValue, hasBigInteger, bigInteger, integerOptions);
         }
 
         NumericsPayload? payload;
@@ -2051,6 +2132,43 @@ public static class YamlFuzzTargets
 
         FuzzAssert.Equal(written, YamlSerializer.Serialize(roundTrip, options), "The written values do not read back to the same values");
     }
+
+    // The floating-point types read the same scalars, whose value is rounded once, and the integers that the schema resolves
+    private static void CheckFloatingPoint(string yaml, bool hasBigInteger, System.Numerics.BigInteger bigInteger, YamlSerializerOptions options)
+    {
+        var hasDouble = YamlSerializer.TryDeserialize<double>(yaml, out var number, options);
+        FuzzAssert.Equal(hasDouble, YamlSerializer.TryDeserialize<float>(yaml, out var single, options), "A float and a double do not read the same numbers");
+        FuzzAssert.Equal(hasDouble, YamlSerializer.TryDeserialize<Half>(yaml, out var half, options), "A Half and a double do not read the same numbers");
+        FuzzAssert.True(hasDouble || !YamlSerializer.TryDeserialize<decimal>(yaml, out _, options), "A decimal reads a text that a double does not read");
+        FuzzAssert.True(!options.UseSchema || !hasBigInteger || hasDouble, "A double does not read an integer of the schema");
+        if (hasDouble && hasBigInteger)
+        {
+            // A negative zero is an integer without sign
+            var text = bigInteger.ToString(CultureInfo.InvariantCulture);
+            FuzzAssert.True(number == double.Parse(text, CultureInfo.InvariantCulture), "A double and a BigInteger read different values");
+            FuzzAssert.True(single == float.Parse(text, CultureInfo.InvariantCulture), "A float and a BigInteger read different values");
+            FuzzAssert.True(half == Half.Parse(text, CultureInfo.InvariantCulture), "A Half and a BigInteger read different values");
+        }
+    }
+
+    // A number that an enum reads is in the range of its underlying type, and an enum reads the integers of this range
+    private static void CheckEnum<TEnum>(string yaml, System.Numerics.BigInteger min, System.Numerics.BigInteger max, bool hasBigInteger, System.Numerics.BigInteger bigInteger, YamlSerializerOptions options)
+        where TEnum : struct, Enum
+    {
+        var hasEnum = YamlSerializer.TryDeserialize<TEnum>(yaml, out var value, options);
+        if (hasBigInteger)
+        {
+            FuzzAssert.Equal(bigInteger >= min && bigInteger <= max, hasEnum, $"{typeof(TEnum)} does not read the integers of its range");
+            FuzzAssert.True(!hasEnum || value.ToString("D") == bigInteger.ToString(CultureInfo.InvariantCulture), $"{typeof(TEnum)} and BigInteger read different values");
+        }
+    }
+
+    // An enum without members: every value is read from a number
+    private enum FuzzByteEnum : byte;
+
+    private enum FuzzInt16Enum : short;
+
+    private enum FuzzUInt64Enum : ulong;
 
     /// <summary>
     /// The shortcuts of <see cref="Yaml.Serialization.YamlScalar.ResolvesToNonString"/>, which skip the rules of a schema for
@@ -2232,6 +2350,27 @@ public static class YamlFuzzTargets
             "340282366920938463463374607431768211456",
             "0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
             "9223372036854775808",
+            "256",
+            "0x100",
+            "0xffffffffffffffff",
+            "1__0",
+            "1_",
+            "0_",
+            "017",
+            "0x_0A_74_AE",
+            "0x_",
+            "_1",
+            "0_x10",
+            "1e_2",
+            "1_e2",
+            "1e29",
+            "79228162514264337593543950336",
+            "1.000000059604644775390626",
+            "1.00048828125000000000001",
+            "0x10000010000000001",
+            "!!float 1",
+            "!!str 0x1",
+            "! 1",
             "Wide: 0x10\nUnsigned: 0o10\nBig: 0b1_0\nWideKeys: {0xFF: 1_0}\nTextRatio: 'NaN'\nTextWide: '-1'\nTextBig: '12345678901234567890123'\n",
             "BFloat16: 1.5\nDecimal32: -5.30\nDecimal64: 123.456\nDecimal128: 0.1000000000000000000000000000000001\n",
             "Decimal64: .inf\nDecimal128: 1E+400\nDecimal32: 9.999999E+96\n",

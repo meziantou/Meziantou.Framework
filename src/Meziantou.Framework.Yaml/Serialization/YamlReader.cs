@@ -143,6 +143,12 @@ public sealed class YamlReader : YamlReaderWriterBase
         _keySets.Push(set);
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a string scalar, such as a quoted one, is read as a number from its text even
+    /// when <see cref="YamlSerializerOptions.UseSchema"/> is set, see <see cref="YamlNumberHandling.AllowReadingFromString"/>.
+    /// </summary>
+    internal bool ReadsNumbersFromStrings { get; set; }
+
     /// <summary>Gets the current token type.</summary>
     public YamlTokenType TokenType => _state.TokenType;
 

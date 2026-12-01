@@ -5,7 +5,9 @@ namespace Meziantou.Framework.Yaml.Serialization.Converters;
 /// names follow <see cref="YamlSerializerOptions.PropertyNamingPolicy"/>.
 /// </summary>
 /// <remarks>
-/// A missing entry keeps its default value and an unknown entry is skipped. The source generator emits the same shape.
+/// A missing entry keeps its default value. The duplicate and the unknown entries follow
+/// <see cref="YamlSerializerOptions.DuplicateKeyHandling"/> and <see cref="YamlSerializerOptions.UnmappedMemberHandling"/>.
+/// The source generator emits the same shape.
 /// </remarks>
 internal sealed class YamlKeyValuePairConverter<TKey, TValue> : YamlConverter<KeyValuePair<TKey, TValue>>
 {
@@ -38,6 +40,7 @@ internal sealed class YamlKeyValuePairConverter<TKey, TValue> : YamlConverter<Ke
         var valueName = reader.ConvertName("Value");
         var key = default(TKey);
         var value = default(TValue);
+        var entries = new YamlPairEntries(reader);
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -48,6 +51,9 @@ internal sealed class YamlKeyValuePairConverter<TKey, TValue> : YamlConverter<Ke
 
             var name = reader.ScalarValue ?? string.Empty;
             reader.Read();
+            if (entries.SkipDuplicate(name))
+                continue;
+
             if (string.Equals(name, keyName, comparison))
             {
                 key = (TKey)_keyConverter.Read(reader, typeof(TKey))!;
@@ -58,10 +64,14 @@ internal sealed class YamlKeyValuePairConverter<TKey, TValue> : YamlConverter<Ke
             }
             else
             {
+                if (reader.Options.UnmappedMemberHandling is YamlUnmappedMemberHandling.Disallow)
+                    throw YamlThrowHelper.ThrowUnmappedMember(reader, typeof(KeyValuePair<TKey, TValue>), name);
+
                 reader.Skip();
             }
         }
 
+        entries.Complete();
         reader.Read();
         var result = new KeyValuePair<TKey, TValue>(key!, value!);
         if (anchor is not null)

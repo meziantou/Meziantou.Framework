@@ -19,6 +19,57 @@ public class YamlNodeTest
     }
 
     [Fact]
+    public void Mapping_PairRemovalAndIndexOf_CompareTheKeyAndTheValue()
+    {
+        var key = new YamlValue("key");
+        var nullKey = new YamlValue("null");
+        var value = new YamlValue("first");
+        var mapping = new YamlMapping { { key, value }, { nullKey, null } };
+        var collection = (ICollection<KeyValuePair<YamlNode, YamlNode?>>)mapping;
+
+        foreach (var wrong in (YamlNode?[])[new YamlValue("second"), null])
+        {
+            Assert.DoesNotContain(new KeyValuePair<YamlNode, YamlNode?>(key, wrong), collection);
+            Assert.Equal(-1, mapping.IndexOf(new(key, wrong)));
+            Assert.False(collection.Remove(new(key, wrong)));
+        }
+
+        Assert.Equal(-1, mapping.IndexOf(new(nullKey, value)));
+        Assert.False(collection.Remove(new(nullKey, value)));
+        Assert.HasCount(2, mapping);
+
+        Assert.Equal(0, mapping.IndexOf(new(key, value)));
+        Assert.Equal(1, mapping.IndexOf(new(nullKey, null)));
+        Assert.True(collection.Remove(new(nullKey, null)));
+        Assert.True(collection.Remove(new(key, value)));
+        Assert.Empty(mapping);
+    }
+
+    [Fact]
+    public void Value_DatesAndTimes_KeepTheirPrecision()
+    {
+        var date = new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1234567);
+        Assert.Equal("2024-01-02T03:04:05.1234567Z", new YamlValue(date).Value);
+        foreach (var kind in (DateTimeKind[])[DateTimeKind.Utc, DateTimeKind.Unspecified])
+        {
+            var copy = new YamlValue(DateTime.SpecifyKind(date, kind)).ToObject<DateTime>();
+            Assert.Equal(date.Ticks, copy.Ticks);
+            Assert.Equal(kind, copy.Kind);
+        }
+
+        var offset = new DateTimeOffset(2024, 1, 2, 3, 4, 5, TimeSpan.FromMinutes(-150)).AddTicks(1234567);
+        Assert.Equal("2024-01-02T03:04:05.1234567-02:30", new YamlValue(offset).Value);
+        var offsetCopy = new YamlValue(offset).ToObject<DateTimeOffset>();
+        Assert.Equal(offset.Ticks, offsetCopy.Ticks);
+        Assert.Equal(offset.Offset, offsetCopy.Offset);
+
+        var time = new TimeOnly(3, 4, 5).Add(TimeSpan.FromTicks(1234567));
+        Assert.Equal(time, new YamlValue(time).ToObject<TimeOnly>());
+        Assert.Equal("2024-01-02", new YamlValue(new DateOnly(2024, 1, 2)).Value);
+        Assert.Equal(new TimeSpan(1, 2, 3, 4, 5), new YamlValue(new TimeSpan(1, 2, 3, 4, 5)).ToObject<TimeSpan>());
+    }
+
+    [Fact]
     public void Mapping_StringLookups_SeeTheChangedTextOfAKey()
     {
         var mapping = CreateIndexedMapping();
@@ -1010,7 +1061,11 @@ public class YamlNodeTest
             {
                 var expectedIndex = expected.FindIndex(entry => ReferenceEquals(entry.Key, node));
                 Assert.Equal(expectedIndex >= 0, mapping.ContainsKey(node));
-                Assert.Equal(expectedIndex, mapping.IndexOf(new(node, null)));
+                var expectedValue = expectedIndex >= 0 ? expected[expectedIndex].Value : null;
+                Assert.Equal(expectedIndex, mapping.IndexOf(new(node, expectedValue)));
+                Assert.Equal(expectedIndex >= 0, ((ICollection<KeyValuePair<YamlNode, YamlNode?>>)mapping).Contains(new(node, expectedValue)));
+                Assert.Equal(-1, mapping.IndexOf(new(node, new YamlValue("other"))));
+                Assert.False(((ICollection<KeyValuePair<YamlNode, YamlNode?>>)mapping).Remove(new(node, new YamlValue("other"))));
                 Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, mapping[node]);
                 Assert.Equal(expectedIndex >= 0, mapping.TryGetValue(node, out var found));
                 Assert.Same(expectedIndex >= 0 ? expected[expectedIndex].Value : null, found);

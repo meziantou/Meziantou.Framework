@@ -4,9 +4,9 @@ namespace Meziantou.Framework.Yaml;
 /// <remarks>
 /// This mirrors <see cref="System.Text.Json.Serialization.JsonNumberHandling"/> from <c>System.Text.Json</c>.
 /// Because YAML scalars are untyped, the built-in numeric converters already parse numbers from quoted
-/// scalars; <see cref="AllowReadingFromString"/> therefore primarily governs reading named floating-point
-/// literals from quoted strings. <see cref="WriteAsString"/> forces numbers to be emitted as quoted string
-/// scalars.
+/// scalars, unless <see cref="YamlSerializerOptions.UseSchema"/> is set: a quoted scalar is then a string, which
+/// <see cref="AllowReadingFromString"/> lets a number be read from. <see cref="WriteAsString"/> forces numbers to be
+/// emitted as quoted string scalars.
 /// </remarks>
 [Flags]
 public enum YamlNumberHandling

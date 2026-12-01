@@ -11,9 +11,6 @@ public abstract class SchemaBase : IYamlSchema
     private readonly Dictionary<string, string> _shortTagToLongTag = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _longTagToShortTag = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly List<ScalarResolutionRule> _scalarTagResolutionRules = new List<ScalarResolutionRule>();
-    private readonly Dictionary<string, Regex> _algorithms = new Dictionary<string, Regex>(StringComparer.Ordinal);
-
-    private readonly Dictionary<string, List<ScalarResolutionRule>> _mapTagToScalarResolutionRuleList = new Dictionary<string, List<ScalarResolutionRule>>(StringComparer.Ordinal);
 
     private readonly Dictionary<Type, List<ScalarResolutionRule>> _mapTypeToScalarResolutionRuleList = new Dictionary<Type, List<ScalarResolutionRule>>();
 
@@ -317,39 +314,6 @@ public abstract class SchemaBase : IYamlSchema
 
     private void Update()
     {
-        // Tag to joined regexp source
-        var mapTagToPartialRegexPattern = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var rule in _scalarTagResolutionRules)
-        {
-            if (!mapTagToPartialRegexPattern.ContainsKey(rule.Tag))
-            {
-                mapTagToPartialRegexPattern.Add(rule.Tag, rule.PatternSource);
-            }
-            else
-            {
-                mapTagToPartialRegexPattern[rule.Tag] += "|" + rule.PatternSource;
-            }
-        }
-
-        // Tag to joined regexp
-        _algorithms.Clear();
-        foreach (var entry in mapTagToPartialRegexPattern)
-        {
-            _algorithms.Add(
-                entry.Key,
-                new Regex(@"\A(" + entry.Value + @")\z", RegexOptions.None, Timeout.InfiniteTimeSpan)
-            );
-        }
-
-        // Tag to decoding methods
-        _mapTagToScalarResolutionRuleList.Clear();
-        foreach (var rule in _scalarTagResolutionRules)
-        {
-            if (!_mapTagToScalarResolutionRuleList.ContainsKey(rule.Tag))
-                _mapTagToScalarResolutionRuleList[rule.Tag] = new List<ScalarResolutionRule>();
-            _mapTagToScalarResolutionRuleList[rule.Tag].Add(rule);
-        }
-
         _mapTypeToScalarResolutionRuleList.Clear();
         foreach (var rule in _scalarTagResolutionRules)
         {
@@ -371,7 +335,6 @@ public abstract class SchemaBase : IYamlSchema
         public ScalarResolutionRule(string shortTag, [StringSyntax(StringSyntaxAttribute.Regex)] string regex, Func<Match, object?> decoder, Func<object, string>? encoder, params Type[] types)
         {
             Tag = shortTag;
-            PatternSource = regex;
             Pattern = new Regex(@"\A(?:" + regex + @")\z", RegexOptions.None, Timeout.InfiniteTimeSpan);
             this._types = types;
             _decoder = decoder;
@@ -384,7 +347,6 @@ public abstract class SchemaBase : IYamlSchema
 
         public string Tag { get; protected set; }
         public Regex Pattern { get; protected set; }
-        public string PatternSource { get; protected set; }
 
         public object? Decode(Match m)
         {

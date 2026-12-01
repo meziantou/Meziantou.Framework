@@ -11,13 +11,13 @@ internal sealed class YamlSingleConverter : YamlConverter<float>
             throw YamlThrowHelper.ThrowExpectedScalar(reader);
         }
 
-        if (!YamlScalar.TryParseDouble(reader, out var parsed))
+        if (!YamlScalar.TryParseIeee754<float>(reader, out var parsed))
         {
             throw YamlThrowHelper.ThrowInvalidFloatScalar(reader);
         }
 
         reader.Read();
-        return (float)parsed;
+        return parsed;
     }
 
     public override void Write(YamlWriter writer, float value)

@@ -204,6 +204,41 @@ public class SchemaTests
         TryParse(new CoreSchema(), text, expectedTag, expected);
     }
 
+    // The underscores of https://yaml.org/type/int.html and https://yaml.org/type/float.html, with their examples
+    [Theory]
+    [InlineData("685_230", JsonSchema.IntShortTag, 685230)]
+    [InlineData("0x_0A_74_AE", JsonSchema.IntShortTag, 685230)]
+    [InlineData("0b1010_0111_0100_1010_1110", JsonSchema.IntShortTag, 685230)]
+    [InlineData("02472256", JsonSchema.IntShortTag, 685230)]
+    [InlineData("1_", JsonSchema.IntShortTag, 1)]
+    [InlineData("1__0", JsonSchema.IntShortTag, 10)]
+    [InlineData("0b_1", JsonSchema.IntShortTag, 1)]
+    [InlineData("0o_7", JsonSchema.IntShortTag, 7)]
+    [InlineData("0o17", JsonSchema.IntShortTag, 15)]
+    [InlineData("0_17", JsonSchema.IntShortTag, 15)]
+    [InlineData("017", JsonSchema.IntShortTag, 15)]
+    [InlineData("-017", JsonSchema.IntShortTag, -15)]
+    [InlineData("0_", JsonSchema.IntShortTag, 0)]
+    [InlineData("00", JsonSchema.IntShortTag, 0)]
+    [InlineData("0", JsonSchema.IntShortTag, 0)]
+    [InlineData("685_230.15", JsonSchema.FloatShortTag, 685230.15)]
+    [InlineData("685.230_15e+03", JsonSchema.FloatShortTag, 685230.15)]
+    [InlineData("1.0_", JsonSchema.FloatShortTag, 1d)]
+    [InlineData("0x_", SchemaBase.StrShortTag, "0x_")]
+    [InlineData("0x__", SchemaBase.StrShortTag, "0x__")]
+    [InlineData("0b_", SchemaBase.StrShortTag, "0b_")]
+    [InlineData("0o_", SchemaBase.StrShortTag, "0o_")]
+    [InlineData("0o", SchemaBase.StrShortTag, "0o")]
+    [InlineData("_1", SchemaBase.StrShortTag, "_1")]
+    [InlineData("-_1", SchemaBase.StrShortTag, "-_1")]
+    [InlineData("0_x1", SchemaBase.StrShortTag, "0_x1")]
+    [InlineData("1e_2", SchemaBase.StrShortTag, "1e_2")]
+    [InlineData("1e1_0", SchemaBase.StrShortTag, "1e1_0")]
+    public void ExtendedSchema_DigitSeparators(string text, string expectedTag, object? expected)
+    {
+        TryParse(new ExtendedSchema(), text, expectedTag, expected);
+    }
+
     [Theory]
     [InlineData(ScalarStyle.Plain)]
     [InlineData(ScalarStyle.SingleQuoted)]

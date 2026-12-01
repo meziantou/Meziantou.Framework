@@ -28,6 +28,85 @@ public sealed class YamlEnumAndNullableTests
         Assert.Contains("unknown", ex.Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Enum_NumbersOutOfTheRangeOfTheUnderlyingType_Throw(bool useSourceGeneration)
+    {
+        foreach (var useSchema in (bool[])[false, true])
+        {
+            var options = new YamlSerializerOptions { UseSchema = useSchema };
+            AssertValues(SByteEnum.Min, SByteEnum.Max, "-129", "128", "-0x81", "0x80");
+            AssertValues(ByteEnum.Min, ByteEnum.Max, "-1", "256", "257", "0x100");
+            AssertValues(Int16Enum.Min, Int16Enum.Max, "-32769", "32768", "0x8000");
+            AssertValues(UInt16Enum.Min, UInt16Enum.Max, "-1", "65536", "0x10000");
+            AssertValues(Int32Enum.Min, Int32Enum.Max, "-2147483649", "2147483648", "0x80000000");
+            AssertValues(UInt32Enum.Min, UInt32Enum.Max, "-1", "4294967296", "0x100000000");
+            AssertValues(Int64Enum.Min, Int64Enum.Max, "-9223372036854775809", "9223372036854775808", "0x8000000000000000");
+            AssertValues(UInt64Enum.Min, UInt64Enum.Max, "-1", "18446744073709551616", "0x10000000000000000");
+
+            Assert.Equal(UInt64Enum.Max, Read<UInt64Enum>("0xffffffffffffffff"));
+            Assert.Equal((UInt64Enum)0x8000000000000000, Read<UInt64Enum>("0x8000000000000000"));
+            Assert.Equal(ByteEnum.Max, Read<ByteEnum>("0xFF"));
+            Assert.Equal(ByteEnum.Max, Read<ByteEnum>("0o377"));
+            Assert.Equal((ByteEnum)7, Read<ByteEnum>("007"));
+            Assert.Equal(ByteEnum.Max, Read<ByteEnum>("max"));
+
+            void AssertValues<T>(T min, T max, params string[] invalid)
+                where T : struct, Enum
+            {
+                Assert.Equal(min, Read<T>(min.ToString("D")));
+                Assert.Equal(max, Read<T>(max.ToString("D")));
+                Assert.Equal(max, Read<T?>(max.ToString("D")));
+                Assert.Equal(max, Read<EnumRangeHolder<T>>($"Value: {max:D}\nItems: [{max:D}]\nKeys: {{{max:D}: 1}}\n")!.Value);
+                foreach (var value in invalid)
+                {
+                    Assert.Throws<YamlException>(() => Read<T>(value));
+                    Assert.Throws<YamlException>(() => Read<T?>(value));
+                    Assert.Throws<YamlException>(() => Read<EnumRangeHolder<T>>($"Value: {value}\n"));
+                    Assert.Throws<YamlException>(() => Read<EnumRangeHolder<T>>($"Items: [{value}]\n"));
+                    Assert.Throws<YamlException>(() => Read<EnumRangeHolder<T>>($"Keys: {{{value}: 1}}\n"));
+                }
+            }
+
+            T? Read<T>(string yaml) => useSourceGeneration
+                ? YamlSerializer.Deserialize<T>(yaml, new EnumRangeContext(options))
+                : YamlSerializer.Deserialize<T>(yaml, options);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Enum_WithTheSchema_HonorsTheExplicitTagOfANumber(bool useSourceGeneration)
+    {
+        foreach (var yaml in (string[])["!!str 1", "! 1", "!!str '1'", "!!float 1", "!!bool 1", "!!null 1", "!!str 0x1", "!!str -1", "!!str ' 1'"])
+        {
+            Assert.Throws<YamlException>(() => Read<ByteEnum>(yaml, YamlSchemaKind.Core));
+            Assert.Throws<YamlException>(() => Read<EnumRangeHolder<ByteEnum>>($"Value: {yaml}\n", YamlSchemaKind.Core));
+            Assert.Throws<YamlException>(() => Read<EnumRangeHolder<ByteEnum>>($"Items: [{yaml}]\n", YamlSchemaKind.Core));
+            Assert.Throws<YamlException>(() => Read<EnumRangeHolder<ByteEnum>>($"Keys: {{{yaml} : 1}}\n", YamlSchemaKind.Core));
+        }
+
+        Assert.Equal((ByteEnum)1, Read<ByteEnum>("1", YamlSchemaKind.Core));
+        Assert.Equal((ByteEnum)1, Read<ByteEnum>("!!int 1", YamlSchemaKind.Core));
+        Assert.Equal((ByteEnum)1, Read<ByteEnum>("!!int '1'", YamlSchemaKind.Core));
+        Assert.Equal((ByteEnum)1, Read<ByteEnum>("!local 1", YamlSchemaKind.Core));
+        Assert.Equal(ByteEnum.Max, Read<ByteEnum>("!!str Max", YamlSchemaKind.Core));
+        Assert.Equal(ByteEnum.Max, Read<ByteEnum>("'Max'", YamlSchemaKind.Core));
+        Assert.Equal((ByteEnum)17, Read<ByteEnum>("017", YamlSchemaKind.Core));
+        Assert.Equal((ByteEnum)15, Read<ByteEnum>("017", YamlSchemaKind.Extended));
+        Assert.Equal((ByteEnum)1, YamlSerializer.Deserialize<ByteEnum>("!!str 1"));
+
+        T? Read<T>(string yaml, YamlSchemaKind schema)
+        {
+            var options = new YamlSerializerOptions { UseSchema = true, Schema = schema };
+            return useSourceGeneration
+                ? YamlSerializer.Deserialize<T>(yaml, new EnumRangeContext(options))
+                : YamlSerializer.Deserialize<T>(yaml, options);
+        }
+    }
+
     [Fact]
     public void Nullable_Primitives_RoundTrip()
     {
@@ -187,4 +266,94 @@ internal sealed class NullableUnionHolder
 [YamlSerializable(typeof(NullableStructConstructorModel))]
 internal sealed partial class NullableStructContext : YamlSerializerContext
 {
+}
+
+internal enum SByteEnum : sbyte
+{
+    Min = sbyte.MinValue,
+    Max = sbyte.MaxValue,
+}
+
+internal enum ByteEnum : byte
+{
+    Min = byte.MinValue,
+    Max = byte.MaxValue,
+}
+
+internal enum Int16Enum : short
+{
+    Min = short.MinValue,
+    Max = short.MaxValue,
+}
+
+internal enum UInt16Enum : ushort
+{
+    Min = ushort.MinValue,
+    Max = ushort.MaxValue,
+}
+
+internal enum Int32Enum
+{
+    Min = int.MinValue,
+    Max = int.MaxValue,
+}
+
+internal enum UInt32Enum : uint
+{
+    Min = uint.MinValue,
+    Max = uint.MaxValue,
+}
+
+internal enum Int64Enum : long
+{
+    Min = long.MinValue,
+    Max = long.MaxValue,
+}
+
+internal enum UInt64Enum : ulong
+{
+    Min = ulong.MinValue,
+    Max = ulong.MaxValue,
+}
+
+internal sealed class EnumRangeHolder<T>
+    where T : struct, Enum
+{
+    public T Value { get; set; }
+
+    public List<T>? Items { get; set; }
+
+    public Dictionary<T, int>? Keys { get; set; }
+}
+
+[YamlSerializable(typeof(SByteEnum))]
+[YamlSerializable(typeof(SByteEnum?))]
+[YamlSerializable(typeof(EnumRangeHolder<SByteEnum>))]
+[YamlSerializable(typeof(ByteEnum))]
+[YamlSerializable(typeof(ByteEnum?))]
+[YamlSerializable(typeof(EnumRangeHolder<ByteEnum>))]
+[YamlSerializable(typeof(Int16Enum))]
+[YamlSerializable(typeof(Int16Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<Int16Enum>))]
+[YamlSerializable(typeof(UInt16Enum))]
+[YamlSerializable(typeof(UInt16Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<UInt16Enum>))]
+[YamlSerializable(typeof(Int32Enum))]
+[YamlSerializable(typeof(Int32Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<Int32Enum>))]
+[YamlSerializable(typeof(UInt32Enum))]
+[YamlSerializable(typeof(UInt32Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<UInt32Enum>))]
+[YamlSerializable(typeof(Int64Enum))]
+[YamlSerializable(typeof(Int64Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<Int64Enum>))]
+[YamlSerializable(typeof(UInt64Enum))]
+[YamlSerializable(typeof(UInt64Enum?))]
+[YamlSerializable(typeof(EnumRangeHolder<UInt64Enum>))]
+internal sealed partial class EnumRangeContext : YamlSerializerContext
+{
+    public EnumRangeContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
 }

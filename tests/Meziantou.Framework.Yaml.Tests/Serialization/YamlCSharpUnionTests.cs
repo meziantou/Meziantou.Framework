@@ -419,6 +419,23 @@ public sealed class YamlCSharpUnionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void AllowReadingFromStringReadsNumbersWrittenAsStringsWithTheSchema(bool useSourceGeneration)
+    {
+        var options = new YamlSerializerOptions { UseSchema = true };
+        var yaml = Read<StringNumberUnion>("\"42\"\n");
+
+        Assert.Equal(42, yaml.Value);
+        Assert.Equal(42, Read<StringNumberUnion>("42\n").Value);
+        Assert.Throws<YamlException>(() => Read<StringNumberUnion>("\"abc\"\n"));
+
+        T Read<T>(string text) => (useSourceGeneration
+            ? YamlSerializer.Deserialize<T>(text, CSharpUnionYamlContext.Default.CreateOptions(static current => current with { UseSchema = true }))
+            : YamlSerializer.Deserialize<T>(text, options))!;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void NumberHandlingWithoutAllowReadingFromStringKeepsStringsUnambiguous(bool useSourceGeneration)
     {
         Assert.Equal("42", Deserialize<WriteAsStringNumberOrTextUnion>("\"42\"\n", useSourceGeneration).Value);

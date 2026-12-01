@@ -53,7 +53,7 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
         }
 
         return (handling & YamlNumberHandling.AllowReadingFromString) != YamlNumberHandling.None &&
-               (YamlScalar.TryParseBigInteger(reader, out _) || YamlScalar.TryParseDouble(reader, out _));
+               YamlScalar.IsNumberOrNumberInString(reader);
     }
 
     /// <inheritdoc />
@@ -70,7 +70,18 @@ public sealed class YamlNumberHandlingConverter : YamlConverter
             return named;
         }
 
-        return _inner.Read(reader, typeToConvert);
+        if ((_handling & YamlNumberHandling.AllowReadingFromString) == YamlNumberHandling.None || reader.ReadsNumbersFromStrings)
+            return _inner.Read(reader, typeToConvert);
+
+        reader.ReadsNumbersFromStrings = true;
+        try
+        {
+            return _inner.Read(reader, typeToConvert);
+        }
+        finally
+        {
+            reader.ReadsNumbersFromStrings = false;
+        }
     }
 
     /// <inheritdoc />

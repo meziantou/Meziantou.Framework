@@ -2519,7 +2519,7 @@ public sealed partial class YamlSerializerContextGenerator : IIncrementalGenerat
 
         if ((numberHandling & AllowReadingFromString) != 0)
         {
-            const string ParseCondition = "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseBigInteger(reader, out _) || global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out _)";
+            const string ParseCondition = "global::Meziantou.Framework.Yaml.Serialization.YamlScalar.IsNumberOrNumberInString(reader)";
             condition = condition is null ? ParseCondition : condition + " || " + ParseCondition;
         }
 

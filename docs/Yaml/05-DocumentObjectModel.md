@@ -145,7 +145,7 @@ Assert.Equal("""
 <!-- endref -->
 
 - `new YamlValue(value)` accepts a string, a number, a boolean, an enum or any other value, and writes it with the
-  invariant culture.
+  invariant culture. The dates and times are written in the round-trip format, like the serializer writes them.
 - [YamlMapping](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping) is also a list: [Insert](cref:Meziantou.Framework.Yaml.Nodes.YamlMapping.Insert) adds an entry at a given position.
 - [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo) writes a stream to a `TextWriter`, or to an [emitter](07-ParserAndEmitter.md), and a
   document and a node have the same methods. `ToString` returns their YAML, trimmed. The emitter of the library writes the
@@ -208,7 +208,8 @@ Assert.Equal("""
 - A change of the end marker or of the directives of a document writes the stream again, like
   [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
 - The model copies the node of an anchor for each of its aliases. When a copy or the anchored node changes, the alias
-  is replaced by the content of the copy.
+  is replaced by the content of the copy. So is an alias that would refer to another node: its anchored node is removed
+  or moved after it, or another node with the same anchor is added between them.
 - A stream that was not loaded from a text, or whose list of documents changed, is written like
   [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo), without its comments and layout. So is a stream
   whose changes would rewrite ranges of the text that overlap, which the editor cannot apply one after the other.

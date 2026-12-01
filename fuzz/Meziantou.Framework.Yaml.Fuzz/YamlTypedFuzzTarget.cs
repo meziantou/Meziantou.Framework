@@ -17,7 +17,7 @@ internal static class YamlTypedFuzzTarget
     public static readonly string[] Tokens =
     [
         "Name", "Count", "Total", "Price", "Ratio", "Enabled", "CreatedAt", "Optional", "Child", "Tags", "Children", "Metadata", "Sku", "Quantity", "UnitPrice",
-        "Scores", "Levels", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
+        "Scores", "Levels", "Single", "Half", "Color", "Small", "Pair", "Key", "Value", "Text", "Green", "256", "!!str ", "!!int ", "name", "COUNT", "<<", "&a ", "*a", "null", "~", "true", "True", "false", "0x1F", "0o17", "0b101", "1_000", "+5", "-0", "1.5e3", ".5", ".inf", "-.inf", ".nan",
         "2024-01-01T00:00:00.0000000Z", "2024-01-01T00:00:00.0000000", "2024-01-01T00:00:00.0000000+02:00", "2024-01-01", "9223372036854775808", "\"", "'", ": ", "- ", "{", "}", "[", "]", ", ", "\n", "  ",
     ];
 
@@ -147,6 +147,23 @@ internal static class YamlTypedFuzzTarget
             "Scores: {<<: [{1: 1}, {1: 2, 3: 3}], 4: 4}\n",
             "Scores: {1: 1, 1: nope}\nLevels: {1: 2, 1: 3}\n",
             "base: &b {1: 10}\nScores: {<<: *b}\nLevels: {<<: {1: 5}, 1: 6}\n",
+            "Single: 1.000000059604644775390626\nHalf: 1.00048828125000000000001\n",
+            "Single: 0x10\nHalf: 1__0\nCount: 0x_1\n",
+            "Single: 1e_2\n",
+            "Color: green\nSmall: 255\n",
+            "Color: !!str 2\n",
+            "Color: !!int 2\nSmall: 0xFF\n",
+            "Small: 256\n",
+            "Small: -1\n",
+            "Pair: {Key: a, Value: 1}\n",
+            "Pair: {Key: a, Value: 1, Value: 2, key: b}\n",
+            "Pair: {Key: a, Value: 1, Value: nope}\n",
+            "Pair: {Key: a, Typo: 1}\n",
+            "Text: '123'\n",
+            "Text: !!str 123\n",
+            "Text: !!bool '123'\n",
+            "Price: 79228162514264337593543950336\n",
+            "Price: 1e29\n",
             "",
         ];
 
@@ -192,8 +209,33 @@ internal static class YamlTypedFuzzTarget
 
         public Dictionary<int, int>? Scores { get; set; }
 
+        public float Single { get; set; }
+
+        public Half Half { get; set; }
+
+        public TypedColor Color { get; set; }
+
+        public TypedSmall Small { get; set; }
+
+        public KeyValuePair<string?, int> Pair { get; set; }
+
+        [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+        public int Text { get; set; }
+
         [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
         public Dictionary<int, int> Levels { get; set; } = new() { [1] = 9 };
+    }
+
+    internal enum TypedColor
+    {
+        Red,
+        Green,
+        Blue,
+    }
+
+    internal enum TypedSmall : byte
+    {
+        None,
     }
 
     // Created by its constructor

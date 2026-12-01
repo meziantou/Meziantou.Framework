@@ -3814,15 +3814,10 @@ public sealed partial class YamlSerializerContextGenerator
                 }
             }
 
-            builder.Append("        if (global::System.Enum.TryParse<").Append(typeName).AppendLine(">(text, ignoreCase: false, out var parsed) || global::System.Enum.TryParse(text, ignoreCase: true, out parsed))");
+            builder.Append("        if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(typeName).AppendLine(">(reader, out var parsed))");
             builder.AppendLine("        {");
             builder.AppendLine("            reader.Read();");
             builder.AppendLine("            return parsed;");
-            builder.AppendLine("        }");
-            builder.AppendLine("        if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64(reader, out var numeric))");
-            builder.AppendLine("        {");
-            builder.AppendLine("            reader.Read();");
-            builder.Append("            return (").Append(typeName).AppendLine(")global::System.Enum.ToObject(typeof(" + typeName + "), numeric);");
             builder.AppendLine("        }");
             builder.AppendLine("        throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidEnumScalar(reader, text);");
             builder.AppendLine("    }");
@@ -4194,12 +4189,32 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        {");
             builder.AppendLine("            throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedMapping(reader);");
             builder.AppendLine("        }");
+            var pairDuplicateKeyHandling = GetDuplicateKeyHandling(sourceGenerationOptions);
+
+            // The unknown entries of a complex number, such as the Magnitude written by older versions, are always skipped
+            var pairUnmappedMemberHandling = string.Equals(pairKeyName, "Key", StringComparison.Ordinal) ? GetUnmappedMemberHandling(sourceGenerationOptions) : "Skip";
+            var checksPairDuplicates = !string.Equals(pairDuplicateKeyHandling, "LastWins", StringComparison.Ordinal);
+            if (pairDuplicateKeyHandling is null || pairUnmappedMemberHandling is null)
+            {
+                builder.AppendLine("        var options = reader.Options;");
+            }
+
+            if (pairUnmappedMemberHandling is null)
+            {
+                builder.AppendLine("        var unmappedMemberHandling = options.UnmappedMemberHandling;");
+            }
+
             builder.AppendLine("        var rootAnchor = reader.Anchor;");
             builder.AppendLine("        var nameComparison = reader.Options.PropertyNameCaseInsensitive ? global::System.StringComparison.OrdinalIgnoreCase : global::System.StringComparison.Ordinal;");
             builder.Append("        var keyName = reader.ConvertName(\"").Append(pairKeyName).AppendLine("\");");
             builder.Append("        var valueName = reader.ConvertName(\"").Append(pairValueName).AppendLine("\");");
             builder.Append("        var pairKey = default(").Append(pairKeyType.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine(");");
             builder.Append("        var pairValue = default(").Append(pairValueType.ToDisplayString(FullyQualifiedTypeFormat)).AppendLine(");");
+            if (checksPairDuplicates)
+            {
+                builder.AppendLine("        var seenEntries = reader.RentKeySet(reader.Options.PropertyNameCaseInsensitive ? global::System.StringComparer.OrdinalIgnoreCase : global::System.StringComparer.Ordinal);");
+            }
+
             builder.AppendLine("        reader.Read();");
             builder.AppendLine("        while (reader.TokenType != global::Meziantou.Framework.Yaml.Serialization.YamlTokenType.EndMapping)");
             builder.AppendLine("        {");
@@ -4209,6 +4224,14 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("            }");
             builder.AppendLine("            var entryName = reader.ScalarValue ?? string.Empty;");
             builder.AppendLine("            reader.Read();");
+            if (checksPairDuplicates)
+            {
+                builder.AppendLine("            if (!seenEntries.Add(entryName)" + (pairDuplicateKeyHandling is null ? " && options.DuplicateKeyHandling != global::Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins" : "") + ")");
+                builder.AppendLine("            {");
+                EmitDuplicateKeyHandlingBeforeValue(builder, pairDuplicateKeyHandling, "entryName", "                ");
+                builder.AppendLine("            }");
+            }
+
             builder.AppendLine("            if (global::System.String.Equals(entryName, keyName, nameComparison))");
             builder.AppendLine("            {");
             EmitReadKnownType(builder, sourceGenerationOptions, pairKeyType, indexByType, "readKey", indent: "                ");
@@ -4221,9 +4244,14 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("            }");
             builder.AppendLine("            else");
             builder.AppendLine("            {");
-            builder.AppendLine("                reader.Skip();");
+            EmitHandleUnmatchedMember(builder, typeSymbol.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(FullyQualifiedTypeFormat), "entryName", pairUnmappedMemberHandling, "                ");
             builder.AppendLine("            }");
             builder.AppendLine("        }");
+            if (checksPairDuplicates)
+            {
+                builder.AppendLine("        reader.ReturnKeySet(seenEntries);");
+            }
+
             builder.AppendLine("        reader.Read();");
             builder.Append("        var result = new ").Append(typeSymbol.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).AppendLine("(pairKey!, pairValue!);");
             builder.AppendLine("        if (rootAnchor is not null) { reader.RegisterAnchor(rootAnchor, result); }");
@@ -4448,12 +4476,12 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("        {");
             builder.AppendLine("            throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedScalar(reader);");
             builder.AppendLine("        }");
-            builder.AppendLine("        if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out var parsed))");
+            builder.AppendLine("        if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<float>(reader, out var parsed))");
             builder.AppendLine("        {");
             builder.AppendLine("            throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidFloatScalar(reader);");
             builder.AppendLine("        }");
             builder.AppendLine("        reader.Read();");
-            builder.AppendLine("        return (float)parsed;");
+            builder.AppendLine("        return parsed;");
             builder.AppendLine("    }");
             return;
         }
@@ -5217,11 +5245,11 @@ public sealed partial class YamlSerializerContextGenerator
             builder.AppendLine("                {");
             builder.AppendLine("                    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedScalar(reader);");
             builder.AppendLine("                }");
-            builder.AppendLine("                if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out var parsedSingle))");
+            builder.AppendLine("                if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<float>(reader, out var parsedSingle))");
             builder.AppendLine("                {");
             builder.AppendLine("                    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidFloatScalar(reader);");
             builder.AppendLine("                }");
-            builder.Append("                ").Append(member.AssignExpression("(float)parsedSingle")).AppendLine(";");
+            builder.Append("                ").Append(member.AssignExpression("parsedSingle")).AppendLine(";");
             builder.AppendLine("                reader.Read();");
             return;
         }
@@ -5368,11 +5396,10 @@ public sealed partial class YamlSerializerContextGenerator
                 builder.AppendLine("                {");
                 builder.AppendLine("                    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowExpectedScalar(reader);");
                 builder.AppendLine("                }");
-                builder.AppendLine("                if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out var parsedHalfDouble))");
+                builder.AppendLine("                if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<global::System.Half>(reader, out var parsedHalf))");
                 builder.AppendLine("                {");
                 builder.AppendLine("                    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidHalfScalar(reader);");
                 builder.AppendLine("                }");
-                builder.AppendLine("                var parsedHalf = (global::System.Half)parsedHalfDouble;");
                 builder.Append("                ").Append(member.AssignExpression("parsedHalf")).AppendLine(";");
                 builder.AppendLine("                reader.Read();");
                 return;
@@ -5420,14 +5447,9 @@ public sealed partial class YamlSerializerContextGenerator
 
             void EmitDefaultEnumRead()
             {
-                builder.Append("                if (global::System.Enum.TryParse<").Append(enumTypeName).AppendLine(">(text, ignoreCase: false, out var parsedEnum) || global::System.Enum.TryParse(text, ignoreCase: true, out parsedEnum))");
+                builder.Append("                if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
                 builder.AppendLine("                {");
                 builder.Append("                    ").Append(member.AssignExpression("parsedEnum")).AppendLine(";");
-                builder.AppendLine("                    reader.Read();");
-                builder.AppendLine("                }");
-                builder.AppendLine("                else if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64(reader, out var numeric))");
-                builder.AppendLine("                {");
-                builder.Append("                    ").Append(member.AssignExpression($"({enumTypeName})global::System.Enum.ToObject(typeof({enumTypeName}), numeric)")).AppendLine(";");
                 builder.AppendLine("                    reader.Read();");
                 builder.AppendLine("                }");
                 builder.AppendLine("                else");
@@ -6512,11 +6534,11 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (typeSymbol.SpecialType == SpecialType.System_Single)
         {
-            builder.Append(indent).Append("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(").Append(spanExpression).AppendLine(", out var parsedSingle))");
+            builder.Append(indent).Append("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<float>(").Append(spanExpression).AppendLine(", out var parsedSingle))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).AppendLine("    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidFloatScalar(reader);");
             builder.Append(indent).AppendLine("}");
-            builder.Append(indent).Append("var ").Append(valueVarName).AppendLine(" = (float)parsedSingle;");
+            builder.Append(indent).Append("var ").Append(valueVarName).AppendLine(" = parsedSingle;");
             return;
         }
 
@@ -6657,12 +6679,11 @@ public sealed partial class YamlSerializerContextGenerator
 
             if (string.Equals(systemType.Name, "Half", StringComparison.Ordinal))
             {
-                // Half is parsed as a double, like YamlHalfConverter, so .inf, .nan, and underscores are accepted.
-                builder.Append(indent).AppendLine("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out var parsedHalfDouble))");
+                // Half is parsed like YamlHalfConverter, so .inf, .nan, and underscores are accepted.
+                builder.Append(indent).AppendLine("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<global::System.Half>(reader, out var parsedHalf))");
                 builder.Append(indent).AppendLine("{");
                 builder.Append(indent).AppendLine("    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidHalfScalar(reader);");
                 builder.Append(indent).AppendLine("}");
-                builder.Append(indent).AppendLine("var parsedHalf = (global::System.Half)parsedHalfDouble;");
                 builder.Append(indent).Append("var ").Append(valueVarName).AppendLine(" = parsedHalf;");
                 return;
             }
@@ -6694,13 +6715,9 @@ public sealed partial class YamlSerializerContextGenerator
             builder.Append(indent).Append("var enumText = ").Append(textExpression).AppendLine(" ?? string.Empty;");
             builder.Append(indent).Append(enumTypeName).Append(' ').Append(valueVarName).AppendLine(";");
             EmitEnumCustomNameReadConditions(builder, named, "enumText", valueVarName, indent);
-            builder.Append(indent).Append("if (global::System.Enum.TryParse<").Append(enumTypeName).AppendLine(">(enumText, ignoreCase: false, out var parsedEnum) || global::System.Enum.TryParse(enumText, ignoreCase: true, out parsedEnum))");
+            builder.Append(indent).Append("if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).Append("    ").Append(valueVarName).AppendLine(" = parsedEnum;");
-            builder.Append(indent).AppendLine("}");
-            builder.Append(indent).AppendLine("else if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64(reader, out var numeric))");
-            builder.Append(indent).AppendLine("{");
-            builder.Append(indent).Append("    ").Append(valueVarName).Append(" = (").Append(enumTypeName).AppendLine(")global::System.Enum.ToObject(typeof(" + enumTypeName + "), numeric);");
             builder.Append(indent).AppendLine("}");
             builder.Append(indent).AppendLine("else");
             builder.Append(indent).AppendLine("{");
@@ -6848,11 +6865,11 @@ public sealed partial class YamlSerializerContextGenerator
 
         if (typeSymbol.SpecialType == SpecialType.System_Single)
         {
-            builder.Append(indent).Append("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(").Append(spanExpression).AppendLine(", out var parsedSingle))");
+            builder.Append(indent).Append("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<float>(").Append(spanExpression).AppendLine(", out var parsedSingle))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).AppendLine("    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidFloatScalar(reader);");
             builder.Append(indent).AppendLine("}");
-            builder.Append(indent).Append(targetExpression).AppendLine(" = (float)parsedSingle;");
+            builder.Append(indent).Append(targetExpression).AppendLine(" = parsedSingle;");
             return;
         }
 
@@ -6993,12 +7010,11 @@ public sealed partial class YamlSerializerContextGenerator
 
             if (string.Equals(systemType.Name, "Half", StringComparison.Ordinal))
             {
-                // Half is parsed as a double, like YamlHalfConverter, so .inf, .nan, and underscores are accepted.
-                builder.Append(indent).AppendLine("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseDouble(reader, out var parsedHalfDouble))");
+                // Half is parsed like YamlHalfConverter, so .inf, .nan, and underscores are accepted.
+                builder.Append(indent).AppendLine("if (!global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseIeee754<global::System.Half>(reader, out var parsedHalf))");
                 builder.Append(indent).AppendLine("{");
                 builder.Append(indent).AppendLine("    throw global::Meziantou.Framework.Yaml.Serialization.YamlThrowHelper.ThrowInvalidHalfScalar(reader);");
                 builder.Append(indent).AppendLine("}");
-                builder.Append(indent).AppendLine("var parsedHalf = (global::System.Half)parsedHalfDouble;");
                 builder.Append(indent).Append(targetExpression).AppendLine(" = parsedHalf;");
                 return;
             }
@@ -7029,13 +7045,9 @@ public sealed partial class YamlSerializerContextGenerator
             var enumTypeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             builder.Append(indent).Append("var enumText = ").Append(textExpression).AppendLine(" ?? string.Empty;");
             EmitEnumCustomNameReadConditions(builder, named, "enumText", targetExpression, indent);
-            builder.Append(indent).Append("if (global::System.Enum.TryParse<").Append(enumTypeName).AppendLine(">(enumText, ignoreCase: false, out var parsedEnum) || global::System.Enum.TryParse(enumText, ignoreCase: true, out parsedEnum))");
+            builder.Append(indent).Append("if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseEnum<").Append(enumTypeName).AppendLine(">(reader, out var parsedEnum))");
             builder.Append(indent).AppendLine("{");
             builder.Append(indent).Append("    ").Append(targetExpression).AppendLine(" = parsedEnum;");
-            builder.Append(indent).AppendLine("}");
-            builder.Append(indent).AppendLine("else if (global::Meziantou.Framework.Yaml.Serialization.YamlScalar.TryParseInt64(reader, out var numeric))");
-            builder.Append(indent).AppendLine("{");
-            builder.Append(indent).Append("    ").Append(targetExpression).Append(" = (").Append(enumTypeName).AppendLine(")global::System.Enum.ToObject(typeof(" + enumTypeName + "), numeric);");
             builder.Append(indent).AppendLine("}");
             builder.Append(indent).AppendLine("else");
             builder.Append(indent).AppendLine("{");

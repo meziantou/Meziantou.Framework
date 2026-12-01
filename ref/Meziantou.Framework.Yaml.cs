@@ -1230,6 +1230,7 @@ namespace Meziantou.Framework.Yaml.Serialization
     {
         public static bool IsNull(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static bool IsNull(System.ReadOnlySpan<char> value) => throw null;
+        public static bool IsNumberOrNumberInString(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static object? ResolveObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public static bool TryParseBigInteger(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.Numerics.BigInteger result) => throw null;
         public static bool TryParseBool(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out bool result) => throw null;
@@ -1241,10 +1242,9 @@ namespace Meziantou.Framework.Yaml.Serialization
         public static bool TryParseDecimal(System.ReadOnlySpan<char> value, out decimal result) => throw null;
         public static bool TryParseDouble(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out double result) => throw null;
         public static bool TryParseDouble(System.ReadOnlySpan<char> value, out double result) => throw null;
-        #if NET11_0
+        public static bool TryParseEnum<TEnum>(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out TEnum result) where TEnum : struct, System.Enum => throw null;
         public static bool TryParseIeee754<T>(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out T result) where T : struct, System.Numerics.IFloatingPointIeee754<T> => throw null;
         public static bool TryParseIeee754<T>(System.ReadOnlySpan<char> value, out T result) where T : struct, System.Numerics.IFloatingPointIeee754<T> => throw null;
-        #endif
         public static bool TryParseInt128(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out System.Int128 result) => throw null;
         public static bool TryParseInt32(Meziantou.Framework.Yaml.Serialization.YamlReader reader, out int result) => throw null;
         public static bool TryParseInt32(System.ReadOnlySpan<char> value, out int result) => throw null;

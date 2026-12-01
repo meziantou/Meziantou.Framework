@@ -5,7 +5,7 @@ description: Decide what happens with unknown, missing and duplicate keys, fill 
 
 ## Unknown keys
 
-A key that matches no member is skipped. To reject it, which catches typos in configuration files, set
+A key that matches no member, or no entry of a `KeyValuePair<,>`, is skipped. To reject it, which catches typos in configuration files, set
 [UnmappedMemberHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.UnmappedMemberHandling) to [Disallow](cref:Meziantou.Framework.Yaml.YamlUnmappedMemberHandling.Disallow):
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/Serialization/YamlSerializerApiTests.cs;region=YamlSerializerOptions_With;format=md-fenced-code-block;dedent=true -->
@@ -38,7 +38,7 @@ constructors and for how `null` values are handled.
 
 ## Duplicate keys
 
-A mapping that contains the same key twice throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) to
+A mapping, whether it is an object, a dictionary or a pair, that contains the same key twice throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). Set [DuplicateKeyHandling](cref:Meziantou.Framework.Yaml.YamlSerializerOptions.DuplicateKeyHandling) to
 [YamlDuplicateKeyHandling.LastWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.LastWins) or [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins) to accept it and keep one of the values.
 With [FirstWins](cref:Meziantou.Framework.Yaml.YamlDuplicateKeyHandling.FirstWins), the value of a duplicate key is skipped without being read, so it does not have to be valid for
 the type of the value. When a dictionary is [filled](#fill-existing-collections), the keys it already holds are not
@@ -46,12 +46,14 @@ duplicates: their values are replaced.
 
 ## Numbers in strings
 
-A quoted number, such as `"8080"`, is read into a numeric member like a plain one. [\[YamlNumberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNumberHandlingAttribute) changes how
+A quoted number, such as `"8080"`, is read into a numeric member like a plain one, unless
+[UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set. [\[YamlNumberHandling\]](cref:Meziantou.Framework.Yaml.Serialization.YamlNumberHandlingAttribute) changes how
 numbers are handled for a member or a type:
 
 - [AllowNamedFloatingPointLiterals](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowNamedFloatingPointLiterals) reads and writes the special values of the floating-point types as the quoted
   `"NaN"`, `"Infinity"` and `"-Infinity"`, instead of the YAML `.nan`, `.inf` and `-.inf`.
-- [AllowReadingFromString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowReadingFromString) also lets a quoted number select a numeric case of a [C# union](09-Unions.md#numbers-in-strings).
+- [AllowReadingFromString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.AllowReadingFromString) reads a quoted number, or a number tagged with `!!str`, when
+  [UseSchema](11-Schemas.md#apply-a-schema-when-reading) is set, which makes it a string. It also lets a quoted number select a numeric case of a [C# union](09-Unions.md#numbers-in-strings).
 - [WriteAsString](cref:Meziantou.Framework.Yaml.YamlNumberHandling.WriteAsString) writes the numbers quoted: see [Numbers as strings](05-OutputFormat.md#numbers-as-strings).
 
 ## Fill existing collections

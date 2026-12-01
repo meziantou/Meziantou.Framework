@@ -227,8 +227,7 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
 
     bool ICollection<KeyValuePair<YamlNode, YamlNode?>>.Contains(KeyValuePair<YamlNode, YamlNode?> item)
     {
-        var index = IndexOfKey(item.Key);
-        return index >= 0 && EqualityComparer<YamlNode?>.Default.Equals(_values[index], item.Value);
+        return IndexOf(item) >= 0;
     }
 
     void ICollection<KeyValuePair<YamlNode, YamlNode?>>.CopyTo(KeyValuePair<YamlNode, YamlNode?>[] array, int arrayIndex)
@@ -250,7 +249,12 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     bool ICollection<KeyValuePair<YamlNode, YamlNode?>>.Remove(KeyValuePair<YamlNode, YamlNode?> item)
     {
         OnChanging();
-        return Remove(item.Key);
+        var index = IndexOf(item);
+        if (index < 0)
+            return false;
+
+        RemoveAt(index);
+        return true;
     }
 
     /// <summary>Gets count.</summary>
@@ -499,10 +503,11 @@ public class YamlMapping : YamlContainer, IDictionary<YamlNode, YamlNode?>, ILis
     /// </remarks>
     public ICollection<YamlNode?> Values => _valuesView ??= _values.AsReadOnly();
 
-    /// <summary>Gets the zero-based index of the specified item.</summary>
+    /// <summary>Gets the zero-based index of the entry that has the key and the value of the specified item, or -1 when there is none.</summary>
     public int IndexOf(KeyValuePair<YamlNode, YamlNode?> item)
     {
-        return IndexOfKey(item.Key);
+        var index = IndexOfKey(item.Key);
+        return index >= 0 && EqualityComparer<YamlNode?>.Default.Equals(_values[index], item.Value) ? index : -1;
     }
 
     /// <summary>Inserts an item at the specified index.</summary>

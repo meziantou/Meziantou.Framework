@@ -38,17 +38,10 @@ internal sealed class YamlEnumConverter<TEnum> : YamlConverter<TEnum>, IYamlEnum
             return mapped;
         }
 
-        // The names of two members can differ by their case only
-        if (Enum.TryParse<TEnum>(text, ignoreCase: false, out var parsed) || Enum.TryParse(text, ignoreCase: true, out parsed))
+        if (YamlScalar.TryParseEnum<TEnum>(reader, out var parsed))
         {
             reader.Read();
             return parsed;
-        }
-
-        if (YamlScalar.TryParseInt64(reader, out var numeric))
-        {
-            reader.Read();
-            return (TEnum)Enum.ToObject(typeof(TEnum), numeric);
         }
 
         throw YamlThrowHelper.ThrowInvalidEnumScalar(reader, text);

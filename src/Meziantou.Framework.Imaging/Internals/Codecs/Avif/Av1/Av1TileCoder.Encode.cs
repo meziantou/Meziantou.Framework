@@ -13,8 +13,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// A candidate is evaluated by encoding it for real: its blocks are predicted from the reconstructed samples of the frame,
 /// their residual is transformed and quantized, their coefficients are costed with the contexts a decoder would have, and
-/// the blocks are reconstructed with the reconstruction process of the decoder. The state of the frame after a candidate is
-/// therefore the state after the same blocks in a decoder.
+/// the blocks are reconstructed with the reconstruction process of the decoder (a lossless transform block is reconstructed
+/// as its source, which is copied instead). The state of the frame after a candidate is therefore the state after the same
+/// blocks in a decoder.
 /// </para>
 /// <para>
 /// The distributions are not adapted during the search of a superblock: every candidate is costed with the distributions
@@ -647,7 +648,7 @@ internal ref partial struct Av1TileCoder
         var sink = _sink;
         _sink = SymbolSink.Cost;
         _rate = 0;
-        ReplayBlock(r, c, search.SubSize);
+        ReplayBlock(r, c, search.SubSize, coefficientRate);
         var cost = _decisions.GetCost(distortion, _rate);
         if (!isSkipped && !_lossless)
         {
@@ -868,6 +869,7 @@ internal ref partial struct Av1TileCoder
 
         var bestLength = luma.BestLength;
         var distortion = luma.BestDistortion;
+        var coefficientRate = luma.BestCoefficientRate;
         long bestCost;
         bool bestHasCoefficients;
         bool lastIsBest;
@@ -884,6 +886,7 @@ internal ref partial struct Av1TileCoder
             var bestAlphaV = 0;
             var bestPaletteSize = 0;
             long bestDistortion = 0;
+            long bestCoefficientRate = 0;
             bestHasCoefficients = false;
             lastIsBest = false;
             _uvMode = Av1Constants.DcPred;
@@ -930,6 +933,7 @@ internal ref partial struct Av1TileCoder
                     WritePaletteTokens(ChromaPalette);
                 }
 
+                var rate = _rate;
                 Residual(ResidualOperation.Search, planeMask: 0b010);
                 var candidateULength = _recordPosition - candidateStart;
                 Residual(ResidualOperation.Search, planeMask: 0b100);
@@ -942,6 +946,7 @@ internal ref partial struct Av1TileCoder
                     bestAlphaV = _cflAlphaV;
                     bestPaletteSize = _paletteSizeUv;
                     bestDistortion = _distortion;
+                    bestCoefficientRate = _rate - rate;
                     bestHasCoefficients = _hasCoefficients;
                     uLength = candidateULength;
                     chromaLength = _recordPosition - candidateStart;
@@ -963,6 +968,7 @@ internal ref partial struct Av1TileCoder
             _cflAlphaV = bestAlphaV;
             _paletteSizeUv = bestPaletteSize;
             distortion += bestDistortion;
+            coefficientRate += bestCoefficientRate;
             hasCoefficients |= bestHasCoefficients;
             if (!lastIsBest)
                 CopyPixels(pixels, r, c, bw4, bh4, planeMask: 0b110, save: false);
@@ -999,7 +1005,7 @@ internal ref partial struct Av1TileCoder
         var sink = _sink;
         _sink = SymbolSink.Cost;
         _rate = 0;
-        ReplayBlock(r, c, subSize);
+        ReplayBlock(r, c, subSize, coefficientRate);
         _sink = sink;
         Debug.Assert(_recordPosition == end);
 
@@ -1026,6 +1032,7 @@ internal ref partial struct Av1TileCoder
         public int BestPaletteSize;
         public int BestLength;
         public long BestDistortion;
+        public long BestCoefficientRate;
         public bool BestHasCoefficients;
         public bool LastIsBest;
     }
@@ -1057,6 +1064,7 @@ internal ref partial struct Av1TileCoder
 
         WriteFilterIntraModeInfo();
         WriteBlockTxSize();
+        var rate = _rate;
         Residual(ResidualOperation.Search, planeMask: 0b001);
         var cost = _decisions.GetCost(_distortion, _rate);
         if (cost >= search.BestCost)
@@ -1069,6 +1077,7 @@ internal ref partial struct Av1TileCoder
         search.BestMode = mode;
         search.BestAngle = angleDelta;
         search.BestDistortion = _distortion;
+        search.BestCoefficientRate = _rate - rate;
         search.BestFilterIntra = filterIntraMode;
         search.BestTxSize = txSize;
         search.BestPaletteSize = paletteSize;
@@ -1381,8 +1390,9 @@ internal ref partial struct Av1TileCoder
     }
 
     // Writes the recorded block at (r, c): section 5.11.5 "Decode block syntax" from the variables of the record. The
-    // prediction and the reconstruction are not done again
-    private void ReplayBlock(int r, int c, int subSize)
+    // prediction and the reconstruction are not done again. When the rate of the coefficients is known (the search of the
+    // block costed them with the same contexts), it is added instead of costing them again
+    private void ReplayBlock(int r, int c, int subSize, long coefficientRate = -1)
     {
         var start = _recordPosition;
         var record = _workspace!.Records.Slice(start, RecordHeaderLength);
@@ -1436,7 +1446,20 @@ internal ref partial struct Av1TileCoder
             ResetBlockContext(bw4, bh4);
 
         StoreBlock(bw4, bh4);
-        Residual(ResidualOperation.Replay, planeMask: 0b111);
+        if (coefficientRate >= 0)
+        {
+            var sink = _sink;
+            _sink = SymbolSink.None;
+            Residual(ResidualOperation.Replay, planeMask: 0b111);
+            _sink = sink;
+            if (!_skip)
+                _rate += coefficientRate;
+        }
+        else
+        {
+            Residual(ResidualOperation.Replay, planeMask: 0b111);
+        }
+
         _recordPosition = start + length;
     }
 
@@ -1715,7 +1738,17 @@ internal ref partial struct Av1TileCoder
         if (eob > 0)
         {
             _hasCoefficients = true;
-            Reconstruct(samples, stride, plane, startX, startY, txSz, eob);
+            if (_lossless)
+            {
+                // The reconstruction of a lossless transform block is its source: the inverse Walsh-Hadamard transform undoes
+                // the forward one exactly, and the coefficients of samples of any bit depth are in the range that the
+                // dequantization and the inverse transform do not clamp
+                Av1EncoderKernels.Copy4x4(source[((startY * sourceStride) + startX)..], sourceStride, samples[((startY * stride) + startX)..], stride);
+            }
+            else
+            {
+                Reconstruct(samples, stride, plane, startX, startY, txSz, eob);
+            }
         }
 
         if (!_lossless)

@@ -363,6 +363,15 @@ internal static class Av1EncoderKernels
         }
     }
 
+    /// <summary>Copies a block of 4x4 samples.</summary>
+    public static void Copy4x4(ReadOnlySpan<ushort> source, int sourceStride, Span<ushort> destination, int destinationStride)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Vector64.Create(source.Slice(i * sourceStride, 4)).CopyTo(destination.Slice(i * destinationStride, 4));
+        }
+    }
+
     /// <summary>Writes the differences <paramref name="left"/> - <paramref name="right"/> of two rows of samples.</summary>
     public static void Subtract(ReadOnlySpan<ushort> left, ReadOnlySpan<ushort> right, Span<int> difference)
     {

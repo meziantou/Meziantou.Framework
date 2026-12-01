@@ -9535,6 +9535,45 @@ public sealed class VectorizedKernelTests
         };
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1LosslessInverseTransformMatchesTheScalarReference(int bitDepth)
+    {
+        // The coefficients of the dequantized range (small, sparse, a DC alone, the extremes), the values around the clamps of
+        // the columns, and any 32-bit values
+        var random = new Random(bitDepth * 11);
+        var limit = 1 << (7 + bitDepth);
+        var clamp = 1 << (Math.Max(bitDepth + 6, 16) - 1);
+        var dequant = new int[16];
+        var expected = new int[16];
+        var actual = new int[16];
+        for (var round = 0; round < 4000; round++)
+        {
+            for (var i = 0; i < dequant.Length; i++)
+            {
+                dequant[i] = (round % 8) switch
+                {
+                    0 => random.Next(-300, 301),
+                    1 => random.Next(6) == 0 ? random.Next(-limit, limit) : 0,
+                    2 => i is 0 ? random.Next(-limit, limit) : 0,
+                    3 => random.Next(2) == 0 ? -limit : limit - 1,
+                    4 => random.Next(int.MinValue, int.MaxValue),
+                    5 => i % 4 is 0 ? (4 * random.Next(-2, 3) * clamp) + random.Next(-8, 9) : 0,
+                    6 => 0,
+                    _ => i < 4 ? random.Next(-limit, limit) : 0,
+                };
+            }
+
+            Av1InverseTransform.TransformScalar(dequant, expected, Av1Constants.Tx4x4, Av1Constants.DctDct, lossless: true, bitDepth);
+            actual.AsSpan().Fill(12345);
+            Av1InverseTransform.Transform(dequant, actual, Av1Constants.Tx4x4, Av1Constants.DctDct, lossless: true, bitDepth);
+            Assert.Equal(expected, actual);
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void Av1ForwardTransformMatchesTheScalarReference()
@@ -9880,6 +9919,19 @@ public sealed class VectorizedKernelTests
                         Av1EncoderKernels.SumOfAbsoluteDifferencesAndCopyScalar(left, leftStride, expectedCopy, rightStride, width, height),
                         Av1EncoderKernels.SumOfAbsoluteDifferencesAndCopy(left, leftStride, actualCopy, rightStride, width, height));
                     Assert.Equal(expectedCopy, actualCopy);
+
+                    if (width >= 4 && height >= 4)
+                    {
+                        var block = right.ToArray();
+                        for (var i = 0; i < 4; i++)
+                        {
+                            left.AsSpan(i * leftStride, 4).CopyTo(block.AsSpan(i * rightStride));
+                        }
+
+                        var actualBlock = right.ToArray();
+                        Av1EncoderKernels.Copy4x4(left, leftStride, actualBlock, rightStride);
+                        Assert.Equal(block, actualBlock);
+                    }
                 }
             }
         }

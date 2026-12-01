@@ -335,6 +335,29 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void HitTesting_UseReferenceCycleThroughGroups()
+    {
+        // a contains u2, whose target u1 references a
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><g id=a><rect id=r width=20 height=20 /><use id=u2 href='#u1' /></g><use id=u1 href='#a' x=50 /></svg>");
+        Assert.Same(document.GetElementById("s"), document.ElementFromPoint(190, 190));
+        Assert.Same(document.GetElementById("r"), document.ElementFromPoint(5, 5));
+        Assert.Same(document.GetElementById("u1"), document.ElementFromPoint(55, 5));
+    }
+
+    [Fact]
+    public void HitTesting_DeeplyNestedGroups()
+    {
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'></svg>");
+        var parent = document.GetElementById("s")!;
+        for (var i = 0; i < 5000; i++)
+        {
+            parent = (Element)parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "g"));
+        }
+
+        Assert.Same(document.GetElementById("s"), document.ElementFromPoint(5, 5));
+    }
+
+    [Fact]
     public void SvgDocument_HitTestingAndCtm()
     {
         var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, Viewport = new ViewportOptions { Width = 800, Height = 600 } });

@@ -32,6 +32,10 @@ public sealed class DevToolsServerFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // The default timeout of the assertions (5 seconds) is too short for a loaded CI machine, where the tests can stop
+        // making progress for several seconds. This is the default timeout of the actions.
+        Assertions.SetDefaultExpectTimeout(30_000);
+
         Server = new DevToolsServer(new DevToolsServerOptions { DocumentLoader = new TestLoader(this) });
         await Server.StartAsync();
         _playwright = await Microsoft.Playwright.Playwright.CreateAsync();

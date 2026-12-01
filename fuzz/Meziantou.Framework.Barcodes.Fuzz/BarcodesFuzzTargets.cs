@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Barcodes.Internal;
@@ -431,6 +432,12 @@ public static class BarcodesFuzzTargets
     {
         var kind = FuzzInput.ReadByte(ref data);
         var options = FuzzInput.ReadByte(ref data);
+        if (kind % 8 == 7)
+        {
+            CheckGeolocation(data);
+            return;
+        }
+
         var fields = new List<string>();
         while (!data.IsEmpty && fields.Count < 8)
         {
@@ -443,7 +450,7 @@ public static class BarcodesFuzzTargets
         string payload;
         try
         {
-            switch (kind % 6)
+            switch (kind % 8)
             {
                 case 0:
                     var ssid = Field(0);
@@ -476,12 +483,28 @@ public static class BarcodesFuzzTargets
 
                 case 4:
                     payload = QRCodePayload.VCard(Field(0), OptionalField(1), OptionalField(2), OptionalField(3), OptionalField(4), OptionalField(5), OptionalField(6), OptionalField(7));
+                    CheckVCard(payload, Field(0), OptionalField(1), OptionalField(2), OptionalField(3), OptionalField(4), OptionalField(5), OptionalField(6), OptionalField(7));
                     break;
 
-                default:
+                case 5:
                     payload = QRCodePayload.Phone(Field(0));
                     FuzzAssert.True(payload.StartsWith("tel:", StringComparison.Ordinal), "A phone payload starts with tel:");
                     FuzzAssert.Equal(ReplaceLoneSurrogates(Field(0)), Uri.UnescapeDataString(payload["tel:".Length..]), "The phone number");
+                    break;
+
+                default:
+                    var start = new DateTime(2025, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+                    payload = QRCodePayload.CalendarEvent(Field(0), start, start.AddHours(1), OptionalField(1), OptionalField(2));
+                    CheckContentLines(payload,
+                    [
+                        ("BEGIN:", ["VEVENT"]),
+                        ("SUMMARY:", [Field(0)]),
+                        ("DTSTART:", ["20250101T090000Z"]),
+                        ("DTEND:", ["20250101T100000Z"]),
+                        ("LOCATION:", OptionalField(1) is { } location ? [location] : null),
+                        ("DESCRIPTION:", OptionalField(2) is { } description ? [description] : null),
+                        ("END:", ["VEVENT"]),
+                    ]);
                     break;
             }
         }
@@ -1489,6 +1512,143 @@ public static class BarcodesFuzzTargets
         FuzzAssert.Equal(body is null ? null : ReplaceLoneSurrogates(body), parameters.GetValueOrDefault("body"), "The body");
     }
 
+    private static void CheckVCard(string payload, string lastName, string? firstName, string? phone, string? email, string? organization, string? title, string? url, string? address)
+    {
+        CheckContentLines(payload,
+        [
+            ("BEGIN:", ["VCARD"]),
+            ("VERSION:", ["3.0"]),
+            ("N:", [lastName, firstName ?? "", "", "", ""]),
+            ("FN:", [firstName is null ? lastName : firstName + " " + lastName]),
+            ("TEL:", phone is null ? null : [phone]),
+            ("EMAIL:", email is null ? null : [email]),
+            ("ORG:", organization is null ? null : [organization]),
+            ("TITLE:", title is null ? null : [title]),
+            ("URL:", url is null ? null : [url]),
+            ("ADR:", address is null ? null : ["", "", address, "", "", "", ""]),
+            ("END:", ["VCARD"]),
+        ]);
+    }
+
+    // The content lines of a vCard or an event: their components are separated by ';', and '\' escapes the next character
+    private static void CheckContentLines(string payload, (string Name, string[]? Components)[] properties)
+    {
+        var lines = payload.Split("\r\n");
+        var lineIndex = 0;
+        foreach (var (name, components) in properties)
+        {
+            if (components is null)
+                continue;
+
+            FuzzAssert.True(lineIndex < lines.Length, $"The line {name} is missing");
+            var line = lines[lineIndex++];
+            FuzzAssert.True(line.StartsWith(name, StringComparison.Ordinal), $"The line {line} is not {name}");
+            FuzzAssert.False(line.AsSpan().ContainsAny('\r', '\n'), $"The line {name} contains a line ending");
+
+            var value = line[name.Length..];
+            if (name == "URL:")
+            {
+                CheckVCardUrl(value, components[0]);
+                continue;
+            }
+
+            var actual = new List<string>();
+            var current = new System.Text.StringBuilder();
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c == '\\')
+                {
+                    i++;
+                    FuzzAssert.True(i < value.Length, $"The line {name} ends with an escape");
+                    current.Append(value[i] == 'n' ? '\n' : value[i]);
+                }
+                else if (c == ';')
+                {
+                    actual.Add(current.ToString());
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+
+            actual.Add(current.ToString());
+            FuzzAssert.Equal(components.Length, actual.Count, $"The number of components of {name}");
+            for (var i = 0; i < components.Length; i++)
+            {
+                var expected = components[i].Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                FuzzAssert.Equal(expected, actual[i], $"The component {i} of {name}");
+            }
+        }
+
+        FuzzAssert.Equal(lineIndex, lines.Length, "The number of lines");
+    }
+
+    private static void CheckVCardUrl(string value, string url)
+    {
+        FuzzAssert.False(value.Contains('\\', StringComparison.Ordinal) || value.Any(char.IsControl), "The URL contains a character that a URI does not allow");
+
+        // The percent-encoded characters of the URL itself would be decoded too
+        if (!url.Contains('%', StringComparison.Ordinal))
+        {
+            FuzzAssert.Equal(url, Uri.UnescapeDataString(value), "The URL");
+        }
+
+        if (!url.Contains('\\', StringComparison.Ordinal) && !url.Any(char.IsControl))
+        {
+            FuzzAssert.Equal(url, value, "The URL without characters to encode");
+        }
+    }
+
+    private static void CheckGeolocation(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 2 * sizeof(double))
+            return;
+
+        var latitude = BinaryPrimitives.ReadDoubleLittleEndian(data);
+        var longitude = BinaryPrimitives.ReadDoubleLittleEndian(data[sizeof(double)..]);
+        var isValid = Math.Abs(latitude) <= 90 && Math.Abs(longitude) <= 180;
+        string payload;
+        try
+        {
+            payload = QRCodePayload.Geolocation(latitude, longitude);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            FuzzAssert.False(isValid, "Valid coordinates are rejected");
+            return;
+        }
+
+        FuzzAssert.True(isValid, "Invalid coordinates are accepted");
+        FuzzAssert.True(payload.StartsWith("geo:", StringComparison.Ordinal), "A geolocation payload starts with geo:");
+        var coordinates = payload["geo:".Length..].Split(',');
+        FuzzAssert.Equal(2, coordinates.Length, "The number of coordinates");
+        CheckCoordinate(coordinates[0], latitude);
+        CheckCoordinate(coordinates[1], longitude);
+        TryCreateQRCode(QRCodeType.Standard, payload, ErrorCorrectionLevel.L, out _);
+
+        static void CheckCoordinate(string text, double value)
+        {
+            // RFC 5870: num = [ "-" ] 1*DIGIT [ "." 1*DIGIT ]
+            var number = text is ['-', ..] ? text[1..] : text;
+            var parts = number.Split('.');
+            FuzzAssert.True(parts.Length <= 2 && parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit)), $"The coordinate {text} is not a decimal number");
+
+            // The 17 digits of a double fit in the 28 decimal places when the value is large enough
+            var parsed = double.Parse(text, CultureInfo.InvariantCulture);
+            if (Math.Abs(value) >= 1e-11)
+            {
+                FuzzAssert.Equal(value, parsed, "The coordinate");
+            }
+            else
+            {
+                FuzzAssert.True(Math.Abs(value - parsed) <= 1e-28, $"The coordinate {text} is too far from the value");
+            }
+        }
+    }
+
     // Percent-encoding goes through UTF-8, where a lone surrogate becomes U+FFFD, as it does in the byte mode of a QR code
     internal static string ReplaceLoneSurrogates(string value)
     {
@@ -1552,8 +1712,30 @@ public static class BarcodesFuzzTargets
             ["a@b.com?bcc=c@d.com", "Hi"],
             ["+1234567890", "Hello!"],
             ["Doe", "John", "+1234567890", "john@example.com", "Contoso", "Engineer", "https://example.com", "1 Main St"],
+            ["van der Berg; Jr", "Jan", "+1234567890", "a@b.com\r\nTEL:+19999999999", "A, B", "Engineer", "https://example.com/path;param=1,2", "First\rSecond"],
+            ["First\rSecond", "First\r\r\nSecond\r", "First\n\rSecond", "", "", "", "https://example.com/a\\b\r\nTEL:+1"],
         ];
-        for (var kind = 0; kind < 6; kind++)
+        (double Latitude, double Longitude)[] coordinates =
+        [
+            (48.8566, 2.3522),
+            (-33.8688, 151.2093),
+            (0.0000001, 0),
+            (-0.0, double.Epsilon),
+            (90, -180),
+            (double.NaN, 181),
+            (double.PositiveInfinity, double.NegativeInfinity),
+        ];
+
+        for (var index = 0; index < coordinates.Length; index++)
+        {
+            var data = new byte[2 + (2 * sizeof(double))];
+            data[0] = 7;
+            BinaryPrimitives.WriteDoubleLittleEndian(data.AsSpan(2), coordinates[index].Latitude);
+            BinaryPrimitives.WriteDoubleLittleEndian(data.AsSpan(2 + sizeof(double)), coordinates[index].Longitude);
+            yield return new FuzzSeed($"payload-geolocation-{index}", data);
+        }
+
+        for (var kind = 0; kind < 7; kind++)
         {
             foreach (var (values, index) in fields.Select((values, index) => (values, index)))
             {

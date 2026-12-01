@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IsBrowserCompatible>false</IsBrowserCompatible>
-    <Version>1.1.17</Version>
+    <Version>1.1.18</Version>
     <Description>Manage temporary containers for integration tests using the Docker Engine API, or the docker, podman, apple/container, or wslc CLI.</Description>
     <PackageTags>docker, podman, containers, integration-tests, testing</PackageTags>
   </PropertyGroup>

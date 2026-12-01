@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Geo</RootNamespace>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <Description>Geographic features and geometries, geometry operations (repair, clip, simplify, union, intersection, difference, distance, buffer, convex hull), map projections, and readers and writers for GeoJSON, GeoJSON sequences, TopoJSON, WKT, WKB, KML, KMZ, GPX, Shapefile and FlatGeobuf, and readers for FIT and TCX, with no dependency outside .NET.</Description>
     <PackageTags>geo;gis;geojson;topojson;wkt;wkb;kml;kmz;gpx;fit;tcx;geojsonl;shapefile;flatgeobuf;map;projection;mercator;clip;simplify;make-valid</PackageTags>
 

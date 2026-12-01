@@ -17,6 +17,9 @@ public static partial class PublicSuffixList
     // A fully-qualified domain name can contain at most 253 characters
     private const int MaxDomainLength = 253;
 
+    // The ASCII form of a label can contain at most 63 characters
+    private const int MaxLabelLength = 63;
+
     private static readonly IdnMapping IdnMapping = new();
     private static readonly FrozenDictionary<string, PublicSuffixRuleFlags> Rules = LoadRules();
     private static readonly FrozenDictionary<string, PublicSuffixRuleFlags>.AlternateLookup<ReadOnlySpan<char>> RulesLookup = Rules.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -103,6 +106,9 @@ public static partial class PublicSuffixList
 
         Span<int> asciiLabelStarts = stackalloc int[MaxLabelCount];
         if (!TryGetAsciiForm(normalized, labelStarts[..labelCount], asciiLabelStarts, out var ascii))
+            return false;
+
+        if (!AreLabelLengthsValid(ascii, asciiLabelStarts[..labelCount]))
             return false;
 
         var suffixIndex = FindPublicSuffixIndex(ascii, asciiLabelStarts[..labelCount], sources, out var source);
@@ -258,6 +264,19 @@ public static partial class PublicSuffixList
         }
 
         return count;
+    }
+
+    private static bool AreLabelLengthsValid(string ascii, ReadOnlySpan<int> labelStarts)
+    {
+        for (var i = 0; i < labelStarts.Length; i++)
+        {
+            // The label ends before the dot that precedes the next label
+            var end = i + 1 < labelStarts.Length ? labelStarts[i + 1] - 1 : ascii.Length;
+            if (end - labelStarts[i] > MaxLabelLength)
+                return false;
+        }
+
+        return true;
     }
 
     // Non-ASCII characters are validated by the punycode conversion

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Encodings.Web;
 using Meziantou.Framework;
 using Meziantou.Framework.Fuzzing;
 using Microsoft.Extensions.Primitives;
@@ -47,6 +48,35 @@ public static partial class UriFuzzTargets
         CheckUri(QueryStringUtilities.SetQueryString(uri, parsed), prefix, fragment, Group(written), "Writing the parsed parameters");
         CheckUri(QueryStringUtilities.AddQueryString(uri, parameters.Select(parameter => (parameter.Name, (string?)parameter.Value))), prefix, fragment, Group([.. original, .. Scalar(parameters)]), "AddQueryString");
         CheckUri(QueryStringUtilities.SetQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, (string?)parameter.Value))), prefix, fragment, Group(Scalar(parameters)), "SetQueryString");
+
+        // The supplied values of a name replace the ones of the URI, whatever the overload
+        var supplied = new QueryStringParameterCollection();
+        foreach (var (name, value) in parameters)
+        {
+            supplied.Append(name, value);
+        }
+
+        var replaced = new QueryStringParameterCollection();
+        foreach (var (name, values) in parsed.Concat(supplied))
+        {
+            replaced.Set(name, values);
+        }
+
+        var expectedReplaced = Group(Scalar(Flatten(replaced)));
+        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, (string?)parameter.Value))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(string tuples)");
+        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => (parameter.Name, new StringValues(parameter.Value)))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(StringValues tuples)");
+        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, (string?)parameter.Value))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(string pairs)");
+        CheckUri(QueryStringUtilities.AddOrReplaceQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, new StringValues(parameter.Value)))), prefix, fragment, expectedReplaced, "AddOrReplaceQueryString(StringValues pairs)");
+
+        // A name is decoded the same way with and without '='
+        foreach (var (name, _) in parameters)
+        {
+            if (name.Length is 0)
+                continue;
+
+            var encodedName = UrlEncoder.Default.Encode(name);
+            FuzzAssert.Equal(Format(QueryStringUtilities.ParseQuery(encodedName + "=")), Format(QueryStringUtilities.ParseQuery(encodedName)), "A name without '=' is decoded differently");
+        }
 
         if (parameters.Count > 0)
         {
@@ -204,6 +234,9 @@ public static partial class UriFuzzTargets
         yield return new FuzzSeed("empty", Array.Empty<byte>());
         yield return new FuzzSeed("parse", Encode([], "http://www.example.com/?a=1&b=2&a=3&c&=d&+e+=f+g&%41=%42#hash"));
         yield return new FuzzSeed("add", Encode([], "http://www.example.com/?a=old&extra=b#hash", "a", "1", "b", "2", "b", "3"));
+        yield return new FuzzSeed("names-without-equals", Encode([], "http://www.example.com/?a%20b&c+d&%41", "a b", "1", "A", "2", "a b", "3"));
+        yield return new FuzzSeed("repeated-names", Encode([], "http://www.example.com/?existing=1&x=0", "x", "1", "y", "2", "x", "3"));
+        yield return new FuzzSeed("repeated-names-without-query", Encode([], "http://www.example.com/", "x", "1", "y", "2", "x", "3"));
         yield return new FuzzSeed("fragment", Encode([], "http://www.example.com/#/search?x=1", "x", "1"));
         yield return new FuzzSeed("special", Encode([], "?a b=c d&%=%&\u00E9=\u00E9", " a&b=", "=?#%+"));
 

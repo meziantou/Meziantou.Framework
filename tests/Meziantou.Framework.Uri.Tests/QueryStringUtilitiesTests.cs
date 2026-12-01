@@ -273,6 +273,59 @@ public sealed class QueryStringUtilitiesTests
         Assert.Equal("queryString", exception.ParamName);
     }
 
+    [Theory]
+    [InlineData("?a%20b&c+d", "a b", "c d")]
+    [InlineData("a%20b=1&c+d", "a b", "c d")]
+    [InlineData("a%20b&c+d=1", "a b", "c d")]
+    [InlineData("a%2Bb&%26%3D", "a+b", "&=")]
+    public void ParseQuery_NameWithoutEqualsSign_IsDecoded(string query, string name1, string name2)
+    {
+        Assert.Equal<string>([name1, name2], QueryStringUtilities.ParseQuery(query).Select(parameter => parameter.Key).ToArray());
+    }
+
+    [Fact]
+    public void ParseQuery_NameWithAndWithoutEqualsSign_IsTheSameParameter()
+    {
+        var query = QueryStringUtilities.ParseQuery("?a%20b&a+b=1");
+
+        Assert.Equal(1, query.Count);
+        Assert.Equal<string?>(["", "1"], query["a b"].ToArray());
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a%20b", "https://example.com/")]
+    [InlineData("https://example.com/?a+b", "https://example.com/")]
+    [InlineData("https://example.com/?a%20b&c%20d", "https://example.com/?c%20d=")]
+    public void RemoveQueryString_NameWithoutEqualsSign(string uri, string expected)
+    {
+        Assert.Equal(expected, QueryStringUtilities.RemoveQueryString(uri, "a b"));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/?a%20b", "https://example.com/?a%20b=1")]
+    [InlineData("https://example.com/?a+b&c+d", "https://example.com/?a%20b=1&c%20d=")]
+    public void AddOrReplaceQueryString_NameWithoutEqualsSign(string uri, string expected)
+    {
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, "a b", "1"));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/", "https://example.com/?x=1&x=2&y=3")]
+    [InlineData("https://example.com/?existing=1", "https://example.com/?existing=1&x=1&x=2&y=3")]
+    [InlineData("https://example.com/?x=0&existing=1&x=9#hash", "https://example.com/?x=1&x=2&existing=1&y=3#hash")]
+    [InlineData("https://example.com/?z=0", "https://example.com/?x=1&x=2&y=3")]
+    [InlineData("https://example.com/?z=0&existing=1", "https://example.com/?existing=1&x=1&x=2&y=3")]
+    public void AddOrReplaceQueryString_RepeatedName_KeepsAllTheSuppliedValues(string uri, string expected)
+    {
+        // The null values remove "z", and do not discard the values of "x"
+        (string Name, string? Value)[] values = [("x", "1"), ("y", "3"), ("z", null), ("x", "2"), ("x", null)];
+
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, values));
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, values.Select(value => (value.Name, new StringValues(value.Value)))));
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, values.Select(value => KeyValuePair.Create(value.Name, value.Value))));
+        Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, values.Select(value => KeyValuePair.Create(value.Name, new StringValues(value.Value)))));
+    }
+
     [Fact]
     public void Documentation_ParseQuery()
     {

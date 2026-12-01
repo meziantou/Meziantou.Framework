@@ -181,16 +181,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        var parsed = ParseNullableQuery(GetQueryString(uri));
-        if (parsed is null)
-            return AddQueryString(uri, queryString);
-
-        foreach (var (name, value) in queryString)
-        {
-            parsed[name] = value;
-        }
-
-        return SetQueryString(uri, parsed);
+        return AddOrReplaceQueryStringCore(uri, queryString.Select(tuple => KeyValuePair.Create(tuple.Name, new StringValues(tuple.Value))));
     }
 
     /// <summary>Adds or replaces the given query keys and values in the URI.</summary>
@@ -204,16 +195,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        var parsed = ParseNullableQuery(GetQueryString(uri));
-        if (parsed is null)
-            return AddQueryString(uri, queryString);
-
-        foreach (var (name, value) in queryString)
-        {
-            parsed[name] = value;
-        }
-
-        return SetQueryString(uri, parsed);
+        return AddOrReplaceQueryStringCore(uri, queryString.Select(tuple => KeyValuePair.Create(tuple.Name, tuple.Value)));
     }
 
     /// <summary>Adds or replaces the given query keys and values in the URI.</summary>
@@ -227,16 +209,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        var parsed = ParseNullableQuery(GetQueryString(uri));
-        if (parsed is null)
-            return AddQueryString(uri, queryString);
-
-        foreach (var parameter in queryString)
-        {
-            parsed[parameter.Key] = parameter.Value;
-        }
-
-        return SetQueryString(uri, parsed);
+        return AddOrReplaceQueryStringCore(uri, queryString);
     }
 
     /// <summary>Adds or replaces the given query key and value in the URI.</summary>
@@ -270,13 +243,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        var accumulator = new QueryStringParameterCollection();
-        foreach (var parameter in queryString)
-        {
-            accumulator.Append(parameter.Key, parameter.Value);
-        }
-
-        return AddOrReplaceQueryString(uri, accumulator);
+        return AddOrReplaceQueryStringCore(uri, queryString.Select(parameter => KeyValuePair.Create(parameter.Key, new StringValues(parameter.Value))));
     }
 
     /// <summary>Removes the specified query parameter from the URI.</summary>
@@ -348,9 +315,7 @@ public static class QueryStringUtilities
 
                 var name = queryString[scanIndex..equalIndex];
                 var value = queryString.Substring(equalIndex + 1, delimiterIndex - equalIndex - 1);
-                result.Append(
-                    Uri.UnescapeDataString(name.Replace('+', ' ')),
-                    Uri.UnescapeDataString(value.Replace('+', ' ')));
+                result.Append(DecodeComponent(name), DecodeComponent(value));
                 equalIndex = queryString.IndexOf('=', delimiterIndex, StringComparison.Ordinal);
                 if (equalIndex == -1)
                 {
@@ -361,7 +326,7 @@ public static class QueryStringUtilities
             {
                 if (delimiterIndex > scanIndex)
                 {
-                    result.Append(queryString[scanIndex..delimiterIndex], "");
+                    result.Append(DecodeComponent(queryString[scanIndex..delimiterIndex]), "");
                 }
             }
 
@@ -375,6 +340,29 @@ public static class QueryStringUtilities
 
         return result;
     }
+
+    private static string AddOrReplaceQueryStringCore(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString)
+    {
+        // A name can be supplied several times, so its values are grouped before they replace the ones of the URI
+        var supplied = new QueryStringParameterCollection();
+        foreach (var (name, values) in queryString)
+        {
+            supplied.Append(name, values);
+        }
+
+        var parsed = ParseNullableQuery(GetQueryString(uri));
+        if (parsed is null)
+            return AddQueryString(uri, supplied);
+
+        foreach (var (name, values) in supplied)
+        {
+            parsed[name] = values;
+        }
+
+        return SetQueryString(uri, parsed);
+    }
+
+    private static string DecodeComponent(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
 
     private static string? GetQueryString(string uri)
     {

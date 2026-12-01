@@ -26,12 +26,20 @@ public static class BencodeValueExtensions
         return buffer.WrittenSpan.ToArray();
     }
 
+    /// <summary>Encodes a bencode value to a stream as it goes, without encoding it whole in memory. The stream is left open and is not flushed.</summary>
+    /// <param name="value">The value to encode. Do not modify it until the returned task completes.</param>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="canonical">
+    /// <see langword="true"/> to sort dictionary keys by their byte order (canonical bencode);
+    /// <see langword="false"/> to keep dictionary insertion order.
+    /// </param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <remarks>When the operation fails or is canceled, the start of the encoded value may already be written to the stream.</remarks>
     public static async ValueTask WriteToAsync(this BencodeValue value, Stream stream, bool canonical = true, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(stream);
 
-        var data = value.ToUtf8ByteArray(canonical);
-        await stream.WriteAsync(data.AsMemory(), cancellationToken).ConfigureAwait(false);
+        await BencodeStreamEncoder.WriteAsync(value, stream, canonical, cancellationToken).ConfigureAwait(false);
     }
 }

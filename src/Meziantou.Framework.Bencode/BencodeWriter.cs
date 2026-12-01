@@ -52,8 +52,15 @@ public sealed class BencodeWriter
 
     public void WriteString(ReadOnlySpan<byte> value)
     {
+        WriteStringHeader(value.Length);
+        WriteBytes(value);
+    }
+
+    /// <summary>Writes a string except its bytes: the caller writes them to the underlying output.</summary>
+    internal void WriteStringHeader(int length)
+    {
         var rootValueWasCompleted = StartValue();
-        WriteStringCore(value);
+        WriteStringHeaderCore(length);
 
         if (rootValueWasCompleted)
         {
@@ -64,8 +71,14 @@ public sealed class BencodeWriter
     /// <summary>Writes a value that is already encoded, such as the bytes a value was parsed from.</summary>
     internal void WriteEncodedValue(ReadOnlySpan<byte> value)
     {
-        var rootValueWasCompleted = StartValue();
+        WriteEncodedValueStart();
         WriteBytes(value);
+    }
+
+    /// <summary>Starts a value that is already encoded: the caller writes its bytes to the underlying output.</summary>
+    internal void WriteEncodedValueStart()
+    {
+        var rootValueWasCompleted = StartValue();
 
         if (rootValueWasCompleted)
         {
@@ -106,6 +119,13 @@ public sealed class BencodeWriter
 
     public void WriteKey(ReadOnlySpan<byte> key)
     {
+        WriteKeyHeader(key.Length);
+        WriteBytes(key);
+    }
+
+    /// <summary>Writes a key except its bytes: the caller writes them to the underlying output.</summary>
+    internal void WriteKeyHeader(int length)
+    {
         var state = GetCurrentContainer();
         if (state.Kind != ContainerKind.Dictionary)
             throw new InvalidOperationException("Dictionary keys can only be written while inside a dictionary.");
@@ -113,7 +133,7 @@ public sealed class BencodeWriter
         if (!state.ExpectingDictionaryKey)
             throw new InvalidOperationException("Cannot write a dictionary key while expecting a value.");
 
-        WriteStringCore(key);
+        WriteStringHeaderCore(length);
         _containers[^1] = state with { ExpectingDictionaryKey = false };
     }
 
@@ -195,11 +215,10 @@ public sealed class BencodeWriter
         return _containers[^1];
     }
 
-    private void WriteStringCore(ReadOnlySpan<byte> value)
+    private void WriteStringHeaderCore(int length)
     {
-        WriteInt32(value.Length);
+        WriteInt32(length);
         WriteByte((byte)':');
-        WriteBytes(value);
     }
 
     private void WriteInt32(int value)

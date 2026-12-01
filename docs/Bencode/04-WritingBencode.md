@@ -36,6 +36,18 @@ is. Pass `canonical: false` to [ToUtf8ByteArray](cref:Meziantou.Framework.Bencod
 [BencodeDocument.ToArray](cref:Meziantou.Framework.Bencode.BencodeDocument.ToArray) and [BencodeDocument.WriteToAsync](cref:Meziantou.Framework.Bencode.BencodeDocument.WriteToAsync) always encode canonically. A document parsed from data
 whose keys were not sorted is therefore not written back byte for byte.
 
+## Write to a stream
+
+[WriteToAsync](cref:Meziantou.Framework.Bencode.BencodeDocument.WriteToAsync) encodes the values as it writes them, through a small buffer, so the encoded document is never whole in
+memory. Large strings are written from their own memory, without being copied.
+
+- The stream is left open, and it is not flushed.
+- Do not change the values until the returned task completes. Changing a list or a dictionary while it is written
+  throws an `InvalidOperationException`.
+- When the operation fails or is canceled, the start of the document may already be written. Write to a temporary
+  file, then rename it, when a partial file would be a problem.
+- A value of your own type deriving from [BencodeValue](cref:Meziantou.Framework.Bencode.BencodeValue) writes itself synchronously, so its encoding is buffered whole.
+
 ## Write bencode directly
 
 [BencodeWriter](cref:Meziantou.Framework.Bencode.BencodeWriter) writes bencode to an `IBufferWriter<byte>` without building values first, which suits large or

@@ -2,6 +2,7 @@ namespace Meziantou.Framework.Bencode.Torrent;
 
 public sealed class TorrentInfo
 {
+    private const int PieceHashLength = 20;
     private const int PiecesRootLength = 32;
     private const int MinV2PieceLength = 16 * 1024;
 
@@ -17,6 +18,7 @@ public sealed class TorrentInfo
     private static readonly BencodeString MetaVersionKey = TorrentField.CreateKey("meta version");
     private static readonly BencodeString FileTreeKey = TorrentField.CreateKey("file tree");
     private static readonly BencodeString PiecesRootKey = TorrentField.CreateKey("pieces root");
+    private static readonly BencodeString AttributesKey = TorrentField.CreateKey("attr");
     private static readonly BencodeString FileTreeFileKey = new(ReadOnlyMemory<byte>.Empty);
 
     private static readonly HashSet<BencodeString> ModeledKeys = TorrentField.CreateKeySet(NameKey, PieceLengthKey, PiecesKey, PrivateKey, LengthKey, FilesKey, SourceKey, Md5SumKey, MetaVersionKey, FileTreeKey);
@@ -27,7 +29,7 @@ public sealed class TorrentInfo
 
     public long PieceLength { get; set; }
 
-    /// <summary>The SHA-1 hashes of the pieces (BitTorrent v1). Empty for a BitTorrent v2 only torrent.</summary>
+    /// <summary>The SHA-1 hashes of the pieces (BitTorrent v1), 20 bytes each. Empty for a BitTorrent v2 only torrent, or when there is no content.</summary>
     public ReadOnlyMemory<byte> Pieces { get; set; }
 
     public bool IsPrivate { get; set; }
@@ -65,10 +67,6 @@ public sealed class TorrentInfo
         {
             if (piecesValue is not BencodeString pieces)
                 throw new FormatException("The 'pieces' field must be a string.");
-
-            // An empty value would not be written back, which would change the info-hash
-            if (pieces.Value.IsEmpty)
-                throw new FormatException("The 'pieces' field cannot be empty.");
 
             info.Pieces = pieces.Value;
         }
@@ -171,6 +169,10 @@ public sealed class TorrentInfo
             info.FileTree = entries;
         }
 
+        // The model is the same whether 'pieces' is empty or absent: a v1 torrent must have it, and a v2 only torrent must not
+        if (info.HasV1 != dictionary.ContainsKey(PiecesKey))
+            throw new FormatException(info.HasV1 ? "Torrent info must contain piece hashes." : "Torrent info must contain either 'length' or 'files' when it contains 'pieces'.");
+
         TorrentField.ReadAdditionalKeys(dictionary, ModeledKeys, info.AdditionalKeys);
         info.Validate();
         return info;
@@ -186,9 +188,10 @@ public sealed class TorrentInfo
             { PieceLengthKey, new BencodeInteger(PieceLength) },
         };
 
-        if (!Pieces.IsEmpty)
+        // 'pieces' is required, so it is written even when there is no content to hash
+        if (HasV1)
         {
-            dictionary.Add(PiecesKey, new BencodeString(Pieces.ToArray()));
+            dictionary.Add(PiecesKey, new BencodeString(Pieces));
         }
 
         if (IsPrivate)
@@ -313,19 +316,27 @@ public sealed class TorrentInfo
             if (!right.TryGetValue(key, out var otherValue))
                 return false;
 
-            // The values are mutable, such as a dictionary or a list, so they are compared by their encoding
-            if (value is null || otherValue is null)
-            {
-                if (!ReferenceEquals(value, otherValue))
-                    return false;
-            }
-            else if (!value.ToUtf8ByteArray(canonical: false).AsSpan().SequenceEqual(otherValue.ToUtf8ByteArray(canonical: false)))
-            {
+            if (!HaveSameEncoding(value, otherValue))
                 return false;
-            }
         }
 
         return true;
+    }
+
+    /// <summary>Compares what a value and a parsed value are written as, in insertion order, because the values are mutable.</summary>
+    /// <remarks>The values of the types of this library are not encoded to compare them. The parsed value bounds the depth of the recursion.</remarks>
+    private static bool HaveSameEncoding(BencodeValue? value, BencodeValue? parsedValue)
+    {
+        return (value, parsedValue) switch
+        {
+            (null, _) or (_, null) => ReferenceEquals(value, parsedValue),
+            (BencodeString text, BencodeString parsedText) => text.Equals(parsedText),
+            (BencodeInteger integer, BencodeInteger parsedInteger) => integer.Equals(parsedInteger),
+            (BencodeList list, BencodeList parsedList) => HaveSameItems(list, parsedList, HaveSameEncoding),
+            (BencodeDictionary dictionary, BencodeDictionary parsedDictionary) => dictionary.Count == parsedDictionary.Count && dictionary.Zip(parsedDictionary).All(entries => entries.First.Key.Equals(entries.Second.Key) && HaveSameEncoding(entries.First.Value, entries.Second.Value)),
+            (BencodeString or BencodeInteger or BencodeList or BencodeDictionary, _) => false,
+            _ => value.ToUtf8ByteArray(canonical: false).AsSpan().SequenceEqual(parsedValue.ToUtf8ByteArray(canonical: false)),
+        };
     }
 
     /// <summary>Flattens the 'file tree': a dictionary whose keys are path segments, and whose files are a dictionary with a single empty key.</summary>
@@ -408,7 +419,7 @@ public sealed class TorrentInfo
 
                     if (!entry.PiecesRoot.IsEmpty)
                     {
-                        fileDictionary.Add(PiecesRootKey, new BencodeString(entry.PiecesRoot.ToArray()));
+                        fileDictionary.Add(PiecesRootKey, new BencodeString(entry.PiecesRoot));
                     }
 
                     TorrentField.WriteAdditionalKeys(fileDictionary, entry.AdditionalKeys, FileTreeEntryModeledKeys);
@@ -426,6 +437,9 @@ public sealed class TorrentInfo
         return root;
     }
 
+    /// <summary>Gets whether the torrent has the v1 keys: a BitTorrent v2 only torrent has none of them, and a v1 or hybrid torrent has all of them.</summary>
+    private bool HasV1 => FileTree is null || !Pieces.IsEmpty || Length.HasValue || Files is not null;
+
     private void Validate()
     {
         if (string.IsNullOrEmpty(Name))
@@ -442,9 +456,7 @@ public sealed class TorrentInfo
         if (MetaVersion is 2 && FileTree is null)
             throw new FormatException("A torrent with a 'meta version' of 2 must have a 'file tree'.");
 
-        // A BitTorrent v2 only torrent has none of the v1 keys; a v1 or hybrid torrent has all of them
-        var hasV1 = FileTree is null || !Pieces.IsEmpty || Length.HasValue || Files is not null;
-        if (hasV1)
+        if (HasV1)
         {
             ValidateV1();
         }
@@ -457,10 +469,7 @@ public sealed class TorrentInfo
 
     private void ValidateV1()
     {
-        if (Pieces.IsEmpty)
-            throw new FormatException("Torrent info must contain piece hashes.");
-
-        if (Pieces.Length % 20 != 0)
+        if (Pieces.Length % PieceHashLength != 0)
             throw new FormatException("The pieces field length must be a multiple of 20 bytes.");
 
         var hasLength = Length.HasValue;
@@ -486,6 +495,38 @@ public sealed class TorrentInfo
 
                 ValidatePath(file.Path, "path");
             }
+        }
+
+        // The last piece can be shorter
+        var contentLength = GetV1ContentLength();
+        var pieceCount = contentLength / PieceLength + (contentLength % PieceLength == 0 ? 0 : 1);
+        if (Pieces.Length / PieceHashLength != pieceCount)
+            throw new FormatException($"The 'pieces' field must contain one hash per piece: {pieceCount.ToString(CultureInfo.InvariantCulture)} for a content of {contentLength.ToString(CultureInfo.InvariantCulture)} bytes.");
+    }
+
+    /// <summary>Gets the number of bytes that are split into pieces: the content of the files, including the padding files.</summary>
+    /// <remarks>The sum of the lengths of the files can be larger than a <see cref="long"/>, but cannot overflow an <see cref="Int128"/>.</remarks>
+    private Int128 GetV1ContentLength()
+    {
+        if (Files is null)
+            return IsSymbolicLink(AdditionalKeys) ? 0 : Length.GetValueOrDefault();
+
+        Int128 result = 0;
+        foreach (var file in Files)
+        {
+            if (!IsSymbolicLink(file.AdditionalKeys))
+            {
+                result += file.Length;
+            }
+        }
+
+        return result;
+
+        // BEP 47: the content of a symbolic link is the one of its target, so it has no pieces of its own. Its length
+        // should be 0, but parsers must not require it
+        static bool IsSymbolicLink(IDictionary<BencodeString, BencodeValue> additionalKeys)
+        {
+            return additionalKeys.TryGetValue(AttributesKey, out var value) && value is BencodeString attributes && attributes.Value.Span.Contains((byte)'l');
         }
     }
 

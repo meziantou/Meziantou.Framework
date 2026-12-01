@@ -19,7 +19,8 @@ namespace Meziantou.Framework.Bencode.Fuzz;
 /// and its canonical encoding is a fixed point. <see cref="BencodeWriter"/> rejects an out-of-order call with an
 /// <see cref="InvalidOperationException"/> that leaves its output unchanged. <see cref="BencodeReader"/> returns the tokens of
 /// the decoded value. A torrent that parses has a consistent model, its info-hash is the hash of the bytes of its 'info'
-/// dictionary, and it round-trips through its writer.
+/// dictionary, and it round-trips through its writer. The stream writers write the bytes the in-memory encoders return, in
+/// bounded writes. A torrent is written exactly when its text can be encoded and it has one hash per piece.
 /// </summary>
 public static partial class BencodeFuzzTargets
 {
@@ -48,6 +49,9 @@ public static partial class BencodeFuzzTargets
         new("bencode-reader", Reader) { Seeds = GetPipeReaderSeeds, Dictionary = Tokens },
         new("bencode-writer", Writer) { Seeds = GetWriterSeeds },
         new("bencode-torrent", Torrent) { Seeds = GetTorrentSeeds, Dictionary = Tokens },
+        new("bencode-stream-writer", StreamWriter) { Seeds = GetStreamWriterSeeds },
+        new("bencode-torrent-text", TorrentText) { Seeds = GetTorrentTextSeeds },
+        new("bencode-torrent-pieces", TorrentPieces) { Seeds = GetTorrentPiecesSeeds },
     ];
 
     /// <summary>
@@ -77,7 +81,7 @@ public static partial class BencodeFuzzTargets
         FuzzAssert.True(root.ToUtf8ByteArray(canonical: false).AsSpan().SequenceEqual(data), "Writing the value in insertion order does not give the input back");
 
         var canonical = document.ToArray();
-        using (var stream = new MemoryStream())
+        using (var stream = new CheckedWriteStream())
         {
             document.WriteToAsync(stream).AsTask().GetAwaiter().GetResult();
             FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(canonical), "WriteToAsync and ToArray write different bytes");
@@ -539,6 +543,7 @@ public static partial class BencodeFuzzTargets
             return;
         }
 
+        CheckWriteToAsync(torrent);
         var reparsed = TorrentFile.Parse(written);
         CheckSameTorrent(torrent, reparsed, "The written torrent");
         FuzzAssert.True(reparsed.ToUtf8ByteArray().AsSpan().SequenceEqual(written), "Writing a torrent is not a fixed point");
@@ -566,9 +571,343 @@ public static partial class BencodeFuzzTargets
 
         var editedHash = torrent.GetInfoHashSha1();
         FuzzAssert.False(editedHash.AsSpan().SequenceEqual(reparsed.GetInfoHashSha1()), "Renaming the torrent in place does not change its info-hash");
+        CheckWriteToAsync(torrent);
         FuzzAssert.True(SHA1.HashData(GetInfoBytes(edited)).AsSpan().SequenceEqual(editedHash), "The info-hash of a torrent edited in place is not the one of the written torrent");
         FuzzAssert.True(SHA1.HashData(GetInfoBytes(torrent.ToUtf8ByteArray(canonical: false))).AsSpan().SequenceEqual(editedHash), "The info-hash of a torrent edited in place is not the one of the torrent written in insertion order");
     }
+
+    private static void CheckWriteToAsync(TorrentFile torrent)
+    {
+        foreach (var canonical in (bool[])[true, false])
+        {
+            using var stream = new CheckedWriteStream();
+            torrent.WriteToAsync(stream, canonical).AsTask().GetAwaiter().GetResult();
+            FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(torrent.ToUtf8ByteArray(canonical)), "WriteToAsync and ToUtf8ByteArray write different torrents");
+        }
+    }
+
+    /// <summary>
+    /// <c>options, value</c>: the value is built from opcodes, with strings of the lengths around which the encoder changes the
+    /// way it writes them. Writing it to a stream gives the bytes <see cref="BencodeValueExtensions.ToUtf8ByteArray"/> returns,
+    /// in writes that are bounded unless it holds a custom value, and canceling during a write stops there.
+    /// </summary>
+    private static void StreamWriter(ReadOnlySpan<byte> data)
+    {
+        var cancelAtWrite = FuzzInput.ReadByte(ref data) + 1;
+        var budget = 1_000_000;
+        var value = ReadValue(ref data, ref budget, depth: 0);
+
+        // The encoder buffers a custom value whole
+        var maxWriteLength = HasCustomValue(value) ? int.MaxValue : CheckedWriteStream.DefaultMaxWriteLength;
+        foreach (var canonical in (bool[])[true, false])
+        {
+            var expected = value.ToUtf8ByteArray(canonical);
+            using (var stream = new CheckedWriteStream { MaxWriteLength = maxWriteLength })
+            {
+                value.WriteToAsync(stream, canonical).AsTask().GetAwaiter().GetResult();
+                FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(expected), "WriteToAsync and ToUtf8ByteArray write different bytes");
+            }
+
+            using var cancellationTokenSource = new CancellationTokenSource();
+            using var canceledStream = new CheckedWriteStream { MaxWriteLength = maxWriteLength, CancellationTokenSource = cancellationTokenSource, CancelAtWrite = cancelAtWrite };
+            var isComplete = false;
+            try
+            {
+                value.WriteToAsync(canceledStream, canonical, cancellationTokenSource.Token).AsTask().GetAwaiter().GetResult();
+                isComplete = true;
+            }
+            catch (OperationCanceledException)
+            {
+                FuzzAssert.True(cancellationTokenSource.IsCancellationRequested, "The operation was canceled without a request");
+            }
+
+            var written = canceledStream.ToArray();
+            FuzzAssert.Equal(isComplete, written.Length == expected.Length, "The operation must complete exactly when everything is written");
+            FuzzAssert.True(expected.AsSpan().StartsWith(written), "A canceled operation did not write the start of the value");
+            FuzzAssert.True(canceledStream.WriteCount <= cancelAtWrite, "The encoder wrote after the cancellation");
+        }
+    }
+
+    private static bool HasCustomValue(BencodeValue value)
+    {
+        return value switch
+        {
+            CustomValue => true,
+            BencodeList list => list.Any(HasCustomValue),
+            BencodeDictionary dictionary => dictionary.Values.Any(HasCustomValue),
+            _ => false,
+        };
+    }
+
+    private static BencodeValue ReadValue(ref ReadOnlySpan<byte> data, ref int budget, int depth)
+    {
+        // A missing byte reads as 0, which is not a container, so the value ends with the data
+        var opcode = FuzzInput.ReadByte(ref data);
+        switch (opcode % 5)
+        {
+            case 0:
+                return new BencodeInteger(ReadInt64(ref data));
+
+            case 1:
+                return ReadSizedString(ref data, ref budget);
+
+            case 2 when depth < MaxDepth:
+                var list = new BencodeList();
+                while (!data.IsEmpty && (FuzzInput.ReadByte(ref data) & 3) is not 0)
+                {
+                    list.Add(ReadValue(ref data, ref budget, depth + 1));
+                }
+
+                return list;
+
+            case 3 when depth < MaxDepth:
+                var dictionary = new BencodeDictionary();
+                while (!data.IsEmpty && (FuzzInput.ReadByte(ref data) & 3) is not 0)
+                {
+                    var key = ReadSizedString(ref data, ref budget);
+                    var value = ReadValue(ref data, ref budget, depth + 1);
+                    if (!dictionary.ContainsKey(key))
+                    {
+                        dictionary.Add(key, value);
+                    }
+                }
+
+                return dictionary;
+
+            default:
+                return new CustomValue(depth < MaxDepth ? ReadValue(ref data, ref budget, depth + 1) : new BencodeInteger(1));
+        }
+    }
+
+    private static BencodeString ReadSizedString(ref ReadOnlySpan<byte> data, ref int budget)
+    {
+        // The lengths around BencodeStreamEncoder.FlushThreshold and BencodeStreamEncoder.MaxDirectWriteLength
+        int[] baseLengths = [0, 0, 0, 1000, 16 * 1024, 64 * 1024, 128 * 1024, 200_000];
+        var length = FuzzInput.Pick(baseLengths, FuzzInput.ReadByte(ref data)) + (sbyte)FuzzInput.ReadByte(ref data);
+        length = Math.Clamp(length, 0, budget);
+        budget -= length;
+        var fill = FuzzInput.ReadByte(ref data);
+        var bytes = new byte[length];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(fill + i);
+        }
+
+        return new BencodeString(bytes);
+    }
+
+    /// <summary>A value whose type the encoder does not know.</summary>
+    private sealed class CustomValue(BencodeValue value) : BencodeValue
+    {
+        public override BencodeValueKind Kind => value.Kind;
+
+        public override void WriteTo(BencodeWriter writer, bool canonical) => value.WriteTo(writer, canonical);
+    }
+
+    /// <summary>
+    /// <c>field, encoding, text</c>: the text is written to a field of a torrent. It is refused with a <see cref="FormatException"/>,
+    /// before anything is written, when the encoding cannot represent it, such as an unpaired surrogate in UTF-8. Otherwise, it
+    /// is read back as it was written.
+    /// </summary>
+    private static void TorrentText(ReadOnlySpan<byte> data)
+    {
+        var field = FuzzInput.ReadByte(ref data) % 4;
+        var encodingName = FuzzInput.Pick<string?>([null, "UTF-8", "not-an-encoding", "windows-1252", "iso-8859-1", "utf-16"], FuzzInput.ReadByte(ref data));
+        var text = FuzzText.Decode(data);
+        var torrent = new TorrentFile
+        {
+            Encoding = encodingName,
+            Info = new TorrentInfo { Name = "x", PieceLength = 1, Length = 1, Pieces = new byte[20] },
+        };
+
+        switch (field)
+        {
+            case 0:
+                torrent.Comment = text;
+                break;
+            case 1:
+                torrent.Announce = text;
+                break;
+            case 2:
+                torrent.Info.Source = text;
+                break;
+            default:
+                torrent.Info.Md5Sum = text;
+                break;
+        }
+
+        var encoding = ResolveEncoding(encodingName) ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        var canEncode = !HasUnpairedSurrogate(text) && string.Equals(encoding.GetString(encoding.GetBytes(text)), text, StringComparison.Ordinal);
+        using var stream = new CheckedWriteStream();
+        byte[] written;
+        try
+        {
+            written = torrent.ToUtf8ByteArray();
+            torrent.WriteToAsync(stream).AsTask().GetAwaiter().GetResult();
+        }
+        catch (FormatException)
+        {
+            FuzzAssert.False(canEncode, "A text that can be encoded was rejected");
+            FuzzAssert.Equal(0, stream.WriteCount, "A part of an invalid torrent was written");
+            return;
+        }
+
+        FuzzAssert.True(canEncode, "A text that cannot be encoded was written");
+        FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(written), "WriteToAsync and ToUtf8ByteArray write different torrents");
+        CheckSameTorrent(torrent, TorrentFile.Parse(written), "The written torrent");
+
+        static bool HasUnpairedSurrogate(ReadOnlySpan<char> text)
+        {
+            while (!text.IsEmpty)
+            {
+                if (Rune.DecodeFromUtf16(text, out _, out var consumed) is not OperationStatus.Done)
+                    return true;
+
+                text = text[consumed..];
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// <c>options, hash count, piece length, (attributes, length)*</c>: a torrent is written, and parsed, exactly when it
+    /// has one hash per piece of its content, computed without overflow. The content does not include the symbolic links, and
+    /// includes the padding files.
+    /// </summary>
+    private static void TorrentPieces(ReadOnlySpan<byte> data)
+    {
+        var options = FuzzInput.ReadByte(ref data);
+        var hashCount = FuzzInput.ReadByte(ref data) % 16;
+        var pieceLength = Math.Max(1, ReadLength(ref data));
+        if ((options & 1) is not 0)
+        {
+            // BEP 52 only allows powers of two
+            pieceLength = 16384L << (int)(pieceLength % 49);
+        }
+
+        // The content of a hybrid torrent is the same in its file tree, but the library does not compare them
+        var info = new TorrentInfo { Name = "x", PieceLength = pieceLength, Pieces = new byte[hashCount * 20] };
+        if ((options & 1) is not 0)
+        {
+            info.MetaVersion = 2;
+            info.FileTree = [new TorrentFileTreeEntry { Path = ["x"], Length = 0 }];
+        }
+
+        var contentLength = BigInteger.Zero;
+        if ((options & 2) is 0)
+        {
+            info.Length = ReadFile(ref data, info.AdditionalKeys, ref contentLength);
+        }
+        else
+        {
+            var files = new List<TorrentInfoFile>();
+            do
+            {
+                var file = new TorrentInfoFile { Path = [files.Count.ToString(CultureInfo.InvariantCulture)] };
+                file.Length = ReadFile(ref data, file.AdditionalKeys, ref contentLength);
+                files.Add(file);
+            }
+            while (!data.IsEmpty && files.Count < 100);
+
+            info.Files = files;
+        }
+
+        var pieceCount = GetPieceCount(contentLength, pieceLength);
+        if ((options & 4) is not 0 && pieceCount <= 10_000)
+        {
+            // Around the valid count, which is hard to find otherwise
+            hashCount = Math.Max(0, (int)pieceCount + ((options >> 3) % 3) - 1);
+            info.Pieces = new byte[hashCount * 20];
+        }
+
+        var torrent = new TorrentFile { Info = info };
+        byte[] written;
+        try
+        {
+            written = torrent.ToUtf8ByteArray();
+        }
+        catch (FormatException ex)
+        {
+            FuzzAssert.False(pieceCount == hashCount, "A torrent with one hash per piece was rejected: " + ex.Message);
+            FuzzAssert.False(TorrentFile.TryParse(Encode(info), out _), "A torrent without one hash per piece was parsed");
+            return;
+        }
+
+        FuzzAssert.True(pieceCount == hashCount, "A torrent without one hash per piece was written");
+        FuzzAssert.True(Encode(info).AsSpan().SequenceEqual(written), "The torrent is not written as expected");
+        var parsed = TorrentFile.Parse(written);
+        CheckSameTorrent(torrent, parsed, "The written torrent");
+        FuzzAssert.True(parsed.ToUtf8ByteArray().AsSpan().SequenceEqual(written), "Writing the parsed torrent changes it");
+        FuzzAssert.True(parsed.GetInfoHashSha256().AsSpan().SequenceEqual(torrent.GetInfoHashSha256()), "Parsing the torrent changes its info-hash");
+        CheckWriteToAsync(torrent);
+
+        static long ReadFile(ref ReadOnlySpan<byte> data, IDictionary<BencodeString, BencodeValue> additionalKeys, ref BigInteger contentLength)
+        {
+            if (FuzzInput.Pick<string?>([null, null, "p", "l", "x", "hl", ""], FuzzInput.ReadByte(ref data)) is { } attributes)
+            {
+                additionalKeys.Add(new BencodeString("attr"u8.ToArray()), new BencodeString(Encoding.ASCII.GetBytes(attributes)));
+            }
+
+            var length = ReadLength(ref data);
+            contentLength += GetContentLength(length, additionalKeys);
+            return length;
+        }
+
+        // A length of at most 8 bytes, so that the small ones and the ones near the maximum are as likely
+        static long ReadLength(ref ReadOnlySpan<byte> data)
+        {
+            var size = FuzzInput.ReadByte(ref data) % 9;
+            var result = 0UL;
+            for (var i = 0; i < size; i++)
+            {
+                result = (result << 8) | FuzzInput.ReadByte(ref data);
+            }
+
+            return (long)(result & long.MaxValue);
+        }
+
+        // What the library writes, without its validation
+        static byte[] Encode(TorrentInfo info)
+        {
+            var dictionary = new BencodeDictionary(info.AdditionalKeys)
+            {
+                { new BencodeString("name"u8.ToArray()), new BencodeString("x"u8.ToArray()) },
+                { new BencodeString("piece length"u8.ToArray()), new BencodeInteger(info.PieceLength) },
+                { new BencodeString("pieces"u8.ToArray()), new BencodeString(info.Pieces) },
+            };
+
+            if (info.Length is { } length)
+            {
+                dictionary.Add(new BencodeString("length"u8.ToArray()), new BencodeInteger(length));
+            }
+
+            if (info.Files is not null)
+            {
+                dictionary.Add(new BencodeString("files"u8.ToArray()), new BencodeList(info.Files.Select(file => new BencodeDictionary(file.AdditionalKeys)
+                {
+                    { new BencodeString("length"u8.ToArray()), new BencodeInteger(file.Length) },
+                    { new BencodeString("path"u8.ToArray()), new BencodeList([new BencodeString(Encoding.ASCII.GetBytes(file.Path[0]))]) },
+                })));
+            }
+
+            if (info.FileTree is not null)
+            {
+                dictionary.Add(new BencodeString("meta version"u8.ToArray()), new BencodeInteger(2));
+                dictionary.Add(new BencodeString("file tree"u8.ToArray()), BencodeDocument.Parse("d1:xd0:d6:lengthi0eeee"u8).Root);
+            }
+
+            return new BencodeDictionary { { InfoKey, dictionary } }.ToUtf8ByteArray();
+        }
+    }
+
+    /// <summary>The length of a file in the pieces: a symbolic link (BEP 47) has no content of its own.</summary>
+    private static BigInteger GetContentLength(long length, IDictionary<BencodeString, BencodeValue> additionalKeys)
+    {
+        return additionalKeys.TryGetValue(new BencodeString("attr"u8.ToArray()), out var value) && value is BencodeString text && text.Value.Span.Contains((byte)'l') ? 0 : length;
+    }
+
+    private static BigInteger GetPieceCount(BigInteger contentLength, long pieceLength) => (contentLength + pieceLength - 1) / pieceLength;
 
     /// <summary>The decoder writes back the bytes it read, so the encoding of the 'info' dictionary in insertion order is the slice of the torrent.</summary>
     private static byte[] GetInfoBytes(byte[] torrent)
@@ -733,8 +1072,9 @@ public static partial class BencodeFuzzTargets
         var isV2Only = info.FileTree is not null && info.Pieces.IsEmpty && info.Length is null && info.Files is null;
         if (!isV2Only)
         {
-            FuzzAssert.True(!info.Pieces.IsEmpty && info.Pieces.Length % 20 is 0, "The piece hashes are not a non-empty multiple of 20 bytes");
             FuzzAssert.True(info.Length.HasValue != info.Files is not null, "A torrent must have either a length or files");
+            var contentLength = info.Files is null ? GetContentLength(info.Length!.Value, info.AdditionalKeys) : info.Files.Aggregate(BigInteger.Zero, (sum, file) => sum + GetContentLength(file.Length, file.AdditionalKeys));
+            FuzzAssert.Equal(GetPieceCount(contentLength, info.PieceLength) * 20, (BigInteger)info.Pieces.Length, "The torrent does not have one hash per piece");
         }
 
         FuzzAssert.False(info.Length < 0, "The length is negative");
@@ -1026,6 +1366,51 @@ public static partial class BencodeFuzzTargets
         yield return new FuzzSeed("utf8", (byte[])[3, 7, .. FuzzText.Encode("café\ud800")]);
     }
 
+    private static IEnumerable<FuzzSeed> GetStreamWriterSeeds()
+    {
+        yield return new FuzzSeed("integer", (byte[])[0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        yield return new FuzzSeed("empty-string", (byte[])[0, 1, 0, 0, 0]);
+        yield return new FuzzSeed("below-the-buffer", (byte[])[0, 1, 4, 0xFF, 1]);
+        yield return new FuzzSeed("above-the-buffer", (byte[])[0, 1, 4, 0, 1]);
+        yield return new FuzzSeed("above-a-write", (byte[])[1, 1, 5, 1, 1]);
+
+        // A list of strings of 1000 bytes that fill the buffer, then a dictionary with unsorted large keys, and a custom value
+        yield return new FuzzSeed("list", (byte[])[0, 2, .. Enumerable.Repeat((byte[])[1, 1, 3, 0, 7], 40).SelectMany(item => item), 0]);
+        yield return new FuzzSeed("dictionary", (byte[])[2, 3, 1, 4, 5, 9, 1, 7, 0, 3, 1, 0, 1, 5, 2, 1, 1, 5, 1, 1, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        yield return new FuzzSeed("custom", (byte[])[0, 2, 1, 4, 1, 3, 0, 1, 1, 4, 2, 1, 1, 0, 5, 1, 0, 0]);
+        yield return new FuzzSeed("nested", (byte[])[0, .. Enumerable.Repeat((byte[])[2, 1], 64).SelectMany(item => item), 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    private static IEnumerable<FuzzSeed> GetTorrentTextSeeds()
+    {
+        string[] texts = ["", "text", "caf\u00e9", "\u65e5\u672c", "\ud83d\ude00", "\ud800", "\udc00", "a\ud83db", "\ude00\ud83d"];
+        for (var i = 0; i < texts.Length; i++)
+        {
+            for (byte encoding = 0; encoding < 6; encoding++)
+            {
+                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"text-{i}-{encoding}"), (byte[])[(byte)(i + encoding), encoding, .. FuzzText.Encode(texts[i])]);
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetTorrentPiecesSeeds()
+    {
+        // The valid count, one less and one more, of a single file, several files, and a hybrid torrent
+        byte[] max = [8, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        for (byte count = 0; count < 3; count++)
+        {
+            var options = (byte)(4 | (count << 3));
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"single-file-{count}"), (byte[])[options, 0, 1, 2, 0, 1, 5]);
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"empty-{count}"), (byte[])[options, 0, 1, 2, 0, 0]);
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"files-{count}"), (byte[])[(byte)(options | 2), 0, 1, 2, 0, 1, 3, 0, 1, 3, 2, 1, 1]);
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"symbolic-link-{count}"), (byte[])[(byte)(options | 2), 0, 1, 2, 0, 1, 3, 3, 1, 200]);
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"overflow-{count}"), (byte[])[(byte)(options | 2), 0, .. max, 0, .. max, 0, .. max, 0, .. max]);
+            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"hybrid-{count}"), (byte[])[(byte)(options | 3), 0, 1, 0, 0, 2, 0x80, 0, 2, 1, 1]);
+        }
+
+        yield return new FuzzSeed("too-many-pieces", (byte[])[0, 1, 1, 1, 0, .. max]);
+    }
+
     private static IEnumerable<(string Name, byte[] Data)> GetDocuments()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -1049,9 +1434,11 @@ public static partial class BencodeFuzzTargets
         yield return ("unsorted-keys", "d1:bi1e1:ai2e1:cle0:dee"u8.ToArray());
         yield return ("max-depth", Encoding.ASCII.GetBytes(new string('l', MaxDepth) + new string('e', MaxDepth)));
         yield return ("too-deep", Encoding.ASCII.GetBytes(new string('l', MaxDepth + 1) + new string('e', MaxDepth + 1)));
-        yield return ("multi-file-torrent", "d8:announce14:https://t.test13:announce-listll14:https://t.testel15:https://t2.testee7:comment5:hello10:created by4:fuzz13:creation datei1700000000e8:encoding5:UTF-84:infod5:filesld6:lengthi1e4:pathl3:dir5:a.txteed6:lengthi0e6:md5sum32:000000000000000000000000000000004:pathl5:b.bineee4:name4:root12:piece lengthi16384e6:pieces40:01234567890123456789012345678901234567897:privatei1e6:source3:srce5:nodesll9:127.0.0.1i6881eee9:publisher3:pub13:publisher-url12:https://p.io9:httpseedsl12:https://h.ioe8:url-list12:https://w.ioe"u8.ToArray());
-        yield return ("url-list-string", "d4:infod6:lengthi5e4:name1:a12:piece lengthi1e6:pieces20:01234567890123456789e8:url-list12:https://w.ioe"u8.ToArray());
-        yield return ("empty-url-list", "d4:infod6:lengthi5e4:name1:a12:piece lengthi1e6:pieces20:01234567890123456789e8:url-list0:e"u8.ToArray());
+        yield return ("multi-file-torrent", "d8:announce14:https://t.test13:announce-listll14:https://t.testel15:https://t2.testee7:comment5:hello10:created by4:fuzz13:creation datei1700000000e8:encoding5:UTF-84:infod5:filesld6:lengthi16385e4:pathl3:dir5:a.txteed6:lengthi0e6:md5sum32:000000000000000000000000000000004:pathl5:b.bineee4:name4:root12:piece lengthi16384e6:pieces40:01234567890123456789012345678901234567897:privatei1e6:source3:srce5:nodesll9:127.0.0.1i6881eee9:publisher3:pub13:publisher-url12:https://p.io9:httpseedsl12:https://h.ioe8:url-list12:https://w.ioe"u8.ToArray());
+        yield return ("url-list-string", "d4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e8:url-list12:https://w.ioe"u8.ToArray());
+        yield return ("no-content-torrent", "d4:infod6:lengthi0e4:name1:a12:piece lengthi16384e6:pieces0:ee"u8.ToArray());
+        yield return ("symbolic-link-torrent", "d4:infod5:filesld6:lengthi1e4:pathl1:aeed4:attr1:l6:lengthi99999e4:pathl1:be12:symlink pathl1:aeee4:name1:x12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8.ToArray());
+        yield return ("empty-url-list", "d4:infod6:lengthi5e4:name1:a12:piece lengthi5e6:pieces20:01234567890123456789e8:url-list0:e"u8.ToArray());
         yield return ("ubuntu-torrent", GetSmallUbuntuTorrent());
         yield return ("hybrid-torrent", ReadResource("hybrid.torrent"));
         yield return ("v2-torrent", ReadResource("v2.torrent"));
@@ -1069,7 +1456,7 @@ public static partial class BencodeFuzzTargets
         return buffer.ToArray();
     }
 
-    /// <summary>The sample torrent of the unit tests, with its first two piece hashes only so that the seed stays small.</summary>
+    /// <summary>The sample torrent of the unit tests, with its first two pieces only so that the seed stays small.</summary>
     private static byte[] GetSmallUbuntuTorrent()
     {
         using var stream = FuzzResources.Open(typeof(BencodeFuzzTargets).Assembly, "ubuntu.torrent");
@@ -1077,9 +1464,15 @@ public static partial class BencodeFuzzTargets
         stream.CopyTo(buffer);
         var root = (BencodeDictionary)BencodeDocument.Parse(buffer.ToArray()).Root;
         var piecesKey = new BencodeString("pieces"u8.ToArray());
-        var info = new BencodeDictionary(((BencodeDictionary)root[InfoKey]).Select(entry => entry.Key.Equals(piecesKey)
-            ? new KeyValuePair<BencodeString, BencodeValue>(entry.Key, new BencodeString(((BencodeString)entry.Value).Value[..40]))
-            : entry));
+        var lengthKey = new BencodeString("length"u8.ToArray());
+        var rootInfo = (BencodeDictionary)root[InfoKey];
+        var pieceLength = ((BencodeInteger)rootInfo[new BencodeString("piece length"u8.ToArray())]).Value;
+        var info = new BencodeDictionary(rootInfo.Select(entry => KeyValuePair.Create(entry.Key, entry.Value switch
+        {
+            BencodeString pieces when entry.Key.Equals(piecesKey) => new BencodeString(pieces.Value[..40]),
+            BencodeInteger when entry.Key.Equals(lengthKey) => new BencodeInteger(2 * pieceLength),
+            _ => entry.Value,
+        })));
         return new BencodeDictionary(root.Select(entry => entry.Key.Equals(InfoKey) ? new KeyValuePair<BencodeString, BencodeValue>(entry.Key, info) : entry)).ToUtf8ByteArray(canonical: false);
     }
 

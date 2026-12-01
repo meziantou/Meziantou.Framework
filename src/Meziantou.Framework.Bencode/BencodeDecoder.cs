@@ -19,15 +19,26 @@ internal static class BencodeDecoder
 
     public static BencodeValue Parse(ReadOnlySpan<byte> data)
     {
+        return Parse(data, source: null);
+    }
+
+    /// <summary>Parses a value whose strings are slices of <paramref name="data"/> instead of copies, so the data must not change.</summary>
+    public static BencodeValue ParseWithoutCopy(ReadOnlyMemory<byte> data)
+    {
+        return Parse(data.Span, data);
+    }
+
+    private static BencodeValue Parse(ReadOnlySpan<byte> data, ReadOnlyMemory<byte>? source)
+    {
         var index = 0;
-        var value = ParseValue(data, ref index, depth: 0);
+        var value = ParseValue(data, source, ref index, depth: 0);
         if (index != data.Length)
             throw new FormatException("Unexpected trailing data after bencode value.");
 
         return value;
     }
 
-    private static BencodeValue ParseValue(ReadOnlySpan<byte> data, ref int index, int depth)
+    private static BencodeValue ParseValue(ReadOnlySpan<byte> data, ReadOnlyMemory<byte>? source, ref int index, int depth)
     {
         if (index >= data.Length)
             throw new FormatException("Unexpected end of bencode data.");
@@ -36,9 +47,9 @@ internal static class BencodeDecoder
         return token switch
         {
             (byte)'i' => ParseInteger(data, ref index),
-            >= (byte)'0' and <= (byte)'9' => ParseString(data, ref index),
-            (byte)'l' => ParseList(data, ref index, depth),
-            (byte)'d' => ParseDictionary(data, ref index, depth),
+            >= (byte)'0' and <= (byte)'9' => ParseString(data, source, ref index),
+            (byte)'l' => ParseList(data, source, ref index, depth),
+            (byte)'d' => ParseDictionary(data, source, ref index, depth),
             _ => throw new FormatException($"Invalid bencode token '{(char)token}' at position {index}."),
         };
     }
@@ -60,7 +71,7 @@ internal static class BencodeDecoder
         return value;
     }
 
-    private static BencodeString ParseString(ReadOnlySpan<byte> data, ref int index)
+    private static BencodeString ParseString(ReadOnlySpan<byte> data, ReadOnlyMemory<byte>? source, ref int index)
     {
         var lengthStart = index;
         while (index < data.Length && data[index] is >= (byte)'0' and <= (byte)'9')
@@ -83,12 +94,12 @@ internal static class BencodeDecoder
         if (data.Length - index < stringLength)
             throw new FormatException("Unexpected end of bencode string data.");
 
-        var bytes = data.Slice(index, stringLength).ToArray();
+        var bytes = source?.Slice(index, stringLength) ?? data.Slice(index, stringLength).ToArray();
         index += stringLength;
         return new BencodeString(bytes);
     }
 
-    private static BencodeList ParseList(ReadOnlySpan<byte> data, ref int index, int depth)
+    private static BencodeList ParseList(ReadOnlySpan<byte> data, ReadOnlyMemory<byte>? source, ref int index, int depth)
     {
         EnsureDepth(depth);
         index++; // l
@@ -104,11 +115,11 @@ internal static class BencodeDecoder
                 return result;
             }
 
-            result.Add(ParseValue(data, ref index, depth + 1));
+            result.Add(ParseValue(data, source, ref index, depth + 1));
         }
     }
 
-    private static BencodeDictionary ParseDictionary(ReadOnlySpan<byte> data, ref int index, int depth)
+    private static BencodeDictionary ParseDictionary(ReadOnlySpan<byte> data, ReadOnlyMemory<byte>? source, ref int index, int depth)
     {
         EnsureDepth(depth);
         var start = index;
@@ -128,8 +139,8 @@ internal static class BencodeDecoder
                 return result;
             }
 
-            var key = ParseString(data, ref index);
-            var value = ParseValue(data, ref index, depth + 1);
+            var key = ParseString(data, source, ref index);
+            var value = ParseValue(data, source, ref index, depth + 1);
             try
             {
                 result.Add(key, value);

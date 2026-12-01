@@ -135,12 +135,24 @@ public sealed class TorrentFile
         return root.ToUtf8ByteArray(canonical);
     }
 
+    /// <summary>Writes the torrent to a stream as it is encoded, without encoding it whole in memory. The stream is left open and is not flushed.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="canonical">
+    /// <see langword="true"/> to sort the keys by their byte order (canonical bencode); <see langword="false"/> to write the keys outside
+    /// the 'info' dictionary in the order of the model.
+    /// </param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <exception cref="FormatException">The model is not a valid torrent. It is checked first, so nothing is written to the stream.</exception>
+    /// <remarks>
+    /// Do not modify the torrent until the returned task completes. When writing to the stream fails or is canceled, the start
+    /// of the torrent may already be written.
+    /// </remarks>
     public async ValueTask WriteToAsync(Stream stream, bool canonical = true, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        var data = ToUtf8ByteArray(canonical);
-        await stream.WriteAsync(data.AsMemory(), cancellationToken).ConfigureAwait(false);
+        var root = ToBencodeDictionary();
+        await root.WriteToAsync(stream, canonical, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Computes the BitTorrent v1 info-hash: the SHA-1 of the 'info' dictionary, as the torrent is written.</summary>
@@ -158,25 +170,44 @@ public sealed class TorrentFile
         return SHA256.HashData(GetInfoBytes(TorrentField.ResolveEncoding(Encoding)).Span);
     }
 
-    /// <summary>Returns the bytes of the 'info' dictionary, which are both hashed and written.</summary>
+    /// <summary>Returns the 'info' dictionary to write, whose encoding is the same whatever the order of the keys requested to the writer.</summary>
+    private BencodeValue GetInfoValue(Encoding? encoding)
+    {
+        return TryGetParsedInfoBytes(encoding, out var infoBytes)
+            ? new BencodeEncodedValue(infoBytes, BencodeValueKind.Dictionary)
+            : new BencodeCanonicalValue(Info.ToBencodeDictionary(encoding));
+    }
+
+    /// <summary>Returns the bytes of the 'info' dictionary to hash, which are the encoding of <see cref="GetInfoValue"/>.</summary>
+    private ReadOnlyMemory<byte> GetInfoBytes(Encoding? encoding)
+    {
+        return TryGetParsedInfoBytes(encoding, out var infoBytes) ? infoBytes : Info.ToBencodeDictionary(encoding).ToUtf8ByteArray(canonical: true);
+    }
+
+    /// <summary>Gets the bytes the 'info' dictionary was parsed from, when they are the ones to hash and write.</summary>
     /// <remarks>
     /// Re-encoding a parsed torrent can change the bytes: the keys may not have been sorted, and an explicit 'private 0'
     /// is not written. Any change changes the hash, which is the torrent's identity, so the parsed bytes are kept while
     /// the content of the model is the one they hold. Otherwise, the model is encoded canonically.
     /// </remarks>
-    private ReadOnlyMemory<byte> GetInfoBytes(Encoding? encoding)
+    private bool TryGetParsedInfoBytes(Encoding? encoding, out ReadOnlyMemory<byte> infoBytes)
     {
         if (Info is null)
             throw new FormatException("Torrent file must contain a non-null info object.");
 
         if (!_infoBytes.IsEmpty && Equals(encoding, _infoEncoding))
         {
-            _parsedInfo ??= TorrentInfo.Parse((BencodeDictionary)BencodeDocument.Parse(_infoBytes.Span).Root, _infoEncoding);
+            // This model is only compared, so it can share the memory of the bytes it is parsed from
+            _parsedInfo ??= TorrentInfo.Parse((BencodeDictionary)BencodeDecoder.ParseWithoutCopy(_infoBytes), _infoEncoding);
             if (Info.HasSameContent(_parsedInfo))
-                return _infoBytes;
+            {
+                infoBytes = _infoBytes;
+                return true;
+            }
         }
 
-        return Info.ToBencodeDictionary(encoding).ToUtf8ByteArray(canonical: true);
+        infoBytes = default;
+        return false;
     }
 
     /// <summary>Reads the root dictionary, keeping a copy of the bytes of the 'info' dictionary to compute the info-hash.</summary>
@@ -395,7 +426,7 @@ public sealed class TorrentFile
         var encoding = TorrentField.ResolveEncoding(Encoding);
         var dictionary = new BencodeDictionary
         {
-            { InfoKey, new BencodeEncodedValue(GetInfoBytes(encoding), BencodeValueKind.Dictionary) },
+            { InfoKey, GetInfoValue(encoding) },
         };
 
         if (Announce is not null)
@@ -495,7 +526,7 @@ public sealed class TorrentFile
             {
                 try
                 {
-                    pieceLayers.Add(new BencodeString(layer.PiecesRoot.ToArray()), new BencodeString(layer.Hashes.ToArray()));
+                    pieceLayers.Add(new BencodeString(layer.PiecesRoot), new BencodeString(layer.Hashes));
                 }
                 catch (ArgumentException ex)
                 {

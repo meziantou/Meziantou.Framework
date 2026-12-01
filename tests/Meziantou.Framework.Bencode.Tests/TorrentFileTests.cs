@@ -819,6 +819,7 @@ public sealed class TorrentFileTests
     [InlineData("d9:file treed1:ad0:d6:lengthi0eeee12:meta versioni2e4:name1:a12:piece lengthi8192ee")] // piece length below 16 KiB
     [InlineData("d9:file treed1:ad0:d6:lengthi0eeee6:lengthi0e12:meta versioni2e4:name1:a12:piece lengthi16384ee")] // partial v1 keys
     [InlineData("d9:file treed1:ad0:d6:lengthi0eeee12:meta versioni2e4:name1:a12:piece lengthi16384e6:pieces0:e")] // empty 'pieces'
+    [InlineData("d9:file treed1:ad0:d6:lengthi0eeee12:meta versioni2e4:name1:a12:piece lengthi16384e6:pieces20:01234567890123456789e")] // 'pieces' without 'length' or 'files'
     [InlineData("d9:file treed1:ad0:d6:lengthi0e11:pieces root0:eeee12:meta versioni2e4:name1:a12:piece lengthi16384ee")] // empty 'pieces root'
     public void Parse_InvalidV2Info_Throws(string info)
     {
@@ -928,6 +929,303 @@ public sealed class TorrentFileTests
         torrent.Comment = "日本";
 
         Assert.Throws<FormatException>(() => torrent.ToUtf8ByteArray());
+    }
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("source")]
+    [InlineData("info md5sum")]
+    [InlineData("path")]
+    [InlineData("file md5sum")]
+    [InlineData("file tree")]
+    [InlineData("announce")]
+    [InlineData("announce-list")]
+    [InlineData("comment")]
+    [InlineData("created by")]
+    [InlineData("url-list")]
+    [InlineData("httpseeds")]
+    [InlineData("nodes")]
+    [InlineData("encoding")]
+    [InlineData("publisher")]
+    [InlineData("publisher-url")]
+    public async Task UnpairedSurrogate_Throws(string field)
+    {
+        foreach (var text in new[] { "\uD800", "\uDC00", "a\uD83Db", "\uDE00\uD83D" })
+        {
+            var torrent = TorrentFile.Parse(await ReadResourceAsync("hybrid.torrent"));
+            switch (field)
+            {
+                case "name":
+                    torrent.Info.Name = text;
+                    break;
+                case "source":
+                    torrent.Info.Source = text;
+                    break;
+                case "info md5sum":
+                    torrent.Info.Md5Sum = text;
+                    break;
+                case "path":
+                    torrent.Info.Files![0].Path = ["dir", text];
+                    break;
+                case "file md5sum":
+                    torrent.Info.Files![0].Md5Sum = text;
+                    break;
+                case "file tree":
+                    torrent.Info.FileTree![0].Path = [text, "file"];
+                    break;
+                case "announce":
+                    torrent.Announce = text;
+                    break;
+                case "announce-list":
+                    torrent.AnnounceList = [[text]];
+                    break;
+                case "comment":
+                    torrent.Comment = text;
+                    break;
+                case "created by":
+                    torrent.CreatedBy = text;
+                    break;
+                case "url-list":
+                    torrent.UrlList = [text];
+                    break;
+                case "httpseeds":
+                    torrent.HttpSeeds = [text];
+                    break;
+                case "nodes":
+                    torrent.Nodes = [new TorrentNode { Host = text, Port = 1 }];
+                    break;
+                case "encoding":
+                    torrent.Encoding = text;
+                    break;
+                case "publisher":
+                    torrent.Publisher = text;
+                    break;
+                case "publisher-url":
+                    torrent.PublisherUrl = text;
+                    break;
+            }
+
+            var exception = Assert.Throws<FormatException>(() => torrent.ToUtf8ByteArray());
+            Assert.IsType<EncoderFallbackException>(exception.InnerException);
+            Assert.Contains("UTF-8", exception.Message);
+
+            if (field is "name" or "source" or "info md5sum" or "path" or "file md5sum" or "file tree")
+            {
+                Assert.Throws<FormatException>(() => torrent.GetInfoHashSha1());
+                Assert.Throws<FormatException>(() => torrent.GetInfoHashSha256());
+            }
+
+            // The model is checked before anything is written
+            await using var stream = new MemoryStream();
+            await Assert.ThrowsAsync<FormatException>(async () => await torrent.WriteToAsync(stream));
+            Assert.Equal(0, stream.Length);
+        }
+    }
+
+    [Fact]
+    public void PairedSurrogates_RoundTrip()
+    {
+        var torrent = TorrentFile.Parse(SingleFileTorrent);
+        torrent.Info.Name = "\uD83D\uDE00.txt";
+        torrent.Comment = "\uD83D\uDE00";
+
+        var parsed = TorrentFile.Parse(torrent.ToUtf8ByteArray());
+
+        Assert.Equal("\uD83D\uDE00.txt", parsed.Info.Name);
+        Assert.Equal("\uD83D\uDE00", parsed.Comment);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 0)]
+    [InlineData(0, long.MaxValue, 0)]
+    [InlineData(1, 2, 1)]
+    [InlineData(2, 2, 1)]
+    [InlineData(3, 2, 2)]
+    [InlineData(4, 2, 2)]
+    [InlineData(5, 2, 3)]
+    [InlineData(5, 1, 5)]
+    [InlineData(long.MaxValue, long.MaxValue, 1)]
+    [InlineData(long.MaxValue, long.MaxValue - 1, 2)]
+    [InlineData(long.MaxValue, long.MaxValue / 2, 3)]
+    public void PieceHashCount_SingleFile(long length, long pieceLength, int expectedCount)
+    {
+        CheckPieceHashCount(expectedCount, pieces => new TorrentInfo { Name = "x", PieceLength = pieceLength, Length = length, Pieces = pieces });
+    }
+
+    [Theory]
+    [InlineData(new[] { 0L }, 2, 0)]
+    [InlineData(new[] { 0L, 0L }, 2, 0)]
+    [InlineData(new[] { 1L, 1L }, 2, 1)] // The files are concatenated: a piece can hold several of them
+    [InlineData(new[] { 1L, 0L, 2L }, 2, 2)]
+    [InlineData(new[] { 3L, 3L }, 2, 3)]
+    [InlineData(new[] { long.MaxValue, 1L }, long.MaxValue, 2)]
+    [InlineData(new[] { long.MaxValue, long.MaxValue, long.MaxValue }, long.MaxValue, 3)] // The sum is larger than a long and a ulong
+    [InlineData(new[] { long.MaxValue, long.MaxValue, 3L }, long.MaxValue, 3)]
+    public void PieceHashCount_MultipleFiles(long[] lengths, long pieceLength, int expectedCount)
+    {
+        CheckPieceHashCount(expectedCount, pieces => new TorrentInfo
+        {
+            Name = "x",
+            PieceLength = pieceLength,
+            Files = lengths.Select((length, index) => new TorrentInfoFile { Path = [index.ToString(CultureInfo.InvariantCulture)], Length = length }).ToList(),
+            Pieces = pieces,
+        });
+    }
+
+    [Theory]
+    [InlineData(40_000, 3)]
+    [InlineData(16_384, 1)]
+    [InlineData(0, 0)]
+    public void PieceHashCount_Hybrid(long length, int expectedCount)
+    {
+        CheckPieceHashCount(expectedCount, pieces => new TorrentInfo
+        {
+            Name = "x",
+            PieceLength = 16384,
+            MetaVersion = 2,
+            Length = length,
+            Pieces = pieces,
+            FileTree = [new TorrentFileTreeEntry { Path = ["x"], Length = length, PiecesRoot = length is 0 ? default : new byte[32] }],
+        });
+    }
+
+    [Theory]
+    [InlineData("p", 2)] // BEP 47: a padding file is hashed
+    [InlineData("xh", 2)]
+    [InlineData("", 2)]
+    [InlineData("l", 1)] // BEP 47: a symbolic link is not, whatever its length
+    [InlineData("xl", 1)]
+    public void PieceHashCount_FileAttributes(string attributes, int expectedCount)
+    {
+        var attributesKey = new BencodeString("attr"u8.ToArray());
+        var attributesValue = new BencodeString(Encoding.ASCII.GetBytes(attributes));
+        CheckPieceHashCount(expectedCount, pieces => new TorrentInfo
+        {
+            Name = "x",
+            PieceLength = 16,
+            Files =
+            [
+                new TorrentInfoFile { Path = ["a"], Length = 16 },
+                new TorrentInfoFile { Path = ["b"], Length = 10, AdditionalKeys = { { attributesKey, attributesValue } } },
+            ],
+            Pieces = pieces,
+        });
+
+        CheckPieceHashCount(expectedCount - 1, pieces => new TorrentInfo { Name = "x", PieceLength = 16, Length = 10, AdditionalKeys = { { attributesKey, attributesValue } }, Pieces = pieces });
+    }
+
+    /// <summary>Checks that writing and parsing accept the expected number of hashes only.</summary>
+    private static void CheckPieceHashCount(int expectedCount, Func<byte[], TorrentInfo> createInfo)
+    {
+        var torrent = new TorrentFile { Info = createInfo(new byte[expectedCount * 20]) };
+        var data = torrent.ToUtf8ByteArray();
+        var parsed = TorrentFile.Parse(data);
+        Assert.Equal(expectedCount * 20, parsed.Info.Pieces.Length);
+        Assert.Equal(torrent.GetInfoHashSha1(), parsed.GetInfoHashSha1());
+        Assert.Equal(data, parsed.ToUtf8ByteArray());
+
+        var root = (BencodeDictionary)BencodeDocument.Parse(data).Root;
+        foreach (var count in new[] { 0, expectedCount - 1, expectedCount + 1, expectedCount + 2 })
+        {
+            if (count < 0 || count == expectedCount)
+                continue;
+
+            var pieces = new byte[count * 20];
+            var invalidTorrent = new TorrentFile { Info = createInfo(pieces) };
+            Assert.Throws<FormatException>(() => invalidTorrent.ToUtf8ByteArray());
+            Assert.Throws<FormatException>(() => invalidTorrent.GetInfoHashSha1());
+            Assert.False(TorrentFile.TryParse(WithPieces(root, new BencodeString(pieces)), out _));
+        }
+
+        // 'pieces' is required, even when there is no content to hash
+        Assert.False(TorrentFile.TryParse(WithPieces(root, pieces: null), out _));
+    }
+
+    private static byte[] WithPieces(BencodeDictionary root, BencodeString? pieces)
+    {
+        var infoKey = new BencodeString("info"u8.ToArray());
+        var piecesKey = new BencodeString("pieces"u8.ToArray());
+        var info = new BencodeDictionary(((BencodeDictionary)root[infoKey]).Where(entry => !entry.Key.Equals(piecesKey)));
+        if (pieces is not null)
+        {
+            info.Add(piecesKey, pieces);
+        }
+
+        return new BencodeDictionary { { infoKey, info } }.ToUtf8ByteArray();
+    }
+
+    [Fact]
+    public async Task WriteToAsync_WritesTheSameBytesAsToUtf8ByteArray()
+    {
+        foreach (var content in new[] { SingleFileTorrent, await ReadResourceAsync("ubuntu.torrent"), await ReadResourceAsync("hybrid.torrent"), await ReadResourceAsync("v2.torrent") })
+        {
+            foreach (var canonical in new[] { true, false })
+            {
+                var torrent = TorrentFile.Parse(content);
+                Assert.Equal(torrent.ToUtf8ByteArray(canonical), await WriteAsync(torrent, canonical));
+                Assert.Equal(GetInfoBytes(content), GetInfoBytes(await WriteAsync(torrent, canonical)));
+
+                // Once edited, the 'info' dictionary is written canonically
+                torrent.Info.Source = "source";
+                var written = await WriteAsync(torrent, canonical);
+                Assert.Equal(torrent.ToUtf8ByteArray(canonical), written);
+                Assert.Equal(torrent.GetInfoHashSha256(), SHA256.HashData(GetInfoBytes(written)));
+                Assert.Equal(torrent.GetInfoHashSha256(), TorrentFile.Parse(written).GetInfoHashSha256());
+            }
+        }
+    }
+
+    [Fact]
+    public async Task WriteToAsync_NonCanonicalInfo_WritesTheExactBytes()
+    {
+        var info = Encoding.ASCII.GetBytes("d4:name8:file.txt6:lengthi32000e12:piece lengthi16e7:privatei0e6:pieces40000:" + new string('x', 40_000) + "e");
+        var torrent = TorrentFile.Parse(Concat("d4:info", info, "e"));
+
+        Assert.Equal(info, GetInfoBytes(await WriteAsync(torrent, canonical: true)));
+        Assert.Equal(info, GetInfoBytes(await WriteAsync(torrent, canonical: false)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteToAsync_LargeTorrent_DoesNotAllocateTheWholeOutput(bool parsed)
+    {
+        const int PiecesLength = 8_000_000;
+        var torrent = new TorrentFile
+        {
+            Info = new TorrentInfo { Name = "x", PieceLength = 1, Length = PiecesLength / 20, Pieces = new byte[PiecesLength] },
+        };
+
+        if (parsed)
+        {
+            torrent = TorrentFile.Parse(torrent.ToUtf8ByteArray());
+        }
+
+        // Run the code once, so that what it allocates the first time, such as static fields, does not count
+        await using (var warmupStream = new CountingStream())
+        {
+            await TorrentFile.Parse(SingleFileTorrent).WriteToAsync(warmupStream);
+        }
+
+        await using var stream = new CountingStream();
+
+        // The stream completes synchronously, so the whole operation runs on this thread
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var task = torrent.WriteToAsync(stream);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(task.IsCompletedSuccessfully);
+        await task;
+
+        Assert.True(stream.TotalLength > PiecesLength);
+        Assert.True(stream.MaxWriteLength <= 64 * 1024);
+        Assert.True(allocated < 1_000_000, $"{allocated} bytes allocated");
+    }
+
+    private static async Task<byte[]> WriteAsync(TorrentFile torrent, bool canonical)
+    {
+        await using var stream = new MemoryStream();
+        await torrent.WriteToAsync(stream, canonical);
+        return stream.ToArray();
     }
 
     [Fact]

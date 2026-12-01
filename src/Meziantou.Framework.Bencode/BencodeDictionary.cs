@@ -88,7 +88,7 @@ public sealed class BencodeDictionary : BencodeValue, IReadOnlyDictionary<Bencod
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private IEnumerable<KeyValuePair<BencodeString, BencodeValue>> GetEntries(bool canonical)
+    internal IEnumerable<KeyValuePair<BencodeString, BencodeValue>> GetEntries(bool canonical)
     {
         if (!canonical)
             return _entries;

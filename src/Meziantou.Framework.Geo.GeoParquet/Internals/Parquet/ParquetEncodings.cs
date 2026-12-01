@@ -54,17 +54,15 @@ internal static class ParquetEncodings
             }
             else
             {
-                // Groups of 8 bit-packed values; the last group may be padded
+                // Groups of 8 bit-packed values, of bitWidth bytes each; the last group may be padded
                 var groups = header >> 1;
-                if (groups > (ulong)(data.Length - position))
+                if (bitWidth > 0 && groups > (ulong)((data.Length - position) / bitWidth))
                     throw Truncated();
 
-                var byteLength = (int)groups * bitWidth;
-                if (byteLength > data.Length - position)
-                    throw Truncated();
-
+                // The values of bit width 0 take no space, so the data does not limit the number of groups
+                var byteLength = bitWidth is 0 ? 0 : (int)groups * bitWidth;
                 var packed = data.Slice(position, byteLength);
-                var length = (int)Math.Min(groups * 8, (ulong)(count - written));
+                var length = (int)Math.Min(Math.Min(groups, (ulong)count) * 8, (ulong)(count - written));
                 for (var i = 0; i < length; i++)
                 {
                     values[written + i] = (int)ReadBits(packed, (long)i * bitWidth, bitWidth);

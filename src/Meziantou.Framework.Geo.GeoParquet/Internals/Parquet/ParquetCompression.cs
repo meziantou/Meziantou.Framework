@@ -91,7 +91,7 @@ internal static class ParquetCompression
                 return lz4;
 
             case Lz4Hadoop:
-                // The Hadoop framing (big-endian decompressed and compressed lengths before each block), else a raw block, as Arrow reads it
+                // The Hadoop framing, else a raw block, as Arrow reads it
                 CheckRatio(length, decompressedLength, MaxLz4Ratio);
                 var hadoop = new byte[decompressedLength];
                 if (!TryDecompressLz4Hadoop(input, hadoop) && DecompressLz4Block(input, hadoop) != hadoop.Length)
@@ -251,33 +251,50 @@ internal static class ParquetCompression
             throw InvalidData();
     }
 
+    // Blocks of a decompressed length, then one or more chunks that decompress to it: each is a compressed length, then an
+    // independent LZ4 block. The lengths are big-endian.
     private static bool TryDecompressLz4Hadoop(ReadOnlySpan<byte> input, Span<byte> output)
     {
         var position = 0;
         var written = 0;
         while (position < input.Length)
         {
-            if (input.Length - position < 8)
+            if (input.Length - position < sizeof(uint))
                 return false;
 
-            var decompressedLength = BinaryPrimitives.ReadUInt32BigEndian(input[position..]);
-            var compressedLength = BinaryPrimitives.ReadUInt32BigEndian(input[(position + 4)..]);
-            position += 8;
-            if (compressedLength > (uint)(input.Length - position) || decompressedLength > (uint)(output.Length - written))
+            var blockLength = BinaryPrimitives.ReadUInt32BigEndian(input[position..]);
+            position += sizeof(uint);
+            if (blockLength > (uint)(output.Length - written))
                 return false;
 
-            try
+            // An empty block at the end has no chunk
+            if (blockLength is 0 && position == input.Length)
+                break;
+
+            var block = output.Slice(written, (int)blockLength);
+            written += block.Length;
+            do
             {
-                if (DecompressLz4Block(input.Slice(position, (int)compressedLength), output.Slice(written, (int)decompressedLength)) != decompressedLength)
+                if (input.Length - position < sizeof(uint))
                     return false;
-            }
-            catch (FormatException)
-            {
-                return false;
-            }
 
-            position += (int)compressedLength;
-            written += (int)decompressedLength;
+                var chunkLength = BinaryPrimitives.ReadUInt32BigEndian(input[position..]);
+                position += sizeof(uint);
+                if (chunkLength > (uint)(input.Length - position))
+                    return false;
+
+                try
+                {
+                    block = block[DecompressLz4Block(input.Slice(position, (int)chunkLength), block)..];
+                }
+                catch (FormatException)
+                {
+                    return false;
+                }
+
+                position += (int)chunkLength;
+            }
+            while (!block.IsEmpty);
         }
 
         return written == output.Length;

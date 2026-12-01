@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Meziantou.Framework.Geo.Tests;
@@ -215,6 +216,113 @@ public sealed class GeoParquetTests
         Assert.NotEmpty(features);
         Assert.All(features, feature => Assert.Equal(10, (int)feature.Properties["id"]! / 500));
         Assert.True(stream.BytesRead < metadataLength + ((data.Length - metadataLength) / 10), $"{stream.BytesRead} bytes read out of {data.Length}");
+    }
+
+    [Theory]
+    [InlineData("example.parquet", 120, -80, -120, 80)]
+    [InlineData("example.parquet", 170, -80, -179, 80)]
+    [InlineData("generated/rowgroups.parquet", 160, -1, -160, 1)]
+    [InlineData("generated/rowgroups.parquet", 160, 1, -160, 2)]
+    public async Task ReadAsync_BoundsAcrossTheAntimeridian_MatchesUnfilteredRead(string name, double west, double south, double east, double north)
+    {
+        var bounds = new GeoBounds(west, south, east, north);
+        var all = await GeoParquet.ReadAsync(GetPath(name), cancellationToken: TestContext.Current.CancellationToken);
+        var expected = new GeoFeatureCollection(all.Where(feature => feature.Geometry?.GetBounds() is { } featureBounds && bounds.Intersects(featureBounds)));
+        var actual = await GeoParquet.ReadAsync(GetPath(name), new GeoParquetReaderOptions { Bounds = bounds }, TestContext.Current.CancellationToken);
+        actual.Name = null;
+        Assert.NotEmpty(actual);
+        Assert.Equal(GeoJson.Format(expected), GeoJson.Format(actual));
+    }
+
+    [Theory]
+    [InlineData(true, 160, -160, new[] { 1, 2, 3 })]
+    [InlineData(false, 160, -160, new[] { 1, 2, 3 })]
+    [InlineData(true, 175, -171, new[] { 2, 3 })]
+    [InlineData(true, 171, -175, new[] { 1, 3 })]
+    [InlineData(true, 171, 173, new[] { 1, 3 })]
+    [InlineData(true, -179, -177, new[] { 3 })]
+    public async Task ReadAsync_BoundsAndCoveringAcrossTheAntimeridian(bool withStatistics, double west, double east, int[] expected)
+    {
+        // With statistics, the geometry of the first row group is not valid: the test fails when it is not skipped
+        using var stream = new MemoryStream(ParquetFileBuilder.Antimeridian(withStatistics));
+        var features = await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { Bounds = new GeoBounds(west, -1, east, 1) }, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, features.Select(feature => (int)feature.Properties["id"]!));
+    }
+
+    [Theory]
+    [InlineData(null, 1d)]
+    [InlineData("other_geometry", 3d)]
+    public async Task ReadAsync_SeveralGeometryColumns_AreNotProperties(string? geometryColumn, double longitude)
+    {
+        using var stream = new MemoryStream(ParquetFileBuilder.TwoGeometries());
+        var features = await GeoParquet.ReadAsync(stream, new GeoParquetReaderOptions { GeometryColumn = geometryColumn }, TestContext.Current.CancellationToken);
+        var feature = Assert.Single(features);
+        Assert.Equal(longitude, Assert.IsType<GeoPoint>(feature.Geometry).GetPositions().Single().Longitude);
+        Assert.Equal("value", Assert.Single(feature.Properties).Key);
+    }
+
+    [Fact]
+    public async Task ReadAsync_InvalidLeadingMagicNumber_ThrowsFormatException()
+    {
+        var data = File.ReadAllBytes(GetPath("example.parquet"));
+        for (var i = 0; i < 4; i++)
+        {
+            var corrupted = (byte[])data.Clone();
+            corrupted[i] = 0;
+            using var stream = new MemoryStream(corrupted);
+            await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        }
+
+        // The file starts at the position of the stream
+        using var prefixed = new MemoryStream([1, 2, 3, .. data]);
+        prefixed.Position = 3;
+        Assert.HasCount(5, await GeoParquet.ReadAsync(prefixed, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadAsync_InvalidSurrogateInGeoMetadata_ThrowsFormatException()
+    {
+        var geo = ParquetFileBuilder.GeoWithTwoGeometries.Replace("other_geometry", "\\uD800", StringComparison.Ordinal);
+        using var stream = new MemoryStream(new ParquetFileBuilder(geo).AddRowGroup(1, ParquetFileBuilder.Geometry(ParquetFileBuilder.Point(1, 2))).Build());
+        await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadAsync_Float16()
+    {
+        ushort[] bits = [0x3800, 0xC100, 0x0000, 0x8000, 0x0001, 0x7BFF, 0x7C00, 0xFC00, 0x7E00];
+        var values = await ReadValues(ParquetFileBuilder.Float16(bits));
+        Assert.Equal(bits, values.Select(value => BitConverter.HalfToUInt16Bits(Assert.IsType<Half>(value))));
+        Assert.Equal((Half)0.5, values[0]);
+        Assert.Equal((Half)(-2.5), values[1]);
+    }
+
+    [Fact]
+    public async Task ReadAsync_TimestampNanos_RoundsDown()
+    {
+        var values = await ReadValues(ParquetFileBuilder.TimestampNanos([-101, -100, -99, -1, 0, 1, 99, 100, long.MinValue, long.MaxValue]));
+        Assert.All(values, value => Assert.Equal(DateTimeKind.Utc, Assert.IsType<DateTime>(value).Kind));
+        Assert.Equal([-2, -1, -1, -1, 0, 0, 0, 1, -92_233_720_368_547_759, 92_233_720_368_547_758], values.Select(value => ((DateTime)value! - DateTime.UnixEpoch).Ticks));
+    }
+
+    [Fact]
+    public async Task ReadAsync_ZeroBitDictionaryIndexes()
+    {
+        Assert.Equal(Enumerable.Repeat((object?)42, 8), await ReadValues(ParquetFileBuilder.ZeroBitDictionary()));
+    }
+
+    [Fact]
+    public async Task ReadAsync_Lz4HadoopBlockOfSeveralChunks()
+    {
+        var values = await ReadValues(ParquetFileBuilder.Lz4HadoopChunks());
+        Assert.Equal(["ABCD", "EFGH"], values.Select(value => Encoding.ASCII.GetString(Assert.IsType<byte[]>(value))));
+    }
+
+    private static async Task<List<object?>> ReadValues(byte[] file)
+    {
+        using var stream = new MemoryStream(file);
+        var features = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        return [.. features.Select(feature => feature.Properties["value"])];
     }
 
     [Fact]

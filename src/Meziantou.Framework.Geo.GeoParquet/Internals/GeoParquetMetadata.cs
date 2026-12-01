@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace Meziantou.Framework.Geo.Internals;
 
-/// <summary>The <c>geo</c> metadata of a GeoParquet file: the geometry column to read, and its bbox covering.</summary>
-internal sealed record GeoParquetMetadata(string GeometryColumn, GeoParquetCovering? Covering)
+/// <summary>The <c>geo</c> metadata of a GeoParquet file: the geometry column to read, the names of all the geometry columns, and the bbox covering of the column to read.</summary>
+internal sealed record GeoParquetMetadata(string GeometryColumn, HashSet<string> GeometryColumns, GeoParquetCovering? Covering)
 {
     public static GeoParquetMetadata Read(IReadOnlyDictionary<string, string> metadata, string? geometryColumn)
     {
@@ -33,9 +33,10 @@ internal sealed record GeoParquetMetadata(string GeometryColumn, GeoParquetCover
             if (!string.Equals(encoding, "WKB", StringComparison.OrdinalIgnoreCase))
                 throw new FormatException($"The encoding '{encoding}' of the geometry column '{name}' of the GeoParquet file is not supported: only WKB is.");
 
-            return new GeoParquetMetadata(name, ReadCovering(column));
+            return new GeoParquetMetadata(name, columns.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal), ReadCovering(column));
         }
-        catch (JsonException ex)
+        // Reading a string with an unpaired surrogate, such as "\uD800", throws an InvalidOperationException
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new FormatException("The 'geo' metadata of the GeoParquet file is not valid JSON: " + ex.Message, ex);
         }

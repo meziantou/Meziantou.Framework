@@ -496,6 +496,7 @@ internal static class ParquetMetadata
         public const int Integer = 10;
         public const int Json = 12;
         public const int Uuid = 14;
+        public const int Float16 = 15;
 
         public const int Millis = 1;
         public const int Micros = 2;

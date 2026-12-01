@@ -9,7 +9,8 @@ public sealed class GeoParquetReaderOptions
     /// </summary>
     /// <remarks>
     /// When the file has a bbox covering column (GeoParquet 1.1) with statistics, the row groups outside of the box are
-    /// not read. The features are kept whole: use <see cref="GeoGeometry.Clip"/> to cut them to the box.
+    /// not read. The box can cross the 180th meridian. The features are kept whole: use <see cref="GeoGeometry.Clip"/> to
+    /// cut them to the box.
     /// </remarks>
     public GeoBounds? Bounds { get; set; }
 

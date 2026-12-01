@@ -32,8 +32,11 @@ loading the same text again.
 Once the template is built:
 
 - [Load](cref:Meziantou.Framework.Templating.Template.Load) throws an `InvalidOperationException`, and so does any change to [Arguments](cref:Meziantou.Framework.Templating.Template.Arguments), [Usings](cref:Meziantou.Framework.Templating.Template.Usings),
-  [AssemblyReferences](cref:Meziantou.Framework.Templating.Template.AssemblyReferences), [IncludedSourceFiles](cref:Meziantou.Framework.Templating.Template.IncludedSourceFiles), [ImplementedInterfaces](cref:Meziantou.Framework.Templating.Template.ImplementedInterfaces) and [Blocks](cref:Meziantou.Framework.Templating.Template.Blocks). To change a template, create a
-  new [Template](cref:Meziantou.Framework.Templating.Template).
+  [AssemblyReferences](cref:Meziantou.Framework.Templating.Template.AssemblyReferences), [IncludedSourceFiles](cref:Meziantou.Framework.Templating.Template.IncludedSourceFiles), [ImplementedInterfaces](cref:Meziantou.Framework.Templating.Template.ImplementedInterfaces) and [Blocks](cref:Meziantou.Framework.Templating.Template.Blocks). The properties used to
+  compile the template cannot be set either: [OutputParameterName](cref:Meziantou.Framework.Templating.Template.OutputParameterName), [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType),
+  [BaseClassFullTypeName](cref:Meziantou.Framework.Templating.Template.BaseClassFullTypeName), [StartCodeBlockDelimiter](cref:Meziantou.Framework.Templating.Template.StartCodeBlockDelimiter),
+  [EndCodeBlockDelimiter](cref:Meziantou.Framework.Templating.Template.EndCodeBlockDelimiter), [SourceFileName](cref:Meziantou.Framework.Templating.Template.SourceFileName) and [Debug](cref:Meziantou.Framework.Templating.Template.Debug). To change a template, create a
+  new [Template](cref:Meziantou.Framework.Templating.Template). Only [ThrowOnMissingArgument](cref:Meziantou.Framework.Templating.Template.ThrowOnMissingArgument) can still change.
 - When the build fails, the template is not built: correct the text, call [Load](cref:Meziantou.Framework.Templating.Template.Load) again, and build again.
 
 ## Run from several threads

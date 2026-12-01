@@ -201,5 +201,7 @@ Assert.Equal("Hello World!", result);
 ```
 <!-- endref -->
 
+A delimiter cannot be empty: setting one to an empty string throws an `ArgumentException`.
+
 The character that gives the kind of block (`=`, `+`, `@`) follows the start delimiter, whatever it is. When the text
 contains the delimiters only a few times, [escape them](#write-a-delimiter-as-text) instead of changing them.

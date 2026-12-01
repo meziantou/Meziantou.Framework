@@ -33,6 +33,7 @@ public class Template : IDisposable
 
     private MethodInfo? _runMethodInfo;
     private AssemblyLoadContext? _assemblyLoadContext;
+    private string? _baseClassFullTypeName;
     private bool _disposed;
 
     [NotNull]
@@ -50,25 +51,70 @@ public class Template : IDisposable
     }
 
     /// <summary>Gets or sets the name of the output parameter used in the generated code.</summary>
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
     [NotNull]
     public string? OutputParameterName
     {
         get => string.IsNullOrEmpty(field) ? DefaultWriterParameterName : field;
-        set;
+        set
+        {
+            ThrowIfBuilt();
+            field = value;
+        }
     }
 
     /// <summary>Gets or sets the type of the output parameter.</summary>
-    public Type? OutputType { get; set; }
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public Type? OutputType
+    {
+        get;
+        set
+        {
+            ThrowIfBuilt();
+            field = value;
+        }
+    }
 
     /// <summary>Gets or sets the full type name of the base class for the generated template class.</summary>
-    public string? BaseClassFullTypeName { get; set; }
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public string? BaseClassFullTypeName
+    {
+        get => _baseClassFullTypeName;
+        set
+        {
+            ThrowIfBuilt();
+            _baseClassFullTypeName = value;
+        }
+    }
 
     /// <summary>Gets or sets the delimiter that marks the start of a code block.</summary>
     /// <remarks>The delimiter written twice in the text of the template is written once to the output, and does not start a code block.</remarks>
-    public string StartCodeBlockDelimiter { get; set; } = "<%";
+    /// <exception cref="ArgumentException">The delimiter is empty.</exception>
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public string StartCodeBlockDelimiter
+    {
+        get;
+        set
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            ThrowIfBuilt();
+            field = value;
+        }
+    } = "<%";
 
     /// <summary>Gets or sets the delimiter that marks the end of a code block.</summary>
-    public string EndCodeBlockDelimiter { get; set; } = "%>";
+    /// <exception cref="ArgumentException">The delimiter is empty.</exception>
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public string EndCodeBlockDelimiter
+    {
+        get;
+        set
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            ThrowIfBuilt();
+            field = value;
+        }
+    } = "%>";
 
     /// <summary>Gets the list of parsed blocks after loading a template.</summary>
     public BlockCollection Blocks { get; } = [];
@@ -80,7 +126,16 @@ public class Template : IDisposable
     public string? SourceCode { get; private set; }
 
     /// <summary>Gets or sets the optional source file name used in compiler diagnostics.</summary>
-    public string? SourceFileName { get; set; }
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public string? SourceFileName
+    {
+        get;
+        set
+        {
+            ThrowIfBuilt();
+            field = value;
+        }
+    }
 
     /// <summary>Gets the list of template arguments.</summary>
     public ArgumentCollection Arguments { get; } = [];
@@ -98,7 +153,16 @@ public class Template : IDisposable
     public FileReferenceCollection IncludedSourceFiles { get; } = [];
 
     /// <summary>Gets or sets a value indicating whether to compile the template in debug mode.</summary>
-    public bool Debug { get; set; }
+    /// <exception cref="InvalidOperationException">The property is set while the template is built.</exception>
+    public bool Debug
+    {
+        get;
+        set
+        {
+            ThrowIfBuilt();
+            field = value;
+        }
+    }
 
     /// <summary>Gets or sets a value indicating whether running the template with named parameters throws when an argument has no value. When <see langword="false" /> (the default), a missing argument gets the default value of its type.</summary>
     public bool ThrowOnMissingArgument { get; set; }
@@ -153,7 +217,7 @@ public class Template : IDisposable
 
             // A start delimiter written twice is an escape sequence: it writes one start delimiter
             var escapedTextLength = delimiterOffset + startCodeBlockDelimiter.Length;
-            if (startCodeBlockDelimiter.Length > 0 && remaining[escapedTextLength..].StartsWith(startCodeBlockDelimiter, StringComparison.Ordinal))
+            if (remaining[escapedTextLength..].StartsWith(startCodeBlockDelimiter, StringComparison.Ordinal))
             {
                 if (pendingText is null)
                 {
@@ -556,7 +620,7 @@ public class Template : IDisposable
 
             tw.Write("public static void " + RunMethodName);
             tw.Write("(");
-            tw.Write(OutputType?.FullName ?? "dynamic");
+            tw.Write(OutputType is null ? "dynamic" : CSharpTypeName.Get(OutputType));
             tw.Write(" " + OutputParameterName);
 
             foreach (var argument in Arguments)
@@ -565,7 +629,7 @@ public class Template : IDisposable
                     continue;
 
                 tw.Write(", ");
-                tw.Write(argument.Type?.FullName ?? "dynamic");
+                tw.Write(argument.Type is null ? "dynamic" : CSharpTypeName.Get(argument.Type));
                 tw.Write(" ");
                 tw.Write(argument.Name);
             }
@@ -672,7 +736,8 @@ public class Template : IDisposable
         IncludedSourceFiles.Clear();
         IncludedSourceFiles.AddRange(state.IncludedSourceFiles);
 
-        BaseClassFullTypeName = state.BaseClassFullTypeName;
+        // The field, not the property: an override of Compile can fail once the template is built
+        _baseClassFullTypeName = state.BaseClassFullTypeName;
     }
 
     /// <summary>Snapshot of everything <see cref="ApplyDirectives"/> mutates, so a failed build can be rolled back.</summary>
@@ -796,9 +861,9 @@ public class Template : IDisposable
             new AssemblyReference(Assembly.Load(new AssemblyName("netstandard")).Location),
         };
 
-        if (OutputType != null)
+        if (OutputType is not null)
         {
-            references.Add(new AssemblyReference(OutputType.Assembly.Location));
+            AddTypeReferences(OutputType);
         }
 
         references.AddRange(AssemblyReferences);
@@ -807,6 +872,22 @@ public class Template : IDisposable
             .DistinctBy(reference => (reference.Path, reference.Alias))
             .Select(CreateMetadataReference)
             .ToArray();
+
+        // The generic arguments of a type can come from other assemblies than the type
+        void AddTypeReferences(Type type)
+        {
+            references.Add(AssemblyReference.From(type));
+            var elementType = type;
+            while (elementType.HasElementType)
+            {
+                elementType = elementType.GetElementType()!;
+            }
+
+            foreach (var genericArgument in elementType.GetGenericArguments())
+            {
+                AddTypeReferences(genericArgument);
+            }
+        }
     }
 
     private static MetadataReference CreateMetadataReference(AssemblyReference reference)

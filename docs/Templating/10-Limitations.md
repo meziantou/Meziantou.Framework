@@ -11,8 +11,8 @@ description: What the template engine, the HTML email templates and the command-
   by a user of your application.
 - **Templates do not compose.** A template cannot include another template, and there are no layouts or partial
   templates: `include` adds a C# file. Run the templates separately and pass the text of one as an argument of another.
-- **Restricted types.** The types of arguments, [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType) and the base class must be public, not nested and not
-  generic. See [Passing arguments](04-PassingArguments.md#pass-values-of-your-own-types).
+- **Restricted types.** The types of arguments, [OutputType](cref:Meziantou.Framework.Templating.Template.OutputType) and the base class must be public, and
+  their generic arguments must be specified. See [Passing arguments](04-PassingArguments.md#pass-values-of-your-own-types).
 - **`dynamic` code is never unloaded.** See [Avoid dynamic code](08-CompilationAndMemory.md#avoid-dynamic-code).
 - **A built template is frozen.** It cannot be loaded again or reconfigured: create a new [Template](cref:Meziantou.Framework.Templating.Template).
 - **Indentation is kept.** The spaces in front of a statement block alone on its line are written. See

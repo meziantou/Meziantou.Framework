@@ -218,6 +218,7 @@ public sealed class IndentedTextWriter : TextWriter
     public void WriteLineNoTabs(string value)
     {
         InnerWriter.WriteLine(value);
+        _tabsPending = true;
     }
 
     /// <summary>Writes the specified string, followed by a line terminator, to the text stream.</summary>

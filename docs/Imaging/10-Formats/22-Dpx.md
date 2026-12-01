@@ -50,8 +50,9 @@ project, the film edge code, the frame position and rate, the slate, and the SMP
 the file leaves undefined is `null`.
 
 The transfer characteristic is a label. A linear element is labeled
-[ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear), and the BT.709 and BT.601 television transfers and colorimetries with their
-CICP description. Printing densities (the logarithmic encoding of film scans) and the other transfers have no label:
+[ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear), with the CICP description of its primaries when its colorimetric specification is BT.601
+(the linear label alone means the primaries of BT.709), and the BT.709 and BT.601 television transfers and
+colorimetries with their CICP description. Printing densities (the logarithmic encoding of film scans) and the other transfers have no label:
 [DpxHeader.Transfer](cref:Meziantou.Framework.Imaging.Metadata.DpxHeader.Transfer) says what the code values are, and converting them to linear light is up to
 your color pipeline.
 
@@ -64,9 +65,10 @@ your color pipeline.
 | [ByteOrder](cref:Meziantou.Framework.Imaging.Formats.DpxEncoder.ByteOrder) | [BigEndian](cref:Meziantou.Framework.Imaging.Formats.DpxByteOrder.BigEndian) (`SDPX`) or [LittleEndian](cref:Meziantou.Framework.Imaging.Formats.DpxByteOrder.LittleEndian) (`XPDS`) | [BigEndian](cref:Meziantou.Framework.Imaging.Formats.DpxByteOrder.BigEndian) |
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | What to do with metadata DPX cannot store | [Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict) |
 
-The encoder writes the transfer and the colorimetry from the metadata: linear light as the linear transfer (2), the CICP
-descriptions of BT.709 and of the two BT.601 systems as their codes, and the other images as user defined (0) with the
-primaries of BT.709.
+The encoder writes the transfer and the colorimetry from the metadata: linear light as the linear transfer (2) with the
+primaries of BT.709, or those of BT.601 when the CICP description has them, the CICP descriptions of BT.709 and of the
+two BT.601 systems as their codes, and the other images as user defined (0) with the primaries of BT.709. Linear samples
+of other primaries follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling): they are rejected by default.
 
 ## Pitfalls
 

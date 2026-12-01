@@ -32,7 +32,7 @@ page per format: what is read, what is written, how to save with its encoder and
 | [DNG](20-Dng.md) | Raw photos rendered to linear light, their raw mosaic, previews | Linear raw data (the rendered image), 8 or 16-bit integers or 32-bit floats; uncompressed, lossless JPEG or Deflate | No |
 | [DDS](21-Dds.md) | Textures: BC1 to BC7 and the common uncompressed formats, mipmaps, cube maps, arrays, volume textures | BC1 to BC7 and uncompressed formats, generated mipmaps, cube maps and arrays | No (surfaces) |
 | [DPX](22-Dpx.md) | 1 to 16-bit and floating-point components, RGB, luma, Cb, Y, Cr, both byte orders | RGB, RGBA or luma, 8, 10, 12, 16 bits or 32-bit floats | No |
-| [Cineon](23-Cineon.md) | 10-bit (and 1 to 16-bit) RGB and gray film scans | RGB or gray, 8, 10 or 16 bits, packing 5, the header of the source | No |
+| [Cineon](23-Cineon.md) | 10-bit (and 1 to 16-bit) RGB and gray film scans | RGB or gray, 8, 10 or 16 bits, the header of the source | No |
 | [KTX 2.0](24-Ktx2.md) | GPU textures: levels, layers, cube faces and slices; uncompressed, BCn, ETC2, EAC, ASTC, ETC1S and UASTC; Zstandard and ZLIB | Uncompressed, BCn, ETC2, EAC and ASTC LDR, generated mip levels, cube maps and arrays; ZLIB | Read (`KTXanimData`), and every subresource as an entry |
 
 What a format cannot store is never dropped silently: saving an animation as JPEG, transparency to a format without

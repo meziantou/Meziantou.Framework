@@ -173,6 +173,22 @@ public sealed class FlowchartParserTests
         Assert.Equal(["animated"], edge.CssClasses);
     }
 
+    [Theory]
+    [InlineData("flowchart LR\n    e1\n    class e1 hot\n    A e1@--> B\n    class e1 cold\n")]
+    [InlineData("flowchart LR\n    subgraph e1\n        C\n    end\n    class e1 hot\n    A e1@--> B\n    class e1 cold\n")]
+    public void ClassesOfAnElementWithTheIdentifierOfAnEdge(string text)
+    {
+        var flowchart = Parse(text);
+        Assert.Equal(["hot"], flowchart.Find("e1")!.CssClasses);
+        Assert.Equal(["cold"], Assert.Single(flowchart.Edges).CssClasses);
+
+        var written = MermaidWriter.Write(flowchart);
+        var result = Parse(written);
+        Assert.Equal(["hot"], result.Find("e1")!.CssClasses);
+        Assert.Equal(["cold"], Assert.Single(result.Edges).CssClasses);
+        Assert.Equal(written, MermaidWriter.Write(result));
+    }
+
     [Fact]
     public void Clicks()
     {

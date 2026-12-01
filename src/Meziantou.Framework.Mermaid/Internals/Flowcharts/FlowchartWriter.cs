@@ -61,6 +61,13 @@ internal static class FlowchartWriter
             }
         }
 
+        // A class statement whose identifier is the one of an edge gives the class to the edge, unless it precedes the edge
+        var edgeIds = diagram.Edges.Select(edge => edge.Id).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var element in written.Where(element => edgeIds.Contains(element.Id)))
+        {
+            WriteClasses(builder, element);
+        }
+
         for (var i = 0; i < diagram.Edges.Count; i++)
         {
             WriteEdge(builder, diagram.Edges[i]);
@@ -74,10 +81,9 @@ internal static class FlowchartWriter
 
         foreach (var element in written)
         {
-            foreach (var className in element.CssClasses)
+            if (!edgeIds.Contains(element.Id))
             {
-                ValidateClassName(className);
-                builder.Append("    class ").Append(element.Id).Append(' ').Append(className).Append('\n');
+                WriteClasses(builder, element);
             }
 
             if (!MermaidStyle.IsEmpty(element.Style))
@@ -295,6 +301,15 @@ internal static class FlowchartWriter
     }
 
     private static string QuoteAttribute(string value) => MermaidText.QuoteAttribute(value);
+
+    private static void WriteClasses(StringBuilder builder, FlowchartElement element)
+    {
+        foreach (var className in element.CssClasses)
+        {
+            ValidateClassName(className);
+            builder.Append("    class ").Append(element.Id).Append(' ').Append(className).Append('\n');
+        }
+    }
 
     private static void ValidateClassName(string name)
     {

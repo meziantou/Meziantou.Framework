@@ -1,0 +1,7 @@
+flowchart LR
+    A Î1@--> B
+    e1@{ curv0: StepAfter }
+    class e1 animate
+    A e1@--> B
+    e1@{ curve: StepAfter }
+    class ›Ð animated

@@ -1691,13 +1691,20 @@ public static partial class TomlFuzzTargets
 
             if (document is not null)
             {
-                CompareValues(tree.GetRoot(), document.RootElement);
+                CompareValues(tree.GetRoot(), document.RootElement, areNewLinesNormalized: false);
+
+                // Without the new lines that only the oracle normalizes, the strings are the same
+                if (toml.Contains("\r\n", StringComparison.Ordinal))
+                {
+                    using var normalized = TomlDocument.Parse(toml.Replace("\r\n", "\n", StringComparison.Ordinal));
+                    CompareValues(tree.GetRoot(), normalized.RootElement, areNewLinesNormalized: true);
+                }
             }
         }
     }
 
     // The values of the key/value pairs that are not in an array of tables or in an array
-    private static void CompareValues(LanguageToml.TomlDocumentSyntax oracle, TomlElement root)
+    private static void CompareValues(LanguageToml.TomlDocumentSyntax oracle, TomlElement root, bool areNewLinesNormalized)
     {
         foreach (var pair in oracle.GetKeyValues())
         {
@@ -1723,11 +1730,12 @@ public static partial class TomlFuzzTargets
                 case LanguageToml.TomlStringSyntax value:
                 {
                     // TOML lets a parser normalize the new lines of a multi-line string: the oracle writes \n, TomlDocument keeps
-                    // the new lines of the document, like the previous versions of the library. An escaped \r\n is kept by both.
+                    // the new lines of the document, like the previous versions of the library. A carriage return that is not part
+                    // of a new line is an escape, kept by both, which can precede a new line.
                     var actual = element.ValueKind is TomlValueKind.String ? element.GetString() : null;
-                    if (value.IsMultiLine && actual is not null)
+                    if (value.IsMultiLine && actual is not null && !areNewLinesNormalized)
                     {
-                        FuzzAssert.Equal(value.Value.Replace("\r\n", "\n", StringComparison.Ordinal), actual.Replace("\r\n", "\n", StringComparison.Ordinal), message);
+                        FuzzAssert.Equal(value.Value.Replace("\r", "", StringComparison.Ordinal), actual.Replace("\r", "", StringComparison.Ordinal), message);
                     }
                     else
                     {

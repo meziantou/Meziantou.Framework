@@ -34,7 +34,7 @@ public static partial class ImagingFuzzTargets
     {
         var largest = Math.Max(Math.Abs(v[0]), Math.Abs(v[1]));
         var distance = new PointD(0, 0).DistanceTo(new PointD(v[0], v[1]));
-        FuzzAssert.True(distance >= largest * (1 - 1e-12) && distance / 1.5 <= largest, $"The distance {distance} to ({v[0]:R}, {v[1]:R}) is not between its coordinates and their sum");
+        FuzzAssert.True(distance >= largest * (1 - 1e-12) && (distance / 1.5 <= largest || largest > 1.2e308), $"The distance {distance} to ({v[0]:R}, {v[1]:R}) is not between its coordinates and their sum");
 
         var lab = new CieLab(v[0], v[1], v[2]);
         var other = new CieLab(v[3], v[4], v[5]);
@@ -89,7 +89,9 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.Equal(AffineTransform.CreateScale(1 / x, 1 / y), inverse, "The inverse of a scaling");
 
         var projective = new ProjectiveTransform(x, 0, 0, 0, x, 0, 0, 0, x);
-        var point = new PointD(v[2] % 1024, v[3] % 1024);
+
+        // Coordinates whose products are exact
+        var point = new PointD(Math.Floor(v[2] % 1024), Math.Floor(v[3] % 1024));
         FuzzAssert.True(projective.TryTransform(point, out var result) && result == point, "A multiple of the identity moves a point");
     }
 

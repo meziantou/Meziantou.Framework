@@ -262,7 +262,9 @@ public sealed class ToneCurve
             var h = new double[n - 1];
             var m = new double[n - 1];
             _coefficients = new double[3 * (n - 1)];
-            var isInRange = true;
+            var scaleX = GetScale(x);
+            var scaleY = GetScale(y);
+            var isInRange = scaleX == 1 && scaleY == 1;
             for (var k = 0; k < n - 1; k++)
             {
                 h[k] = x[k + 1] - x[k];
@@ -272,8 +274,8 @@ public sealed class ToneCurve
 
             if (!isInRange || !TrySetCoefficients(h, m))
             {
-                _normalizedScale = GetScale(y);
-                _normalizedSlopes = GetNormalizedSlopes(x, y, GetScale(x), _normalizedScale);
+                _normalizedScale = scaleY;
+                _normalizedSlopes = GetNormalizedSlopes(x, y, scaleX, scaleY);
             }
         }
 
@@ -309,14 +311,19 @@ public sealed class ToneCurve
 
             for (var k = 0; k < n - 1; k++)
             {
-                _coefficients[3 * k] = (d[k] + d[k + 1] - (2 * m[k])) / (h[k] * h[k]);
-                _coefficients[(3 * k) + 1] = ((3 * m[k]) - (2 * d[k]) - d[k + 1]) / h[k];
+                var cubic = d[k] + d[k + 1] - (2 * m[k]);
+                var quadratic = (3 * m[k]) - (2 * d[k]) - d[k + 1];
+                _coefficients[3 * k] = cubic / (h[k] * h[k]);
+                _coefficients[(3 * k) + 1] = quadratic / h[k];
                 _coefficients[(3 * k) + 2] = d[k];
-                if (!double.IsFinite(_coefficients[3 * k]) || !double.IsFinite(_coefficients[(3 * k) + 1]) || !double.IsFinite(d[k]))
+                if (!IsInRange(_coefficients[3 * k], cubic) || !IsInRange(_coefficients[(3 * k) + 1], quadratic) || !double.IsFinite(d[k]))
                     return false;
             }
 
             return true;
+
+            // A quotient that keeps the precision of its dividend
+            static bool IsInRange(double quotient, double dividend) => double.IsNormal(quotient) || dividend == 0;
         }
 
         public override double Evaluate(double value)
@@ -351,7 +358,10 @@ public sealed class ToneCurve
             var endSlope = slopes[(2 * k) + 1];
             var cubic = startSlope + endSlope - (2 * difference);
             var quadratic = (3 * difference) - (2 * startSlope) - endSlope;
-            return ((((((cubic * t) + quadratic) * t) + startSlope) * t) + start) / _normalizedScale;
+            var result = (((((cubic * t) + quadratic) * t) + startSlope) * t) + start;
+
+            // The curve never overshoots its points: the rounding of the sum does not either
+            return Math.Clamp(result / _normalizedScale, Math.Min(_y[k], _y[k + 1]), Math.Max(_y[k], _y[k + 1]));
         }
 
         /// <summary>Computes the slopes at both ends of each segment, times the width of the segment, from ratios of widths and of differences only.</summary>

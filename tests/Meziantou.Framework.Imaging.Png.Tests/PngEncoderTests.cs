@@ -1274,9 +1274,7 @@ public sealed class PngEncoderTests
         foreach (var (horizontal, vertical) in new (uint, uint)[] { (1, 2), (1, 1), (2001, 1000) })
         {
             image.Metadata.PixelAspectRatio = new PixelAspectRatio(horizontal, vertical);
-            using var stream = new TestOutputStream();
-            Assert.StartsWith("Metadata: pixel aspect ratio", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new PngEncoder())).Feature, StringComparison.Ordinal);
-            Assert.Equal(0, stream.BytesWritten);
+            AssertRatioRejected();
             Assert.Equal(CreatePhys(1000, 2000, 1), GetPhys(new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported }));
         }
 
@@ -1285,8 +1283,15 @@ public sealed class PngEncoderTests
         image.Metadata.PixelAspectRatio = new PixelAspectRatio(0x8000_0000, 0x4000_0000);
         Assert.Equal(CreatePhys(1, 2, 0), GetPhys(new PngEncoder()));
         image.Metadata.PixelAspectRatio = new PixelAspectRatio(uint.MaxValue, 1);
-        Assert.StartsWith("Metadata: pixel aspect ratio", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(new TestOutputStream(), new PngEncoder())).Feature, StringComparison.Ordinal);
+        AssertRatioRejected();
         Assert.DoesNotContain("pHYs", ReferencePng.Parse(Encode(image, new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported })).ChunkTypes);
+
+        void AssertRatioRejected()
+        {
+            using var stream = new TestOutputStream();
+            Assert.StartsWith("Metadata: pixel aspect ratio", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new PngEncoder())).Feature, StringComparison.Ordinal);
+            Assert.Equal(0, stream.BytesWritten);
+        }
 
         byte[] GetPhys(PngEncoder encoder) => ReferencePng.Parse(Encode(image, encoder)).GetChunks("pHYs").Single().Data.ToArray();
     }

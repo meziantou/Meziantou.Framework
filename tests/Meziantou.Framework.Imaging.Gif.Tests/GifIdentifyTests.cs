@@ -148,7 +148,7 @@ public sealed class GifIdentifyTests
                 var options = new ImageIdentifyOptions { Configuration = new ImageConfiguration { BufferAllocator = allocator, Limits = new ImageResourceLimits { MaxMetadataBytes = limit } } };
                 if (accepted)
                 {
-                    Assert.Equal(Length, Assert.Single(Image.Identify(data, options).Metadata.TextEntries).Value.Length);
+                    Assert.Equal(new string('x', Length), Assert.Single(Image.Identify(data, options).Metadata.TextEntries).Value);
                 }
                 else
                 {

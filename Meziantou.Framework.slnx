@@ -802,6 +802,7 @@
     <Project Path="fuzz/Meziantou.Framework.ByteSize.Fuzz/Meziantou.Framework.ByteSize.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Charts.Fuzz/Meziantou.Framework.Charts.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.CodeOwners.Fuzz/Meziantou.Framework.CodeOwners.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.CommandLine.Fuzz/Meziantou.Framework.CommandLine.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Compression.Fuzz/Meziantou.Framework.Compression.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Csv.Fuzz/Meziantou.Framework.Csv.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.DependencyScanning.Fuzz/Meziantou.Framework.DependencyScanning.Fuzz.csproj" />

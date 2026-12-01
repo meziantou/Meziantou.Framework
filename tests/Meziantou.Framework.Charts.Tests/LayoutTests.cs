@@ -70,6 +70,20 @@ public sealed class LayoutTests
     }
 
     [Fact]
+    public void FromPaths_DescendantBeforeParent()
+    {
+        var root = Hierarchy.FromPaths(["a/b", "a", "c", "d/e"], path => path);
+        Assert.Null(root.Data);
+        Assert.Equal(["a", "c", null], root.Children.Select(node => node.Data).ToArray());
+        Assert.Equal("a/b", root.Children[0].Children[0].Data);
+
+        // The first row with a path gives the data of its node, even when the data is the default value
+        var rows = Hierarchy.FromPaths([(Path: "a/b", Id: 1), (Path: "a", Id: 2), (Path: "a", Id: 3), (Path: "/", Id: 4)], row => row.Path);
+        Assert.Equal(2, rows.Children[0].Data.Id);
+        Assert.Equal(4, rows.Data.Id);
+    }
+
+    [Fact]
     public void Treemap_Padding()
     {
         var root = Hierarchy.FromPaths(["a/x", "a/y"], path => path, value: _ => 1);

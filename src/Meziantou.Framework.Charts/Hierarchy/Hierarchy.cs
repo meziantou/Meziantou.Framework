@@ -95,7 +95,7 @@ public static class Hierarchy
         return node;
     }
 
-    /// <summary>Creates a tree from rows that give their path, such as <c>src/app/main.cs</c>. The intermediate nodes the paths imply are created, with the default value of <typeparamref name="T"/> as their data.</summary>
+    /// <summary>Creates a tree from rows that give their path, such as <c>src/app/main.cs</c>. The intermediate nodes the paths imply are created, with the default value of <typeparamref name="T"/> as their data. The data of a node is the first row with its path, wherever that row is.</summary>
     /// <typeparam name="T">The type of the rows.</typeparam>
     /// <param name="rows">The rows.</param>
     /// <param name="path">The path of a row.</param>
@@ -108,6 +108,7 @@ public static class Hierarchy
         ArgumentNullException.ThrowIfNull(path);
         var root = new HierarchyNode<T?>(default, string.Empty, parent: null);
         var nodes = new Dictionary<string, HierarchyNode<T?>>(StringComparer.Ordinal) { [string.Empty] = root };
+        var nodesWithRow = new HashSet<HierarchyNode<T?>>();
         var values = new Dictionary<HierarchyNode<T?>, double>();
         foreach (var row in rows)
         {
@@ -119,11 +120,17 @@ public static class Hierarchy
                 key += separator + segments[i];
                 if (!nodes.TryGetValue(key, out var node))
                 {
-                    node = new HierarchyNode<T?>(i == segments.Length - 1 ? row : default, segments[i], parent);
+                    node = new HierarchyNode<T?>(default, segments[i], parent);
                     nodes.Add(key, node);
                 }
 
                 parent = node;
+            }
+
+            // The node may have been created before, by a row under it
+            if (nodesWithRow.Add(parent))
+            {
+                parent.Data = row;
             }
 
             if (value is not null)

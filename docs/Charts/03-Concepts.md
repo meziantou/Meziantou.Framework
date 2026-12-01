@@ -46,6 +46,10 @@ tooltip. Its values are numbers (any numeric type), times (`DateTime`, `DateTime
 categories (strings, and anything else, formatted with the invariant culture). `null` and `double.NaN` are missing
 values: the row is not drawn, and a line breaks around it.
 
+A time or a number used as a category, such as the x value of a bar, a series or a facet, has a category per distinct
+value. A time is formatted with the precision it needs: `2026-01-01`, `2026-01-01 12:00`, `2026-01-01 12:00:01` or
+`2026-01-01 12:00:01.5`.
+
 A constant color is a property: [FillColor](cref:Meziantou.Framework.Charts.Mark{T}.FillColor) and
 [StrokeColor](cref:Meziantou.Framework.Charts.Mark{T}.StrokeColor) take a [SceneColor](cref:Meziantou.Framework.VectorGraphics.SceneColor),
 which converts from `#rrggbb` or a CSS color name such as `"steelblue"`. A channel such as

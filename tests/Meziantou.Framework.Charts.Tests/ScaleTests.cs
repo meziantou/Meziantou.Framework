@@ -124,6 +124,9 @@ public sealed class ScaleTests
         Assert.Equal(".500", TimeFormats.FormatTick(ToMilliseconds(2024, 2, 3) + 500));
         Assert.Equal("2024-02-03", TimeFormats.FormatCategory(ToMilliseconds(2024, 2, 3)));
         Assert.Equal("2024-02-03 06:00", TimeFormats.FormatCategory(ToMilliseconds(2024, 2, 3) + 21_600_000));
+        Assert.Equal("2024-02-03 06:00:01", TimeFormats.FormatCategory(ToMilliseconds(2024, 2, 3) + 21_601_000));
+        Assert.Equal("2024-02-03 06:00:00.25", TimeFormats.FormatCategory(ToMilliseconds(2024, 2, 3) + 21_600_250));
+        Assert.Equal("2024-02-03 06:00:00.123456", TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(new DateTime(2024, 2, 3, 6, 0, 0, 123, 456, DateTimeKind.Utc))));
     }
 
     [Fact]
@@ -133,7 +136,7 @@ public sealed class ScaleTests
         Assert.Equal(DateTime.MinValue, TimeFormats.FromMilliseconds(TimeFormats.ToMilliseconds(DateTime.MinValue)));
         Assert.Equal(DateTime.MaxValue, TimeFormats.FromMilliseconds(double.MaxValue));
         Assert.Equal(DateTime.MinValue, TimeFormats.FromMilliseconds(double.NegativeInfinity));
-        Assert.Equal("9999-12-31 23:59", TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(DateTime.MaxValue)));
+        Assert.Equal("9999-12-31 23:59:59.9999999", TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(DateTime.MaxValue)));
         Assert.Equal("0001-01-01", TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(DateTime.MinValue)));
         Assert.Null(TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(DateTime.MaxValue) * 2));
         Assert.Null(TimeFormats.FormatCategory(TimeFormats.ToMilliseconds(DateTime.MinValue) * 2));
@@ -270,6 +273,28 @@ public sealed class ScaleTests
 
         Assert.NotEmpty(texts);
         Assert.All(texts, text => Assert.True(double.IsFinite(text.X) && double.IsFinite(text.Y), text.Text));
+    }
+
+    [Theory]
+    [InlineData(1.0000000001, 1, 10)]
+    [InlineData(1.0000000000000002, 1, 10)]
+    [InlineData(1.0000000000000002, 5e-324, double.MaxValue)]
+    [InlineData(1.0000000001, 1, 1.000000000001)]
+    [InlineData(1.5, 5e-324, double.MaxValue)]
+    public void LogTicks_BaseCloseToOne(double logBase, double start, double stop)
+    {
+        var ticks = TickGenerator.LogTicks(start, stop, logBase, 10);
+        Assert.InRange(ticks.Length, 1, 11);
+        Assert.Equal([.. ticks.Distinct().Order()], ticks);
+        Assert.All(ticks, tick => Assert.InRange(tick, start * 0.999, stop));
+    }
+
+    [Fact]
+    public void LogScale_BaseCloseToOne()
+    {
+        var plot = new Plot { XScale = new LogScale { Base = 1.0000000001, Minimum = 1, Maximum = 10, Nice = false } };
+        plot.Add(new DotMark<double>([1, 10], x: d => d, y: d => d));
+        Assert.Contains("<svg", plot.ToSvg());
     }
 
     [Fact]

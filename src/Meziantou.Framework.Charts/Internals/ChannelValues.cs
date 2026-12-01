@@ -104,6 +104,9 @@ internal sealed class ChannelValues
         };
     }
 
+    /// <summary>A key that identifies the value of a row: continuous values are compared exactly, and the positive and negative zeros are the same value.</summary>
+    public (double Number, string? Category) GetGroupKey(int index) => IsContinuous ? (Numbers[index], null) : (double.NaN, Categories[index]);
+
     /// <summary>The values as categories: numbers used to group rows, such as years, are names, not quantities.</summary>
     public ChannelValues ToCategorical()
     {
@@ -141,8 +144,8 @@ internal sealed class ChannelValues
         return FromNumbers(numbers, Kind);
     }
 
-    /// <summary>A number used as a category, such as a year: the shortest text that round-trips, without thousands separators.</summary>
-    internal static string FormatNumberCategory(double value) => value.ToString(CultureInfo.InvariantCulture);
+    /// <summary>A number used as a category, such as a year: the shortest text that round-trips, without thousands separators. The positive and negative zeros are the same category.</summary>
+    internal static string FormatNumberCategory(double value) => value is 0 ? "0" : value.ToString(CultureInfo.InvariantCulture);
 
     internal static ChannelKind? GetKind(object? value)
     {
@@ -199,7 +202,7 @@ internal sealed class ChannelValues
     {
         return value switch
         {
-            DateTimeOffset offset => offset.ToUnixTimeMilliseconds() + (offset.Ticks % TimeSpan.TicksPerMillisecond / (double)TimeSpan.TicksPerMillisecond),
+            DateTimeOffset offset => TimeFormats.ToMilliseconds(offset.UtcDateTime),
             DateTime dateTime => TimeFormats.ToMilliseconds(dateTime.Kind is DateTimeKind.Local ? dateTime.ToUniversalTime() : DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)),
             DateOnly date => TimeFormats.ToMilliseconds(date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)),
             _ => double.NaN,

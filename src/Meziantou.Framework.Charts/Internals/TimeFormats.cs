@@ -25,16 +25,39 @@ internal static class TimeFormats
         return DateTime.UnixEpoch.AddTicks(offset);
     }
 
-    /// <summary>Formats a time as a category, or returns <see langword="null"/> when it is not finite or outside the bounds of <see cref="DateTime"/>, as the times a mark derives from its data can be.</summary>
+    /// <summary>Formats a time as a category, with the precision it needs for distinct times to be distinct categories, or returns <see langword="null"/> when it is not finite or outside the bounds of <see cref="DateTime"/>, as the times a mark derives from its data can be.</summary>
     public static string? FormatCategory(double milliseconds)
     {
         if (!(milliseconds >= ToMilliseconds(DateTime.MinValue) && milliseconds <= ToMilliseconds(DateTime.MaxValue)))
             return null;
 
+        var date = RoundToPrecision(milliseconds);
+        var format = date.TimeOfDay.Ticks switch
+        {
+            0 => "yyyy-MM-dd",
+            var ticks when ticks % TimeSpan.TicksPerMinute is 0 => "yyyy-MM-dd HH:mm",
+            _ => "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        };
+
+        return date.ToString(format, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Converts a time to the roundest <see cref="DateTime"/> with the same milliseconds: the double is less precise than a tick, so the closest one can have digits the original time did not have.</summary>
+    private static DateTime RoundToPrecision(double milliseconds)
+    {
         var date = FromMilliseconds(milliseconds);
-        return date.TimeOfDay == TimeSpan.Zero
-            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        foreach (var unit in (ReadOnlySpan<long>)[TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerMicrosecond])
+        {
+            var ticks = (date.Ticks + (unit / 2)) / unit * unit;
+            if (ticks > DateTime.MaxValue.Ticks)
+                continue;
+
+            var rounded = new DateTime(ticks, DateTimeKind.Utc);
+            if (ToMilliseconds(rounded) == milliseconds)
+                return rounded;
+        }
+
+        return date;
     }
 
     /// <summary>Formats a tick by the largest unit it does not fall on, as d3's multi-scale time format.</summary>

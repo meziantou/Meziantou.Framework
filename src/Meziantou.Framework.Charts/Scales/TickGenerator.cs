@@ -97,8 +97,9 @@ internal static class TickGenerator
             (start, stop) = (stop, start);
         }
 
-        var first = (int)Math.Floor(Math.Log(start, logBase) + 1e-9);
-        var last = (int)Math.Ceiling(Math.Log(stop, logBase) - 1e-9);
+        // A base close to 1 has more powers than an int can count
+        var first = Math.Floor(Math.Log(start, logBase) + 1e-9);
+        var last = Math.Ceiling(Math.Log(stop, logBase) - 1e-9);
         var powers = last - first;
         var result = new List<double>();
         if (powers * 3 <= count && logBase == 10)
@@ -113,13 +114,11 @@ internal static class TickGenerator
         }
         else
         {
-            var stride = Math.Max(1, (int)Math.Ceiling(powers / (double)Math.Max(1, count)));
-            for (var exponent = first; exponent <= last; exponent++)
+            var stride = Math.Max(1, Math.Ceiling(powers / Math.Max(1, count)));
+            var steps = Math.Floor(powers / stride);
+            for (var i = 0L; i <= steps; i++)
             {
-                if ((exponent - first) % stride is 0)
-                {
-                    AddIfInside(Math.Pow(logBase, exponent));
-                }
+                AddIfInside(Math.Pow(logBase, first + (i * stride)));
             }
         }
 
@@ -134,7 +133,8 @@ internal static class TickGenerator
         {
             // Snap to the shortest decimal, so 3 * 10^-1 is 0.3, not 0.30000000000000004
             value = NumberFormats.RoundSignificant(value, 12);
-            if (value >= start * (1 - 1e-12) && value <= stop * (1 + 1e-12))
+            // A huge bound overflows with its tolerance, and the powers of a base close to 1 can round to the same value
+            if (double.IsFinite(value) && value >= start * (1 - 1e-12) && value <= stop * (1 + 1e-12) && (result.Count is 0 || value > result[^1]))
             {
                 result.Add(value);
             }

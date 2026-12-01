@@ -92,7 +92,7 @@ public sealed class BinTransform : Transform
         var min = sorted[0];
         var max = sorted[^1];
         if (min == max)
-            return [min - 0.5, min + 0.5];
+            return [GetDistinctEdge(min, -0.5), GetDistinctEdge(min, 0.5)];
 
         var count = Count ?? Thresholds switch
         {
@@ -103,10 +103,23 @@ public sealed class BinTransform : Transform
 
         count = Math.Max(1, count);
         var (start, stop) = TickGenerator.Nice(min, max, count);
-        var edges = TickGenerator.Ticks(start, stop, count);
+
+        // The ticks between large values can be closer than what a double can represent
+        double[] edges = [.. TickGenerator.Ticks(start, stop, count).Distinct()];
         return edges.Length >= 2 ? edges : [start, stop];
 
         static int GetCount(double min, double max, double width) => width > 0 ? (int)Math.Ceiling((max - min) / width) : 1;
+    }
+
+    /// <summary>Returns the value moved by the offset, or the next finite value in its direction when the offset is lost to rounding.</summary>
+    private static double GetDistinctEdge(double value, double offset)
+    {
+        var edge = value + offset;
+        if (edge != value || !double.IsFinite(value))
+            return edge;
+
+        var next = offset < 0 ? double.BitDecrement(value) : double.BitIncrement(value);
+        return double.IsFinite(next) ? next : value;
     }
 
     private static double StandardDeviation(double[] values)

@@ -348,7 +348,8 @@ internal static class TdsWire
     /// <summary>
     /// Decodes the tokens of a tabular result as a client reads them, failing on anything a client could not read:
     /// an unknown token, a length that overruns the token or the message, a value that does not match its TYPE_INFO.
-    /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets.
+    /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets, and those
+    /// that start a packet hold a single byte.
     /// </summary>
     public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null)
     {
@@ -699,6 +700,9 @@ internal static class TdsWire
             if (payloadSizePerPacket is { } size)
             {
                 FuzzAssert.Equal(start / size, (reader.Position - 1) / size, "A PLP chunk must not span two packets");
+
+                // SqlClient copies the characters of a chunk without reading the packet header in front of them
+                FuzzAssert.True(start % size != 0 || chunkLength == 1, "Only a PLP chunk of a single byte can start a packet");
             }
         }
 

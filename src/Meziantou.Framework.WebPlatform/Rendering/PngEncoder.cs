@@ -24,6 +24,27 @@ internal static class PngEncoder
     /// <param name="colorSpace">The color space of the pixels.</param>
     public static byte[] Encode(int width, int height, ReadOnlySpan<byte> rgba, bool hasAlpha = true, int bitDepth = 8, RenderingColorSpace colorSpace = RenderingColorSpace.Srgb)
     {
+        // The primaries of SMPTE EG 432-1 (P3 with the D65 white point), the transfer function of sRGB (IEC 61966-2-1), RGB
+        // samples, full range (Rec. ITU-T H.273)
+        return Encode(width, height, rgba, hasAlpha, bitDepth, colorSpace == RenderingColorSpace.DisplayP3 ? [12, 13, 0, 1] : [], []);
+    }
+
+    /// <summary>
+    /// Encodes the pixels of a high dynamic range image: PQ samples of 16 bits stored in big-endian order (R, G, B, A, not
+    /// premultiplied, row by row), tagged with a <c>cICP</c> chunk, and with the light levels of the image in a <c>cLLI</c>
+    /// chunk (https://w3c.github.io/png/#cLLI-chunk).
+    /// </summary>
+    public static byte[] EncodePq(int width, int height, ReadOnlySpan<byte> rgba, byte colorPrimaries, double maxContentLightLevel, double maxFrameAverageLightLevel)
+    {
+        // The light levels are in units of 0.0001 cd/m²
+        Span<byte> lightLevels = stackalloc byte[8];
+        BinaryPrimitives.WriteUInt32BigEndian(lightLevels, (uint)Math.Round(maxContentLightLevel * 10000, MidpointRounding.AwayFromZero));
+        BinaryPrimitives.WriteUInt32BigEndian(lightLevels[4..], (uint)Math.Round(maxFrameAverageLightLevel * 10000, MidpointRounding.AwayFromZero));
+        return Encode(width, height, rgba, hasAlpha: true, bitDepth: 16, [colorPrimaries, 16, 0, 1], lightLevels);
+    }
+
+    private static byte[] Encode(int width, int height, ReadOnlySpan<byte> rgba, bool hasAlpha, int bitDepth, ReadOnlySpan<byte> cicp, ReadOnlySpan<byte> lightLevels)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         if (bitDepth is not (8 or 16))
@@ -48,11 +69,15 @@ internal static class PngEncoder
         header[12] = 0;
         WriteChunk(output, "IHDR"u8, header);
 
-        // cICP (before IDAT): the primaries of SMPTE EG 432-1 (P3 with the D65 white point), the transfer function of sRGB
-        // (IEC 61966-2-1), RGB samples, full range (Rec. ITU-T H.273)
-        if (colorSpace == RenderingColorSpace.DisplayP3)
+        // cICP and cLLI (before IDAT)
+        if (!cicp.IsEmpty)
         {
-            WriteChunk(output, "cICP"u8, [12, 13, 0, 1]);
+            WriteChunk(output, "cICP"u8, cicp);
+        }
+
+        if (!lightLevels.IsEmpty)
+        {
+            WriteChunk(output, "cLLI"u8, lightLevels);
         }
 
         // IDAT: each row is preceded by its filter type (https://w3c.github.io/png/#9Filters)

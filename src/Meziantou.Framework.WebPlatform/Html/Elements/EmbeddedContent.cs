@@ -104,7 +104,7 @@ public partial class HtmlCanvasElement : ICanvasHost
         if (!pixels.IsOriginClean)
             throw new DomException("The canvas has been tainted by cross-origin data", "SecurityError");
 
-        return CanvasContexts.ToDataUrl(CanvasContexts.Serialize(pixels, type, quality, GetRenderingBackend()));
+        return CanvasContexts.ToDataUrl(CanvasContexts.Serialize(pixels, type, quality, GetRenderingBackend(), CanvasContexts.GetToneMapping(RenderingContext)));
     }
 
     /// <summary>
@@ -132,7 +132,7 @@ public partial class HtmlCanvasElement : ICanvasHost
             throw new DomException("The canvas has been tainted by cross-origin data", "SecurityError");
 
         // 3-4. The serialization (null without pixels), then the callback in a task of the canvas blob serialization task source
-        var file = CanvasContexts.Serialize(pixels, type, quality, GetRenderingBackend());
+        var file = CanvasContexts.Serialize(pixels, type, quality, GetRenderingBackend(), CanvasContexts.GetToneMapping(RenderingContext));
         var blob = file is var (data, mimeType) ? new FileApi.Blob([data], new FileApi.BlobPropertyBag { Type = mimeType }) : null;
         void Invoke()
         {

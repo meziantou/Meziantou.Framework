@@ -70,6 +70,12 @@ internal sealed class BitmapPixels
     /// </summary>
     public bool IsOriginClean { get; }
 
+    /// <summary>
+    /// The high dynamic range rendition of the bitmap (half floats, of the same size), which the canvases of half floats draw, or
+    /// null: the bitmap of a decoded image (the pixels of this object are the ones of the standard dynamic range).
+    /// </summary>
+    public BitmapPixels? HdrRendition { get; init; }
+
     /// <summary>Creates a transparent black bitmap.</summary>
     public static BitmapPixels CreateTransparent(int width, int height) => new(width, height, new byte[(long)width * height * 4]);
 
@@ -83,6 +89,11 @@ internal sealed class BitmapPixels
 
             if (Width <= 0 || Height <= 0 || backend.CreateImage(Width, Height, PixelBytes, PixelFormat, ColorSpace) is not { } image)
                 return null;
+
+            if (HdrRendition is { } hdr && backend.CreateImage(hdr.Width, hdr.Height, hdr.PixelBytes, hdr.PixelFormat, hdr.ColorSpace) is { } hdrImage)
+            {
+                image.SetHdrRendition(hdrImage);
+            }
 
             _paintImage = new PaintImage("", backend, image);
             return _paintImage;

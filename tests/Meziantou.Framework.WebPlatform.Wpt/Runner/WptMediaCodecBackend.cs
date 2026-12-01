@@ -11,11 +11,11 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// The codecs of the tests (<see cref="BrowsingContextOptions.MediaCodecs"/>): deterministic software codecs, real but
 /// simple. Audio: the linear PCM decoders (<c>pcm-u8</c>, <c>pcm-s16</c>, <c>pcm-s24</c>, <c>pcm-s32</c>, <c>pcm-f32</c>) and
 /// the G.711 decoders (<c>ulaw</c>, <c>alaw</c>), and Opus (<c>opus</c>, mono and stereo, with the managed implementation
-/// of the Concentus package; the audio is resampled to 48 kHz). Video: VP8 (<c>vp8</c>) with key frames only: a frame is encoded as the
-/// VP8 bitstream of a lossy WebP image (Meziantou.Framework.Imaging), and a key frame is decoded as one. A delta frame of
-/// another encoder cannot be decoded.
+/// of the Concentus package; the audio is resampled to 48 kHz), and the FLAC and Vorbis decoders (<c>flac</c>, <c>vorbis</c>).
+/// Video: VP8 (<c>vp8</c>), whose frames are encoded as key frames (the VP8 bitstream of a lossy WebP image of
+/// Meziantou.Framework.Imaging), and the AV1 and H.265 decoders (the ones of the AVIF and HEIC sequences of this library).
 /// </summary>
-internal sealed class WptMediaCodecBackend : MediaCodecBackend
+internal sealed partial class WptMediaCodecBackend : MediaCodecBackend
 {
     /// <summary>The largest width or height of the frames of the VP8 encoder.</summary>
     private const int MaxVideoDimension = 4096;
@@ -25,12 +25,14 @@ internal sealed class WptMediaCodecBackend : MediaCodecBackend
         if (!MediaCodecString.TryParse(config.Codec, out var codec) || config.SampleRate is < 3000 or > 768000 || config.NumberOfChannels is 0 or > 8)
             return false;
 
-        return codec.Codec is MediaCodec.PcmU8 or MediaCodec.PcmS16 or MediaCodec.PcmS24 or MediaCodec.PcmS32 or MediaCodec.PcmF32 or MediaCodec.Ulaw or MediaCodec.Alaw or MediaCodec.Opus;
+        return codec.Codec is MediaCodec.Flac or MediaCodec.Vorbis or MediaCodec.PcmU8 or MediaCodec.PcmS16 or MediaCodec.PcmS24 or MediaCodec.PcmS32 or MediaCodec.PcmF32 or MediaCodec.Ulaw or MediaCodec.Alaw or MediaCodec.Opus;
     }
 
     public override MediaAudioDecoder? CreateAudioDecoder(AudioDecoderConfig config) => config.Codec switch
     {
         "opus" => config.NumberOfChannels <= 2 ? new OpusAudioDecoder(config) : null,
+        "flac" => config.Description is byte[] description ? new FlacAudioDecoder(description) : null,
+        "vorbis" => config.Description is byte[] description ? new VorbisAudioDecoder(description) : null,
         _ => MediaCodecString.TryParse(config.Codec, out var codec) ? new PcmDecoder(codec.Codec, config) : null,
     };
 
@@ -39,9 +41,20 @@ internal sealed class WptMediaCodecBackend : MediaCodecBackend
 
     public override MediaAudioEncoder? CreateAudioEncoder(AudioEncoderConfig config) => new OpusAudioEncoder(config);
 
-    public override bool IsConfigSupported(VideoDecoderConfig config) => config.Codec == "vp8" && config.HardwareAcceleration != HardwareAcceleration.PreferHardware;
+    public override bool IsConfigSupported(VideoDecoderConfig config)
+        => config.HardwareAcceleration != HardwareAcceleration.PreferHardware && MediaCodecString.TryParse(config.Codec, out var codec) && codec.Codec is MediaCodec.Vp8 or MediaCodec.Av1 or MediaCodec.Hevc;
 
-    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config) => new Vp8Decoder();
+    public override MediaVideoDecoder? CreateVideoDecoder(VideoDecoderConfig config)
+    {
+        _ = MediaCodecString.TryParse(config.Codec, out var codec);
+        return codec?.Codec switch
+        {
+            MediaCodec.Vp8 => new Vp8Decoder(),
+            MediaCodec.Av1 => new Av1VideoDecoder(),
+            MediaCodec.Hevc => new HevcVideoDecoder(config),
+            _ => null,
+        };
+    }
 
     public override bool IsConfigSupported(VideoEncoderConfig config)
     {
@@ -232,16 +245,24 @@ internal sealed class WptMediaCodecBackend : MediaCodecBackend
         }
     }
 
-    /// <summary>Decodes VP8 key frames as the VP8 bitstream of a lossy WebP image.</summary>
+    /// <summary>
+    /// Decodes VP8 (<see cref="Vp8VideoDecoder"/>). The colors of a key frame are the ones of the lossy WebP image of the same
+    /// bitstream (its chroma is interpolated).
+    /// </summary>
     private sealed class Vp8Decoder : MediaVideoDecoder
     {
+        private Vp8VideoDecoder _decoder = new();
+
         public override IReadOnlyList<VideoFrame> Decode(EncodedVideoChunk chunk)
         {
             var data = chunk.Data.Span;
 
-            // https://datatracker.ietf.org/doc/html/rfc6386#section-9.1: a key frame has the start code 9d 01 2a
-            if (data.Length < 10 || (data[0] & 1) != 0 || data[3] != 0x9D || data[4] != 0x01 || data[5] != 0x2A)
-                throw new InvalidDataException("Only the VP8 key frames can be decoded");
+            if (!_decoder.Decode(chunk.Data))
+                return [];
+
+            // https://datatracker.ietf.org/doc/html/rfc6386#section-9.1: the first bit of the frame tag of an inter frame is set
+            if ((data[0] & 1) != 0)
+                return [CreateFrame(_decoder.GetPixels(), _decoder.Width, _decoder.Height)];
 
             var padding = data.Length & 1;
             var webp = new byte[20 + data.Length + padding];
@@ -253,8 +274,13 @@ internal sealed class WptMediaCodecBackend : MediaCodecBackend
             using var image = Image.Load<Rgba32>(webp);
             var pixels = new byte[image.Width * image.Height * 4];
             image.Frames[0].CopyPixelBytesTo(pixels, image.Width * 4);
-            return [new VideoFrame(pixels, new VideoFrameBufferInit { Format = VideoPixelFormat.RGBX, CodedWidth = (uint)image.Width, CodedHeight = (uint)image.Height, Timestamp = chunk.Timestamp, Duration = chunk.Duration })];
+            return [CreateFrame(pixels, image.Width, image.Height)];
+
+            VideoFrame CreateFrame(byte[] pixels, int width, int height)
+                => new(pixels, new VideoFrameBufferInit { Format = VideoPixelFormat.RGBX, CodedWidth = (uint)width, CodedHeight = (uint)height, Timestamp = chunk.Timestamp, Duration = chunk.Duration });
         }
+
+        public override void Reset() => _decoder = new Vp8VideoDecoder();
     }
 
     /// <summary>Resamples interleaved samples with a linear interpolation.</summary>

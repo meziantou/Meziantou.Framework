@@ -98,10 +98,35 @@ when reading pixels to retain their precision: the default readback is still `rg
 [PutImageData](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DBase.PutImageData) preserves half-float samples, including negative
 colors and highlights above one. Color-space conversion is performed before quantization and does not clip half-float colors to the destination gamut.
 Drawing images, creating image bitmaps, cropping, resizing and transferring an offscreen bitmap also retain floating-point pixels.
-PNG serialization uses 16-bit integer samples; values outside zero to one are clipped. Decoding these PNG images and creating image bitmaps from them retain their higher precision. Incomplete 16-bit PNG images retain the decoded rows and interlace passes at that precision; pixels not decoded remain transparent. JPEG and WebP use 8-bit samples.
+PNG serialization uses 16-bit integer samples; values outside zero to one are clipped, unless the tone mapping of the canvas is extended (see [High dynamic range](#high-dynamic-range)). Decoding these PNG images and creating image bitmaps from them retain their higher precision. Incomplete 16-bit PNG images retain the decoded rows and interlace passes at that precision; pixels not decoded remain transparent. JPEG and WebP use 8-bit samples.
 
 Solid paints preserve floating-point colors. Gradients and intermediate layers, filters and shadows still use the drawing backend's 16-bit normalized colors.
 Drawing a floating-point image onto an 8-bit canvas clips its color channels to zero to one.
+
+## High dynamic range
+
+Set [CanvasRenderingContext2DSettings.ToneMapping](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings.ToneMapping)
+to [CanvasToneMappingMode.Extended](cref:Meziantou.Framework.WebPlatform.Dom.CanvasToneMappingMode.Extended) on a `float16`
+canvas to keep its colors brighter than white when it is serialized. If a visible pixel has a component above one, the image
+file is a high dynamic range one:
+
+| Type | File |
+|---|---|
+| `image/png` | 16-bit PQ samples, tagged with a `cICP` chunk, with the light levels of the image in a `cLLI` chunk |
+| `image/jpeg` | The colors clipped to the standard dynamic range, with the gain map (Ultra HDR, ISO 21496-1) that restores the highlights |
+| `image/webp` | 8-bit PQ samples, described by the `cicp` tag of the ICC profile |
+
+The PQ samples have the primaries of BT.2020, which keep the colors outside of sRGB, or the ones of Display P3 for a Display P3
+canvas.
+
+White is at 203 cd/m², so the brightest component of a file is 10,000 / 203, about 49 times white. The other canvases (8-bit
+pixels, or the default standard tone mapping) are serialized in the standard dynamic range.
+
+The Imaging backend decodes the high dynamic range colors of the still images that have PQ or HLG samples (described by a CICP
+color description or by the `cicp` tag of an ICC profile), and of the JPEG and AVIF images that have a gain map. A half-float canvas
+draws these colors, also from the result of `createImageBitmap()`. The pages and the 8-bit canvases draw the standard dynamic
+range colors: the base image of a gain map, or the tone mapped PQ or HLG samples. `ImageDecoder` returns them too. The tone
+mapping has no effect on the pixels of the canvas, nor on how a page paints it.
 
 ## Layers
 

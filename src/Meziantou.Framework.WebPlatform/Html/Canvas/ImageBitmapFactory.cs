@@ -264,11 +264,16 @@ internal static class ImageBitmapFactory
 
     private static BitmapPixels Decode(RenderingImageDecoder decoder, ExifOrientation orientation, bool convertColors, bool originClean)
     {
-        // The pixels keep the gamut of the image (Display P3 for colors outside of sRGB)
+        // The pixels keep the gamut of the image (Display P3 for colors outside of sRGB) and its dynamic range
         using var frame = decoder.DecodeFrame(0, orientation, convertColors) ?? throw InvalidState("The image cannot be decoded");
-        var pixels = new byte[(long)frame.Width * frame.Height * (frame.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4)];
-        frame.ReadPixels(pixels, frame.PixelFormat, frame.ColorSpace);
-        return new BitmapPixels(frame.Width, frame.Height, pixels, originClean, frame.PixelFormat, frame.ColorSpace);
+        return ReadPixels(frame, frame.GetHdrRendition() is { } hdr ? ReadPixels(hdr, hdrRendition: null) : null);
+
+        BitmapPixels ReadPixels(RenderingImage image, BitmapPixels? hdrRendition)
+        {
+            var pixels = new byte[(long)image.Width * image.Height * (image.PixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4)];
+            image.ReadPixels(pixels, image.PixelFormat, image.ColorSpace);
+            return new BitmapPixels(image.Width, image.Height, pixels, originClean, image.PixelFormat, image.ColorSpace) { HdrRendition = hdrRendition };
+        }
     }
 
     /// <summary>
@@ -361,7 +366,8 @@ internal static class ImageBitmapFactory
             output = ReducePrecisionByPremultiplication(output, input.PixelFormat);
         }
 
-        return new BitmapPixels((int)outputWidth, (int)outputHeight, output, input.IsOriginClean, input.PixelFormat, input.ColorSpace);
+        var hdrRendition = input.HdrRendition is { } hdr ? Format(hdr, sourceRect, options) : null;
+        return new BitmapPixels((int)outputWidth, (int)outputHeight, output, input.IsOriginClean, input.PixelFormat, input.ColorSpace) { HdrRendition = hdrRendition };
     }
 
     private static byte[] FlipVertically(byte[] pixels, int width, int height, int bytesPerPixel = 4)

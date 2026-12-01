@@ -316,7 +316,7 @@ public enum CanvasColorType
     [IdlMember("unorm8", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvascolortype-unorm8")]
     Unorm8,
 
-    /// <summary>Half-precision floating-point components (the library stores 8-bit components).</summary>
+    /// <summary>Half-precision floating-point components.</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvascolortype-float16"/>
     [IdlMember("float16", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvascolortype-float16")]
     Float16,
@@ -356,7 +356,7 @@ public sealed class CanvasRenderingContext2DSettings
     [IdlMember("willReadFrequently", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-willreadfrequently")]
     public bool WillReadFrequently { get; init; }
 
-    /// <summary>Gets how the colors that are brighter than white are presented (no effect on the bitmap).</summary>
+    /// <summary>Gets how the colors that are brighter than white are presented, and encoded in the image files (no effect on the bitmap).</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-tonemapping"/>
     [IdlMember("toneMapping", "https://html.spec.whatwg.org/multipage/canvas.html#dom-canvasrenderingcontext2dsettings-tonemapping")]
     public CanvasToneMapping ToneMapping { get; init; } = new();

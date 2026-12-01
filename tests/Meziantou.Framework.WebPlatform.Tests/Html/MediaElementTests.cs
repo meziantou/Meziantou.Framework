@@ -642,6 +642,44 @@ public sealed class MediaElementTests : IDisposable
         Assert.InRange(video.CurrentTime, 3.8, 4.2);
     }
 
+    [Theory]
+    [InlineData("visible")]
+    [InlineData("moved")]
+    [InlineData("removed")]
+    public void Events_AreDeferredWhileTheElementIsSkippedByContentVisibility(string change)
+    {
+        var document = Load("<div id=container><video src='/movie?duration=10'></video></div>");
+        var video = Media<HtmlVideoElement>(document);
+        var container = (HtmlElement)document.GetElementById("container")!;
+        Advance(0.1);
+        TakeEvents();
+
+        container.Style.SetProperty("content-visibility", "hidden");
+        video.Volume = 0.5;
+        video.PlaybackRate = 2;
+        Assert.Equal((0.5, 2d), (video.Volume, video.PlaybackRate));
+        Advance(0.1);
+        Assert.Empty(TakeEvents());
+
+        switch (change)
+        {
+            case "visible":
+                container.Style.SetProperty("content-visibility", "visible");
+                break;
+
+            case "moved":
+                document.Body!.Append(video);
+                break;
+
+            default:
+                video.Remove();
+                break;
+        }
+
+        Advance(0.1);
+        Assert.Equal(["volumechange", "ratechange"], TakeEvents());
+    }
+
     [Fact]
     public void PlayerNotifications_UpdateTheReadyStateAndTheErrors()
     {

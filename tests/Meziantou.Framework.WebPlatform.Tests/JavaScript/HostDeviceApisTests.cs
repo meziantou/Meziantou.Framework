@@ -3256,6 +3256,79 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(DigitalCredentialRequestKind.Issuance, wallet.LastPrompt!.Kind);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("undefined")]
+    [InlineData("1")]
+    [InlineData("({})")]
+    [InlineData("new RangeError()")]
+    public void DigitalCredential_RejectsWithTheExceptionOfTheSerialization(string thrown)
+    {
+        var document = Load("<script>" + DigitalCredentialsScript + "</script>", new BrowsingContextOptions { UserAgentUI = new SingleResponseWallet() });
+        Activate(document);
+
+        Assert.Equal("true", Run(document, $"window.thrown = {thrown}; navigator.credentials.get(request('org-iso-mdoc', {{ toJSON() {{ throw thrown; }} }})).then(() => document.title = 'resolved', e => document.title = String(e === thrown));"));
+
+        // The coordinator is released: another request can be made
+        Activate(document);
+        Assert.StartsWith("digital|org-iso-mdoc|", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', {})))"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DigitalCredential_AbortedByTheSerialization()
+    {
+        var wallet = new SingleResponseWallet();
+        var document = Load("<script>" + DigitalCredentialsScript + "</script>", new BrowsingContextOptions { UserAgentUI = wallet });
+        Activate(document);
+
+        Assert.Equal("reason", Run(document, """
+            const controller = new AbortController();
+            const data = { toJSON() { controller.abort('reason'); return {}; } };
+            navigator.credentials.get({ ...request('org-iso-mdoc', data), signal: controller.signal }).then(() => document.title = 'resolved', e => document.title = e);
+            """));
+        Assert.Null(wallet.LastPrompt);
+
+        // The coordinator is released: another request can be made
+        Activate(document);
+        Assert.StartsWith("digital|org-iso-mdoc|", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', {})))"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DigitalCredential_IsCoordinatedPerTopLevelTraversable()
+    {
+        var wallet = new PendingDigitalCredentialWallet();
+        var document = Load("<script>" + DigitalCredentialsScript + "window.frame = document.documentElement.appendChild(document.createElement('iframe'));</script>", new BrowsingContextOptions { UserAgentUI = wallet });
+        Activate(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!);
+        Run(document, "frame.contentWindow.navigator.credentials.get(request('org-iso-mdoc', {}))");
+        Assert.Equal(1, wallet.Prompts);
+
+        // The pending request of the iframe blocks the requests of the top-level document
+        Activate(document);
+        Assert.Equal("NotAllowedError", Run(document, "go(navigator.credentials.get(request('org-iso-mdoc', {})))"));
+        Assert.Equal(1, wallet.Prompts);
+
+        // The request is aborted with the document of the iframe, and the coordinator is released
+        Run(document, "frame.remove()");
+        Assert.True(wallet.CancellationToken.IsCancellationRequested);
+        Activate(document);
+        Run(document, "navigator.credentials.get(request('org-iso-mdoc', {}))");
+        Assert.Equal(2, wallet.Prompts);
+    }
+
+    private sealed class PendingDigitalCredentialWallet : UserAgentUIBackend
+    {
+        public int Prompts { get; private set; }
+
+        public CancellationToken CancellationToken { get; private set; }
+
+        public override ValueTask<DigitalCredentialResponse?> RequestDigitalCredentialAsync(DigitalCredentialPrompt prompt, CancellationToken cancellationToken)
+        {
+            Prompts++;
+            CancellationToken = cancellationToken;
+            return new(new TaskCompletionSource<DigitalCredentialResponse?>().Task);
+        }
+    }
+
     [Fact]
     public async Task Credentials_Get_DocumentDestroyedAfterTheAnswer()
     {
@@ -5128,6 +5201,19 @@ public sealed class HostDeviceApisTests : IDisposable
 
         var granted = Load("<script>window.go = p => p.then(state => document.title = state, e => document.title = e.name);</script>", new BrowsingContextOptions { Permissions = GrantedSensorPermissions() });
         Assert.Equal("granted", await RunAsync(granted, "go(DeviceOrientationEvent.requestPermission(true))"));
+    }
+
+    [Theory]
+    [InlineData("DeviceMotionEvent")]
+    [InlineData("DeviceOrientationEvent")]
+    public async Task DeviceEvents_RequestPermission_DocumentNotFullyActive(string type)
+    {
+        var document = Load("<script>window.frame = document.documentElement.appendChild(document.createElement('iframe'));</script>", new BrowsingContextOptions { Permissions = GrantedSensorPermissions() });
+        Assert.Equal("InvalidStateError,true", await RunAsync(document, $$"""
+            const { {{type}}: type, DOMException: exception } = frame.contentWindow;
+            frame.remove();
+            type.requestPermission().then(() => document.title = 'resolved', e => document.title = [e.name, e instanceof exception].join());
+            """));
     }
 
     [Fact]

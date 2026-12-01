@@ -230,7 +230,9 @@ public abstract class OutputTarget
                     DispatchLines(chars.AsSpan(0, charsRead));
                 }
 
-                if (_lastCharacterWasCarriageReturn || _lineBuilder.Length > 0)
+                // The line ended by the carriage return is already dispatched
+                _lastCharacterWasCarriageReturn = false;
+                if (_lineBuilder.Length > 0)
                 {
                     DispatchLine();
                 }

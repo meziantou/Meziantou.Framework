@@ -17,7 +17,7 @@ namespace Meziantou.Framework;
 public class ProcessInstance
 {
     private IProcessHandle? _process;
-    private readonly Task _inputStreamTask;
+    private readonly ProcessInputPump? _inputPump;
     private readonly Task _outputStreamTask;
     private readonly CancellationTokenRegistration _cancellationRegistration;
     private readonly IDisposable? _processLimiter;
@@ -35,10 +35,10 @@ public class ProcessInstance
     private protected readonly Lock WaitTaskLock = new();
     private Task<ProcessResult>? _waitTask;
 
-    internal ProcessInstance(IProcessHandle process, Task inputStreamTask, Task outputStreamTask, CancellationTokenRegistration cancellationRegistration, IDisposable? processLimiter, ProcessValidationMode validationMode, Func<bool> hasStandardErrorOutput, Activity? activity, string processFileName, IReadOnlyList<string> arguments, ProcessLogVerbosity logVerbosity, CancellationToken cancellationToken)
+    internal ProcessInstance(IProcessHandle process, ProcessInputPump? inputPump, Task outputStreamTask, CancellationTokenRegistration cancellationRegistration, IDisposable? processLimiter, ProcessValidationMode validationMode, Func<bool> hasStandardErrorOutput, Activity? activity, string processFileName, IReadOnlyList<string> arguments, ProcessLogVerbosity logVerbosity, CancellationToken cancellationToken)
     {
         _process = process;
-        _inputStreamTask = inputStreamTask;
+        _inputPump = inputPump;
         _outputStreamTask = outputStreamTask;
         _cancellationRegistration = cancellationRegistration;
         _processLimiter = processLimiter;
@@ -199,7 +199,11 @@ public class ProcessInstance
             // A process can start a child that inherits its standard streams and outlives it. Killing the
             // process tree does not reach such a child once it is reparented, so the streams may only reach
             // their end when the child exits. Stop waiting for them once the execution is canceled.
-            inputStreamException = await WaitForStreamTaskAsync(_inputStreamTask, _cancellationToken).ConfigureAwait(false);
+            if (_inputPump is not null)
+            {
+                inputStreamException = await WaitForStreamTaskAsync(_inputPump.Completion, _cancellationToken).ConfigureAwait(false);
+            }
+
             outputStreamException = await WaitForStreamTaskAsync(_outputStreamTask, _cancellationToken).ConfigureAwait(false);
 
             exitCode = new ProcessExitCode(process.ExitCode);
@@ -209,6 +213,11 @@ public class ProcessInstance
         finally
         {
             _cancellationRegistration.Dispose();
+
+            // The input is still being copied only when the execution is canceled. Nobody waits for the copy
+            // anymore, so stop it: a source that has no data to give, such as the pipe of a process that is
+            // still running, must not stay open, as its writer would wait for a reader forever.
+            _inputPump?.Cancel();
             process.Dispose();
             _processLimiter?.Dispose();
 

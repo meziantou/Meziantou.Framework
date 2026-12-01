@@ -50,6 +50,7 @@ internal static class FuzzProjects
         ("Meziantou.Framework.Pdf.Fuzz", Pdf.Fuzz.PdfFuzzTargets.All),
         ("Meziantou.Framework.Pdf.VectorGraphics.Fuzz", Pdf.VectorGraphics.Fuzz.PdfVectorGraphicsFuzzTargets.All),
         ("Meziantou.Framework.PooledMemoryStream.Fuzz", PooledMemoryStreamFuzz.PooledMemoryStreamFuzzTargets.All),
+        ("Meziantou.Framework.ProcessWrapper.Fuzz", ProcessWrapperFuzz.ProcessWrapperFuzzTargets.All),
         ("Meziantou.Framework.PublicApiGenerator.Fuzz", PublicApiGenerator.Fuzz.PublicApiGeneratorFuzzTargets.All),
         ("Meziantou.Framework.RelativeDate.Fuzz", RelativeDateFuzz.RelativeDateFuzzTargets.All),
         ("Meziantou.Framework.RobotsTxt.Fuzz", RobotsTxt.Fuzz.RobotsTxtFuzzTargets.All),

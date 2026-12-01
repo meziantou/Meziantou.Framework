@@ -22,6 +22,10 @@ background child that inherits its standard output, such as `sh -c "sleep 60 & e
 exits, the child no longer belongs to its process tree, so it is not killed. The instance still completes as soon as the
 process exits, even though the child keeps the stream open, and the output written after that point is not read.
 
+In the same way, the input source is no longer read once the canceled process has exited. When the source is a
+[ProcessPipe](cref:Meziantou.Framework.ProcessPipe), the pipe is broken, so the process that writes to it does not wait forever. The standard input is
+never closed before the process is killed: the process cannot mistake a canceled input for a complete one.
+
 ## Kill a process
 
 [ExecuteAsync](cref:Meziantou.Framework.ProcessWrapper.ExecuteAsync) returns as soon as the process is started, so you can kill it while it runs:

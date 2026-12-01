@@ -23,6 +23,8 @@ public abstract class InputSource
         return new BytesInputSource(bytes.ToArray());
     }
 
+    /// <summary>Creates a source that reads a <see cref="TextReader"/> and encodes its content in UTF-8.</summary>
+    /// <param name="reader">The reader. It is read while the process consumes its input, so it must not be disposed before the process completes. The source does not dispose it.</param>
     public static InputSource FromTextReader(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -53,7 +55,7 @@ public abstract class InputSource
 
     public abstract int Read(byte[] buffer);
 
-    /// <summary>Reads the next bytes of the input without blocking the calling thread when the source can be read asynchronously, which is the case of streams, files and <see cref="ProcessPipe"/>.</summary>
+    /// <summary>Reads the next bytes of the input without blocking the calling thread when the source can be read asynchronously, which is the case of streams, text readers, files and <see cref="ProcessPipe"/>.</summary>
     /// <param name="buffer">The buffer to fill.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The number of bytes read, or 0 at the end of the input.</returns>
@@ -122,16 +124,53 @@ public abstract class InputSource
 
     private sealed class TextReaderInputSource(TextReader reader) : InputSource
     {
-        private readonly BytesInputSource _inner = new(Encoding.UTF8.GetBytes(reader.ReadToEnd()));
+        private const int CharBufferLength = 2048;
+
+        private readonly Encoder _encoder = Encoding.UTF8.GetEncoder();
+        private readonly char[] _chars = new char[CharBufferLength];
+        private readonly byte[] _bytes = new byte[Encoding.UTF8.GetMaxByteCount(CharBufferLength)];
+        private ReadOnlyMemory<byte> _pendingBytes;
+        private bool _isEndOfText;
 
         public override int Read(byte[] buffer)
         {
-            return _inner.Read(buffer);
+            ArgumentNullException.ThrowIfNull(buffer);
+
+            while (buffer.Length > 0 && _pendingBytes.IsEmpty && !_isEndOfText)
+            {
+                EncodeChars(reader.Read(_chars, 0, _chars.Length));
+            }
+
+            return ReadPendingBytes(buffer);
         }
 
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            return _inner.ReadAsync(buffer, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            while (buffer.Length > 0 && _pendingBytes.IsEmpty && !_isEndOfText)
+            {
+                EncodeChars(await reader.ReadAsync(_chars.AsMemory(), cancellationToken).ConfigureAwait(false));
+            }
+
+            return ReadPendingBytes(buffer.Span);
+        }
+
+        // A read can end between the two halves of a surrogate pair. The encoder keeps the first half, so
+        // encoding the characters may produce no bytes before the end of the text.
+        private void EncodeChars(int charCount)
+        {
+            _isEndOfText = charCount <= 0;
+            var byteCount = _encoder.GetBytes(_chars.AsSpan(0, charCount), _bytes, flush: _isEndOfText);
+            _pendingBytes = _bytes.AsMemory(0, byteCount);
+        }
+
+        private int ReadPendingBytes(Span<byte> buffer)
+        {
+            var count = Math.Min(buffer.Length, _pendingBytes.Length);
+            _pendingBytes.Span[..count].CopyTo(buffer);
+            _pendingBytes = _pendingBytes[count..];
+            return count;
         }
     }
 

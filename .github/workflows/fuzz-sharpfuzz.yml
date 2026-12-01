@@ -59,6 +59,7 @@ on:
           - pdf
           - pdf-vector-graphics
           - pooled-memory-stream
+          - process-wrapper
           - public-api-generator
           - relative-date
           - robots-txt
@@ -163,6 +164,7 @@ env:
       { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
       { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
+      { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },
       { "project": "Meziantou.Framework.PublicApiGenerator.Fuzz",  "component": "public-api-generator",  "day": 5 },
       { "project": "Meziantou.Framework.RelativeDate.Fuzz",        "component": "relative-date",         "day": 3 },
       { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },

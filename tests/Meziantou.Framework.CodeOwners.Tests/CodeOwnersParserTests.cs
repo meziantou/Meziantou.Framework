@@ -12,6 +12,18 @@ public sealed class CodeOwnersParserTests
 
     private static CodeOwnersEntry Entry(string pattern, CodeOwnersSection section, params CodeOwner[] owners) => new(pattern, pattern, owners, section, CodeOwnersDialect.GitLab);
 
+    private static CodeOwnersEntry Entry(CodeOwnersDialect dialect, string pattern, string escapedPattern, params CodeOwner[] owners) => new(pattern, escapedPattern, owners, section: null, dialect);
+
+    private static void AssertNotEqual(CodeOwnersEntry left, CodeOwnersEntry right)
+    {
+        Assert.NotEqual(left, right);
+        Assert.NotEqual(right, left);
+        Assert.False(left.Equals((object)right));
+        Assert.False(left == right);
+        Assert.True(left != right);
+        Assert.NotEqual(left.GetHashCode(), right.GetHashCode());
+    }
+
     [Fact]
     public void ReadmeExample_Parse()
     {
@@ -305,7 +317,7 @@ public sealed class CodeOwnersParserTests
     {
         var actual = CodeOwnersFile.Parse("foo\\ bar\\@baz @user1", CodeOwnersDialect.GitLab).Entries;
 
-        var expected = new[] { Entry("foo bar@baz", User("user1")) };
+        var expected = new[] { Entry(CodeOwnersDialect.GitLab, "foo bar@baz", "foo\\ bar\\@baz", User("user1")) };
         Assert.Equal(expected, actual);
     }
 
@@ -318,7 +330,7 @@ public sealed class CodeOwnersParserTests
     {
         var actual = CodeOwnersFile.Parse(content, dialect).Entries;
 
-        var expected = new[] { Entry("docs"), Entry("*.js", User("user1")) };
+        var expected = new[] { Entry(dialect, "docs", "docs"), Entry(dialect, "*.js", "*.js", User("user1")) };
         Assert.Equal(expected, actual);
     }
 
@@ -881,6 +893,90 @@ public sealed class CodeOwnersParserTests
     }
 
     [Fact]
+    public void DocumentationExample_CompareEntries()
+    {
+        #region CodeOwners_CompareEntries
+        var file = CodeOwnersFile.Parse("""
+            foo*bar @team
+            foo\*bar @team
+            foo*bar @team # comment
+            """, CodeOwnersDialect.GitHub);
+
+        // The patterns only differ by a backslash, but they do not match the same paths
+        Assert.Equal(file.Entries[0].Pattern, file.Entries[1].Pattern);
+        Assert.NotEqual(file.Entries[0], file.Entries[1]);
+
+        Assert.Equal(file.Entries[0], file.Entries[2]);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(CodeOwnersDialect.GitHub, "foo\\*bar", "foo*bar", "fooXbar")]
+    [InlineData(CodeOwnersDialect.GitHub, "foo\\?bar", "foo?bar", "fooXbar")]
+    [InlineData(CodeOwnersDialect.GitHub, "docs/\\*.md", "docs/*.md", "docs/README.md")]
+    [InlineData(CodeOwnersDialect.GitLab, "foo\\*bar", "foo*bar", "fooXbar")]
+    [InlineData(CodeOwnersDialect.GitLab, "foo\\?bar", "foo?bar", "fooXbar")]
+    [InlineData(CodeOwnersDialect.GitLab, "docs/\\*.md", "docs/*.md", "docs/README.md")]
+    public void EntriesThatDifferByTheirEscapesAreNotEqual(CodeOwnersDialect dialect, string escapedPattern, string pattern, string path)
+    {
+        var escaped = Assert.Single(CodeOwnersFile.Parse(escapedPattern + " @team", dialect).Entries);
+        var unescaped = Assert.Single(CodeOwnersFile.Parse(pattern + " @team", dialect).Entries);
+
+        // The patterns only differ by their backslashes, but they do not match the same paths
+        Assert.Equal(escaped.Pattern, unescaped.Pattern);
+        Assert.False(escaped.IsMatch(path));
+        Assert.True(unescaped.IsMatch(path));
+
+        AssertNotEqual(escaped, unescaped);
+    }
+
+    [Fact]
+    public void GitLabEscapedExclamationMarkIsNotEqualToAnExclusion()
+    {
+        var exclusion = Assert.Single(CodeOwnersFile.Parse("!docs.md @team", CodeOwnersDialect.GitLab).Entries);
+        var escaped = Assert.Single(CodeOwnersFile.Parse("\\!docs.md @team", CodeOwnersDialect.GitLab).Entries);
+
+        Assert.Equal(exclusion.Pattern, escaped.Pattern);
+        Assert.True(exclusion.IsExclusion);
+        Assert.False(escaped.IsExclusion);
+
+        AssertNotEqual(exclusion, escaped);
+    }
+
+    [Theory]
+    [InlineData("/docs", "docs/guide.md")]
+    [InlineData("!docs.md", "!docs.md")]
+    public void EntriesOfDifferentDialectsAreNotEqual(string pattern, string path)
+    {
+        var github = Assert.Single(CodeOwnersFile.Parse(pattern + " @team", CodeOwnersDialect.GitHub).Entries);
+        var gitlab = Assert.Single(CodeOwnersFile.Parse(pattern + " @team", CodeOwnersDialect.GitLab).Entries);
+
+        // The entries are written the same way, but they do not match the same paths
+        Assert.Equal(github.ToString(), gitlab.ToString());
+        Assert.True(github.IsMatch(path));
+        Assert.False(gitlab.IsMatch(path));
+
+        AssertNotEqual(github, gitlab);
+    }
+
+    [Theory]
+    [InlineData(CodeOwnersDialect.GitHub)]
+    [InlineData(CodeOwnersDialect.GitLab)]
+    public void EntriesWithTheSameEscapesAreEqual(CodeOwnersDialect dialect)
+    {
+        var first = Assert.Single(CodeOwnersFile.Parse("foo\\*bar @team", dialect).Entries);
+        var second = Assert.Single(CodeOwnersFile.Parse("foo\\*bar\t@team # comment\n", dialect).Entries);
+
+        // Matching caches the parsed pattern, which is not part of the value of the entry
+        Assert.True(first.IsMatch("foo*bar"));
+
+        Assert.Equal(first, second);
+        Assert.True(first == second);
+        Assert.False(first != second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Fact]
     public void LastMatchingEntryOwnsThePath()
     {
         var actual = CodeOwnersFile.Parse("* @global1 @global2\n*.js @js-owner1 @js-owner2", CodeOwnersDialect.GitLab).Entries;
@@ -936,7 +1032,7 @@ public sealed class CodeOwnersParserTests
     {
         // '[abc].txt' is a valid gitignore-style pattern. GitLab reads the same line as a section header.
         var github = CodeOwnersFile.Parse("[abc].txt @user1", CodeOwnersDialect.GitHub).Entries;
-        Assert.Equal([Entry("[abc].txt", User("user1"))], github);
+        Assert.Equal([Entry(CodeOwnersDialect.GitHub, "[abc].txt", "[abc].txt", User("user1"))], github);
 
         var gitlab = CodeOwnersFile.Parse("[abc].txt @user1", CodeOwnersDialect.GitLab).Entries;
         Assert.Empty(gitlab);
@@ -949,7 +1045,7 @@ public sealed class CodeOwnersParserTests
                                "* @user1\n";
 
         var github = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub).Entries;
-        Assert.Equal([Entry("[Backend]"), Entry("*", User("user1"))], github);
+        Assert.Equal([Entry(CodeOwnersDialect.GitHub, "[Backend]", "[Backend]"), Entry(CodeOwnersDialect.GitHub, "*", "*", User("user1"))], github);
         Assert.All(github, entry => Assert.Null(entry.Section));
 
         var gitlab = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
@@ -963,7 +1059,7 @@ public sealed class CodeOwnersParserTests
                                "* @user1\n";
 
         var github = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub).Entries;
-        Assert.Equal([Entry("^[Test][2]"), Entry("*", User("user1"))], github);
+        Assert.Equal([Entry(CodeOwnersDialect.GitHub, "^[Test][2]", "^[Test][2]"), Entry(CodeOwnersDialect.GitHub, "*", "*", User("user1"))], github);
 
         var gitlab = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
         Assert.True(gitlab[0].IsOptional);
@@ -993,7 +1089,10 @@ public sealed class CodeOwnersParserTests
         var github = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitHub).Entries;
         var gitlab = CodeOwnersFile.Parse(Content, CodeOwnersDialect.GitLab).Entries;
 
-        Assert.Equal(github, gitlab);
+        Assert.Equal(github.Select(entry => entry.ToString()), gitlab.Select(entry => entry.ToString()));
+        Assert.Equal(github.Select(entry => entry.Pattern), gitlab.Select(entry => entry.Pattern));
+        Assert.Equal(github.SelectMany(entry => entry.Owners), gitlab.SelectMany(entry => entry.Owners));
+        Assert.All(github.Concat(gitlab), entry => Assert.Null(entry.Section));
     }
 
     [Theory]

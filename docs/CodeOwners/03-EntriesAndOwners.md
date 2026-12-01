@@ -131,5 +131,28 @@ Assert.Equal("[Docs][2] @docs-team", entry.Section?.ToString());
 ## Compare entries
 
 [CodeOwnersEntry](cref:Meziantou.Framework.CodeOwners.CodeOwnersEntry), [CodeOwner](cref:Meziantou.Framework.CodeOwners.CodeOwner) and [CodeOwnersSection](cref:Meziantou.Framework.CodeOwners.CodeOwnersSection) have value equality: two entries are equal when they have the
-same pattern, the same owners in the same order, and equal sections. The patterns are compared without their
-backslashes. The `==` and `!=` operators compare the same way.
+same pattern, the same owners in the same order, equal sections, and the same dialect. The patterns are compared as
+written in the file, with their backslashes, so equal entries always match the same paths:
+
+<!-- ref:../../tests/Meziantou.Framework.CodeOwners.Tests/CodeOwnersParserTests.cs;region=CodeOwners_CompareEntries;format=md-fenced-code-block;dedent=true -->
+```csharp
+var file = CodeOwnersFile.Parse("""
+    foo*bar @team
+    foo\*bar @team
+    foo*bar @team # comment
+    """, CodeOwnersDialect.GitHub);
+
+// The patterns only differ by a backslash, but they do not match the same paths
+Assert.Equal(file.Entries[0].Pattern, file.Entries[1].Pattern);
+Assert.NotEqual(file.Entries[0], file.Entries[1]);
+
+Assert.Equal(file.Entries[0], file.Entries[2]);
+```
+<!-- endref -->
+
+- Comments and the spacing between the pattern and the owners are not part of the entry.
+- The dialect is compared because the same pattern can match other paths with the other dialect. See
+  [GitLab](06-MatchingPaths.md#gitlab).
+- The backslashes are compared even when they have no effect: `foo\bar` and `foobar` match the same paths, but are not
+  equal.
+- The `==` and `!=` operators compare the same way.

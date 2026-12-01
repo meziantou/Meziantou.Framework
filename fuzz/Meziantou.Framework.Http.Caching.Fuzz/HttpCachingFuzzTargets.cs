@@ -10,7 +10,8 @@ namespace Meziantou.Framework.Http.Caching.Fuzz;
 /// trips and a corrupted one is rejected by the validation that turns it into a cache miss, the ranges of a range request
 /// stay within the stored response, and the caching handler,
 /// driven end to end in memory, never throws and only serves responses it stored for the same method and URL. A bounded
-/// in-memory store evicts the same entries as a reference LRU cache.
+/// in-memory store evicts the same entries as a reference LRU cache, and the tracker of the invalidations rejects the writes
+/// of the requests that started before them.
 /// </summary>
 public static partial class HttpCachingFuzzTargets
 {
@@ -34,6 +35,7 @@ public static partial class HttpCachingFuzzTargets
         new("http-caching-persistence-entry", PersistenceEntry) { Seeds = GetPersistenceEntrySeeds, Dictionary = [.. StructuredFieldTokens, .. QueryTokens] },
         new("http-caching-byte-ranges", ByteRangesTarget) { Seeds = GetByteRangesSeeds, Dictionary = ByteRangeTokens },
         new("http-caching-bounded-store", BoundedStore) { Seeds = GetBoundedStoreSeeds },
+        new("http-caching-invalidation-tracker", InvalidationTracker) { Seeds = GetInvalidationTrackerSeeds },
     ];
 
     /// <summary>

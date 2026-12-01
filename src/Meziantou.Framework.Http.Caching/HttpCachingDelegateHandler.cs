@@ -71,15 +71,31 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         // RFC 7234 Section 4: Only cache GET and HEAD methods
         if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Head)
         {
+            // An inner handler that follows redirections modifies the request: a POST answered by a 302 becomes a GET to
+            // another URL. What is invalidated depends on the request the caller sent.
+            var method = request.Method;
+            var targetUri = request.RequestUri;
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
+            // Set RequestMessage if it's not already set by the base handler
+            response.RequestMessage ??= request;
+
             // RFC 7234 Section 4.4: Invalidation on unsafe methods
-            if (!IsMethodSafe(request.Method) && IsNonErrorStatusCode(response.StatusCode))
+            if (!IsMethodSafe(method) && IsNonErrorStatusCode(response.StatusCode))
             {
                 try
                 {
-                    await _cache.InvalidateAsync(request.RequestUri, cancellationToken).ConfigureAwait(false);
-                    await InvalidateLocationHeadersAsync(response, cancellationToken).ConfigureAwait(false);
+                    await _cache.InvalidateAsync(targetUri, cancellationToken).ConfigureAwait(false);
+
+                    // A 307 or 308 redirection repeats the unsafe request on the URI it redirects to
+                    if (request.RequestUri != targetUri && !IsMethodSafe(request.Method))
+                    {
+                        await _cache.InvalidateAsync(request.RequestUri, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var responseUri = response.RequestMessage.RequestUri ?? request.RequestUri;
+                    await InvalidateRelatedUriAsync(responseUri, response.Headers.Location, cancellationToken).ConfigureAwait(false);
+                    await InvalidateRelatedUriAsync(responseUri, response.Content.Headers.ContentLocation, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
                 {
@@ -87,17 +103,23 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                 }
             }
 
-            // Set RequestMessage if it's not already set by the base handler
-            response.RequestMessage ??= request;
-
             return response;
         }
+
+        // RFC 9111 Section 5.2.1.7: the origin must not be contacted, so the request cannot be forwarded as is: it is answered
+        // by a stored response or 504. RFC 9111 Section 5.2.1.5: no-store does not apply to an already stored response.
+        var onlyIfCached = (request.Headers.CacheControl?.OnlyIfCached) is true;
+
+        // RFC 9111 Section 4.3.2: a cache must not evaluate If-Match and If-Unmodified-Since, which are meant for the origin
+        // server: no stored response is known to satisfy them.
+        if (onlyIfCached && HasOriginPreconditions(request.Headers))
+            return CreateGatewayTimeoutResponse(request);
 
         // RFC 9111 Section 4.3.2: the caller is performing its own validation. Evaluating the precondition
         // against the stored response would turn a conditional request into an unconditional 200, and adding
         // our own validators on top of the caller's would send conflicting preconditions. Forward to origin
         // so the caller gets the 304 or 200 it asked for.
-        if (HasConditionalHeaders(request.Headers))
+        if (!onlyIfCached && HasConditionalHeaders(request.Headers))
         {
             var conditionalPassthroughResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             conditionalPassthroughResponse.RequestMessage ??= request;
@@ -105,7 +127,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         }
 
         // RFC 7234 Section 5.2.1.5: no-store request directive
-        if ((request.Headers.CacheControl?.NoStore) is true)
+        if (!onlyIfCached && (request.Headers.CacheControl?.NoStore) is true)
         {
             var noStoreResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             noStoreResponse.RequestMessage ??= request;
@@ -167,6 +189,10 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
     /// </summary>
     private async Task<HttpResponseMessage?> SendThroughCacheAsync(HttpRequestMessage request, DateTimeOffset requestTime, CoalescingState? coalescing, CancellationToken cancellationToken)
     {
+        // Started before the lookup: an invalidation that happens from now on also prevents the stored response this request
+        // revalidates from being written back
+        using var operation = _cache.BeginOperation();
+
         // Check request-level cache directives
         var requestCacheControl = request.Headers.CacheControl;
         var hasPragmaNoCache = HasPragmaNoCache(request.Headers);
@@ -192,11 +218,11 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             var isFresh = freshnessLifetime > currentAge;
 
             // RFC 8246: immutable directive indicates response will not change
-            // When response is fresh and immutable, skip validation even if no-cache is present
+            // When response is fresh and immutable, skip validation even if the request has no-cache
             var isImmutableAndFresh = cacheResult.Immutable && isFresh;
 
             // RFC 7234 Section 5.2.1.4 & 5.4: no-cache directive or Pragma: no-cache
-            // RFC 8246: immutable overrides no-cache when response is still fresh
+            // RFC 8246: immutable overrides the no-cache request directive when response is still fresh
             var requiresValidation = !isImmutableAndFresh &&
                                      ((requestCacheControl?.NoCache) is true ||
                                       (hasPragmaNoCache && requestCacheControl is null));
@@ -230,9 +256,9 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                 requiresValidation = true;
             }
 
-            // RFC 7234 Section 5.2.2.2: no-cache response directive
-            // RFC 8246: immutable prevents validation only when fresh
-            if (cacheResult.ResponseNoCache && !isImmutableAndFresh)
+            // RFC 9111 Section 5.2.2.4: the no-cache response directive requires a validation, even when the response is fresh.
+            // RFC 8246: immutable says that the representation does not change, which does not waive that requirement.
+            if (cacheResult.ResponseNoCache)
             {
                 requiresValidation = true;
             }
@@ -271,10 +297,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                     return CreateCachedResponse(request, cacheResult, currentAge, warningHeader);
                 }
                 // Return 504 Gateway Timeout if no suitable cached response
-                return new HttpResponseMessage(HttpStatusCode.GatewayTimeout)
-                {
-                    RequestMessage = request,
-                };
+                return CreateGatewayTimeoutResponse(request);
             }
 
             // Allow stale response if max-stale permits
@@ -333,7 +356,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                             var replacementRequestTime = _timeProvider.GetUtcNow();
                             var replacementResponse = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
                             var replacementResponseTime = _timeProvider.GetUtcNow();
-                            await StoreAsync(request, replacementResponse, replacementRequestTime, replacementResponseTime, cancellationToken).ConfigureAwait(false);
+                            await StoreAsync(operation, request, replacementResponse, replacementRequestTime, replacementResponseTime, cancellationToken).ConfigureAwait(false);
                             replacementResponse.RequestMessage ??= request;
                             return replacementResponse;
                         }
@@ -348,7 +371,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                         {
                             if (isStorable)
                             {
-                                await _cache.PersistEntryAsync(request.Method, request.RequestUri, cacheResult, cancellationToken).ConfigureAwait(false);
+                                await _cache.PersistEntryAsync(operation, request.Method, request.RequestUri, cacheResult, cancellationToken).ConfigureAwait(false);
                             }
                             else
                             {
@@ -380,7 +403,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
 
                     // Use fresh response and cache it. The timing of the validation request is used so the
                     // stored entry is not aged by the time the previous entry spent in the cache.
-                    await StoreAsync(request, conditionalResponse, validationRequestTime, responseTime, cancellationToken).ConfigureAwait(false);
+                    await StoreAsync(operation, request, conditionalResponse, validationRequestTime, responseTime, cancellationToken).ConfigureAwait(false);
                     conditionalResponse.RequestMessage ??= request;
                     return conditionalResponse;
                 }
@@ -397,10 +420,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         // RFC 7234 Section 5.2.1.7: only-if-cached with no cached response
         if ((requestCacheControl?.OnlyIfCached) is true)
         {
-            return new HttpResponseMessage(HttpStatusCode.GatewayTimeout)
-            {
-                RequestMessage = request,
-            };
+            return CreateGatewayTimeoutResponse(request);
         }
 
         if (coalescing is not null && !await coalescing.TryStartAsync(cancellationToken).ConfigureAwait(false))
@@ -439,7 +459,7 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
             }
         }
 
-        await StoreAsync(request, freshResponse, requestTime, freshResponseTime, cancellationToken).ConfigureAwait(false);
+        await StoreAsync(operation, request, freshResponse, requestTime, freshResponseTime, cancellationToken).ConfigureAwait(false);
 
         // Set RequestMessage if it's not already set by the base handler
         freshResponse.RequestMessage ??= request;
@@ -447,11 +467,11 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
     }
 
     /// <summary>Stores the response, reporting rather than propagating a store failure.</summary>
-    private async ValueTask StoreAsync(HttpRequestMessage request, HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
+    private async ValueTask StoreAsync(CacheInvalidationTracker.Operation operation, HttpRequestMessage request, HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
     {
         try
         {
-            await _cache.StoreAsync(request, response, requestTime, responseTime, cancellationToken).ConfigureAwait(false);
+            await _cache.StoreAsync(operation, request, response, requestTime, responseTime, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsStoreFailure(ex, cancellationToken))
         {
@@ -507,52 +527,55 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
         return false;
     }
 
-    private async ValueTask InvalidateLocationHeadersAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>Invalidates the URI of a <c>Location</c> or <c>Content-Location</c> header (RFC 9111 Section 4.4).</summary>
+    private async ValueTask InvalidateRelatedUriAsync(Uri? responseUri, Uri? relatedUri, CancellationToken cancellationToken)
     {
-        // RFC 7234 Section 4.4: Invalidate Location and Content-Location URIs
-        if (response.Headers.Location is not null)
-        {
-            var locationUri = GetAbsoluteUri(response.RequestMessage?.RequestUri, response.Headers.Location);
-            if (locationUri is not null && IsSameHost(response.RequestMessage?.RequestUri, locationUri))
-            {
-                await _cache.InvalidateAsync(locationUri, cancellationToken).ConfigureAwait(false);
-            }
-        }
+        if (responseUri is null || relatedUri is null)
+            return;
 
-        if (response.Content.Headers.ContentLocation is not null)
+        var absoluteUri = GetAbsoluteUri(responseUri, relatedUri);
+        if (absoluteUri is not null && IsSameOrigin(responseUri, absoluteUri))
         {
-            var contentLocationUri = GetAbsoluteUri(response.RequestMessage?.RequestUri, response.Content.Headers.ContentLocation);
-            if (contentLocationUri is not null && IsSameHost(response.RequestMessage?.RequestUri, contentLocationUri))
-            {
-                await _cache.InvalidateAsync(contentLocationUri, cancellationToken).ConfigureAwait(false);
-            }
+            await _cache.InvalidateAsync(absoluteUri, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private static Uri? GetAbsoluteUri(Uri? baseUri, Uri relativeOrAbsolute)
+    private static Uri? GetAbsoluteUri(Uri baseUri, Uri relativeOrAbsolute)
     {
         if (relativeOrAbsolute.IsAbsoluteUri)
             return relativeOrAbsolute;
-
-        if (baseUri is null)
-            return null;
 
         // The header comes from the origin: a reference that cannot be resolved against the request URI, such as
         // "//host:port" with an invalid port, names no URI to invalidate.
         return Uri.TryCreate(baseUri, relativeOrAbsolute, out var absoluteUri) ? absoluteUri : null;
     }
 
-    private static bool IsSameHost(Uri? uri1, Uri? uri2)
+    private static bool IsSameOrigin(Uri uri1, Uri uri2)
     {
-        if (uri1 is null || uri2 is null)
-            return false;
+        // RFC 9111 Section 4.4: a cache must not invalidate the URIs of another origin, to prevent denial-of-service attacks
+        return string.Equals(uri1.Scheme, uri2.Scheme, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(uri1.Host, uri2.Host, StringComparison.OrdinalIgnoreCase) &&
+               uri1.Port == uri2.Port;
+    }
 
-        return string.Equals(uri1.Host, uri2.Host, StringComparison.OrdinalIgnoreCase);
+    private static HttpResponseMessage CreateGatewayTimeoutResponse(HttpRequestMessage request)
+    {
+        return new HttpResponseMessage(HttpStatusCode.GatewayTimeout)
+        {
+            RequestMessage = request,
+        };
     }
 
     private HttpResponseMessage CreateCachedResponse(HttpRequestMessage request, CacheEntry entry, TimeSpan currentAge, string? warningHeaders = null)
     {
         var response = ResponseSerializer.Deserialize(entry.SerializedResponse, out var content);
+
+        // RFC 9111 Section 4.3.2: evaluate the preconditions of the request, before Range (RFC 9110 Section 13.2.2). Only the
+        // requests with only-if-cached have some: the others are forwarded to the origin.
+        if (response.StatusCode is HttpStatusCode.OK && IsNotModified(request.Headers, entry))
+        {
+            ConvertToNotModified(response);
+        }
 
         // RFC 9110 Section 14.2: a range request is answered from the stored complete response. The Range header only
         // applies to GET, and to a 200 response; otherwise, and when If-Range does not hold, the complete response is sent.
@@ -654,6 +677,56 @@ public sealed class HttpCachingDelegateHandler : DelegatingHandler
                headers.IfMatch.Count > 0 ||
                headers.IfModifiedSince is not null ||
                headers.IfUnmodifiedSince is not null;
+    }
+
+    /// <summary>Indicates whether the request has preconditions that only an origin server evaluates.</summary>
+    private static bool HasOriginPreconditions(HttpRequestHeaders headers)
+    {
+        return headers.IfMatch.Count > 0 || headers.IfUnmodifiedSince is not null;
+    }
+
+    /// <summary>Indicates whether the client that sent the preconditions already has the stored response.</summary>
+    private static bool IsNotModified(HttpRequestHeaders headers, CacheEntry entry)
+    {
+        if (headers.IfNoneMatch.Count > 0)
+        {
+            foreach (var entityTag in headers.IfNoneMatch)
+            {
+                if (entityTag.Equals(EntityTagHeaderValue.Any))
+                    return true;
+
+                // RFC 9110 Section 13.1.2: the weak comparison
+                if (EntityTagHeaderValue.TryParse(entry.ETag, out var storedTag) && string.Equals(entityTag.Tag, storedTag.Tag, StringComparison.Ordinal))
+                    return true;
+            }
+
+            // RFC 9110 Section 13.1.3: If-Modified-Since is ignored when the request has If-None-Match
+            return false;
+        }
+
+        // RFC 9111 Section 4.3.2: the date of the stored response replaces a missing Last-Modified
+        return headers.IfModifiedSince is { } date && (entry.LastModified ?? entry.ResponseDate) <= date;
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The response owns its content")]
+    private static void ConvertToNotModified(HttpResponseMessage response)
+    {
+        response.StatusCode = HttpStatusCode.NotModified;
+        response.ReasonPhrase = null;
+
+        // RFC 9110 Section 15.4.5: the metadata of the representation is not sent, except the fields that let the client update
+        // the response it has
+        var content = new ByteArrayContent([]);
+        foreach (var header in response.Content.Headers)
+        {
+            if (header.Key is "Content-Location" or "Expires" or "Last-Modified")
+            {
+                content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
+
+        response.Content.Dispose();
+        response.Content = content;
     }
 
     private static bool HasMismatchedValidator(CacheEntry entry, HttpResponseMessage validationResponse)

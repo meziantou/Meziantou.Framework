@@ -38,20 +38,24 @@ A response is stored when all these conditions hold:
 - The request is a `GET` or a `HEAD`. They are stored under different keys, so a stored `HEAD` response is never served
   for a `GET`.
 - The request has no `Cache-Control: no-store`, and no precondition of its own (`If-None-Match`, `If-Modified-Since`,
-  `If-Match`, `If-Unmodified-Since`). Those requests are sent to the server unchanged.
+  `If-Match`, `If-Unmodified-Since`). Those requests are sent to the server unchanged, unless they have `only-if-cached`.
 - The response has no `Cache-Control: no-store`, and no `Vary: *`.
 - The status code can be stored:
-  - `200`, `203`, `204`, `300`, `301`, `404`, `405`, `410`, `414` and `501` are stored by default;
-  - `500` is only stored when the response says how long it is fresh (`max-age`, a future `Expires`, or `s-maxage` in a
-    shared cache), or has `Cache-Control: public`, or `private` in a private cache;
+  - `200`, `203`, `204`, `300`, `301`, `308`, `404`, `405`, `410`, `414` and `501` are stored by default;
+  - `302`, `303`, `307` and `500` are only stored when the response says how long it is fresh (`max-age`, a future
+    `Expires`, or `s-maxage` in a shared cache), or has `Cache-Control: public`, or `private` in a private cache;
   - any other status code, `206 Partial Content` included, is never stored. A range request is answered from a stored
     complete response instead: see [Request directives](06-RequestDirectives.md#range-requests).
 - In a shared cache (see [Options](09-Options.md#share-the-cache-between-users)), the response has no `Cache-Control: private`,
   and when the request has an `Authorization` header, the response has `public`, `s-maxage` or `must-revalidate`.
 - The response is not larger than [MaximumResponseSize](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.MaximumResponseSize), and [ShouldCacheResponse](cref:Meziantou.Framework.Http.Caching.HttpCachingOptions.ShouldCacheResponse) accepts it. See
   [Options](09-Options.md).
+- No request invalidated the URL since the request was sent. See [Invalidation](08-Invalidation.md#requests-in-progress).
 
 The response is returned to the caller whether it is stored or not.
+
+The cache only sees the redirections that its inner handler does not follow: a `SocketsHttpHandler` follows them unless
+its `AllowAutoRedirect` property is `false`.
 
 ## How long a response is fresh
 
@@ -86,9 +90,9 @@ The directives of the response change when the cache revalidates:
 
 | Response directive | Effect |
 | --- | --- |
-| `no-cache` | The response is stored, but revalidated before each use, even when fresh |
+| `no-cache` | The response is stored, but revalidated before each use, even when fresh or `immutable` |
 | `must-revalidate` | Once stale, the response is never served without revalidation, even when the request accepts stale responses |
-| `immutable` | While fresh, the response is served without revalidation, even when the request asks for one. See [Request directives](06-RequestDirectives.md#immutable-responses) |
+| `immutable` | While fresh, the response is served without revalidation, even when the request asks for one, unless the response has `no-cache`. See [Request directives](06-RequestDirectives.md#immutable-responses) |
 | `stale-if-error=<seconds>` | The stale response can be served when the server fails. See [Serving stale responses on errors](07-StaleIfError.md) |
 
 ## Warning headers

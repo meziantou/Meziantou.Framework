@@ -169,6 +169,24 @@ public sealed class AdvancedCachingTests
             """);
     }
 
+    [Theory]
+    [InlineData("max-age=3600, no-cache, immutable")]
+    [InlineData("immutable, no-cache, max-age=3600")]
+    public async Task WhenImmutableResponseHasNoCacheThenRevalidates(string cacheControl)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "immutable-content", ("Cache-Control", cacheControl), ("ETag", "\"v1\""));
+        context.AddNotModifiedResponse([("If-None-Match", "\"v1\"")], ("ETag", "\"v1\""));
+        context.AddResponse(HttpStatusCode.Unauthorized);
+
+        Assert.Equal("immutable-content", await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+        Assert.Equal("immutable-content", await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+
+        // The server can withdraw the access to a representation that does not change
+        using var response = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     #endregion
 
     #region Expires Header (RFC 7234 Section 5.3)

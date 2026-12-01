@@ -402,6 +402,87 @@ public sealed class ComprehensiveRFC7234Tests
             """);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Found, "Cache-Control", "max-age=60")]
+    [InlineData(HttpStatusCode.Found, "Cache-Control", "public, max-age=60")]
+    [InlineData(HttpStatusCode.SeeOther, "Cache-Control", "max-age=60")]
+    [InlineData(HttpStatusCode.TemporaryRedirect, "Cache-Control", "max-age=60")]
+    [InlineData(HttpStatusCode.PermanentRedirect, "Cache-Control", "max-age=60")]
+    [InlineData(HttpStatusCode.Found, "Expires", "Fri, 31 Dec 9999 23:59:59 GMT")]
+    [InlineData(HttpStatusCode.TemporaryRedirect, "Expires", "Fri, 31 Dec 9999 23:59:59 GMT")]
+    public async Task WhenRedirectionIsExplicitlyFreshThenCacheable(HttpStatusCode statusCode, string headerName, string headerValue)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(statusCode, ("Location", "/target"), (headerName, headerValue));
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+            Assert.Equal(statusCode, response.StatusCode);
+            Assert.Equal("/target", response.Headers.Location?.OriginalString);
+            Assert.Equal(i is 1, response.Headers.Age is not null);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Found, null)]
+    [InlineData(HttpStatusCode.SeeOther, null)]
+    [InlineData(HttpStatusCode.TemporaryRedirect, null)]
+    [InlineData(HttpStatusCode.Found, "max-age=60, no-store")]
+    [InlineData(HttpStatusCode.PermanentRedirect, "max-age=60, no-store")]
+    [InlineData(HttpStatusCode.PartialContent, "max-age=60")]
+    [InlineData(HttpStatusCode.UseProxy, "max-age=60")]
+    public async Task WhenStatusCodeOrDirectivesDoNotAllowStorageThenNotCached(HttpStatusCode statusCode, string? cacheControl)
+    {
+        await using var context = new HttpTestContext();
+        for (var i = 0; i < 2; i++)
+        {
+            // Last-Modified gives a heuristic freshness to the responses that can have one
+            (string, string)[] headers = [("Last-Modified", "Sat, 01 Jan 2000 00:00:00 GMT"), ("Date", "Tue, 01 Jan 2030 00:00:00 GMT")];
+            context.AddResponse(statusCode, cacheControl is null ? headers : [.. headers, ("Cache-Control", cacheControl)]);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+            Assert.Equal(statusCode, response.StatusCode);
+            Assert.Null(response.Headers.Age);
+        }
+    }
+
+    [Fact]
+    public async Task When308PermanentRedirectHasNoExplicitFreshnessThenHeuristicFreshnessApplies()
+    {
+        await using var context = new HttpTestContext();
+        var now = context.TimeProvider.GetUtcNow();
+        context.AddResponse(HttpStatusCode.PermanentRedirect,
+            ("Location", "/target"),
+            ("Date", now.ToString("R", CultureInfo.InvariantCulture)),
+            ("Last-Modified", now.AddHours(-10).ToString("R", CultureInfo.InvariantCulture)));
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+            Assert.Equal(HttpStatusCode.PermanentRedirect, response.StatusCode);
+            Assert.Equal(i is 1, response.Headers.Age is not null);
+        }
+    }
+
+    [Fact]
+    public async Task WhenRedirectionIsStaleThenTheOriginIsContactedAgain()
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.Found, ("Location", "/target1"), ("Cache-Control", "max-age=60"));
+        context.AddResponse(HttpStatusCode.Found, ("Location", "/target2"), ("Cache-Control", "max-age=60"));
+
+        using var response1 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.Equal("/target1", response1.Headers.Location?.OriginalString);
+
+        context.TimeProvider.Advance(TimeSpan.FromMinutes(2));
+        using var response2 = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+        Assert.Equal("/target2", response2.Headers.Location?.OriginalString);
+    }
+
     [Fact]
     public async Task When405MethodNotAllowedThenCacheable()
     {

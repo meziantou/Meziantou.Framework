@@ -32,9 +32,10 @@ Assert.Equal("after", await httpClient.GetStringAsync("https://example.com/items
 
 ## What is removed
 
-- The stored `GET` and `HEAD` responses of the request URL.
-- The stored responses of the URLs in the `Location` and `Content-Location` headers of the response, when they are on
-  the same host as the request.
+- The stored `GET` and `HEAD` responses of the request URL. When the inner handler follows a redirection that keeps the
+  method (`307` or `308`), those of the URL it redirects to as well.
+- The stored responses of the URLs in the `Location` and `Content-Location` headers of the response, when they have
+  the same origin (scheme, host and port) as the request: a server cannot evict the responses of another one.
 - The responses stored with `No-Vary-Search` for the same paths, whatever their query (see
   [Vary and No-Vary-Search](05-VaryAndNoVarySearch.md#no-vary-search)).
 
@@ -42,3 +43,13 @@ Every variant of these URLs is removed, whatever their `Vary` headers.
 
 The cache only sees the requests sent through it. A resource changed by another client, or by another `HttpClient`, is
 only refreshed when its stored response becomes stale.
+
+## Requests in progress
+
+A `GET` or `HEAD` request sent before the invalidation can complete after it, with a response the server generated before
+the change. The cache returns that response to its caller, but does not store it, so the next request reads the new version
+from the server. The same applies to a revalidation: the stored response is not written back.
+
+This works across the handlers of the process that use the same [IHttpCacheStore](cref:Meziantou.Framework.Http.Caching.IHttpCacheStore) instance, such as the ones
+`IHttpClientFactory` creates. It does not work across processes, nor across different instances of a store that use the
+same database.

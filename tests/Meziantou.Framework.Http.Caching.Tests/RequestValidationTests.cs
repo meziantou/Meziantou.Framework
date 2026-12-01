@@ -364,4 +364,150 @@ public class RequestValidationTests
               Value:
             """);
     }
+
+    [Theory]
+    [InlineData("only-if-cached, no-store", null, null)]
+    [InlineData("only-if-cached", "If-None-Match", "\"v1\"")]
+    [InlineData("only-if-cached", "If-None-Match", "*")]
+    [InlineData("only-if-cached", "If-Modified-Since", "Sat, 01 Jan 2000 00:00:00 GMT")]
+    [InlineData("only-if-cached", "If-Match", "\"v1\"")]
+    [InlineData("only-if-cached", "If-Unmodified-Since", "Sat, 01 Jan 2000 00:00:00 GMT")]
+    [InlineData("only-if-cached, no-store", "If-None-Match", "\"v1\"")]
+    public async Task WhenOnlyIfCachedAndCacheIsEmptyThen504WithoutContactingTheOrigin(string cacheControl, string? headerName, string? headerValue)
+    {
+        // The context has no response: a request that reaches the origin fails
+        await using var context = new HttpTestContext();
+        using var response = await SendOnlyIfCachedAsync(context, HttpMethod.Get, cacheControl, headerName, headerValue);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+
+        using var headResponse = await SendOnlyIfCachedAsync(context, HttpMethod.Head, cacheControl, headerName, headerValue);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, headResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("only-if-cached, no-store", null, null, HttpStatusCode.OK)]
+    [InlineData("only-if-cached", "If-None-Match", "\"v1\"", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-None-Match", "W/\"v1\"", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-None-Match", "\"v0\", \"v1\"", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-None-Match", "*", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached, no-store", "If-None-Match", "\"v1\"", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-None-Match", "\"v2\"", HttpStatusCode.OK)]
+    [InlineData("only-if-cached", "If-Modified-Since", "Sat, 01 Jan 2000 00:00:00 GMT", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-Modified-Since", "Sun, 02 Jan 2000 00:00:00 GMT", HttpStatusCode.NotModified)]
+    [InlineData("only-if-cached", "If-Modified-Since", "Fri, 31 Dec 1999 00:00:00 GMT", HttpStatusCode.OK)]
+    [InlineData("only-if-cached", "If-Match", "\"v1\"", HttpStatusCode.GatewayTimeout)]
+    [InlineData("only-if-cached", "If-Unmodified-Since", "Sun, 02 Jan 2000 00:00:00 GMT", HttpStatusCode.GatewayTimeout)]
+    [InlineData("only-if-cached, no-cache", "If-None-Match", "\"v1\"", HttpStatusCode.GatewayTimeout)]
+    public async Task WhenOnlyIfCachedAndResponseIsStoredThenItIsUsedWithoutContactingTheOrigin(string cacheControl, string? headerName, string? headerValue, HttpStatusCode expectedStatusCode)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "content",
+            ("Cache-Control", "max-age=3600"),
+            ("ETag", "\"v1\""),
+            ("Last-Modified", "Sat, 01 Jan 2000 00:00:00 GMT"),
+            ("Content-Location", "/resource.en"),
+            ("Content-Language", "en"));
+        await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+
+        using var response = await SendOnlyIfCachedAsync(context, HttpMethod.Get, cacheControl, headerName, headerValue);
+        Assert.Equal(expectedStatusCode, response.StatusCode);
+        Assert.Equal(expectedStatusCode is HttpStatusCode.OK ? "content" : "", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+
+        if (expectedStatusCode is HttpStatusCode.NotModified)
+        {
+            Assert.Equal("Not Modified", response.ReasonPhrase);
+            Assert.Equal("\"v1\"", response.Headers.ETag?.ToString());
+            Assert.Equal(TimeSpan.FromHours(1), response.Headers.CacheControl?.MaxAge);
+            Assert.NotNull(response.Headers.Age);
+            Assert.Equal("/resource.en", response.Content.Headers.ContentLocation?.OriginalString);
+            Assert.NotNull(response.Content.Headers.LastModified);
+            Assert.Null(response.Content.Headers.ContentType);
+            Assert.Empty(response.Content.Headers.ContentLanguage);
+        }
+    }
+
+    [Fact]
+    public async Task WhenOnlyIfCachedWithIfNoneMatchThenIfModifiedSinceIsIgnored()
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""), ("Last-Modified", "Sat, 01 Jan 2000 00:00:00 GMT"));
+        await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("Cache-Control", "only-if-cached");
+        request.Headers.TryAddWithoutValidation("If-None-Match", "\"v2\"");
+        request.Headers.TryAddWithoutValidation("If-Modified-Since", "Sun, 02 Jan 2000 00:00:00 GMT");
+        using var response = await context.HttpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("content", await response.Content.ReadAsStringAsync(XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenOnlyIfCachedWithIfModifiedSinceAndNoLastModifiedThenTheDateOfTheStoredResponseIsUsed()
+    {
+        await using var context = new HttpTestContext();
+        var date = context.TimeProvider.GetUtcNow();
+        context.AddResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=3600"), ("Date", date.ToString("R", CultureInfo.InvariantCulture)));
+        await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+
+        using var notModified = await SendOnlyIfCachedAsync(context, HttpMethod.Get, "only-if-cached", "If-Modified-Since", date.ToString("R", CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+
+        using var modified = await SendOnlyIfCachedAsync(context, HttpMethod.Get, "only-if-cached", "If-Modified-Since", date.AddSeconds(-1).ToString("R", CultureInfo.InvariantCulture));
+        Assert.Equal(HttpStatusCode.OK, modified.StatusCode);
+    }
+
+    [Fact]
+    public async Task WhenOnlyIfCachedWithPreconditionAndStoredResponseIsNot200ThenThePreconditionIsIgnored()
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.NotFound, "missing", ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""));
+        using var initialResponse = await context.HttpClient.GetAsync("http://example.com/resource", XunitCancellationToken);
+
+        using var response = await SendOnlyIfCachedAsync(context, HttpMethod.Get, "only-if-cached", "If-None-Match", "\"v1\"");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("\"v1\"", HttpStatusCode.NotModified)]
+    [InlineData("\"v2\"", HttpStatusCode.PartialContent)]
+    public async Task WhenOnlyIfCachedWithPreconditionAndRangeThenThePreconditionIsEvaluatedFirst(string entityTag, HttpStatusCode expectedStatusCode)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""));
+        await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.CacheControl = new CacheControlHeaderValue { OnlyIfCached = true };
+        request.Headers.Range = new RangeHeaderValue(0, 1);
+        request.Headers.TryAddWithoutValidation("If-None-Match", entityTag);
+        using var response = await context.HttpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(expectedStatusCode, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("only-if-cached", "If-None-Match", "\"v1\"")]
+    [InlineData("only-if-cached, no-store", null, null)]
+    public async Task WhenOnlyIfCachedAndStoredResponseIsStaleThen504WithoutContactingTheOrigin(string cacheControl, string? headerName, string? headerValue)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "content", ("Cache-Control", "max-age=60"), ("ETag", "\"v1\""));
+        await context.HttpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        context.TimeProvider.Advance(TimeSpan.FromMinutes(2));
+
+        using var response = await SendOnlyIfCachedAsync(context, HttpMethod.Get, cacheControl, headerName, headerValue);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> SendOnlyIfCachedAsync(HttpTestContext context, HttpMethod method, string cacheControl, string? headerName, string? headerValue)
+    {
+        using var request = new HttpRequestMessage(method, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("Cache-Control", cacheControl);
+        if (headerName is not null)
+        {
+            request.Headers.TryAddWithoutValidation(headerName, headerValue);
+        }
+
+        return await context.HttpClient.SendAsync(request, XunitCancellationToken);
+    }
 }

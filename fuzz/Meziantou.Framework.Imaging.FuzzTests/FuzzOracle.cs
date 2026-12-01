@@ -67,6 +67,14 @@ internal static class FuzzOracle
     // A 3D table of 3 points per axis whose colors are a nonlinear function of the lattice point
     private static readonly CubeLut Lut = CreateLut();
 
+    /// <summary>
+    /// Indicates that the input starts with a file type box whose size is in the 64-bit field and whose major brand starts as a
+    /// generic brand (mif1, msf1, miaf): <see cref="Image.DetectFormat"/> reports <see cref="ImageFormat.Unknown"/> until the
+    /// prefix holds the whole box, but the codec reads the file (<c>AvifCodec.GetDetectedFormat</c>).
+    /// </summary>
+    private static bool IsGenericLargeSizeFileType(ReadOnlySpan<byte> input)
+        => input.Length >= 18 && input.StartsWith("\0\0\0\u0001ftyp"u8) && input[16] is (byte)'m' && input[17] is (byte)'i' or (byte)'s';
+
     /// <summary>Checks one input.</summary>
     /// <param name="input">The input.</param>
     /// <param name="variant">Selects the reader input (stream kind, read sizes) and the reader methods (whole frames, or every refinement of a frame); part of the case identity.</param>
@@ -124,7 +132,7 @@ internal static class FuzzOracle
         {
             foreach (var (name, exception) in new[] { ("identify-header", header.Exception), ("load", eager.Exception), ("reader", sequential.Exception) })
             {
-                if (exception is not UnknownImageFormatException)
+                if (exception is not UnknownImageFormatException && !(exception is InvalidImageContentException && IsGenericLargeSizeFileType(input)))
                     return FuzzFailure.Property("unknown-signature", $"DetectFormat returned Unknown but {name} {Describe(exception)}");
             }
         }
@@ -973,7 +981,7 @@ internal static class FuzzOracle
             case null when !isCollection:
                 return $"collection-single-image: a {detected} input is loaded as a collection {fromSpan}";
 
-            case not null and not UnknownImageFormatException when prefixFormat == ImageFormat.Unknown:
+            case not null and not UnknownImageFormatException when prefixFormat == ImageFormat.Unknown && !IsGenericLargeSizeFileType(input):
                 return $"collection-unknown-signature: DetectFormat returned Unknown but the collection {Describe(fromSpan.Exception)}";
 
             case not null and not UnsupportedImageFeatureException when prefixFormat != ImageFormat.Unknown && !isCollection:

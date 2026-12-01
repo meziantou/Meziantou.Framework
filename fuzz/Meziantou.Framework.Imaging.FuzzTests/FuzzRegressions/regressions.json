@@ -297,6 +297,17 @@
       "defect": "The item data have two sequence headers before the frame, without colr box: the first one declares the reserved matrix coefficients 181, the second one BT.470BG. The header identification read the color description of the first one and rejected the file with UnsupportedImageFeatureException, while the full identification and Load use the last one before the first frame header (AvifBinding.ReadSequenceHeader) and succeed. Fixed in AvifBinding.TryLocateBitstreamHeader: the header probe delimits the sequence headers up to the first frame header, and reads the last one.",
       "expectedIdentify": "success",
       "expectedLoad": "success"
+    },
+    {
+      "id": "avif/large-size-file-type-cut-in-the-brand-min",
+      "file": "avif-large-size-file-type-cut-in-the-brand.min.avif",
+      "sha256": "090ff3fe05463caeadb29bb36a0ea6af229b34ba6c5930ce1796efb511452ce9",
+      "origin": "fuzz-minimized",
+      "license": "CC0-1.0",
+      "foundBy": "FuzzTests group heic-still, local campaign, base seed 20261201, 300 s, mutation 47909 of heic/hvcc-several-parameter-sets (reader variant 173); minimized by FuzzMinimizer from 479 to 18 bytes",
+      "defect": "The file type box stores its size in the 64-bit field and the data end after the first two characters of its major brand, \"mi\". DetectFormat returns Unknown, as it documents, but the codec reads the file as AVIF and throws InvalidImageContentException. The property of the fuzz tests was wrong. Fixed in FuzzOracle.IsGenericLargeSizeFileType.",
+      "expectedIdentify": "InvalidImageContentException",
+      "expectedLoad": "InvalidImageContentException"
     }
   ]
 }

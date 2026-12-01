@@ -35,8 +35,9 @@ internal sealed class MetadataWritePlan
 
     private static readonly MetadataWritePlan Empty = new(null, null, null, [], null, ColorTransferFunction.Srgb);
 
-    private MetadataWritePlan(IccProfile? iccProfile, byte[]? exif, XmpProfile? xmpProfile, IReadOnlyList<ImageTextEntry> textEntries, ImageResolution? resolution, ColorTransferFunction transferFunction, ExifOrientation orientation = ExifOrientation.TopLeft, CicpColorDescription? cicp = null, ContentLightLevel? contentLightLevel = null, MasteringDisplayColorVolume? masteringDisplay = null, PixelAspectRatio? pixelAspectRatio = null, IReadOnlyList<PngChunk>? pngChunks = null, CineonHeader? cineonHeader = null)
+    private MetadataWritePlan(IccProfile? iccProfile, byte[]? exif, XmpProfile? xmpProfile, IReadOnlyList<ImageTextEntry> textEntries, ImageResolution? resolution, ColorTransferFunction transferFunction, ExifOrientation orientation = ExifOrientation.TopLeft, CicpColorDescription? cicp = null, ContentLightLevel? contentLightLevel = null, MasteringDisplayColorVolume? masteringDisplay = null, PixelAspectRatio? pixelAspectRatio = null, IReadOnlyList<PngChunk>? pngChunks = null, CineonHeader? cineonHeader = null, float[]? chromaticities = null)
     {
+        Chromaticities = chromaticities;
         PngChunks = pngChunks ?? [];
         CineonHeader = cineonHeader;
         TransferFunction = transferFunction;
@@ -70,6 +71,12 @@ internal sealed class MetadataWritePlan
     /// for JPEG XL, which stores the ones its enumerated color encoding expresses, when no ICC profile is written.
     /// </summary>
     public CicpColorDescription? Cicp { get; }
+
+    /// <summary>
+    /// Gets the chromaticities to write (the x and y of red, green, blue and white), or <see langword="null"/>: for OpenEXR and
+    /// Radiance HDR, those of the ICC profile their decoders make for chromaticities without a CICP code point.
+    /// </summary>
+    public float[]? Chromaticities { get; }
 
     /// <summary>Gets the content light level to write, or <see langword="null"/>.</summary>
     public ContentLightLevel? ContentLightLevel { get; }
@@ -131,9 +138,19 @@ internal sealed class MetadataWritePlan
         var context = new PlanContext(format, handling);
 
         IccProfile? icc = null;
+        float[]? chromaticities = null;
         if (metadata.IccProfile is { } iccProfile)
         {
-            if (!capabilities.Icc)
+            if (format is ImageFormat.OpenExr or ImageFormat.Radiance && metadata.Cicp is null && (pixelFormat is null || ColorProfileCompatibility.IsCompatible(iccProfile, pixelFormat.Value)))
+            {
+                chromaticities = LinearColorProfile.TryGetChromaticities(iccProfile);
+            }
+
+            if (chromaticities is not null)
+            {
+                // The format stores the numbers the profile was made from
+            }
+            else if (!capabilities.Icc)
             {
                 context.Unsupported("ICC color profile");
             }
@@ -404,7 +421,7 @@ internal sealed class MetadataWritePlan
         }
 
         var cineonHeader = format == ImageFormat.Cineon ? metadata.CineonHeader : null;
-        return new MetadataWritePlan(icc, exif, xmp, text, resolution, transferFunction, orientation, storedCicp, contentLightLevel, masteringDisplay, pixelAspectRatio, pngChunks, cineonHeader);
+        return new MetadataWritePlan(icc, exif, xmp, text, resolution, transferFunction, orientation, storedCicp, contentLightLevel, masteringDisplay, pixelAspectRatio, pngChunks, cineonHeader, chromaticities);
     }
 
     private static bool IsPsdResolution(double dpi) => Math.Round(dpi * 65536, MidpointRounding.AwayFromZero) is >= 1 and <= int.MaxValue;

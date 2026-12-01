@@ -387,6 +387,7 @@ internal sealed class ImageWriterCore : IDisposable, IAsyncDisposable
 
         // Floating-point pixels are reduced to 16 bits first, unless the encoder stores them: the session never sees them otherwise
         EnsureEncodable(encoder, capabilities, pixelFormat);
+        var isGrayscale = PixelFormats.IsGrayscale(pixelFormat);
         pixelFormat = GetEncodedPixelFormat(encoder, pixelFormat);
 
         // A profile describes the written samples: the bilevel and palette layouts of TIFF and the palette layout of PNG do
@@ -398,7 +399,15 @@ internal sealed class ImageWriterCore : IDisposable, IAsyncDisposable
             _ => pixelFormat,
         };
 
-        var metadata = MetadataWritePlan.Create(snapshot.Metadata, capabilities.Format, encoder.MetadataHandling, snapshot.CanvasSize, labeledFormat, encoder);
+        var imageMetadata = snapshot.Metadata;
+        if (isGrayscale && !PixelFormats.IsGrayscale(labeledFormat) && imageMetadata?.IccProfile is { ColorSpace: IccProfileColorSpace.Gray } profile && LinearColorProfile.TryGetChromaticities(profile) is { } chromaticities)
+        {
+            // Gray samples widened to three equal colors are the same colors with the RGB profile of the same chromaticities
+            imageMetadata = imageMetadata.Clone();
+            imageMetadata.IccProfile = LinearColorProfile.TryCreate(chromaticities, gray: false);
+        }
+
+        var metadata = MetadataWritePlan.Create(imageMetadata, capabilities.Format, encoder.MetadataHandling, snapshot.CanvasSize, labeledFormat, encoder);
         var animation = capabilities.IsAnimated ? snapshot.Animation?.Clone() ?? new AnimationMetadata() : null;
         var scope = AllocationScope.Create(snapshot.Configuration, "ImageWriter");
         var options = new ImageEncoderSessionOptions(encoder, capabilities, snapshot.CanvasSize, pixelFormat, snapshot.ExpectedFrameCount, metadata, animation, snapshot.Configuration, scope);

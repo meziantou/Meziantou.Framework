@@ -722,6 +722,104 @@ public sealed class ExrDecoderTests
             => ExrFileBuilder.ScanLines(1, 1, None, HalfChannel("R")).Set("chromaticities", "chromaticities", ExrFileBuilder.Floats(values)).AddScanLineChunk(0, ExrFileBuilder.Halves(1f)).Build();
     }
 
+    [Theory]
+    [InlineData(false, false, PixelFormat.GrayHalf)]
+    [InlineData(true, false, PixelFormat.GrayFloat)]
+    [InlineData(false, true, PixelFormat.LaFloat)]
+    [InlineData(true, true, PixelFormat.LaFloat)]
+    public void ChromaticitiesLabelALuminanceImageWithAGrayProfile(bool isFloat, bool hasAlpha, PixelFormat format)
+    {
+        // The NTSC primaries with the equal-energy white point have no code point
+        var data = CreateLuminance(isFloat, hasAlpha, 0.670f, 0.330f, 0.210f, 0.710f, 0.140f, 0.080f, 0.333f, 0.333f);
+        using var image = Image.Load(data);
+        Assert.Equal(format, image.PixelFormat);
+        var profile = image.Metadata.IccProfile;
+        Assert.NotNull(profile);
+        Assert.Equal(IccProfileColorSpace.Gray, profile.ColorSpace);
+        Assert.Null(image.Metadata.Cicp);
+
+        // Identification, in both modes, and a reader give the same description
+        foreach (var mode in Enum.GetValues<ImageIdentifyMode>())
+        {
+            var info = Image.Identify(data, new ImageIdentifyOptions { Mode = mode });
+            Assert.Equal(format, info.PixelFormat);
+            Assert.Equal(profile.Data, info.Metadata.IccProfile?.Data);
+        }
+
+        // A linear tone curve (a curveType without entry is the identity, ICC.1:2022 section 10.6), and the Bradford matrix
+        // that adapts the white point (0.333, 0.333) to D50, computed outside the library
+        var bytes = profile.Data.Span;
+        Assert.Equal([.. "curv"u8, 0, 0, 0, 0, 0, 0, 0, 0], GetTag(bytes, "kTRC").ToArray());
+        double[] adaptation = [0.998180, -0.003969, -0.029921, -0.009532, 1.018289, -0.008731, -0.007525, 0.013622, 0.816352];
+        var tag = GetTag(bytes, "chad");
+        for (var i = 0; i < adaptation.Length; i++)
+        {
+            Assert.InRange(BinaryPrimitives.ReadInt32BigEndian(tag[(8 + (4 * i))..]) / 65536.0, adaptation[i] - 0.0001, adaptation[i] + 0.0001);
+        }
+
+        // Three equal colors have the white point of the file: the profile of color pixels has its primaries too
+        using var color = Image.Load<RgbaFloat>(data);
+        Assert.Equal(IccProfileColorSpace.Rgb, color.Metadata.IccProfile?.ColorSpace);
+        Assert.Equal(new RgbaFloat(0.25f, 0.25f, 0.25f, 1f), color.Frames[0][0, 0]);
+
+        // The TIFF encoder writes gray floating-point samples as three equal colors, with the profile of color pixels
+        using var tiff = new MemoryStream();
+        image.Save(tiff, new Formats.TiffEncoder());
+        using var decoded = Image.Load<RgbaFloat>(tiff.ToArray());
+        Assert.Equal(color.Metadata.IccProfile?.Data, decoded.Metadata.IccProfile?.Data);
+        Assert.Equal(new RgbaFloat(0.25f, 0.25f, 0.25f, 1f), decoded.Frames[0][0, 0]);
+
+        static ReadOnlySpan<byte> GetTag(ReadOnlySpan<byte> profile, string signature)
+        {
+            var count = BinaryPrimitives.ReadInt32BigEndian(profile[128..]);
+            for (var i = 0; i < count; i++)
+            {
+                var entry = profile.Slice(132 + (12 * i), 12);
+                if (System.Text.Encoding.ASCII.GetString(entry[..4]) == signature)
+                    return profile.Slice(BinaryPrimitives.ReadInt32BigEndian(entry[4..]), BinaryPrimitives.ReadInt32BigEndian(entry[8..]));
+            }
+
+            return default;
+        }
+    }
+
+    [Fact]
+    public void ALuminanceImageWithTheWhitePointOfTheLabelIsLinear()
+    {
+        // The Adobe RGB (1998) primaries with D65: equal colors are the same colors as with the primaries of BT.709
+        var data = CreateLuminance(isFloat: true, hasAlpha: false, 0.64f, 0.33f, 0.21f, 0.71f, 0.15f, 0.06f, 0.3127f, 0.3290f);
+        using (var image = Image.Load(data))
+        {
+            Assert.Equal(PixelFormat.GrayFloat, image.PixelFormat);
+            Assert.Equal(ColorTransferFunction.Linear, image.Metadata.TransferFunction);
+            Assert.Null(image.Metadata.IccProfile);
+            Assert.Equal(ColorTransferFunction.Linear, Image.Identify(data).Metadata.TransferFunction);
+            Assert.Null(Image.Identify(data).Metadata.IccProfile);
+        }
+
+        // Chromaticities with a code point
+        data = CreateLuminance(isFloat: true, hasAlpha: false, 0.708f, 0.292f, 0.170f, 0.797f, 0.131f, 0.046f, 0.3127f, 0.3290f);
+        using (var image = Image.Load(data))
+        {
+            Assert.Equal(new CicpColorDescription(9, 8, 0, fullRange: true), image.Metadata.Cicp);
+            Assert.Null(image.Metadata.IccProfile);
+        }
+
+        // Primaries that are not a color space are malformed, although gray samples do not use them
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(CreateLuminance(isFloat: true, hasAlpha: false, 0.64f, 0.33f, 0.64f, 0.33f, 0.15f, 0.06f, 0.3127f, 0.3290f)));
+    }
+
+    private static byte[] CreateLuminance(bool isFloat, bool hasAlpha, params float[] chromaticities)
+    {
+        var y = isFloat ? ExrChannelDescription.FloatingPoint("Y") : HalfChannel("Y");
+        var a = isFloat ? ExrChannelDescription.FloatingPoint("A") : HalfChannel("A");
+        float[] samples = hasAlpha ? [1f, 0.25f] : [0.25f];
+        return ExrFileBuilder.ScanLines(1, 1, None, hasAlpha ? (ExrChannelDescription[])[a, y] : [y])
+            .Set("chromaticities", "chromaticities", ExrFileBuilder.Floats(chromaticities))
+            .AddScanLineChunk(0, isFloat ? ExrFileBuilder.Floats(samples) : ExrFileBuilder.Halves(samples))
+            .Build();
+    }
+
     [Fact]
     public void ThePreviewImageIsAnAuxiliaryThumbnail()
     {

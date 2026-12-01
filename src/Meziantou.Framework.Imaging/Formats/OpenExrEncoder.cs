@@ -32,8 +32,9 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <para>
 /// OpenEXR samples are linear light: the image must be labeled <see cref="Metadata.ColorTransferFunction.Linear"/> (the
 /// default of floating-point images), or have a CICP description with the linear transfer characteristics (8) and the
-/// primaries of BT.709, BT.2020, DCI-P3 or Display P3, which are written as the <c>chromaticities</c> attribute. Any other
-/// label (sRGB-encoded samples, an ICC profile), EXIF, XMP, an orientation other than
+/// primaries of BT.709, BT.2020, DCI-P3 or Display P3, or the ICC profile the decoder makes for other chromaticities, or for
+/// the primaries of a Radiance HDR file: they are written as the <c>chromaticities</c> attribute. Any other
+/// label (sRGB-encoded samples, another ICC profile), EXIF, XMP, an orientation other than
 /// <see cref="Metadata.ExifOrientation.TopLeft"/>, a resolution or text entries follow <see cref="ImageEncoder.MetadataHandling"/>
 /// (rejected by default).
 /// </para>

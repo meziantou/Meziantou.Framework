@@ -174,6 +174,63 @@ public sealed class ExrEncoderTests
         Assert.Equal(new CicpColorDescription(9, 8, 0, fullRange: true), back.Metadata.Cicp);
     }
 
+    [Theory]
+    [InlineData(PixelFormat.RgbaFloat, new[] { 0.7347f, 0.2653f, 0f, 1f, 0.0001f, -0.077f, 0.32168f, 0.33767f })]
+    [InlineData(PixelFormat.RgbaFloat, new[] { 0.670f, 0.330f, 0.210f, 0.710f, 0.140f, 0.080f, 1 / 3f, 1 / 3f })]
+    [InlineData(PixelFormat.GrayFloat, new[] { 0.670f, 0.330f, 0.210f, 0.710f, 0.140f, 0.080f, 0.333f, 0.333f })]
+    [InlineData(PixelFormat.LaFloat, new[] { 0.670f, 0.330f, 0.210f, 0.710f, 0.140f, 0.080f, 0.333f, 0.333f })]
+    public void TheProfileOfChromaticitiesIsStoredAsThem(PixelFormat format, float[] chromaticities)
+    {
+        using Image source = format switch
+        {
+            PixelFormat.RgbaFloat => new Image<RgbaFloat>(2, 1),
+            PixelFormat.GrayFloat => new Image<GrayFloat>(2, 1),
+            _ => new Image<LaFloat>(2, 1),
+        };
+        source.Metadata.Cicp = new CicpColorDescription(9, 8, 0, fullRange: true);
+        var data = Encode(source, new OpenExrEncoder());
+        var value = ReadAttributes(data, out _).Single(attribute => attribute.Name == "chromaticities").Value;
+        var position = data.AsSpan().IndexOf(value);
+        for (var i = 0; i < chromaticities.Length; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(position + (4 * i)), chromaticities[i]);
+        }
+
+        // The decoder labels the pixels with a profile, and a strict save writes the chromaticities again, bit for bit
+        using var image = Image.Load(data);
+        Assert.Equal(format, image.PixelFormat);
+        Assert.NotNull(image.Metadata.IccProfile);
+        var saved = Encode(image, new OpenExrEncoder());
+        Assert.Equal(ExrAttributeBytes(chromaticities), ReadAttributes(saved, out _).Single(attribute => attribute.Name == "chromaticities").Value);
+        using var back = Image.Load(saved);
+        Assert.Equal(image.Metadata.IccProfile.Data, back.Metadata.IccProfile?.Data);
+
+        // Any change of the profile, its description included, makes it another profile, which the format cannot store
+        foreach (var offset in new[] { 40, image.Metadata.IccProfile.Data.Length - 1, 1 + image.Metadata.IccProfile.Data.Span.IndexOf("\0.\0"u8) })
+        {
+            var edited = image.Metadata.IccProfile.Data.ToArray();
+            edited[offset] ^= 1;
+            using var other = Image.Load(data);
+            other.Metadata.IccProfile = new IccProfile(new MetadataBlob(edited));
+            Assert.Throws<UnsupportedImageFeatureException>(() => Encode(other, new OpenExrEncoder()));
+        }
+
+        // So does a description that contradicts the profile
+        image.Metadata.Cicp = new CicpColorDescription(9, 8, 0, fullRange: true);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Encode(image, new OpenExrEncoder()));
+
+        static byte[] ExrAttributeBytes(float[] values)
+        {
+            var bytes = new byte[values.Length * 4];
+            for (var i = 0; i < values.Length; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(4 * i), values[i]);
+            }
+
+            return bytes;
+        }
+    }
+
     [Fact]
     public void CompressedOutputNeedsASeekableDestination()
     {

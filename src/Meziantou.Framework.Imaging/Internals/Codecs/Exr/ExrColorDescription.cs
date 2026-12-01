@@ -9,8 +9,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// The label is the one a decoder gives (never applied): the primaries of BT.709 are
 /// <see cref="ColorTransferFunction.Linear"/>, those that ITU-T H.273 enumerates (BT.2020, DCI-P3, Display P3) are a CICP
-/// description with the linear transfer characteristics (8), and the others an ICC profile written for them, with linear
-/// tone curves. The writer stores the same descriptions in the attribute.
+/// description with the linear transfer characteristics (8), and the others an ICC profile written for them
+/// (<see cref="LinearColorProfile"/>), with linear tone curves. The pixels of a luminance image have three equal colors,
+/// whose color is the white point: the profile is a grayscale one, or the label is
+/// <see cref="ColorTransferFunction.Linear"/> when the white point is D65. The writer stores the same descriptions in the
+/// attribute.
 /// </remarks>
 internal static class ExrColorDescription
 {
@@ -40,14 +43,29 @@ internal static class ExrColorDescription
             return;
         }
 
-        Span<double> values = stackalloc double[6];
-        for (var i = 0; i < values.Length; i++)
+        var profile = LinearColorProfile.TryCreate(chromaticities, header.IsLuminance) ?? throw ExrFormat.Invalid("the chromaticities attribute does not describe valid primaries and white point.");
+        if (header.IsLuminance && chromaticities[6..].SequenceEqual(Bt709[6..]))
         {
-            values[i] = chromaticities[i];
+            metadata.TransferFunction = ColorTransferFunction.Linear;
+            return;
         }
 
-        metadata.IccProfile = BuiltInIccProfiles.TryCreate(gray: false, values, chromaticities[6], chromaticities[7], BuiltInIccCurve.Linear, exponent: 1, renderingIntent: 0, "OpenEXR chromaticities, linear")
-            ?? throw ExrFormat.Invalid("the chromaticities attribute does not describe valid primaries and white point.");
+        metadata.IccProfile = profile;
+    }
+
+    /// <summary>
+    /// Gets the profile of the pixels an image is decoded to: the one of the metadata, or, for color pixels decoded from the
+    /// luminance image a grayscale profile describes, the RGB profile of the same chromaticities.
+    /// </summary>
+    /// <param name="header">The header of the image.</param>
+    /// <param name="metadata">The metadata <see cref="Apply"/> labeled.</param>
+    /// <param name="requested">The requested pixel format, or <see langword="null"/> for the default one.</param>
+    public static IccProfile? GetProfile(ExrHeader header, ImageMetadata metadata, PixelFormat? requested)
+    {
+        if (metadata.IccProfile is { ColorSpace: IccProfileColorSpace.Gray } && header.Chromaticities is { } chromaticities && requested is { } format && ColorProfileCompatibility.IsCompatible(IccProfileColorSpace.Rgb, format))
+            return LinearColorProfile.TryCreate(chromaticities, gray: false);
+
+        return metadata.IccProfile;
     }
 
     /// <summary>Gets the code point of ITU-T H.273 of chromaticities, or 0 when it has none (BT.709 is 1).</summary>

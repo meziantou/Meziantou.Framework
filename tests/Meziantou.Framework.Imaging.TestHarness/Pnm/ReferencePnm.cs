@@ -272,14 +272,8 @@ public sealed class ReferencePnm
         if (fields.Count != 4)
             throw new InvalidDataException("The PAM header must declare WIDTH, HEIGHT, DEPTH and MAXVAL.");
 
-        tupleType ??= fields["DEPTH"] switch
-        {
-            1 => "GRAYSCALE",
-            2 => "GRAYSCALE_ALPHA",
-            3 => "RGB",
-            4 => "RGB_ALPHA",
-            _ => throw new InvalidDataException($"DEPTH {fields["DEPTH"]} without a TUPLTYPE."),
-        };
+        if (tupleType is null)
+            throw new InvalidDataException("The PAM header has no TUPLTYPE.");
 
         if (Channels(tupleType) != fields["DEPTH"])
             throw new InvalidDataException($"DEPTH {fields["DEPTH"]} does not match the tuple type {tupleType}.");

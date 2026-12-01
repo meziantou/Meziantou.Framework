@@ -465,14 +465,9 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
         if (_width == 0 || _height == 0 || _depth < 0 || _maxValue < 0)
             throw PnmFormat.Invalid("The PAM header must declare WIDTH, HEIGHT, DEPTH and MAXVAL before ENDHDR.");
 
-        var tupleType = _tupleType ?? _depth switch
-        {
-            1 => PnmTupleType.Grayscale,
-            2 => PnmTupleType.GrayscaleAlpha,
-            3 => PnmTupleType.Rgb,
-            4 => PnmTupleType.RgbAlpha,
-            _ => throw PnmFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The PAM header declares DEPTH {_depth} without a TUPLTYPE; this version decodes the standard grayscale, RGB and alpha tuples (depth 1 to 4)."), "PAM tuple type"),
-        };
+        // The tuple type gives their meaning to the samples, whatever the depth: none is guessed
+        if (_tupleType is not { } tupleType)
+            throw PnmFormat.Unsupported("The PAM header has no TUPLTYPE, so its samples have no meaning; this version decodes the standard grayscale, RGB and alpha tuples.", "PAM tuple type");
 
         var expectedDepth = tupleType switch
         {

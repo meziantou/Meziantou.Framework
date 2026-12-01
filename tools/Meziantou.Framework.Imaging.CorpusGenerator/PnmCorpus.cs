@@ -295,12 +295,7 @@ internal static class PnmCorpus
             (width, height, maxval) = (fields["WIDTH"], fields["HEIGHT"], fields["MAXVAL"]);
             var declaredDepth = fields["DEPTH"];
             if (tupleType is null)
-            {
-                tupleType = declaredDepth switch { 1 => "GRAYSCALE", 2 => "GRAYSCALE_ALPHA", 3 => "RGB", 4 => "RGB_ALPHA", _ => null };
-                if (tupleType is null)
-                    throw new FormatError(Inv($"DEPTH {declaredDepth} without a TUPLTYPE"));
-            }
-
+                throw new FormatError("TUPLTYPE is missing");
             if (PamChannels[tupleType] != declaredDepth)
                 throw new FormatError(Inv($"DEPTH {declaredDepth} for the tuple type {tupleType}"));
             depth = (int)declaredDepth;

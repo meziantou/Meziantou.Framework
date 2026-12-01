@@ -208,9 +208,6 @@ public sealed class PnmCodecTests
         // A PAM BLACKANDWHITE sample is an intensity: 0 is black and 1 is white (the opposite of a PBM bit)
         Assert.Equal([new(0, 0, 0), new(255, 255, 255)], Decode(Bytes("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 1\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE\nENDHDR\n", [0, 1])));
 
-        // Without TUPLTYPE the depth selects the tuple
-        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nENDHDR\n", [1, 2, 3])));
-
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [1, 2, 3])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nENDHDR\n", [1, 2, 3])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nGAMMA 2\nENDHDR\n", [1, 2, 3])));
@@ -228,14 +225,65 @@ public sealed class PnmCodecTests
         Assert.Equal([new(0, 0, 0, 255), new(255, 255, 255, 0)], Decode(Bytes("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 2\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [0, 1, 1, 0])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [0, 1])));
 
-        // Without TUPLTYPE, DEPTH 2 is gray and alpha and DEPTH 4 is RGB and alpha; there is no standard tuple of 5 samples
-        Assert.Equal([new(10, 10, 10, 200)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nENDHDR\n", [10, 200])));
-        Assert.Equal([new(1, 2, 3, 4)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nENDHDR\n", [1, 2, 3, 4])));
-        var unsupported = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 5\nMAXVAL 255\nENDHDR\n", [1, 2, 3, 4, 5])));
-        Assert.Equal("PAM tuple type", unsupported.Feature);
-
         // Comments, blank lines, indentation and CRLF line ends between the header lines
-        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\r\n# comment\r\n\r\n  WIDTH 1\r\nHEIGHT\t1\r\nDEPTH 3\r\nMAXVAL 255\r\nENDHDR\r\n", [1, 2, 3])));
+        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\r\n# comment\r\n\r\n  WIDTH 1\r\nHEIGHT\t1\r\nDEPTH 3\r\nMAXVAL 255\r\nTUPLTYPE RGB\r\nENDHDR\r\n", [1, 2, 3])));
+    }
+
+    [Theory]
+    [InlineData(1, "GRAYSCALE", PixelFormat.Gray8)]
+    [InlineData(2, "GRAYSCALE_ALPHA", PixelFormat.La16)]
+    [InlineData(3, "RGB", PixelFormat.Rgb24)]
+    [InlineData(4, "RGB_ALPHA", PixelFormat.Rgba32)]
+    [InlineData(5, null, PixelFormat.Rgb24)]
+    public void ThePamTupleTypeIsNeverGuessedFromTheDepth(int depth, string? tupleType, PixelFormat expected)
+    {
+        var header = string.Create(CultureInfo.InvariantCulture, $"P7\nWIDTH 1\nHEIGHT 1\nDEPTH {depth}\nMAXVAL 255\n");
+        byte[] raster = [10, 20, 30, 40, 50];
+        if (tupleType is not null)
+        {
+            using var image = Image.Load(Bytes(header + "TUPLTYPE " + tupleType + "\nENDHDR\n", raster[..depth]));
+            Assert.Equal(expected, image.PixelFormat);
+        }
+
+        // Without TUPLTYPE the samples have no meaning, and the decoders do not agree on one: FFmpeg 9.1 and OpenJPEG read no
+        // such file, ImageMagick 7.1.2 only depths 3 and 4 (without the alpha), Apple ImageIO depth 2 without the alpha,
+        // and libwebp every depth
+        var data = Bytes(header + "ENDHDR\n", raster[..depth]);
+        foreach (var strictness in Enum.GetValues<DecodingStrictness>())
+        {
+            var configuration = new ImageConfiguration { DecodingStrictness = strictness };
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = configuration })).Feature);
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration })).Feature);
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => ImageCollection.Load(data, configuration)).Feature);
+        }
+    }
+
+    [Theory]
+    [InlineData("WIDTH \t 1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH\t \t1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1 \t ", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1\t \t", "TUPLTYPE RGB")]
+    [InlineData(" \t WIDTH 1", "TUPLTYPE RGB")]
+    [InlineData("\t \tWIDTH 1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1\t \t\r", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE \t RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE\t \tRGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\t \t")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB \t ")]
+    [InlineData("WIDTH 1", "\t \tTUPLTYPE RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\n\t \t")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\n\t \t# comment")]
+    public void SpacesAndTabsMixAroundThePamTokens(string width, string tupleType)
+    {
+        var data = Bytes($"P7\n{width}\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\n{tupleType}\n\t \tENDHDR \t \n", [1, 2, 3]);
+        Assert.Equal([new(1, 2, 3)], Decode(data));
+    }
+
+    [Fact]
+    public void WhiteSpaceInsideAPamValueIsNotIgnored()
+    {
+        Assert.Contains("not a decimal number", Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1 \t 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n", new byte[33]))).Message, StringComparison.Ordinal);
+        Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB \t ALPHA\nENDHDR\n", [1, 2, 3]))).Feature);
     }
 
     [Theory]

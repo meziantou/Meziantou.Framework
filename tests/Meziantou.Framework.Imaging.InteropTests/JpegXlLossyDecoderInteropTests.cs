@@ -328,8 +328,8 @@ public sealed class JpegXlLossyDecoderInteropTests
                 - Set 100
                 """);
 
-            // Splines, alone on a flat image: the libraries differ by the approximation of the error function of libjxl,
-            // which jxl-oxide follows
+            // Splines, alone on a flat image: the libraries use the approximation of the error function of libjxl, which is up
+            // to half a percent of the range from the exact one
             static string Coefficients(params double[] values) => string.Join(' ', Enumerable.Range(0, 32).Select(i => (i < values.Length ? values[i] : 0).ToString(CultureInfo.InvariantCulture)));
             Add("splines", $"""
                 Width 256
@@ -351,7 +351,7 @@ public sealed class JpegXlLossyDecoderInteropTests
                 10 190 120 20 250 190
                 EndSpline
                 - Set 40
-                """, djxl: 0.006, oxide: 0.006);
+                """);
             Add("splines-quantization", $"""
                 Width 200
                 Height 120
@@ -368,7 +368,7 @@ public sealed class JpegXlLossyDecoderInteropTests
                 if y > 60
                   - Set 20
                   - Set 60
-                """, djxl: 0.006, oxide: 0.006);
+                """);
 
             // Splines of a frame that is stored at a lower resolution, with an alpha channel of that resolution: they are
             // drawn at that resolution, then upsampled with the frame
@@ -394,7 +394,7 @@ public sealed class JpegXlLossyDecoderInteropTests
                       if y > 20
                         - Set 40
                         - Set 80
-                    """, djxl: 0.006, oxide: 0.006);
+                    """);
             }
 
             // Modular frames with what the lossless options of cjxl do not write

@@ -94,6 +94,7 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
         private readonly bool _useContainer;
         private readonly bool _needsLevel10;
         private readonly JpegXlEncoderColor _color;
+        private readonly float _intensityTarget;
         private readonly bool _isLossy;
         private readonly JpegXlFrameSettings _frameSettings;
         private JpegXlImageHeader? _imageHeader;
@@ -151,6 +152,8 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
                 _color = metadata.TransferFunction == Metadata.ColorTransferFunction.Linear ? JpegXlEncoderColor.LinearSrgb : JpegXlEncoderColor.Srgb;
             }
 
+            // Only the light levels that the intensity target stores are left in the plan
+            _intensityTarget = metadata.ContentLightLevel?.MaxContentLightLevel ?? JpegXlImageHeader.DefaultIntensityTarget;
             _isLossy = _encoder.Compression == JpegXlCompression.Lossy;
             _frameSettings = JpegXlFrameSettings.Lossless;
             if (_isLossy)
@@ -309,12 +312,12 @@ internal sealed class JpegXlEncoderCodec : ImageEncoderCodec
             _prefixWritten = true;
             using var writer = new LsbBitWriter(Options.Scope);
             var animation = _isAnimated ? Options.Animation ?? new Metadata.AnimationMetadata() : null;
-            JpegXlHeaderWriter.WriteImageHeader(writer, Options.CanvasSize, _isGray, _bitsPerSample, _hasAlpha, Options.Metadata.Orientation, animation, _color, _isLossy);
+            JpegXlHeaderWriter.WriteImageHeader(writer, Options.CanvasSize, _isGray, _bitsPerSample, _hasAlpha, Options.Metadata.Orientation, animation, _color, _isLossy, _intensityTarget);
             if (_isLossy || _encoder.Progressive)
             {
                 // The headers are parsed back by the reader of the decoder: the encoder derives nothing from them itself
                 using var copy = new LsbBitWriter(Options.Scope);
-                JpegXlHeaderWriter.WriteImageHeader(copy, Options.CanvasSize, _isGray, _bitsPerSample, _hasAlpha, Options.Metadata.Orientation, animation, _color, _isLossy);
+                JpegXlHeaderWriter.WriteImageHeader(copy, Options.CanvasSize, _isGray, _bitsPerSample, _hasAlpha, Options.Metadata.Orientation, animation, _color, _isLossy, _intensityTarget);
                 copy.ZeroPadToByte();
                 var bytes = copy.WrittenSpan.ToArray();
                 _imageHeader = JpegXlImageHeader.Read(new JpegXlBitReader(bytes, 0, bytes.Length));

@@ -60,6 +60,7 @@ public sealed class JpegXlConformanceTests
     public static TheoryData<string, OutputColor> DecodedCases => new()
     {
         { "alpha_nonpremultiplied", OutputColor.Srgb },
+        { "alpha_premultiplied", OutputColor.Srgb },
         { "alpha_triangles", OutputColor.Srgb },
         { "animation_icos4d", OutputColor.Srgb },
         { "animation_icos4d_5", OutputColor.Srgb },
@@ -100,7 +101,6 @@ public sealed class JpegXlConformanceTests
     /// <summary>The cases the library rejects, with a part of the message that names the feature (see the limitations of <c>readme.md</c>).</summary>
     public static TheoryData<string, string> UnsupportedCases => new()
     {
-        { "alpha_premultiplied", "premultiplied alpha" },
         { "grayscale_public_university", "grayscale Modular frame with restoration filters" },
         { "spot", "spot color" },
     };
@@ -169,7 +169,9 @@ public sealed class JpegXlConformanceTests
         }
 
         var referencePath = await testCase.GetReferenceImageAsync(XunitCancellationToken);
-        Assert.Empty(Compare(testCase, image, referencePath, conversion));
+
+        // The reference decoding has the colors as the file stores them, multiplied by alpha
+        Assert.Empty(Compare(testCase, image, referencePath, conversion, isReferencePremultiplied: name == "alpha_premultiplied"));
     }
 
     /// <summary>
@@ -252,8 +254,9 @@ public sealed class JpegXlConformanceTests
     /// <param name="image">The decoded image.</param>
     /// <param name="referencePath">The reference decoding.</param>
     /// <param name="conversion">The conversion of the decoded colors to the color space of the reference, or <see langword="null"/> when they are in it.</param>
+    /// <param name="isReferencePremultiplied">Whether the colors of the reference are multiplied by its alpha.</param>
     /// <returns>A description of each frame that exceeds its tolerance; empty when every frame is within it.</returns>
-    private static List<string> Compare(JpegXlConformanceCase testCase, Image image, FullPath referencePath, IccMatrixShaperConversion? conversion)
+    private static List<string> Compare(JpegXlConformanceCase testCase, Image image, FullPath referencePath, IccMatrixShaperConversion? conversion, bool isReferencePremultiplied)
     {
         using var reference = new JpegXlConformanceCase.NpyFrameReader(referencePath);
         Assert.Equal((testCase.Frames.Count, image.Height, image.Width), (reference.FrameCount, reference.Height, reference.Width));
@@ -313,6 +316,14 @@ public sealed class JpegXlConformanceTests
                     return errors;
                 }
 
+                if (isReferencePremultiplied)
+                {
+                    for (var channel = 0; channel < 3; channel++)
+                    {
+                        actual[channel] *= actual[3];
+                    }
+                }
+
                 // A sample is rounded by up to half a step; a conversion scales that by its derivatives
                 for (var channel = 0; channel < 4; channel++)
                 {
@@ -331,9 +342,11 @@ public sealed class JpegXlConformanceTests
                     conversion.Convert(levels[..colorChannels], values, gains, squaredGains);
                 }
 
+                // A premultiplied color above its alpha is out of the range of integer samples too
+                var maxColor = isReferencePremultiplied ? Math.Clamp(referenceSamples[(pixel * channels) + 3], 0f, 1f) : 1f;
                 for (var channel = 0; channel < channels; channel++)
                 {
-                    var expected = isFloat ? referenceSamples[(pixel * channels) + channel] : Math.Clamp(referenceSamples[(pixel * channels) + channel], 0f, 1f);
+                    var expected = isFloat ? referenceSamples[(pixel * channels) + channel] : Math.Clamp(referenceSamples[(pixel * channels) + channel], 0f, channel < 3 ? maxColor : 1f);
                     var error = Math.Abs(expected - (isFloat ? values[channel] : Math.Clamp(values[channel], 0, 1)));
                     peak = Math.Max(peak, error);
                     peakExcess = Math.Max(peakExcess, error - (gains[channel] * step / 2));

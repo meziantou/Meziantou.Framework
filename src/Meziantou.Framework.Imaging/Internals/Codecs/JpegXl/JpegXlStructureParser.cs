@@ -119,6 +119,16 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
     /// </summary>
     public JpegXlIccOutput? XybIccOutput { get; private set; }
 
+    /// <summary>Gets the frame whose sections are being received, with the sections received so far.</summary>
+    /// <returns><see langword="false"/> when no frame is being received, or when its sections are not kept.</returns>
+    public bool TryGetIncompleteFrame([NotNullWhen(true)] out JpegXlFrameHeader? frame, [NotNullWhen(true)] out JpegXlToc? toc, [NotNullWhen(true)] out WebPPayloadBuffer? sections)
+    {
+        frame = _walker.FrameHeader;
+        toc = _walker.Toc;
+        sections = _walker.IsPreviewFrame ? null : _walker.Payload;
+        return frame is not null && toc is not null && sections is { IsComplete: false };
+    }
+
     public override ParseStatus Parse(ReadOnlySpan<byte> buffer, bool isEndOfInput, out int consumed)
     {
         consumed = 0;
@@ -614,6 +624,8 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
             {
                 _metadata.Metadata.IccProfile = JpegXlFeaturePolicy.CreateProfile(encoding);
             }
+
+            _metadata.Metadata.ContentLightLevel = JpegXlFeaturePolicy.GetContentLightLevel(header, _metadata.Metadata.Cicp);
         }
 
         // The floating-point pixel formats have three colors: a gray profile cannot label them

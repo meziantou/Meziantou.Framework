@@ -216,6 +216,89 @@ internal sealed class JpegXlFrameRenderer : IDisposable
         }
     }
 
+    /// <summary>Gets the LF frame of the lowest level that was decoded, the most detailed one, and its level.</summary>
+    public JpegXlImageBuffer? GetMostDetailedLfFrame(out int level)
+    {
+        for (level = 1; level <= ReferenceCount; level++)
+        {
+            if (_lfFrames[level - 1] is { } buffer)
+                return buffer;
+        }
+
+        return null;
+    }
+
+    /// <summary>Gathers the samples of an LF frame of which a part is decoded; the frame is not kept for the frames of the level below.</summary>
+    /// <param name="decoded">The samples of the frame; its planes are taken from it.</param>
+    /// <param name="frame">The header of the frame.</param>
+    /// <returns>The LF image of the frames of the level below, which the caller disposes.</returns>
+    public JpegXlImageBuffer RenderIncompleteLfFrame(JpegXlDecodedFrame decoded, JpegXlFrameHeader frame)
+    {
+        ArgumentNullException.ThrowIfNull(decoded);
+        ArgumentNullException.ThrowIfNull(frame);
+        return CreateFrameBuffer(decoded, frame, deferUpsampling: false);
+    }
+
+    /// <summary>
+    /// Renders the image from one of its LF frames, before the frame that is shown is received: the LF image is upsampled by 8
+    /// for each level, then converted to the color encoding of the image. The image is opaque.
+    /// </summary>
+    /// <param name="lfFrame">The samples of the LF frame.</param>
+    /// <param name="level">The level of the LF frame: 1 for an image at one eighth of the size.</param>
+    /// <param name="frame">A frame of the image, which tells its color transform.</param>
+    /// <returns>The image, which the caller disposes, or <see langword="null"/> when the LF frame does not have the size of one of the image.</returns>
+    public JpegXlImageBuffer? RenderLfFrame(JpegXlImageBuffer lfFrame, int level, JpegXlFrameHeader frame)
+    {
+        ArgumentNullException.ThrowIfNull(lfFrame);
+        ArgumentNullException.ThrowIfNull(frame);
+        if (lfFrame.ColorChannelCount != 3 || lfFrame.Width != GetLength(_image.Width, level) || lfFrame.Height != GetLength(_image.Height, level))
+            return null;
+
+        JpegXlImageBuffer? owned = null;
+        try
+        {
+            var kernels = GetKernels(8);
+            var source = lfFrame;
+            for (var target = level - 1; target >= 0; target--)
+            {
+                var buffer = new JpegXlImageBuffer(GetLength(_image.Width, target), GetLength(_image.Height, target), colorChannelCount: 3, target == 0 ? _extraChannelCount : 0);
+                try
+                {
+                    for (var c = 0; c < 3; c++)
+                    {
+                        buffer.Allocate(c, _scope);
+                        JpegXlUpsampler.Upsample(source.GetPlane(c), source.GetStride(c), source.Width, source.Height, 8, kernels, buffer.GetRow(c, 0, buffer.Height), buffer.Width, buffer.Height, _cancellationToken);
+                    }
+                }
+                catch
+                {
+                    buffer.Dispose();
+                    throw;
+                }
+
+                owned?.Dispose();
+                source = owned = buffer;
+            }
+
+            var result = owned!;
+            for (var i = 0; i < _extraChannelCount; i++)
+            {
+                result.Allocate(3 + i, _scope);
+                result.GetRow(3 + i, 0, result.Height).Fill(_image.ExtraChannels[i].Type == JpegXlExtraChannelInfo.TypeAlpha ? 1f : 0f);
+            }
+
+            ApplyColorTransform(result, frame);
+            owned = null;
+            return result;
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
+
+        static int GetLength(uint length, int level) => (int)((length + (1UL << (3 * level)) - 1) >> (3 * level));
+    }
+
     public void Dispose()
     {
         for (var i = 0; i < _references.Length; i++)

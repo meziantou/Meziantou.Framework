@@ -131,7 +131,7 @@ public sealed class ImageReader<TPixel> : IDisposable, IAsyncDisposable
     /// that reaches the end of the input returns a last intermediate rendering of what was decoded, when the format allows
     /// it (the rows decoded so far of a GIF image, of a PNG image that is not interlaced, of a JPEG frame coded in one scan
     /// and of a still lossy WebP image, the other rows being zero; the passes of an interlaced PNG image; the coefficients
-    /// of a progressive JPEG frame), and the next read throws <see cref="InvalidImageContentException"/>; otherwise that read
+    /// of a progressive JPEG frame; the complete sections of a JPEG XL frame), and the next read throws <see cref="InvalidImageContentException"/>; otherwise that read
     /// throws. The renderings of the passes and the scans of a frame count toward
     /// <see cref="ImageResourceLimits.MaxTotalPixels"/>.
     /// </para>

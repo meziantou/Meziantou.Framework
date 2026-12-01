@@ -140,12 +140,26 @@ public sealed class JpegXlProgressiveReaderTests
 
             using var image = new Image<Rgba64>(reader.Info.Width, reader.Info.Height);
             var count = 0;
+            var isTruncated = false;
             var exception = Assert.Throws<InvalidImageContentException>(() =>
             {
                 while (reader.ReadFrameRefinementInto(image) is { } refinement)
                 {
                     // A stage of a prefix is the stage of the whole file: what follows a stage does not change it
                     Assert.False(refinement.IsFinal, $"{length} bytes: the frame was returned.");
+                    Assert.False(isTruncated, $"{length} bytes: a rendering follows the one of the groups received.");
+                    if (refinement.CompletedPasses < complete[count].CompletedPasses || refinement.CompletedPasses == (count == 0 ? -1 : complete[count - 1].CompletedPasses))
+                    {
+                        // The last rendering has the groups that were received of the passes that follow the last stage: it is closer to the frame
+                        isTruncated = true;
+                        if (count > 0)
+                        {
+                            Assert.True(GetColorError(GetPixels(image), complete[^1].Pixels) < GetColorError(complete[count - 1].Pixels, complete[^1].Pixels), $"{length} bytes: the rendering of the groups received is not finer than the stage {count - 1}.");
+                        }
+
+                        continue;
+                    }
+
                     Assert.Equal((complete[count].Downsampling, complete[count].CompletedPasses), (refinement.Downsampling, refinement.CompletedPasses));
                     Assert.True(GetPixels(image).AsSpan().SequenceEqual(complete[count].Pixels), $"{length} bytes: the rendering {count} differs.");
                     count++;
@@ -161,6 +175,48 @@ public sealed class JpegXlProgressiveReaderTests
         }
 
         Assert.Equal(complete.Count - 1, previousCount);
+    }
+
+    [Theory]
+    [InlineData("jxl/lossy-lf-frame")]
+    [InlineData("jxl/lossy-progressive")]
+    public void AnInputThatStopsInTheFrameGivesItsLfFrameOrItsSections(string id)
+    {
+        var data = GoldenCorpus.Default.Get(id).ReadInput();
+        using var eager = Image.Load<Rgba64>(data);
+        var expected = GetPixels(eager);
+        var rendered = 0;
+        var error = double.MaxValue;
+        for (var length = 1; length < data.Length; length += Math.Max(1, data.Length / 60))
+        {
+            using var reader = OpenReaderOrNull(data.AsSpan(0, length).ToArray());
+            if (reader is null)
+                continue;
+
+            using var image = new Image<Rgba64>(reader.Info.Width, reader.Info.Height);
+            var isRendered = false;
+            Assert.Throws<InvalidImageContentException>(() =>
+            {
+                while (reader.ReadFrameRefinementInto(image) is { } refinement)
+                {
+                    Assert.False(refinement.IsFinal);
+                    Assert.InRange(refinement.Downsampling, 1, 512);
+                    isRendered = true;
+                }
+            });
+
+            // Once an image is shown for a prefix, every longer prefix shows one
+            Assert.True(isRendered || rendered == 0, $"{id}: nothing is rendered of {length} bytes.");
+            if (isRendered)
+            {
+                rendered++;
+                error = GetColorError(GetPixels(image), expected);
+            }
+        }
+
+        // The images are the ones of the frame, at a low resolution: the last one is close to it
+        Assert.True(rendered > 1, $"{id}: {rendered} prefixes are rendered.");
+        Assert.True(error < GetColorError(new Rgba64[expected.Length], expected), $"{id}: the last rendering is further from the frame than a black image.");
     }
 
     [Fact]

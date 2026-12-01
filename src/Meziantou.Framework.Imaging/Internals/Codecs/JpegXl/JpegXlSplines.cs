@@ -17,9 +17,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// decoder bounds it.
 /// </description></item>
 /// <item><description>
-/// The spots are computed with an error function that is accurate to 1.5e-7. libjxl and jxl-oxide use a faster
-/// approximation, accurate to 7e-4: where a spline is drawn, their samples differ from these by up to half a percent of
-/// the range.
+/// The spots are computed with the error function of libjxl, accurate to 7e-4, which jxl-oxide and jxl-rs use too: an exact
+/// error function moves the samples along a spline by up to half a percent of the range, 3 levels of 8 bits, from the ones
+/// every decoder shows.
 /// </description></item>
 /// </list>
 /// </remarks>
@@ -390,14 +390,17 @@ internal sealed class JpegXlSplines : IDisposable
         }
     }
 
-    /// <summary>The error function, within 1.5e-7 (Abramowitz and Stegun, formula 7.1.26).</summary>
+    /// <summary>The error function, within 7e-4 (see the remarks of the class).</summary>
+    /// <remarks>Ported from <c>FastErff</c> of libjxl 0.13.0 (<c>lib/jxl/base/fast_math-inl.h</c>, BSD-3-Clause, see THIRD-PARTY-NOTICES.md).</remarks>
     private static float Erf(float value)
     {
-        var x = Math.Abs((double)value);
-        var t = 1.0 / (1.0 + (0.3275911 * x));
-        var polynomial = t * (0.254829592 + (t * (-0.284496736 + (t * (1.421413741 + (t * (-1.453152027 + (t * 1.061405429))))))));
-        var result = 1.0 - (polynomial * Math.Exp(-x * x));
-        return (float)(value < 0 ? -result : result);
+        // 1 - 1 / ((((x * a + b) * x + c) * x + d) * x + 1)^4
+        var x = MathF.Abs(value);
+        var denominator = (((((((x * 7.77394369e-02f) + 2.05260015e-04f) * x) + 2.32120216e-01f) * x) + 2.77820801e-01f) * x) + 1f;
+        var square = denominator * denominator;
+        var inverse = 1f / square;
+        var result = 1f - (inverse * inverse);
+        return value <= 0 ? -result : result;
     }
 
     /// <summary>

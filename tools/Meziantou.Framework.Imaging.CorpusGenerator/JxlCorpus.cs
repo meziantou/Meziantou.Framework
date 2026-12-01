@@ -56,7 +56,7 @@ internal static partial class JxlCorpus
         ["jxl/lossy-rgb8-fast"] = (0, 0.0),
         ["jxl/lossy-rgb8-smooth"] = (0, 0.0),
         ["jxl/lossy-rgba8"] = (1, 0.0009),
-        ["jxl/lossy-splines"] = (1, 0.0783),
+        ["jxl/lossy-splines"] = (1, 0.0001),
         ["jxl/lossy-strong-filter"] = (1, 0.002),
         ["jxl/lossy-upsampled"] = (1, 0.0004),
     };

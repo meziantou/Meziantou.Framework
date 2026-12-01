@@ -25,6 +25,11 @@ internal sealed class JpegXlFrameDecoder
 
     // Whether only the LF image of a VarDCT frame is decoded (DecodeLfImage)
     private bool _lfImageOnly;
+
+    // The number of passes of each group that were received, when they are not the same for all of them, and whether
+    // HfGlobal was not (DecodeIncomplete)
+    private int[]? _passCounts;
+    private bool _skipsHfGlobal;
     private JpegCoefficientStore? _jpegCoefficients;
     private ushort[][]? _jpegQuantization;
 
@@ -93,7 +98,62 @@ internal sealed class JpegXlFrameDecoder
     {
         EnsureSupported(frame);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(passCount, frame.PassCount);
-        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken).Decode(passCount);
+
+        // Without any pass, the frame is its LF image, upsampled (UpsampleLf)
+        var passCounts = passCount == 0 ? new int[(int)frame.GroupCount] : null;
+        return new JpegXlFrameDecoder(image, frame, toc, data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken) { _passCounts = passCounts }.Decode(passCount);
+    }
+
+    /// <summary>
+    /// Decodes a frame of several sections from the sections that were received before the input ended: <c>LfGlobal</c> and
+    /// the LF groups, then <c>HfGlobal</c> and, for each group, its passes up to the first one that is not complete. A group
+    /// without any pass shows the LF image, upsampled, when the channels of the frame are not subsampled.
+    /// </summary>
+    /// <param name="image">The image header.</param>
+    /// <param name="frame">The frame header.</param>
+    /// <param name="toc">The table of contents of the frame.</param>
+    /// <param name="sections">The sections received so far.</param>
+    /// <param name="lfFrame">The LF frame of the level above the one of the frame, when it was decoded.</param>
+    /// <param name="renderedPassCount">The number of passes of the last rendering of the frame, or -1 when it was not rendered.</param>
+    /// <param name="maxDegreeOfParallelism">The largest number of groups decoded at the same time: the samples do not depend on it.</param>
+    /// <param name="scope">The scope of the samples and of the working memory.</param>
+    /// <param name="cancellationToken">The token checked between rows and sections.</param>
+    /// <param name="passCount">Receives the number of passes that every group has.</param>
+    /// <returns>The samples, or <see langword="null"/> when the sections do not show the image yet (see <see cref="DecodePartial"/>), or no more than its last rendering.</returns>
+    public static JpegXlDecodedFrame? DecodeIncomplete(JpegXlImageHeader image, JpegXlFrameHeader frame, JpegXlToc toc, WebPPayloadBuffer sections, JpegXlImageBuffer? lfFrame, int renderedPassCount, int maxDegreeOfParallelism, AllocationScope scope, CancellationToken cancellationToken, out int passCount)
+    {
+        EnsureSupported(frame);
+        passCount = 0;
+
+        // The sections may be in any order
+        bool IsReceived(int section) => toc.Offsets[section] + (long)toc.Sizes[section] <= sections.Length;
+
+        var lfGroupCount = (int)frame.LfGroupCount;
+        if (toc.Sizes.Length == 1 || !Enumerable.Range(0, 1 + lfGroupCount).All(IsReceived))
+            return null;
+
+        var hasHfGlobal = IsReceived(1 + lfGroupCount);
+        if (!hasHfGlobal && !frame.IsModular && frame.ChromaSubsampling != (0, 0, 0))
+            return null;
+
+        var groupCount = (int)frame.GroupCount;
+        var passCounts = new int[groupCount];
+        if (hasHfGlobal)
+        {
+            for (var group = 0; group < groupCount; group++)
+            {
+                while (passCounts[group] < frame.PassCount && IsReceived(2 + lfGroupCount + (passCounts[group] * groupCount) + group))
+                {
+                    passCounts[group]++;
+                }
+            }
+        }
+
+        passCount = passCounts.Min();
+        if (passCounts.Max() == renderedPassCount)
+            return null;
+
+        return new JpegXlFrameDecoder(image, frame, toc, sections.Data, lfFrame, maxDegreeOfParallelism, scope, cancellationToken) { _passCounts = passCounts, _skipsHfGlobal = !hasHfGlobal }.Decode(passCount);
     }
 
     /// <summary>
@@ -259,8 +319,16 @@ internal sealed class JpegXlFrameDecoder
             }
 
             // HfGlobal is empty for a Modular frame
-            BeginSection(1 + lfGroupCount);
-            if (varDct is not null)
+            if (_skipsHfGlobal)
+            {
+                varDct?.FinishLf();
+            }
+            else
+            {
+                BeginSection(1 + lfGroupCount);
+            }
+
+            if (varDct is not null && !_skipsHfGlobal)
             {
                 if (!_captureJpegCoefficients)
                 {
@@ -275,7 +343,11 @@ internal sealed class JpegXlFrameDecoder
             // The passes of a group are decoded one after the other, so that only its coefficients are kept. The groups do
             // not depend on each other: several workers may decode them, each with its own reader and memory
             var workers = _captureJpegCoefficients ? 1 : JpegXlGroupWorkers.GetWorkerCount(_maxDegreeOfParallelism, groupCount, (long)frame.Width * frame.Height);
-            if (workers == 1)
+            if (_skipsHfGlobal && varDct is not null)
+            {
+                // Without the matrices, no group is computed from its coefficients
+            }
+            else if (workers == 1)
             {
                 for (var group = 0; group < groupCount; group++)
                 {
@@ -294,6 +366,11 @@ internal sealed class JpegXlFrameDecoder
                 _jpegQuantization = varDct!.JpegQuantization;
                 _jpegCoefficients = varDct.DetachJpegCoefficients();
                 return null;
+            }
+
+            if (varDct is { Is444: true } && _passCounts.AsSpan().Contains(0))
+            {
+                varDct.UpsampleLf(_passCounts);
             }
 
             varDct?.UpsampleChroma();
@@ -366,6 +443,7 @@ internal sealed class JpegXlFrameDecoder
         var groupDimension = (int)frame.GroupDimension;
         var lfGroupCount = (int)frame.LfGroupCount;
         var groupCount = (int)frame.GroupCount;
+        passCount = _passCounts?[group] ?? passCount;
         varDct?.BeginGroup(group);
         for (var pass = 0; pass < passCount; pass++)
         {

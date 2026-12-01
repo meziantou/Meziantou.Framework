@@ -49,19 +49,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,281 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,282 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
-| [Reftests](#reftests) | 28,953 | 29,798 | 70 | 97% |
+| [Reftests](#reftests) | 28,966 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,172** | **65,315** | **321** | **94%** |
+| **All** | **61,186** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 109
-- **TEST BUG**: 1,139
-- **NOT IMPLEMENTED**: 2,656
+- **BUG**: 105
+- **TEST BUG**: 1,143
+- **NOT IMPLEMENTED**: 2,642
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
@@ -267,7 +267,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`intersection-observer`](intersection-observer.md) | 159 | 162 | 0 | 98% |
 | [`intervention-reporting`](intervention-reporting.md) | 1 | 1 | 0 | 100% |
 | [`is-input-pending`](is-input-pending.md) | 10 | 10 | 0 | 100% |
-| [`jpegxl`](jpegxl.md) | 11 | 12 | 0 | 92% |
+| [`jpegxl`](jpegxl.md) | 12 | 12 | 0 | 100% |
 | [`js`](js.md) | 17 | 26 | 0 | 65% |
 | [`js-self-profiling`](js-self-profiling.md) | 0 | 28 | 0 | 0% |
 | [`keyboard-lock`](keyboard-lock.md) | 7 | 7 | 0 | 100% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,281** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,282** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 
@@ -703,7 +703,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 37 | 61 | 0 | 61% |
 | [`intersection-observer`](intersection-observer.md#reftests) | 1 | 1 | 0 | 100% |
-| [`jpegxl`](jpegxl.md#reftests) | 34 | 51 | 0 | 67% |
+| [`jpegxl`](jpegxl.md#reftests) | 47 | 51 | 0 | 92% |
 | [`mathml`](mathml.md#reftests) | 272 | 283 | 0 | 96% |
 | [`media-source`](media-source.md#reftests) | 0 | 1 | 0 | 0% |
 | [`page-lifecycle`](page-lifecycle.md#reftests) | 1 | 1 | 0 | 100% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 0 | 2 | 0 | 0% |
 | [`webvtt`](webvtt.md#reftests) | 193 | 253 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **28,953** | **29,798** | **70** | **97%** |
+| **Total (130 sections)** | **28,966** | **29,798** | **70** | **97%** |
 
 ## Crash tests
 

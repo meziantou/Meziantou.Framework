@@ -3,11 +3,14 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.WebPlatform.Rendering;
 using CicpColorDescription = Meziantou.Framework.Imaging.Metadata.CicpColorDescription;
+using ColorTransferFunction = Meziantou.Framework.Imaging.Metadata.ColorTransferFunction;
 using ContentLightLevel = Meziantou.Framework.Imaging.Metadata.ContentLightLevel;
 using IccProfile = Meziantou.Framework.Imaging.Metadata.IccProfile;
 using IccProfileColorSpace = Meziantou.Framework.Imaging.Metadata.IccProfileColorSpace;
+using IccRenderingIntent = Meziantou.Framework.Imaging.Metadata.IccRenderingIntent;
 using MasteringDisplayColorVolume = Meziantou.Framework.Imaging.Metadata.MasteringDisplayColorVolume;
 
 namespace Meziantou.Framework.WebPlatform.Imaging;
@@ -32,7 +35,8 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 /// <para>
 /// An incomplete or corrupted image is decoded up to the last row the codec wrote before it failed (the other rows are
 /// transparent, as in the browsers), when the codec writes the rows as it decodes them: PNG, baseline JPEG and BMP. An image
-/// of which no row can be decoded cannot be decoded.
+/// of which no row can be decoded cannot be decoded. An incomplete JPEG XL image is what its complete sections show: its
+/// colors at a low resolution, or the passes that were received.
 /// </para>
 /// <para>
 /// The codecs decode in their lenient mode (<see cref="DecodingStrictness.Lenient"/>): they accept the deviations from the
@@ -70,12 +74,14 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         },
     };
 
-    // The pixels are decoded as RGBA: the color profile of a grayscale image, which cannot label them, is applied by the decoder
-    private static readonly PixelConversionOptions Conversion = new() { DiscardIncompatibleColorProfile = true };
+    // The pixels are decoded as RGBA: the color profile of a grayscale image, which cannot label them, is applied by the decoder.
+    // The floating-point samples outside of [0, 1] are clipped
+    private static readonly PixelConversionOptions Conversion = new() { DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
     private static readonly ImageIdentifyOptions IdentifyOptions = new() { Configuration = Configuration };
-    // The colors of a CMYK JPEG image are converted to sRGB with its CMYK profile (or a profile of the printing inks when it has
-    // none), as in the browsers: no pixel format holds inks. As in the browsers, the black point is not compensated
-    private static readonly CmykConversionOptions CmykConversion = new() { Transform = new IccColorTransformOptions { BlackPointCompensation = false } };
+    // The colors of a CMYK JPEG or JPEG XL image are converted to sRGB with its CMYK profile (or a profile of the printing inks when it has
+    // none), as in the browsers: no pixel format holds inks. As in the browsers (Chromium), they are the ones of the perceptual intent,
+    // whatever the intent of the profile, and the black point is not compensated
+    private static readonly CmykConversionOptions CmykConversion = new() { Transform = new IccColorTransformOptions { BlackPointCompensation = false, Intent = IccRenderingIntent.Perceptual } };
     private static readonly ImageDecodeOptions DecodeOptions = new() { Configuration = Configuration, Conversion = Conversion, CmykConversion = CmykConversion };
     private static readonly ImageReaderOptions ReaderOptions = new() { Configuration = Configuration, Conversion = Conversion, CmykConversion = CmykConversion };
 
@@ -144,7 +150,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         _isGrayscale = info.ColorModel is ImageColorModel.Grayscale or ImageColorModel.GrayscaleAlpha;
         _isCmyk = info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.Ycck;
         _hasWideSamples = info.BitsPerComponent > 8;
-        _colorProfile = info.Metadata.IccProfile;
+        _colorProfile = info.Metadata.IccProfile ?? GetImpliedColorProfile(info, data.Span, _isGrayscale);
 
         // The high dynamic range colors of a profile are described by its cicp tag (e.g. the WebP images of the canvases)
         if (_colorProfile is { ColorSpace: IccProfileColorSpace.Rgb, Cicp: { } profileCicp } && !_isGrayscale && !_isCmyk && HdrImages.IsSupported(profileCicp))
@@ -391,9 +397,6 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
 
         try
         {
-            // As in the browsers, the gamma (gAMA) and the chromaticities (cHRM) of a PNG image without an ICC profile are
-            // ignored: its colors are sRGB, unless its cICP chunk describes them (the codec only reports the embedded ICC
-            // profile and the CICP color description, and never applies them)
             var transform = convertToSrgb ? GetColorTransform() : null;
 
             if (_format == ImageFormat.Png && _hasWideSamples && _frameCount == 1 && transform is null && (!convertToSrgb || _cicp is null))
@@ -788,6 +791,9 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
                 if (index != 0)
                     return null;
 
+                if (_format == ImageFormat.JpegXl)
+                    return DecodeIncompleteJpegXl();
+
                 // An incomplete (or corrupted) image is decoded up to its last decoded row: the reader writes the rows in the
                 // frame as it decodes them
                 var pixels = CopyPixels(frame);
@@ -795,6 +801,31 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
                 return HasDecodedPixels(pixels) ? pixels : null;
             }
         }
+    }
+
+    /// <summary>
+    /// Decodes what was received of an incomplete JPEG XL image: the last of the renderings the codec gives before the end of
+    /// the data, or returns null when it gives none.
+    /// </summary>
+    private byte[]? DecodeIncompleteJpegXl()
+    {
+        using var frame = new Image<Rgba32>(_width, _height, Configuration);
+        using var reader = OpenReader();
+        var isRendered = false;
+        try
+        {
+            while (reader.ReadFrameRefinementInto(frame) is { IsFinal: false })
+            {
+                isRendered = true;
+            }
+        }
+        catch (InvalidImageContentException)
+        {
+            // The end of the data, as the first time
+        }
+
+        IsLastFrameIncomplete = isRendered;
+        return isRendered ? CopyPixels(frame) : null;
     }
 
     /// <summary>Reads the frames up to a frame into an image (which then has the pixels of the frame), or returns false when the image has fewer frames.</summary>
@@ -898,7 +929,86 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     }
 
     /// <summary>
-    /// Returns the conversion of the colors of the image from its embedded ICC profile to sRGB, or null when its colors are
+    /// Returns the color profile of an image without embedded profile whose colors are described otherwise than by a CICP
+    /// color description: the linear samples of a JPEG XL image, and the <c>gAMA</c> and <c>cHRM</c> chunks of a PNG image.
+    /// Returns null when its colors are sRGB.
+    /// </summary>
+    private static IccProfile? GetImpliedColorProfile(ImageInfo info, ReadOnlySpan<byte> data, bool isGrayscale)
+    {
+        if (info.Metadata.Cicp is not null)
+            return null;
+
+        return info.Format switch
+        {
+            ImageFormat.JpegXl when info.Metadata.TransferFunction == ColorTransferFunction.Linear => isGrayscale ? BuiltInIccProfiles.LinearGray : BuiltInIccProfiles.LinearSrgb,
+            ImageFormat.Png => GetPngChunksColorProfile(data, isGrayscale),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Returns the color profile that the <c>gAMA</c> and <c>cHRM</c> chunks of a PNG image describe, or null when its colors
+    /// are sRGB. As in the browsers (Chromium), the <c>sRGB</c> chunk takes precedence over them, the chromaticities are
+    /// ignored without a gamma, and a gamma without chromaticities is ignored when it is close to the one of sRGB. The chunks
+    /// are before the palette and the image data, and the first one of each type is used.
+    /// </summary>
+    private static IccProfile? GetPngChunksColorProfile(ReadOnlySpan<byte> data, bool isGrayscale)
+    {
+        const double ChunkScale = 100_000;
+        const double SrgbGamma = 1 / 2.2;
+        const double GammaTolerance = 0.05;
+        const int ChromaticityCount = 8;
+
+        double? gamma = null;
+        Span<double> chromaticities = stackalloc double[ChromaticityCount];
+        var hasChromaticities = false;
+        var offset = ImageMetadata.PngSignature.Length;
+        while (data.Length - offset >= 12)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(data[offset..]);
+            if (length > (uint)(data.Length - offset - 12))
+                break;
+
+            var type = data.Slice(offset + 4, 4);
+            var content = data.Slice(offset + 8, (int)length);
+            if (type.SequenceEqual("PLTE"u8) || type.SequenceEqual("IDAT"u8))
+                break;
+
+            if (type.SequenceEqual("sRGB"u8))
+                return null;
+
+            if (type.SequenceEqual("gAMA"u8) && content.Length == 4)
+            {
+                gamma ??= BinaryPrimitives.ReadUInt32BigEndian(content) / ChunkScale;
+            }
+            else if (type.SequenceEqual("cHRM"u8) && content.Length == ChromaticityCount * 4 && !hasChromaticities)
+            {
+                hasChromaticities = true;
+                for (var i = 0; i < ChromaticityCount; i++)
+                {
+                    chromaticities[i] = BinaryPrimitives.ReadUInt32BigEndian(content[(i * 4)..]) / ChunkScale;
+                }
+            }
+
+            offset += 12 + (int)length;
+        }
+
+        if (gamma is not > 0)
+            return null;
+
+        const string Description = "PNG gAMA and cHRM";
+        var exponent = 1 / gamma.Value;
+        if (hasChromaticities && BuiltInIccProfiles.TryCreate(isGrayscale, chromaticities[2..], chromaticities[0], chromaticities[1], BuiltInIccCurve.Power, exponent, renderingIntent: 0, Description) is { } profile)
+            return profile;
+
+        if (Math.Abs((gamma.Value / SrgbGamma) - 1) < GammaTolerance)
+            return null;
+
+        return BuiltInIccProfiles.TryCreate(isGrayscale, [0.64, 0.33, 0.30, 0.60, 0.15, 0.06], 0.3127, 0.3290, BuiltInIccCurve.Power, exponent, renderingIntent: 0, Description);
+    }
+
+    /// <summary>
+    /// Returns the conversion of the colors of the image from its color profile to sRGB, or null when its colors are
     /// sRGB: the pixels without profile are sRGB and, as in the browsers, a profile that is invalid, or that is not the one of
     /// the color model of the image (an RGB profile for a grayscale image, a CMYK profile), is ignored.
     /// </summary>

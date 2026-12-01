@@ -11,6 +11,9 @@ internal sealed class JpegXlImageHeader
     {
     }
 
+    /// <summary>The intensity target of an image whose header gives none.</summary>
+    public const float DefaultIntensityTarget = 255f;
+
     /// <summary>Gets the width of the image, before the orientation is applied.</summary>
     public uint Width { get; private init; }
 
@@ -57,7 +60,7 @@ internal sealed class JpegXlImageHeader
     public JpegXlColorEncoding ColorEncoding { get; private init; } = JpegXlColorEncoding.Default;
 
     /// <summary>Gets the luminance, in candelas per square meter, of the largest sample value.</summary>
-    public float IntensityTarget { get; private init; } = 255f;
+    public float IntensityTarget { get; private init; } = DefaultIntensityTarget;
 
     /// <summary>Gets the parameters of the color transforms and of the upsampling filters.</summary>
     public JpegXlTransformData TransformData { get; private init; } = JpegXlTransformData.Default;
@@ -79,6 +82,9 @@ internal sealed class JpegXlImageHeader
             return -1;
         }
     }
+
+    /// <summary>Gets a value indicating whether the color channels are multiplied by the alpha channel (<see cref="AlphaChannelIndex"/>).</summary>
+    public bool IsAlphaPremultiplied => AlphaChannelIndex is >= 0 and var index && ExtraChannels[index].IsAlphaAssociated;
 
     /// <summary>Gets the index of the first black channel among the extra channels (the K of a CMYK image), or -1.</summary>
     public int BlackChannelIndex
@@ -163,7 +169,7 @@ internal sealed class JpegXlImageHeader
 
         var xybEncoded = reader.ReadBool();
         var colorEncoding = JpegXlColorEncoding.Read(reader);
-        var intensityTarget = 255f;
+        var intensityTarget = DefaultIntensityTarget;
         if (extraFields && !reader.ReadBool())
         {
             // ToneMapping: only the intensity target takes part in decoding

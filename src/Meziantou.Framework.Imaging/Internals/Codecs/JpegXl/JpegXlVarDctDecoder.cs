@@ -1116,6 +1116,40 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
     }
 
     /// <summary>
+    /// Computes the samples of the groups of which no pass is received, from the LF image upsampled by 8 as an upsampled frame
+    /// is: smooth, where the transforms without coefficients are blocks of one value. The LF image is read and smoothed
+    /// (<see cref="FinishLf"/>), and the channels are not subsampled.
+    /// </summary>
+    /// <param name="passCounts">The number of passes received of each group.</param>
+    public void UpsampleLf(ReadOnlySpan<int> passCounts)
+    {
+        var kernels = JpegXlUpsampler.CreateKernels(8, _image.TransformData);
+        var width = _blocksWide * 8;
+        var height = _blocksHigh * 8;
+        for (var c = 0; c < 3; c++)
+        {
+            using var upsampled = Av1PooledArray<float>.Rent(_scope, (long)width * height, clear: false);
+            JpegXlUpsampler.Upsample(_lf[c]!.Span, _blocksWide, _blocksWide, _blocksHigh, 8, kernels, upsampled.Span, width, height, _cancellationToken);
+            var plane = _planes[c] ??= Av1PooledArray<float>.Rent(_scope, (long)width * height, clear: false);
+            for (var group = 0; group < passCounts.Length; group++)
+            {
+                if (passCounts[group] != 0)
+                    continue;
+
+                var dimension = GroupBlocks * 8;
+                var left = (int)(group % _frame.GroupColumns) * dimension;
+                var top = (int)(group / _frame.GroupColumns) * dimension;
+                var groupWidth = Math.Min(dimension, width - left);
+                var groupHeight = Math.Min(dimension, height - top);
+                for (var y = top; y < top + groupHeight; y++)
+                {
+                    upsampled.Span.Slice((y * width) + left, groupWidth).CopyTo(plane.Span[((y * width) + left)..]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the channels of a DCT of 8x8 samples of a frame whose channels are not subsampled that have the samples of
     /// their LF value, one bit per channel: the channels without coefficient whose LF value gives them exactly, when Y has
     /// no coefficient either (X and B add a prediction from the coefficients of Y).

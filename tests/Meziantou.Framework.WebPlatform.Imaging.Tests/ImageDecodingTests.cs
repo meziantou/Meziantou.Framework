@@ -1112,16 +1112,91 @@ public sealed class ImageDecodingTests : IDisposable
         Assert.Equal([255, 0, 0, 255], mismatched.Value.Pixels);
     }
 
-    [Fact]
-    public void Png_GammaAndChromaticitiesAreIgnored()
+    [Theory]
+    [InlineData(100_000, null, 188)] // Linear samples
+    [InlineData(100_000, "srgb", 188)]
+    [InlineData(45_455, "srgb", 129)] // The power function 2.2 is not the function of sRGB
+    [InlineData(43_000, null, 124)]
+    [InlineData(45_455, null, 128)] // A gamma close to the one of sRGB, without chromaticities
+    [InlineData(46_000, null, 128)]
+    [InlineData(0, "srgb", 128)]
+    [InlineData(null, "p3", 128)] // Chromaticities without gamma
+    public void Png_GammaAndChromaticities(int? gamma, string? chromaticities, int expected)
     {
-        // As in the browsers, the colors of a PNG image without ICC profile are sRGB, whatever its gAMA and cHRM chunks
-        var png = TestPages.CreatePng(1, 1, Colors.Gray);
-        png = InsertPngChunk(png, "cHRM", [0, 0, 0x7A, 0x26, 0, 0, 0x80, 0x84, 0, 0, 0xFA, 0, 0, 0, 0x80, 0xE8, 0, 0, 0x75, 0x30, 0, 0, 0xEA, 0x60, 0, 0, 0x3A, 0x98, 0, 0, 0x17, 0x70]);
-        png = InsertPngChunk(png, "gAMA", [0, 1, 0x86, 0xA0]);
-        var decoded = Decode(png);
+        // The values Chromium 156 gives: the ICC profile, the CICP color description and the sRGB chunk take precedence
+        var png = AddColorChunks(TestPages.CreatePng(1, 1, Colors.Gray), gamma, chromaticities);
+        Assert.Equal([(byte)expected, (byte)expected, (byte)expected, 255], Decode(png)!.Value.Pixels);
+        Assert.Equal([128, 128, 128, 255], Decode(InsertPngChunk(png, "sRGB", [0]))!.Value.Pixels);
+        Assert.Equal([128, 128, 128, 255], Decode(InsertPngChunk(png, "cICP", [1, 13, 0, 1]))!.Value.Pixels);
+    }
+
+    [Fact]
+    public void Png_GammaAndWideChromaticities()
+    {
+        var png = AddColorChunks(TestPages.CreatePng(1, 1, new Rgba32(128, 64, 64, 255)), gamma: 45_455, "p3");
+        Assert.Equal([139, 57, 59, 255], Decode(png)!.Value.Pixels);
+    }
+
+    private static byte[] AddColorChunks(byte[] png, int? gamma, string? chromaticities)
+    {
+        int[]? values = chromaticities switch
+        {
+            "srgb" => [31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000],
+            "p3" => [31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000],
+            _ => null,
+        };
+        if (values is not null)
+        {
+            png = InsertPngChunk(png, "cHRM", [.. values.SelectMany(value => (byte[])[(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value])]);
+        }
+
+        return gamma is { } number ? InsertPngChunk(png, "gAMA", [(byte)(number >> 24), (byte)(number >> 16), (byte)(number >> 8), (byte)number]) : png;
+    }
+
+    [Fact]
+    public void JpegXl_LinearSamplesAreConvertedToSrgb()
+    {
+        using var source = new Image<Rgba32>(2, 2, new Rgba32(128, 64, 255, 255));
+        source.Metadata.TransferFunction = Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear;
+        var decoded = Decode(Encode(source, new ImagingFormats.JpegXlEncoder()));
         Assert.NotNull(decoded);
-        Assert.Equal([128, 128, 128, 255], decoded.Value.Pixels);
+        Assert.Equal([188, 137, 255, 255], decoded.Value.Pixels[..4]);
+    }
+
+    [Fact]
+    public void JpegXl_IncompleteImageIsDecodedFromItsCompleteSections()
+    {
+        using var source = new Image<Rgb24>(300, 270);
+        for (var y = 0; y < source.Height; y++)
+        {
+            for (var x = 0; x < source.Width; x++)
+            {
+                source.Frames[0][x, y] = new Rgb24((byte)(x * 255 / 299), (byte)(y * 255 / 269), 128);
+            }
+        }
+
+        var jxl = Encode(source, new ImagingFormats.JpegXlEncoder { Compression = ImagingFormats.JpegXlCompression.Lossy, Progressive = true });
+        Assert.Null(Decode(jxl[..40]));
+        var decoded = Decode(jxl[..^10]);
+        Assert.NotNull(decoded);
+        Assert.Equal((300, 270), (decoded.Value.Width, decoded.Value.Height));
+        var center = decoded.Value.Pixels.AsSpan(((135 * 300) + 150) * 4, 4);
+        Assert.InRange(center[0], 118, 138);
+        Assert.InRange(center[1], 118, 138);
+        Assert.Equal(255, center[3]);
+    }
+
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(null, false)]
+    public void JpegXl_MaximumLightLevelIsThePeakOfTheToneMapping(int? level, bool isBrighter)
+    {
+        using var source = new Image<Rgb24>(2, 2, new Rgb24(177, 177, 177));
+        source.Metadata.Cicp = new Meziantou.Framework.Imaging.Metadata.CicpColorDescription(9, 16, 0, fullRange: true);
+        var reference = Decode(Encode(source, new ImagingFormats.JpegXlEncoder()))!.Value.Pixels[0];
+        source.Metadata.ContentLightLevel = level is { } value ? new Meziantou.Framework.Imaging.Metadata.ContentLightLevel((ushort)value, 0) : null;
+        var actual = Decode(Encode(source, new ImagingFormats.JpegXlEncoder()))!.Value.Pixels[0];
+        Assert.Equal(isBrighter, actual > reference);
     }
 
     [Fact]

@@ -85,6 +85,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-webp-encoder", WebPEncoderTarget) { Seeds = GetWebPEncoderSeeds, Dictionary = Tokens },
         new("imaging-jxl-layers", JpegXlLayersTarget) { Seeds = GetJpegXlLayersSeeds, Dictionary = JpegXlLayerTokens },
         new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens },
+        new("imaging-jxl-truncated", JpegXlTruncatedTarget) { Seeds = GetJpegXlTruncatedSeeds, Dictionary = JpegXlLayerTokens },
         new("imaging-jxl-optimized-animation", JpegXlOptimizedAnimationTarget) { Seeds = GetJpegXlOptimizedAnimationSeeds, Dictionary = Tokens },
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
         new("imaging-numeric-range", NumericRangeTarget) { Seeds = GetNumericRangeSeeds, Dictionary = Tokens },

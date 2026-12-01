@@ -97831,45 +97831,6 @@
       "notes": "The PQ transfer function with the white point E: neither code points nor the parametric curve of an ICC profile describe it."
     },
     {
-      "id": "invalid/jxl/premultiplied-alpha",
-      "kind": "unsupported",
-      "format": "jxl",
-      "input": {
-        "path": "invalid/jxl/premultiplied-alpha.jxl",
-        "sha256": "853c8605ede1f0c906709afa3614d2f30f6cc34e54ef125e3155e3faadf09c58",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "generated",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/JxlCorpus.cs (BuildUnsupported)",
-        "tools": [
-          "libjxl 0.12.0 (cjxl, jxl_from_tree, djxl)",
-          "jxl-oxide 0.12.6 (cross-check)",
-          ".NET 10.0"
-        ],
-        "commands": [
-          "cjxl {source}.pam {output}.jxl -d 0 --premultiply=1 --quiet --num_threads=0"
-        ]
-      },
-      "expectedError": {
-        "exception": "UnsupportedImageFeatureException",
-        "format": "JpegXl",
-        "feature": "premultiplied alpha"
-      },
-      "features": [
-        "jxl.alpha",
-        "jxl.bits=8",
-        "jxl.blend=replace",
-        "jxl.colorSpace=rgb",
-        "jxl.colorTransform=none",
-        "jxl.encoding=modular",
-        "jxl.file=codestream"
-      ],
-      "notes": "The color channels are premultiplied by the alpha channel: an image of the library holds straight alpha."
-    },
-    {
       "id": "invalid/jxl/xyb-icc",
       "kind": "unsupported",
       "format": "jxl",
@@ -125853,10 +125814,10 @@
       "comparison": {
         "mode": "tolerance",
         "maxAbsoluteError": 1,
-        "maxMeanAbsoluteError": 0.09,
-        "justification": "Lossy JPEG XL decoding is defined in floating point (measured: max 1, mean 0.0783). Allowed: the measured max (at least 1) and the measured mean + 0.01; the independent decoder differs from the reference by max 1, mean 0.0071, which would justify max 2, mean 0.50."
+        "maxMeanAbsoluteError": 0.02,
+        "justification": "Lossy JPEG XL decoding is defined in floating point (measured: max 1, mean 0.0001). Allowed: the measured max (at least 1) and the measured mean + 0.01; the independent decoder differs from the reference by max 1, mean 0.0071, which would justify max 2, mean 0.50."
       },
-      "notes": "A spline drawn on a flat XYB image. The library evaluates the error function accurately, the reference decoders approximate it: the samples differ by up to half a percent along the spline."
+      "notes": "A spline drawn on a flat XYB image. The library and the reference decoders use the same approximation of the error function."
     },
     {
       "id": "jxl/lossy-strong-filter",

@@ -22,6 +22,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// channel is the first extra channel of that type; the other extra channels are decoded and dropped.
 /// </description></item>
 /// <item><description>
+/// Premultiplied alpha: the colors are divided by the alpha of their pixel once the frame is composited, in the color
+/// encoding of the image (<see cref="Unpremultiply"/>).
+/// </description></item>
+/// <item><description>
 /// A still image ends with the input, not with its frame: metadata boxes may follow the codestream.
 /// </description></item>
 /// <item><description>
@@ -35,7 +39,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// </list>
 /// </remarks>
-internal sealed class JpegXlDecoder : JpegXlDecodeObserver
+internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRenderer
 {
     private readonly ImageDecodeRequest _request;
     private readonly ImageCodecContext _context;
@@ -57,6 +61,9 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
 
     // The number of complete passes at each checkpoint of the frame that is being received
     private readonly List<int> _stages = [];
+
+    // The number of passes of the last rendering of the frame that is being received, or -1
+    private int _renderedPassCount = -1;
 
     // Layer mode (JpegXlLayeredImage): the layers decoded so far, and what each reference slot holds
     private readonly List<JpegXlDecodedLayer>? _layers;
@@ -119,6 +126,10 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
             if (structure.Header.HasAnimation)
                 throw JpegXlFormat.Unsupported("The JPEG XL image is an animation: its frames are not the layers of a still image; load it with Image.Load.", "layers of an animation");
 
+            // A layer is an image of straight alpha: the modes that do not weight by alpha give another result on its colors
+            if (structure.Header.IsAlphaPremultiplied)
+                throw JpegXlFormat.Unsupported("The JPEG XL image has premultiplied alpha: its layers are not read; load the image they make with Image.Load.", "layers with premultiplied alpha");
+
             return;
         }
 
@@ -148,6 +159,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
     {
         // The rows are written as RGBA for the gray formats with alpha and 16-bit RGB
         _sink = DecodedFrameSink.Create(_context, _request, ImageFormat.JpegXl, size, _defaultPixelFormat, PixelFormatWidening.GetWidenedFormat(_defaultPixelFormat), _profile);
+        _sink.SetPartialFrameRenderer(this);
     }
 
     /// <summary>Gets a value indicating whether the LF image of a frame stands for the image at 1/8 of its size: see the remarks of the class.</summary>
@@ -182,6 +194,7 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
 
         var sink = _sink ?? throw new InvalidOperationException("The JPEG XL header was not parsed.");
         _stages.Clear();
+        _renderedPassCount = -1;
         if (isDisplayed)
         {
             _visibleFrameIndex++;
@@ -478,16 +491,23 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
 
         // The passes that are complete: none at the first stage, which only has the LF image
         var passCount = _stages[checkpoint];
-        var header = structure.Header;
 
         // An intermediate rendering decodes the frame once more: its pixels count like the ones of a frame that is not shown
         _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
-        using var decoded = JpegXlFrameDecoder.DecodePartial(header, frame, toc, sections.Data, passCount, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken);
+        using var decoded = JpegXlFrameDecoder.DecodePartial(structure.Header, frame, toc, sections.Data, passCount, _renderer?.GetLfFrame(frame.LfLevel), _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken);
         if (decoded is null)
             return;
 
-        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
         var downsampling = passCount == 0 ? 8 : 1 << frame.GetModularShiftBracket(passCount - 1).MinShift;
+        WriteRefinement(structure, frame, decoded, sink, downsampling, passCount);
+        _renderedPassCount = passCount;
+    }
+
+    /// <summary>Writes what is decoded of a frame that is shown as an intermediate rendering.</summary>
+    private void WriteRefinement(JpegXlStructureParser structure, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, DecodedFrameSink sink, int downsampling, int passCount)
+    {
+        var header = structure.Header;
+        var duration = header.HasAnimation ? new FrameDuration((long)frame.Duration * header.TicksPerSecondDenominator, header.TicksPerSecondNumerator) : FrameDuration.Zero;
         if (_inkConversion is null && !PixelFormats.IsFloatingPoint(sink.SourcePixelFormat) && CanWriteSamplesAsStored(header, frame, decoded, canBeReferenced: false))
         {
             sink.BeginRefinement(duration);
@@ -495,24 +515,82 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
         }
         else
         {
-            _renderer ??= new JpegXlFrameRenderer(header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
-            using var canvas = _renderer.Render(decoded, frame, isDisplayed: true, _visibleFrameIndex + 1, invisibleFrameIndex: 0, isIntermediate: true);
+            var renderer = GetRenderer(structure);
+            using var canvas = renderer.Render(decoded, frame, isDisplayed: true, _visibleFrameIndex + 1, invisibleFrameIndex: 0, isIntermediate: true);
             if (canvas is null)
                 return;
 
             sink.BeginRefinement(duration);
-            WriteCanvas(sink, header, canvas, _renderer.OutputColorChannelCount);
+            WriteCanvas(sink, header, canvas, renderer.OutputColorChannelCount);
         }
 
         sink.EndRefinement(downsampling, passCount);
     }
+
+    /// <summary>
+    /// Shows what was received of the frame whose sections are missing: its complete sections
+    /// (<see cref="JpegXlFrameDecoder.DecodeIncomplete"/>), or the LF frame that precedes it when its own LF image is not complete.
+    /// </summary>
+    public bool TryRenderPartialFrame()
+    {
+        if (_structure is not { } structure || _sink is not { } sink)
+            return false;
+
+        var header = structure.Header;
+        structure.TryGetIncompleteFrame(out var frame, out var toc, out var sections);
+        if (frame is not null && sections is { IsComplete: false } && (structure.IsDisplayed(frame) || frame.Type == JpegXlFrameHeader.TypeLf))
+        {
+            // An intermediate rendering decodes the frame once more: its pixels count like the ones of a frame that is not shown
+            _context.Tracker.ChargeHiddenPixels((long)frame.Width * frame.Height);
+            using var decoded = JpegXlFrameDecoder.DecodeIncomplete(header, frame, toc!, sections, _renderer?.GetLfFrame(frame.LfLevel), _renderedPassCount, _context.Configuration.MaxDegreeOfParallelism, _context.Scope, _context.CancellationToken, out var passCount);
+            if (decoded is not null && frame.Type != JpegXlFrameHeader.TypeLf)
+            {
+                WriteRefinement(structure, frame, decoded, sink, passCount == 0 ? 8 : 1 << frame.GetModularShiftBracket(passCount - 1).MinShift, passCount);
+                return true;
+            }
+
+            if (decoded is not null)
+            {
+                using var lfFrame = GetRenderer(structure).RenderIncompleteLfFrame(decoded, frame);
+                return TryWriteLfFrame(structure, sink, lfFrame, frame.LfLevel, frame);
+            }
+        }
+
+        if (_renderedPassCount >= 0)
+            return false;
+
+        // Nothing of the frame is shown yet, but an LF frame may be: the one of an earlier frame of an animation is not the image
+        return frame is not null && !header.HasAnimation && _renderer?.GetMostDetailedLfFrame(out var level) is { } last && TryWriteLfFrame(structure, sink, last, level, frame);
+    }
+
+    /// <summary>Writes the image that an LF frame gives as an intermediate rendering.</summary>
+    private bool TryWriteLfFrame(JpegXlStructureParser structure, DecodedFrameSink sink, JpegXlImageBuffer lfFrame, int level, JpegXlFrameHeader frame)
+    {
+        var header = structure.Header;
+        if (header.HasAnimation || !header.IsXybEncoded)
+            return false;
+
+        _context.Tracker.ChargeHiddenPixels((long)header.Width * header.Height);
+        var renderer = GetRenderer(structure);
+        using var canvas = renderer.RenderLfFrame(lfFrame, level, frame);
+        if (canvas is null)
+            return false;
+
+        sink.BeginRefinement(FrameDuration.Zero);
+        WriteCanvas(sink, header, canvas, renderer.OutputColorChannelCount);
+        sink.EndRefinement(1 << (3 * level), passCount: 0);
+        return true;
+    }
+
+    private JpegXlFrameRenderer GetRenderer(JpegXlStructureParser structure)
+        => _renderer ??= new JpegXlFrameRenderer(structure.Header, structure.XybIccOutput, _context.Scope, _context.CancellationToken, _context.Configuration.MaxDegreeOfParallelism);
 
     /// <summary>Gets a value indicating whether the samples of a frame are integer samples that are shown as they are stored: no floating-point value is involved.</summary>
     private static bool CanWriteSamplesAsStored(JpegXlImageHeader header, JpegXlFrameHeader frame, JpegXlDecodedFrame decoded, bool canBeReferenced)
     {
         var isUpsampled = frame.Upsampling != 1 || frame.ExtraChannelUpsampling.Any(factor => factor != 1);
         var isFiltered = frame.RestorationFilter.IsGaborEnabled || frame.RestorationFilter.EpfIterations != 0 || (frame.Flags & (JpegXlFrameHeader.FlagPatches | JpegXlFrameHeader.FlagNoise | JpegXlFrameHeader.FlagSplines)) != 0;
-        return !canBeReferenced && !decoded.HasPlanes && !isUpsampled && !isFiltered && !header.IsXybEncoded && !frame.IsYCbCr && !JpegXlFrameRenderer.NeedsBlending(frame);
+        return !canBeReferenced && !decoded.HasPlanes && !isUpsampled && !isFiltered && !header.IsXybEncoded && !header.IsAlphaPremultiplied && !frame.IsYCbCr && !JpegXlFrameRenderer.NeedsBlending(frame);
     }
 
     public override void OnEnd(JpegXlStructureParser structure)
@@ -721,6 +799,11 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
         }
 
         var format = sink.SourcePixelFormat;
+        if (header.IsAlphaPremultiplied)
+        {
+            Unpremultiply(header, canvas, colorChannelCount, PixelFormats.IsFloatingPoint(format));
+        }
+
         if (PixelFormats.IsFloatingPoint(format))
         {
             WriteFloatingPointCanvas(sink, header, canvas, colorChannelCount);
@@ -785,6 +868,39 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver
             }
 
             sink.WriteRow(target, y, row);
+        }
+    }
+
+    /// <summary>
+    /// Divides the colors of an image, in place, by the alpha of their pixel. A pixel whose alpha is 0 keeps the colors of
+    /// floating-point samples, which are the light it emits, as OpenEXR images do; integer samples, which cannot hold them, are
+    /// transparent black.
+    /// </summary>
+    private void Unpremultiply(JpegXlImageHeader header, JpegXlImageBuffer canvas, int colorChannelCount, bool isFloatingPoint)
+    {
+        for (var y = 0; y < canvas.Height; y++)
+        {
+            if ((y & 63) == 0)
+            {
+                _context.CancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var alpha = canvas.GetRow(canvas.ColorChannelCount + header.AlphaChannelIndex, y);
+            for (var c = 0; c < colorChannelCount; c++)
+            {
+                var row = canvas.GetRow(c, y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    if (isFloatingPoint ? alpha[x] != 0 : alpha[x] > 0)
+                    {
+                        row[x] /= alpha[x];
+                    }
+                    else if (!isFloatingPoint)
+                    {
+                        row[x] = 0;
+                    }
+                }
+            }
         }
     }
 

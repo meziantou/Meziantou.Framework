@@ -148,7 +148,6 @@ internal static class ErrorFixtureStages
         "invalid/jxl/container-without-codestream",
         "invalid/jxl/integer-25-bit",
         "invalid/jxl/pq-white-point-e",
-        "invalid/jxl/premultiplied-alpha",
         "invalid/jxl/xyb-icc",
         "limit/jxl/width-over-limit",
         "limit/jxl/height-over-limit",

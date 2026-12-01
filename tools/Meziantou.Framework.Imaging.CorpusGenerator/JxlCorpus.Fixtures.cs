@@ -308,7 +308,7 @@ internal static partial class JxlCorpus
             - Set 40
             """);
         AddLossy(c, "lossy-splines", Function, splines, 8, new Obj { ["width"] = 64, ["height"] = 48 }, origin: "hand-authored",
-            notes: "A spline drawn on a flat XYB image. The library evaluates the error function accurately, the reference decoders approximate it: the samples differ by up to half a percent along the spline.");
+            notes: "A spline drawn on a flat XYB image. The library and the reference decoders use the same approximation of the error function.");
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -520,8 +520,6 @@ internal static partial class JxlCorpus
             Bitdepth 25
             - Set 7
             """), "samples of more than 24 bits", "25-bit integer samples: the image would hold them as single-precision numbers, whose 24 bits of precision cannot store them.", file => file is { BitsPerSample: 25, HasFloatSamples: false });
-        Add("premultiplied-alpha", Cjxl(c, CommonCorpus.PatternCornerMarkers(12, 9), ["-d", "0", "--premultiply=1"]), "premultiplied alpha",
-            "The color channels are premultiplied by the alpha channel: an image of the library holds straight alpha.", file => file.ExtraChannels is [{ Type: 0, IsAlphaAssociated: true }]);
         Add("pq-white-point-e", Cjxl(c, rgb, ["-d", "0", "-x", "color_space=RGB_0.3333;0.3333_202_Rel_PeQ"]), "PQ or HLG with a custom color space",
             "The PQ transfer function with the white point E: neither code points nor the parametric curve of an ICC profile describe it.", file => file is { WhitePoint: 10, TransferFunction: 16, Gamma: null });
         // A profile with colorants and tone curves is rendered through them; one with lookup tables is not

@@ -16,15 +16,23 @@ numbers do not establish a matched comparison. Measure representative images at 
 | | Reading | Writing |
 | --- | --- | --- |
 | Coding | Lossy (VarDCT) and lossless (Modular) frames; recompressed JPEG files | Lossless (default) or lossy |
-| Samples | Integers up to 24 bits and floating-point numbers, gray and color, alpha; CMYK, converted to RGB | Every pixel format at its own depth ([Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32), [Bgra32](cref:Meziantou.Framework.Imaging.Bgra32), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64)), lossless alpha |
+| Samples | Integers up to 24 bits and floating-point numbers, gray and color, alpha (straight or premultiplied); CMYK, converted to RGB | Every pixel format at its own depth ([Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24), [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32), [Bgra32](cref:Meziantou.Framework.Imaging.Bgra32), [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64)), lossless alpha |
 | Animations | Composited into full frames with exact durations and the play count | Full frames, or the regions that change; durations in milliseconds, play count |
 | Layers | Composited into the image; [JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage) reads the layers of a still image | Layers of any size and position, with the blend modes of the format and names ([JpegXlLayeredImage](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage)) |
 | Progressive | Renderings of a partial file | Progressive files on request |
-| Metadata | ICC profile, EXIF, XMP, enumerated color encodings, orientation | The same |
+| Metadata | ICC profile, EXIF, XMP, enumerated color encodings, orientation, the peak luminance of PQ images | The same |
 | Reduced size | 1/8 of the size, for a still lossy image without alpha | - |
 
 8-bit files load as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), [Rgb24](cref:Meziantou.Framework.Imaging.Rgb24) or [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32); files of up to 16 bits as [Gray16](cref:Meziantou.Framework.Imaging.Gray16), [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48) or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64). The orientation of the
 image header is reported in `Metadata.Orientation`, never applied.
+
+The pixels of the library have straight alpha: the colors of a file with premultiplied alpha are divided by it when the
+file is loaded. A fully transparent pixel becomes transparent black, unless the samples are floating-point numbers: it then
+keeps its color, which is the light it emits. The encoder writes straight alpha.
+
+A PQ file can state the luminance of its brightest pixel (its intensity target). It is reported as the maximum of
+[ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.ContentLightLevel), which
+[tone mapping](../09-Color/03-ColorManagement.md) uses, and written back by the encoder.
 
 ## Read floating-point and CMYK files
 
@@ -146,7 +154,7 @@ public static string SaveJpegXlLayers(string photoPath, string logoPath, string 
 - [Load](cref:Meziantou.Framework.Imaging.JpegXlLayeredImage.Load) reads the layers of any still JPEG XL file whose frames
   are layers, whatever wrote it; a file of one frame has one layer. Lossless layers come back exactly. An animation, or a
   file whose frames are blended in a way a list of layers cannot describe (with another reference frame than the layers
-  below, or the alpha channel otherwise than the colors), throws an
+  below, or the alpha channel otherwise than the colors), or with premultiplied alpha, throws an
   [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 
 The decoders blend the layers in floating point, so a 16-bit pixel of a blended layer can differ by one unit between two
@@ -225,6 +233,9 @@ public static int ShowWhileReading(Stream input, Action<Image<Rgba32>, FrameRefi
 ```
 <!-- endref -->
 
+When the input ends early, the last rendering shows the complete sections of the frame: the groups of 256x256 pixels that
+were received, and the image at one eighth of its detail elsewhere.
+
 See [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md) for the other
 formats and for partial downloads.
 
@@ -291,7 +302,7 @@ public static bool RecompressJpeg(string jpegPath, string jxlPath, string rebuil
 - Lossy output converts the samples to the XYB color space, which needs an enumerated color encoding (sRGB, linear,
   BT.709 or DCI, with sRGB, Display P3 or BT.2020 primaries) or an sRGB ICC profile. Another ICC profile, or the
   PQ and HLG transfer functions, throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): write those images losslessly.
-- The decoder rejects integer samples of more than 24 bits and premultiplied alpha. A CMYK image throws an
+- The decoder rejects integer samples of more than 24 bits. A CMYK image throws an
   [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) unless the load sets [CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion).
 - A floating-point image is not saved as JPEG XL as it is: the encoder takes integer pixel formats. Set
   [FloatingPointConversion](cref:Meziantou.Framework.Imaging.Formats.ImageEncoder.FloatingPointConversion) to reduce it to 16 bits, or save it as OpenEXR or TIFF.

@@ -77,6 +77,7 @@ internal sealed class ExrEncoderCodec : ImageEncoderCodec
         private readonly bool _hasAlpha;
         private readonly PixelFormat _source;
         private readonly byte _primaries;
+        private readonly float[]? _chromaticities;
         private readonly PixelConversionPlan? _plan;
         private PooledBuffer? _floats;
         private PooledBuffer? _data;
@@ -122,6 +123,7 @@ internal sealed class ExrEncoderCodec : ImageEncoderCodec
             _width = options.CanvasSize.Width;
             _height = options.CanvasSize.Height;
             _primaries = options.Metadata.Cicp?.ColorPrimaries ?? 1;
+            _chromaticities = options.Metadata.Chromaticities;
             _lineOrder = (ExrLineOrder)(int)encoder.LineOrder;
             _dwaLevel = encoder.DwaCompressionLevel;
             _bytesPerPixel = PixelFormats.GetBytesPerPixel(source);
@@ -590,10 +592,10 @@ internal sealed class ExrEncoderCodec : ImageEncoderCodec
                 WriteAttribute(output, "dwaCompressionLevel", "float", number[..4]);
             }
 
-            if (_primaries != 1)
+            if (_primaries != 1 || _chromaticities is not null)
             {
                 Span<byte> chromaticities = stackalloc byte[32];
-                var values = ExrColorDescription.GetChromaticities(_primaries);
+                var values = _chromaticities ?? ExrColorDescription.GetChromaticities(_primaries);
                 for (var i = 0; i < values.Length; i++)
                 {
                     BinaryPrimitives.WriteSingleLittleEndian(chromaticities[(4 * i)..], values[i]);

@@ -8,12 +8,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The label is the one a decoder gives (never applied), and the one OpenEXR chromaticities get. The standard primaries of
-/// Radiance are read as those of BT.709 (sRGB) and D65, labeled <see cref="ColorTransferFunction.Linear"/>, as the other
-/// readers of the format read them: they share the red and the blue primaries of BT.709, and differ by 0.01 in the x of
-/// green and by their white point (the equal-energy white E). Explicit primaries that are those of BT.709 are labeled the same way, those that ITU-T H.273
-/// enumerates (BT.2020, DCI-P3, Display P3) are a CICP description with the linear transfer characteristics (8), and the
-/// others an ICC profile written for them, with linear tone curves.
+/// The label is the one a decoder gives (never applied), and the one OpenEXR chromaticities get. The pixels of a file
+/// without the variable are read as those of BT.709 (sRGB) and D65, labeled <see cref="ColorTransferFunction.Linear"/>: the
+/// format defines standard primaries (they share the red and the blue primaries of BT.709, and differ by 0.01 in the x of
+/// green and by their white point, the equal-energy white E), but the encoders of FFmpeg and OpenImageIO write sRGB
+/// primaries without the variable, and OpenImageIO, ImageMagick and Apple ImageIO read them so. Explicit
+/// primaries that are those of BT.709 are labeled the same way, those that ITU-T H.273 enumerates (BT.2020, DCI-P3, Display
+/// P3) are a CICP description with the linear transfer characteristics (8), and the others, the standard primaries of
+/// Radiance included, an ICC profile written for them (<see cref="LinearColorProfile"/>), with linear tone curves. The
+/// encoder writes the same descriptions as the variable.
 /// </para>
 /// <para>
 /// The values of the header are decimal text: they are compared in single precision, as OpenEXR stores chromaticities
@@ -27,18 +30,13 @@ internal static class RadianceColorDescription
     /// <param name="metadata">The metadata to label.</param>
     public static void Apply(double[]? primaries, ImageMetadata metadata)
     {
-        if (primaries is null || IsStandard(primaries))
+        if (primaries is null)
         {
             metadata.TransferFunction = ColorTransferFunction.Linear;
             return;
         }
 
-        Span<float> chromaticities = stackalloc float[8];
-        for (var i = 0; i < chromaticities.Length; i++)
-        {
-            chromaticities[i] = (float)primaries[i];
-        }
-
+        var chromaticities = GetChromaticities(primaries);
         var cicp = ExrColorDescription.GetCicpPrimaries(chromaticities);
         if (cicp == 1)
         {
@@ -52,27 +50,21 @@ internal static class RadianceColorDescription
             return;
         }
 
-        metadata.IccProfile = CreateProfile(primaries) ?? throw new InvalidOperationException("The primaries were not validated.");
+        metadata.IccProfile = LinearColorProfile.TryCreate(chromaticities, gray: false) ?? throw new InvalidOperationException("The primaries were not validated.");
     }
 
     /// <summary>Determines whether eight values describe primaries and a white point an ICC profile can be written for.</summary>
-    public static bool IsValid(double[] primaries) => IsStandard(primaries) || CreateProfile(primaries) is not null;
-
-    private static IccProfile? CreateProfile(double[] primaries)
-        => BuiltInIccProfiles.TryCreate(gray: false, primaries.AsSpan(0, 6), primaries[6], primaries[7], BuiltInIccCurve.Linear, exponent: 1, renderingIntent: 0, "Radiance primaries, linear");
+    public static bool IsValid(double[] primaries) => LinearColorProfile.TryCreate(GetChromaticities(primaries), gray: false) is not null;
 
     /// <summary>Gets the chromaticities the encoder writes for a CICP code point of primaries (1 for an image labeled linear).</summary>
     public static ReadOnlySpan<float> GetChromaticities(byte primaries) => ExrColorDescription.GetChromaticities(primaries);
 
-    private static bool IsStandard(ReadOnlySpan<double> primaries)
+    /// <summary>Formats a chromaticity for the header: four decimals as Radiance writes it, or the shortest text that reads back as the same value.</summary>
+    public static string Format(float value)
     {
-        var standard = RadianceFormat.StandardPrimaries;
-        for (var i = 0; i < standard.Length; i++)
-        {
-            if ((float)primaries[i] != (float)standard[i])
-                return false;
-        }
-
-        return true;
+        var text = value.ToString("0.0000", CultureInfo.InvariantCulture);
+        return float.Parse(text, CultureInfo.InvariantCulture) == value ? text : value.ToString("R", CultureInfo.InvariantCulture);
     }
+
+    private static float[] GetChromaticities(double[] primaries) => Array.ConvertAll(primaries, value => (float)value);
 }

@@ -26,8 +26,9 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <para>
 /// The samples are linear light: the image must be labeled <see cref="Metadata.ColorTransferFunction.Linear"/> (the default
 /// of floating-point images), or have a CICP description with the linear transfer characteristics (8) and the primaries of
-/// BT.709, BT.2020, DCI-P3 or Display P3. The header records the primaries (<c>PRIMARIES</c>, those of BT.709 for an image
-/// labeled linear). Any other label (sRGB-encoded samples, an ICC profile), EXIF, XMP, an orientation other than
+/// BT.709, BT.2020, DCI-P3 or Display P3, or the ICC profile the decoder makes for other primaries, or for the
+/// chromaticities of an OpenEXR file. The header records the primaries (<c>PRIMARIES</c>, those of BT.709 for an image
+/// labeled linear). Any other label (sRGB-encoded samples, another ICC profile), EXIF, XMP, an orientation other than
 /// <see cref="Metadata.ExifOrientation.TopLeft"/>, a resolution or text entries follow <see cref="ImageEncoder.MetadataHandling"/>
 /// (rejected by default). <see cref="Metadata.ImageMetadata.RadianceHeader"/> is ignored.
 /// </para>

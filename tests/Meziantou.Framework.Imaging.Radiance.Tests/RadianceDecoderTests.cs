@@ -232,7 +232,6 @@ public sealed class RadianceDecoderTests
     }
 
     [Theory]
-    [InlineData("0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333", 0)]
     [InlineData("0.6400 0.3300 0.3000 0.6000 0.1500 0.0600 0.3127 0.3290", 0)]
     [InlineData("0.708 0.292 0.170 0.797 0.131 0.046 0.3127 0.3290", 9)]
     [InlineData("0.680 0.320 0.265 0.690 0.150 0.060 0.314 0.351", 11)]
@@ -257,6 +256,30 @@ public sealed class RadianceDecoderTests
         Assert.NotNull(image.Metadata.IccProfile);
         Assert.Null(image.Metadata.Cicp);
         Assert.Equal(new[] { 0.670, 0.330, 0.210, 0.710, 0.140, 0.080, 0.333, 0.333 }, image.Metadata.RadianceHeader!.Primaries!.ToArray());
+    }
+
+    [Theory]
+    [InlineData("0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333")] // the values of the file format documentation
+    [InlineData("0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3333 0.3333")] // the line "ra_xyze -r" writes
+    public void ExplicitStandardPrimariesAreAnIccProfile(string primaries)
+    {
+        // Their green and their white point are not those of BT.709
+        var builder = RadianceFileBuilder.Create(1, 1, [128, 64, 32, 128], RadianceScanlineEncoding.Flat);
+        builder.HeaderLines.Add("PRIMARIES= " + primaries);
+        var data = builder.Build();
+        using var image = Image.Load<RgbaFloat>(data);
+        var profile = image.Metadata.IccProfile;
+        Assert.NotNull(profile);
+        Assert.Equal(IccProfileColorSpace.Rgb, profile.ColorSpace);
+        Assert.Equal(profile.Data, Image.Identify(data).Metadata.IccProfile?.Data);
+        Assert.Equal(new RgbaFloat(128.5f / 256, 64.5f / 256, 32.5f / 256, 1f), image.Frames[0][0, 0]);
+
+        // The sRGB color, computed outside the library from the chromaticities of the file format documentation and the
+        // linear Bradford adaptation (the two white points give the same color, within 0.001)
+        image.ConvertColorProfile(IccProfile.Srgb);
+        Assert.InRange(image.Frames[0][0, 0].R, 0.7625f, 0.7645f);
+        Assert.InRange(image.Frames[0][0, 0].G, 0.5400f, 0.5420f);
+        Assert.InRange(image.Frames[0][0, 0].B, 0.3955f, 0.3977f);
     }
 
     [Fact]

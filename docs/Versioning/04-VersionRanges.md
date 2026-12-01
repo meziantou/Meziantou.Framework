@@ -23,6 +23,10 @@ Assert.Equal("[1.0.0, )", SemanticVersionRange.ParseNuGet("1.0.0").ToString());
 Assert.Equal("[1.0.0]", SemanticVersionRange.ParseNuGet("[1.0.0]").ToString());
 Assert.Equal("(, 2.0.0]", SemanticVersionRange.ParseNuGet("(,2.0.0]").ToString());
 Assert.False(SemanticVersionRange.TryParseNuGet("[1.0.0, 2.0.0", out _));
+
+// The range without bounds is written as "*", which can be parsed back
+Assert.Equal("*", SemanticVersionRange.ParseNuGet("(,)").ToString());
+Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNuGet("*"));
 ```
 <!-- endref -->
 
@@ -37,8 +41,11 @@ Assert.False(SemanticVersionRange.TryParseNuGet("[1.0.0, 2.0.0", out _));
 | `[1.0.0,2.0.0]` | From 1.0.0 to 2.0.0, both included |
 | `[1.0.0,2.0.0)` | From 1.0.0, included, to 2.0.0, excluded |
 | `(1.0.0,2.0.0)` | Between 1.0.0 and 2.0.0, both excluded |
+| `(,)`, `*` | Any version |
 
 `[` and `]` include the bound, `(` and `)` exclude it. Spaces around the bounds are allowed.
+`*` is accepted because `ToString` writes the range without bounds this way; the other floating versions, such as `1.*`,
+are not supported.
 
 ## npm ranges
 
@@ -54,6 +61,8 @@ Assert.False(caret.Satisfies(SemanticVersion.Parse("2.0.0")));
 Assert.Equal("[0.2.3, 0.3.0)", SemanticVersionRange.ParseNpm("^0.2.3").ToString());
 Assert.Equal("[1.2.3, 1.3.0)", SemanticVersionRange.ParseNpm("~1.2.3").ToString());
 Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2.x").ToString());
+Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2").ToString());
+Assert.Equal("[1.3.0, )", SemanticVersionRange.ParseNpm("> 1.2").ToString());
 Assert.Equal("[1.0.0, 2.0.0]", SemanticVersionRange.ParseNpm("1.0.0 - 2.0.0").ToString());
 Assert.Equal("[1.0.0, 2.0.0)", SemanticVersionRange.ParseNpm(">=1.0.0 <2.0.0").ToString());
 Assert.Equal("[1.0.0]", SemanticVersionRange.ParseNpm("1.0.0").ToString());
@@ -68,11 +77,19 @@ Assert.False(SemanticVersionRange.TryParseNpm("^1.0.0 || ^2.0.0", out _));
 | --- | --- |
 | `1.0.0`, `=1.0.0` | 1.0.0 only |
 | `>1.0.0`, `>=1.0.0`, `<1.0.0`, `<=1.0.0` | Comparisons |
-| `>=1.0.0 <2.0.0` | Several comparisons separated by spaces: all of them apply |
+| `>=1.0.0 <2.0.0` | Several comparisons separated by whitespace: all of them apply |
 | `~1.2.3`, `~1.2`, `~1` | Patch changes: `>=1.2.3 <1.3.0`, `>=1.2.0 <1.3.0`, `>=1.0.0 <2.0.0` |
 | `^1.2.3`, `^0.2.3`, `^0.0.3` | Changes that keep the left-most non-zero number: `>=1.2.3 <2.0.0`, `>=0.2.3 <0.3.0`, `>=0.0.3 <0.0.4` |
 | `1.0.0 - 2.0.0` | Hyphen range: `>=1.0.0 <=2.0.0` |
-| `*`, `1.x`, `1.2.x` | Any version, any 1.x.x version, any 1.2.x version |
+| `1.0.0 - *`, `* - 2.0.0` | Hyphen range with a wildcard endpoint: `>=1.0.0`, `<=2.0.0` |
+| `*`, `~*`, `^*`, empty string | Any version |
+| `1.x`, `1` | Any 1.x.x version: `>=1.0.0 <2.0.0` |
+| `1.2.x`, `1.2` | Any 1.2.x version: `>=1.2.0 <1.3.0` |
+| `>1.2`, `>=1.2`, `<1.2`, `<=1.2` | Comparisons with a partial version: `>=1.3.0`, `>=1.2.0`, `<1.2.0`, `<1.3.0` |
+| `>*`, `<*` | No version |
+
+Whitespace is allowed between an operator and its version: `>= 1.0.0`. A component cannot have a leading zero, and a
+range is rejected when one of its bounds would have a component greater than `int.MaxValue`.
 
 A [SemanticVersionRange](cref:Meziantou.Framework.Versioning.SemanticVersionRange) is a single interval, so a union such as `^1.0.0 || ^2.0.0` cannot be represented: [TryParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.TryParseNpm)
 returns `false`, and the `FormatException` of [ParseNpm](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNpm) says so.
@@ -117,4 +134,5 @@ Assert.True(SemanticVersionRange.All.Satisfies(SemanticVersion.Parse("0.0.1-alph
 - [SemanticVersionRange.All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All) contains every version.
 - [MinVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MinVersion), [MaxVersion](cref:Meziantou.Framework.Versioning.SemanticVersionRange.MaxVersion), [IsMinInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMinInclusive) and [IsMaxInclusive](cref:Meziantou.Framework.Versioning.SemanticVersionRange.IsMaxInclusive) return the bounds. A bound is `null` when the range
   has no limit on that side.
-- `ToString` writes the range in the NuGet format, and `*` for [All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All). Two ranges are equal when their bounds are equal.
+- `ToString` writes the range in the NuGet format, and `*` for [All](cref:Meziantou.Framework.Versioning.SemanticVersionRange.All). [ParseNuGet](cref:Meziantou.Framework.Versioning.SemanticVersionRange.ParseNuGet) reads back the string of
+  any range whose bounds are valid in the NuGet format. Two ranges are equal when their bounds are equal.

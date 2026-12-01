@@ -232,6 +232,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>[1.0.0,2.0.0]</c> - Range inclusive on both ends</description></item>
     /// <item><description><c>[1.0.0,2.0.0)</c> - Range inclusive on min, exclusive on max</description></item>
     /// <item><description><c>(1.0.0,2.0.0)</c> - Range exclusive on both ends</description></item>
+    /// <item><description><c>(,)</c>, <c>*</c> - Any version</description></item>
     /// </list>
     /// </remarks>
     /// <param name="value">The string to parse.</param>
@@ -291,6 +292,13 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         if (value.IsEmpty)
         {
             return false;
+        }
+
+        // ToString writes All as "*", so it has to be readable for every NuGet-style range to round-trip
+        if (value is "*")
+        {
+            result = All;
+            return true;
         }
 
         // Check for bracket notation
@@ -398,7 +406,7 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>&gt;=1.0.0</c> - Greater than or equal</description></item>
     /// <item><description><c>&lt;1.0.0</c> - Less than</description></item>
     /// <item><description><c>&lt;=1.0.0</c> - Less than or equal</description></item>
-    /// <item><description><c>&gt;=1.0.0 &lt;2.0.0</c> - Range with multiple constraints (space-separated)</description></item>
+    /// <item><description><c>&gt;=1.0.0 &lt;2.0.0</c> - Range with multiple constraints (separated by whitespace)</description></item>
     /// <item><description><c>~1.2.3</c> - Tilde range: allows patch-level changes (&gt;=1.2.3 &lt;1.3.0)</description></item>
     /// <item><description><c>~1.2</c> - Tilde range (&gt;=1.2.0 &lt;1.3.0)</description></item>
     /// <item><description><c>~1</c> - Tilde range (&gt;=1.0.0 &lt;2.0.0)</description></item>
@@ -406,10 +414,17 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     /// <item><description><c>^0.2.3</c> - Caret range (&gt;=0.2.3 &lt;0.3.0)</description></item>
     /// <item><description><c>^0.0.3</c> - Caret range (&gt;=0.0.3 &lt;0.0.4)</description></item>
     /// <item><description><c>1.0.0 - 2.0.0</c> - Hyphen range (&gt;=1.0.0 &lt;=2.0.0)</description></item>
-    /// <item><description><c>*</c> - Any version</description></item>
-    /// <item><description><c>1.x</c> - X-range: any minor/patch (&gt;=1.0.0 &lt;2.0.0)</description></item>
-    /// <item><description><c>1.2.x</c> - X-range: any patch (&gt;=1.2.0 &lt;1.3.0)</description></item>
+    /// <item><description><c>1.0.0 - *</c>, <c>* - 2.0.0</c> - Hyphen range without an upper or a lower bound (&gt;=1.0.0, &lt;=2.0.0)</description></item>
+    /// <item><description><c>*</c>, <c>~*</c>, <c>^*</c>, or an empty string - Any version</description></item>
+    /// <item><description><c>1.x</c>, <c>1</c> - X-range: any minor/patch (&gt;=1.0.0 &lt;2.0.0)</description></item>
+    /// <item><description><c>1.2.x</c>, <c>1.2</c> - X-range: any patch (&gt;=1.2.0 &lt;1.3.0)</description></item>
+    /// <item><description><c>&gt;1.2</c> - Greater than every version of the X-range (&gt;=1.3.0)</description></item>
+    /// <item><description><c>&gt;=1.2</c> - Greater than or equal to the first version of the X-range (&gt;=1.2.0)</description></item>
+    /// <item><description><c>&lt;1.2</c> - Less than every version of the X-range (&lt;1.2.0)</description></item>
+    /// <item><description><c>&lt;=1.2</c> - Less than or in the X-range (&lt;1.3.0)</description></item>
+    /// <item><description><c>&gt;*</c>, <c>&lt;*</c> - No version</description></item>
     /// </list>
+    /// Whitespace is allowed between an operator and its version.
     /// </remarks>
     /// <param name="value">The string to parse.</param>
     /// <returns>The parsed version range.</returns>
@@ -476,22 +491,10 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     public static bool TryParseNpm(ReadOnlySpan<char> value, [NotNullWhen(true)] out SemanticVersionRange? result)
     {
         result = null;
-        value = value.Trim();
-
-        if (value.IsEmpty)
-        {
-            return false;
-        }
-
-        // Handle wildcard patterns
-        if (value is "*" or "x" or "X")
-        {
-            result = All;
-            return true;
-        }
+        value = TrimNpmWhiteSpace(value);
 
         // Check for hyphen range: "1.0.0 - 2.0.0"
-        var hyphenIndex = value.IndexOf(" - ".AsSpan(), StringComparison.Ordinal);
+        var hyphenIndex = IndexOfHyphenSeparator(value);
         if (hyphenIndex >= 0)
         {
             return TryParseHyphenRange(value, hyphenIndex, out result);
@@ -502,27 +505,101 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         var isMinInclusive = false;
         var isMaxInclusive = false;
 
-        // Split by spaces for multiple constraints
-        var constraintCount = 0;
-        foreach (var segment in SplitBySpace(value))
+        // Whitespace separates the constraints, and may also separate an operator from its version.
+        // An empty value has no constraint: like npm, it matches every version.
+        while (!value.IsEmpty)
         {
-            var part = segment.Trim();
-            if (part.IsEmpty)
-            {
-                continue;
-            }
+            var op = ReadNpmOperator(ref value);
+            value = value[CountLeadingNpmWhiteSpace(value)..];
 
-            if (!TryParseNpmConstraint(part, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive))
+            var length = IndexOfNpmWhiteSpace(value);
+            var versionPart = length < 0 ? value : value[..length];
+            value = value[versionPart.Length..];
+            value = value[CountLeadingNpmWhiteSpace(value)..];
+
+            if (!TryParseNpmConstraint(op, versionPart, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive))
             {
                 return false;
             }
-
-            constraintCount++;
         }
 
-        // A constraint can legitimately leave both bounds open ("x.x" matches everything), so the
-        // number of constraints read is what tells us whether anything was understood.
-        if (constraintCount == 0)
+        result = new SemanticVersionRange(minVersion, maxVersion, isMinInclusive, isMaxInclusive);
+        return true;
+    }
+
+    // The index of the '-' of a hyphen range, which has whitespace on both sides. The '-' of a
+    // prerelease label never does.
+    private static int IndexOfHyphenSeparator(ReadOnlySpan<char> value)
+    {
+        for (var i = 1; i < value.Length - 1; i++)
+        {
+            if (value[i] is '-' && IsNpmWhiteSpace(value[i - 1]) && IsNpmWhiteSpace(value[i + 1]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // npm splits ranges on the whitespace of JavaScript regular expressions (\s), which differs from
+    // char.IsWhiteSpace on two characters.
+    private static bool IsNpmWhiteSpace(char c) => c is '\uFEFF' || (c is not '\u0085' && char.IsWhiteSpace(c));
+
+    private static int IndexOfNpmWhiteSpace(ReadOnlySpan<char> value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (IsNpmWhiteSpace(value[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int CountLeadingNpmWhiteSpace(ReadOnlySpan<char> value)
+    {
+        var count = 0;
+        while (count < value.Length && IsNpmWhiteSpace(value[count]))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static ReadOnlySpan<char> TrimNpmWhiteSpace(ReadOnlySpan<char> value)
+    {
+        value = value[CountLeadingNpmWhiteSpace(value)..];
+        while (!value.IsEmpty && IsNpmWhiteSpace(value[^1]))
+        {
+            value = value[..^1];
+        }
+
+        return value;
+    }
+
+    private static bool TryParseHyphenRange(ReadOnlySpan<char> value, int hyphenIndex, [NotNullWhen(true)] out SemanticVersionRange? result)
+    {
+        result = null;
+
+        var leftPart = TrimNpmWhiteSpace(value[..hyphenIndex]);
+        var rightPart = TrimNpmWhiteSpace(value[(hyphenIndex + 1)..]);
+
+        if (!TryParseNpmPartialVersion(leftPart, out var left) || !TryParseNpmPartialVersion(rightPart, out var right))
+        {
+            return false;
+        }
+
+        SemanticVersion? minVersion = null;
+        SemanticVersion? maxVersion = null;
+        var isMinInclusive = false;
+        var isMaxInclusive = false;
+
+        if (!TryApplyComparison(NpmOperator.GreaterThanOrEqual, left, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive) ||
+            !TryApplyComparison(NpmOperator.LessThanOrEqual, right, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive))
         {
             return false;
         }
@@ -531,151 +608,98 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         return true;
     }
 
-    private static bool TryParseHyphenRange(ReadOnlySpan<char> value, int hyphenIndex, [NotNullWhen(true)] out SemanticVersionRange? result)
+    // Reads the operator at the start of the value, if any, and moves the value past it.
+    private static NpmOperator ReadNpmOperator(ref ReadOnlySpan<char> value)
     {
-        result = null;
-
-        var leftPart = value[..hyphenIndex].Trim();
-        var rightPart = value[(hyphenIndex + 3)..].Trim(); // Skip " - "
-
-        if (!TryParseNpmPartialVersion(leftPart, out var left) || left.Major is null)
+        var (op, length) = value switch
         {
-            return false;
-        }
+            ['>', '=', ..] => (NpmOperator.GreaterThanOrEqual, 2),
+            ['<', '=', ..] => (NpmOperator.LessThanOrEqual, 2),
+            ['>', ..] => (NpmOperator.GreaterThan, 1),
+            ['<', ..] => (NpmOperator.LessThan, 1),
+            ['=', ..] => (NpmOperator.Exact, 1),
+            ['~', ..] => (NpmOperator.Tilde, 1),
+            ['^', ..] => (NpmOperator.Caret, 1),
+            _ => (NpmOperator.Exact, 0),
+        };
 
-        if (!TryParseNpmPartialVersion(rightPart, out var right) || right.Major is null)
-        {
-            return false;
-        }
-
-        // LowerBound keeps any prerelease and metadata labels: "1.0.0-alpha - 2.0.0" starts at
-        // 1.0.0-alpha, not at 1.0.0.
-        var minVersion = left.LowerBound;
-
-        SemanticVersion maxVersion;
-        bool isMaxInclusive;
-
-        if (right.Patch is not null)
-        {
-            // Full version on right: <=X.Y.Z
-            maxVersion = right.LowerBound;
-            isMaxInclusive = true;
-        }
-        else if (right.Minor is { } rightMinor)
-        {
-            // Partial minor: <X.(Y+1).0
-            if (rightMinor is int.MaxValue)
-            {
-                return false;
-            }
-
-            maxVersion = new SemanticVersion(right.Major.Value, rightMinor + 1, 0);
-            isMaxInclusive = false;
-        }
-        else
-        {
-            // Only major: <(X+1).0.0
-            if (right.Major.Value is int.MaxValue)
-            {
-                return false;
-            }
-
-            maxVersion = new SemanticVersion(right.Major.Value + 1, 0, 0);
-            isMaxInclusive = false;
-        }
-
-        result = new SemanticVersionRange(minVersion, maxVersion, isMinInclusive: true, isMaxInclusive);
-        return true;
+        value = value[length..];
+        return op;
     }
 
     private static bool TryParseNpmConstraint(
-        ReadOnlySpan<char> part,
+        NpmOperator op,
+        ReadOnlySpan<char> versionPart,
         ref SemanticVersion? minVersion,
         ref SemanticVersion? maxVersion,
         ref bool isMinInclusive,
         ref bool isMaxInclusive)
     {
-        // Handle tilde range: ~1.2.3
-        if (part.StartsWith("~".AsSpan(), StringComparison.Ordinal))
+        return TryParseNpmPartialVersion(versionPart, out var version)
+            && TryApplyComparison(op, version, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive);
+    }
+
+    // Narrows the range to the versions the comparison accepts. Returns false when a bound of the
+    // comparison cannot be represented, because the component to increment is int.MaxValue.
+    private static bool TryApplyComparison(
+        NpmOperator op,
+        NpmPartialVersion version,
+        ref SemanticVersion? minVersion,
+        ref SemanticVersion? maxVersion,
+        ref bool isMinInclusive,
+        ref bool isMaxInclusive)
+    {
+        // The version is a wildcard ("*", "x.x"): every version matches, so the range is left
+        // untouched, except that no version is greater or less than all of them.
+        if (version.Major is null)
         {
-            return TryParseTildeRange(part[1..].Trim(), ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive);
+            if (op is NpmOperator.GreaterThan or NpmOperator.LessThan)
+            {
+                // 0.0.0-0 is the lowest version, so nothing is less than it
+                IntersectMax(ref maxVersion, ref isMaxInclusive, new SemanticVersion(0, 0, 0, "0"), inclusive: false);
+            }
+
+            return true;
         }
 
-        // Handle caret range: ^1.2.3
-        if (part.StartsWith("^".AsSpan(), StringComparison.Ordinal))
+        // A partial version denotes all the versions that start with it, from LowerBound to the
+        // version after the last one, whereas a complete version denotes itself.
+        var isPartial = version.Patch is null;
+        SemanticVersion? upperBound = null;
+        if (op is NpmOperator.Caret)
         {
-            return TryParseCaretRange(part[1..].Trim(), ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive);
-        }
-
-        // Parse operator and version
-        var op = NpmOperator.Exact;
-        var versionStart = 0;
-
-        if (part.StartsWith(">=".AsSpan(), StringComparison.Ordinal))
-        {
-            op = NpmOperator.GreaterThanOrEqual;
-            versionStart = 2;
-        }
-        else if (part.StartsWith("<=".AsSpan(), StringComparison.Ordinal))
-        {
-            op = NpmOperator.LessThanOrEqual;
-            versionStart = 2;
-        }
-        else if (part.StartsWith(">".AsSpan(), StringComparison.Ordinal))
-        {
-            op = NpmOperator.GreaterThan;
-            versionStart = 1;
-        }
-        else if (part.StartsWith("<".AsSpan(), StringComparison.Ordinal))
-        {
-            op = NpmOperator.LessThan;
-            versionStart = 1;
-        }
-        else if (part.StartsWith("=".AsSpan(), StringComparison.Ordinal))
-        {
-            op = NpmOperator.Exact;
-            versionStart = 1;
-        }
-
-        var versionPart = part[versionStart..].Trim();
-
-        // Only look for an X-range once the operator has been stripped, and only in the numeric
-        // core of the version: a prerelease or metadata label may legitimately contain an 'x'
-        // (">=1.0.0-exp"), and treating that as a wildcard rejects a perfectly valid constraint.
-        if (IsXRange(versionPart))
-        {
-            // npm only gives a wildcard a meaning of its own when it stands without a comparison
-            // operator, so ">=1.x" stays unsupported rather than being guessed at.
-            if (op is not NpmOperator.Exact)
+            if (!TryGetCaretUpperBound(version, out upperBound))
             {
                 return false;
             }
-
-            return TryParseXRange(versionPart, ref minVersion, ref maxVersion, ref isMinInclusive, ref isMaxInclusive);
         }
-
-        if (!SemanticVersion.TryParse(versionPart, out var version))
+        else if (op is NpmOperator.Tilde || (isPartial && op is NpmOperator.Exact or NpmOperator.GreaterThan or NpmOperator.LessThanOrEqual))
         {
-            return false;
+            if (!TryGetUpperBound(version, out upperBound))
+            {
+                return false;
+            }
         }
 
         switch (op)
         {
             case NpmOperator.Exact:
-                IntersectMin(ref minVersion, ref isMinInclusive, version, inclusive: true);
-                IntersectMax(ref maxVersion, ref isMaxInclusive, version, inclusive: true);
+            case NpmOperator.Tilde:
+            case NpmOperator.Caret:
+                IntersectMin(ref minVersion, ref isMinInclusive, version.LowerBound, inclusive: true);
+                IntersectMax(ref maxVersion, ref isMaxInclusive, upperBound ?? version.LowerBound, inclusive: upperBound is null);
                 break;
             case NpmOperator.GreaterThan:
-                IntersectMin(ref minVersion, ref isMinInclusive, version, inclusive: false);
+                IntersectMin(ref minVersion, ref isMinInclusive, upperBound ?? version.LowerBound, inclusive: upperBound is not null);
                 break;
             case NpmOperator.GreaterThanOrEqual:
-                IntersectMin(ref minVersion, ref isMinInclusive, version, inclusive: true);
+                IntersectMin(ref minVersion, ref isMinInclusive, version.LowerBound, inclusive: true);
                 break;
             case NpmOperator.LessThan:
-                IntersectMax(ref maxVersion, ref isMaxInclusive, version, inclusive: false);
+                IntersectMax(ref maxVersion, ref isMaxInclusive, version.LowerBound, inclusive: false);
                 break;
             case NpmOperator.LessThanOrEqual:
-                IntersectMax(ref maxVersion, ref isMaxInclusive, version, inclusive: true);
+                IntersectMax(ref maxVersion, ref isMaxInclusive, upperBound ?? version.LowerBound, inclusive: upperBound is null);
                 break;
         }
 
@@ -735,102 +759,45 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         GreaterThanOrEqual,
         LessThan,
         LessThanOrEqual,
+        Tilde,
+        Caret,
     }
 
-    private static bool TryParseTildeRange(
-        ReadOnlySpan<char> versionPart,
-        ref SemanticVersion? minVersion,
-        ref SemanticVersion? maxVersion,
-        ref bool isMinInclusive,
-        ref bool isMaxInclusive)
+    // The version after the last one that has the same major and minor (or the same major, when the
+    // minor is not specified):
+    // 1.2.3 or 1.2 -> 1.3.0
+    // 1 or 1.x     -> 2.0.0
+    private static bool TryGetUpperBound(NpmPartialVersion version, [NotNullWhen(true)] out SemanticVersion? upperBound)
     {
-        // ~1.2.3 := >=1.2.3 <1.3.0
-        // ~1.2 := >=1.2.0 <1.3.0
-        // ~1 := >=1.0.0 <2.0.0
-        // ~0.2.3 := >=0.2.3 <0.3.0
-
-        if (!TryParseNpmPartialVersion(versionPart, out var partial) || partial.Major is null)
+        upperBound = (version.Major, version.Minor) switch
         {
-            return false;
-        }
-
-        // Every upper bound below is a component plus one, so a component sitting at int.MaxValue
-        // would wrap into a negative version. Reject the range instead of building a nonsensical
-        // one; such versions are pathological and the alternative is a range matching nothing.
-        if (partial.Major is int.MaxValue || partial.Minor is int.MaxValue || partial.Patch is int.MaxValue)
-        {
-            return false;
-        }
-
-        IntersectMin(ref minVersion, ref isMinInclusive, partial.LowerBound, inclusive: true);
-
-        var upperBound = partial.Minor is { } minor
-            ? new SemanticVersion(partial.Major.Value, minor + 1, 0) // ~1.2.3 or ~1.2 -> <1.3.0
-            : new SemanticVersion(partial.Major.Value + 1, 0, 0);    // ~1 or ~1.x -> <2.0.0
-
-        IntersectMax(ref maxVersion, ref isMaxInclusive, upperBound, inclusive: false);
-
-        return true;
-    }
-
-    private static bool TryParseCaretRange(
-        ReadOnlySpan<char> versionPart,
-        ref SemanticVersion? minVersion,
-        ref SemanticVersion? maxVersion,
-        ref bool isMinInclusive,
-        ref bool isMaxInclusive)
-    {
-        // ^1.2.3 := >=1.2.3 <2.0.0
-        // ^0.2.3 := >=0.2.3 <0.3.0
-        // ^0.0.3 := >=0.0.3 <0.0.4
-        // ^1.2.x := >=1.2.0 <2.0.0
-        // ^0.0.x := >=0.0.0 <0.1.0
-        // ^0.0 := >=0.0.0 <0.1.0
-        // ^1.x := >=1.0.0 <2.0.0
-        // ^0.x := >=0.0.0 <1.0.0
-
-        if (!TryParseNpmPartialVersion(versionPart, out var partial) || partial.Major is not { } major)
-        {
-            return false;
-        }
-
-        // Every upper bound below is a component plus one, so a component sitting at int.MaxValue
-        // would wrap into a negative version. Reject the range instead of building a nonsensical
-        // one; such versions are pathological and the alternative is a range matching nothing.
-        if (partial.Major is int.MaxValue || partial.Minor is int.MaxValue || partial.Patch is int.MaxValue)
-        {
-            return false;
-        }
-
-        IntersectMin(ref minVersion, ref isMinInclusive, partial.LowerBound, inclusive: true);
-
-        var upperBound = (major, partial.Minor, partial.Patch) switch
-        {
-            ( > 0, _, _) => new SemanticVersion(major + 1, 0, 0),            // ^1.2.3 -> <2.0.0
-            (0, > 0 and { } minor, _) => new SemanticVersion(0, minor + 1, 0), // ^0.2.3 -> <0.3.0
-            (0, _, { } patch) => new SemanticVersion(0, 0, patch + 1),       // ^0.0.3 -> <0.0.4
-            (0, not null, null) => new SemanticVersion(0, 1, 0),             // ^0.0 -> <0.1.0
-            _ => new SemanticVersion(1, 0, 0),                               // ^0 or ^0.x -> <1.0.0
+            ({ } major, { } minor and < int.MaxValue) => new SemanticVersion(major, minor + 1, 0),
+            ({ } major and < int.MaxValue, null) => new SemanticVersion(major + 1, 0, 0),
+            _ => null,
         };
 
-        IntersectMax(ref maxVersion, ref isMaxInclusive, upperBound, inclusive: false);
-
-        return true;
+        return upperBound is not null;
     }
 
-    private static bool IsXRange(ReadOnlySpan<char> version)
+    // The version after the last one that has the same left-most non-zero component:
+    // ^1.2.3, ^1.2.x or ^1.x -> 2.0.0
+    // ^0.2.3 -> 0.3.0
+    // ^0.0.3 -> 0.0.4
+    // ^0.0.x or ^0.0 -> 0.1.0
+    // ^0.x or ^0 -> 1.0.0
+    private static bool TryGetCaretUpperBound(NpmPartialVersion version, [NotNullWhen(true)] out SemanticVersion? upperBound)
     {
-        // A wildcard is a whole component of the numeric core. Scanning the raw characters instead
-        // would treat the 'x' in a label such as "1.0.0-exp" as a wildcard.
-        foreach (var component in new PartEnumerable(GetVersionCore(version)))
+        upperBound = (version.Major, version.Minor, version.Patch) switch
         {
-            if (component is "x" or "X" or "*")
-            {
-                return true;
-            }
-        }
+            ({ } major and > 0 and < int.MaxValue, _, _) => new SemanticVersion(major + 1, 0, 0),
+            (0, { } minor and > 0 and < int.MaxValue, _) => new SemanticVersion(0, minor + 1, 0),
+            (0, 0, { } patch and < int.MaxValue) => new SemanticVersion(0, 0, patch + 1),
+            (0, 0, null) => new SemanticVersion(0, 1, 0),
+            (0, null, _) => new SemanticVersion(1, 0, 0),
+            _ => null,
+        };
 
-        return false;
+        return upperBound is not null;
     }
 
     // The numeric "major.minor.patch" part, without the prerelease or metadata labels.
@@ -840,62 +807,15 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
         return labelIndex < 0 ? version : version[..labelIndex];
     }
 
-    private static bool TryParseXRange(
-        ReadOnlySpan<char> part,
-        ref SemanticVersion? minVersion,
-        ref SemanticVersion? maxVersion,
-        ref bool isMinInclusive,
-        ref bool isMaxInclusive)
-    {
-        // 1.x := >=1.0.0 <2.0.0
-        // 1.2.x := >=1.2.0 <1.3.0
-        // 1.* := >=1.0.0 <2.0.0
-        // * := any version (handled separately)
-
-        if (!TryParseNpmPartialVersion(part, out var partial) || !partial.HasWildcard)
-        {
-            return false;
-        }
-
-        // The major itself is a wildcard ("x", "x.x", "*"): every version matches. This is
-        // distinct from a literal zero major such as "0.x", which the caller must not confuse
-        // with it.
-        if (partial.Major is not { } major)
-        {
-            // Every version matches, so intersecting with it leaves the range untouched. Clearing
-            // the bounds here would instead discard whatever the preceding constraints established.
-            return true;
-        }
-
-        // Every upper bound below is a component plus one, so a component sitting at int.MaxValue
-        // would wrap into a negative version. Reject the range instead of building a nonsensical
-        // one; such versions are pathological and the alternative is a range matching nothing.
-        if (partial.Major is int.MaxValue || partial.Minor is int.MaxValue || partial.Patch is int.MaxValue)
-        {
-            return false;
-        }
-
-        IntersectMin(ref minVersion, ref isMinInclusive, partial.LowerBound, inclusive: true);
-
-        var upperBound = partial.Minor is { } minor
-            ? new SemanticVersion(major, minor + 1, 0) // 1.2.x -> <1.3.0
-            : new SemanticVersion(major + 1, 0, 0);    // 1.x -> <2.0.0
-
-        IntersectMax(ref maxVersion, ref isMaxInclusive, upperBound, inclusive: false);
-
-        return true;
-    }
-
     // A version with optional trailing components, as npm range syntax allows: "1", "1.2", "1.2.3",
     // "1.x" and "1.2.3-beta.1" are all accepted. A null component is one that was absent or was a
-    // wildcard; HasWildcard tells the two apart.
+    // wildcard.
     [StructLayout(LayoutKind.Auto)]
-    private readonly struct NpmPartialVersion(int? major, int? minor, int? patch, bool hasWildcard, SemanticVersion lowerBound)
+    private readonly struct NpmPartialVersion(int? major, int? minor, int? patch, SemanticVersion lowerBound)
     {
         public int? Major { get; } = major;
         public int? Minor { get; } = minor;
         public int? Patch { get; } = patch;
-        public bool HasWildcard { get; } = hasWildcard;
 
         /// <summary>The lowest version the partial version denotes, keeping any prerelease and metadata labels.</summary>
         public SemanticVersion LowerBound { get; } = lowerBound;
@@ -905,7 +825,6 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     {
         result = default;
 
-        value = value.Trim();
         if (value.IsEmpty)
         {
             return false;
@@ -988,16 +907,21 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
             return false;
         }
 
-        result = new NpmPartialVersion(major, minor, patch, hasWildcard, lowerBound);
+        result = new NpmPartialVersion(major, minor, patch, lowerBound);
         return true;
     }
 
     private static bool TryParseInt(ReadOnlySpan<char> value, out int result)
     {
+        // Like the components of a semantic version, those of a partial version cannot have a leading zero
+        if (value is ['0', _, ..])
+        {
+            result = 0;
+            return false;
+        }
+
         return int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out result);
     }
-
-    private static SpaceEnumerable SplitBySpace(ReadOnlySpan<char> value) => new(value);
 
     [StructLayout(LayoutKind.Auto)]
     private ref struct PartEnumerable
@@ -1030,43 +954,6 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
             {
                 Current = _remaining[..dotIndex];
                 _remaining = _remaining[(dotIndex + 1)..];
-            }
-
-            return true;
-        }
-    }
-
-    [StructLayout(LayoutKind.Auto)]
-    private ref struct SpaceEnumerable
-    {
-        private ReadOnlySpan<char> _remaining;
-
-        public SpaceEnumerable(ReadOnlySpan<char> value)
-        {
-            _remaining = value;
-        }
-
-        public readonly SpaceEnumerable GetEnumerator() => this;
-
-        public ReadOnlySpan<char> Current { get; private set; }
-
-        public bool MoveNext()
-        {
-            if (_remaining.IsEmpty)
-            {
-                return false;
-            }
-
-            var spaceIndex = _remaining.IndexOf(' ');
-            if (spaceIndex < 0)
-            {
-                Current = _remaining;
-                _remaining = [];
-            }
-            else
-            {
-                Current = _remaining[..spaceIndex];
-                _remaining = _remaining[(spaceIndex + 1)..];
             }
 
             return true;

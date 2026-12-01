@@ -91,5 +91,23 @@ internal sealed class SemanticVersionComparer : IComparer<SemanticVersion>, IEqu
         return Compare(x, y) == 0;
     }
 
-    public int GetHashCode(SemanticVersion? obj) => obj is null ? 0 : HashCode.Combine(obj.Major, obj.Minor, obj.Patch, obj.PrereleaseLabels.Count);
+    public int GetHashCode(SemanticVersion? obj)
+    {
+        if (obj is null)
+            return 0;
+
+        var hash = new HashCode();
+        hash.Add(obj.Major);
+        hash.Add(obj.Minor);
+        hash.Add(obj.Patch);
+
+        // The metadata is left out, as it does not take part in equality
+        var labels = obj.PrereleaseLabels;
+        for (var i = 0; i < labels.Count; i++)
+        {
+            hash.Add(labels[i], StringComparer.Ordinal);
+        }
+
+        return hash.ToHashCode();
+    }
 }

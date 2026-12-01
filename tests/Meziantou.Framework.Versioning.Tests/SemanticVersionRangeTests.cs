@@ -17,6 +17,10 @@ public class SemanticVersionRangeTests
         Assert.Equal("[1.0.0]", SemanticVersionRange.ParseNuGet("[1.0.0]").ToString());
         Assert.Equal("(, 2.0.0]", SemanticVersionRange.ParseNuGet("(,2.0.0]").ToString());
         Assert.False(SemanticVersionRange.TryParseNuGet("[1.0.0, 2.0.0", out _));
+
+        // The range without bounds is written as "*", which can be parsed back
+        Assert.Equal("*", SemanticVersionRange.ParseNuGet("(,)").ToString());
+        Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNuGet("*"));
         #endregion
     }
 
@@ -32,6 +36,8 @@ public class SemanticVersionRangeTests
         Assert.Equal("[0.2.3, 0.3.0)", SemanticVersionRange.ParseNpm("^0.2.3").ToString());
         Assert.Equal("[1.2.3, 1.3.0)", SemanticVersionRange.ParseNpm("~1.2.3").ToString());
         Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2.x").ToString());
+        Assert.Equal("[1.2.0, 1.3.0)", SemanticVersionRange.ParseNpm("1.2").ToString());
+        Assert.Equal("[1.3.0, )", SemanticVersionRange.ParseNpm("> 1.2").ToString());
         Assert.Equal("[1.0.0, 2.0.0]", SemanticVersionRange.ParseNpm("1.0.0 - 2.0.0").ToString());
         Assert.Equal("[1.0.0, 2.0.0)", SemanticVersionRange.ParseNpm(">=1.0.0 <2.0.0").ToString());
         Assert.Equal("[1.0.0]", SemanticVersionRange.ParseNpm("1.0.0").ToString());
@@ -340,7 +346,6 @@ public class SemanticVersionRangeTests
     [InlineData("1.0.0.0")] // Four-part version
     [InlineData("[1.0.0.0,)")]
     [InlineData("[1.0,)")] // Two-part version
-    [InlineData("*")] // Floating version
     [InlineData("1.*")]
     // NuGet's parser wants whitespace around an omitted bound; this one does not care.
     [InlineData("(,)")]
@@ -351,6 +356,34 @@ public class SemanticVersionRangeTests
         var reference = NuGet.Versioning.VersionRange.TryParse(input, out _);
 
         Assert.NotEqual(reference, mine);
+    }
+
+    [Theory]
+    [InlineData("*")]
+    [InlineData(" * ")]
+    [InlineData("(,)")]
+    [InlineData("1.0.0")]
+    [InlineData("[1.0.0]")]
+    [InlineData("(1.0.0,)")]
+    [InlineData("(,1.0.0]")]
+    [InlineData("[1.0.0-alpha,2.0.0+build)")]
+    public void ParseNuGet_ToString_RoundTrips(string input)
+    {
+        var range = SemanticVersionRange.ParseNuGet(input);
+
+        Assert.Equal(range, SemanticVersionRange.ParseNuGet(range.ToString()));
+        Assert.Equal(range, SemanticVersionRange.ParseNuGet(range.ToString().AsSpan()));
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("[*]")]
+    [InlineData("[*,)")]
+    [InlineData("**")]
+    [InlineData("*-*")]
+    public void TryParseNuGet_OtherWildcards_ReturnsFalse(string input)
+    {
+        Assert.False(SemanticVersionRange.TryParseNuGet(input, out _));
     }
 
     [Fact]
@@ -576,6 +609,63 @@ public class SemanticVersionRangeTests
     [InlineData("^0.x", "[0.0.0, 1.0.0)")]
     // Components after a wildcard are wildcards too: npm reads "1.x.2" as "1.x"
     [InlineData("1.x.2", "[1.0.0, 2.0.0)")]
+    // A partial version denotes all the versions that start with it
+    [InlineData("1", "[1.0.0, 2.0.0)")]
+    [InlineData("1.2", "[1.2.0, 1.3.0)")]
+    [InlineData("=1.2", "[1.2.0, 1.3.0)")]
+    [InlineData("v1.2", "[1.2.0, 1.3.0)")]
+    [InlineData("0", "[0.0.0, 1.0.0)")]
+    [InlineData(">1", "[2.0.0, )")]
+    [InlineData(">1.x", "[2.0.0, )")]
+    [InlineData(">1.2", "[1.3.0, )")]
+    [InlineData(">1.2.*", "[1.3.0, )")]
+    [InlineData(">=1", "[1.0.0, )")]
+    [InlineData(">=1.x", "[1.0.0, )")]
+    [InlineData(">=1.2.X", "[1.2.0, )")]
+    [InlineData("<2", "(, 2.0.0)")]
+    [InlineData("<1.2", "(, 1.2.0)")]
+    [InlineData("<1.2.x", "(, 1.2.0)")]
+    [InlineData("<=1", "(, 2.0.0)")]
+    [InlineData("<=1.2", "(, 1.3.0)")]
+    [InlineData("<=1.2.x", "(, 1.3.0)")]
+    [InlineData(">=1.2 <3", "[1.2.0, 3.0.0)")]
+    // A wildcard endpoint of a hyphen range is not a bound
+    [InlineData("* - 2.0.0", "(, 2.0.0]")]
+    [InlineData("x.x - 2", "(, 3.0.0)")]
+    [InlineData("1.0.0 - *", "[1.0.0, )")]
+    [InlineData("1.0.0-alpha - x", "[1.0.0-alpha, )")]
+    [InlineData("1.x - 2.x", "[1.0.0, 3.0.0)")]
+    [InlineData("* - *", "*")]
+    // No version is greater than or less than every version
+    [InlineData(">*", "(, 0.0.0-0)")]
+    [InlineData("<*", "(, 0.0.0-0)")]
+    [InlineData("<x.1", "(, 0.0.0-0)")]
+    // Whitespace around the comparators
+    [InlineData(">= 1.0.0", "[1.0.0, )")]
+    [InlineData(">\t1.0.0", "(1.0.0, )")]
+    [InlineData("=  1.0.0", "[1.0.0]")]
+    [InlineData("<= 1.0.0", "(, 1.0.0]")]
+    [InlineData("~ 1.2.3", "[1.2.3, 1.3.0)")]
+    [InlineData("^\n1.2.3", "[1.2.3, 2.0.0)")]
+    [InlineData(">=1.0.0\t<2.0.0", "[1.0.0, 2.0.0)")]
+    [InlineData(">= 1.0.0 \r\n < 2.0.0", "[1.0.0, 2.0.0)")]
+    [InlineData(">=1.0.0\uFEFF<2.0.0", "[1.0.0, 2.0.0)")]
+    [InlineData("\t>=1.0.0\u00A0", "[1.0.0, )")]
+    [InlineData("1.0.0\t-\n2.0.0", "[1.0.0, 2.0.0]")]
+    [InlineData("1.0.0  -  2.0.0", "[1.0.0, 2.0.0]")]
+    // int.MaxValue is valid in a component that is not incremented
+    [InlineData("~1.2.2147483647", "[1.2.2147483647, 1.3.0)")]
+    [InlineData("~2147483647.0.0", "[2147483647.0.0, 2147483647.1.0)")]
+    [InlineData("~2147483647.1.2", "[2147483647.1.2, 2147483647.2.0)")]
+    [InlineData("^1.2147483647.3", "[1.2147483647.3, 2.0.0)")]
+    [InlineData("^1.2.2147483647", "[1.2.2147483647, 2.0.0)")]
+    [InlineData("^0.1.2147483647", "[0.1.2147483647, 0.2.0)")]
+    [InlineData("^0.0.2147483646", "[0.0.2147483646, 0.0.2147483647)")]
+    [InlineData("2147483647.1.x", "[2147483647.1.0, 2147483647.2.0)")]
+    [InlineData("2147483647.2147483647.2147483647", "[2147483647.2147483647.2147483647]")]
+    [InlineData(">=2147483647.x", "[2147483647.0.0, )")]
+    [InlineData("<2147483647", "(, 2147483647.0.0)")]
+    [InlineData("1.0.0 - 2147483647.1", "[1.0.0, 2147483647.2.0)")]
     public void ParseNpm_ProducesRange(string input, string expected)
     {
         Assert.Equal(expected, SemanticVersionRange.ParseNpm(input).ToString());
@@ -590,6 +680,7 @@ public class SemanticVersionRangeTests
     [InlineData(">=1.5.0 ^1.0.0", "^1.0.0 >=1.5.0")]
     [InlineData(">=1.2.0 1.x", "1.x >=1.2.0")]
     [InlineData(">=2.0.0 x.x", "x.x >=2.0.0")]
+    [InlineData("<* >=1.0.0", ">=1.0.0 <*")]
     public void ParseNpm_ConstraintOrder_DoesNotChangeTheRange(string one, string other)
     {
         Assert.Equal(SemanticVersionRange.ParseNpm(one), SemanticVersionRange.ParseNpm(other));
@@ -629,6 +720,16 @@ public class SemanticVersionRangeTests
     [InlineData("*.*")]
     [InlineData("x")]
     [InlineData("*")]
+    [InlineData("")]
+    [InlineData(" \t")]
+    [InlineData("~*")]
+    [InlineData("^*")]
+    [InlineData("~ x")]
+    [InlineData("^x.1")]
+    [InlineData("=*")]
+    [InlineData(">=*")]
+    [InlineData("<=*")]
+    [InlineData("* x")]
     public void ParseNpm_WildcardMajor_MatchesEveryVersion(string input)
     {
         Assert.Equal(SemanticVersionRange.All, SemanticVersionRange.ParseNpm(input));
@@ -654,7 +755,6 @@ public class SemanticVersionRangeTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("invalid")]
     [InlineData(">")]
     [InlineData(">=")]
@@ -666,12 +766,38 @@ public class SemanticVersionRangeTests
     [InlineData("~1..2")]
     [InlineData("1.2-beta")] // A label needs a complete major.minor.patch
     [InlineData("^1.x-beta")]
-    [InlineData(">=1.x")] // A wildcard carries no meaning next to a comparison operator
+    [InlineData("1.x-beta")]
+    [InlineData(">=1.2-beta")]
+    [InlineData("~")] // An operator needs a version
+    [InlineData("^ ")]
+    [InlineData(">=1.0.0 <")]
+    [InlineData("> >=1.0.0")]
+    [InlineData("- 1.0.0")]
+    [InlineData("1.0.0 -")]
+    [InlineData("1.0.0 - 2.0.0 - 3.0.0")]
+    [InlineData("1.0.0 - 2.0.0 <3.0.0")]
+    [InlineData("1.0.0 - ")]
+    [InlineData(">=1.0.0\u0085<2.0.0")] // Not a whitespace character in JavaScript
+    [InlineData("~01.2.3")] // A component cannot have a leading zero
+    [InlineData("^1.02")]
+    [InlineData("1.02.x")]
+    [InlineData("1.x.02")]
+    [InlineData("01")]
+    [InlineData("00")]
+    [InlineData(">=1.00")]
+    [InlineData("1.0.0 - 01.2.3")]
+    [InlineData("01.0.0 - 1.2.3")]
     // An upper bound of "component + 1" would overflow into a negative version
     [InlineData("^2147483647.0.0")]
-    [InlineData("~2147483647.0.0")]
+    [InlineData("~2147483647")]
     [InlineData("2147483647.x")]
     [InlineData("^0.0.2147483647")]
+    [InlineData("^0.2147483647.0")]
+    [InlineData("~1.2147483647.0")]
+    [InlineData("1.2147483647")]
+    [InlineData(">2147483647")]
+    [InlineData("<=2147483647.x")]
+    [InlineData("<=1.2147483647")]
     [InlineData("1.0.0 - 2147483647")]
     public void ParseNpm_InvalidFormats_ThrowsFormatException(string input)
     {

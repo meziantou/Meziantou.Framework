@@ -22,7 +22,7 @@ public static partial class VersioningFuzzTargets
     private static readonly string[] Tokens =
     [
         "0", "1", "9", "10", "2147483647", "2147483648", "99999999999", ".", "-", "+", "v", "V", "alpha", "beta", "rc", "0.0.0", "1.0.0", "1.2.3",
-        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n",
+        "-0", "-00", "-a", "--", "+build", "+001", "x", "X", "*", "~", "^", ">", ">=", "<", "<=", "=", " - ", " ", "[", "]", "(", ")", ",", "||", "\t", "\n", "01", "*.*", "1.x", "~*", "^*", ">= ", "\t<", "* - ", " - *", "0.0.0-0", "\uFEFF", "\u0085",
         "\u00A0", "\u0660", "\uFF11",
     ];
 
@@ -132,7 +132,8 @@ public static partial class VersioningFuzzTargets
     /// <summary>
     /// Parses a NuGet or npm range (the first byte selects the syntax) with every overload. A range formats back to an equal
     /// range, writing its bounds as npm comparators gives an equal range, it is satisfied exactly by the versions between its
-    /// bounds, and an npm range is satisfied by the versions that satisfy each of its space-separated comparators.
+    /// bounds, and an npm range is satisfied by the versions that satisfy each of its whitespace-separated comparators. An npm range is accepted exactly when
+    /// a reference implementation of node-semver's grammar accepts it, with the same bounds.
     /// </summary>
     private static void Range(ReadOnlySpan<byte> data)
     {
@@ -141,6 +142,15 @@ public static partial class VersioningFuzzTargets
         var versions = ReadVersions(data);
 
         var range = syntax is RangeSyntaxNpm ? ParseNpmRange(text) : ParseNuGetRange(text);
+        if (syntax is RangeSyntaxNpm)
+        {
+            var expected = ReferenceParseNpm(text);
+            FuzzAssert.Equal(expected, range, $"ParseNpm disagrees with the reference implementation on {FuzzAssert.Format(text)}");
+
+            var normalized = NpmWhiteSpaceRegex().Replace(text, "\t");
+            FuzzAssert.Equal(range, ParseNpmRange(normalized), $"The kind of whitespace changes the meaning of {FuzzAssert.Format(text)}");
+        }
+
         if (range is null)
             return;
 
@@ -154,17 +164,13 @@ public static partial class VersioningFuzzTargets
             FuzzAssert.Equal(IsBetweenBounds(range, version), range.Satisfies(version), $"{range} does not satisfy {version} as its bounds say");
         }
 
-        // npm comparators separated by spaces are ANDed (a hyphen range is a single comparator set)
-        if (syntax is RangeSyntaxNpm && !text.Contains(" - ", StringComparison.Ordinal))
+        // npm comparators separated by whitespace are ANDed (a hyphen range is a single comparator set)
+        if (syntax is RangeSyntaxNpm && !NpmHyphenRegex().IsMatch(text))
         {
             var parts = new List<SemanticVersionRange>();
-            foreach (var part in text.AsSpan().Trim().ToString().Split(' '))
+            foreach (Match match in NpmComparatorTokenRegex().Matches(text))
             {
-                var trimmed = part.Trim();
-                if (trimmed.Length == 0)
-                    continue;
-
-                FuzzAssert.True(SemanticVersionRange.TryParseNpm(trimmed, out var partRange), $"The comparator {FuzzAssert.Format(trimmed)} of a valid range does not parse alone");
+                FuzzAssert.True(SemanticVersionRange.TryParseNpm(match.Value, out var partRange), $"The comparator {FuzzAssert.Format(match.Value)} of a valid range does not parse alone");
                 parts.Add(partRange);
             }
 
@@ -173,6 +179,123 @@ public static partial class VersioningFuzzTargets
                 var expected = parts.TrueForAll(part => part.Satisfies(version));
                 FuzzAssert.Equal(expected, range.Satisfies(version), $"{range} and the intersection of its comparators disagree on {version}");
             }
+        }
+    }
+
+    // node-semver's Range, without unions and with bounds that exclude no prerelease. Comparators are desugared into
+    // bounds on complete versions, whose intersection is computed with a sort.
+    private static SemanticVersionRange? ReferenceParseNpm(string text)
+    {
+        var lower = new List<(SemanticVersion Version, bool IsInclusive)>();
+        var upper = new List<(SemanticVersion Version, bool IsInclusive)>();
+
+        var match = NpmHyphenRangeRegex().Match(text);
+        if (match.Success)
+        {
+            if (!AddComparator(">=", match.Groups["left"].Value) || !AddComparator("<=", match.Groups["right"].Value))
+                return null;
+        }
+        else
+        {
+            match = NpmComparatorSetRegex().Match(text);
+            if (!match.Success)
+                return null;
+
+            for (var i = 0; i < match.Groups["version"].Captures.Count; i++)
+            {
+                if (!AddComparator(match.Groups["op"].Captures[i].Value, match.Groups["version"].Captures[i].Value))
+                    return null;
+            }
+        }
+
+        // The tightest bound comes first: of two equal bounds, the exclusive one. Equal bounds that differ by their metadata
+        // are equal, so which one is kept does not matter.
+        var (min, isMinInclusive) = lower.OrderByDescending(bound => bound.Version).ThenBy(bound => bound.IsInclusive).FirstOrDefault();
+        var (max, isMaxInclusive) = upper.OrderBy(bound => bound.Version).ThenBy(bound => bound.IsInclusive).FirstOrDefault();
+        return new SemanticVersionRange(min, max, isMinInclusive, isMaxInclusive);
+
+        bool AddComparator(string op, string value)
+        {
+            var core = NpmVersionCoreRegex().Match(value);
+            var components = new List<long>();
+            foreach (var component in core.Value.TrimStart('v', 'V').Split('.'))
+            {
+                if (component is "x" or "X" or "*")
+                    break;
+
+                if (!FitsInt32(component))
+                    return false;
+
+                components.Add(long.Parse(component, CultureInfo.InvariantCulture));
+            }
+
+            // The parser reads the components after a wildcard even though it ignores them
+            if (core.Value.TrimStart('v', 'V').Split('.').Any(component => component is not ("x" or "X" or "*") && !FitsInt32(component)))
+                return false;
+
+            if (components.Count == 0)
+            {
+                if (op is ">" or "<")
+                {
+                    upper.Add((new SemanticVersion(0, 0, 0, "0"), false));
+                }
+
+                return true;
+            }
+
+            if (components.Count < 3 && core.Length != value.Length)
+                return false;
+
+            var version = components.Count == 3
+                ? SemanticVersion.Parse(value)
+                : new SemanticVersion((int)components[0], components.Count > 1 ? (int)components[1] : 0, 0);
+
+            // The index of the component to increment to get the first version that is not matched
+            int? incrementedIndex = op switch
+            {
+                "^" => components.FindIndex(component => component != 0) is var index and >= 0 ? index : components.Count - 1,
+                "~" => Math.Min(components.Count - 1, 1),
+                "" or "=" or ">" or "<=" when components.Count < 3 => components.Count - 1,
+                _ => null,
+            };
+
+            SemanticVersion? next = null;
+            if (incrementedIndex is { } i)
+            {
+                if (components[i] == int.MaxValue)
+                    return false;
+
+                var parts = new int[3];
+                for (var j = 0; j < i; j++)
+                {
+                    parts[j] = (int)components[j];
+                }
+
+                parts[i] = (int)components[i] + 1;
+                next = new SemanticVersion(parts[0], parts[1], parts[2]);
+            }
+
+            switch (op)
+            {
+                case ">":
+                    lower.Add((next ?? version, next is not null));
+                    break;
+                case ">=":
+                    lower.Add((version, true));
+                    break;
+                case "<":
+                    upper.Add((version, false));
+                    break;
+                case "<=":
+                    upper.Add((next ?? version, next is null));
+                    break;
+                default:
+                    lower.Add((version, true));
+                    upper.Add((next ?? version, next is null));
+                    break;
+            }
+
+            return true;
         }
     }
 
@@ -193,7 +316,8 @@ public static partial class VersioningFuzzTargets
         if (range.MinVersion is null && range.MaxVersion is null)
         {
             FuzzAssert.Equal("*", text, "The range without bounds does not format as '*'");
-            FuzzAssert.Equal(SemanticVersionRange.All, ParseNpmRange(text), "'*' does not parse back to All");
+            FuzzAssert.Equal(SemanticVersionRange.All, ParseNpmRange(text), "'*' does not parse back to All as an npm range");
+            FuzzAssert.Equal(SemanticVersionRange.All, ParseNuGetRange(text), "'*' does not parse back to All as a NuGet range");
         }
         else
         {
@@ -603,6 +727,31 @@ public static partial class VersioningFuzzTargets
     // https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string, with ASCII digits
     [GeneratedRegex(@"^(?<major>0|[1-9][0-9]*)\.(?<minor>0|[1-9][0-9]*)\.(?<patch>0|[1-9][0-9]*)(?:-(?<pre>(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+(?<build>[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex SemVerRegex();
+
+    // The whitespace of JavaScript regular expressions
+    private const string NpmWhiteSpace = @"[\t-\r\p{Zs}\u2028\u2029\uFEFF]";
+
+    // node-semver's XRANGEPLAIN, without its leading whitespace and equal signs, and whose labels need three components
+    // without a wildcard
+    private const string NpmVersion = @"(?:[vV]?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?|[vV]?(?:(?:0|[1-9][0-9]*)|[xX*])(?:\.(?:(?:0|[1-9][0-9]*)|[xX*])){0,2})";
+
+    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?<left>" + NpmVersion + @")" + NpmWhiteSpace + @"+-" + NpmWhiteSpace + @"+(?<right>" + NpmVersion + @")" + NpmWhiteSpace + @"*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmHyphenRangeRegex();
+
+    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?:(?<op>[<>]=?|[=~^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmComparatorSetRegex();
+
+    [GeneratedRegex(@"(?:(?:[<>]=?|[=~^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmComparatorTokenRegex();
+
+    [GeneratedRegex(NpmWhiteSpace + @"-" + NpmWhiteSpace, RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmHyphenRegex();
+
+    [GeneratedRegex(NpmWhiteSpace + "+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmWhiteSpaceRegex();
+
+    [GeneratedRegex(@"^[^-+]*", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex NpmVersionCoreRegex();
 
     [GeneratedRegex(@"(?<![@$])""(?<value>(?:[^""\\\r\n]|\\.)*)""", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex StringLiteralRegex();

@@ -421,4 +421,26 @@ public class SemanticVersionTests
         Assert.True(semanticVersion.NextMinorVersion() > semanticVersion);
         Assert.True(semanticVersion.NextMajorVersion() > semanticVersion);
     }
+
+    [Fact]
+    public void GetHashCode_DependsOnPrereleaseLabels()
+    {
+        var hashCodes = Enumerable.Range(0, 100)
+            .Select(i => SemanticVersion.Parse(string.Create(CultureInfo.InvariantCulture, $"1.0.0-alpha{i}")).GetHashCode())
+            .Distinct()
+            .Count();
+
+        // Two hash codes can collide by chance, but not most of them
+        Assert.True(hashCodes > 90);
+    }
+
+    [Fact]
+    public void GetHashCode_EqualVersions_IgnoresMetadata()
+    {
+        var parsed = SemanticVersion.Parse("1.0.0-alpha.1+linux");
+        var created = new SemanticVersion(1, 0, 0, ["alpha", "1"], ["windows"]);
+
+        Assert.Equal(parsed, created);
+        Assert.Equal(parsed.GetHashCode(), created.GetHashCode());
+    }
 }

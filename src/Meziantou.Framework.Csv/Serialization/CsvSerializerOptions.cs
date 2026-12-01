@@ -69,6 +69,10 @@ public sealed class CsvSerializerOptions
     public CsvTrimOptions Trim { get; init; }
 
     /// <summary>Gets the character that starts a comment line, or <see langword="null"/> when the data has no comments. Default is <see langword="null"/>.</summary>
+    /// <remarks>
+    /// The comment lines are skipped when reading data. When writing data, the first value of a row that starts with this character is quoted, so that the row
+    /// does not read back as a comment. See <see cref="CsvWriterOptions.CommentCharacter"/>.
+    /// </remarks>
     public char? CommentCharacter { get; init; }
 
     /// <summary>Gets when values are quoted. Default is <see cref="CsvQuoteMode.AsNeeded"/>.</summary>
@@ -133,7 +137,16 @@ public sealed class CsvSerializerOptions
     public bool IncludeFields { get; init; }
 
     /// <summary>Gets the converters used before the built-in converters. Default is an empty list.</summary>
-    public IReadOnlyList<CsvConverter> Converters { get; init; } = [];
+    /// <remarks>The list is copied when the property is set: changing the original list later does not change the options.</remarks>
+    public IReadOnlyList<CsvConverter> Converters
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = Array.AsReadOnly<CsvConverter>([.. value]);
+        }
+    } = Array.AsReadOnly<CsvConverter>([]);
 
     /// <summary>Gets the resolver of the metadata of the types, such as a generated <see cref="CsvSerializerContext"/>. Default is <see langword="null"/>: the metadata is created with reflection.</summary>
     public ICsvTypeInfoResolver? TypeInfoResolver { get; init; }
@@ -202,6 +215,7 @@ public sealed class CsvSerializerOptions
         Separator = Separator,
         Quote = Quote,
         NewLine = NewLine,
+        CommentCharacter = CommentCharacter,
         QuoteMode = QuoteMode,
         EscapeFormulas = EscapeFormulas,
         FormatProvider = FormatProvider,
@@ -279,7 +293,7 @@ public sealed class CsvSerializerOptions
                 ?? throw new InvalidOperationException($"The converter factory '{factory.GetType()}' returned null for '{typeof(T)}'.");
         }
 
-        converter ??= defaultConverter ?? CsvDefaultConverters.Get<T>();
+        converter ??= (defaultConverter ?? CsvDefaultConverters.Get<T>())?.Resolve(this, memberName);
         if (converter is null)
             throw new NotSupportedException($"No converter converts '{typeof(T)}'{(memberName is null ? "" : $" ({memberName})")}. Add a converter to CsvSerializerOptions.Converters or use CsvConverterAttribute.");
 

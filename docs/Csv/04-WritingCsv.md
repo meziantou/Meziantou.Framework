@@ -77,6 +77,29 @@ With [CsvQuoteMode.Never](cref:Meziantou.Framework.Csv.CsvQuoteMode.Never), or w
 not read back as it was written. A row with a single empty value is written as `""` so that it does not read back as an
 empty line.
 
+## Comments
+
+The writer does not write comments, but a reader that skips them (see
+[Comments and empty lines](03-ReadingCsv.md#comments-and-empty-lines)) also skips a row whose first value starts with the
+comment character. Set [CommentCharacter](cref:Meziantou.Framework.Csv.CsvWriterOptions.CommentCharacter) to quote such a value:
+
+<!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvWriterTests.cs;region=CsvWriter_CommentCharacter;format=md-fenced-code-block;dedent=true -->
+```csharp
+var output = new StringBuilder();
+using (var writer = CsvWriter.Create(output, new CsvWriterOptions { CommentCharacter = '#', NewLine = "\n" }))
+{
+    writer.WriteRow("#1", "#2"); // Only the first value of a row can start a comment
+    writer.WriteRow("3", "#4");
+}
+
+Assert.Equal("\"#1\",#2\n3,#4\n", output.ToString());
+```
+<!-- endref -->
+
+With [CsvQuoteMode.Never](cref:Meziantou.Framework.Csv.CsvQuoteMode.Never), or when [Quote](cref:Meziantou.Framework.Csv.CsvWriterOptions.Quote) is `null`, writing such a value as the first one of a row throws a
+[CsvException](cref:Meziantou.Framework.Csv.CsvException) instead, and the row is not started. The comment character must differ from the separator and from the
+quote character.
+
 ## Separators
 
 [Separator](cref:Meziantou.Framework.Csv.CsvWriterOptions.Separator) is `,` by default. Formatting with the invariant culture keeps the decimal separator distinct from a `,` or
@@ -134,6 +157,9 @@ Assert.Equal("'''=1','''+a''b',plain\n", output.ToString());
 ```
 <!-- endref -->
 
+When the separator is the single quote, or when [NewLine](cref:Meziantou.Framework.Csv.CsvWriterOptions.NewLine) contains one, the prefix would end the value. An escaped
+value is then always quoted, and the writer rejects the options when the values cannot be quoted.
+
 ## Buffering and asynchronous writing
 
 The writer keeps the data in a buffer of [BufferSize](cref:Meziantou.Framework.Csv.CsvWriterOptions.BufferSize) characters or bytes. [EndRow](cref:Meziantou.Framework.Csv.CsvWriter.EndRow) sends the buffer to the
@@ -156,6 +182,9 @@ await using (var writer = Utf8CsvWriter.Create(stream, leaveOpen: true))
 Assert.HasCount(1000, Encoding.UTF8.GetString(stream.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
 ```
 <!-- endref -->
+
+The asynchronous methods observe the cancellation even when the row fits in the buffer. When the token is canceled,
+[EndRowAsync](cref:Meziantou.Framework.Csv.CsvWriter.EndRowAsync) does not end the row, and [WriteRowAsync](cref:Meziantou.Framework.Csv.CsvWriter.WriteRowAsync) writes none of its values.
 
 Call [Flush](cref:Meziantou.Framework.Csv.CsvWriter.Flush) or [FlushAsync](cref:Meziantou.Framework.Csv.CsvWriter.FlushAsync), or dispose the writer, to send the rest of the data.
 

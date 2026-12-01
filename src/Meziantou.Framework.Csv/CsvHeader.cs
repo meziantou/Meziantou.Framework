@@ -32,7 +32,8 @@ public sealed class CsvHeader
     }
 
     /// <summary>Gets the names of the columns, in order.</summary>
-    public IReadOnlyList<string> ColumnNames => _columnNames;
+    [field: MaybeNull]
+    public IReadOnlyList<string> ColumnNames => field ??= Array.AsReadOnly(_columnNames);
 
     /// <summary>Gets the number of columns of the header row.</summary>
     public int ColumnCount => _columnNames.Length;

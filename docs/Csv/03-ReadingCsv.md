@@ -26,7 +26,8 @@ Assert.Equal(["Alice is 30 years old", "Bob is 25 years old"], lines);
 <!-- endref -->
 
 [ReadAsync](cref:Meziantou.Framework.Csv.CsvReader.ReadAsync) reads the next record asynchronously, for readers over files and network streams. It only waits when the
-buffer of the reader has no complete record left. The reader can also be enumerated with `foreach`.
+buffer of the reader has no complete record left. The reader can also be enumerated with `foreach`. Disposing the reader
+disposes its stream or its text reader, asynchronously with `await using`, unless `leaveOpen` is `true`.
 
 To read UTF-8 data from a file, a `Stream` or bytes, prefer [Utf8CsvReader](cref:Meziantou.Framework.Csv.Utf8CsvReader): it has the same options and members, and it
 does not decode the values you do not read. See [UTF-8 data](#utf-8-data).
@@ -197,7 +198,8 @@ Assert.Equal(["Alice", "Charlie"], names);
 ```
 <!-- endref -->
 
-A comment character in the middle of a line, or at the start of a line inside a quoted value, is part of the data.
+A comment character in the middle of a line, or at the start of a line inside a quoted value, is part of the data. To
+write data that such a reader reads back, set [the same character on the writer](04-WritingCsv.md#comments).
 
 ## Separators and quotes
 

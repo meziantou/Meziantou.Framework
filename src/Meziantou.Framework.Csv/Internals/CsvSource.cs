@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Csv.Internals;
 
-internal abstract class CsvSource<T> : IDisposable
+internal abstract class CsvSource<T> : IDisposable, IAsyncDisposable
     where T : unmanaged
 {
     public abstract int Read(Span<T> buffer);
@@ -8,4 +8,6 @@ internal abstract class CsvSource<T> : IDisposable
     public abstract ValueTask<int> ReadAsync(Memory<T> buffer, CancellationToken cancellationToken);
 
     public abstract void Dispose();
+
+    public abstract ValueTask DisposeAsync();
 }

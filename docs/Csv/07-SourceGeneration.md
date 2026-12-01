@@ -83,9 +83,9 @@ reflection.
 | MFCSV001 | Error | The context, or a type that contains it, is not `partial`. |
 | MFCSV002 | Error | A class with [CsvSerializableAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute) does not derive from [CsvSerializerContext](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerContext). |
 | MFCSV003 | Error | The context is generic, or is declared in a generic type. |
-| MFCSV004 | Error | The type cannot be serialized: it is abstract, an interface or an open generic type, it is not accessible from the context, or it has no usable constructor. |
+| MFCSV004 | Error | The type cannot be serialized: it is abstract, an interface or an open generic type, it is not accessible from the context, it has no usable constructor, or the parameters of its constructor match its members ambiguously. |
 | MFCSV005 | Error | The type of a [CsvConverterAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvConverterAttribute) is not a converter with a public parameterless constructor. |
 | MFCSV006 | Error | A member cannot be serialized: its type is not accessible from the context, or it needs an `UnsafeAccessor` on a generic type. |
 | MFCSV007 | Warning | Two members have the same column name: their columns are told apart by their order only. |
 | MFCSV008 | Error | Two types of the context have the same property name: set [TypeInfoPropertyName](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute.TypeInfoPropertyName). |
-| MFCSV009 | Error | The name of the property of a type is not an identifier, or is the name of the context or of a member the generator adds to it, such as `Default`: set [TypeInfoPropertyName](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute.TypeInfoPropertyName). |
+| MFCSV009 | Error | The name of the property of a type is not an identifier, or is the name of the context, of a member the generator adds to it, such as `Default`, or of another member of the context: set [TypeInfoPropertyName](cref:Meziantou.Framework.Csv.Serialization.CsvSerializableAttribute.TypeInfoPropertyName). |

@@ -5,8 +5,14 @@ namespace Meziantou.Framework.Csv.Serialization.Converters;
 
 internal sealed class ByteArrayCsvConverter : CsvConverter<byte[]?>
 {
+    // An empty value is an empty array, as the Base64 text of no byte, not null
+    public override bool HandleNull => true;
+
     public override byte[] Read(ReadOnlySpan<char> value, CsvConverterContext context)
     {
+        if (value.IsEmpty)
+            return [];
+
         var result = new byte[Base64.GetMaxDecodedFromUtf8Length(value.Length)];
         if (!Convert.TryFromBase64Chars(value, result, out var written))
             throw new FormatException("The value is not valid Base64.");
@@ -16,6 +22,9 @@ internal sealed class ByteArrayCsvConverter : CsvConverter<byte[]?>
 
     public override byte[] Read(ReadOnlySpan<byte> utf8Value, CsvConverterContext context)
     {
+        if (utf8Value.IsEmpty)
+            return [];
+
         var result = new byte[Base64.GetMaxDecodedFromUtf8Length(utf8Value.Length)];
         if (Base64.DecodeFromUtf8(utf8Value, result, out _, out var written) is not OperationStatus.Done)
             throw new FormatException("The value is not valid Base64.");

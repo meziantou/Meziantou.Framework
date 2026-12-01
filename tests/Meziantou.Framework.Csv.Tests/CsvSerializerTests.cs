@@ -593,7 +593,7 @@ public class CsvSerializerTests
     public void BuiltInTypes()
     {
         var value = AllTypes.CreateSample();
-        var empty = new AllTypes { String = "" }; // An empty value is read as an empty string
+        var empty = new AllTypes { String = "", Bytes = [] }; // An empty value is read as an empty string or an empty array
         var csv = CsvSerializer.Serialize([value, empty]);
         var result = CsvSerializer.Deserialize<AllTypes>(csv);
         Assert.Equal(value.Describe(), result[0].Describe());
@@ -1789,6 +1789,142 @@ public class CsvSerializerTests
     }
 
     [Fact]
+    public void EmptyByteArray()
+    {
+        // An empty value is an empty array, as an empty string. A null array is also written as an empty value.
+        var csv = CsvSerializer.Serialize([new AllTypes { Bytes = [] }, new AllTypes { Bytes = null }, new AllTypes { Bytes = [1] }]);
+        foreach (var items in (List<AllTypes>[])[CsvSerializer.Deserialize<AllTypes>(csv), CsvSerializer.Deserialize<AllTypes>(Encoding.UTF8.GetBytes(csv)), CsvSerializer.Deserialize(csv, TestCsvContext.Default.AllTypes), CsvSerializer.Deserialize(Encoding.UTF8.GetBytes(csv), TestCsvContext.Default.AllTypes)])
+        {
+            Assert.HasCount(3, items);
+            Assert.Equal([], items[0].Bytes!);
+            Assert.Equal([], items[1].Bytes!);
+            Assert.Equal((byte[])[1], items[2].Bytes!);
+        }
+
+        // Without the column, the member keeps its value
+        Assert.Null(Assert.Single(CsvSerializer.Deserialize<AllTypes>("String\na")).Bytes);
+    }
+
+    [Fact]
+    public void CommentCharacter()
+    {
+        var options = new CsvSerializerOptions { CommentCharacter = '#' };
+        Person[] people = [new() { Name = "#not a comment" }, new() { Name = "ok" }];
+        var csv = CsvSerializer.Serialize(people, options);
+        Assert.Equal("Name,Age,BirthDate\r\n\"#not a comment\",0,\r\nok,0,\r\n", csv);
+        Assert.Equal(["#not a comment", "ok"], CsvSerializer.Deserialize<Person>(csv, options).Select(p => p.Name));
+        Assert.Equal(Encoding.UTF8.GetBytes(csv), CsvSerializer.SerializeToUtf8Bytes(people, options));
+
+        // The header row
+        var headerOptions = new CsvSerializerOptions { CommentCharacter = 'N', QuoteMode = CsvQuoteMode.AsNeeded };
+        csv = CsvSerializer.Serialize(people, headerOptions);
+        Assert.Equal("\"Name\",Age,BirthDate\r\n#not a comment,0,\r\nok,0,\r\n", csv);
+        Assert.Equal(["#not a comment", "ok"], CsvSerializer.Deserialize<Person>(csv, headerOptions).Select(p => p.Name));
+        Assert.Equal(Encoding.UTF8.GetBytes(csv), CsvSerializer.SerializeToUtf8Bytes(people, headerOptions));
+
+        // A value that is not text
+        var numberOptions = new CsvSerializerOptions { CommentCharacter = '-', HasHeaderRow = false };
+        csv = CsvSerializer.Serialize([new NumberModel { Value = -1 }, new NumberModel { Value = 1 }], numberOptions);
+        Assert.Equal("\"-1\"\r\n1\r\n", csv);
+        Assert.Equal([-1, 1], CsvSerializer.Deserialize<NumberModel>(csv, numberOptions).Select(n => n.Value));
+
+        // The data is not lost silently when values cannot be quoted
+        foreach (var invalid in (CsvSerializerOptions[])[new() { CommentCharacter = '#', Quote = null }, new() { CommentCharacter = '#', QuoteMode = CsvQuoteMode.Never }])
+        {
+            Assert.Throws<CsvException>(() => CsvSerializer.Serialize(people, invalid));
+            Assert.Throws<CsvException>(() => CsvSerializer.SerializeToUtf8Bytes(people, invalid));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SerializeAsync_Canceled(bool asyncEnumerable)
+    {
+        var options = new CsvSerializerOptions();
+        foreach (var utf8 in (bool[])[false, true])
+        {
+            // Canceled while the records are enumerated
+            using var cts = new CancellationTokenSource();
+            var enumerated = 0;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SerializeAsync(Rows(cts), utf8, cts.Token));
+            Assert.Equal(2, enumerated);
+
+            // Already canceled
+            enumerated = 0;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SerializeAsync(Rows(cts), utf8, cts.Token));
+            Assert.Equal(0, enumerated);
+
+            IEnumerable<Person> Rows(CancellationTokenSource source)
+            {
+                for (var i = 0; i < 100; i++)
+                {
+                    enumerated++;
+                    yield return new Person { Age = i };
+                    if (i == 0)
+                    {
+                        source.Cancel();
+                    }
+                }
+            }
+        }
+
+        async Task SerializeAsync(IEnumerable<Person> rows, bool utf8, CancellationToken cancellationToken)
+        {
+            if (utf8)
+            {
+                using var stream = new MemoryStream();
+                await (asyncEnumerable ? CsvSerializer.SerializeAsync(stream, IgnoreToken(rows), options, cancellationToken) : CsvSerializer.SerializeAsync(stream, rows, options, cancellationToken));
+            }
+            else
+            {
+                using var writer = new StringWriter();
+                await (asyncEnumerable ? CsvSerializer.SerializeAsync(writer, IgnoreToken(rows), options, cancellationToken) : CsvSerializer.SerializeAsync(writer, rows, options, cancellationToken));
+            }
+        }
+
+        static async IAsyncEnumerable<Person> IgnoreToken(IEnumerable<Person> rows)
+        {
+            await Task.Yield();
+            foreach (var row in rows)
+            {
+                yield return row;
+            }
+        }
+    }
+
+    [Fact]
+    public void Options_ConvertersAreCopied()
+    {
+        var converters = new List<CsvConverter> { new PointConverter() };
+        var options = new CsvSerializerOptions { Converters = converters };
+        var copy = new CsvSerializerOptions(options);
+        converters.Clear();
+        foreach (var current in (CsvSerializerOptions[])[options, copy])
+        {
+            Assert.Single(current.Converters);
+            Assert.Throws<NotSupportedException>(() => ((IList<CsvConverter>)current.Converters)[0] = new UpperCaseConverter());
+            Assert.Equal("Name,Start\r\n,1;2\r\n", CsvSerializer.Serialize([new Shape { Start = new Point(1, 2) }], current));
+        }
+
+        Assert.Empty(new CsvSerializerOptions().Converters);
+        Assert.Throws<ArgumentNullException>(() => new CsvSerializerOptions { Converters = null! });
+    }
+
+    [Fact]
+    public void TypeInfo_PropertiesAreReadOnly()
+    {
+        foreach (var options in (CsvSerializerOptions[])[new(), new() { HasHeaderRow = false }])
+        {
+            var typeInfo = options.GetTypeInfo<Person>();
+            Assert.IsNotAssignableTo<CsvPropertyInfo[]>(typeInfo.Properties);
+            Assert.Throws<NotSupportedException>(() => ((IList<CsvPropertyInfo>)typeInfo.Properties)[0] = null!);
+            Assert.Equal(["Name", "Age", "BirthDate"], typeInfo.Properties.Select(p => p.Name));
+            Assert.EndsWith("a,1,\r\n", CsvSerializer.Serialize([new Person { Name = "a", Age = 1 }], typeInfo));
+        }
+    }
+
+    [Fact]
     public void Parallel()
     {
         #region CsvSerializer_Parallel
@@ -2436,4 +2572,9 @@ public sealed class AmbiguousConstructorModel
     }
 
     public int Value { get; }
+}
+
+public sealed class NumberModel
+{
+    public int Value { get; set; }
 }

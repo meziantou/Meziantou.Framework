@@ -33,6 +33,15 @@ public static partial class CsvFuzzTargets
 
     private static readonly char?[] WriterQuotes = ['"', '\'', null, (char)0xDC00];
 
+    // The characters of the dialects with comments: the comment character, the separator, the quote and the prefix of the formulas can be the same
+    private static readonly char[] CommentSeparators = [',', '\'', ';', '#'];
+
+    private static readonly char?[] CommentCharacters = ['#', '\'', '-', '1', '=', 'a', ',', null];
+
+    private static readonly char?[] CommentQuotes = ['"', '\'', null, '#'];
+
+    private static readonly string[] CommentEndOfLines = ["\n", "\r\n", "'\n", "|"];
+
     private static readonly string[] EndOfLines = ["\n", "\r\n", "\r", "\r\n"];
 
     private static readonly int[] VectorSizes = [0, 16, 32, 64];
@@ -59,6 +68,8 @@ public static partial class CsvFuzzTargets
         new("csv-duplicate-names", DuplicateNames) { Seeds = GetDuplicateNamesSeeds },
         new("csv-roundtrip", RoundTrip) { Seeds = GetRoundTripSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "=1+1"] },
         new("csv-writer", Writer) { Seeds = GetWriterSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "\t", "=1+1"] },
+        new("csv-writer-comment", WriterComment) { Seeds = GetWriterCommentSeeds, Dictionary = [.. Tokens, "#", "=", "+", "-", "@", "\t", "=1+1"] },
+        new("csv-serializer-metadata", SerializerMetadata) { Seeds = GetSerializerMetadataSeeds, Dictionary = [.. Tokens, "#", "A", "1"] },
         new("csv-serializer-roundtrip", SerializerRoundTrip) { Seeds = GetSerializerRoundTripSeeds, Dictionary = Tokens },
         new("csv-deserialize", Deserialize) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
         new("csv-deserialize-errors", DeserializeErrors) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
@@ -898,10 +909,242 @@ public static partial class CsvFuzzTargets
         FuzzAssert.Equal(FuzzAssert.Format(expected.ToString()), FuzzAssert.Format(text), "The writer does not write what the reference escaper writes");
     }
 
-    // Quotes a value that contains the separator, the quote, a line terminator or a character of the new line, an escaped formula when the quote is
-    // the apostrophe of its prefix, or every value with Always; doubles the quotes, the prefix included; prefixes an escaped formula with an
-    // apostrophe; and quotes a row that has a single empty value, which would read as an empty line
-    private static void WriteReferenceRow(StringBuilder output, string[] row, CsvWriterOptions options)
+    /// <summary>
+    /// <c>dialect, options, rows</c>: <c>dialect</c> picks the separator (bits 0-1), the comment character (bits 2-4), the quote (bits 5-6), and whether
+    /// the UTF-8 writer writes the rows (bit 7); <c>options</c> picks the quote mode (bits 0-1), whether formulas are escaped (bit 2), whether a number
+    /// starts each row (bit 3), the end of line (bits 4-5) and the size of the buffer (the other bits). The rows are encoded as in <see cref="Writer"/>. The
+    /// writers reject the dialects they cannot write. They write what a reference escaper writes, and throw for the rows that would be comments when the
+    /// values cannot be quoted. Otherwise, the rows read back as they were written: none is read as a comment, and no prefix ends a value.
+    /// </summary>
+    private static void WriterComment(ReadOnlySpan<byte> data)
+    {
+        var dialect = FuzzInput.ReadByte(ref data);
+        var flags = FuzzInput.ReadByte(ref data);
+        var separator = CommentSeparators[dialect & 0x03];
+        var comment = CommentCharacters[(dialect >> 2) & 0x07];
+        var quote = CommentQuotes[(dialect >> 5) & 0x03];
+        var utf8 = (dialect & 0x80) != 0;
+        var hasNumber = (flags & 0x08) != 0;
+        var newLine = CommentEndOfLines[(flags >> 4) & 0x03];
+        var options = new CsvWriterOptions
+        {
+            Separator = separator,
+            CommentCharacter = comment,
+            Quote = quote,
+            NewLine = newLine,
+            QuoteMode = (flags & 0x03) switch { 1 => CsvQuoteMode.Always, 2 => CsvQuoteMode.Never, _ => CsvQuoteMode.AsNeeded },
+            EscapeFormulas = (flags & 0x04) != 0,
+            BufferSize = 1 + (flags >> 6),
+        };
+
+        var canQuote = quote is not null && options.QuoteMode is not CsvQuoteMode.Never;
+        var isValid = separator != quote && comment != separator && (comment is null || comment != quote)
+            && !newLine.Contains(separator, StringComparison.Ordinal)
+            && (quote is null || !newLine.Contains(quote.Value, StringComparison.Ordinal))
+            && (comment is null || !newLine.Contains(comment.Value, StringComparison.Ordinal))
+            && (canQuote || !options.EscapeFormulas || (separator is not '\'' && !newLine.Contains('\'', StringComparison.Ordinal)));
+        if (!isValid)
+        {
+            try
+            {
+                using var writer = CsvWriter.Create(new StringBuilder(), options);
+                FuzzAssert.Fail("The writer accepts invalid options");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            return;
+        }
+
+        var rows = new List<string[]>();
+        while (!data.IsEmpty)
+        {
+            var rowData = FuzzInput.ReadUntil(ref data, 0xFF);
+            var values = new List<string>();
+            while (!rowData.IsEmpty)
+            {
+                var value = FuzzText.Decode(FuzzInput.ReadUntil(ref rowData, 0xFE));
+                values.Add(utf8 ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(value)) : value);
+            }
+
+            // A byte order mark at the start of the data is not a value
+            if (rows.Count is 0 && values is [['\uFEFF', ..], ..])
+            {
+                values[0] = values[0].TrimStart('\uFEFF');
+            }
+
+            rows.Add([.. values]);
+        }
+
+        var builder = new StringBuilder();
+        var buffer = new ArrayBufferWriter<byte>();
+        var expected = new StringBuilder();
+        var expectedRows = new List<string[]>();
+        using (var utf16Writer = CsvWriter.Create(builder, options))
+        using (var utf8Writer = Utf8CsvWriter.Create(buffer, options))
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var number = 1 - i;
+                string[] row = hasNumber ? [number.ToString(CultureInfo.InvariantCulture), .. rows[i]] : rows[i];
+                string[] content = [.. row.Select((value, index) => options.EscapeFormulas && !(hasNumber && index is 0) && value is ['=' or '+' or '-' or '@' or '\t' or '\r', ..] ? "'" + value : value)];
+                var isUnquotedComment = !canQuote && comment is not null && content is [[var first, ..], ..] && first == comment;
+                try
+                {
+                    if (hasNumber)
+                    {
+                        if (utf8)
+                        {
+                            utf8Writer.WriteField(number);
+                        }
+                        else
+                        {
+                            utf16Writer.WriteField(number);
+                        }
+                    }
+
+                    if (utf8)
+                    {
+                        utf8Writer.WriteRow(rows[i]);
+                    }
+                    else
+                    {
+                        utf16Writer.WriteRow(rows[i]);
+                    }
+
+                    FuzzAssert.True(!isUnquotedComment, "The writer writes a row that is a comment");
+                }
+                catch (CsvException)
+                {
+                    FuzzAssert.True(isUnquotedComment, "The writer throws for a row that is not a comment");
+                    continue;
+                }
+
+                WriteReferenceRow(expected, row, options, firstIsText: !hasNumber);
+                expectedRows.Add(content);
+            }
+        }
+
+        var text = utf8 ? Encoding.UTF8.GetString(buffer.WrittenSpan) : builder.ToString();
+        FuzzAssert.Equal(FuzzAssert.Format(expected.ToString()), FuzzAssert.Format(text), "The writer does not write what the reference escaper writes");
+
+        // The values that cannot be quoted and the rows that do not end with a line terminator of the readers do not read back
+        if (!canQuote || newLine is not ("\n" or "\r\n"))
+            return;
+
+        var actual = ReadUtf16(CsvReader.CreateFromString(text, new CsvReaderOptions { Separator = separator, Quote = quote, CommentCharacter = comment, HasHeaderRow = false }));
+        FuzzAssert.Equal(Describe([.. expectedRows]), actual, "The rows read back are not the rows written; text: " + FuzzAssert.Format(text));
+    }
+
+    /// <summary>
+    /// <c>options, values</c>: the records of a type that overrides, ignores and reorders the members of its base type, whose constructor has parameters that
+    /// only differ by case, and with nullable members of types that need a converter, are written the same way with the generated metadata and with
+    /// reflection, and read back. <c>options</c> picks the header row (bit 0), the converters (bits 1-2), the comment character (bits 3-4) and the case
+    /// of the names (bit 5). The ignored members are neither written nor read.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
+    private static void SerializerMetadata(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        var converters = new List<CsvConverter>();
+        if ((flags & 0x02) != 0)
+        {
+            converters.Add(new FuzzNullableOpaqueConverter());
+        }
+
+        if ((flags & 0x04) != 0 || converters.Count is 0)
+        {
+            converters.Add(new FuzzOpaqueConverter());
+        }
+
+        var options = new CsvSerializerOptions
+        {
+            HasHeaderRow = (flags & 0x01) != 0,
+            Converters = converters,
+            CommentCharacter = ((flags >> 3) & 0x03) switch { 1 => '#', 2 => 'A', 3 => '1', _ => null },
+            PropertyNameCaseInsensitive = (flags & 0x20) != 0,
+        };
+
+        var records = new List<FuzzDerivedRecord>();
+        while (!data.IsEmpty)
+        {
+            var value = FuzzInput.ReadByte(ref data);
+
+            // A byte order mark at the start of the data is not a value
+            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0xFF)).TrimStart('\uFEFF');
+            records.Add(new FuzzDerivedRecord(value, value + 1) { Text = text, Opaque = (value & 1) != 0 ? null : new FuzzOpaque(value), Amount = value / 4m, Secret = "secret" });
+        }
+
+        // The converters are copied when the options are created
+        var converterCount = converters.Count;
+        converters.Clear();
+        FuzzAssert.Equal(converterCount, options.Converters.Count, "The options keep the list of the caller");
+
+        var generated = new FuzzCsvContext(options).FuzzDerivedRecord;
+        var reflection = options.GetTypeInfo<FuzzDerivedRecord>();
+        var csv = CsvSerializer.Serialize(records, generated);
+        FuzzAssert.Equal(csv, CsvSerializer.Serialize(records, reflection), "The generated metadata and the reflection write different text");
+        FuzzAssert.True(generated.Properties.All(property => property.MemberName is not "Secret"), "The ignored member is a column");
+
+        var expected = string.Join("\n", records.Select(record => Describe(record, utf8: false)));
+        var expectedUtf8 = string.Join("\n", records.Select(record => Describe(record, utf8: true)));
+        foreach (var typeInfo in new[] { generated, reflection })
+        {
+            FuzzAssert.Equal(expected, string.Join("\n", CsvSerializer.Deserialize(csv, typeInfo).Select(record => Describe(record, utf8: false))), "The records read back are not the records written; text: " + FuzzAssert.Format(csv));
+            FuzzAssert.Equal(expectedUtf8, string.Join("\n", CsvSerializer.Deserialize(CsvSerializer.SerializeToUtf8Bytes(records, typeInfo), typeInfo).Select(record => Describe(record, utf8: true))), "The UTF-8 records read back are not the records written");
+        }
+
+        // The ignored member is not read either
+        if (options.HasHeaderRow && options.CommentCharacter is null)
+        {
+            foreach (var typeInfo in new[] { generated, reflection })
+            {
+                FuzzAssert.True(CsvSerializer.Deserialize("Secret\nx", typeInfo) is [{ Secret: null }], "The ignored member is read");
+            }
+        }
+
+        static string Describe(FuzzDerivedRecord record, bool utf8)
+        {
+            var text = record.Text ?? "";
+            return string.Create(CultureInfo.InvariantCulture, $"{record.A} {record.a} {record.Opaque?.Value} {record.Amount:0.00} {FuzzText.Escape(utf8 ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text)) : text)}");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetWriterCommentSeeds()
+    {
+        var index = 0;
+        foreach (var (name, text) in GetTexts())
+        {
+            var data = new List<byte> { (byte)(((index % 4) << 2) | (index % 3 is 0 ? 0x80 : 0)), (byte)((index % 2) | (index % 5 is 0 ? 0x04 : 0) | ((index % 2) << 4)) };
+            AddRows(data, text);
+            yield return new FuzzSeed("writer-comment-" + name, data.ToArray());
+            index++;
+        }
+
+        // Every dialect, with values that start a comment, a formula and a quoted value
+        for (var dialect = 0; dialect < 256; dialect++)
+        {
+            foreach (var flags in (byte[])[0x00, 0x04, 0x06, 0x09, 0x0C, 0x25, 0x36])
+            {
+                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"writer-comment-{dialect}-{flags}"), (byte[])[(byte)dialect, flags, .. "#a"u8, 0xFE, .. "#b"u8, 0xFF, .. "=1"u8, 0xFE, .. "-é"u8, 0xFF, .. "'#"u8, 0xFF, 0xFF, .. "1"u8, 0xFE, 0xFE, .. "a"u8]);
+            }
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetSerializerMetadataSeeds()
+    {
+        for (var flags = 0; flags < 64; flags++)
+        {
+            yield return new FuzzSeed("serializer-metadata-" + flags.ToString(CultureInfo.InvariantCulture), (byte[])[(byte)flags, 1, .. "a"u8, 0xFF, 2, .. "#b,c"u8, 0xFF, 16, .. "A\""u8, 0xFF, 255]);
+        }
+    }
+
+    // Quotes a value that contains the separator, the quote, a line terminator or a character of the new line, an escaped formula when the apostrophe of
+    // its prefix is one of these characters, a first value that starts with the comment character, or every value with Always; doubles the quotes, the
+    // prefix included; prefixes an escaped formula with an apostrophe; and quotes a row that has a single empty value, which would read as an empty line
+    private static void WriteReferenceRow(StringBuilder output, string[] row, CsvWriterOptions options, bool firstIsText = true)
     {
         var canQuote = options.Quote.HasValue && options.QuoteMode is not CsvQuoteMode.Never;
         var quote = options.Quote.GetValueOrDefault();
@@ -913,9 +1156,11 @@ public static partial class CsvFuzzTargets
                 output.Append(options.Separator);
             }
 
-            var formula = options.EscapeFormulas && value is ['=' or '+' or '-' or '@' or '\t' or '\r', ..];
-            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || (formula && quote is '\'') || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.AsSpan().ContainsAny('\r', '\n') || value.AsSpan().ContainsAny(options.NewLine));
+            var formula = options.EscapeFormulas && (i > 0 || firstIsText) && value is ['=' or '+' or '-' or '@' or '\t' or '\r', ..];
             var content = (formula ? "'" : "") + value;
+            var startsComment = i is 0 && content.Length > 0 && content[0] == options.CommentCharacter;
+            var prefixIsSpecial = formula && (quote is '\'' || options.Separator is '\'' || options.NewLine.Contains('\'', StringComparison.Ordinal));
+            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || startsComment || prefixIsSpecial || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.AsSpan().ContainsAny('\r', '\n') || value.AsSpan().ContainsAny(options.NewLine));
             if (needsQuotes)
             {
                 output.Append(quote).Append(content.Replace(quote.ToString(), new string(quote, 2), StringComparison.Ordinal)).Append(quote);
@@ -957,7 +1202,9 @@ public static partial class CsvFuzzTargets
         FuzzAssert.Equal(text, CsvSerializer.Serialize(records, SmallBufferSerializerOptions), "The text written in chunks is not the text written in one buffer");
 
         var expected = string.Join('\n', records.Select(Describe));
-        FuzzAssert.Equal(expected, string.Join('\n', CsvSerializer.Deserialize(text, typeInfo).Select(Describe)), "The records read back are not the records written; text: " + FuzzAssert.Format(text));
+        var result = CsvSerializer.Deserialize(text, typeInfo);
+        FuzzAssert.True(result.TrueForAll(record => record.Text is not null && record.Bytes is not null), "An empty value is read as null");
+        FuzzAssert.Equal(expected, string.Join('\n', result.Select(Describe)), "The records read back are not the records written; text: " + FuzzAssert.Format(text));
 
         using var stream = new MemoryStream();
         CsvSerializer.Serialize(stream, records, typeInfo);
@@ -1380,14 +1627,14 @@ public static partial class CsvFuzzTargets
 
     private static string Describe(FuzzRecord record, bool utf8)
     {
-        // null and an empty value cannot be told apart: a string is read as an empty string, an array as null
+        // null and an empty value cannot be told apart: a string is read as an empty string, an array as an empty array
         var text = record.Text ?? "";
         if (utf8)
         {
             text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
         }
 
-        var bytes = record.Bytes is null or [] ? "null" : Convert.ToBase64String(record.Bytes);
+        var bytes = Convert.ToBase64String(record.Bytes ?? []);
         return string.Create(CultureInfo.InvariantCulture, $"{FuzzText.Escape(text)}|{record.Number}|{record.Ratio?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}|{record.Kind}|{record.Date?.ToString("O", CultureInfo.InvariantCulture) ?? "null"}|{record.Flag}|{bytes}");
     }
 

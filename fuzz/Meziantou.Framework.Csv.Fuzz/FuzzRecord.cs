@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Csv.Serialization;
 
@@ -61,7 +62,63 @@ public record struct FuzzDuplicateNames : ICsvOnSerializing, ICsvOnDeserializing
     public void OnDeserialized() => Value -= IsDeserializing ? 1000 : 0;
 }
 
+/// <summary>A value that has no built-in converter.</summary>
+public readonly record struct FuzzOpaque(int Value);
+
+public sealed class FuzzOpaqueConverter : CsvConverter<FuzzOpaque>
+{
+    public override FuzzOpaque Read(ReadOnlySpan<char> value, CsvConverterContext context) => new(int.Parse(value, CultureInfo.InvariantCulture));
+
+    public override bool TryFormat(FuzzOpaque value, Span<char> destination, out int charsWritten, CsvConverterContext context) => value.Value.TryFormat(destination, out charsWritten, default, CultureInfo.InvariantCulture);
+}
+
+public sealed class FuzzNullableOpaqueConverter : CsvConverter<FuzzOpaque?>
+{
+    public override FuzzOpaque? Read(ReadOnlySpan<char> value, CsvConverterContext context) => new FuzzOpaque(int.Parse(value[1..], CultureInfo.InvariantCulture));
+
+    public override bool TryFormat(FuzzOpaque? value, Span<char> destination, out int charsWritten, CsvConverterContext context) => destination.TryWrite(CultureInfo.InvariantCulture, $"#{value!.Value.Value}", out charsWritten);
+}
+
+/// <summary>The base type of <see cref="FuzzDerivedRecord"/>, whose members have the attributes of the overridden members.</summary>
+public abstract class FuzzBaseRecord
+{
+    [CsvPropertyOrder(-1)]
+    [CsvPropertyName("A-text")]
+    public virtual string? Text { get; set; }
+
+    [CsvConverter(typeof(FuzzNullableOpaqueConverter))]
+    public virtual FuzzOpaque? Opaque { get; set; }
+
+    [CsvFormat("0.00")]
+    public virtual decimal Amount { get; set; }
+
+    public virtual string? Secret { get; set; }
+}
+
+/// <summary>A record that overrides members and whose constructor parameters only differ by case.</summary>
+[SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The names only differ by case")]
+public sealed class FuzzDerivedRecord(int A, int a) : FuzzBaseRecord
+{
+    [CsvColumnIndex(7)]
+    public int A { get; } = A;
+
+    public int a { get; } = a;
+
+    // The type of the member has a converter only when the options give one: the nullable type or its underlying type
+    public FuzzOpaque? Converted => Opaque;
+
+    public override string? Text { get; set; }
+
+    public override FuzzOpaque? Opaque { get; set; }
+
+    public override decimal Amount { get; set; }
+
+    [CsvIgnore]
+    public override string? Secret { get; set; }
+}
+
 [CsvSerializable(typeof(FuzzRecord))]
+[CsvSerializable(typeof(FuzzDerivedRecord))]
 #pragma warning disable MFCSV007 // The duplicate names are the subject of the target
 [CsvSerializable(typeof(FuzzDuplicateNames))]
 #pragma warning restore MFCSV007

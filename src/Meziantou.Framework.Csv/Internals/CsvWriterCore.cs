@@ -26,6 +26,10 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
     private readonly bool _canQuote;
     private readonly bool _alwaysQuote;
     private readonly bool _escapeFormulas;
+    private readonly bool _quoteEscapedFormulas;
+    private readonly bool _hasComment;
+    private readonly bool _checkFirstCharacter;
+    private readonly T _comment;
     private readonly bool _quoteInvariantNumbers;
     private readonly bool _canCopyPlain;
     private readonly T[] _newLine;
@@ -57,13 +61,21 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         FormatProvider = options.FormatProvider ?? CultureInfo.InvariantCulture;
         (_newLine, _specialValues, _utf16SpecialValues) = GetTables(options.Separator, options.Quote, options.NewLine);
 
+        _hasComment = options.CommentCharacter.HasValue;
+        _comment = T.CreateTruncating(options.CommentCharacter.GetValueOrDefault());
+        _checkFirstCharacter = _escapeFormulas || _hasComment;
+
+        // The prefix of an escaped formula is an apostrophe: the value is quoted when an apostrophe requires quotes
+        _quoteEscapedFormulas = _specialValues.Contains(SingleQuote);
+
         // The characters that require quotes are the separator, the quote, CR and LF, unless the new line has other characters: the values are then
         // checked while they are copied (see CsvSimd.TryCopyPlain)
         _canCopyPlain = _canQuote && !options.NewLine.AsSpan().ContainsAnyExcept('\r', '\n');
 
-        // Numbers and dates written with the invariant culture need quotes only when every value is quoted, or when one of their characters is special
-        _quoteInvariantNumbers = _canQuote &&
-            (_alwaysQuote || InvariantNumbers.Characters.Contains(options.Separator, StringComparison.Ordinal) || InvariantNumbers.Characters.Contains(options.Quote.GetValueOrDefault(), StringComparison.Ordinal) || options.NewLine.AsSpan().ContainsAny(InvariantNumbers.Characters));
+        // Numbers and dates written with the invariant culture need quotes only when every value is quoted, or when one of their characters is special or
+        // starts a comment. A comment is checked even when the values cannot be quoted: see ThrowUnquotedComment.
+        _quoteInvariantNumbers = (options.CommentCharacter is { } comment && InvariantNumbers.Characters.Contains(comment, StringComparison.Ordinal)) || (_canQuote &&
+            (_alwaysQuote || InvariantNumbers.Characters.Contains(options.Separator, StringComparison.Ordinal) || InvariantNumbers.Characters.Contains(options.Quote.GetValueOrDefault(), StringComparison.Ordinal) || options.NewLine.AsSpan().ContainsAny(InvariantNumbers.Characters)));
         _buffer = ArrayPool<T>.Shared.Rent(Math.Max(options.BufferSize, 64));
         _flushThreshold = GetFlushThreshold(target is null ? _buffer.Length : options.BufferSize);
     }
@@ -223,7 +235,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         // is copied, or searched before it is copied: reading the copy right after writing it is slower.
         var destination = BeginField(value.Length, out var start);
         _lastFieldLength = value.Length;
-        if (!IsEscapedFormula(value, isText))
+        if (!IsEscapedByFirstCharacter(value, isText))
         {
             if (_canCopyPlain)
             {
@@ -276,11 +288,12 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
             return;
         }
 
-        var isFormula = _escapeFormulas && !value.IsEmpty && IsFormulaStart(value[0]);
+        // The first value of a row that starts with the comment character goes through CommitField, as the formulas
+        var isEscaped = _checkFirstCharacter && !value.IsEmpty && ((_escapeFormulas && IsFormulaStart(value[0])) || (_hasComment && _fieldCount == 0 && value[0] == (char)ushort.CreateTruncating(_comment)));
 
         // When every value is quoted, a value without a quote to double is converted between the quotes. The quote is ASCII: it is the same byte in UTF-8.
         // The space of ASCII text is reserved first: 3 bytes per character only when the text is not ASCII.
-        if (_alwaysQuote && _canQuote && !isFormula && !value.Contains((char)ushort.CreateTruncating(_quote)))
+        if (_alwaysQuote && _canQuote && !isEscaped && !value.Contains((char)ushort.CreateTruncating(_quote)))
         {
             var quoted = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(checked(value.Length + 2), out var quotedStart)));
             if (Ascii.FromUtf16(value, quoted[1..], out var length) is not OperationStatus.Done)
@@ -299,7 +312,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         // Most values are ASCII and need neither quotes nor an escaped formula: they are checked while they are converted. The space of ASCII text is
         // reserved first: 3 bytes per character only when the text is not ASCII, so that a long ASCII value does not grow the buffer 3 times its size.
         var destination = unsafe(MemoryMarshal.Cast<T, byte>(BeginField(value.Length, out var start)));
-        if (_canCopyPlain && !isFormula && !_alwaysQuote && CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
+        if (_canCopyPlain && !isEscaped && !_alwaysQuote && CsvSimd.TryCopyPlainAscii(value, destination, byte.CreateTruncating(_separator), byte.CreateTruncating(_quote)))
         {
             _lastFieldLength = value.Length;
             _position = start + value.Length;
@@ -308,7 +321,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
         // When the characters that require quotes are ASCII, they are the same bytes in UTF-8: the text is searched before it is converted, as
         // WriteFieldAsNeeded searches before it copies, and the converted text is not read again.
-        var isPlain = _utf16SpecialValues is not null && !isFormula && !_alwaysQuote && !(_canQuote && value.ContainsAny(_utf16SpecialValues));
+        var isPlain = _utf16SpecialValues is not null && !isEscaped && !_alwaysQuote && !(_canQuote && value.ContainsAny(_utf16SpecialValues));
 
         // Most text is ASCII, which is converted faster than UTF-8 in general
         if (Ascii.FromUtf16(value, destination, out var bytesWritten) is not OperationStatus.Done)
@@ -495,7 +508,7 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
 
         // Most values need neither quotes nor an escaped formula: they stay where the caller wrote them
         var needsQuote = _canQuote && (_alwaysQuote || _buffer.AsSpan(start, length).ContainsAny(_specialValues));
-        if (!needsQuote && !IsEscapedFormula(_buffer.AsSpan(start, length), isText))
+        if (!needsQuote && !IsEscapedByFirstCharacter(_buffer.AsSpan(start, length), isText))
         {
             _position = start + length;
             return;
@@ -532,11 +545,35 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
     {
         formula = IsEscapedFormula(value, isText);
 
+        // The first character written, which is the prefix of an escaped formula, must not start a comment
+        var comment = formula ? _hasComment && _fieldCount == 1 && _comment == SingleQuote : IsComment(value);
+        if (comment && !_canQuote)
+        {
+            ThrowUnquotedComment();
+        }
+
         // When the quote character is the apostrophe, the prefix of an escaped formula would open a quoted value: the value is quoted, and the
-        // prefix is doubled as any quote
-        quote = _canQuote && (_alwaysQuote || (formula && _quote == SingleQuote) || value.ContainsAny(_specialValues));
+        // prefix is doubled as any quote. When it is the separator or a character of the new line, the prefix would end the value: the value is quoted.
+        quote = _canQuote && (_alwaysQuote || comment || (formula && _quoteEscapedFormulas) || value.ContainsAny(_specialValues));
         return formula || quote;
     }
+
+    [DoesNotReturn]
+    private void ThrowUnquotedComment()
+    {
+        // The value is the first one of the row and its content is not committed: the row is as it was before the value
+        _fieldCount = 0;
+        _lastFieldLength = 0;
+        throw new CsvException("The first value of the row starts with the comment character, and the values cannot be quoted: the row would be read as a comment.");
+    }
+
+    // Most writers check neither: a single flag is read for each value
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsEscapedByFirstCharacter(ReadOnlySpan<T> value, bool isText) => _checkFirstCharacter && (IsEscapedFormula(value, isText) || IsComment(value));
+
+    // The first value of a row, which would be read as a comment without quotes. The field must have begun.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsComment(ReadOnlySpan<T> value) => _hasComment && _fieldCount == 1 && !value.IsEmpty && value[0] == _comment;
 
     // Only the first character decides: the other text values are written as without EscapeFormulas
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -625,6 +662,15 @@ internal sealed class CsvWriterCore<T> : IDisposable, IAsyncDisposable
         _fieldCount = 0;
         _lastFieldLength = 0;
     }
+
+    /// <summary>Gets the state of the row, to remove the values written later with <see cref="Restore"/>. The data must not be flushed in between.</summary>
+    public (int Position, int FieldCount, int LastFieldLength) CreateCheckpoint()
+    {
+        ObjectDisposedException.ThrowIf(_buffer is null, this);
+        return (_position, _fieldCount, _lastFieldLength);
+    }
+
+    public void Restore((int Position, int FieldCount, int LastFieldLength) checkpoint) => (_position, _fieldCount, _lastFieldLength) = checkpoint;
 
     private void EnsureCapacity(int count)
     {

@@ -20,6 +20,14 @@ public sealed record CsvWriterOptions
     /// <summary>Gets the string written at the end of each row. Default is <c>\r\n</c>, as in RFC 4180.</summary>
     public string NewLine { get; init; } = "\r\n";
 
+    /// <summary>Gets the character that starts a comment line for the readers of the data, or <see langword="null"/> when the data has no comments. Default is <see langword="null"/>.</summary>
+    /// <remarks>
+    /// The first value of a row is quoted when it starts with this character, so that the row does not read back as a comment. When values cannot be quoted,
+    /// because <see cref="Quote"/> is <see langword="null"/> or <see cref="QuoteMode"/> is <see cref="CsvQuoteMode.Never"/>, writing such a value throws a
+    /// <see cref="CsvException"/>. The writer does not write comments. <see cref="Utf8CsvWriter"/> requires an ASCII comment character.
+    /// </remarks>
+    public char? CommentCharacter { get; init; }
+
     /// <summary>Gets when values are quoted. Default is <see cref="CsvQuoteMode.AsNeeded"/>.</summary>
     public CsvQuoteMode QuoteMode { get; init; }
 
@@ -28,7 +36,8 @@ public sealed record CsvWriterOptions
     /// When <see langword="true"/>, a text value that starts with <c>=</c>, <c>+</c>, <c>-</c>, <c>@</c>, a tab or a carriage return is prefixed with
     /// a single quote, which prevents CSV injection when the file is opened in a spreadsheet. Values written from numbers and other formattable values
     /// are not escaped. When <see cref="Quote"/> is a single quote, an escaped value is always quoted and its prefix is doubled, so that it reads
-    /// back with the prefix.
+    /// back with the prefix. When <see cref="Separator"/> is a single quote, or when <see cref="NewLine"/> contains one, the prefix would end the value: an
+    /// escaped value is always quoted, and the options are not valid when values cannot be quoted.
     /// </remarks>
     public bool EscapeFormulas { get; init; }
 
@@ -69,6 +78,26 @@ public sealed record CsvWriterOptions
 
         if (!Enum.IsDefined(options.QuoteMode))
             throw new ArgumentOutOfRangeException(nameof(options), options.QuoteMode, "The quote mode is not valid.");
+
+        if (options.CommentCharacter is { } comment)
+        {
+            if (comment is '\r' or '\n')
+                throw new ArgumentException("The comment character cannot be a line terminator.", nameof(options));
+
+            // A row that starts with an empty value or with a quoted value would be a comment
+            if (comment == separator || comment == options.Quote)
+                throw new ArgumentException("The comment character must be different from the separator and the quote character.", nameof(options));
+
+            if (newLine.Contains(comment, StringComparison.Ordinal))
+                throw new ArgumentException("The new line string cannot contain the comment character.", nameof(options));
+
+            if (utf8 && comment > 0x7F)
+                throw new ArgumentException("The comment character must be an ASCII character to write UTF-8 data.", nameof(options));
+        }
+
+        var canQuote = options.Quote is not null && options.QuoteMode is not CsvQuoteMode.Never;
+        if (options.EscapeFormulas && !canQuote && (separator is '\'' || newLine.Contains('\'', StringComparison.Ordinal)))
+            throw new ArgumentException("The formulas cannot be escaped when the separator or the new line string contains a single quote and the values cannot be quoted.", nameof(options));
 
         if (options.BufferSize < 1)
             throw new ArgumentOutOfRangeException(nameof(options), options.BufferSize, "The buffer size must be positive.");

@@ -38,8 +38,8 @@ Assert.Null(result[1].BirthDate); // An empty value is null for a nullable type
 
 - The columns are the public properties with a public getter or setter, in declaration order, the properties of base
   types first. Public fields are included when [IncludeFields](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.IncludeFields) is `true`.
-- An empty value is `null` for a nullable type and an empty string for a `string`. A `null` value is written as an
-  empty value.
+- An empty value is `null` for a nullable type, an empty string for a `string` and an empty array for a `byte[]`. A `null`
+  value is written as an empty value: a `null` string or array is read back as an empty one.
 - Empty lines are skipped, and the members without a column keep their default value.
 - The overloads that take a [CsvSerializerOptions](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions) use reflection. To use the serializer with trimming or Native
   AOT, see [Source generation](07-SourceGeneration.md).
@@ -91,6 +91,9 @@ Assert.Equal("Bob", result[1].Name);
 ```
 <!-- endref -->
 
+[SerializeAsync](cref:Meziantou.Framework.Csv.Serialization.CsvSerializer.SerializeAsync) checks its cancellation token before and after each record, whether the records come from an
+`IEnumerable<T>` or an `IAsyncEnumerable<T>`.
+
 ## Records and constructors
 
 The serializer creates the instances with the public parameterless constructor, or with the public constructor when
@@ -118,6 +121,9 @@ Assert.Equal(new Product(2, "Mouse", 19.99m), products[1]);
 - Mark a constructor with [CsvConstructorAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvConstructorAttribute) to select it when the type has several.
 - A parameter without a column gets its default value.
 - A parameter without a matching member is a column that is read but not written.
+- A parameter matches the member of its type that has its exact name, or else the one whose name only differs by case. A
+  member is set by one parameter: `Row(int A, int a)` sets the members `A` and `a`. A parameter that matches several
+  members, or a member that matches several parameters, throws an `InvalidOperationException`.
 
 ## Attributes
 
@@ -164,6 +170,9 @@ Assert.Null(order.Secret);
 ```
 <!-- endref -->
 
+A property that overrides another one has the attributes of the overridden property, unless it declares its own. A property
+whose override is ignored is not a column.
+
 ## Column names
 
 [PropertyNamingPolicy](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PropertyNamingPolicy) converts the names of the members, for instance to snake case, and [PropertyNameCaseInsensitive](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.PropertyNameCaseInsensitive)
@@ -195,7 +204,7 @@ only differ by case are told apart by their exact name first.
 ## Separators, cultures and other dialects
 
 [CsvSerializerOptions](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions) has the options of the readers and the writers: [Separator](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Separator), [Quote](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Quote), [NewLine](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.NewLine), [Trim](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Trim),
-[CommentCharacter](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.CommentCharacter), [QuoteMode](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.QuoteMode), [EscapeFormulas](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.EscapeFormulas) and [Strict](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Strict). [FormatProvider](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.FormatProvider) parses and formats the values, the invariant
+[CommentCharacter](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.CommentCharacter) (see [Comments](04-WritingCsv.md#comments)), [QuoteMode](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.QuoteMode), [EscapeFormulas](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.EscapeFormulas) and [Strict](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Strict). [FormatProvider](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.FormatProvider) parses and formats the values, the invariant
 culture by default:
 
 <!-- ref:../../tests/Meziantou.Framework.Csv.Tests/CsvSerializerTests.cs;region=CsvSerializer_Dialect;format=md-fenced-code-block;dedent=true -->
@@ -213,7 +222,8 @@ Assert.Equal(49.90m, CsvSerializer.Deserialize<Product>(csv, options)[0].Price);
 ```
 <!-- endref -->
 
-The options are immutable and cache the metadata of the types: create them once and reuse them. Copy them with
+The options are immutable and cache the metadata of the types: create them once and reuse them. The list of
+[Converters](cref:Meziantou.Framework.Csv.Serialization.CsvSerializerOptions.Converters) is copied when it is set, so changing the original list has no effect. Copy the options with
 `new CsvSerializerOptions(options) { ... }` to change a value.
 
 ## Data without a header row
@@ -246,6 +256,9 @@ var csv = CsvSerializer.Serialize(measures, options);
 Assert.Equal("2026-11-21,,12.5\r\n2026-11-22,,13\r\n", csv);
 ```
 <!-- endref -->
+
+Two members cannot have the same position. With a header row, the columns are found by name: the indexes only order the
+columns that are written, and several members can have the same index.
 
 ## Missing and unknown columns
 

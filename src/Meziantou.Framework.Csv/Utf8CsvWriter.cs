@@ -148,10 +148,29 @@ public sealed class Utf8CsvWriter : IDisposable, IAsyncDisposable
     /// <param name="values">The values. <see langword="null"/> is written as an empty value.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <remarks>The token is checked before each value is written. When it is canceled, none of the values is written.</remarks>
     public ValueTask WriteRowAsync(IEnumerable<string?> values, CancellationToken cancellationToken = default)
     {
-        WriteFields(values);
-        return EndRowAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(values);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled(cancellationToken);
+
+        var checkpoint = _core.CreateCheckpoint();
+        foreach (var value in values)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                break;
+
+            WriteField(value);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            _core.Restore(checkpoint);
+            return ValueTask.FromCanceled(cancellationToken);
+        }
+
+        return EndRowCoreAsync(cancellationToken);
     }
 
     /// <summary>Ends the current row, and sends the buffer to the underlying stream when it is mostly full.</summary>
@@ -167,7 +186,16 @@ public sealed class Utf8CsvWriter : IDisposable, IAsyncDisposable
     /// <summary>Ends the current row, and sends the buffer to the underlying stream asynchronously when it is mostly full.</summary>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <remarks>When the token is already canceled, the row is not ended.</remarks>
     public ValueTask EndRowAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled(cancellationToken);
+
+        return EndRowCoreAsync(cancellationToken);
+    }
+
+    private ValueTask EndRowCoreAsync(CancellationToken cancellationToken)
     {
         _core.EndRow();
         if (_core.ShouldFlush)

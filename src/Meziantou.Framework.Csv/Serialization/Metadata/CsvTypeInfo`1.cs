@@ -40,7 +40,8 @@ public sealed class CsvTypeInfo<T> : CsvTypeInfo
             throw new InvalidOperationException($"The metadata of '{typeof(T)}' has no way to create instances.");
         }
 
-        // The columns are the members ordered by CsvPropertyOrder, or at their CsvColumnIndex
+        // The columns are the members ordered by CsvPropertyOrder, or at their CsvColumnIndex. With a header row, the columns are found by name: the indexes
+        // only order the columns that are written, so several members can have the same one.
         var hasColumnIndex = Array.Exists(properties, p => p.ColumnIndex is not null);
         if (!hasColumnIndex)
         {
@@ -60,13 +61,21 @@ public sealed class CsvTypeInfo<T> : CsvTypeInfo
                 maxIndex = Math.Max(maxIndex, index);
             }
 
-            Layout = new CsvPropertyInfo<T>?[maxIndex + 1];
-            for (var i = 0; i < properties.Length; i++)
+            if (options.HasHeaderRow)
             {
-                if (Layout[indices[i]] is { } other)
-                    throw new InvalidOperationException($"The members '{other.MemberName}' and '{properties[i].MemberName}' of '{typeof(T)}' have the same column index {indices[i].ToString(CultureInfo.InvariantCulture)}.");
+                // Stable sort: the members with the same index keep their order
+                Layout = [.. properties.Select((property, i) => (property, index: indices[i])).OrderBy(item => item.index).Select(item => item.property)];
+            }
+            else
+            {
+                Layout = new CsvPropertyInfo<T>?[maxIndex + 1];
+                for (var i = 0; i < properties.Length; i++)
+                {
+                    if (Layout[indices[i]] is { } other)
+                        throw new InvalidOperationException($"The members '{other.MemberName}' and '{properties[i].MemberName}' of '{typeof(T)}' have the same column index {indices[i].ToString(CultureInfo.InvariantCulture)}.");
 
-                Layout[indices[i]] = properties[i];
+                    Layout[indices[i]] = properties[i];
+                }
             }
         }
 
@@ -91,7 +100,7 @@ public sealed class CsvTypeInfo<T> : CsvTypeInfo
 
     internal Utf8CsvMembersReader<T>? Utf8MembersReader { get; }
 
-    // The member of each column, null for a column that no member uses
+    // The member of each column, null for a column that no member uses. With a header row, the members in the order of their columns.
     internal CsvPropertyInfo<T>?[] Layout { get; }
 
     // The member of each column the serializer writes, null for an empty column

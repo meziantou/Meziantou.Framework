@@ -30,7 +30,8 @@ Assert.Equal("Hello, World!", reader.ReadToEnd());
 <!-- endref -->
 
 `Read`, `Write`, `Seek`, `Position`, `Length`, `SetLength` and their asynchronous versions behave as they do on a
-`MemoryStream`. Disposing the `StreamReader` here disposes the stream too.
+`MemoryStream`: for example, writing 0 bytes at a position after the end extends the stream to that position with zeroes.
+Disposing the `StreamReader` here disposes the stream too.
 
 Always dispose a [PooledMemoryStream](cref:Meziantou.Framework.PooledMemoryStream), with `using` or `await using`. A stream that is not disposed never returns its
 blocks: the garbage collector reclaims them, but the next streams have to allocate new ones.
@@ -61,7 +62,9 @@ Assert.HasCount(13, copy);
 
 - `new PooledMemoryStream(initialCapacity)` reserves capacity up front, when you know the approximate size of the data.
 - `WriteTo` copies the whole stream to another stream, whatever the position. `CopyTo` and `CopyToAsync` copy from the
-  current position to the end, like with any stream.
+  current position to the end, like with any stream, and move the position to the end before the first write.
+- The destination can be the stream itself: `CopyTo` and `CopyToAsync` append the copied data, and `WriteTo` writes the
+  contents at the current position.
 - `ToArray` returns a new array of `Length` bytes. It is an ordinary array: you can keep it after the stream is
   disposed.
 

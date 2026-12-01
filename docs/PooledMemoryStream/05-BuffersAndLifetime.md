@@ -27,6 +27,8 @@ Assert.Equal("Hello"u8.ToArray(), array.AsSpan(0, (int)stream.Length).ToArray())
 - `TryGetBuffer` always returns `true`, with an `ArraySegment<byte>` limited to `Length`.
 - `GetBuffer` returns the whole array, which is usually larger than the contents: only the first `Length` bytes are
   meaningful. The rest is zeroed, so it never shows data of another stream.
+- The array can be the source of a write to the same stream, even when the source and the destination overlap: the
+  stream receives the bytes the source held before the write.
 
 ## How long the array stays valid
 

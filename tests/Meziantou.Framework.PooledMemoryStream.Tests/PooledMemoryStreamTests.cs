@@ -753,6 +753,7 @@ public sealed class PooledMemoryStreamTests
         using var secondDestination = new BlockingWriteStream();
 #pragma warning disable CA2025 // False positive: the copies are awaited before the destinations are disposed
         var firstCopy = stream.CopyToAsync(firstDestination);
+        stream.Position = 0; // CopyToAsync moves the position to the end before its first write
         var secondCopy = stream.CopyToAsync(secondDestination);
 #pragma warning restore CA2025
         await firstDestination.WriteStarted;
@@ -1063,6 +1064,158 @@ public sealed class PooledMemoryStreamTests
         Assert.True(options.IsFrozen);
     }
 
+    public static TheoryData<int[], int> WriteFromExposedBufferData
+    {
+        get
+        {
+            var data = new TheoryData<int[], int>();
+            foreach (var writeKind in Enumerable.Range(0, 4))
+            {
+                data.Add([4096], writeKind);
+                data.Add([4], writeKind);
+                data.Add([4, 8], writeKind);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(WriteFromExposedBufferData))]
+    public async Task Write_FromExposedBuffer_PreservesTheSource(int[] bufferSizes, int writeKind)
+    {
+        for (var length = 1; length <= 9; length++)
+        {
+            for (var position = 0; position <= length + 6; position++)
+            {
+                await using var initial = CreateStream(bufferSizes, length);
+                var bufferLength = Math.Min(initial.GetBuffer().Length, 16);
+                for (var start = 0; start <= bufferLength; start++)
+                {
+                    for (var count = 0; count <= bufferLength - start; count++)
+                    {
+                        await using var stream = CreateStream(bufferSizes, length);
+                        var buffer = stream.GetBuffer();
+                        var source = buffer.AsSpan(start, count).ToArray();
+                        var expected = new byte[count is 0 && position <= length ? length : Math.Max(length, position + count)];
+                        stream.ToArray().CopyTo(expected, 0);
+                        source.CopyTo(expected, position);
+
+                        stream.Position = position;
+                        await WriteAsync(stream, buffer, start, count, writeKind);
+
+                        Assert.Equal(expected, stream.ToArray());
+                        Assert.Equal(position + count, stream.Position);
+                    }
+                }
+            }
+        }
+
+        static PooledMemoryStream CreateStream(int[] bufferSizes, int length)
+        {
+            var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [.. bufferSizes] });
+            stream.Write(CreateData(length, seed: 1));
+            return stream;
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Write_Empty_ExtendsTheStreamToThePosition(int writeKind)
+    {
+        await using var stream = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [4] });
+        await WriteAsync(stream, [], 0, 0, writeKind);
+        Assert.Equal(0, stream.Length);
+
+        stream.Position = 6;
+        await WriteAsync(stream, [], 0, 0, writeKind);
+        Assert.Equal(new byte[6], stream.ToArray());
+        Assert.Equal(6, stream.Position);
+
+        stream.Position = 2;
+        await WriteAsync(stream, [], 0, 0, writeKind);
+        Assert.Equal(6, stream.Length);
+        Assert.Equal(2, stream.Position);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelfCopy_MatchesMemoryStream(bool wrapDestination)
+    {
+        for (var length = 0; length <= 10; length++)
+        {
+            for (var position = 0; position <= length + 5; position++)
+            {
+                for (var kind = 0; kind < 3; kind++)
+                {
+                    // Through a wrapper, WriteTo cannot know that it overwrites the stream it reads
+                    if (wrapDestination && kind is 2 && position < length)
+                        continue;
+
+                    foreach (var extraCapacity in new[] { 0, 3, 20 })
+                    {
+                        var data = CreateData(length, seed: 2);
+                        await using var pooled = new PooledMemoryStream(new PooledMemoryStreamOptions { BufferSizes = [4] });
+                        pooled.Write(data);
+                        pooled.Capacity = length + extraCapacity;
+                        await CopyToSelfAsync(pooled, position, kind, wrapDestination);
+
+                        await using var reference = new MemoryStream();
+                        reference.Write(data);
+                        await CopyToSelfAsync(reference, position, kind, wrapDestination);
+
+                        Assert.Equal(reference.ToArray(), pooled.ToArray());
+                        Assert.Equal(reference.Position, pooled.Position);
+                    }
+                }
+            }
+        }
+
+        static async Task CopyToSelfAsync(MemoryStream stream, int position, int kind, bool wrapDestination)
+        {
+            stream.Position = position;
+            await using var wrapper = new ForwardingStream(stream);
+            Stream destination = wrapDestination ? wrapper : stream;
+            switch (kind)
+            {
+                case 0:
+                    stream.CopyTo(destination);
+                    break;
+                case 1:
+                    await stream.CopyToAsync(destination);
+                    break;
+                default:
+                    stream.WriteTo(destination);
+                    break;
+            }
+        }
+    }
+
+    private static async Task WriteAsync(PooledMemoryStream stream, byte[] buffer, int offset, int count, int writeKind)
+    {
+        switch (writeKind)
+        {
+            case 0:
+                stream.Write(buffer, offset, count);
+                break;
+            case 1:
+                stream.Write(buffer.AsSpan(offset, count));
+                break;
+            case 2:
+#pragma warning disable CA1835 // The overload is the subject of the test
+                await stream.WriteAsync(buffer, offset, count, CancellationToken.None);
+#pragma warning restore CA1835
+                break;
+            default:
+                await stream.WriteAsync(buffer.AsMemory(offset, count), CancellationToken.None);
+                break;
+        }
+    }
+
     [Fact]
     public void ParityWithMemoryStream_RandomOperations()
     {
@@ -1227,5 +1380,32 @@ public sealed class PooledMemoryStreamTests
         public override void SetLength(long value) => throw new NotSupportedException();
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class ForwardingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => inner.WriteAsync(buffer, cancellationToken);
     }
 }

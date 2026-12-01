@@ -78,6 +78,10 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     private List<byte[]>? _copyBuffers;
     private List<byte[]>? _copyBuffersToReturn;
 
+    // The CopyToAsync calls in progress, so that truncating the stream also shortens what they still have to copy. Only
+    // accessed under _copyBuffersLock, for the same reason.
+    private List<PendingCopy>? _pendingCopies;
+
     /// <summary>Initializes a new instance using <see cref="PooledMemoryStreamOptions.Default"/>.</summary>
     public PooledMemoryStream()
         : this(PooledMemoryStreamOptions.Default, initialCapacity: 0)
@@ -373,18 +377,12 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         if (_position >= _length)
             return;
 
-        Locate(_position, out var segmentIndex, out var offset);
-        var remaining = _length - _position;
-        while (remaining > 0)
-        {
-            var segment = _segments[segmentIndex];
-            var chunk = (int)Math.Min(segment.Used - offset, remaining);
-            destination.Write(segment.Array, offset, chunk);
-            _position += chunk;
-            remaining -= chunk;
-            segmentIndex++;
-            offset = 0;
-        }
+        // Move the position to the end before writing, as MemoryStream does: when the destination writes to this stream
+        // (the stream itself, or a wrapper), the data is appended. The end is fixed first to not copy the appended data.
+        var current = _position;
+        var end = _length;
+        _position = end;
+        CopyRangeTo(destination, current, end);
     }
 
     /// <inheritdoc />
@@ -405,28 +403,47 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
     private async Task CopyToAsyncCore(Stream destination, CancellationToken cancellationToken)
     {
-        // Locate the next chunk after each write: SetLength may have changed the segments while the write was pending
-        while (_position < _length)
+        // See CopyTo: the destination may write to this stream
+        var current = _position;
+        var pendingCopy = new PendingCopy { End = _length };
+        _position = _length;
+        lock (_copyBuffersLock)
         {
-            Locate(_position, out var segmentIndex, out var offset);
-            var segment = _segments[segmentIndex];
-            var chunk = (int)Math.Min(segment.Used - offset, _length - _position);
+            (_pendingCopies ??= []).Add(pendingCopy);
+        }
+
+        try
+        {
+            // Locate the next chunk after each write: the segments may have changed while the write was pending
+            while (current < pendingCopy.End)
+            {
+                Locate(current, out var segmentIndex, out var offset);
+                var segment = _segments[segmentIndex];
+                var chunk = (int)Math.Min(segment.Used - offset, pendingCopy.End - current);
+                lock (_copyBuffersLock)
+                {
+                    (_copyBuffers ??= []).Add(segment.Array);
+                }
+
+                try
+                {
+                    await destination.WriteAsync(segment.Array.AsMemory(offset, chunk), cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    CompleteCopyWrite(segment.Array);
+                }
+
+                EnsureOpen();
+                current += chunk;
+            }
+        }
+        finally
+        {
             lock (_copyBuffersLock)
             {
-                (_copyBuffers ??= []).Add(segment.Array);
+                _pendingCopies.Remove(pendingCopy);
             }
-
-            try
-            {
-                await destination.WriteAsync(segment.Array.AsMemory(offset, chunk), cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                CompleteCopyWrite(segment.Array);
-            }
-
-            EnsureOpen();
-            _position += chunk;
         }
     }
 
@@ -435,10 +452,36 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     {
         ArgumentNullException.ThrowIfNull(stream);
         EnsureOpen();
-        foreach (var segment in _segments)
+
+        // MemoryStream writes its contents even when they are empty, which extends a destination positioned after its end
+        if (_length == 0)
         {
-            if (segment.Used > 0)
-                stream.Write(segment.Array, 0, segment.Used);
+            stream.Write(Array.Empty<byte>(), 0, 0);
+            return;
+        }
+
+        // Writing the first blocks over this stream would change the next ones before they are written
+        if (ReferenceEquals(stream, this) && _position < _length)
+        {
+            using var snapshot = new PooledMemoryStream(_options);
+            CopyRangeTo(snapshot, 0, _length);
+            snapshot.CopyRangeTo(this, 0, snapshot._length);
+            return;
+        }
+
+        CopyRangeTo(stream, 0, _length);
+    }
+
+    private void CopyRangeTo(Stream destination, long start, long end)
+    {
+        // Locate the next chunk after each write: the destination may write to this stream, which can add segments
+        while (start < Math.Min(end, _length))
+        {
+            Locate(start, out var segmentIndex, out var offset);
+            var segment = _segments[segmentIndex];
+            var chunk = (int)Math.Min(segment.Used - offset, end - start);
+            destination.Write(segment.Array, offset, chunk);
+            start += chunk;
         }
     }
 
@@ -589,53 +632,95 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
     private void WriteCore(ReadOnlySpan<byte> source)
     {
-        if (source.IsEmpty)
-            return;
-
         // Subtract rather than add: _position + source.Length can overflow long for a far-out position.
         if (_position > long.MaxValue - source.Length)
             throw new IOException("Stream was too long.");
 
-        if (_position > _length)
-            ExtendLengthWithZeros(_position);
-
-        var written = 0;
-
-        // Phase 1: overwrite bytes that already exist in [position, length).
-        if (_position < _length)
+        // The source can be a part of this stream (GetBuffer). A single copy supports overlapping regions, but writing one
+        // region must not change the part of the source the next copies read, so that part is copied aside first.
+        byte[]? sourceCopy = null;
+        try
         {
-            Locate(_position, out var segmentIndex, out var offset);
-            while (written < source.Length && _position < _length)
+            // An empty write extends the stream too, as with MemoryStream.
+            if (_position > _length)
             {
-                var segment = _segments[segmentIndex];
-                var toCopy = Math.Min(segment.Used - offset, source.Length - written);
-                source.Slice(written, toCopy).CopyTo(segment.Array.AsSpan(offset));
-                written += toCopy;
-                _position += toCopy;
-                offset += toCopy;
-                if (offset == segment.Used)
+                if (OverlapsGap(source, _position - _length))
+                    source = Detach(source, ref sourceCopy);
+
+                ExtendLengthWithZeros(_position);
+            }
+
+            // Phase 1: overwrite bytes that already exist in [position, length).
+            if (_position < _length && !source.IsEmpty)
+            {
+                Locate(_position, out var segmentIndex, out var offset);
+                while (!source.IsEmpty && _position < _length)
                 {
-                    segmentIndex++;
-                    offset = 0;
+                    var segment = _segments[segmentIndex];
+                    var toCopy = Math.Min(segment.Used - offset, source.Length);
+                    var destination = segment.Array.AsSpan(offset, toCopy);
+                    if (source.Slice(toCopy).Overlaps(destination))
+                        source = Detach(source, ref sourceCopy);
+
+                    source.Slice(0, toCopy).CopyTo(destination);
+                    source = source.Slice(toCopy);
+                    _position += toCopy;
+                    offset += toCopy;
+                    if (offset == segment.Used)
+                    {
+                        segmentIndex++;
+                        offset = 0;
+                    }
                 }
             }
+
+            // Phase 2: append the remaining bytes at the end of the stream.
+            while (!source.IsEmpty)
+            {
+                // EnsureAppendCapacity may grow the list, so resolve the index before taking the span/ref.
+                var index = EnsureAppendCapacity();
+                ref var segment = ref CollectionsMarshal.AsSpan(_segments)[index];
+                var toCopy = Math.Min(segment.Array.Length - segment.Used, source.Length);
+                var destination = segment.Array.AsSpan(segment.Used, toCopy);
+                if (source.Slice(toCopy).Overlaps(destination))
+                    source = Detach(source, ref sourceCopy);
+
+                source.Slice(0, toCopy).CopyTo(destination);
+                source = source.Slice(toCopy);
+                segment.Used += toCopy;
+                _length += toCopy;
+                _position += toCopy;
+            }
+        }
+        finally
+        {
+            if (sourceCopy is not null)
+                ReturnToPool(sourceCopy);
+        }
+    }
+
+    // Once the source is copied it no longer overlaps the stream, so a write needs at most one copy
+    private ReadOnlySpan<byte> Detach(ReadOnlySpan<byte> source, scoped ref byte[]? sourceCopy)
+    {
+        sourceCopy = PooledBufferPool.Shared.Rent(_options.GetContiguousBlockSize(source.Length));
+        source.CopyTo(sourceCopy);
+        return sourceCopy.AsSpan(0, source.Length);
+    }
+
+    // Indicates whether the source overlaps the free space ExtendLengthWithZeros clears to extend the stream
+    private bool OverlapsGap(ReadOnlySpan<byte> source, long gap)
+    {
+        for (var i = _appendIndex; i < _segments.Count && gap > 0; i++)
+        {
+            var segment = _segments[i];
+            var length = (int)Math.Min(segment.Array.Length - segment.Used, gap);
+            if (source.Overlaps(segment.Array.AsSpan(segment.Used, length)))
+                return true;
+
+            gap -= length;
         }
 
-        // Phase 2: append the remaining bytes at the end of the stream.
-        while (written < source.Length)
-        {
-            // EnsureAppendCapacity may grow the list, so resolve the index before taking the span/ref.
-            var index = EnsureAppendCapacity();
-            ref var segment = ref CollectionsMarshal.AsSpan(_segments)[index];
-            var destinationOffset = segment.Used;
-            var room = segment.Array.Length - destinationOffset;
-            var toCopy = Math.Min(room, source.Length - written);
-            source.Slice(written, toCopy).CopyTo(segment.Array.AsSpan(destinationOffset));
-            segment.Used += toCopy;
-            _length += toCopy;
-            _position += toCopy;
-            written += toCopy;
-        }
+        return false;
     }
 
     private void ExtendLengthWithZeros(long target)
@@ -757,6 +842,15 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     private void Truncate(long value)
     {
         ResetCursor();
+        lock (_copyBuffersLock)
+        {
+            if (_pendingCopies is not null)
+            {
+                foreach (var pendingCopy in _pendingCopies)
+                    pendingCopy.End = Math.Min(pendingCopy.End, value);
+            }
+        }
+
         long cumulative = 0;
         for (var i = 0; i < _segments.Count; i++)
         {
@@ -1018,6 +1112,12 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     private void EnsureOpen()
     {
         ObjectDisposedException.ThrowIf(!_isOpen, this);
+    }
+
+    private sealed class PendingCopy
+    {
+        // The position in the stream where the copy stops
+        public long End { get; set; }
     }
 
     // Mutable value type stored inline in the segment list, so no per-block wrapper object is allocated.

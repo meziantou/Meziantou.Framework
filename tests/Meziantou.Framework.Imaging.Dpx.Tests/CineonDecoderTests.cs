@@ -95,17 +95,30 @@ public sealed class CineonDecoderTests
 
     [Theory]
     [InlineData((ushort)0)]
-    [InlineData((ushort)1)]
-    [InlineData((ushort)6)]
+    [InlineData((ushort)7)]
     [InlineData((ushort)0x105)]
     [InlineData((ushort)0xFFFF)]
-    public void ASingleChannelIsGrayWhateverItsDesignator(ushort designator)
+    public void ASingleChannelIsGrayUnlessItIsAColor(ushort designator)
     {
         // As ImageMagick, OpenImageIO and GraphicsMagick read it, and as a DPX element of one component
         var data = new CineonFileBuilder { Width = 1, Height = 1, BitsPerSample = 8, Designators = [designator], Samples = [10] }.Build();
         using var image = Image.Load<Gray8>(data);
         Assert.Equal(10, image.Frames[0][0, 0].Value);
         Assert.Equal([designator], image.Metadata.CineonHeader!.ChannelDesignators);
+    }
+
+    [Theory]
+    [InlineData((ushort)1)]
+    [InlineData((ushort)2)]
+    [InlineData((ushort)3)]
+    [InlineData((ushort)4)]
+    [InlineData((ushort)5)]
+    [InlineData((ushort)6)]
+    public void ASingleColorChannelIsRejected(ushort designator)
+    {
+        var data = new CineonFileBuilder { Width = 1, Height = 1, BitsPerSample = 8, Designators = [designator], Samples = [10] }.Build();
+        Assert.Equal("Channel designators", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data).Dispose()).Feature);
+        Assert.Equal("Channel designators", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data)).Feature);
     }
 
     [Theory]

@@ -159,6 +159,18 @@ public sealed class CineonEncoderTests
         Assert.Equal(GetBytes(image), GetBytes(decoded));
     }
 
+    [Theory]
+    [InlineData((ushort)1)]
+    [InlineData((ushort)6)]
+    public void AColorDesignatorOfAGrayImageIsMetadataTheFormatCannotStore(ushort designator)
+    {
+        using var image = new Image<Gray8>(1, 1);
+        image.Metadata.CineonHeader = new CineonHeader { BitsPerSample = 8, ChannelDesignators = [designator] };
+        Assert.Equal("Metadata: Cineon channel designators", Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new CineonEncoder())).Feature);
+        var header = Image.Identify(Save(image, new CineonEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported })).Metadata.CineonHeader!;
+        Assert.Equal([(ushort)0], header.ChannelDesignators);
+    }
+
     [Fact]
     public void FewerBitsThanTheSamplesRequireAnExplicitSetting()
     {

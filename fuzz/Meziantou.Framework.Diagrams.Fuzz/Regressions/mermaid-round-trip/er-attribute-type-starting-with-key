@@ -1,0 +1,25 @@
+erDiagram
+    CAR ||--o{ NAMEº“DRIVER : allows
+    CAR {
+   !    string registrationNumber PK
+        string make
+        str1C4Dynamic930
+    section Issue19401
+    36   :          ame
+        string phone UK
+        int age
+    }
+  ‡ﬂ±¡MED-DRIVER {
+        string carRegistrationNumber PK, FK
+    (   string driverLicenkeegistrationNumber PK
+        string make
+        str1C4Dynamic930
+    section Issue19401
+    36   :          ame
+        string phone UK
+        int age
+    }
+  ‡ﬂ±¡MED-DRIVER {
+         PK, FK
+    }
+    MANUFACTURER only one to zero or more CAR : makes

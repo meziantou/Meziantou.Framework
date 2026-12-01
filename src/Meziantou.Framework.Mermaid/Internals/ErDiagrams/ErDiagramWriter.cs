@@ -270,13 +270,21 @@ internal static class ErDiagramWriter
     /// <summary>Writes a word of an attribute, between backticks when Mermaid would not read it as one word.</summary>
     private static string FormatWord(string word)
     {
-        if (IsAttributeWord(word) && ErDiagramParser.ParseKey(word) is ErAttributeKeys.None)
+        if (IsAttributeWord(word) && !StartsWithKey(word))
             return word;
 
         if (word.AsSpan().IndexOfAny('`', '\n', '\r') >= 0)
             throw new ArgumentException($"The attribute word '{word}' cannot contain a backtick or a line break in Mermaid.", nameof(word));
 
         return "`" + word + "`";
+    }
+
+    /// <summary>Indicates whether Mermaid reads the start of a word as a key, even after a line break: <c>\b(PK|FK|UK)\b</c>.</summary>
+    private static bool StartsWithKey(string word)
+    {
+        return word.Length >= 2
+            && ErDiagramParser.ParseKey(word[..2]) is not ErAttributeKeys.None
+            && (word.Length is 2 || !(char.IsAsciiLetterOrDigit(word[2]) || word[2] == '_'));
     }
 
     private static string FormatKeys(ErAttributeKeys keys)
@@ -331,7 +339,7 @@ internal static class ErDiagramWriter
 
     private static bool IsSimpleLabel(string text) => text.Length > 0 && (char.IsAsciiLetter(text[0]) || text[0] == '_') && text.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    /// <summary>Indicates whether Mermaid reads a word of an attribute as is: <c>[*A-Za-z_\u00C0-\uFFFF][A-Za-z0-9\-_\[\]().,\u00C0-\uFFFF*]*</c>.</summary>
+    /// <summary>Indicates whether Mermaid reads a word of an attribute as is: <c>[*A-Za-z_\u00C0-\uFFFF][A-Za-z0-9\-_\[\]().,\u00C0-\uFFFF*]*</c>, without white space.</summary>
     private static bool IsAttributeWord(string word)
     {
         if (word.Length is 0 || !(char.IsAsciiLetter(word[0]) || word[0] is '*' or '_' or >= '\u00C0'))
@@ -339,7 +347,7 @@ internal static class ErDiagramWriter
 
         foreach (var c in word)
         {
-            if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '[' or ']' or '(' or ')' or '.' or ',' or '*' or >= '\u00C0'))
+            if (char.IsWhiteSpace(c) || !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '[' or ']' or '(' or ')' or '.' or ',' or '*' or >= '\u00C0'))
                 return false;
         }
 

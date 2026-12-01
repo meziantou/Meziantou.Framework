@@ -1205,6 +1205,28 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void CustomElements_AnchorsReflectTheNameAppendedByTheParserAfterTheConstructor()
+    {
+        // https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location: the parser
+        // does not move an element inserted by its constructor
+        var document = Load("""
+            <div id="container"></div>
+            <script>
+              const log = [];
+              customElements.define('named-anchor', class extends HTMLAnchorElement {
+                static observedAttributes = ['name'];
+                constructor() { super(); container.append(this); log.push(document.anchors.length); }
+                attributeChangedCallback() { log.push(Array.from(document.anchors, a => a.name || '(empty)').join('+')); }
+              }, { extends: 'a' });
+            </script>
+            <a is="named-anchor" name="first"></a><a is="named-anchor" name=""></a>
+            <script>document.title = log.join();</script>
+            """);
+        Assert.Equal("0,first,1,first+(empty)", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void CustomElements_ClonedIntoSelectedContent_AreUpgradedBeforeTheOldClonesAreDisconnected()
     {
         // https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option-into-a-selectedcontent: the upgrade reaction

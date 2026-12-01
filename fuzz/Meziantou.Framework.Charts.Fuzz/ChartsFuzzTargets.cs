@@ -41,6 +41,7 @@ public static class ChartsFuzzTargets
         new("charts-plot", PlotTarget) { Seeds = GetPlotSeeds, Dictionary = Tokens },
         new("charts-hierarchy", HierarchyTarget) { Seeds = GetHierarchySeeds, Dictionary = Tokens },
         new("charts-geojson", GeoJsonTarget) { Seeds = GetGeoJsonSeeds, Dictionary = GeoJsonTokens },
+        new("charts-transforms", TransformsTarget) { Seeds = GetTransformsSeeds },
     ];
 
     private enum PlotKind
@@ -126,7 +127,9 @@ public static class ChartsFuzzTargets
         HierarchyNode<Row?> root;
         if ((selector & 0x10) == 0)
         {
-            root = Hierarchy.FromPaths(rows, row => row.Text(0) ?? "", row => row.Number(1), separator: (selector & 0x20) == 0 ? '/' : ' ');
+            var separator = (selector & 0x20) == 0 ? '/' : ' ';
+            root = Hierarchy.FromPaths(rows, row => row.Text(0) ?? "", row => row.Number(1), separator);
+            CheckPaths(root, rows, separator);
         }
         else
         {
@@ -209,6 +212,163 @@ public static class ChartsFuzzTargets
         }
     }
 
+
+    /// <summary>The data of the node of a path is the first row with this path, in any order of the rows.</summary>
+    private static void CheckPaths(HierarchyNode<Row?> root, List<Row> rows, char separator)
+    {
+        var checkedNodes = new HashSet<HierarchyNode<Row?>>();
+        foreach (var row in rows)
+        {
+            var node = root;
+            foreach (var segment in (row.Text(0) ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                node = node.Children.First(child => string.Equals(child.Name, segment, StringComparison.Ordinal));
+            }
+
+            if (checkedNodes.Add(node) && !ReferenceEquals(row, node.Data))
+                FuzzAssert.Fail("The data of a node is not the first row with its path");
+        }
+
+        foreach (var node in root.Descendants())
+        {
+            if (!checkedNodes.Contains(node) && node.Data is not null)
+                FuzzAssert.Fail("An intermediate node has data");
+        }
+    }
+
+    /// <summary>
+    /// The input is a byte that selects the check and the options, 8 bytes of a number, then small numbers (a byte each):
+    /// a regression does not depend on the origin of the x values, a window larger than the series includes all of it,
+    /// grouping by a time keeps the distinct times, identical values have a bin, and a log axis has a limited number of
+    /// ticks for any base.
+    /// </summary>
+    private static void TransformsTarget(ReadOnlySpan<byte> data)
+    {
+        var flags = FuzzInput.ReadByte(ref data);
+        Span<byte> buffer = stackalloc byte[8];
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer[i] = FuzzInput.ReadByte(ref data);
+        }
+
+        var bits = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(buffer);
+        var number = BitConverter.Int64BitsToDouble(bits);
+        var values = data[..Math.Min(data.Length, MaxRows)].ToArray();
+        var plot = new Plot();
+        switch (flags % 5)
+        {
+            case 0:
+                {
+                    var points = values.Select((value, i) => (X: (double)(sbyte)(value ^ (i * 37)), Y: (double)(sbyte)value)).ToArray();
+                    var degree = (flags >> 3) % 11;
+                    if (points.Select(point => point.X).Distinct().Count() <= degree)
+                        return;
+
+                    // The shift is an integer small enough for the shifted values to be exact
+                    var shift = (double)(bits % (1L << 40));
+                    var fit = Regression.Fit(points, degree);
+                    var shiftedFit = Regression.Fit(points.Select(point => (point.X + shift, point.Y)), degree);
+                    foreach (var point in points)
+                    {
+                        FuzzAssert.Equal(fit.Evaluate(point.X), shiftedFit.Evaluate(point.X + shift), "The fitted value depends on the origin of the x values");
+                    }
+
+                    break;
+                }
+
+            case 1:
+                {
+                    var anchor = (WindowAnchor)((flags >> 3) % 3);
+                    var minimumSize = Math.Max(1, values.Length * 2);
+                    var size = (int)(minimumSize + (long)((ulong)bits % (uint)(int.MaxValue - minimumSize)));
+                    FuzzAssert.Equal(CreateWindowChart(values, anchor, minimumSize), CreateWindowChart(values, anchor, size), "A window larger than the series depends on its size");
+                    break;
+                }
+
+            case 2:
+                {
+                    // Times in the same second, a millisecond or more apart
+                    var origin = new DateTime((long)((ulong)bits % (ulong)TimeSpan.FromDays(3_650_000).Ticks), DateTimeKind.Utc);
+                    var times = values.Select(value => origin.AddMilliseconds(value)).ToArray();
+                    plot.Add(new DotMark<DateTime>(times, time => time, _ => 1) { Transform = new GroupTransform() });
+                    if ((flags & 8) != 0)
+                    {
+                        plot.XScale = new BandScale();
+                    }
+
+                    CheckPlot(plot, "grouped times");
+                    FuzzAssert.Equal(times.Distinct().Count(), CountCircles(plot.CreateScene()), "Distinct times are in the same group");
+                    break;
+                }
+
+            case 3:
+                // The scales of the numbers close to the bounds of double overflow
+                if (!double.IsFinite(number) || Math.Abs(number) > 1e300)
+                    return;
+
+                plot.Add(new RectMark<double>([number, number]) { X = value => value, Transform = new BinTransform() });
+                plot.Add(new DotMark<double>([number], value => value, _ => 1));
+                CheckPlot(plot, "histogram");
+                break;
+
+            default:
+                {
+                    var logBase = (flags & 8) != 0 ? 1 + Math.Abs(number) : 1 + ((1 + ((ulong)bits % 1_000_000)) * Math.Pow(2, -52));
+                    if (!(logBase > 1) || !double.IsFinite(logBase))
+                        return;
+
+                    var ticks = 0;
+                    plot.XScale = new LogScale
+                    {
+                        Base = logBase,
+                        Minimum = 1,
+                        Maximum = 10,
+                        Nice = false,
+                        TickFormat = value =>
+                        {
+                            ticks++;
+                            return value.ToString(CultureInfo.InvariantCulture);
+                        },
+                    };
+                    plot.Add(new DotMark<byte>(values, value => value, value => value));
+                    CheckScene(plot.CreateScene(), "log");
+                    if (ticks > 1000)
+                        FuzzAssert.Fail("A log axis has too many ticks");
+
+                    break;
+                }
+        }
+    }
+
+    private static string CreateWindowChart(byte[] values, WindowAnchor anchor, int size)
+    {
+        var plot = new Plot();
+        plot.Add(new DotMark<byte>(values, value => value, value => value) { Transform = new WindowTransform { Anchor = anchor, Size = size } });
+        return CheckPlot(plot, "window");
+    }
+
+    private static int CountCircles(Scene scene)
+    {
+        var count = 0;
+        var stack = new Stack<SceneElement>();
+        stack.Push(scene.Root);
+        while (stack.TryPop(out var element))
+        {
+            if (element is SceneCircle)
+            {
+                count++;
+            }
+            else if (element is SceneGroup group)
+            {
+                foreach (var child in group.Children)
+                {
+                    stack.Push(child);
+                }
+            }
+        }
+
+        return count;
+    }
 
     private static Plot CreatePlot(string title, byte size, byte options)
     {
@@ -509,6 +669,33 @@ public static class ChartsFuzzTargets
 
         yield return FuzzSeed.FromText("ids-cycle", [0x11, 0, 0], "Cycle\na,1,b\nb,1,a\n");
         yield return FuzzSeed.FromText("empty", [1, 0, 0], "");
+    }
+
+    private static IEnumerable<FuzzSeed> GetTransformsSeeds()
+    {
+        yield return CreateSeed("regression-unix-seconds", 2 << 3, 1_000_000_000, [0, 1, 4]);
+        yield return CreateSeed("regression-unix-milliseconds", 8, 1_767_225_600_000 % (1L << 40), [1, 5, 2, 8, 200]);
+        yield return CreateSeed("regression-constant", 0, 12, [1, 5, 2]);
+        yield return CreateSeed("window-middle", 1, int.MaxValue, [1, 2, 3]);
+        yield return CreateSeed("window-end", 11, int.MaxValue - 7, [1, 2, 3]);
+        yield return CreateSeed("window-start", 21, int.MaxValue - 7, [1, 2, 3]);
+        yield return CreateSeed("times", 2, new DateTime(2026, 1, 1, 12, 0, 1, DateTimeKind.Utc).Ticks, [0, 1, 1, 250]);
+        yield return CreateSeed("times-band", 12, new DateTime(2026, 1, 1, 12, 0, 1, DateTimeKind.Utc).Ticks + 1_234_561, [0, 1, 1, 250]);
+        yield return CreateSeed("bin-large", 3, BitConverter.DoubleToInt64Bits(1e16), []);
+        yield return CreateSeed("bin-small", 3, BitConverter.DoubleToInt64Bits(-5), []);
+        yield return CreateSeed("bin-huge", 3, BitConverter.DoubleToInt64Bits(-1e300), []);
+        yield return CreateSeed("log-smallest-base", 4, 0, [1, 10]);
+        yield return CreateSeed("log-base-close-to-one", 4, 450_359, [1, 10]);
+        yield return CreateSeed("log-base", 14, BitConverter.DoubleToInt64Bits(1e-10), [1, 10]);
+        yield return CreateSeed("log-huge-base", 14, BitConverter.DoubleToInt64Bits(1e308), [1, 10]);
+
+        static FuzzSeed CreateSeed(string name, byte flags, long bits, byte[] values)
+        {
+            var bytes = new byte[9];
+            bytes[0] = flags;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(1), bits);
+            return new FuzzSeed(name, (byte[])[.. bytes, .. values]);
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetGeoJsonSeeds()

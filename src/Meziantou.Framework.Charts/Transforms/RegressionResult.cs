@@ -5,13 +5,24 @@ namespace Meziantou.Framework.Charts;
 /// <summary>A polynomial fitted by least squares: y = c0 + c1 x + c2 x² + ...</summary>
 public sealed class RegressionResult
 {
-    internal RegressionResult(double[] coefficients, double rSquared)
+    private readonly double[] _scaledCoefficients;
+    private readonly double _center;
+    private readonly double _scale;
+
+    internal RegressionResult(double[] coefficients, double[] scaledCoefficients, double center, double scale, double rSquared)
     {
+        _scaledCoefficients = scaledCoefficients;
+        _center = center;
+        _scale = scale;
         Coefficients = coefficients;
         RSquared = rSquared;
     }
 
-    /// <summary>Gets the coefficients, from the constant term to the term of the highest degree.</summary>
+    /// <summary>
+    /// Gets the coefficients, from the constant term to the term of the highest degree. When the x values are far from
+    /// zero compared to their range, such as Unix timestamps, evaluating the polynomial from them loses its precision:
+    /// use <see cref="Evaluate(double)"/>.
+    /// </summary>
     public IReadOnlyList<double> Coefficients { get; }
 
     /// <summary>Gets the degree of the polynomial.</summary>
@@ -25,11 +36,17 @@ public sealed class RegressionResult
     /// <returns>The fitted y value.</returns>
     public double Evaluate(double x)
     {
+        // The powers of x cancel each other out when x is large, so the polynomial is evaluated in the basis it was fitted in
+        return Evaluate(_scaledCoefficients, (x - _center) / _scale);
+    }
+
+    internal static double Evaluate(double[] coefficients, double t)
+    {
         // Horner's method
         var result = 0.0;
-        for (var i = Coefficients.Count - 1; i >= 0; i--)
+        for (var i = coefficients.Length - 1; i >= 0; i--)
         {
-            result = (result * x) + Coefficients[i];
+            result = (result * t) + coefficients[i];
         }
 
         return result;

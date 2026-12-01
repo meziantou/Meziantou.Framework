@@ -44,7 +44,7 @@ public sealed class WindowTransform : Transform
             for (var i = 0; i < series.Count; i++)
             {
                 var start = Math.Max(0, i - before);
-                var end = Math.Min(series.Count - 1, i + after);
+                var end = i + Math.Min(after, series.Count - 1 - i);
                 var values = new List<double>(end - start + 1);
                 for (var j = start; j <= end; j++)
                 {

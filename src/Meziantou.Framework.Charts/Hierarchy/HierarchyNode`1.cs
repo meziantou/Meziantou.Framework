@@ -16,7 +16,7 @@ public sealed class HierarchyNode<T>
     }
 
     /// <summary>Gets the data of the node.</summary>
-    public T Data { get; }
+    public T Data { get; internal set; }
 
     /// <summary>Gets the name of the node, the default label of the charts.</summary>
     public string Name { get; }

@@ -94,11 +94,10 @@ public sealed class StackTransform : Transform
     internal static List<List<int>> GroupByX(ChannelValues x, int count)
     {
         var groups = new List<List<int>>();
-        var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
+        var indexes = new Dictionary<(double Number, string? Category), int>();
         for (var i = 0; i < count; i++)
         {
-            // Continuous values are compared exactly, by their bits
-            var key = x.IsContinuous ? BitConverter.DoubleToInt64Bits(x.Numbers[i]).ToString(System.Globalization.CultureInfo.InvariantCulture) : x.Categories[i] ?? string.Empty;
+            var key = x.GetGroupKey(i);
             if (!indexes.TryGetValue(key, out var group))
             {
                 group = groups.Count;

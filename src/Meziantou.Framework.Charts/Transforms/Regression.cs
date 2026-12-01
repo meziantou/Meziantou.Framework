@@ -69,20 +69,9 @@ public static class Regression
 
         var mean = data.Average(point => point.Y);
         var total = data.Sum(point => (point.Y - mean) * (point.Y - mean));
-        var residual = data.Sum(point => Math.Pow(point.Y - Evaluate(scaled, (point.X - center) / scale), 2));
+        var residual = data.Sum(point => Math.Pow(point.Y - RegressionResult.Evaluate(scaled, (point.X - center) / scale), 2));
         var rSquared = total > 0 ? Math.Max(0, 1 - (residual / total)) : 1;
-        return new RegressionResult(coefficients, rSquared);
-    }
-
-    private static double Evaluate(double[] coefficients, double t)
-    {
-        var result = 0.0;
-        for (var i = coefficients.Length - 1; i >= 0; i--)
-        {
-            result = (result * t) + coefficients[i];
-        }
-
-        return result;
+        return new RegressionResult(coefficients, scaled, center, scale, rSquared);
     }
 
     // Gaussian elimination with partial pivoting of an augmented matrix

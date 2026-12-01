@@ -166,7 +166,7 @@ plot.Add(new ParallelCoordinatesMark<Car>(SampleData.Cars,
 
 ## Trend line
 
-A [RegressionTransform](cref:Meziantou.Framework.Charts.RegressionTransform) replaces each series with the points of a polynomial fitted by least squares: a straight line by default, a curve with a higher [Degree](cref:Meziantou.Framework.Charts.RegressionTransform.Degree). The tooltip of a line is its equation. [Regression.Fit](cref:Meziantou.Framework.Charts.Regression.Fit) gives the coefficients and R²:
+A [RegressionTransform](cref:Meziantou.Framework.Charts.RegressionTransform) replaces each series with the points of a polynomial fitted by least squares: a straight line by default, a curve with a higher [Degree](cref:Meziantou.Framework.Charts.RegressionTransform.Degree). The tooltip of a line is its equation. [Regression.Fit](cref:Meziantou.Framework.Charts.Regression.Fit) gives the coefficients and R². When the x values are far from zero compared to their range, such as Unix timestamps, compute the y values with [Evaluate](cref:Meziantou.Framework.Charts.RegressionResult.Evaluate(System.Double)): the powers of x in the equation lose their precision.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/StatisticalChartTests.cs;region=Charts_TrendLine;format=md-fenced-code-block;dedent=true -->
 ```csharp

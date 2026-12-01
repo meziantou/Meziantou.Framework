@@ -14,12 +14,12 @@ public sealed class GroupTransform : Transform
         if (data.X is null)
             return data;
 
-        var keys = new Dictionary<string, int>(StringComparer.Ordinal);
+        var keys = new Dictionary<((double Number, string? Category) X, string? Series), int>();
         var groups = new List<List<int>>();
         var series = data.SeriesKey;
         for (var i = 0; i < data.Count; i++)
         {
-            var key = data.X.GetCategory(i) + "\u001F" + series?.GetCategory(i);
+            var key = (data.X.GetGroupKey(i), series?.GetCategory(i));
             if (!keys.TryGetValue(key, out var group))
             {
                 group = groups.Count;

@@ -79,6 +79,45 @@ public sealed class TransformTests
     }
 
     [Fact]
+    public void Stack_SignedZerosAreTheSamePosition()
+    {
+        var data = new MarkData(2) { X = ChannelValues.FromNumbers([0d, -0d]), Y = ChannelValues.FromNumbers([1, 2]) };
+        var result = new StackTransform().Apply(data);
+        Assert.Equal([0, 1], result.Y1!.Numbers);
+        Assert.Equal([1, 3], result.Y2!.Numbers);
+        Assert.Equal("0", data.X.GetCategory(1));
+    }
+
+    [Theory]
+    [InlineData(1e16)]
+    [InlineData(-1e16)]
+    [InlineData(9007199254740993)]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    public void Bin_LargeIdenticalValues(double value)
+    {
+        var edges = new BinTransform().ComputeEdges([value, value]);
+        Assert.HasCount(2, edges);
+        Assert.True(edges[0] < edges[1]);
+        Assert.InRange(value, edges[0], edges[1]);
+        Assert.All(edges, edge => Assert.True(double.IsFinite(edge)));
+
+        var data = new MarkData(2) { X = ChannelValues.FromNumbers([value, value]) };
+        Assert.Equal([2], new BinTransform().Apply(data).Y2!.Numbers);
+
+        var plot = new Plot();
+        plot.Add(new RectMark<double>([value, value]) { X = x => x, Transform = new BinTransform() });
+        Assert.NotNull(plot.CreateScene());
+    }
+
+    [Fact]
+    public void Bin_LargeCloseValuesHaveDistinctEdges()
+    {
+        var edges = new BinTransform { Count = 10 }.ComputeEdges([1e16, 1e16 + 2]);
+        Assert.Equal([1e16, 1e16 + 2], edges);
+    }
+
+    [Fact]
     public void Bin_SturgesWithNiceEdges()
     {
         var transform = new BinTransform();
@@ -221,6 +260,23 @@ public sealed class TransformTests
     }
 
     [Fact]
+    public void Regression_LargeCoordinates()
+    {
+        var fit = Regression.Fit([(1_000_000_000, 0), (1_000_000_001, 1), (1_000_000_002, 4)], degree: 2);
+        Assert.Equal(1, fit.RSquared, 1e-12);
+        Assert.Equal(0, fit.Evaluate(1_000_000_000), 1e-9);
+        Assert.Equal(1, fit.Evaluate(1_000_000_001), 1e-9);
+        Assert.Equal(4, fit.Evaluate(1_000_000_002), 1e-9);
+
+        var start = TimeFormats.ToMilliseconds(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var data = new MarkData(3) { X = ChannelValues.FromNumbers([start, start + 1, start + 2], ChannelKind.Time), Y = ChannelValues.FromNumbers([0, 1, 4]) };
+        var curve = new RegressionTransform { Degree = 2, Samples = 3 }.Apply(data);
+        Assert.Equal(0, curve.Y!.Numbers[0], 1e-9);
+        Assert.Equal(1, curve.Y.Numbers[1], 1e-9);
+        Assert.Equal(4, curve.Y.Numbers[2], 1e-9);
+    }
+
+    [Fact]
     public void Regression_Transform()
     {
         var data = new MarkData(7)
@@ -251,6 +307,16 @@ public sealed class TransformTests
     {
         var data = new MarkData(5) { Y = ChannelValues.FromNumbers([1, 2, 3, 4, 5]) };
         Assert.Equal(expected, new WindowTransform { Anchor = anchor, Size = size }.Apply(data).Y!.Numbers);
+    }
+
+    [Theory]
+    [InlineData(WindowAnchor.Start, new[] { 2, 2.5, 3 })]
+    [InlineData(WindowAnchor.Middle, new[] { 2.0, 2, 2 })]
+    [InlineData(WindowAnchor.End, new[] { 1, 1.5, 2 })]
+    public void Window_LargerThanTheSeries(WindowAnchor anchor, double[] expected)
+    {
+        var data = new MarkData(3) { Y = ChannelValues.FromNumbers([1, 2, 3]) };
+        Assert.Equal(expected, new WindowTransform { Anchor = anchor, Size = int.MaxValue }.Apply(data).Y!.Numbers);
     }
 
     [Fact]
@@ -339,6 +405,31 @@ public sealed class TransformTests
         Assert.Equal(2, result.Count);
         Assert.Equal(expected, result.Y!.Numbers[0]);
         Assert.Equal(["a", "b"], result.X!.Categories);
+    }
+
+    [Fact]
+    public void Group_KeysWithTheSameConcatenation()
+    {
+        var data = new MarkData(2)
+        {
+            X = ChannelValues.FromCategories(["a\u001Fb", "a"]),
+            Y = ChannelValues.FromNumbers([1, 2]),
+            Series = ChannelValues.FromCategories(["c", "b\u001Fc"]),
+        };
+        Assert.Equal([1, 2], new GroupTransform().Apply(data).Y!.Numbers);
+    }
+
+    [Fact]
+    public void Group_TimesInTheSameMinute()
+    {
+        var time = new DateTime(2026, 1, 1, 12, 0, 1, DateTimeKind.Utc);
+        var times = ChannelValues.FromObjects([time, time.AddSeconds(1), time.AddMilliseconds(1), time.AddMicroseconds(1), new DateTimeOffset(time).ToOffset(TimeSpan.FromHours(2))]);
+        var data = new MarkData(5) { X = times, Y = ChannelValues.FromNumbers([1, 2, 3, 4, 5]) };
+        Assert.Equal([6, 2, 3, 4], new GroupTransform().Apply(data).Y!.Numbers);
+
+        // The series, the facets and the bands use the categories of the times
+        Assert.Equal(["2026-01-01 12:00:01", "2026-01-01 12:00:02", "2026-01-01 12:00:01.001", "2026-01-01 12:00:01.000001", "2026-01-01 12:00:01"], times.ToCategorical().Categories);
+        Assert.HasCount(4, MarkData.GroupBy(5, times));
     }
 
     [Fact]

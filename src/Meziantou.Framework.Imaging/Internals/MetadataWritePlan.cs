@@ -712,8 +712,8 @@ internal sealed class MetadataWritePlan
         /// <summary>
         /// PNG text entries (tEXt/zTXt/iTXt): a valid keyword (<see cref="IsValidPngKeyword"/>) other than the XMP keyword
         /// <c>XML:com.adobe.xmp</c> (reserved for <see cref="ImageMetadata.XmpProfile"/>); a value and a translated keyword
-        /// without NUL characters and encodable as UTF-8 (no unpaired surrogate); a language tag made of ASCII letters, digits
-        /// and hyphens (RFC 5646 syntax characters).
+        /// without NUL characters and encodable as UTF-8 (no unpaired surrogate); a well-formed language tag
+        /// (<see cref="LanguageTagSyntax"/>).
         /// </summary>
         internal static bool IsValidPngTextEntry(ImageTextEntry entry)
         {
@@ -723,16 +723,7 @@ internal sealed class MetadataWritePlan
             if (!IsValidPngText(entry.Value) || (entry.TranslatedKeyword is not null && !IsValidPngText(entry.TranslatedKeyword)))
                 return false;
 
-            if (entry.LanguageTag is { } language)
-            {
-                foreach (var c in language)
-                {
-                    if (!char.IsAsciiLetterOrDigit(c) && c != '-')
-                        return false;
-                }
-            }
-
-            return true;
+            return entry.LanguageTag is null || LanguageTagSyntax.IsWellFormed(entry.LanguageTag);
 
             static bool IsValidPngText(string value) => !value.Contains('\0', StringComparison.Ordinal) && !HasLoneSurrogate(value);
 

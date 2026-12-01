@@ -1189,6 +1189,12 @@ public sealed class PngEncoderTests
         { "Title", "null\0char", null, null },
         { "Title", "lone \ud800 surrogate", null, null },
         { "Title", "value", "fr_FR", null },
+        { "Title", "value", "en--US", null },
+        { "Title", "value", "-en", null },
+        { "Title", "value", "en-", null },
+        { "Title", "value", "abcdefghi", null },
+        { "Title", "value", "en-abcdefghi", null },
+        { "Title", "value", "e", null },
         { "Title", "value", "fr", "bad\0translation" },
     };
 
@@ -1292,6 +1298,36 @@ public sealed class PngEncoderTests
         BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), y);
         data[8] = unit;
         return data;
+    }
+
+    [Fact]
+    public void EmptyLanguageTagsAndTranslatedKeywordsRoundTrip()
+    {
+        // PNG 3, section 11.3.3.4: the language is unspecified if the tag is empty
+        using var image = CreateRandom<Rgb24>(3, 2, seed: 4);
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "", ""));
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "en", ""));
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "", "Titre"));
+        using var decoded = Image.Load(Encode(image, new PngEncoder()));
+        Assert.Equal(image.Metadata.TextEntries, decoded.Metadata.TextEntries);
+        Assert.Equal([null, "en", null], decoded.Metadata.TextEntries.Select(entry => entry.LanguageTag));
+        Assert.Equal([null, null, "Titre"], decoded.Metadata.TextEntries.Select(entry => entry.TranslatedKeyword));
+    }
+
+    [Fact]
+    public void TheLanguageTagAndTheTranslatedKeywordOfAnXmpChunkAreNotPartOfThePacket()
+    {
+        // The XMP specification (part 3, the table of the iTXt chunk) gives these fields 0 bytes: "Not used for XMP metadata".
+        // The packet of a file that has them is read, and written as the specification says
+        var packet = "<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"u8.ToArray();
+        var data = new SyntheticImages.PngBuilder().Header(2, 2)
+            .Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 0, 0, .. "en"u8, 0, .. "label"u8, 0, .. packet])
+            .ImageData(2, 2).End().ToArray();
+        using var image = Image.Load(data);
+        Assert.Equal(packet, image.Metadata.XmpProfile?.Data.ToArray());
+        Assert.Empty(image.Metadata.TextEntries);
+        byte[] expected = [.. "XML:com.adobe.xmp"u8, 0, 0, 0, 0, 0, .. packet];
+        Assert.Equal(expected, ReferencePng.Parse(Encode(image, new PngEncoder())).GetChunks("iTXt").Single().Data.ToArray());
     }
 
     [Fact]

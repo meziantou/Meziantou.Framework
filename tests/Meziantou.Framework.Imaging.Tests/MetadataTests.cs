@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -401,6 +402,93 @@ public sealed class MetadataTests
         Assert.Single(clone.TextEntries);
         Assert.Throws<ArgumentNullException>(() => clone.TextEntries[0] = null!);
     }
+
+    [Fact]
+    public void AnEmptyLanguageTagOrTranslatedKeywordIsAnAbsentOne()
+    {
+        var entry = new ImageTextEntry("Title", "hello", "", "");
+        Assert.Null(entry.LanguageTag);
+        Assert.Null(entry.TranslatedKeyword);
+        Assert.Equal(new ImageTextEntry("Title", "hello"), entry);
+        Assert.Equal(new ImageTextEntry("Title", "hello").GetHashCode(), entry.GetHashCode());
+        Assert.Equal("", new ImageTextEntry("Title", "").Value);
+    }
+
+    [Theory]
+    // The examples of PNG 3 (section 11.3.3.4) and of RFC 5646 (appendix A)
+    [InlineData("en", true)]
+    [InlineData("en-GB", true)]
+    [InlineData("es-419", true)]
+    [InlineData("zh-Hans", true)]
+    [InlineData("zh-Hans-CN", true)]
+    [InlineData("tlh-Cyrl-AQ", true)]
+    [InlineData("ar-AE-u-nu-latn", true)]
+    [InlineData("x-private", true)]
+    [InlineData("i-enochian", true)]
+    [InlineData("zh-cmn-Hans-CN", true)]
+    [InlineData("zh-yue-HK", true)]
+    [InlineData("sl-rozaj-biske", true)]
+    [InlineData("de-CH-1901", true)]
+    [InlineData("sl-IT-nedis", true)]
+    [InlineData("hy-Latn-IT-arevela", true)]
+    [InlineData("de-CH-x-phonebk", true)]
+    [InlineData("az-Arab-x-AZE-derbend", true)]
+    [InlineData("x-whatever", true)]
+    [InlineData("qaa-Qaaa-QM-x-southern", true)]
+    [InlineData("en-US-u-islamcal", true)]
+    [InlineData("zh-CN-a-myext-x-private", true)]
+    [InlineData("en-a-myext-b-another", true)]
+    // Two regions and a primary language of one letter (appendix A); repeated variants and singletons are not valid, but they are well-formed (section 2.2.9)
+    [InlineData("de-419-DE", false)]
+    [InlineData("a-DE", false)]
+    [InlineData("ar-a-aaa-b-bbb-a-ccc", true)]
+    [InlineData("de-1901-1901", true)]
+    // The irregular tags, whose case does not matter, and the regular ones, which the other productions match
+    [InlineData("EN-gb-OED", true)]
+    [InlineData("i-klingon", true)]
+    [InlineData("sgn-CH-DE", true)]
+    [InlineData("art-lojban", true)]
+    [InlineData("zh-min-nan", true)]
+    [InlineData("i-unknown", false)]
+    [InlineData("en-GB-oe", false)]
+    // At most three extended languages, after a language of 2 or 3 letters
+    [InlineData("zh-aaa-bbb-ccc", true)]
+    [InlineData("abcd", true)]
+    [InlineData("abcdefgh", true)]
+    [InlineData("abcd-efgh", true)]
+    [InlineData("zh-aaa-bbb-ccc-ddd", false)]
+    [InlineData("abcd-efg", false)]
+    [InlineData("x-a-1-bb", true)]
+    [InlineData("x-12345678", true)]
+    [InlineData("x-123456789", false)]
+    [InlineData("x", false)]
+    [InlineData("x-", false)]
+    [InlineData("x--a", false)]
+    // Subtags of 1 to 8 ASCII letters and digits
+    [InlineData("-", false)]
+    [InlineData("e", false)]
+    [InlineData("12", false)]
+    [InlineData("e1", false)]
+    [InlineData("en--US", false)]
+    [InlineData("-en", false)]
+    [InlineData("en-", false)]
+    [InlineData("en_US", false)]
+    [InlineData("abcdefghi", false)]
+    [InlineData("en-abcdefghi", false)]
+    [InlineData("é", false)]
+    [InlineData("en-É1", false)]
+    // The order and the length of the subtags
+    [InlineData("en-US-Latn", false)]
+    [InlineData("en-12", false)]
+    [InlineData("en-a1bc", false)]
+    [InlineData("en-a", false)]
+    [InlineData("en-a-b", false)]
+    [InlineData("en-a-x-1", false)]
+    [InlineData("en-a-bb-x", false)]
+    [InlineData("en-x", false)]
+    [InlineData("", false)]
+    [InlineData("en US", false)]
+    public void TheSyntaxOfLanguageTagsIsTheOneOfRfc5646(string tag, bool wellFormed) => Assert.Equal(wellFormed, LanguageTagSyntax.IsWellFormed(tag));
 
     [Fact]
     public void FrameAndAnimationClonesAreIndependent()

@@ -17,6 +17,7 @@ public sealed class ImageTextEntry : IEquatable<ImageTextEntry>
     /// <param name="value">The text.</param>
     /// <param name="languageTag">The optional RFC 5646 language tag of <paramref name="value"/>.</param>
     /// <param name="translatedKeyword">The optional translation of <paramref name="keyword"/> into <paramref name="languageTag"/>.</param>
+    /// <remarks>An empty language tag or translated keyword is an absent one (<see langword="null"/>), as in the files that store them.</remarks>
     /// <exception cref="ArgumentException"><paramref name="keyword"/> is empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="keyword"/> or <paramref name="value"/> is <see langword="null"/>.</exception>
     public ImageTextEntry(string keyword, string value, string? languageTag = null, string? translatedKeyword = null)
@@ -25,8 +26,8 @@ public sealed class ImageTextEntry : IEquatable<ImageTextEntry>
         ArgumentNullException.ThrowIfNull(value);
         Keyword = keyword;
         Value = value;
-        LanguageTag = languageTag;
-        TranslatedKeyword = translatedKeyword;
+        LanguageTag = string.IsNullOrEmpty(languageTag) ? null : languageTag;
+        TranslatedKeyword = string.IsNullOrEmpty(translatedKeyword) ? null : translatedKeyword;
     }
 
     /// <summary>Gets the keyword.</summary>

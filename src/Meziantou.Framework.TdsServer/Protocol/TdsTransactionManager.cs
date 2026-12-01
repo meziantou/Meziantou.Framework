@@ -21,6 +21,7 @@ internal sealed class TdsTransactionManager : IDisposable
     private static long s_lastTransactionId;
 
     private readonly TdsTransactionDelegate? _handler;
+    private readonly string _connectionId;
     private readonly EndPoint _remoteEndPoint;
     private readonly ClaimsPrincipal? _userContext;
     private readonly List<string> _savepoints = [];
@@ -30,9 +31,10 @@ internal sealed class TdsTransactionManager : IDisposable
     // 0 when there is no transaction: identifiers start at 1.
     private long _transactionId;
 
-    public TdsTransactionManager(TdsTransactionDelegate? handler, EndPoint remoteEndPoint, ClaimsPrincipal? userContext)
+    public TdsTransactionManager(TdsTransactionDelegate? handler, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext)
     {
         _handler = handler;
+        _connectionId = connectionId;
         _remoteEndPoint = remoteEndPoint;
         _userContext = userContext;
     }
@@ -225,6 +227,7 @@ internal sealed class TdsTransactionManager : IDisposable
     {
         return new TdsTransactionContext
         {
+            ConnectionId = _connectionId,
             RemoteEndPoint = _remoteEndPoint,
             UserContext = _userContext,
             RequestType = requestType,

@@ -12,7 +12,12 @@ using System.Xml;
 using Meziantou.Framework.Tds.Handler;
 using Meziantou.Framework.Tds.Hosting;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Connections.Features;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.SqlServer.Management.SqlParser.SqlCodeDom;
 using Meziantou.Xunit;
@@ -3891,6 +3896,578 @@ public sealed class TdsServerProtocolTests
         var (_, response) = await client.ReadMessageAsync();
         Assert.Equal(0, await receivedTokenLength.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal(18456u, RawTdsConnection.GetErrorNumber(response));
+    }
+
+    [Fact]
+    public async Task Documentation_ConnectionClosed()
+    {
+        #region TdsServer_ConnectionClosed
+        var sessions = new ConcurrentDictionary<string, string>();
+        var options = new TdsServerOptions();
+        options.AddTcpListener(port: 0, bindAddress: IPAddress.Loopback);
+        options.ConnectionClosedHandler = (context, cancellationToken) =>
+        {
+            sessions.TryRemove(context.ConnectionId, out _);
+            return ValueTask.CompletedTask;
+        };
+
+        using var server = new TdsServer(
+            options,
+            authenticationHandler: (context, cancellationToken) =>
+            {
+                sessions[context.ConnectionId] = context.UserName ?? "";
+                return ValueTask.FromResult(TdsAuthenticationResult.Success());
+            },
+            queryHandler: (context, cancellationToken) =>
+            {
+                var userName = sessions[context.ConnectionId];
+                var result = new TdsQueryResult();
+                result.InfoMessages.Add("Hello " + userName);
+                return ValueTask.FromResult(result);
+            });
+        await server.StartAsync();
+        #endregion
+
+        await using (var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports), connectTimeout: 30)))
+        {
+            await connection.OpenAsync();
+            Assert.Equal(["sa"], sessions.Values);
+
+            var messages = new List<string>();
+            connection.InfoMessage += (sender, e) => messages.Add(e.Message);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+            await command.ExecuteNonQueryAsync();
+            Assert.Contains("Hello sa", messages);
+        }
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (!sessions.IsEmpty && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Empty(sessions);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ConnectionClosed_IsNotifiedOnce_WithTheIdOfTheOtherHandlers(bool hosted, bool reset)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        await using var server = await ConnectionServer.StartAsync(hosted, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync);
+        using (var client = await RawTdsConnection.LoginAsync(server.Port))
+        {
+            await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+            _ = await client.ReadMessageAsync();
+            if (reset)
+            {
+                client.Reset();
+            }
+        }
+
+        var context = await recorder.ReadClosedAsync();
+        Assert.NotEqual("", context.ConnectionId);
+        Assert.IsType<IPEndPoint>(context.RemoteEndPoint);
+        Assert.Equal("user", context.UserContext?.FindFirst(ClaimTypes.NameIdentifier)?.Value);
+        Assert.Equal([$"authenticate {context.ConnectionId}", $"query {context.ConnectionId}", $"closed {context.ConnectionId}"], recorder.Events);
+
+        // Another connection has another identifier
+        (await RawTdsConnection.LoginAsync(server.Port)).Dispose();
+        Assert.NotEqual(context.ConnectionId, (await recorder.ReadClosedAsync()).ConnectionId);
+        Assert.HasCount(5, recorder.Events);
+    }
+
+    [Theory]
+    [InlineData("True")]
+    [InlineData("Optional")]
+    public async Task ConnectionClosed_EncryptedConnection_IsNotified(string encrypt)
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var recorder = new ConnectionClosedRecorder();
+        recorder.Options.TlsPfxPath = tlsCertificateFiles.PfxPath;
+        recorder.Options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+        await using var server = await ConnectionServer.StartAsync(hosted: false, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync);
+        await using (var connection = new SqlConnection(CreateConnectionString(server.Port, encrypt: encrypt, connectTimeout: 30)))
+        {
+            await connection.OpenAsync();
+        }
+
+        _ = await recorder.ReadClosedAsync();
+    }
+
+    [Fact]
+    public async Task ConnectionClosed_Mars_IsNotifiedOncePerConnection()
+    {
+        var recorder = new ConnectionClosedRecorder();
+        await using var server = await ConnectionServer.StartAsync(hosted: false, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync);
+        using (var client = await RawTdsConnection.LoginAsync(server.Port, mars: true))
+        {
+            for (ushort sessionId = 0; sessionId < 2; sessionId++)
+            {
+                await client.SendSmpAsync(0x01, sessionId, sequenceNumber: 0, window: 4);
+                await client.SendSmpAsync(0x08, sessionId, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1")));
+                _ = await client.ReadSmpAsync();
+            }
+        }
+
+        var id = (await recorder.ReadClosedAsync()).ConnectionId;
+        Assert.Equal([$"authenticate {id}", $"query {id}", $"query {id}", $"closed {id}"], recorder.Events);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    public async Task ConnectionClosed_WaitsForTheRunningHandler_ThenForTheRollback(bool hosted, bool mars, bool attention)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.Options.TransactionHandler = (context, cancellationToken) =>
+        {
+            recorder.Events.Enqueue($"{context.RequestType} {context.ConnectionId}");
+            return ValueTask.FromResult<TdsQueryError?>(null);
+        };
+
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            recorder.Options,
+            recorder.AuthenticateAsync,
+            async (context, cancellationToken) =>
+            {
+                // Ignores the cancellation
+                await using var registration = cancellationToken.Register(() => canceled.TrySetResult());
+                started.TrySetResult();
+                await release.Task;
+                recorder.Events.Enqueue($"query {context.ConnectionId}");
+                return new TdsQueryResult();
+            });
+
+        using (var client = await RawTdsConnection.LoginAsync(server.Port, mars))
+        {
+            var sequenceNumber = 0u;
+            if (mars)
+            {
+                await client.SendSmpAsync(0x01, sessionId: 0, sequenceNumber: 0, window: 4);
+            }
+
+            await SendAsync(0x0E, CreateTransactionManagerPayload(5, [0x02, 0x00]));
+            await ReadAsync();
+            await SendAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            if (attention)
+            {
+                await SendAsync(0x06, []);
+                await ReadAsync(); // the attention is acknowledged while the handler is running
+            }
+
+            async Task SendAsync(byte type, byte[] payload)
+            {
+                if (mars)
+                {
+                    await client.SendSmpAsync(0x08, sessionId: 0, ++sequenceNumber, window: 8, RawTdsConnection.CreateTdsMessage(type, payload));
+                }
+                else
+                {
+                    await client.SendMessageAsync(type, payload);
+                }
+            }
+
+            async Task ReadAsync()
+            {
+                if (mars)
+                {
+                    _ = await client.ReadSmpAsync();
+                }
+                else
+                {
+                    _ = await client.ReadMessageAsync();
+                }
+            }
+        }
+
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(200);
+        Assert.HasCount(2, recorder.Events); // neither rolled back nor closed
+
+        release.SetResult();
+        var id = (await recorder.ReadClosedAsync()).ConnectionId;
+        Assert.Equal([$"authenticate {id}", $"Begin {id}", $"query {id}", $"Rollback {id}", $"closed {id}"], recorder.Events);
+    }
+
+    [Fact]
+    public async Task ConnectionClosed_CancellationCallbackThatThrows_DoesNotSkipTheWait()
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new CollectingLogger();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            recorder.Options,
+            recorder.AuthenticateAsync,
+            async (context, cancellationToken) =>
+            {
+                await using var registration = cancellationToken.Register(() => throw new InvalidOperationException("callback"));
+                started.TrySetResult();
+                await release.Task;
+                return new TdsQueryResult();
+            },
+            logger);
+
+        using (var client = await RawTdsConnection.LoginAsync(server.Port))
+        {
+            await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await client.SendMessageAsync(0x06, []);
+            _ = await client.ReadMessageAsync();
+        }
+
+        await Task.Delay(200);
+        Assert.Single(recorder.Events);
+        Assert.Contains(logger.Entries, entry => entry.Contains("cancellation callback", StringComparison.Ordinal));
+        release.SetResult();
+        _ = await recorder.ReadClosedAsync();
+    }
+
+    [Fact]
+    public async Task ConnectionClosed_HandlersThatThrow_AreLogged_AndTheServerKeepsRunning()
+    {
+        var recorder = new ConnectionClosedRecorder { ThrowOnClosed = true };
+        var logger = new CollectingLogger();
+        recorder.Options.TransactionHandler = (context, cancellationToken) => context.IsConnectionClosing
+            ? throw new InvalidOperationException("rollback")
+            : ValueTask.FromResult<TdsQueryError?>(null);
+        await using var server = await ConnectionServer.StartAsync(hosted: false, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync, logger);
+        for (var i = 0; i < 2; i++)
+        {
+            using (var client = await RawTdsConnection.LoginAsync(server.Port))
+            {
+                await client.SendMessageAsync(0x0E, CreateTransactionManagerPayload(5, [0x02, 0x00]));
+                _ = await client.ReadMessageAsync();
+            }
+
+            _ = await recorder.ReadClosedAsync();
+        }
+
+        Assert.Contains(logger.Entries, entry => entry.Contains("while rolling back", StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, entry => entry.Contains("Unhandled exception in connection closed handler", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("failed-login")]
+    [InlineData("throwing-handler")]
+    [InlineData("sspi")]
+    [InlineData("probe")]
+    public async Task ConnectionClosed_ConnectionThatDidNotLogIn_IsNotNotified(string scenario)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        byte[] prelogin = RawTdsConnection.CreateTdsMessage(0x12, [0x01, 0x00, 0x06, 0x00, 0x01, 0xFF, 0x02]);
+        byte[] input = scenario is "probe" ? [] : [.. prelogin, .. RawTdsConnection.CreateTdsMessage(0x10, RawTdsConnection.CreateLogin7())];
+        var processor = new TdsConnectionProcessor(
+            recorder.Options,
+            (context, cancellationToken) => scenario switch
+            {
+                "failed-login" => ValueTask.FromResult(TdsAuthenticationResult.Fail("no")),
+                "sspi" => ValueTask.FromResult(TdsAuthenticationResult.ContinueSspi("challenge"u8.ToArray())),
+                _ => throw new InvalidOperationException("authentication"),
+            },
+            recorder.QueryAsync,
+            new CollectingLogger(),
+            "id");
+
+        using var inputStream = new MemoryStream(input);
+        using var output = new MemoryStream();
+        var exception = await Record.ExceptionAsync(() => processor.ProcessAsync(inputStream, output, new IPEndPoint(IPAddress.Loopback, 0), CancellationToken.None));
+        await processor.DisposeAsync();
+
+        Assert.Equal(scenario is "throwing-handler", exception is InvalidOperationException);
+        Assert.Empty(recorder.Events);
+    }
+
+    [Fact]
+    public async Task ConnectionClosed_LoginResponseThatCannotBeSent_IsNotified()
+    {
+        var recorder = new ConnectionClosedRecorder();
+        using var output = new MemoryStream();
+        var processor = new TdsConnectionProcessor(
+            recorder.Options,
+            (context, cancellationToken) =>
+            {
+                output.Dispose(); // the transport breaks before the server answers the login
+                return recorder.AuthenticateAsync(context, cancellationToken);
+            },
+            recorder.QueryAsync,
+            new CollectingLogger(),
+            "id");
+
+        using var input = new MemoryStream([
+            .. RawTdsConnection.CreateTdsMessage(0x12, [0x01, 0x00, 0x06, 0x00, 0x01, 0xFF, 0x02]),
+            .. RawTdsConnection.CreateTdsMessage(0x10, RawTdsConnection.CreateLogin7()),
+        ]);
+        _ = await Assert.ThrowsAsync<ObjectDisposedException>(() => processor.ProcessAsync(input, output, new IPEndPoint(IPAddress.Loopback, 0), CancellationToken.None));
+        Assert.Equal(["authenticate id"], recorder.Events);
+
+        await processor.DisposeAsync();
+        Assert.Equal(["authenticate id", "closed id"], recorder.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectionClosed_ServerStop_IsNotified(bool hosted)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var server = await ConnectionServer.StartAsync(hosted, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync);
+        await using (server)
+        {
+            using var client = await RawTdsConnection.LoginAsync(server.Port);
+            await server.StopAsync();
+            _ = await recorder.ReadClosedAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConnectionClosed_ServerStop_ClosesTheSocketBeforeWaitingForTheHandler(bool hosted)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(hosted, recorder.Options, recorder.AuthenticateAsync, async (context, cancellationToken) =>
+        {
+            started.TrySetResult();
+            await release.Task;
+            return new TdsQueryResult();
+        });
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var stopTask = server.StopAsync();
+
+        _ = await Assert.ThrowsAnyAsync<IOException>(() => client.ReadMessageAsync());
+        Assert.Single(recorder.Events);
+
+        release.SetResult();
+        _ = await recorder.ReadClosedAsync();
+        await stopTask;
+    }
+
+    [Fact]
+    public async Task ConnectionId_IsGivenToTheBulkLoadHandlers()
+    {
+        var recorder = new ConnectionClosedRecorder();
+        recorder.Options.BulkLoadHandler = new TdsBulkLoadHandler
+        {
+            GetTableColumns = (context, cancellationToken) =>
+            {
+                recorder.Events.Enqueue($"columns {context.ConnectionId}");
+                return ValueTask.FromResult<IReadOnlyList<TdsColumn>?>([new TdsColumn("Id", TdsColumnType.Int32)]);
+            },
+            LoadRows = (context, cancellationToken) =>
+            {
+                recorder.Events.Enqueue($"rows {context.ConnectionId}");
+                return ValueTask.FromResult(TdsBulkLoadResult.Success());
+            },
+        };
+        await using var server = await ConnectionServer.StartAsync(hosted: false, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync);
+        await using (var connection = new SqlConnection(CreateConnectionString(server.Port, connectTimeout: 30)))
+        {
+            await connection.OpenAsync();
+            using var table = new DataTable();
+            table.Columns.Add("Id", typeof(int));
+            table.Rows.Add(1);
+            using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "Orders" };
+            await bulkCopy.WriteToServerAsync(table);
+        }
+
+        var id = (await recorder.ReadClosedAsync()).ConnectionId;
+        Assert.Contains($"columns {id}", recorder.Events);
+        Assert.Contains($"rows {id}", recorder.Events);
+        Assert.All(recorder.Events, entry => Assert.EndsWith(id, entry, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TcpKeepAliveTime_ValidatesTheValue()
+    {
+        var options = new TdsServerOptions();
+        Assert.Equal(TimeSpan.FromSeconds(30), options.TcpKeepAliveTime);
+
+        foreach (var seconds in new[] { -1d, 0d, 0.5d, 32768d })
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.TcpKeepAliveTime = TimeSpan.FromSeconds(seconds));
+        }
+
+        _ = Assert.Throws<ArgumentException>(() => options.TcpKeepAliveTime = TimeSpan.FromSeconds(1.5));
+        Assert.Equal(TimeSpan.FromSeconds(30), options.TcpKeepAliveTime);
+
+        foreach (var value in new TimeSpan?[] { TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(32767), null })
+        {
+            options.TcpKeepAliveTime = value;
+            Assert.Equal(value, options.TcpKeepAliveTime);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    [InlineData(45)]
+    [InlineData(32767)]
+    public void TcpKeepAlive_Configure_SetsTheSocketOptions(int? seconds)
+    {
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        var logger = new CollectingLogger();
+        TdsTcpKeepAlive.Configure(socket, seconds is { } value ? TimeSpan.FromSeconds(value) : null, logger);
+
+        Assert.Empty(logger.Entries);
+        AssertKeepAlive(socket, seconds);
+
+        socket.Dispose();
+        TdsTcpKeepAlive.Configure(socket, TimeSpan.FromSeconds(30), logger);
+        Assert.Single(logger.Entries);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(45)]
+    public async Task TcpKeepAlive_Hosted_ConfiguresTheSocketOfTheConnection(int? seconds)
+    {
+        Socket? socket = null;
+        var recorder = new ConnectionClosedRecorder();
+        recorder.Options.TcpKeepAliveTime = seconds is { } value ? TimeSpan.FromSeconds(value) : null;
+        await using var server = await ConnectionServer.StartAsync(hosted: true, recorder.Options, recorder.AuthenticateAsync, recorder.QueryAsync, onConnected: s => socket = s);
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+
+        Assert.NotNull(socket);
+        AssertKeepAlive(socket, seconds);
+    }
+
+    private static void AssertKeepAlive(Socket socket, int? seconds)
+    {
+        Assert.Equal(seconds is not null, (int)socket.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive)! != 0);
+        if (seconds is not null)
+        {
+            Assert.Equal(seconds.Value, (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime)!);
+            Assert.Equal(1, (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval)!);
+            Assert.Equal(10, (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount)!);
+        }
+    }
+
+    /// <summary>Records the calls of the handlers, with the identifier of their connection.</summary>
+    private sealed class ConnectionClosedRecorder
+    {
+        private readonly System.Threading.Channels.Channel<TdsConnectionClosedContext> _closed = System.Threading.Channels.Channel.CreateUnbounded<TdsConnectionClosedContext>();
+
+        public ConnectionClosedRecorder()
+        {
+            Options.ConnectionClosedHandler = (context, cancellationToken) =>
+            {
+                Events.Enqueue($"closed {context.ConnectionId}");
+                _closed.Writer.TryWrite(context);
+                return ThrowOnClosed ? throw new InvalidOperationException("closed") : ValueTask.CompletedTask;
+            };
+        }
+
+        public bool ThrowOnClosed { get; init; }
+
+        public TdsServerOptions Options { get; } = new();
+
+        public ConcurrentQueue<string> Events { get; } = new();
+
+        public ValueTask<TdsAuthenticationResult> AuthenticateAsync(TdsAuthenticationContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Events.Enqueue($"authenticate {context.ConnectionId}");
+            return ValueTask.FromResult(TdsAuthenticationResult.Success("master", CreateUserContext("user")));
+        }
+
+        public ValueTask<TdsQueryResult> QueryAsync(TdsQueryContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Events.Enqueue($"query {context.ConnectionId}");
+            return ValueTask.FromResult(new TdsQueryResult());
+        }
+
+        public async Task<TdsConnectionClosedContext> ReadClosedAsync()
+        {
+            return await _closed.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    /// <summary>A server that is either standalone, or hosted by Kestrel.</summary>
+    private sealed class ConnectionServer : IAsyncDisposable
+    {
+        private readonly TdsServer? _server;
+        private readonly WebApplication? _app;
+
+        private ConnectionServer(TdsServer? server, WebApplication? app, int port)
+        {
+            _server = server;
+            _app = app;
+            Port = port;
+        }
+
+        public int Port { get; }
+
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The returned object disposes the server.")]
+        public static async Task<ConnectionServer> StartAsync(bool hosted, TdsServerOptions options, TdsAuthenticationDelegate authenticate, TdsQueryDelegate query, ILogger? logger = null, Action<Socket>? onConnected = null)
+        {
+            if (!hosted)
+            {
+                options.AddTcpListener(0, IPAddress.Loopback);
+                var server = new TdsServer(options, authenticate, query, logger);
+                await server.StartAsync();
+                return new ConnectionServer(server, app: null, Assert.Single(server.Ports));
+            }
+
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureEndpointDefaults(endpoint => endpoint.Use(next => connection =>
+            {
+                onConnected?.Invoke(connection.Features.Get<IConnectionSocketFeature>()!.Socket);
+                return next(connection);
+            })));
+            builder.Services.Configure<HostOptions>(hostOptions => hostOptions.ShutdownTimeout = TimeSpan.FromSeconds(1));
+            builder.AddTdsServer(hostedOptions =>
+            {
+                hostedOptions.AddTcpListener(0, IPAddress.Loopback);
+                hostedOptions.TransactionHandler = options.TransactionHandler;
+                hostedOptions.TcpKeepAliveTime = options.TcpKeepAliveTime;
+            });
+
+            var app = builder.Build();
+            app.MapTdsHandlers(authenticate, query);
+            app.MapTdsConnectionClosedHandler(options.ConnectionClosedHandler!);
+            await app.StartAsync();
+            return new ConnectionServer(server: null, app, new Uri(Assert.Single(app.Urls)).Port);
+        }
+
+        public async Task StopAsync()
+        {
+            _server?.Dispose();
+            if (_app is not null)
+            {
+                await _app.StopAsync();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await StopAsync();
+            if (_app is not null)
+            {
+                await _app.DisposeAsync();
+            }
+        }
     }
 
     private static bool ContainsUtf16(byte[] data, string value) => data.AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(value)) >= 0;

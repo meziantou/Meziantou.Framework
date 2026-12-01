@@ -162,7 +162,8 @@ a handler. The server tracks the transaction of each connection:
   stage the changes of a transaction until it is committed.
 - Savepoints are tracked by name: a rollback to a savepoint keeps the transaction, and drops the savepoints created
   after it.
-- When a connection closes during a transaction, the transaction is rolled back.
+- When a connection closes during a transaction, the transaction is rolled back, once the running handlers of the
+  connection complete.
 
 The server does not run the T-SQL statements `BEGIN TRANSACTION`, `COMMIT` or `ROLLBACK`: they reach the query handler
 as any other SQL text.
@@ -221,9 +222,12 @@ handler.
 When the client cancels, the server acknowledges the cancellation at once, even when the handler ignores the token,
 and the connection stays usable. The result of the abandoned handler is discarded.
 
+To release the resources of a connection when it closes, see [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
+
 ## Concurrency
 
-A connection runs one request at a time: the handler is not called again for the same connection until it returns.
+A connection runs one request at a time: the handler is not called again for the same connection until it returns. The
+exception is a canceled request: the client can send the next one while the abandoned handler is still running.
 Different connections call the handler concurrently.
 
 A connection with Multiple Active Result Sets (`MultipleActiveResultSets=True`) is the exception: the client opens

@@ -28,6 +28,7 @@ public static partial class TdsServerFuzzTargets
 {
     private const int PayloadSizePerPacket = 4096 - 8;
 
+    private const string ConnectionId = "fuzz-connection";
     private static readonly IPEndPoint RemoteEndPoint = new(IPAddress.Loopback, 50000);
 
     private static readonly int[] PacketSizes = [512, 513, 1000, 4096, 8000, 32768, ushort.MaxValue];
@@ -224,7 +225,7 @@ public static partial class TdsServerFuzzTargets
         var packet = new TdsPacket { Type = isRpc ? TdsPacketType.Rpc : TdsPacketType.SqlBatch, Payload = data.ToArray() };
 
         // RPC parsing reports what it cannot decode through HasCompleteParameters, it never throws
-        var context = TdsQueryRequestParser.Parse(packet, RemoteEndPoint, userContext: null);
+        var context = TdsQueryRequestParser.Parse(packet, ConnectionId, RemoteEndPoint, userContext: null);
         if (!isRpc)
         {
             FuzzAssert.True(context.RequestType is TdsQueryRequestType.SqlBatch && context.CommandText is not null, "A SQL batch must have a command text");
@@ -439,7 +440,7 @@ public static partial class TdsServerFuzzTargets
     {
         var authorization = (QueryEngineAuthorization)(FuzzInput.ReadByte(ref data) & 0x03);
         var packet = new TdsPacket { Type = TdsPacketType.Rpc, Payload = data.ToArray() };
-        var context = TdsQueryRequestParser.Parse(packet, RemoteEndPoint, userContext: null);
+        var context = TdsQueryRequestParser.Parse(packet, ConnectionId, RemoteEndPoint, userContext: null);
 
         // Unsupported SQL, unknown procedures, and parameters that do not convert are error results
         var result = QueryEngineRpcHandlers[(int)authorization](context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
@@ -735,12 +736,41 @@ public static partial class TdsServerFuzzTargets
 
     private static async Task RunConnectionAsync(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output)
     {
-        var processor = new TdsConnectionProcessor(options, Authenticate, EchoAsync, logger);
-        using var inputStream = new MemoryStream(input, writable: false);
-        await processor.ProcessAsync(inputStream, output, RemoteEndPoint, CancellationToken.None).ConfigureAwait(false);
+        var authenticated = false;
+        var closedCount = 0;
+        options.ConnectionClosedHandler = (context, cancellationToken) =>
+        {
+            closedCount++;
+            FuzzAssert.Equal(ConnectionId, context.ConnectionId, "The connection closed handler must get the identifier of the connection");
+            return ValueTask.CompletedTask;
+        };
+
+        var processor = new TdsConnectionProcessor(
+            options,
+            async (context, cancellationToken) =>
+            {
+                var result = await Authenticate(context).ConfigureAwait(false);
+                authenticated = result.IsAuthenticated;
+                return result;
+            },
+            EchoAsync,
+            logger,
+            ConnectionId);
+        try
+        {
+            using var inputStream = new MemoryStream(input, writable: false);
+            await processor.ProcessAsync(inputStream, output, RemoteEndPoint, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            await processor.DisposeAsync().ConfigureAwait(false);
+
+            // Here because malformed framing, which the callers expect, makes the processor throw
+            FuzzAssert.Equal(authenticated ? 1 : 0, closedCount, "The connection closed handler must be called once, and only after a successful login");
+        }
     }
 
-    private static ValueTask<TdsAuthenticationResult> Authenticate(TdsAuthenticationContext context, CancellationToken cancellationToken)
+    private static ValueTask<TdsAuthenticationResult> Authenticate(TdsAuthenticationContext context)
     {
         // The login fields flow into the responses: the database into an ENVCHANGE token, the user name into an error
         if (context.Password is { } password && password.StartsWith("deny", StringComparison.Ordinal))

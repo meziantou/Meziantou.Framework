@@ -91,8 +91,11 @@ public sealed class PnmCodecTests
         // The byte after MAXVAL ends the header; the next byte is the first sample, even when it is white space
         Assert.Equal([new(32, 32, 32), new(1, 1, 1)], Decode(Bytes("P5\n2 1\n255\n", [32, 1])));
 
-        // A comment may not interrupt a token: the single separator is what tells the header from the raster
-        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n2 1\n255#comment\n", [32, 1])));
+        // A comment that ends MAXVAL does not include the line feed that ends the comment: that one ends the header
+        Assert.Equal([new(32, 32, 32), new(1, 1, 1)], Decode(Bytes("P5\n2 1\n255#comment\n", [32, 1])));
+
+        // White space ends the header, so what looks like a comment after it is the raster ('#' is 35)
+        Assert.Equal([new(35, 35, 35), new(99, 99, 99)], Decode(Bytes("P5\n2 1\n255 #c\n", [32, 1])));
     }
 
     public static TheoryData<InputVariant> ReaderVariants => [.. InputVariants.ReaderVariants];
@@ -123,40 +126,42 @@ public sealed class PnmCodecTests
         ];
     }
 
-    [Fact]
-    public void LenientDecodingEndsAHeaderTokenAtAComment()
+    public static TheoryData<DecodingStrictness> Strictnesses => [.. Enum.GetValues<DecodingStrictness>()];
+
+    [Theory]
+    [MemberData(nameof(Strictnesses))]
+    public void ACommentEndsAHeaderToken(DecodingStrictness strictness)
     {
-        var lenient = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient };
+        var configuration = new ImageConfiguration { DecodingStrictness = strictness };
         foreach (var (data, width, pixels) in HeaderTokensEndedByComments())
         {
-            var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
-            Assert.Equal("A Netpbm comment interrupts a header token; a token must be followed by white space.", exception.Message);
-
             var size = new Size(width, pixels.Length / width);
-            Assert.Equal(size, Image.Identify(data, new ImageIdentifyOptions { Configuration = lenient }).Size);
-            Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = lenient }).FrameCount);
-            using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = lenient });
+            Assert.Equal(size, Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration }).Size);
+            Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = configuration }).FrameCount);
+            using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration });
             Assert.Equal(size, image.Size);
             Assert.Equal(pixels, GetPixels(image.Frames[0]));
         }
 
         // A comment that splits the digits of MAXVAL ends it too: MAXVAL 25, then the raster starts with "5", above it
-        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n25#c\n5\n", new byte[8]), new ImageDecodeOptions { Configuration = lenient }));
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n25#c\n5\n", new byte[8]), new ImageDecodeOptions { Configuration = configuration }));
+
+        // A comment that the end of the input ends is not followed by the white space that delimits the raster
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n255#c", []), new ImageDecodeOptions { Configuration = configuration }));
     }
 
     [Theory]
     [MemberData(nameof(ReaderVariants))]
-    public async Task LenientReadersEndAHeaderTokenAtAComment(InputVariant variant)
+    public async Task ReadersEndAHeaderTokenAtAComment(InputVariant variant)
     {
-        var lenient = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient };
         foreach (var (data, width, pixels) in HeaderTokensEndedByComments())
         {
-            using (var image = await InputVariants.LoadAsync<Rgba32>(variant, data, ImageFormat.Pnm, new ImageDecodeOptions { Configuration = lenient }, XunitCancellationToken))
+            using (var image = await InputVariants.LoadAsync<Rgba32>(variant, data, ImageFormat.Pnm, new ImageDecodeOptions(), XunitCancellationToken))
             {
                 Assert.Equal(pixels, GetPixels(image.Frames[0]));
             }
 
-            await InputVariants.ReadAsync<Rgba32, int>(variant, data, ImageFormat.Pnm, new ImageReaderOptions { Configuration = lenient }, async (reader, asynchronous) =>
+            await InputVariants.ReadAsync<Rgba32, int>(variant, data, ImageFormat.Pnm, new ImageReaderOptions(), async (reader, asynchronous) =>
             {
                 Assert.Equal(width, reader.Info.Size.Width);
                 using var frame = asynchronous ? await reader.ReadFrameAsync(XunitCancellationToken) : reader.ReadFrame();
@@ -169,7 +174,7 @@ public sealed class PnmCodecTests
     }
 
     [Fact]
-    public void LenientDecodingKeepsTheHeaderLimits()
+    public void ACommentThatEndsAHeaderTokenKeepsTheHeaderLimits()
     {
         var data = Bytes("P5\n4#c\n2\n255\n", [10, 20, 30, 40, 50, 60, 70, 80]);
         using (Image.Load(data, Options(new ImageResourceLimits { MaxWidth = 4 })))
@@ -183,7 +188,7 @@ public sealed class PnmCodecTests
         var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes($"P5\n1#{comment}\n1\n255\n", [7]), Options(new ImageResourceLimits())));
         Assert.Contains("header is longer", exception.Message, StringComparison.Ordinal);
 
-        static ImageDecodeOptions Options(ImageResourceLimits limits) => new() { Configuration = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient, Limits = limits } };
+        static ImageDecodeOptions Options(ImageResourceLimits limits) => new() { Configuration = new ImageConfiguration { Limits = limits } };
     }
 
     [Fact]

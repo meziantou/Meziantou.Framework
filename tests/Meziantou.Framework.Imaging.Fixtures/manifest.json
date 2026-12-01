@@ -98786,30 +98786,6 @@
       "notes": "A critical chunk the decoder does not understand is an unsupported requirement, never skipped."
     },
     {
-      "id": "invalid/pnm/comment-in-token",
-      "kind": "invalid",
-      "format": "pnm",
-      "input": {
-        "path": "invalid/pnm/comment-in-token.pgm",
-        "sha256": "2ebaac76560ebe5650317d5091c3b8455549b23098a8a01cee45ebed6f134482",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "hand-authored",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PnmCorpus.cs (BuildErrors)",
-        "tools": [
-          ".NET 10.0"
-        ]
-      },
-      "expectedError": {
-        "exception": "InvalidImageContentException",
-        "format": "Pnm"
-      },
-      "notes": "A comment starts immediately after MAXVAL: the last header token must be followed by exactly one white-space byte, which is what separates the header from a binary raster."
-    },
-    {
       "id": "invalid/pnm/header-too-long",
       "kind": "invalid",
       "format": "pnm",
@@ -138437,6 +138413,105 @@
                 "height": 3,
                 "rowBytes": 11,
                 "byteLength": 33,
+                "alpha": "none",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
+      "id": "pnm/p5-comment-after-maxval",
+      "kind": "valid",
+      "format": "pnm",
+      "input": {
+        "path": "pnm/p5-comment-after-maxval.pgm",
+        "sha256": "fe4e86ac7df5235889d0e99024c5bec98e6d71a9da193208fcfd5d6c77010278",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "hand-authored",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/PnmCorpus.cs (BuildPnm)",
+        "tools": [
+          "ffmpeg 9.0.2 (cross-check only)",
+          ".NET 10.0"
+        ],
+        "parameters": {
+          "width": 5,
+          "height": 3,
+          "maxval": 255
+        }
+      },
+      "features": [
+        "pnm.comments",
+        "pnm.magic=P5",
+        "pnm.maxval=255",
+        "pnm.raster=binary",
+        "pnm.tuple=GRAYSCALE",
+        "pnm.width=odd"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "Binary PGM (P5) with a comment right after MAXVAL: the comment ends before the line feed, which is the single white-space byte that ends the header.",
+        "crossChecks": [
+          {
+            "decoder": "ffmpeg 9.0.2 (libavcodec pnm decoder)",
+            "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt rgba -",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "result": "exact"
+          }
+        ]
+      },
+      "expected": {
+        "width": 5,
+        "height": 3,
+        "pixelFormat": "Gray8",
+        "colorModel": "Grayscale",
+        "bitsPerComponent": 8,
+        "orientation": 1,
+        "iccProfile": "none",
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "pnm/p5-comment-after-maxval.frame-0.rgba8.raw",
+                "sha256": "38992633fcfc7c0127832aba23f88b0dc8da407dc177db6c9f2e477ab8c57f32",
+                "layout": "rgba8",
+                "width": 5,
+                "height": 3,
+                "rowBytes": 20,
+                "byteLength": 60,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              },
+              {
+                "path": "pnm/p5-comment-after-maxval.frame-0.gray8.raw",
+                "sha256": "7e535ef58bab401c075cf59e69bc9f953578a43d4145022d7689e13629c69588",
+                "layout": "gray8",
+                "width": 5,
+                "height": 3,
+                "rowBytes": 5,
+                "byteLength": 15,
                 "alpha": "none",
                 "rowOrder": "top-down",
                 "compression": "none"

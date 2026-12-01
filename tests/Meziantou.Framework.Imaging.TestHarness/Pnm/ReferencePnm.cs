@@ -99,6 +99,15 @@ public sealed class ReferencePnm
             maxValue = magic is 1 or 4 ? 1 : ReadToken(data, ref offset);
             if (magic is 4 or 5 or 6)
             {
+                // A comment ends before the white space that ends it, which then ends the header
+                if (offset < data.Length && data[offset] == (byte)'#')
+                {
+                    while (offset < data.Length && data[offset] is not ((byte)'\n' or (byte)'\r'))
+                    {
+                        offset++;
+                    }
+                }
+
                 if (offset >= data.Length || !IsWhiteSpace(data[offset]))
                     throw new InvalidDataException("The last header token is not followed by white space.");
 

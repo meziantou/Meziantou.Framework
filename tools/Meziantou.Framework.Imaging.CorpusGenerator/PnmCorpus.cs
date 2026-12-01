@@ -191,8 +191,15 @@ internal static class PnmCorpus
             return long.Parse(token, CultureInfo.InvariantCulture);
         }
 
+        /// <summary>The white space that ends the header: a comment right after the last token does not include the line feed or carriage return that ends it.</summary>
         public void ConsumeSingleWhitespace()
         {
+            if (Offset < Data.Length && Data[Offset] == 0x23)
+            {
+                while (Offset < Data.Length && Data[Offset] is not ((byte)'\n' or (byte)'\r'))
+                    Offset++;
+            }
+
             if (Offset >= Data.Length || !IsWhitespace(Data[Offset]))
                 throw new FormatError("the header token is not followed by white space");
             Offset++;
@@ -459,6 +466,13 @@ internal static class PnmCorpus
             "Binary PGM (P5) with MAXVAL 255: one byte per sample, decoded to Gray8 unchanged.",
             required: ["pnm.magic=P5", "pnm.maxval=255", "pnm.comments"]);
 
+        data = Bytes.Concat([Bytes.Ascii("P5\n5 3\n255#comment\n"), .. rows]);
+        AddFixture(c, Format, "pnm/p5-comment-after-maxval", "pnm/p5-comment-after-maxval.pgm", data, grayImg, "Gray8", "Grayscale", 8,
+            "BuildPnm", new Obj { ["width"] = 5, ["height"] = 3, ["maxval"] = 255 },
+            "Binary PGM (P5) with a comment right after MAXVAL: the comment ends before the line feed, which is the single " +
+            "white-space byte that ends the header.",
+            required: ["pnm.magic=P5", "pnm.maxval=255", "pnm.comments"]);
+
         int[] grays16 = [0, 1, 256, 257, 65535, 32768, 4369, 61166, 8738, 100, 60000, 1000, 2000, 30000, 65534];
         var gray16Img = new Img(5, 3, "gray", 16, grays16.Select(v => new Px(v)));
         rows = [.. Enumerable.Range(0, 3).Select(y => U16BERow(grays16[(y * 5)..((y + 1) * 5)].Select(v => new Px(v))))];
@@ -626,11 +640,6 @@ internal static class PnmCorpus
             Bytes.Concat(Bytes.Ascii("P5\n#"), Bytes.Ascii(new string('c', 70000)), Bytes.Ascii("\n5 3\n255\n"), new byte[15]),
             "InvalidImageContentException", "A 70,000-byte comment: the header is bounded at 65,536 bytes so adversarial " +
             "white space and comments cannot make the header walk unbounded.", confirm: false);
-        AddError(c, Format, "invalid/pnm/comment-in-token", "invalid/pnm/comment-in-token.pgm",
-            Bytes.Concat(Bytes.Ascii("P5\n5 3\n255#comment\n"), new byte[15]),
-            "InvalidImageContentException", "A comment starts immediately after MAXVAL: the last header token must be " +
-            "followed by exactly one white-space byte, which is what separates the header from a binary raster.",
-            confirm: false);
         AddError(c, Format, "invalid/pnm/plain-pbm-digit-2", "invalid/pnm/plain-pbm-digit-2.pbm",
             Bytes.Ascii("P1\n4 2\n0 1 2 1\n1 0 0 1\n"),
             "InvalidImageContentException", "A plain PBM raster contains the digit 2; only 0 and 1 are defined.",

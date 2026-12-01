@@ -24,7 +24,7 @@ internal sealed class OggPage
     /// <summary>The number of bytes in a page header before the segment table.</summary>
     public const int FixedHeaderSize = 27;
 
-    public static OggPage? Read(Stream stream)
+    public static OggPage? Read(Stream stream, Func<OggPage, bool>? readData = null)
     {
         Span<byte> headerBuf = stackalloc byte[FixedHeaderSize];
         if (stream.ReadAtLeast(headerBuf, FixedHeaderSize, throwOnEndOfStream: false) < FixedHeaderSize)
@@ -52,6 +52,15 @@ internal sealed class OggPage
         var dataSize = 0;
         foreach (var seg in page.SegmentTable)
             dataSize += seg;
+
+        if (readData is not null && !readData(page))
+        {
+            if (dataSize > stream.Length - stream.Position)
+                return null;
+
+            stream.Seek(dataSize, SeekOrigin.Current);
+            return page;
+        }
 
         page.Data = new byte[dataSize];
         if (dataSize > 0 && stream.ReadAtLeast(page.Data, dataSize, throwOnEndOfStream: false) < dataSize)

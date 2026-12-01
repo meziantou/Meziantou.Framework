@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.MediaTags.Formats.VorbisComment;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Mp4;
@@ -522,69 +523,68 @@ internal sealed class Mp4Writer : IMediaTagWriter
 
         using var ms = new MemoryStream();
 
-        WriteTextAtom(ms, ItunesAtomNames.Title, tags.Title);
-        WriteTextAtom(ms, ItunesAtomNames.Artist, tags.Artist);
-        WriteTextAtom(ms, ItunesAtomNames.Album, tags.Album);
-        WriteTextAtom(ms, ItunesAtomNames.AlbumArtist, tags.AlbumArtist);
-        WriteTextAtom(ms, ItunesAtomNames.Genre, tags.Genre);
+        WriteField(ItunesAtomNames.Title, () => WriteTextAtom(ms, ItunesAtomNames.Title, tags.Title));
+        WriteField(ItunesAtomNames.Artist, () => WriteTextAtom(ms, ItunesAtomNames.Artist, tags.Artist));
+        WriteField(ItunesAtomNames.Album, () => WriteTextAtom(ms, ItunesAtomNames.Album, tags.Album));
+        WriteField(ItunesAtomNames.AlbumArtist, () => WriteTextAtom(ms, ItunesAtomNames.AlbumArtist, tags.AlbumArtist));
+        WriteField(ItunesAtomNames.Genre, () => WriteTextAtom(ms, ItunesAtomNames.Genre, tags.Genre));
 
-        if (tags.Year is not null)
-            WriteTextAtom(ms, ItunesAtomNames.Year, tags.Year.Value.ToString("D4", CultureInfo.InvariantCulture));
+        WriteField(ItunesAtomNames.Year, () => WriteTextAtom(ms, ItunesAtomNames.Year, RecordingDate.Format(tags, RecordingDateSource.Mp4)));
 
         // The number and the total share one atom, so writing it only when the number is set would discard a
         // total that was supplied on its own.
         if (tags.TrackNumber is not null || tags.TrackTotal is not null)
-            WriteTrackDiskAtom(ms, ItunesAtomNames.TrackNumber, tags.TrackNumber ?? 0, tags.TrackTotal ?? 0);
+            WriteField(ItunesAtomNames.TrackNumber, () => WriteTrackDiskAtom(ms, ItunesAtomNames.TrackNumber, tags.TrackNumber ?? 0, tags.TrackTotal ?? 0));
 
         if (tags.DiscNumber is not null || tags.DiscTotal is not null)
-            WriteTrackDiskAtom(ms, ItunesAtomNames.DiscNumber, tags.DiscNumber ?? 0, tags.DiscTotal ?? 0);
+            WriteField(ItunesAtomNames.DiscNumber, () => WriteTrackDiskAtom(ms, ItunesAtomNames.DiscNumber, tags.DiscNumber ?? 0, tags.DiscTotal ?? 0));
 
-        WriteTextAtom(ms, ItunesAtomNames.Composer, tags.Composer);
-        WriteTextAtom(ms, ItunesAtomNames.Conductor, tags.Conductor);
-        WriteTextAtom(ms, ItunesAtomNames.Comment, tags.Comment);
-        WriteTextAtom(ms, ItunesAtomNames.Lyrics, tags.Lyrics);
-        WriteTextAtom(ms, ItunesAtomNames.Copyright, tags.Copyright);
-        WriteFreeformTextAtom(ms, ItunesMean, "ISRC", tags.Isrc);
+        WriteField(ItunesAtomNames.Composer, () => WriteTextAtom(ms, ItunesAtomNames.Composer, tags.Composer));
+        WriteField(ItunesAtomNames.Conductor, () => WriteTextAtom(ms, ItunesAtomNames.Conductor, tags.Conductor));
+        WriteField(ItunesAtomNames.Comment, () => WriteTextAtom(ms, ItunesAtomNames.Comment, tags.Comment));
+        WriteField(ItunesAtomNames.Lyrics, () => WriteTextAtom(ms, ItunesAtomNames.Lyrics, tags.Lyrics));
+        WriteField(ItunesAtomNames.Copyright, () => WriteTextAtom(ms, ItunesAtomNames.Copyright, tags.Copyright));
+        WriteField(VorbisCommentFieldNames.Isrc, () => WriteFreeformTextAtom(ms, ItunesMean, "ISRC", tags.Isrc));
 
         foreach (var (key, value) in TagFieldMapping.EnumerateReplayGainFields(tags))
         {
-            WriteFreeformTextAtom(ms, ItunesMean, key, value);
+            WriteField(VorbisCommentFields.GetCanonicalName(key), () => WriteFreeformTextAtom(ms, ItunesMean, key, value));
         }
 
         // Mp4Reader fills these from freeform atoms, so not writing them back drops them on a
         // read-modify-write, which is the ordinary way this library is used.
         foreach (var (key, value) in TagFieldMapping.EnumerateMusicBrainzFields(tags, useVorbisNames: false))
         {
-            WriteFreeformTextAtom(ms, ItunesMean, key, value);
+            WriteField(VorbisCommentFields.GetCanonicalName(key), () => WriteFreeformTextAtom(ms, ItunesMean, key, value));
         }
 
         foreach (var (key, value) in tags.CustomFields)
         {
-            var (mean, name) = SplitCustomFieldName(key);
-            WriteFreeformTextAtom(ms, mean, name, value);
+            var (mean, name) = tags.Mp4FreeformNames is { } names && names.TryGetValue(key, out var storedName) ? storedName : SplitCustomFieldName(key);
+            WriteSlot(new Mp4Slot(key, IsCustom: true), () => WriteFreeformTextAtom(ms, mean, name, value));
         }
 
         if (tags.Bpm is not null)
-            WriteUInt16Atom(ms, ItunesAtomNames.Bpm, (ushort)tags.Bpm.Value);
+            WriteField(ItunesAtomNames.Bpm, () => WriteUInt16Atom(ms, ItunesAtomNames.Bpm, (ushort)tags.Bpm.Value));
 
         if (tags.IsCompilation is not null)
-            WriteByteAtom(ms, ItunesAtomNames.Compilation, (byte)(tags.IsCompilation.Value ? 1 : 0));
+            WriteField(ItunesAtomNames.Compilation, () => WriteByteAtom(ms, ItunesAtomNames.Compilation, (byte)(tags.IsCompilation.Value ? 1 : 0)));
 
         WriteCoverArtAtom(ms, tags.Pictures);
 
         if (tags.MediaKind is { } mediaKind)
-            WriteByteAtom(ms, ItunesAtomNames.MediaKind, (byte)mediaKind);
+            WriteField(ItunesAtomNames.MediaKind, () => WriteByteAtom(ms, ItunesAtomNames.MediaKind, (byte)mediaKind));
 
-        WriteTextAtom(ms, ItunesAtomNames.Description, tags.Description);
-        WriteTextAtom(ms, ItunesAtomNames.LongDescription, tags.LongDescription);
-        WriteTextAtom(ms, ItunesAtomNames.TvShow, tags.TvShow);
-        WriteTextAtom(ms, ItunesAtomNames.TvNetwork, tags.TvNetwork);
-        WriteTextAtom(ms, ItunesAtomNames.TvEpisodeId, tags.TvEpisodeId);
+        WriteField(ItunesAtomNames.Description, () => WriteTextAtom(ms, ItunesAtomNames.Description, tags.Description));
+        WriteField(ItunesAtomNames.LongDescription, () => WriteTextAtom(ms, ItunesAtomNames.LongDescription, tags.LongDescription));
+        WriteField(ItunesAtomNames.TvShow, () => WriteTextAtom(ms, ItunesAtomNames.TvShow, tags.TvShow));
+        WriteField(ItunesAtomNames.TvNetwork, () => WriteTextAtom(ms, ItunesAtomNames.TvNetwork, tags.TvNetwork));
+        WriteField(ItunesAtomNames.TvEpisodeId, () => WriteTextAtom(ms, ItunesAtomNames.TvEpisodeId, tags.TvEpisodeId));
         if (tags.TvSeason is { } season)
-            WriteUInt32Atom(ms, ItunesAtomNames.TvSeason, (uint)season);
+            WriteField(ItunesAtomNames.TvSeason, () => WriteUInt32Atom(ms, ItunesAtomNames.TvSeason, (uint)season));
 
         if (tags.TvEpisode is { } episode)
-            WriteUInt32Atom(ms, ItunesAtomNames.TvEpisode, (uint)episode);
+            WriteField(ItunesAtomNames.TvEpisode, () => WriteUInt32Atom(ms, ItunesAtomNames.TvEpisode, (uint)episode));
 
         if (!options.PreserveUnrecognizedFrames)
         {
@@ -596,9 +596,9 @@ internal sealed class Mp4Writer : IMediaTagWriter
         {
             foreach (var field in nativeFields)
             {
-                if (!IsValidNativeItemType(field.Id))
+                if (field.Id == ItunesAtomNames.Freeform ? !Mp4Freeform.IsNative(field.Data) : !IsValidNativeItemType(field.Id))
                 {
-                    error = $"'{field.Id}' cannot be written as a native MP4 item: an item type has four Latin-1 characters, and is not one a property of MediaTagInfo represents or that has a meaning in the movie structure.";
+                    error = $"'{field.Id}' cannot be written as a native MP4 item: an item type has four Latin-1 characters, and is not one a property of MediaTagInfo represents or that has a meaning in the movie structure. A freeform item must be well-formed, and not be a text.";
                     return false;
                 }
 
@@ -620,7 +620,10 @@ internal sealed class Mp4Writer : IMediaTagWriter
             {
                 foreach (var item in existingIlst.Children)
                 {
-                    if (!ItunesAtomNames.IsRegenerated(item.Type))
+                    var isKept = item.Type == ItunesAtomNames.Freeform
+                        ? Mp4Freeform.IsNative(moovData.AsSpan((int)(item.Position + item.HeaderSize - moovAtom.Position), (int)(item.Size - item.HeaderSize)))
+                        : !ItunesAtomNames.IsRegenerated(item.Type);
+                    if (isKept)
                         ms.Write(GetAtomBytes(item, moovAtom, moovData));
                 }
             }
@@ -628,6 +631,29 @@ internal sealed class Mp4Writer : IMediaTagWriter
 
         ilstData = ms.ToArray();
         return true;
+
+        void WriteField(string slotName, Action write) => WriteSlot(new Mp4Slot(slotName, IsCustom: false), write);
+
+        void WriteSlot(Mp4Slot slot, Action write)
+        {
+            // A field the caller changed or removed replaces all of its items.
+            var retainedItem = tags.Mp4RetainedItems?.Find(item => item.Slot.IsSameField(slot));
+            if (retainedItem is null || string.IsNullOrEmpty(retainedItem.Value) || retainedItem.Value != slot.GetValue(tags))
+            {
+                write();
+                return;
+            }
+
+            if (retainedItem.Item is { } storedItem)
+                ms.Write(storedItem);
+            else
+                write();
+
+            foreach (var otherItem in retainedItem.OtherItems)
+            {
+                ms.Write(otherItem);
+            }
+        }
     }
 
     /// <summary>
@@ -663,6 +689,15 @@ internal sealed class Mp4Writer : IMediaTagWriter
             }
         }
 
+        foreach (var picture in tags.Pictures)
+        {
+            if (GetCoverArtTypeIndicator(picture) == 0)
+            {
+                error = $"A picture of type '{picture.MimeType}' cannot be stored in an MP4 tag: it must be a JPEG, PNG, GIF or BMP image.";
+                return false;
+            }
+        }
+
         error = null;
         return true;
     }
@@ -675,7 +710,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
     /// "org.example.tool:Name". Writing it back under the iTunes namespace would move it where the tool that
     /// wrote it no longer finds it. A namespace is a reverse domain name, so it contains a dot and no space.
     /// </remarks>
-    private static (string Mean, string Name) SplitCustomFieldName(string key)
+    internal static (string Mean, string Name) SplitCustomFieldName(string key)
     {
         var separator = key.IndexOf(':', StringComparison.Ordinal);
         if (separator > 0 && separator < key.Length - 1)
@@ -735,7 +770,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
         foreach (var picture in pictures)
         {
             var payload = new byte[8 + picture.Data.Length]; // type + locale + image
-            BinaryPrimitives.WriteUInt32BigEndian(payload, GetCoverArtTypeIndicator(picture.MimeType));
+            BinaryPrimitives.WriteUInt32BigEndian(payload, GetCoverArtTypeIndicator(picture));
             picture.Data.CopyTo(payload, 8);
             content.Write(BuildAtom("data", payload));
         }
@@ -743,8 +778,18 @@ internal sealed class Mp4Writer : IMediaTagWriter
         ms.Write(BuildAtom(ItunesAtomNames.CoverArt, content.ToArray()));
     }
 
-    private static uint GetCoverArtTypeIndicator(string? mimeType)
+    /// <summary>Gets the type indicator of a picture, or 0 when it cannot be stored.</summary>
+    private static uint GetCoverArtTypeIndicator(MediaPicture picture)
     {
+        var mimeType = picture.MimeType;
+        if (string.IsNullOrEmpty(mimeType))
+        {
+            // Detect assumes JPEG for an image it does not know.
+            mimeType = ImageMimeType.Detect(picture.Data);
+            if (mimeType is "image/jpeg" && !picture.Data.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
+                return 0;
+        }
+
         if (string.Equals(mimeType, "image/png", StringComparison.OrdinalIgnoreCase))
             return 14;
 
@@ -754,7 +799,10 @@ internal sealed class Mp4Writer : IMediaTagWriter
         if (string.Equals(mimeType, "image/bmp", StringComparison.OrdinalIgnoreCase))
             return 27;
 
-        return 13; // JPEG
+        if (string.Equals(mimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase) || string.Equals(mimeType, "image/jpg", StringComparison.OrdinalIgnoreCase))
+            return 13;
+
+        return 0;
     }
 
     private static void WriteDataAtom(MemoryStream ms, string atomType, uint typeIndicator, byte[] value)
@@ -779,7 +827,8 @@ internal sealed class Mp4Writer : IMediaTagWriter
 
     private static void WriteFreeformTextAtom(MemoryStream ms, string mean, string name, string? value)
     {
-        if (string.IsNullOrEmpty(value))
+        // The trailing null characters are not a part of a text, so these would read back as an item without a name or a value.
+        if (value is null || value.AsSpan().TrimEnd('\0').IsEmpty || name.AsSpan().TrimEnd('\0').IsEmpty)
             return;
 
         var meanBytes = Encoding.UTF8.GetBytes(mean);
@@ -806,7 +855,7 @@ internal sealed class Mp4Writer : IMediaTagWriter
         ms.Write(BuildAtom(ItunesAtomNames.Freeform, freeformData));
     }
 
-    private static byte[] BuildAtom(string type, byte[] data)
+    internal static byte[] BuildAtom(string type, byte[] data)
     {
         var result = new byte[8 + data.Length];
         BinaryPrimitives.WriteUInt32BigEndian(result, (uint)result.Length);

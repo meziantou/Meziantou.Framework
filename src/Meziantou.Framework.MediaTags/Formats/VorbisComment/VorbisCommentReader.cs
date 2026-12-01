@@ -55,96 +55,208 @@ internal static class VorbisCommentReader
             ProcessField(fieldName, value, tags);
         }
 
+        // A later comment can complete a field, so the values the fields have are only known now.
+        if (tags.RepeatedVorbisComments is { } repeatedComments)
+        {
+            for (var i = 0; i < repeatedComments.Count; i++)
+            {
+                repeatedComments[i] = repeatedComments[i] with { FieldValue = VorbisCommentFields.GetValue(tags, repeatedComments[i].Field) };
+            }
+        }
+
         return true;
     }
 
     private static void ProcessField(string fieldName, string value, MediaTagInfo tags)
     {
-        if (string.Equals(fieldName, VorbisCommentFieldNames.Title, StringComparison.OrdinalIgnoreCase))
-            tags.Title ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Artist, StringComparison.OrdinalIgnoreCase))
-            tags.Artist ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Album, StringComparison.OrdinalIgnoreCase))
-            tags.Album ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.AlbumArtist, StringComparison.OrdinalIgnoreCase))
-            tags.AlbumArtist ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Genre, StringComparison.OrdinalIgnoreCase))
-            tags.Genre ??= value;
-        // A value that does not parse is kept as a custom field. Dropping it would delete it from the file on the
-        // next write, since the writer rebuilds the comment from MediaTagInfo.
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Date, StringComparison.OrdinalIgnoreCase))
+        // The first value of a field wins. The next ones are kept aside for the writer.
+        var name = VorbisCommentFields.GetCanonicalName(fieldName);
+        switch (name)
         {
-            if (value.Length >= 4 && int.TryParse(value.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                tags.Year ??= year;
-            else
-                tags.CustomFields.TryAdd(fieldName, value);
-        }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.TrackNumber, StringComparison.OrdinalIgnoreCase))
-        {
-            // Some taggers store the total in the same field, as "3/12".
-            if (TagFieldMapping.TryParseNumberPair(value, out var number, out var total))
+            case VorbisCommentFieldNames.Title when tags.Title is null:
+                tags.Title = value;
+                break;
+
+            case VorbisCommentFieldNames.Artist when tags.Artist is null:
+                tags.Artist = value;
+                break;
+
+            case VorbisCommentFieldNames.Album when tags.Album is null:
+                tags.Album = value;
+                break;
+
+            case VorbisCommentFieldNames.AlbumArtist when tags.AlbumArtist is null:
+                tags.AlbumArtist = value;
+                break;
+
+            case VorbisCommentFieldNames.Genre when tags.Genre is null:
+                tags.Genre = value;
+                break;
+
+            case VorbisCommentFieldNames.Comment when tags.Comment is null:
+                tags.Comment = value;
+                break;
+
+            case VorbisCommentFieldNames.Lyrics when tags.Lyrics is null:
+                tags.Lyrics = value;
+                break;
+
+            case VorbisCommentFieldNames.Isrc when tags.Isrc is null:
+                tags.Isrc = value;
+                break;
+
+            case VorbisCommentFieldNames.Composer when tags.Composer is null:
+                tags.Composer = value;
+                break;
+
+            case VorbisCommentFieldNames.Conductor when tags.Conductor is null:
+                tags.Conductor = value;
+                break;
+
+            case VorbisCommentFieldNames.Copyright when tags.Copyright is null:
+                tags.Copyright = value;
+                break;
+
+            case VorbisCommentFieldNames.MusicBrainzTrackId when tags.MusicBrainzTrackId is null:
+                tags.MusicBrainzTrackId = value;
+                break;
+
+            case VorbisCommentFieldNames.MusicBrainzArtistId when tags.MusicBrainzArtistId is null:
+                tags.MusicBrainzArtistId = value;
+                break;
+
+            case VorbisCommentFieldNames.MusicBrainzAlbumId when tags.MusicBrainzAlbumId is null:
+                tags.MusicBrainzAlbumId = value;
+                break;
+
+            case VorbisCommentFieldNames.MusicBrainzReleaseGroupId when tags.MusicBrainzReleaseGroupId is null:
+                tags.MusicBrainzReleaseGroupId = value;
+                break;
+
+            // A value that does not parse is kept as a custom field. Dropping it would delete it from the file on the
+            // next write, since the writer rebuilds the comment from MediaTagInfo.
+            case VorbisCommentFieldNames.Date:
+                if (!RecordingDate.TryParseYear(value, out _))
+                    AddCustomField(fieldName, value, tags);
+                else if (tags.Year is null)
+                    _ = RecordingDate.TryApply(tags, value, RecordingDateSource.VorbisComment);
+                else
+                    AddRepeatedComment(fieldName, value, name, tags);
+
+                break;
+
+            case VorbisCommentFieldNames.TrackNumber:
+            case VorbisCommentFieldNames.TrackTotal:
             {
+                if (!TryParseNumbers(value, isTotal: name is VorbisCommentFieldNames.TrackTotal, out var number, out var total))
+                {
+                    AddCustomField(fieldName, value, tags);
+                    break;
+                }
+
                 tags.TrackNumber ??= number;
                 tags.TrackTotal ??= total;
+                if ((number is not null && number != tags.TrackNumber) || (total is not null && total != tags.TrackTotal))
+                    AddRepeatedComment(fieldName, value, name, tags);
+
+                break;
             }
-            else
+
+            case VorbisCommentFieldNames.DiscNumber:
+            case VorbisCommentFieldNames.DiscTotal:
             {
-                tags.CustomFields.TryAdd(fieldName, value);
-            }
-        }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.TrackTotal, StringComparison.OrdinalIgnoreCase))
-        {
-            if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var total))
-                tags.TrackTotal ??= total;
-            else
-                tags.CustomFields.TryAdd(fieldName, value);
-        }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.DiscNumber, StringComparison.OrdinalIgnoreCase))
-        {
-            if (TagFieldMapping.TryParseNumberPair(value, out var number, out var total))
-            {
+                if (!TryParseNumbers(value, isTotal: name is VorbisCommentFieldNames.DiscTotal, out var number, out var total))
+                {
+                    AddCustomField(fieldName, value, tags);
+                    break;
+                }
+
                 tags.DiscNumber ??= number;
                 tags.DiscTotal ??= total;
+                if ((number is not null && number != tags.DiscNumber) || (total is not null && total != tags.DiscTotal))
+                    AddRepeatedComment(fieldName, value, name, tags);
+
+                break;
             }
-            else
-            {
-                tags.CustomFields.TryAdd(fieldName, value);
-            }
+
+            case VorbisCommentFieldNames.Bpm:
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var bpm))
+                    AddCustomField(fieldName, value, tags);
+                else if (tags.Bpm is null)
+                    tags.Bpm = bpm;
+                else
+                    AddRepeatedComment(fieldName, value, name, tags);
+
+                break;
+
+            case VorbisCommentFieldNames.Compilation when tags.IsCompilation is null:
+                if (value is "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "yes", StringComparison.OrdinalIgnoreCase))
+                    tags.IsCompilation = true;
+                else if (value is "0" || string.Equals(value, "false", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "no", StringComparison.OrdinalIgnoreCase))
+                    tags.IsCompilation = false;
+                else
+                    AddCustomField(fieldName, value, tags);
+
+                break;
+
+            case VorbisCommentFieldNames.ReplayGainTrackGain:
+            case VorbisCommentFieldNames.ReplayGainAlbumGain:
+                ProcessReplayGain(fieldName, name, value, TagFieldMapping.TryParseGain(value, out _), tags);
+                break;
+
+            case VorbisCommentFieldNames.ReplayGainTrackPeak:
+            case VorbisCommentFieldNames.ReplayGainAlbumPeak:
+                ProcessReplayGain(fieldName, name, value, TagFieldMapping.TryParsePeak(value, out _), tags);
+                break;
+
+            case VorbisCommentFieldNames.MetadataBlockPicture:
+                TryParseMetadataBlockPicture(value, tags);
+                break;
+
+            default:
+                if (VorbisCommentFields.GetValue(tags, new VorbisField(name, IsCustom: false)) is not null)
+                    AddRepeatedComment(fieldName, value, name, tags);
+                else
+                    AddCustomField(fieldName, value, tags);
+
+                break;
         }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.DiscTotal, StringComparison.OrdinalIgnoreCase))
-        {
-            if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var total))
-                tags.DiscTotal ??= total;
-            else
-                tags.CustomFields.TryAdd(fieldName, value);
-        }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Comment, StringComparison.OrdinalIgnoreCase)
-              || string.Equals(fieldName, VorbisCommentFieldNames.Description, StringComparison.OrdinalIgnoreCase))
-            tags.Comment ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Lyrics, StringComparison.OrdinalIgnoreCase)
-              || string.Equals(fieldName, VorbisCommentFieldNames.UnsyncedLyrics, StringComparison.OrdinalIgnoreCase))
-            tags.Lyrics ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Isrc, StringComparison.OrdinalIgnoreCase))
-            tags.Isrc ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Composer, StringComparison.OrdinalIgnoreCase))
-            tags.Composer ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Conductor, StringComparison.OrdinalIgnoreCase))
-            tags.Conductor ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Copyright, StringComparison.OrdinalIgnoreCase))
-            tags.Copyright ??= value;
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Bpm, StringComparison.OrdinalIgnoreCase))
-        {
-            if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var bpm))
-                tags.Bpm ??= bpm;
-            else
-                tags.CustomFields.TryAdd(fieldName, value);
-        }
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.Compilation, StringComparison.OrdinalIgnoreCase))
-            tags.IsCompilation ??= value == "1";
-        else if (string.Equals(fieldName, VorbisCommentFieldNames.MetadataBlockPicture, StringComparison.OrdinalIgnoreCase))
-            TryParseMetadataBlockPicture(value, tags);
-        else if (!TagFieldMapping.TryApplySharedField(fieldName, value, tags))
-            tags.CustomFields.TryAdd(fieldName, value);
+    }
+
+    private static void ProcessReplayGain(string fieldName, string name, string value, bool isValid, MediaTagInfo tags)
+    {
+        if (!isValid)
+            AddCustomField(fieldName, value, tags);
+        else if (VorbisCommentFields.GetValue(tags, new VorbisField(name, IsCustom: false)) is null)
+            _ = TagFieldMapping.TryApplySharedField(name, value, tags);
+        else
+            AddRepeatedComment(fieldName, value, name, tags);
+    }
+
+    private static bool TryParseNumbers(string value, bool isTotal, out int? number, out int? total)
+    {
+        // Some taggers store the total in the same field as the number, as "3/12".
+        if (!isTotal)
+            return TagFieldMapping.TryParseNumberPair(value, out number, out total);
+
+        number = null;
+        total = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTotal) ? parsedTotal : null;
+        return total is not null;
+    }
+
+    private static void AddCustomField(string fieldName, string value, MediaTagInfo tags)
+    {
+        if (!tags.CustomFields.TryAdd(fieldName, value))
+            AddRepeatedComment(new VorbisRepeatedComment(fieldName, value, new VorbisField(fieldName, IsCustom: true), FieldValue: null), tags);
+    }
+
+    private static void AddRepeatedComment(string fieldName, string value, string canonicalName, MediaTagInfo tags)
+        => AddRepeatedComment(new VorbisRepeatedComment(fieldName, value, new VorbisField(canonicalName, IsCustom: false), FieldValue: null), tags);
+
+    private static void AddRepeatedComment(VorbisRepeatedComment comment, MediaTagInfo tags)
+    {
+        tags.RepeatedVorbisComments ??= [];
+        tags.RepeatedVorbisComments.Add(comment);
     }
 
     private static void TryParseMetadataBlockPicture(string base64Value, MediaTagInfo tags)

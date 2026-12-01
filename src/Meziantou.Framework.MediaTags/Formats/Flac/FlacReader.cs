@@ -25,7 +25,7 @@ internal sealed class FlacReader : IMediaTagReader
             while (true)
             {
                 if (stream.ReadAtLeast(blockHeader, 4, throwOnEndOfStream: false) < 4)
-                    break;
+                    return MediaTagResult<MediaTagInfo>.Failure(MediaTagError.UnexpectedEndOfStream, "The file ended inside the FLAC metadata.");
 
                 var isLast = (blockHeader[0] & 0x80) != 0;
                 var blockType = (byte)(blockHeader[0] & 0x7F);
@@ -35,7 +35,7 @@ internal sealed class FlacReader : IMediaTagReader
                 {
                     // STREAMINFO is always 34 bytes
                     if (!StreamHelpers.TryReadExact(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
-                        break;
+                        return TruncatedBlock();
 
                     if (blockSize >= 18)
                     {
@@ -57,20 +57,23 @@ internal sealed class FlacReader : IMediaTagReader
                 else if (blockType == FlacMetadataBlock.VorbisCommentType)
                 {
                     if (!StreamHelpers.TryReadExact(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
-                        break;
+                        return TruncatedBlock();
 
                     VorbisComment.VorbisCommentReader.TryParse(blockData, tags);
                 }
                 else if (blockType == FlacMetadataBlock.Picture)
                 {
                     if (!StreamHelpers.TryReadExact(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
-                        break;
+                        return TruncatedBlock();
 
                     FlacPictureBlock.TryParse(blockData, tags);
                 }
                 else
                 {
-                    // Skip this block
+                    // Skip this block. A seek past the end of the file succeeds, so it would hide the truncation.
+                    if (blockSize > stream.Length - stream.Position)
+                        return TruncatedBlock();
+
                     stream.Seek(blockSize, SeekOrigin.Current);
                 }
 
@@ -85,6 +88,9 @@ internal sealed class FlacReader : IMediaTagReader
             return MediaTagResult<MediaTagInfo>.Failure(error, ex.Message);
         }
     }
+
+    private static MediaTagResult<MediaTagInfo> TruncatedBlock()
+        => MediaTagResult<MediaTagInfo>.Failure(MediaTagError.CorruptFile, "A FLAC metadata block runs past the end of the file.");
 
     private static bool TrySeekAfterFlacMagic(Stream stream)
     {

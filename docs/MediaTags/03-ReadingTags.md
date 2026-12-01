@@ -24,8 +24,8 @@ A field is `null` when the file does not have it.
 
 | Property | Content |
 | --- | --- |
-| [Title](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Title), `Artist`, [Album](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Album), [AlbumArtist](cref:Meziantou.Framework.MediaTags.MediaTagInfo.AlbumArtist), [Genre](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Genre) | Text. |
-| [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) | The year of release, between 0 and 9999. |
+| [Title](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Title), `Artist`, [Album](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Album), [AlbumArtist](cref:Meziantou.Framework.MediaTags.MediaTagInfo.AlbumArtist), [Genre](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Genre) | Text. When the file stores several values, the first one. |
+| [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) | The year of release, between 0 and 9999. When the file stores a full date, its year. |
 | [TrackNumber](cref:Meziantou.Framework.MediaTags.MediaTagInfo.TrackNumber), [TrackTotal](cref:Meziantou.Framework.MediaTags.MediaTagInfo.TrackTotal), [DiscNumber](cref:Meziantou.Framework.MediaTags.MediaTagInfo.DiscNumber), [DiscTotal](cref:Meziantou.Framework.MediaTags.MediaTagInfo.DiscTotal) | The position of the track on its disc, and of the disc in its set. |
 | [Comment](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Comment), [Lyrics](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Lyrics), [Composer](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Composer), [Conductor](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Conductor), [Copyright](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Copyright) | Text. |
 | [Isrc](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Isrc) | The International Standard Recording Code of the track. |

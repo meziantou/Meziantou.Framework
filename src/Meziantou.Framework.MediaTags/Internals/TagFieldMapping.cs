@@ -30,38 +30,42 @@ internal static class TagFieldMapping
     /// <summary>
     /// Applies a field that every key/value format stores under the same name.
     /// </summary>
-    /// <returns><see langword="false"/> when the name is not one of them, so the caller can store it as a custom field.</returns>
+    /// <returns><see langword="false"/> when the name is not one of them, or the value cannot be parsed, so the caller can store it as a custom field.</returns>
     public static bool TryApplySharedField(string fieldName, string value, MediaTagInfo tags)
     {
         if (Matches(fieldName, ReplayGainTrackGain))
         {
-            if (TryParseGain(value, out var gain))
-                tags.ReplayGain = (tags.ReplayGain ?? default) with { TrackGain = gain };
+            if (!TryParseGain(value, out var gain))
+                return false;
 
+            tags.ReplayGain = (tags.ReplayGain ?? default) with { TrackGain = gain };
             return true;
         }
 
         if (Matches(fieldName, ReplayGainTrackPeak))
         {
-            if (TryParsePeak(value, out var peak))
-                tags.ReplayGain = (tags.ReplayGain ?? default) with { TrackPeak = peak };
+            if (!TryParsePeak(value, out var peak))
+                return false;
 
+            tags.ReplayGain = (tags.ReplayGain ?? default) with { TrackPeak = peak };
             return true;
         }
 
         if (Matches(fieldName, ReplayGainAlbumGain))
         {
-            if (TryParseGain(value, out var gain))
-                tags.ReplayGain = (tags.ReplayGain ?? default) with { AlbumGain = gain };
+            if (!TryParseGain(value, out var gain))
+                return false;
 
+            tags.ReplayGain = (tags.ReplayGain ?? default) with { AlbumGain = gain };
             return true;
         }
 
         if (Matches(fieldName, ReplayGainAlbumPeak))
         {
-            if (TryParsePeak(value, out var peak))
-                tags.ReplayGain = (tags.ReplayGain ?? default) with { AlbumPeak = peak };
+            if (!TryParsePeak(value, out var peak))
+                return false;
 
+            tags.ReplayGain = (tags.ReplayGain ?? default) with { AlbumPeak = peak };
             return true;
         }
 
@@ -199,9 +203,16 @@ internal static class TagFieldMapping
     /// </summary>
     public static int? GetPosition(int? number, int? total) => number is 0 && total is not null ? null : number;
 
-    public static string FormatGain(double value) => value.ToString("F2", CultureInfo.InvariantCulture) + " dB";
+    public static string FormatGain(double value) => FormatDouble(value, "F2") + " dB";
 
-    public static string FormatPeak(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
+    public static string FormatPeak(double value) => FormatDouble(value, "F6");
+
+    /// <summary>Formats a value with the usual number of decimals, or more when they are needed to read back the same value.</summary>
+    private static string FormatDouble(double value, string format)
+    {
+        var text = value.ToString(format, CultureInfo.InvariantCulture);
+        return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).Equals(value) ? text : value.ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// Parses a ReplayGain gain value such as <c>-3.21 dB</c>.

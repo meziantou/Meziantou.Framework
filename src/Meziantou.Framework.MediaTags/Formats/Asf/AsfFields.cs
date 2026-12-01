@@ -170,13 +170,7 @@ internal static class AsfFields
 
         // ffmpeg writes the year as "date"
         if (Matches(name, Year) || Matches(name, "Date"))
-        {
-            if (value.Length < 4 || !int.TryParse(value.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                return false;
-
-            tags.Year ??= year;
-            return true;
-        }
+            return RecordingDate.TryApply(tags, value, RecordingDateSource.Asf);
 
         if (Matches(name, TrackNumber))
         {
@@ -300,7 +294,7 @@ internal static class AsfFields
         AddString(Album, tags.Album);
         AddString(AlbumArtist, tags.AlbumArtist);
         AddString(Genre, tags.Genre);
-        AddString(Year, tags.Year?.ToString("D4", CultureInfo.InvariantCulture));
+        AddString(Year, RecordingDate.Format(tags, RecordingDateSource.Asf));
         if (tags.TrackNumber is { } trackNumber && names.Add(TrackNumber))
             result.Add(AsfAttributes.CreateDWord(TrackNumber, (uint)trackNumber));
 

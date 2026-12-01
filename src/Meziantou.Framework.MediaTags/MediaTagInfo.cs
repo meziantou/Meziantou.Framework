@@ -1,3 +1,7 @@
+using Meziantou.Framework.MediaTags.Formats.Mp4;
+using Meziantou.Framework.MediaTags.Formats.VorbisComment;
+using Meziantou.Framework.MediaTags.Internals;
+
 namespace Meziantou.Framework.MediaTags;
 
 /// <summary>
@@ -20,10 +24,13 @@ public sealed class MediaTagInfo
     /// <summary>Gets or sets the album artist.</summary>
     public string? AlbumArtist { get; set; }
 
-    /// <summary>Gets or sets the genre.</summary>
+    /// <summary>Gets or sets the genre. When the file has several genres, this is the first one.</summary>
     public string? Genre { get; set; }
 
     /// <summary>Gets or sets the year of release. Must be between 0 and 9999.</summary>
+    /// <remarks>
+    /// When the file stores a full date, this is its year. Writing the tags back keeps the date, unless the year is changed.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative or greater than 9999.</exception>
     public int? Year
     {
@@ -195,6 +202,29 @@ public sealed class MediaTagInfo
     /// from it, and is written.
     /// </remarks>
     internal TimeSpan? DurationFromAudio { get; set; }
+
+    /// <summary>Gets or sets the full date <see cref="Year"/> was read from.</summary>
+    internal RecordingDate? RecordingDate { get; set; }
+
+    /// <summary>
+    /// Gets or sets all the genres of the ID3v2 tag, when it has several. They are written back while <see cref="Genre"/> is the first one.
+    /// </summary>
+    internal List<string>? Id3v2Genres { get; set; }
+
+    /// <summary>Gets or sets the Vorbis comments that repeat a field.</summary>
+    internal List<VorbisRepeatedComment>? RepeatedVorbisComments { get; set; }
+
+    /// <summary>Gets or sets the language of the ID3v2 frame <see cref="Comment"/> was read from.</summary>
+    internal string? Id3v2CommentLanguage { get; set; }
+
+    /// <summary>Gets or sets the language of the ID3v2 frame <see cref="Lyrics"/> was read from.</summary>
+    internal string? Id3v2LyricsLanguage { get; set; }
+
+    /// <summary>Gets or sets the MP4 items that hold more than the properties and the custom fields.</summary>
+    internal List<Mp4RetainedItem>? Mp4RetainedItems { get; set; }
+
+    /// <summary>Gets or sets the namespace and the name of the MP4 freeform items that the key of their custom field does not give.</summary>
+    internal Dictionary<string, (string Mean, string Name)>? Mp4FreeformNames { get; set; }
 
     private static int? ValidateNonNegative(int? value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {

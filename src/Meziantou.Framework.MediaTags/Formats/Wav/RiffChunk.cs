@@ -123,7 +123,7 @@ internal sealed class RiffChunk
             return Id3v2.Id3v2Header.MaxTotalSize;
 
         // Sub-chunks of a LIST are the INFO tag values themselves, and are small.
-        if (depth > 0 || id is "fmt " or "fact")
+        if (depth > 0 || id is "fmt " or "fact" or RiffTextEncoding.ChunkId)
             return StreamHelpers.MaxRecordDataSize;
 
         return 0;

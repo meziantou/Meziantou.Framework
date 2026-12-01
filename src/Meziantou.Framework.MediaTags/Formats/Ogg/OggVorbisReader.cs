@@ -19,6 +19,8 @@ internal sealed class OggVorbisReader : IMediaTagReader
                 VorbisComment.VorbisCommentReader.TryParse(commentPacket.AsSpan(VorbisCommentPrefix.Length), tags);
             }
 
+            tags.Duration ??= OggDuration.Read(stream, isOpus: false);
+
             return MediaTagResult<MediaTagInfo>.Success(tags);
         }
         catch (Exception ex) when (MediaTagErrors.TryMap(ex, out var error))

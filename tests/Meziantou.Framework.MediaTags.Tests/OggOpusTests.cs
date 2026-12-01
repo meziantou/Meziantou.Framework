@@ -213,4 +213,67 @@ public sealed class OggOpusTests
         Assert.True(result.IsSuccess);
         Assert.Null(result.Value.Title);
     }
+
+    private static byte[] BuildPage(uint serial, uint sequence, long granule, byte headerType, byte[] segmentTable, byte[] data)
+        => new Meziantou.Framework.MediaTags.Formats.Ogg.OggPage { SerialNumber = serial, PageSequenceNumber = sequence, GranulePosition = granule, HeaderType = headerType, SegmentTable = segmentTable, Data = data }.Serialize();
+
+    /// <summary>Copies the pages of a file, with another serial number and with the audio pages moved by a number of samples.</summary>
+    private static byte[] CopyPages(byte[] file, uint serial, long granuleOffset)
+        => [.. OggPageInspector.ReadPages(file).SelectMany(page => BuildPage(serial, page.SequenceNumber, page.GranulePosition > 0 ? page.GranulePosition + granuleOffset : page.GranulePosition, page.HeaderType, page.SegmentTable, page.Data))];
+
+    private static double? ReadSeconds(byte[] file, MediaFormat format) => MediaFile.ReadTags(new MemoryStream(file), format).Value.Duration?.TotalSeconds;
+
+    [Theory]
+    [InlineData("basic.opus", MediaFormat.OggOpus)]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    public void ReadTags_Duration(string fileName, MediaFormat format)
+    {
+        var file = File.ReadAllBytes(GetTestFilePath(fileName));
+        Assert.Equal(1d, ReadSeconds(file, format)!.Value, 0.01);
+        var duration = ReadSeconds(file, format)!.Value;
+
+        // The position of the first sample is not a part of the duration. It is only known to within the samples removed from
+        // the end of the stream when the first audio page is also the last one.
+        Assert.Equal(duration, ReadSeconds(CopyPages(file, 1, 480_000), format)!.Value, 0.02);
+
+        // A chain of streams, the last of which starts at another position
+        byte[] chain = [.. CopyPages(file, 1, 0), .. CopyPages(file, 2, 0), .. CopyPages(file, 3, 48_000)];
+        Assert.Equal(duration * 3, ReadSeconds(chain, format)!.Value, 0.02);
+
+        // The duration of a part of the chain is unknown
+        Assert.Null(ReadSeconds([.. chain, .. "junk"u8], format));
+        Assert.Null(ReadSeconds([.. chain, .. BuildPage(4, 0, 0, 2, [4], "Skel"u8.ToArray())], format));
+    }
+
+    [Fact]
+    public void ReadTags_MultiplexedStreams_CountsTheDurationOnce()
+    {
+        var opus = OggPageInspector.ReadPages(File.ReadAllBytes(GetTestFilePath("basic.opus")));
+        byte[] Copy(int index, uint serial) => BuildPage(serial, opus[index].SequenceNumber, opus[index].GranulePosition, opus[index].HeaderType, opus[index].SegmentTable, opus[index].Data);
+        byte[] file = [.. Enumerable.Range(0, opus.Count).SelectMany(index => (byte[])[.. Copy(index, 1), .. Copy(index, 2)])];
+
+        Assert.Equal(1d, ReadSeconds(file, MediaFormat.OggOpus)!.Value, 0.01);
+    }
+
+    [Fact]
+    public void WriteTags_ManyShortPackets()
+    {
+        var pages = OggPageInspector.ReadPages(File.ReadAllBytes(GetTestFilePath("basic.opus")));
+        var file = new List<byte>();
+        file.AddRange(BuildPage(1, 0, 0, 2, pages[0].SegmentTable, pages[0].Data));
+        file.AddRange(BuildPage(1, 1, 0, 0, pages[1].SegmentTable, pages[1].Data));
+        var count = 0;
+        for (uint sequence = 2; count < 70_000; sequence++)
+        {
+            var packets = Math.Min(255, 70_000 - count);
+            count += packets;
+            file.AddRange(BuildPage(1, sequence, count * 960L, (byte)(count == 70_000 ? 4 : 0), [.. Enumerable.Repeat((byte)3, packets)], [.. Enumerable.Range(0, packets).SelectMany(_ => (byte[])[0xF8, 0xFF, 0xFE])]));
+        }
+
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream([.. file]), output, new MediaTagInfo { Title = "Title" }, MediaFormat.OggOpus);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        Assert.Equal(ReadSeconds([.. file], MediaFormat.OggOpus), ReadSeconds(output.ToArray(), MediaFormat.OggOpus));
+        Assert.InRange(ReadSeconds([.. file], MediaFormat.OggOpus)!.Value, 1399.9, 1400);
+    }
 }

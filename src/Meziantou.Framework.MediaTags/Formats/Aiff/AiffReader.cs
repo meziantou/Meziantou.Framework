@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Aiff;
@@ -31,12 +32,34 @@ internal sealed class AiffReader : IMediaTagReader
                 ProcessChunk(chunk, tags);
             }
 
+            if (tags.Duration is null)
+            {
+                tags.Duration = TryReadDuration(chunks);
+                tags.DurationFromAudio = tags.Duration;
+            }
+
             return MediaTagResult<MediaTagInfo>.Success(tags);
         }
         catch (Exception ex) when (MediaTagErrors.TryMap(ex, out var error))
         {
             return MediaTagResult<MediaTagInfo>.Failure(error, ex.Message);
         }
+    }
+
+    private static TimeSpan? TryReadDuration(List<AiffChunk> chunks)
+    {
+        // COMM chunk: channel count(2) + sample frame count(4) + sample size(2) + sample rate(10, an 80-bit extended float)
+        if (chunks.Find(chunk => chunk.Id is AiffChunk.CommonChunkId)?.Data is not { Length: >= 18 } data)
+            return null;
+
+        var frameCount = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(2));
+        var signAndExponent = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(8));
+        var mantissa = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(10));
+        if (frameCount == 0 || mantissa == 0 || signAndExponent is 0 or >= 0x7FFF)
+            return null;
+
+        var sampleRate = Math.ScaleB((double)mantissa, signAndExponent - 16383 - 63);
+        return sampleRate > 0 && double.IsFinite(sampleRate) ? DurationHelpers.FromSeconds(frameCount / sampleRate) : null;
     }
 
     private static void ProcessChunk(AiffChunk chunk, MediaTagInfo tags)

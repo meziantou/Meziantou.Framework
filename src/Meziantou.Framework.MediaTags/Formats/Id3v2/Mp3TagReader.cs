@@ -64,6 +64,8 @@ internal sealed class Mp3TagReader : IMediaTagReader
                 Id3v1.Id3v1Reader.TryReadTag(stream, tags);
             }
 
+            Id3v2Genre.Normalize(tags);
+
             if (tags.Duration is null)
             {
                 tags.Duration = TryReadDuration(stream);
@@ -79,12 +81,11 @@ internal sealed class Mp3TagReader : IMediaTagReader
     }
 
     /// <summary>
-    /// Computes the duration from the first audio frame.
+    /// Computes the duration from the first audio frame, or from all of them when it does not hold the number of frames.
     /// </summary>
     /// <remarks>
-    /// The Xing/Info/VBRI header a VBR encoder writes into the first frame carries the exact frame count, and a
-    /// constant bit rate stream can be derived from the size of the audio. Walking every frame instead would
-    /// make reading the tags of a file cost time proportional to its length.
+    /// The Xing/Info/VBRI header an encoder writes into the first frame carries the exact frame count. Without it, the bit
+    /// rate of the first frame tells nothing about the next ones, so the header of every frame is read.
     /// </remarks>
     private static TimeSpan? TryReadDuration(Stream stream)
     {
@@ -100,12 +101,17 @@ internal sealed class Mp3TagReader : IMediaTagReader
             if (!TryFindFirstFrame(stream, audioStart, audioEnd, out var frameOffset, out var frame))
                 return null;
 
-            if (TryReadVbrFrameCount(stream, frameOffset, frame, audioEnd, out var frameCount))
-                return TimeSpan.FromSeconds((double)frameCount * frame.SamplesPerFrame / frame.SampleRate);
+            if (TryReadVbrFrameCount(stream, frameOffset, frame, audioEnd, out var frameCount, out var discardedSamples, out var isHeaderFrame))
+                return TimeSpan.FromSeconds((((double)frameCount * frame.SamplesPerFrame) - discardedSamples) / frame.SampleRate);
 
-            var audioLength = audioEnd - frameOffset;
-            if (frame.BitRate > 0 && audioLength > 0)
-                return TimeSpan.FromSeconds(audioLength * 8d / frame.BitRate);
+            if (TryCountFrames(stream, frameOffset, audioEnd, frame, out var scannedFrameCount))
+            {
+                // The frame of a Xing header holds no audio
+                if (isHeaderFrame)
+                    scannedFrameCount--;
+
+                return scannedFrameCount > 0 ? TimeSpan.FromSeconds((double)scannedFrameCount * frame.SamplesPerFrame / frame.SampleRate) : null;
+            }
 
             return null;
         }
@@ -113,6 +119,39 @@ internal sealed class Mp3TagReader : IMediaTagReader
         {
             stream.Position = originalPosition;
         }
+    }
+
+    /// <summary>Counts the frames of the stream the given frame starts.</summary>
+    /// <returns><see langword="false"/> when a large part of the audio is not made of frames of this stream.</returns>
+    private static bool TryCountFrames(Stream stream, long frameOffset, long audioEnd, in Mp3FrameHeader firstFrame, out long count)
+    {
+        count = 0;
+        Span<byte> headerBuffer = stackalloc byte[4];
+        var offset = frameOffset;
+        var resyncBytes = 0;
+        while (offset + 4 <= audioEnd)
+        {
+            stream.Position = offset;
+            if (stream.ReadAtLeast(headerBuffer, 4, throwOnEndOfStream: false) < 4)
+                return false;
+
+            // The bit rate and the padding change from a frame to another, but not the format of the audio.
+            if (TryParseFrameHeader(headerBuffer, out var frame)
+                && frame.SampleRate == firstFrame.SampleRate && frame.SamplesPerFrame == firstFrame.SamplesPerFrame && frame.IsMpeg1 == firstFrame.IsMpeg1
+                && offset + frame.FrameLength <= audioEnd)
+            {
+                count++;
+                offset += frame.FrameLength;
+                resyncBytes = 0;
+                continue;
+            }
+
+            offset++;
+            if (++resyncBytes >= MaxResyncBytes)
+                return false;
+        }
+
+        return true;
     }
 
     private static bool TryFindFirstFrame(Stream stream, long audioStart, long audioEnd, out long frameOffset, out Mp3FrameHeader frame)
@@ -147,9 +186,11 @@ internal sealed class Mp3TagReader : IMediaTagReader
     /// <summary>
     /// Reads the frame count from the Xing, Info or VBRI header stored inside the first frame.
     /// </summary>
-    private static bool TryReadVbrFrameCount(Stream stream, long frameOffset, in Mp3FrameHeader frame, long audioEnd, out uint frameCount)
+    private static bool TryReadVbrFrameCount(Stream stream, long frameOffset, in Mp3FrameHeader frame, long audioEnd, out uint frameCount, out int discardedSamples, out bool isHeaderFrame)
     {
         frameCount = 0;
+        discardedSamples = 0;
+        isHeaderFrame = false;
 
         var frameLength = Math.Min(frame.FrameLength, MaxFirstFrameSize);
         if (frameLength < 4 || frameOffset + frameLength > audioEnd)
@@ -169,10 +210,15 @@ internal sealed class Mp3TagReader : IMediaTagReader
             var magic = frameData.Slice(xingOffset, 4);
             if (magic.SequenceEqual("Xing"u8) || magic.SequenceEqual("Info"u8))
             {
+                isHeaderFrame = true;
                 var flags = BinaryPrimitives.ReadUInt32BigEndian(frameData.Slice(xingOffset + 4, 4));
                 if ((flags & 0x0000_0001) != 0)
                 {
                     frameCount = BinaryPrimitives.ReadUInt32BigEndian(frameData.Slice(xingOffset + 8, 4));
+                    discardedSamples = ReadDiscardedSamples(frameData[xingOffset..], flags);
+                    if (discardedSamples >= (long)frameCount * frame.SamplesPerFrame)
+                        discardedSamples = 0;
+
                     return frameCount > 0;
                 }
             }
@@ -187,6 +233,30 @@ internal sealed class Mp3TagReader : IMediaTagReader
         }
 
         return false;
+    }
+
+    /// <summary>Gets the number of samples the encoder added before and after the audio, which its extension of the Xing header stores.</summary>
+    private static int ReadDiscardedSamples(ReadOnlySpan<byte> header, uint flags)
+    {
+        const int EncoderDelayOffset = 21;
+
+        // The fields the flags declare: frame count, size, table of contents and quality.
+        var offset = 8
+            + ((flags & 0x1) != 0 ? 4 : 0)
+            + ((flags & 0x2) != 0 ? 4 : 0)
+            + ((flags & 0x4) != 0 ? 100 : 0)
+            + ((flags & 0x8) != 0 ? 4 : 0);
+        if (header.Length < offset + EncoderDelayOffset + 3)
+            return 0;
+
+        var extension = header[offset..];
+        if (!extension.StartsWith("LAME"u8) && !extension.StartsWith("Lavc"u8) && !extension.StartsWith("Lavf"u8))
+            return 0;
+
+        var delays = extension.Slice(EncoderDelayOffset, 3);
+        var delay = (delays[0] << 4) | (delays[1] >> 4);
+        var padding = ((delays[1] & 0x0F) << 8) | delays[2];
+        return delay + padding;
     }
 
     private static int GetSideInfoSize(in Mp3FrameHeader frame)

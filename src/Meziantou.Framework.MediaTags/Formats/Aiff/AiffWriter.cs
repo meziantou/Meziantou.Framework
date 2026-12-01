@@ -32,6 +32,10 @@ internal sealed class AiffWriter : IMediaTagWriter
             if (!complete)
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, "The AIFF chunks do not cover the whole file.");
 
+            // A tag chunk too large to be read is not in the tags, so dropping it would lose its content.
+            if (options.PreserveUnrecognizedFrames && chunks.Exists(chunk => AiffChunk.IsTagChunk(chunk.Id) && chunk is { Data: null, Size: > 0 }))
+                return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "The file has a tag chunk that is too large to be rewritten.");
+
             // Build new ID3v2 tag, carrying over the frames of the existing one that this library does not read
             var existingTag = chunks.Find(chunk => AiffChunk.IsId3Chunk(chunk.Id) && chunk.Data is not null);
             using var existingTagStream = existingTag?.Data is { } existingTagData ? new MemoryStream(existingTagData, writable: false) : null;

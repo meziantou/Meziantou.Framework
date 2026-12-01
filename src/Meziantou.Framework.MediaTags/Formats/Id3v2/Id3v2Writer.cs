@@ -8,6 +8,8 @@ internal static class Id3v2Writer
     /// <summary>The largest value a synchsafe tag size can hold.</summary>
     private const int MaxTagSize = 0x0FFFFFFF;
 
+    private const string DefaultLanguage = "eng";
+
     /// <summary>
     /// Builds an ID3v2.4 tag.
     /// </summary>
@@ -32,13 +34,10 @@ internal static class Id3v2Writer
         AddTextFrame(frames, Id3v2FrameId.Album, tags.Album);
         AddTextFrame(frames, Id3v2FrameId.AlbumArtist, tags.AlbumArtist);
 
-        // A genre that starts with "(" reads as a reference to an ID3v1 genre, as in "(12)". ID3v2.3 escapes the
-        // parenthesis of a text that starts with one by doubling it, and Id3v2Reader removes the escape.
         if (tags.Genre is not null)
-            AddTextFrame(frames, Id3v2FrameId.Genre, tags.Genre.StartsWith('(', StringComparison.Ordinal) ? "(" + tags.Genre : tags.Genre);
+            AddTextFrame(frames, Id3v2FrameId.Genre, Id3v2Genre.Format(tags.Id3v2Genres is { } genres && genres[0] == tags.Genre ? genres : [tags.Genre]));
 
-        if (tags.Year is not null)
-            AddTextFrame(frames, Id3v2FrameId.Year, tags.Year.Value.ToString("D4", CultureInfo.InvariantCulture));
+        AddTextFrame(frames, Id3v2FrameId.Year, RecordingDate.Format(tags, RecordingDateSource.Id3v2));
 
         // The number and the total share one frame, so writing the frame only when the number is set would
         // discard a total that was supplied on its own.
@@ -63,10 +62,10 @@ internal static class Id3v2Writer
             AddTextFrame(frames, Id3v2FrameId.Compilation, tags.IsCompilation.Value ? "1" : "0");
 
         if (tags.Comment is not null)
-            AddCommentFrame(frames, tags.Comment);
+            AddDescribedTextFrame(frames, Id3v2FrameId.Comment, GetLanguage(tags, Id3v2FrameId.Comment), tags.Comment);
 
         if (tags.Lyrics is not null)
-            AddUnsynchronizedLyricsFrame(frames, tags.Lyrics);
+            AddDescribedTextFrame(frames, Id3v2FrameId.Lyrics, GetLanguage(tags, Id3v2FrameId.Lyrics), tags.Lyrics);
 
         foreach (var picture in tags.Pictures)
         {
@@ -167,32 +166,51 @@ internal static class Id3v2Writer
         frames.Add(BuildFrame(frameId, textData));
     }
 
-    private static void AddCommentFrame(List<byte[]> frames, string value)
+    private static void AddDescribedTextFrame(List<byte[]> frames, string frameId, string language, string value)
     {
-        // COMM frame: encoding(1) + language(3) + short description(null-terminated) + text
-        var textBytes = Encoding.UTF8.GetBytes(value);
-        var frameData = new byte[1 + 3 + 1 + textBytes.Length]; // encoding + "eng" + null desc + text
-        frameData[0] = Id3v2TextEncoding.Utf8;
-        frameData[1] = (byte)'e';
-        frameData[2] = (byte)'n';
-        frameData[3] = (byte)'g';
-        frameData[4] = 0; // Empty description null terminator
-        textBytes.CopyTo(frameData, 5);
-        frames.Add(BuildFrame(Id3v2FrameId.Comment, frameData));
+        // COMM and USLT frames: encoding(1) + language(3) + description(null-terminated) + text. The description is empty.
+        byte[] frameData = [Id3v2TextEncoding.Utf8, .. Encoding.Latin1.GetBytes(language), 0, .. Encoding.UTF8.GetBytes(value)];
+        frames.Add(BuildFrame(frameId, frameData));
     }
 
-    private static void AddUnsynchronizedLyricsFrame(List<byte[]> frames, string value)
+    private static string GetLanguage(MediaTagInfo tags, string frameId)
+        => (frameId == Id3v2FrameId.Comment ? tags.Id3v2CommentLanguage : tags.Id3v2LyricsLanguage) ?? DefaultLanguage;
+
+    /// <summary>Gets whether a frame is a comment or lyrics without a description, of which there is one per language.</summary>
+    private static bool IsTranslation(MediaNativeField field, [NotNullWhen(true)] out string? language)
     {
-        // USLT frame: encoding(1) + language(3) + content descriptor(null-terminated) + lyrics text
-        var textBytes = Encoding.UTF8.GetBytes(value);
-        var frameData = new byte[1 + 3 + 1 + textBytes.Length]; // encoding + "eng" + null descriptor + text
-        frameData[0] = Id3v2TextEncoding.Utf8;
-        frameData[1] = (byte)'e';
-        frameData[2] = (byte)'n';
-        frameData[3] = (byte)'g';
-        frameData[4] = 0; // Empty descriptor null terminator
-        textBytes.CopyTo(frameData, 5);
-        frames.Add(BuildFrame(Id3v2FrameId.Lyrics, frameData));
+        language = null;
+        if (field.TagType != MediaTagType.Id3v2 || field.Id is not (Id3v2FrameId.Comment or Id3v2FrameId.Lyrics) || (field.Flags & Id3v2Reader.V24EncryptionFlag) != 0)
+            return false;
+
+        if (Id3v2Reader.GetDescription(field.Data) is not "")
+            return false;
+
+        language = Encoding.Latin1.GetString(field.Data, 1, 3);
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the comments and the lyrics that cannot be written next to the ones of the properties: those in the same language,
+    /// and all of them when the property is not set, as one of them would then be read as the property.
+    /// </summary>
+    internal static List<MediaNativeField> FilterTranslations(IEnumerable<MediaNativeField> fields, MediaTagInfo tags)
+    {
+        var languages = new HashSet<(string, string)>();
+        var result = new List<MediaNativeField>();
+        foreach (var field in fields)
+        {
+            if (IsTranslation(field, out var language))
+            {
+                var value = field.Id == Id3v2FrameId.Comment ? tags.Comment : tags.Lyrics;
+                if (value is null || language == GetLanguage(tags, field.Id) || !languages.Add((field.Id, language)))
+                    continue;
+            }
+
+            result.Add(field);
+        }
+
+        return result;
     }
 
     private static void AddPictureFrame(List<byte[]> frames, MediaPicture picture)
@@ -264,9 +282,12 @@ internal static class Id3v2Writer
         {
             foreach (var field in nativeFields)
             {
-                if (!TryValidateNativeField(field, out error))
+                if (!TryValidateNativeField(field, tags, out error))
                     return false;
+            }
 
+            foreach (var field in FilterTranslations(nativeFields, tags))
+            {
                 frames.Add(BuildFrame(field.Id, field.Data, (ushort)field.Flags));
             }
 
@@ -281,7 +302,7 @@ internal static class Id3v2Writer
         {
             if (Id3v2Reader.TryReadFrames(existingTag, out var header, out var existingFrames))
             {
-                foreach (var field in SelectNativeFields(existingFrames, header))
+                foreach (var field in FilterTranslations(SelectNativeFields(existingFrames, header), tags))
                 {
                     frames.Add(BuildFrame(field.Id, field.Data, (ushort)field.Flags));
                 }
@@ -296,7 +317,7 @@ internal static class Id3v2Writer
     }
 
     /// <summary>Checks that a native field is a frame the reader reads back as a native field.</summary>
-    private static bool TryValidateNativeField(MediaNativeField field, [NotNullWhen(false)] out string? error)
+    private static bool TryValidateNativeField(MediaNativeField field, MediaTagInfo tags, [NotNullWhen(false)] out string? error)
     {
         error = null;
         if (field.Id.Length != 4 || !field.Id.All(c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9')))
@@ -318,11 +339,14 @@ internal static class Id3v2Writer
             return false;
         }
 
-        // The comment and the lyrics are the COMM and USLT frames without a description.
+        // The comment and the lyrics are the COMM and USLT frames without a description. The ones in other languages are native.
+        if (IsTranslation(field, out var language) && language != GetLanguage(tags, field.Id))
+            return true;
+
         if (field.Id is Id3v2FrameId.Comment or Id3v2FrameId.Lyrics
             && ((field.Flags & Id3v2Reader.V24EncryptionFlag) != 0 || Id3v2Reader.GetDescription(field.Data) is not { Length: > 0 }))
         {
-            error = $"A native '{field.Id}' frame must have a description: the one without a description is written from a property of MediaTagInfo.";
+            error = $"A native '{field.Id}' frame must have a description or another language: the one without a description is written from a property of MediaTagInfo.";
             return false;
         }
 
@@ -353,10 +377,9 @@ internal static class Id3v2Writer
             if (frameId is null || IsRegeneratedFrame(frameId))
                 continue;
 
-            // The comment and the lyrics are written with an empty description, and a tag must not hold two
-            // COMM or USLT frames with the same description. Described ones (iTunNORM, ...) are kept.
+            // Described frames (iTunNORM, ...) and the ones in other languages are kept.
             if (frameId is Id3v2FrameId.Comment or Id3v2FrameId.Lyrics
-                && (frame.Payload is not { } payload || Id3v2Reader.GetDescription(payload.Span) is not { Length: > 0 }))
+                && (frame.Payload is not { } payload || Id3v2Reader.GetDescription(payload.Span) is null))
             {
                 continue;
             }
@@ -406,8 +429,8 @@ internal static class Id3v2Writer
     /// </summary>
     private static string? ConvertV23FrameId(string frameId) => frameId switch
     {
-        // The date parts are regenerated as TDRC from the year.
-        Id3v2FrameId.YearV23 or "TDAT" or "TIME" or "TRDA" => null,
+        // The date parts are regenerated as TDRC.
+        Id3v2FrameId.YearV23 or Id3v2FrameId.DateV23 or Id3v2FrameId.TimeV23 or "TRDA" => null,
 
         // Frames removed in ID3v2.4, and replaced by frames with a different layout
         "TSIZ" or "RVAD" or "EQUA" => null,

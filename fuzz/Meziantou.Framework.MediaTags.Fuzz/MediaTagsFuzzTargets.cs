@@ -31,7 +31,7 @@ public static partial class MediaTagsFuzzTargets
         "TITLE=", "ARTIST=", "ALBUM=", "ALBUMARTIST=", "GENRE=", "DATE=", "TRACKNUMBER=", "TRACKTOTAL=", "DISCNUMBER=", "COMPOSER=", "LYRICS=", "COMMENT=", "ISRC=", "BPM=", "COMPILATION=", "METADATA_BLOCK_PICTURE=",
         "REPLAYGAIN_TRACK_GAIN=", "REPLAYGAIN_TRACK_PEAK=", "REPLAYGAIN_ALBUM_GAIN=", "REPLAYGAIN_ALBUM_PEAK=", "MUSICBRAINZ_TRACKID=", "MUSICBRAINZ_ALBUMID=", "image/png", "image/jpeg", "-->",
         // MP4 video and QuickTime
-        "stik", "desc", "ldes", "tvsh", "tvnn", "tven", "tvsn", "tves", "tkhd", "vide", "soun", "hdvd", "pgap", "\u00A9nam", "\u00A9ART", "\u00A9day", "\u00A9too",
+        "stik", "desc", "ldes", "tvsh", "tvnn", "tven", "tvsn", "tves", "CSET", "edts", "elst", "mvex", "mehd", "tkhd", "vide", "soun", "hdvd", "pgap", "\u00A9nam", "\u00A9ART", "\u00A9day", "\u00A9too",
         // APE tags and the formats that use them
         "APETAGEX", "MAC ", "wvpk", "MPCK", "MP+\u0007", "MP+\u0017", "SH", "SE", "AP", "Title", "Artist", "Album", "Year", "Track", "Disc", "Cover Art (Front)", "Cover Art (Back)",
         // ASF objects and attribute names
@@ -50,12 +50,17 @@ public static partial class MediaTagsFuzzTargets
         "comment", "ISRC", "DATE", "TRACKNUMBER", "METADATA_BLOCK_PICTURE", "REPLAYGAIN_TRACK_GAIN", "MUSICBRAINZ_TRACKID", "MusicBrainz Track Id", "\uFFFD", "\u00E9", "\U0001F3B5",
     ];
 
+    private static readonly string[] Mp4ItemTypes = ["©nam", "©ART", "©alb", "aART", "©gen", "©day", "trkn", "disk", "©cmt", "tmpo", "cpil", "stik", "tvsn", "----", "©too"];
+
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("mediatags-read", Read) { Seeds = GetReadSeeds, Dictionary = Tokens },
         new("mediatags-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens },
         new("mediatags-write-values", WriteValues) { Seeds = GetWriteValuesSeeds, Dictionary = ValueTokens },
         new("mediatags-native-fields", NativeFields) { Seeds = GetNativeFieldsSeeds, Dictionary = Tokens },
+        new("mediatags-vorbis-comments", VorbisComments) { Seeds = GetVorbisCommentsSeeds, Dictionary = [.. Tokens, "\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26"] },
+        new("mediatags-mp4-items", Mp4Items) { Seeds = GetMp4ItemsSeeds, Dictionary = [.. Mp4ItemTypes, "com.apple.iTunes", "org.example", ":", "ISRC", "REPLAYGAIN_TRACK_GAIN", "-1.00 dB", "2024-07-26"] },
+        new("mediatags-id3v2-values", Id3v2Values) { Seeds = GetId3v2ValuesSeeds, Dictionary = ["\0", "\n", "(", ")", "((", "(17)", "17", "RX", "CR", "(RX)", "2024", "2024-07-26T14:30", "Rock"] },
     ];
 
     /// <summary>

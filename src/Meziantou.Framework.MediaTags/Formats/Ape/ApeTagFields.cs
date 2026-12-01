@@ -123,11 +123,7 @@ internal static class ApeTagFields
 
             // A value that cannot be parsed is kept as a custom field, so writing the tags back does not lose it.
             case Year:
-                if (value.Length < 4 || !int.TryParse(value.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                    return false;
-
-                tags.Year ??= year;
-                return true;
+                return RecordingDate.TryApply(tags, value, RecordingDateSource.Ape);
 
             case Track:
                 if (!TagFieldMapping.TryParseNumberPair(value, out var trackNumber, out var trackTotal))
@@ -246,7 +242,7 @@ internal static class ApeTagFields
         AddText(Artist, tags.Artist);
         AddText(Album, tags.Album);
         AddText(AlbumArtist, tags.AlbumArtist);
-        AddText(Year, tags.Year?.ToString("D4", CultureInfo.InvariantCulture));
+        AddText(Year, RecordingDate.Format(tags, RecordingDateSource.Ape));
         AddText(Track, TagFieldMapping.FormatNumberPair(tags.TrackNumber, tags.TrackTotal));
         AddText(Disc, TagFieldMapping.FormatNumberPair(tags.DiscNumber, tags.DiscTotal));
         AddText(Genre, tags.Genre);

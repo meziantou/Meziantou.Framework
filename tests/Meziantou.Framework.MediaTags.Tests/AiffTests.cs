@@ -264,4 +264,36 @@ public sealed class AiffTests
         output.Position = 0;
         Assert.Equal("New title", MediaFile.ReadTags(output, MediaFormat.Aiff).Value.Title);
     }
+
+    [Fact]
+    public void ReadTags_Duration_ComesFromTheCommonChunk()
+    {
+        var file = File.ReadAllBytes(GetTestFilePath("basic.aiff"));
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Aiff).Value;
+        Assert.Equal(1d, tags.Duration!.Value.TotalSeconds, 0.001);
+
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Aiff).IsSuccess);
+        Assert.True(output.ToArray().AsSpan().IndexOf("TLEN"u8) < 0);
+    }
+
+    [Theory]
+    [InlineData("ANNO", 10 * 1024 * 1024 + 2, false)]
+    [InlineData("ANNO", 1024, true)]
+    public void WriteTags_TagChunkTooLargeToBeRead_IsRefused(string id, int size, bool expected)
+    {
+        var original = File.ReadAllBytes(GetTestFilePath("empty.aiff"));
+        var header = new byte[8];
+        Encoding.ASCII.GetBytes(id, header);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), size);
+        byte[] file = [.. original[..12], .. header, .. Enumerable.Repeat((byte)'a', size), .. original[12..]];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(4), file.Length - 8);
+
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Aiff).Value;
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Aiff);
+        Assert.Equal(expected, result.IsSuccess);
+
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), new MemoryStream(), MediaFormat.Aiff).IsSuccess);
+    }
 }

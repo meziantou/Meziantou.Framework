@@ -27,12 +27,16 @@ internal sealed class WavReader : IMediaTagReader
             // tags, and unlike the writer nothing is destroyed by using them.
             var chunks = RiffChunk.ReadChunks(stream, stream.Length, out _);
 
+            var infoEncoding = RiffTextEncoding.Get(chunks);
+
             // Look for LIST-INFO chunk
             foreach (var chunk in chunks)
             {
                 if (chunk.Id == "LIST-INFO")
                 {
-                    ReadInfoChunks(chunk.SubChunks, tags);
+                    // Texts in an unknown encoding are not read: a write refuses the file rather than replacing them with wrong ones.
+                    if (infoEncoding is not null)
+                        ReadInfoChunks(chunk.SubChunks, infoEncoding, tags);
                 }
                 else if (RiffChunk.IsId3Chunk(chunk.Id))
                 {
@@ -44,6 +48,8 @@ internal sealed class WavReader : IMediaTagReader
                     }
                 }
             }
+
+            Id3v2.Id3v2Genre.Normalize(tags);
 
             if (tags.Duration is null)
             {
@@ -110,7 +116,7 @@ internal sealed class WavReader : IMediaTagReader
         return null;
     }
 
-    private static void ReadInfoChunks(List<RiffChunk> chunks, MediaTagInfo tags)
+    private static void ReadInfoChunks(List<RiffChunk> chunks, Encoding encoding, MediaTagInfo tags)
     {
         foreach (var chunk in chunks)
         {
@@ -119,7 +125,7 @@ internal sealed class WavReader : IMediaTagReader
             if (chunk.Data is null || !IsValidInfoId(chunk.Id))
                 continue;
 
-            var value = ReadInfoString(chunk.Data);
+            var value = encoding.GetString(chunk.Data).TrimEnd('\0');
             if (string.IsNullOrEmpty(value))
                 continue;
 
@@ -130,8 +136,7 @@ internal sealed class WavReader : IMediaTagReader
                 case "IPRD": tags.Album ??= value; break;
                 case "IGNR": tags.Genre ??= value; break;
                 case "ICRD": // Creation date
-                    if (tags.Year is null && value.Length >= 4 && int.TryParse(value.AsSpan(0, 4), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var year))
-                        tags.Year = year;
+                    _ = RecordingDate.TryApply(tags, value, RecordingDateSource.Other);
                     break;
                 case "ITRK":
                     if (tags.TrackNumber is null && TagFieldMapping.TryParseNumberPair(value, out var track, out var trackTotal))
@@ -167,14 +172,5 @@ internal sealed class WavReader : IMediaTagReader
         }
 
         return true;
-    }
-
-    private static string ReadInfoString(byte[] data)
-    {
-        // INFO strings are null-terminated ASCII/Latin-1
-        var length = data.Length;
-        while (length > 0 && data[length - 1] == 0)
-            length--;
-        return Encoding.Latin1.GetString(data, 0, length);
     }
 }

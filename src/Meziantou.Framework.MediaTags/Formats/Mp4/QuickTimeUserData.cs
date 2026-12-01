@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Mp4;
 
@@ -7,7 +8,8 @@ namespace Meziantou.Framework.MediaTags.Formats.Mp4;
 /// </summary>
 /// <remarks>
 /// A record holds one or more texts, each a 16-bit length, a 16-bit language code and the text. The text is UTF-8 for an
-/// ISO language code (0x400 and above), and Mac OS Roman for a Macintosh language code. See the QuickTime File Format
+/// ISO language code (0x400 and above), or UTF-16 when it starts with a byte order mark. For a Macintosh language code, it is in
+/// the encoding of the script of the language. See the QuickTime File Format
 /// Specification, "User Data Text Strings and Language Codes".
 /// </remarks>
 internal static class QuickTimeUserData
@@ -44,7 +46,7 @@ internal static class QuickTimeUserData
         if (!IsTextRecord(record.Type) || record.Data is null || ReadText(record.Data) is not { Length: > 0 } text)
             return false;
 
-        return record.Type != Year || (text.Length >= 4 && int.TryParse(text.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out _));
+        return record.Type != Year || RecordingDate.TryParseYear(text, out _);
     }
 
     /// <summary>Applies the text records of a <c>udta</c> atom to the fields that are not set yet.</summary>
@@ -65,10 +67,7 @@ internal static class QuickTimeUserData
                 case Composer: tags.Composer ??= text; break;
                 case Copyright: tags.Copyright ??= text; break;
                 case Description: tags.Description ??= text; break;
-                case Year:
-                    if (text.Length >= 4 && int.TryParse(text.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                        tags.Year ??= year;
-                    break;
+                case Year: _ = RecordingDate.TryApply(tags, text, RecordingDateSource.Mp4); break;
             }
         }
     }
@@ -90,7 +89,14 @@ internal static class QuickTimeUserData
             return null;
 
         var text = data.Slice(4, length);
-        return (language >= 0x400 ? Encoding.UTF8.GetString(text) : DecodeMacRoman(text)).TrimEnd('\0');
+        if (language >= 0x400)
+        {
+            var decoded = text.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) ? Encoding.BigEndianUnicode.GetString(text[2..]) : Encoding.UTF8.GetString(text);
+            return decoded.TrimEnd('\0');
+        }
+
+        // A text in an encoding that is not supported is not read, so that the record is kept as it is.
+        return (MacintoshText.GetCodePage(language) == 10000 ? DecodeMacRoman(text) : MacintoshText.Decode(language, text))?.TrimEnd('\0');
     }
 
     private static string DecodeMacRoman(ReadOnlySpan<byte> data)

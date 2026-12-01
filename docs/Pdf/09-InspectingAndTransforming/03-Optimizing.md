@@ -106,5 +106,5 @@ var repaired = result.Output;
 | [CropBoxOutsideMediaBox](cref:Meziantou.Framework.Pdf.PdfSanitizerRepairKind.CropBoxOutsideMediaBox) | The crop box extends outside the media box: it becomes its intersection with the media box, which is what readers show |
 
 A file without these issues is returned as it is, byte for byte ([HasChanges](cref:Meziantou.Framework.Pdf.PdfSanitizationResult.HasChanges) is `false`). A damaged file, whose
-cross-reference information the reader rebuilt, cannot be updated incrementally: [Sanitize](cref:Meziantou.Framework.Pdf.PdfSaveSanitizer.Sanitize) throws
+cross-reference information the reader rebuilt or whose objects it found by scanning the file, cannot be updated incrementally: [Sanitize](cref:Meziantou.Framework.Pdf.PdfSaveSanitizer.Sanitize) throws
 `InvalidOperationException` when it needs repairs.

@@ -73,6 +73,13 @@ internal sealed class PdfFileReader : IPdfObjectLoader
     /// <summary>Gets a value indicating whether the cross-reference information was rebuilt by scanning the file.</summary>
     public bool IsRepaired { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether an object was looked up by scanning the file, as its cross-reference entry is wrong. The
+    /// bytes appended to such a file (an incremental update) can change the objects: an object cut by the end of the file is
+    /// read once bytes follow it.
+    /// </summary>
+    public bool HasScannedObjects { get; private set; }
+
     /// <summary>Gets the offset of the last cross-reference section, the <c>/Prev</c> of an incremental update.</summary>
     public long LastXrefOffset { get; private set; } = -1;
 
@@ -187,6 +194,7 @@ internal sealed class PdfFileReader : IPdfObjectLoader
         var scanner = GetScanner();
         if (scanner.Offsets.TryGetValue(number, out var found))
         {
+            HasScannedObjects = true;
             if (found.Offset == entry.Offset)
             {
                 if (!bounded && TryLoadAt(found.Offset, number, entry.Reference.Generation, bounded: true) is { } value)

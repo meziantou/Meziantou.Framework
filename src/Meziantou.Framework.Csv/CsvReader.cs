@@ -61,8 +61,8 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     public static CsvReader Create(Stream stream, Encoding? encoding = null, CsvReaderOptions? options = null, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: leaveOpen);
-        return Create(reader, options, leaveOpen: false);
+        var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
+        return new CsvReader(new CsvParser<char>(options ?? CsvReaderOptions.Default, new TextReaderCsvSource(reader, leaveOpen: false, leaveOpen ? null : stream), default));
     }
 
     /// <summary>Creates a reader that reads CSV data from memory.</summary>
@@ -181,8 +181,8 @@ public sealed class CsvReader : IDisposable, IAsyncDisposable
     /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        Dispose();
-        return ValueTask.CompletedTask;
+        _hasCurrent = false;
+        return _parser.DisposeAsync();
     }
 
     /// <summary>Enumerates the records of a <see cref="CsvReader"/>.</summary>

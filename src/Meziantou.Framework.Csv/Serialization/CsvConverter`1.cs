@@ -37,6 +37,12 @@ public abstract class CsvConverter<T> : CsvConverter
     /// <returns><see langword="true"/> for the integers, the decimals and the dates written by the default converters with the invariant culture, and for the Boolean values.</returns>
     internal virtual bool IsInvariantNumber(CsvConverterContext context) => false;
 
+    /// <summary>Gets the converter to use when this converter is the default one, once the converters of the options are known not to convert <typeparamref name="T"/>.</summary>
+    /// <param name="options">The options of the serializer.</param>
+    /// <param name="memberName">The name of the member of the column, or <see langword="null"/>.</param>
+    /// <returns>The converter.</returns>
+    internal virtual CsvConverter<T> Resolve(CsvSerializerOptions options, string? memberName) => this;
+
     /// <summary>Converts a value read from the data.</summary>
     /// <param name="value">The value, without its quotes.</param>
     /// <param name="context">The context of the conversion.</param>

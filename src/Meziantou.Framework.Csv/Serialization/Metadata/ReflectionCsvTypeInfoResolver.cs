@@ -62,7 +62,7 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
         var constructor = SelectConstructor(type);
         var parameters = constructor?.GetParameters() ?? [];
         var parameterValues = new CsvParameterInfoValues[parameters.Length];
-        var parameterMembers = new int[parameters.Length];
+        var parameterMembers = MatchParameters(type, parameters, members);
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
@@ -74,8 +74,6 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
                 HasDefaultValue = parameter.HasDefaultValue,
                 DefaultValue = parameter.HasDefaultValue ? parameter.DefaultValue : null,
             };
-
-            parameterMembers[i] = members.FindIndex(member => string.Equals(member.Name, parameter.Name, StringComparison.OrdinalIgnoreCase) && member.Type == parameter.ParameterType);
         }
 
         var properties = new List<CsvPropertyInfo>(members.Count + parameters.Length);
@@ -126,6 +124,38 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
         });
     }
 
+    // The index of the member of each parameter, or -1. A member has the type of the parameter, and its exact name or its name with another case. The source
+    // generator uses the same rules.
+    private static int[] MatchParameters(Type type, ParameterInfo[] parameters, List<MemberData> members)
+    {
+        var exactMatches = Array.ConvertAll(parameters, parameter => members.FindIndex(member => member.Name == parameter.Name && member.Type == parameter.ParameterType));
+        var result = exactMatches.ToArray();
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (exactMatches[i] >= 0)
+                continue;
+
+            // The member whose exact name is the name of another parameter is the member of that parameter
+            var parameter = parameters[i];
+            for (var j = 0; j < members.Count; j++)
+            {
+                if (!string.Equals(members[j].Name, parameter.Name, StringComparison.OrdinalIgnoreCase) || members[j].Type != parameter.ParameterType || Array.IndexOf(exactMatches, j) >= 0)
+                    continue;
+
+                if (result[i] >= 0)
+                    throw new InvalidOperationException($"The constructor parameter '{parameter.Name}' of '{type}' matches the members '{members[result[i]].Name}' and '{members[j].Name}': use the exact name of the member.");
+
+                var other = Array.IndexOf(result, j);
+                if (other >= 0)
+                    throw new InvalidOperationException($"The constructor parameters '{parameters[other].Name}' and '{parameter.Name}' of '{type}' match the member '{members[j].Name}': use the exact name of the member.");
+
+                result[i] = j;
+            }
+        }
+
+        return result;
+    }
+
     [RequiresUnreferencedCode(CsvSerializer.ReflectionMessage)]
     private static ConstructorInfo? SelectConstructor(Type type)
     {
@@ -167,10 +197,19 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
             // Properties first, then fields, each in declaration order: the source generator uses the same order
             foreach (var member in current.GetMembers(DeclaredMembers).OrderBy(member => member is FieldInfo ? 1 : 0).ThenBy(member => member.MetadataToken))
             {
-                if (member.IsDefined(typeof(CsvIgnoreAttribute), inherit: true))
-                    continue;
+                // MemberInfo.IsDefined does not look for the attributes of the overridden properties, contrary to Attribute.IsDefined
+                if (Attribute.IsDefined(member, typeof(CsvIgnoreAttribute), inherit: true))
+                {
+                    // The property of the base type would call the accessors of the ignored property
+                    if (member is PropertyInfo ignored)
+                    {
+                        result.RemoveAll(m => m.Member is PropertyInfo overridden && IsOverride(ignored, overridden));
+                    }
 
-                var include = member.IsDefined(typeof(CsvIncludeAttribute), inherit: true);
+                    continue;
+                }
+
+                var include = Attribute.IsDefined(member, typeof(CsvIncludeAttribute), inherit: true);
                 Type memberType;
                 switch (member)
                 {
@@ -222,6 +261,14 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
         return result;
     }
 
+    private static bool IsOverride(PropertyInfo property, PropertyInfo overridden)
+    {
+        return IsOverriddenMethod(property.GetMethod, overridden.GetMethod) || IsOverriddenMethod(property.SetMethod, overridden.SetMethod);
+
+        static bool IsOverriddenMethod(MethodInfo? method, MethodInfo? overridden)
+            => method is not null && overridden is not null && method.IsVirtual && method.GetBaseDefinition() == overridden.GetBaseDefinition();
+    }
+
     [RequiresUnreferencedCode(CsvSerializer.ReflectionMessage)]
     [RequiresDynamicCode(CsvSerializer.ReflectionMessage)]
     private static CsvPropertyInfo CreatePropertyInfo<T>(CsvSerializerOptions options, MemberData member, int parameterIndex)
@@ -269,7 +316,7 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
                 break;
         }
 
-        isRequired |= attributes?.IsDefined(typeof(CsvRequiredAttribute), inherit: true) == true;
+        isRequired |= attributes is not null && Attribute.IsDefined(attributes, typeof(CsvRequiredAttribute), inherit: true);
 
         CsvConverter? customConverter = null;
         if (attributes?.GetCustomAttribute<CsvConverterAttribute>(inherit: true) is { } converterAttribute)
@@ -418,10 +465,7 @@ public sealed class ReflectionCsvTypeInfoResolver : ICsvTypeInfoResolver
         if (Nullable.GetUnderlyingType(type) is { } underlyingType)
         {
             var innerConverter = typeof(ReflectionCsvTypeInfoResolver).GetMethod(nameof(CreateDefaultConverter), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(underlyingType).Invoke(obj: null, parameters: null);
-            if (innerConverter is null)
-                return null;
-
-            return (CsvConverter<TValue>)Activator.CreateInstance(typeof(NullableCsvConverter<>).MakeGenericType(underlyingType), innerConverter)!;
+            return (CsvConverter<TValue>)Activator.CreateInstance(typeof(DefaultNullableCsvConverter<>).MakeGenericType(underlyingType), [innerConverter])!;
         }
 
         if (ImplementsGeneric(type, typeof(ISpanParsable<>)) && typeof(ISpanFormattable).IsAssignableFrom(type))

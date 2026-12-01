@@ -153,8 +153,8 @@ public sealed class Utf8CsvReader : IDisposable, IAsyncDisposable
     /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        Dispose();
-        return ValueTask.CompletedTask;
+        _hasCurrent = false;
+        return _parser.DisposeAsync();
     }
 
     /// <summary>Enumerates the records of a <see cref="Utf8CsvReader"/>.</summary>

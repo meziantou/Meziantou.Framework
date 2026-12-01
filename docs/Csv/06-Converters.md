@@ -17,9 +17,9 @@ and uses the converters you add for the others.
 | `DateOnly`, `TimeOnly` | ISO 8601 (`O`). |
 | `TimeSpan` | The constant format (`c`). |
 | `Guid`, `Uri`, `Version` | Their usual text. |
-| `byte[]` | Base64. |
+| `byte[]` | Base64. An empty value is an empty array, so a `null` array is read back as an empty array. |
 | Enumerations | The names of the members; names and numbers ignoring case when reading. |
-| `Nullable<T>` | An empty value is `null`. |
+| `Nullable<T>` | An empty value is `null`. The other values are converted by the converter of `T`. |
 | Other types that implement `ISpanParsable<T>` and `ISpanFormattable` | Their own format. |
 
 [CsvFormatAttribute](cref:Meziantou.Framework.Csv.Serialization.CsvFormatAttribute) sets the format string of a member: the dates and times are read with this exact format, and the other
@@ -94,6 +94,9 @@ Assert.Equal(new Point(1, 2), shape.Start);
 
 - A converter of a member takes precedence over the converters of the options, which take precedence over the
   built-in converters.
+- A member of type `T?` uses the first converter of the options that converts `T?`, then the first one that converts `T`, then
+  the built-in converters. A converter of `T?` does not require a converter of `T`. The rules are the same for the
+  built-in types, the other types, and the generated metadata.
 - [CsvConverterContext](cref:Meziantou.Framework.Csv.Serialization.CsvConverterContext) gives the format provider, the format string of the member and the options.
 - When [HandleNull](cref:Meziantou.Framework.Csv.Serialization.CsvConverter{T}.HandleNull) is `false`, the default, and the type can be `null`, the serializer reads an empty value as `null`
   and writes `null` as an empty value without calling the converter.

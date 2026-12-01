@@ -701,10 +701,14 @@ public static class CsvSerializer
     {
         await using (writer.ConfigureAwait(false))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             CsvRecordWriter.WriteHeader(writer, typeInfo);
             foreach (var value in values)
             {
+                // The enumeration and the callbacks of the record can cancel the token
+                cancellationToken.ThrowIfCancellationRequested();
                 CsvRecordWriter.WriteRecord(writer, typeInfo, value);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (writer.ShouldFlush)
                 {
                     await writer.FlushBufferAsync(cancellationToken).ConfigureAwait(false);
@@ -720,10 +724,14 @@ public static class CsvSerializer
     {
         await using (writer.ConfigureAwait(false))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             CsvRecordWriter.WriteHeader(writer, typeInfo);
             await foreach (var value in values.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
+                // The enumerator can ignore the token
+                cancellationToken.ThrowIfCancellationRequested();
                 CsvRecordWriter.WriteRecord(writer, typeInfo, value);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (writer.ShouldFlush)
                 {
                     await writer.FlushBufferAsync(cancellationToken).ConfigureAwait(false);

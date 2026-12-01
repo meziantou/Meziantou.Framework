@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text;
+using Meziantou.Framework.Csv.Internals;
 using Meziantou.Framework.Csv.Serialization;
 
 namespace Meziantou.Framework.Csv.Tests;
@@ -675,6 +677,8 @@ public class CsvReaderTests
                     ("\"a,\n,,\n\";b\nc,d,e,f", ';', 1, all),
                     ("\"a\"\",,,\";b", ';', 1, all),
                     ("a\",b;c;d", ';', 1, all),
+                    ("Name\"x;Age\nAlice\"x;30", ';', 1, all),
+                    ("a\"\"x;b,c;d", ';', 1, all),
                     ("a; \",,,,\"", ';', 1, all with { Trim = CsvTrimOptions.Outer }),
                     ("a; \",,,\"", ',', 1, all),
                     ("a;\"b", ';', 1, all),
@@ -1386,5 +1390,172 @@ public class CsvReaderTests
     private sealed class ChunkedStream(byte[] data) : MemoryStream(data)
     {
         public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1 + (int)(Position % 3))]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task DisposeAsync_Stream(bool utf8, bool leaveOpen)
+    {
+        var stream = new TrackedDisposalStream("a\n1"u8.ToArray());
+        if (utf8)
+        {
+            await using var reader = Utf8CsvReader.Create(stream, leaveOpen: leaveOpen);
+            Assert.True(await reader.ReadAsync());
+        }
+        else
+        {
+            await using var reader = CsvReader.Create(stream, leaveOpen: leaveOpen);
+            Assert.True(await reader.ReadAsync());
+        }
+
+        Assert.Equal(leaveOpen ? [] : ["DisposeAsync"], stream.Calls);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Dispose_Stream(bool utf8, bool leaveOpen)
+    {
+        var stream = new TrackedDisposalStream("a\n1"u8.ToArray());
+        if (utf8)
+        {
+            using var reader = Utf8CsvReader.Create(stream, leaveOpen: leaveOpen);
+            Assert.True(reader.Read());
+        }
+        else
+        {
+            using var reader = CsvReader.Create(stream, leaveOpen: leaveOpen);
+            Assert.True(reader.Read());
+        }
+
+        Assert.Equal(leaveOpen ? [] : ["Dispose"], stream.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposeAsync_TextReader(bool leaveOpen)
+    {
+        var textReader = new AsyncDisposableTextReader("a\n1");
+        await using (var reader = CsvReader.Create(textReader, leaveOpen: leaveOpen))
+        {
+            Assert.True(await reader.ReadAsync());
+        }
+
+        Assert.Equal(leaveOpen ? [] : ["DisposeAsync"], textReader.Calls);
+
+        // A reader without asynchronous disposal
+        var stringReader = new StringReader("a\n1");
+        await using (var reader = CsvReader.Create(stringReader, leaveOpen: leaveOpen))
+        {
+            Assert.True(await reader.ReadAsync());
+        }
+
+        Assert.Equal(!leaveOpen, Record.Exception(() => stringReader.Read()) is ObjectDisposedException);
+    }
+
+    [Fact]
+    public async Task ReadAfterDisposeAsync()
+    {
+        var reader = CsvReader.CreateFromString("a\n1");
+        Assert.True(reader.Read());
+        await reader.DisposeAsync();
+        await reader.DisposeAsync();
+        reader.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => reader.Read());
+        Assert.Throws<InvalidOperationException>(() => reader.Current.ColumnCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The parser disposes the source, which throws")]
+    public async Task Dispose_SourceThrows(bool async)
+    {
+        var parser = new CsvParser<byte>(CsvReaderOptions.Default, new StreamCsvSource(new TrackedDisposalStream(Encoding.UTF8.GetBytes("a\n\"" + new string('b', 100_000) + "\"\"\"")) { ThrowOnDispose = true }, leaveOpen: false), default);
+        Assert.True(parser.Read());
+        parser.GetField(0, out var value, out _, out _);
+        Assert.HasCount(100_001, value.ToArray());
+        Assert.NotNull(GetPrivateField("_buffer"));
+        Assert.NotNull(GetPrivateField("_scratch"));
+
+        var exception = async
+            ? await Assert.ThrowsAsync<IOException>(async () => await parser.DisposeAsync())
+            : Assert.Throws<IOException>(parser.Dispose);
+
+        // The exception of the source is thrown, and the buffers are returned to the pool
+        Assert.Equal("Dispose", exception.Message);
+        Assert.Null(GetPrivateField("_buffer"));
+        Assert.Null(GetPrivateField("_scratch"));
+        Assert.Empty((int[])GetPrivateField("_columnEnds")!);
+        Assert.Empty((Array)GetPrivateField("_rows")!);
+
+        parser.Dispose();
+        await parser.DisposeAsync();
+
+        object? GetPrivateField(string name) => typeof(CsvParser<byte>).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(parser);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(17)]
+    public void Header_ColumnNamesAreReadOnly(int count)
+    {
+        var names = string.Join(',', Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"C{i}")));
+        using var reader = CsvReader.CreateFromString(names + "\n" + names);
+        Assert.True(reader.Read());
+
+        var header = reader.Header!;
+        Assert.IsNotAssignableTo<string[]>(header.ColumnNames);
+        Assert.Same(header.ColumnNames, header.ColumnNames);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)header.ColumnNames)[0] = "Changed");
+        Assert.Equal(names, string.Join(',', header.ColumnNames));
+        Assert.Equal(0, header.IndexOf("C0"));
+        Assert.Equal(-1, header.IndexOf("Changed"));
+    }
+
+    private sealed class TrackedDisposalStream(byte[] data) : MemoryStream(data)
+    {
+        public List<string> Calls { get; } = [];
+
+        public bool ThrowOnDispose { get; init; }
+
+        protected override void Dispose(bool disposing)
+        {
+            Calls.Add("Dispose");
+            if (ThrowOnDispose)
+                throw new IOException("Dispose");
+
+            base.Dispose(disposing);
+        }
+
+        [SuppressMessage("Usage", "CA2215:Dispose methods should call base class dispose", Justification = "The base method calls Dispose, which the tests track")]
+        public override ValueTask DisposeAsync()
+        {
+            Calls.Add("DisposeAsync");
+            return ThrowOnDispose ? ValueTask.FromException(new IOException("Dispose")) : ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class AsyncDisposableTextReader(string text) : StringReader(text), IAsyncDisposable
+    {
+        public List<string> Calls { get; } = [];
+
+        protected override void Dispose(bool disposing)
+        {
+            Calls.Add("Dispose");
+            base.Dispose(disposing);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Calls.Add("DisposeAsync");
+            return ValueTask.CompletedTask;
+        }
     }
 }

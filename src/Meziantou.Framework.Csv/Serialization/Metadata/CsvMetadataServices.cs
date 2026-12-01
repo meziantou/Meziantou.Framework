@@ -90,6 +90,17 @@ public static class CsvMetadataServices
         return new NullableCsvConverter<T>(converter);
     }
 
+    /// <summary>Gets the default converter of <see cref="Nullable{T}"/>: an empty value is <see langword="null"/>, other values are converted by the converter of <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The underlying type.</typeparam>
+    /// <param name="defaultConverter">The converter of <typeparamref name="T"/> to use when no converter of the options converts it, or <see langword="null"/> for the built-in converters.</param>
+    /// <returns>The converter, to use as a default converter.</returns>
+    /// <remarks>The converter of <typeparamref name="T"/> is resolved only when the default converter is used: a converter of <see cref="Nullable{T}"/> does not require a converter of <typeparamref name="T"/>.</remarks>
+    public static CsvConverter<T?> GetDefaultNullableConverter<T>(CsvConverter<T>? defaultConverter)
+        where T : struct
+    {
+        return new DefaultNullableCsvConverter<T>(defaultConverter);
+    }
+
     /// <summary>Gets a converter that parses and formats values with the <see cref="ISpanParsable{TSelf}"/> and <see cref="ISpanFormattable"/> implementations of <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <returns>The converter.</returns>

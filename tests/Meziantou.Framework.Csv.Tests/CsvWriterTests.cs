@@ -497,8 +497,8 @@ public class CsvWriterTests
             }
 
             var formula = options.EscapeFormulas && value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r';
-            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || (formula && quote is '\'') || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.AsSpan().ContainsAny(options.NewLine));
             var content = (formula ? "'" : "") + value;
+            var needsQuotes = canQuote && (options.QuoteMode is CsvQuoteMode.Always || (i == 0 && content.Length > 0 && content[0] == options.CommentCharacter) || (formula && (quote is '\'' || options.Separator is '\'' || options.NewLine.Contains('\'', StringComparison.Ordinal))) || value.Contains(options.Separator, StringComparison.Ordinal) || value.Contains(quote, StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal) || value.Contains('\n', StringComparison.Ordinal) || value.AsSpan().ContainsAny(options.NewLine));
             result.Append(needsQuotes ? quote + content.Replace(quote.ToString(), new string(quote, 2), StringComparison.Ordinal) + quote : content);
         }
 
@@ -749,5 +749,304 @@ public class CsvWriterTests
 
             Assert.Equal(rows.Select(row => string.Join("|", row)), actual.Select(row => string.Join("|", row)));
         }
+    }
+
+    [Fact]
+    public void CommentCharacter()
+    {
+        #region CsvWriter_CommentCharacter
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, new CsvWriterOptions { CommentCharacter = '#', NewLine = "\n" }))
+        {
+            writer.WriteRow("#1", "#2"); // Only the first value of a row can start a comment
+            writer.WriteRow("3", "#4");
+        }
+
+        Assert.Equal("\"#1\",#2\n3,#4\n", output.ToString());
+        #endregion
+    }
+
+    [Fact]
+    public void CommentCharacter_SameAsReference()
+    {
+        string[] values = ["", "#", "#a", "a#", "'#", "=1", "-1", "1", "#,\"", "#\n", "#é", "é#", "#" + new string('a', 100), "# 😀"];
+        foreach (var quoteMode in (CsvQuoteMode[])[CsvQuoteMode.AsNeeded, CsvQuoteMode.Always])
+        {
+            foreach (var comment in (char?[])['#', '\'', '=', '-', '1', 'a', null])
+            {
+                foreach (var escapeFormulas in (bool[])[false, true])
+                {
+                    foreach (var separator in (char[])[',', '\''])
+                    {
+                        if (separator == comment)
+                            continue;
+
+                        var options = new CsvWriterOptions { CommentCharacter = comment, QuoteMode = quoteMode, EscapeFormulas = escapeFormulas, Separator = separator };
+                        foreach (var first in values)
+                        {
+                            foreach (var second in values)
+                            {
+                                string[] row = [first, second];
+                                var expected = Reference(row, options) + Reference(row, options);
+                                var text = WriteRows([row, row], options);
+                                Assert.Equal(expected, text);
+                                Assert.Equal(expected, WriteUtf8Rows([row, row], options, utf8Values: false));
+                                Assert.Equal(expected, WriteUtf8Rows([row, row], options, utf8Values: true));
+
+                                var expectedRow = string.Join('|', row.Select(value => escapeFormulas && value is ['=' or '-', ..] ? "'" + value : value));
+                                Assert.Equal([expectedRow, expectedRow], ReadRows(text, new CsvReaderOptions { CommentCharacter = comment, Separator = separator, HasHeaderRow = false }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void CommentCharacter_FormattedValues()
+    {
+        foreach (var comment in (char[])['1', '-', '2', 'T'])
+        {
+            var options = new CsvWriterOptions { CommentCharacter = comment, NewLine = "\n" };
+            var output = new StringBuilder();
+            using (var writer = CsvWriter.Create(output, options))
+            {
+                writer.WriteField(1);
+                writer.WriteField(1);
+                writer.EndRow();
+                writer.WriteField(-1.5m);
+                writer.EndRow();
+                writer.WriteField(2d);
+                writer.EndRow();
+            }
+
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = Utf8CsvWriter.Create(buffer, options))
+            {
+                writer.WriteField(1);
+                writer.WriteField(1);
+                writer.EndRow();
+                writer.WriteField(-1.5m);
+                writer.EndRow();
+                writer.WriteField(2d);
+                writer.EndRow();
+            }
+
+            var expected = string.Concat(Reference(["1", "1"], options), Reference(["-1.5"], options), Reference(["2"], options));
+            Assert.Equal(expected, output.ToString());
+            Assert.Equal(expected, Encoding.UTF8.GetString(buffer.WrittenSpan));
+        }
+    }
+
+    [Theory]
+    [InlineData('"', CsvQuoteMode.Never)]
+    [InlineData(null, CsvQuoteMode.AsNeeded)]
+    [InlineData(null, CsvQuoteMode.Always)]
+    public void CommentCharacter_WithoutQuotes(char? quote, CsvQuoteMode quoteMode)
+    {
+        // The row cannot be written: it is not started, and the writer can write the next row
+        var options = new CsvWriterOptions { CommentCharacter = '#', Quote = quote, QuoteMode = quoteMode, NewLine = "\n" };
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, options))
+        {
+            writer.WriteRow("a", "#");
+            Assert.Throws<CsvException>(() => writer.WriteField("#a"));
+            writer.WriteRow("b");
+        }
+
+        Assert.Equal("a,#\nb\n", output.ToString());
+
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = Utf8CsvWriter.Create(buffer, options))
+        {
+            writer.WriteRow("a", "#");
+            Assert.Throws<CsvException>(() => writer.WriteField("#a"));
+            Assert.Throws<CsvException>(() => writer.WriteField("#é"u8));
+            writer.WriteRow("b");
+        }
+
+        Assert.Equal("a,#\nb\n", Encoding.UTF8.GetString(buffer.WrittenSpan));
+
+        // A number, and the prefix of an escaped formula
+        var builder = new StringBuilder();
+        using (var writer = CsvWriter.Create(builder, options with { CommentCharacter = '-' }))
+        {
+            Assert.Throws<CsvException>(() => writer.WriteField(-1));
+            writer.WriteField(1);
+            writer.WriteField(-1);
+            writer.EndRow();
+        }
+
+        using (var writer = CsvWriter.Create(builder, options with { CommentCharacter = '\'', EscapeFormulas = true }))
+        {
+            Assert.Throws<CsvException>(() => writer.WriteField("=1"));
+            writer.WriteRow("1", "=1");
+        }
+
+        Assert.Equal("1,-1\n1,'=1\n", builder.ToString());
+    }
+
+    [Theory]
+    [InlineData('\r')]
+    [InlineData('\n')]
+    [InlineData(',')]
+    [InlineData('"')]
+    [InlineData('|')]
+    public void CommentCharacter_Invalid(char comment)
+    {
+        Assert.Throws<ArgumentException>(() => CsvWriter.Create(new StringBuilder(), new CsvWriterOptions { CommentCharacter = comment, NewLine = "|\n" }));
+    }
+
+    [Fact]
+    public void CommentCharacter_InvalidUtf8()
+    {
+        Assert.Throws<ArgumentException>(() => Utf8CsvWriter.Create(new MemoryStream(), new CsvWriterOptions { CommentCharacter = 'é' }));
+    }
+
+    [Theory]
+    [InlineData(CsvQuoteMode.AsNeeded)]
+    [InlineData(CsvQuoteMode.Always)]
+    public void EscapeFormulas_PrefixIsSeparator(CsvQuoteMode quoteMode)
+    {
+        foreach (var bufferSize in (int[])[1, 1024])
+        {
+            var options = new CsvWriterOptions { Separator = '\'', EscapeFormulas = true, QuoteMode = quoteMode, BufferSize = bufferSize };
+            string[] row = ["=1", "+é", "a", "-\"x\"", "@'"];
+            var expected = quoteMode is CsvQuoteMode.Always ? "\"'=1\"'\"'+é\"'\"a\"'\"'-\"\"x\"\"\"'\"'@'\"\r\n" : "\"'=1\"'\"'+é\"'a'\"'-\"\"x\"\"\"'\"'@'\"\r\n";
+            Assert.Equal(expected, WriteRows([row], options));
+            Assert.Equal(expected, WriteUtf8Rows([row], options, utf8Values: false));
+            Assert.Equal(expected, WriteUtf8Rows([row], options, utf8Values: true));
+            Assert.Equal(["'=1|'+é|a|'-\"x\"|'@'"], ReadRows(expected, new CsvReaderOptions { Separator = '\'', HasHeaderRow = false }));
+        }
+    }
+
+    [Theory]
+    [InlineData('\'', null, CsvQuoteMode.AsNeeded, "\n")]
+    [InlineData('\'', '"', CsvQuoteMode.Never, "\n")]
+    [InlineData(',', null, CsvQuoteMode.AsNeeded, "'\n")]
+    [InlineData(',', '"', CsvQuoteMode.Never, "'\n")]
+    public void EscapeFormulas_PrefixCannotBeQuoted(char separator, char? quote, CsvQuoteMode quoteMode, string newLine)
+    {
+        var options = new CsvWriterOptions { Separator = separator, Quote = quote, QuoteMode = quoteMode, NewLine = newLine, EscapeFormulas = true };
+        Assert.Throws<ArgumentException>(() => CsvWriter.Create(new StringBuilder(), options));
+        Assert.Throws<ArgumentException>(() => Utf8CsvWriter.Create(new MemoryStream(), options));
+        Assert.StartsWith("=1", WriteRows([["=1"]], options with { EscapeFormulas = false }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteRowAsync_CanceledToken(bool utf8)
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        using var stream = new MemoryStream();
+        await using var utf16Writer = utf8 ? null : CsvWriter.Create(stream, leaveOpen: true);
+        await using var utf8Writer = utf8 ? Utf8CsvWriter.Create(stream, leaveOpen: true) : null;
+
+        WriteField("a");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await WriteRowAsync(["b", "c"], cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await EndRowAsync(cts.Token));
+        WriteField("d");
+        await EndRowAsync(CancellationToken.None);
+
+        // Canceled while the values are enumerated: the values written before are removed, whatever the size of the buffer
+        using var enumerationCts = new CancellationTokenSource();
+        var count = 0;
+        WriteField("e");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await WriteRowAsync(Values(), enumerationCts.Token));
+        Assert.Equal(5001, count);
+        await WriteRowAsync(["f"], CancellationToken.None);
+
+        // Canceled after the last value
+        using var lastCts = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await WriteRowAsync(LastValue(), lastCts.Token));
+        await WriteRowAsync(["g"], CancellationToken.None);
+
+        await (utf8Writer?.DisposeAsync() ?? utf16Writer!.DisposeAsync());
+        Assert.Equal("a,d\r\ne,f\r\ng\r\n", Encoding.UTF8.GetString(stream.ToArray()));
+
+        IEnumerable<string?> Values()
+        {
+            for (var i = 0; i < 10_000; i++)
+            {
+                count++;
+                if (i == 5000)
+                {
+                    enumerationCts.Cancel();
+                }
+
+                yield return "value";
+            }
+        }
+
+        IEnumerable<string?> LastValue()
+        {
+            yield return "value";
+            lastCts.Cancel();
+        }
+
+        void WriteField(string value)
+        {
+            utf16Writer?.WriteField(value);
+            utf8Writer?.WriteField(value);
+        }
+
+        ValueTask WriteRowAsync(IEnumerable<string?> values, CancellationToken cancellationToken) => utf8Writer?.WriteRowAsync(values, cancellationToken) ?? utf16Writer!.WriteRowAsync(values, cancellationToken);
+
+        ValueTask EndRowAsync(CancellationToken cancellationToken) => utf8Writer?.EndRowAsync(cancellationToken) ?? utf16Writer!.EndRowAsync(cancellationToken);
+    }
+
+    private static string WriteRows(string[][] rows, CsvWriterOptions options)
+    {
+        var output = new StringBuilder();
+        using (var writer = CsvWriter.Create(output, options))
+        {
+            foreach (var row in rows)
+            {
+                writer.WriteRow(row);
+            }
+        }
+
+        return output.ToString();
+    }
+
+    private static string WriteUtf8Rows(string[][] rows, CsvWriterOptions options, bool utf8Values)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = Utf8CsvWriter.Create(buffer, options))
+        {
+            foreach (var row in rows)
+            {
+                foreach (var value in row)
+                {
+                    if (utf8Values)
+                    {
+                        writer.WriteField(Encoding.UTF8.GetBytes(value));
+                    }
+                    else
+                    {
+                        writer.WriteField(value);
+                    }
+                }
+
+                writer.EndRow();
+            }
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static List<string> ReadRows(string text, CsvReaderOptions options)
+    {
+        using var reader = CsvReader.CreateFromString(text, options);
+        var rows = new List<string>();
+        while (reader.Read())
+        {
+            rows.Add(string.Join('|', reader.Current.ToStringArray()));
+        }
+
+        return rows;
     }
 }

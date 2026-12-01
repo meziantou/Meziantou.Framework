@@ -22,7 +22,7 @@ namespace Meziantou.Framework.Csv.Internals;
 /// record of the batch has been read.
 /// </para>
 /// </remarks>
-internal sealed class CsvParser<T> : IDisposable
+internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
     where T : unmanaged, IBinaryInteger<T>
 {
     private const int MaxBatchRows = 128;
@@ -1846,7 +1846,39 @@ internal sealed class CsvParser<T> : IDisposable
         _disposed = true;
         _batchCount = 0;
         _batchIndex = 0;
-        _source?.Dispose();
+        try
+        {
+            _source?.Dispose();
+        }
+        finally
+        {
+            ReturnBuffers();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _batchCount = 0;
+        _batchIndex = 0;
+        try
+        {
+            if (_source is not null)
+            {
+                await _source.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            ReturnBuffers();
+        }
+    }
+
+    private void ReturnBuffers()
+    {
         if (_buffer is not null)
         {
             ArrayPool<T>.Shared.Return(_buffer);

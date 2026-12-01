@@ -13,4 +13,6 @@ internal sealed class StreamCsvSource(Stream stream, bool leaveOpen) : CsvSource
             stream.Dispose();
         }
     }
+
+    public override ValueTask DisposeAsync() => leaveOpen ? ValueTask.CompletedTask : stream.DisposeAsync();
 }

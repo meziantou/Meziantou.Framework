@@ -174,6 +174,7 @@ namespace Meziantou.Framework.Csv
     public sealed class CsvWriterOptions : System.IEquatable<Meziantou.Framework.Csv.CsvWriterOptions>
     {
         public int BufferSize { get => throw null; init { } }
+        public char? CommentCharacter { get => throw null; init { } }
         public static Meziantou.Framework.Csv.CsvWriterOptions Default { get => throw null; }
         public bool EscapeFormulas { get => throw null; init { } }
         public System.IFormatProvider? FormatProvider { get => throw null; init { } }
@@ -613,6 +614,7 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata
         public static Meziantou.Framework.Csv.Serialization.Metadata.CsvPropertyInfo CreatePropertyInfo<TDeclaring, TValue>(Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options, Meziantou.Framework.Csv.Serialization.Metadata.CsvPropertyInfoValues<TDeclaring, TValue> values) => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T> GetConverter<T>(Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options) => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T> GetConverter<T>(Meziantou.Framework.Csv.Serialization.CsvSerializerOptions options, Meziantou.Framework.Csv.Serialization.CsvConverter<T>? defaultConverter) => throw null;
+        public static Meziantou.Framework.Csv.Serialization.CsvConverter<T?> GetDefaultNullableConverter<T>(Meziantou.Framework.Csv.Serialization.CsvConverter<T>? defaultConverter) where T : struct => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<TEnum> GetEnumConverter<TEnum>() where TEnum : struct, System.Enum => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T?> GetNullableConverter<T>(Meziantou.Framework.Csv.Serialization.CsvConverter<T> converter) where T : struct => throw null;
         public static Meziantou.Framework.Csv.Serialization.CsvConverter<T> GetSpanParsableConverter<T>() where T : System.ISpanFormattable, System.ISpanParsable<T> => throw null;

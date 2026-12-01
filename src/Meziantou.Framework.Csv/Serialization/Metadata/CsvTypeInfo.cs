@@ -3,11 +3,13 @@ namespace Meziantou.Framework.Csv.Serialization.Metadata;
 /// <summary>The serialization metadata of a type: its columns and how to create its instances.</summary>
 public abstract class CsvTypeInfo
 {
-    private protected CsvTypeInfo(Type type, CsvSerializerOptions options, IReadOnlyList<CsvPropertyInfo> properties)
+    private protected CsvTypeInfo(Type type, CsvSerializerOptions options, CsvPropertyInfo[] properties)
     {
         Type = type;
         Options = options;
-        Properties = properties;
+
+        // The array also describes the columns to the serializer: the callers must not be able to change it
+        Properties = Array.AsReadOnly(properties);
     }
 
     /// <summary>Gets the type described by the metadata.</summary>

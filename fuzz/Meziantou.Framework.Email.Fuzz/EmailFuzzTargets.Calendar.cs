@@ -269,7 +269,7 @@ public static partial class EmailFuzzTargets
     }
 
     // The writer adds the formatted name to a card that has none, from the other names: it is compared when the card has one
-    private static string DescribeCard(VCard card, bool includeFormattedName) => string.Join("\u0001",
+    private static string DescribeCard(VCard card, bool includeFormattedName) => NormalizeLineBreaks(string.Join("\u0001",
         includeFormattedName ? card.FormattedName : null,
         card.FamilyName,
         card.GivenName,
@@ -289,10 +289,13 @@ public static partial class EmailFuzzTargets
         card.Note,
         card.Uid,
         string.Join(",", card.Categories),
-        card.Photo is { } photo ? Convert.ToHexString(photo.Span) : null).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'); // The writers write the line breaks of the texts as \n: a CR reads back as LF
+        card.Photo is { } photo ? Convert.ToHexString(photo.Span) : null));
 
-    // The types are a set: their order can change, and vCard 2.1 adds the type internet to the email addresses
-    private static string Types(IEnumerable<string> types) => string.Join("/", types.Where(type => type != "internet").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+    // The writers write the line breaks of the texts as \n: a CR reads back as LF
+    private static string NormalizeLineBreaks(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    // The types are a set: their order can change, and vCard 2.1 adds the type internet to the email addresses. The line breaks are normalized before the sort: a CR and the LF it reads back as do not have the same order
+    private static string Types(IEnumerable<string> types) => string.Join("/", types.Where(type => type != "internet").Select(NormalizeLineBreaks).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
     private static IEnumerable<FuzzSeed> GetCalendarSeeds(string extension)
     {

@@ -38,10 +38,10 @@ internal sealed class TiffOldJpegLayout
     private const byte MarkerDht = 0xC4;
     private const byte MarkerDri = 0xDD;
 
-    private TiffOldJpegLayout(byte[][] headers, int heightOffset, bool isWholeImage, (ulong Offset, ulong Length)[] dataRanges)
+    private TiffOldJpegLayout(byte[][] headers, int[] heightOffsets, bool isWholeImage, (ulong Offset, ulong Length)[] dataRanges)
     {
         Headers = headers;
-        HeightOffset = heightOffset;
+        HeightOffsets = heightOffsets;
         IsWholeImage = isWholeImage;
         DataRanges = dataRanges;
     }
@@ -52,8 +52,11 @@ internal sealed class TiffOldJpegLayout
     /// </summary>
     public byte[][] Headers { get; }
 
-    /// <summary>Gets the offset of the number of lines of the frame header in <see cref="Headers"/>, which is set to the height of each block.</summary>
-    public int HeightOffset { get; }
+    /// <summary>
+    /// Gets the offset of the number of lines of the frame header in each of <see cref="Headers"/>, which is set to the
+    /// height of each block. The headers of the planes have their own offsets: their Huffman tables may differ in length.
+    /// </summary>
+    public int[] HeightOffsets { get; }
 
     /// <summary>
     /// Gets a value indicating whether the page is decoded as a single datastream: <see cref="Headers"/> followed by every
@@ -80,7 +83,7 @@ internal sealed class TiffOldJpegLayout
             if (interchangeLength is not { } length || length <= (ulong)headerLength)
                 throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The old-style JPEG page {page.Index} declares neither its strips nor the length of its JPEG interchange format."));
 
-            return new TiffOldJpegLayout([header], heightOffset, isWholeImage: true, [(interchangeOffset + (ulong)headerLength, length - (ulong)headerLength)]);
+            return new TiffOldJpegLayout([header], [heightOffset], isWholeImage: true, [(interchangeOffset + (ulong)headerLength, length - (ulong)headerLength)]);
         }
 
         if (page.IsPlanar)
@@ -90,7 +93,7 @@ internal sealed class TiffOldJpegLayout
         if (frameHeight != page.Size.Height && frameHeight != page.BlockHeight)
             throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG interchange format of the old-style JPEG page {page.Index} declares {frameHeight} lines; the page has {page.Size.Height} and its blocks {page.BlockHeight}."));
 
-        return new TiffOldJpegLayout([header], heightOffset, isWholeImage: false, []);
+        return new TiffOldJpegLayout([header], [heightOffset], isWholeImage: false, []);
     }
 
     /// <summary>Creates the layout of a page whose tables are in tags: one header per plane, assembled from the tags.</summary>
@@ -111,7 +114,7 @@ internal sealed class TiffOldJpegLayout
         var acIndexes = AssignIndexes([.. tableOffsets.Select(static offsets => offsets.Ac)]);
 
         var headers = new byte[page.PlaneCount][];
-        var heightOffset = 0;
+        var heightOffsets = new int[headers.Length];
         for (var plane = 0; plane < headers.Length; plane++)
         {
             int[] components = page.IsPlanar ? [plane] : [.. Enumerable.Range(0, componentCount)];
@@ -147,7 +150,7 @@ internal sealed class TiffOldJpegLayout
                 frame.AddRange([(byte)(components[i] + 1), (byte)sampling, (byte)quantizationIndexes[components[i]]]);
             }
 
-            heightOffset = header.Count + 5;
+            heightOffsets[plane] = header.Count + 5;
             AddSegment(header, isBaseline ? (byte)0xC0 : (byte)0xC1, [.. frame]);
 
             var scan = new List<byte> { (byte)components.Length };
@@ -161,7 +164,7 @@ internal sealed class TiffOldJpegLayout
             headers[plane] = [.. header];
         }
 
-        return new TiffOldJpegLayout(headers, heightOffset, isWholeImage: false, []);
+        return new TiffOldJpegLayout(headers, heightOffsets, isWholeImage: false, []);
     }
 
     /// <summary>
@@ -179,13 +182,15 @@ internal sealed class TiffOldJpegLayout
         if (data.Length >= 2 && data[0] == 0xFF && data[1] == MarkerSoi)
             return 0;
 
-        var header = Headers[page.IsPlanar ? index / page.BlocksPerPlane : 0];
+        var headerIndex = page.IsPlanar ? index / page.BlocksPerPlane : 0;
+        var header = Headers[headerIndex];
+        var heightOffset = HeightOffsets[headerIndex];
         header.CopyTo(destination);
 
         // A tile is always coded in full; a strip has the rows of the page it covers
         var height = page.IsTiled ? page.BlockHeight : rowCount;
-        destination[HeightOffset] = (byte)(height >> 8);
-        destination[HeightOffset + 1] = (byte)height;
+        destination[heightOffset] = (byte)(height >> 8);
+        destination[heightOffset + 1] = (byte)height;
         data.CopyTo(destination[header.Length..]);
         var length = header.Length + data.Length;
         destination[length] = 0xFF;

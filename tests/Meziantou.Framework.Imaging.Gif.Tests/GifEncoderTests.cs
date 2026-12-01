@@ -1391,6 +1391,13 @@ public sealed class GifEncoderTests
         using var image = new Image<Rgb24>(width, height, configuration);
         using var stream = new MemoryStream();
         Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new GifEncoder())).Feature);
+        Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(width, height) { Encoder = new GifEncoder(), Configuration = configuration })).Feature);
         Assert.Equal(0, stream.Length);
+
+        // The largest canvas that the logical screen descriptor can describe: its width and its height, after the signature
+        (width, height) = (Math.Min(width, 65535), Math.Min(height, 65535));
+        using var largest = new Image<Rgb24>(width, height, configuration);
+        largest.Save(stream, new GifEncoder());
+        Assert.Equal([(byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8)], stream.ToArray()[6..10]);
     }
 }

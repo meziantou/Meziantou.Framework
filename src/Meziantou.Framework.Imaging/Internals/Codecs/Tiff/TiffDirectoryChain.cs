@@ -23,7 +23,7 @@ internal static class TiffDirectoryChain
     /// <param name="header">The file header.</param>
     /// <param name="limits">The limits bounding the number of directories.</param>
     /// <param name="first">The first directory when it is already read, or <see langword="null"/>.</param>
-    /// <returns>The directories, in file order.</returns>
+    /// <returns>The directories, in file order. The caller disposes them, when it stops retaining them.</returns>
     /// <exception cref="InvalidImageContentException">The chain has a cycle, overlaps itself, or references bytes outside the input.</exception>
     /// <exception cref="ImageResourceLimitException">The document has more directories than <see cref="ImageResourceLimits.MaxFrames"/>.</exception>
     public static IEnumerable<TiffDirectory> Enumerate(RandomAccessSource source, TiffHeader header, ImageResourceLimits limits, TiffDirectory? first = null)
@@ -47,8 +47,11 @@ internal static class TiffDirectoryChain
             var end = start + directory.Length;
             foreach (var (otherStart, otherEnd) in ranges)
             {
-                if (start < otherEnd && otherStart < end)
-                    throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TIFF directory at offset {offset} overlaps the directory at offset {otherStart}."));
+                if (start >= otherEnd || otherStart >= end)
+                    continue;
+
+                directory.Dispose();
+                throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TIFF directory at offset {offset} overlaps the directory at offset {otherStart}."));
             }
 
             ranges.Add((start, end));

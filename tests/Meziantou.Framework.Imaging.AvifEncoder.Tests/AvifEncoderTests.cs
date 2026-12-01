@@ -730,6 +730,18 @@ public sealed class AvifEncoderTests
         Assert.Throws<ArgumentException>(() => Encode(image, new AvifEncoder { CleanAperture = new Rectangle(4, 0, 5, 6) }));
         Assert.Throws<ArgumentException>(() => Encode(image, new AvifEncoder { CleanAperture = new Rectangle(0, 3, 8, 4) }));
 
+        // The largest bounds that a rectangle can have are compared without overflow, and larger ones cannot be expressed
+        foreach (var (x, y, width, height) in new[] { (int.MaxValue - 1, 0, 1, 1), (0, int.MaxValue - 1, 1, 1), (0, 0, int.MaxValue, 1), (0, 0, 1, int.MaxValue), (1, 1, int.MaxValue - 1, int.MaxValue - 1) })
+        {
+            Assert.Throws<ArgumentException>(() => Encode(image, new AvifEncoder { CleanAperture = new Rectangle(x, y, width, height) }));
+        }
+
+        foreach (var (x, y, width, height) in new[] { (int.MaxValue, 0, 1, 1), (0, int.MaxValue, 1, 1), (1, 0, int.MaxValue, 1), (0, 1, 1, int.MaxValue), (int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new AvifEncoder { CleanAperture = new Rectangle(x, y, width, height) });
+        }
+
+
         // With subsampled chroma, the aperture starts on a chroma sample: an even column, and an even row for 4:2:0
         static AvifEncoder Lossy(Rectangle aperture, AvifChromaSubsampling subsampling = AvifChromaSubsampling.Auto) => new() { Compression = AvifCompression.Lossy, ChromaSubsampling = subsampling, CleanAperture = aperture };
         var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Encode(image, Lossy(new Rectangle(1, 0, 4, 4))));

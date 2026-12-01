@@ -963,9 +963,12 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   power-of-two reduction of the page (floor or ceil per dimension) with the same pixel format, color model and alpha, and
   decodes the chosen one with the metadata of the page (`TiffPageDecoder.Decode(..., metadata)`). Directories that fail to
   read or resolve are skipped. Collection entries still go through `ForFullResolution`. The test builder writes SubIFDs from
-  `TiffPageSpec.SubPages`; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
+  `TiffPageSpec.SubPages`; the directories of the levels that are not decoded are released before the decoding; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
 - **TIFF** (`Internals/Codecs/Tiff`). `TiffPage` resolves and validates a directory without reading a pixel, so every
-  rejection also comes from `Identify`, except the ones of the compressed data. `TiffBlockReader` turns a strip or a
+  rejection also comes from `Identify`, except the ones of the compressed data. The entries of a `TiffDirectory` and the
+  tables of the blocks of its page (`ReadTable`) are charged to the scope until the directory is disposed: whoever reads a
+  directory disposes it when nothing retains it or its page anymore (the collection reader when it is disposed, a
+  `DngDocument` with all of its directories, a `DngRawImage` with its document). `TiffBlockReader` turns a strip or a
   tile into rows of samples (fill order, compression, predictor, YCbCr data units) and `TiffRowExpander` turns the rows
   into pixels (packed samples, palette, inks). The decompressed size of a block is always known first: a decompressor
   fills a buffer of that size, it never grows one, and it never repairs data. LZW, PackBits and the CCITT compressions
@@ -996,8 +999,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   chunky, because ImageMagick 7.1.2 ignores `WhiteIsZero` and the color map of a one-sample page in separate planes. The
   directory of an uncompressed page precedes its blocks (`WriteDirectoryFirst`: their lengths are known) and the header
   already points to it, so a one-page uncompressed document needs no patch and goes to non-seekable streams
-  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. Default settings must
-  keep writing the same bytes.
+  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. The directories
+  are padded to even offsets (TIFF 6.0, section 2: "must begin on a word boundary"), and to multiples of 8 in a BigTIFF,
+  whose out-of-line values all start at multiples of 8 ("All values must begin at an 8-byte-aligned address"; libtiff 4.7.2
+  only aligns them on words): `AlignDirectory` and `GetValuesStart`. Default settings must keep writing the same bytes.
 - **OpenEXR** (`Internals/Codecs/Exr`). The structure parser reads the header (validated whole by `ExrHeader.Complete`,
   so that `Identify` reports every rejection), the offset table, then the chunks in the order of their offsets: the input
   is read forward only, and a chunk must start at its offset, carry its own coordinates and end before the next one.

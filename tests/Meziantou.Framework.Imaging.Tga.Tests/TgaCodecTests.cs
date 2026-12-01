@@ -509,11 +509,38 @@ public sealed class TgaCodecTests
             using var image = new Image<Gray8>(width, height, configuration);
             using var stream = new MemoryStream();
             Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new TgaEncoder())).Feature);
+            Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new TgaEncoder { Compression = TgaCompression.RunLength })).Feature);
+            Assert.Equal("Canvas size", Assert.Throws<UnsupportedImageFeatureException>(() => Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(width, height) { Encoder = new TgaEncoder(), Configuration = configuration })).Feature);
             Assert.Equal(0, stream.Length);
         }
 
-        using var largest = new Image<Gray8>(65535, 1, configuration);
-        Assert.Equal([0xFF, 0xFF, 1, 0], Save(largest, new TgaEncoder())[12..16]);
+        using var widest = new Image<Gray8>(65535, 1, configuration);
+        Assert.Equal([0xFF, 0xFF, 1, 0], Save(widest, new TgaEncoder())[12..16]);
+        using var highest = new Image<Gray8>(1, 65535, configuration);
+        Assert.Equal([1, 0, 0xFF, 0xFF], Save(highest, new TgaEncoder())[12..16]);
+    }
+
+    [Fact]
+    public void GrayPixelsWithAlphaAreStoredAsTrueColor()
+    {
+        // Image type 2, 32 bits per pixel, of which the descriptor declares 8 bits of alpha (TGA 2.0, field 5.6): the level
+        // of the pixel in blue, green and red, then its alpha. No bit depth is reduced for 8-bit samples
+        using var image = Image.ImportPixelData<La16>([new La16(10, 200), new La16(250, 0)], 2, 1);
+        var data = Save(image, new TgaEncoder());
+        Assert.Equal((byte)2, data[2]);
+        Assert.Equal((byte)32, data[16]);
+        Assert.Equal(8, data[17] & 0x0F);
+        Assert.Equal([10, 10, 10, 200, 250, 250, 250, 0], data[18..26]);
+
+        // Deeper samples are only reduced when the encoder allows it
+        foreach (var format in new[] { PixelFormat.La32, PixelFormat.LaHalf, PixelFormat.LaFloat })
+        {
+            using var deep = image.CloneAs(format, null);
+            using var stream = new MemoryStream();
+            Assert.Throws<UnsupportedImageFeatureException>(() => deep.Save(stream, new TgaEncoder { FloatingPointConversion = new PixelConversionOptions() }));
+            Assert.Equal(0, stream.Length);
+            Assert.Equal([10, 10, 10, 200, 250, 250, 250, 0], Save(deep, new TgaEncoder { AllowBitDepthReduction = true, FloatingPointConversion = new PixelConversionOptions() })[18..26]);
+        }
     }
 
     [Fact]

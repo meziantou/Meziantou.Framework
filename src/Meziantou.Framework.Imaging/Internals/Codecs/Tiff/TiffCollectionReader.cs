@@ -26,6 +26,7 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
     /// <param name="input">The random-access input; the reader takes ownership.</param>
     /// <param name="configuration">The configuration.</param>
     /// <returns>The reader.</returns>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The reader owns the directories of its pages; they are disposed when it is not created.")]
     public static TiffCollectionReader Create(RandomAccessInput input, ImageConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -34,17 +35,31 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
         var source = new RandomAccessSource(input, context, ImageFormat.Tiff);
         var header = TiffHeader.Read(source);
         var first = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
-        if (DngDocument.IsDng(first))
-            throw new UnsupportedImageFeatureException("DNG stores a single raw image, not a collection of pages: use Image.Load to render it, and AuxiliaryImageCollection for its previews.", ImageFormat.Dng, "Image collection");
-
-        // The first directory is read once: its bytes count toward the encoded-byte limit once
+        var directories = new List<TiffDirectory> { first };
         var pages = new List<TiffPage>();
-        foreach (var directory in TiffDirectoryChain.Enumerate(source, header, configuration.Limits, first))
+        try
         {
-            pages.Add(TiffPage.Resolve(directory, pages.Count, context));
-        }
+            if (DngDocument.IsDng(first))
+                throw new UnsupportedImageFeatureException("DNG stores a single raw image, not a collection of pages: use Image.Load to render it, and AuxiliaryImageCollection for its previews.", ImageFormat.Dng, "Image collection");
 
-        return new TiffCollectionReader(input, configuration, [.. pages]);
+            // The first directory is read once: its bytes count toward the encoded-byte limit once
+            foreach (var directory in TiffDirectoryChain.Enumerate(source, header, configuration.Limits, first))
+            {
+                directories.Add(directory);
+                pages.Add(TiffPage.Resolve(directory, pages.Count, context));
+            }
+
+            return new TiffCollectionReader(input, configuration, [.. pages]);
+        }
+        catch
+        {
+            foreach (var directory in directories)
+            {
+                directory.Dispose();
+            }
+
+            throw;
+        }
     }
 
     public override ImageCollectionEntryDescriptor GetDescriptor(int index)
@@ -59,6 +74,14 @@ internal sealed class TiffCollectionReader : ImageCollectionReader
             PayloadFormat: ImageFormat.Tiff,
             Hotspot: null,
             page.Metadata);
+    }
+
+    protected override void DisposeCore()
+    {
+        foreach (var page in _pages)
+        {
+            page.Directory.Dispose();
+        }
     }
 
     protected override Image DecodeCore(int index, RandomAccessSource source, ImageDecodeRequest request, ImageCodecContext context)

@@ -102,22 +102,16 @@ internal sealed class Ktx2Output
         var precision = GetPrecision(texture);
         var isGray = mapping[0] == mapping[1] && mapping[1] == mapping[2];
         var hasAlpha = mapping[3] != One;
-        PixelFormat defaultFormat;
-        int bits;
-        if (precision is Ktx2OutputPrecision.Half or Ktx2OutputPrecision.Float)
-        {
-            // A gray texture (a single channel swizzled to the three colors) keeps its gray level, a color one its alpha
-            defaultFormat = DefaultPixelFormats.ForKtx2(isGray, hasAlpha, precision);
-            bits = precision == Ktx2OutputPrecision.Half ? 16 : 32;
-            hasAlpha |= !isGray;
-        }
-        else
-        {
-            var deep = precision == Ktx2OutputPrecision.UInt16;
-            defaultFormat = DefaultPixelFormats.ForKtx2(isGray, hasAlpha, precision);
-            bits = GetBitsPerComponent(format, deep);
-        }
 
+        // The floating-point working formats of color textures have an alpha channel even when the texture has none: the
+        // color model and the transparency are the ones of the texture
+        var defaultFormat = DefaultPixelFormats.ForKtx2(isGray, hasAlpha, precision);
+        var bits = precision switch
+        {
+            Ktx2OutputPrecision.Half => 16,
+            Ktx2OutputPrecision.Float => 32,
+            _ => GetBitsPerComponent(format, precision == Ktx2OutputPrecision.UInt16),
+        };
         var colorModel = (isGray, hasAlpha) switch
         {
             (true, false) => ImageColorModel.Grayscale,

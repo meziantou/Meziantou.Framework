@@ -1958,6 +1958,198 @@ public sealed class TiffEncoderTests
         return stream.ToArray();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DirectoriesAndValuesAreAligned(bool bigTiff, bool bigEndian)
+    {
+        // TIFF 6.0, section 2: a directory begins on a word boundary, and a value has an even offset. BigTIFF: the values
+        // begin at 8-byte-aligned addresses. Whatever the length of the blocks before the directory, the number of entries
+        // (an odd number of 20 bytes leaves 4 bytes to pad) and the length of the values
+        var settings = new List<TiffEncoder>();
+        foreach (var compression in Enum.GetValues<TiffCompression>())
+        {
+            var isFax = compression is TiffCompression.CcittModifiedHuffman or TiffCompression.CcittGroup3 or TiffCompression.CcittGroup4;
+            var isLossless = compression is not TiffCompression.Jpeg;
+            TiffPixelLayout[] layouts = isFax ? [TiffPixelLayout.Bilevel] : isLossless ? [TiffPixelLayout.Auto, TiffPixelLayout.Indexed, TiffPixelLayout.Bilevel] : [TiffPixelLayout.Auto];
+            foreach (var layout in layouts)
+            {
+                settings.Add(new TiffEncoder { Compression = compression, PixelLayout = layout, BigTiff = bigTiff, BigEndian = bigEndian });
+                if (!isLossless)
+                    continue;
+
+                settings.Add(new TiffEncoder { Compression = compression, PixelLayout = layout, RowsPerStrip = 1, BigTiff = bigTiff, BigEndian = bigEndian });
+                settings.Add(new TiffEncoder { Compression = compression, PixelLayout = layout, TileWidth = 16, TileHeight = 16, BigTiff = bigTiff, BigEndian = bigEndian });
+                if (layout == TiffPixelLayout.Auto)
+                {
+                    settings.Add(new TiffEncoder { Compression = compression, RowsPerStrip = 3, SeparatePlanes = true, BigTiff = bigTiff, BigEndian = bigEndian });
+                    settings.Add(new TiffEncoder { Compression = compression, TileWidth = 16, TileHeight = 16, SeparatePlanes = true, BigTiff = bigTiff, BigEndian = bigEndian });
+                }
+            }
+        }
+
+        var oddBlocks = 0;
+        var entryCounts = new HashSet<ulong>();
+        foreach (var encoder in settings)
+        {
+            // A document of one page, and pages of several sizes: the lengths of their blocks are odd and even
+            for (var pageCount = 1; pageCount <= 3; pageCount += 2)
+            {
+                using var pages = ImageCollection.Create(ImageCollectionKind.Pages);
+                var sources = new List<Image>();
+                for (var i = 0; i < pageCount; i++)
+                {
+                    var page = CreateBlackAndWhite(1 + (2 * i), 3 + i, isColor: encoder.PixelLayout == TiffPixelLayout.Auto);
+                    if (i == 1)
+                    {
+                        page.Metadata.XmpProfile = new XmpProfile(new MetadataBlob("<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"u8));
+                        page.Metadata.Resolution = new ImageResolution(72, 72);
+                    }
+                    else if (i == 2)
+                    {
+                        page.Metadata.Orientation = ExifOrientation.RightTop;
+                    }
+
+                    sources.Add(page);
+                    pages.Add(page);
+                }
+
+                using var stream = new MemoryStream();
+                pages.Save(stream, encoder);
+                var description = string.Create(CultureInfo.InvariantCulture, $"{encoder.Compression}, {encoder.PixelLayout}, {encoder.RowsPerStrip} rows, tiles of {encoder.TileWidth}, planes {encoder.SeparatePlanes}, {pageCount} pages");
+                oddBlocks += AssertAligned(stream.ToArray(), bigTiff, bigEndian, pageCount, entryCounts, description);
+
+                stream.Position = 0;
+                using var decoded = ImageCollection.Load(stream);
+                Assert.Equal(pageCount, decoded.Count);
+                for (var i = 0; i < pageCount; i++)
+                {
+                    if (encoder.Compression != TiffCompression.Jpeg)
+                    {
+                        using var actual = decoded[i].Decode();
+                        Assert.Equal(GetWideBytes(sources[i]), GetWideBytes(actual));
+                    }
+
+                    sources[i].Dispose();
+                }
+            }
+        }
+
+        // The cases have directories after an odd number of bytes, and an odd and an even number of entries
+        Assert.True(oddBlocks > 0);
+        Assert.Contains(entryCounts, static count => count % 2 == 0);
+        Assert.Contains(entryCounts, static count => count % 2 == 1);
+
+        static byte[] GetWideBytes(Image image)
+        {
+            using var wide = image.CloneAs<Rgba64>();
+            var bytes = new byte[image.Width * image.Height * 8];
+            wide.Frames[0].CopyPixelBytesTo(bytes);
+            return bytes;
+        }
+
+        // Black and white pixels, which every layout stores
+        static Image CreateBlackAndWhite(int width, int height, bool isColor)
+        {
+            var samples = new byte[width * height];
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (i % width + (i / width * 2)) % 3 == 0 ? (byte)0 : (byte)255;
+            }
+
+            return isColor
+                ? Image.ImportPixelData<Rgb24>([.. samples.Select(static value => new Rgb24(value, value, value))], width, height)
+                : Image.ImportPixelData<Gray8>([.. samples.Select(static value => new Gray8(value))], width, height);
+        }
+    }
+
+    [Fact]
+    public void TheValuesOfABigTiffFollowItsPaddedTable()
+    {
+        // The header has 16 bytes and the table of the 11 entries 8 + 11 * 20 + 8 = 236: it ends at 252, and the first value
+        // begins at 256. The two strips of 3 bytes follow the offsets and the byte counts (2 * 16 bytes), at 288
+        using var image = Image.ImportPixelData<Rgb24>([new Rgb24(1, 2, 3), new Rgb24(4, 5, 6)], 1, 2);
+        var file = Save(image, new TiffEncoder { BigTiff = true, RowsPerStrip = 1, Compression = TiffCompression.None });
+        Assert.Equal(11UL, BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(16)));
+        Assert.Equal((byte[])[0, 0, 0, 0], file[252..256]);
+        Assert.Equal([288UL, 291UL, 3UL, 3UL], Enumerable.Range(0, 4).Select(i => BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(256 + (8 * i)))).ToArray());
+        Assert.Equal((byte[])[1, 2, 3, 4, 5, 6], file[288..]);
+    }
+
+    /// <summary>
+    /// Asserts that the directories and the out-of-line values of a file are aligned, and that a directory is not padded
+    /// more than it has to be, and counts the directories that follow a block that ends at an odd offset.
+    /// </summary>
+    private static int AssertAligned(byte[] file, bool bigTiff, bool bigEndian, int pageCount, HashSet<ulong> entryCounts, string description)
+    {
+        var offsetSize = bigTiff ? 8 : 4;
+        var alignment = bigTiff ? 8UL : 2UL;
+        var directory = Read(bigTiff ? 8UL : 4UL, offsetSize);
+        var oddBlocks = 0;
+        var directories = 0;
+        while (directory != 0)
+        {
+            directories++;
+            Assert.Equal(0UL, directory % alignment, $"The directory at {directory} is not aligned: {description}");
+            var count = Read(directory, bigTiff ? 8 : 2);
+            entryCounts.Add(count);
+            var entry = directory + (bigTiff ? 8UL : 2UL);
+            ulong[] offsets = [];
+            ulong[] lengths = [];
+            for (ulong i = 0; i < count; i++)
+            {
+                var tag = Read(entry, 2);
+                var size = Read(entry + 2, 2) switch { 1 or 2 or 7 => 1, 3 => 2, 4 => 4, 5 or 16 => 8, var type => throw new InvalidOperationException($"Unexpected type {type}") };
+                var length = (ulong)size * Read(entry + 4, offsetSize);
+                var value = entry + (bigTiff ? 12UL : 8UL);
+                if (length > (ulong)offsetSize)
+                {
+                    value = Read(value, offsetSize);
+                    Assert.Equal(0UL, value % alignment, $"The values of the tag {tag} at {value} are not aligned: {description}");
+                    Assert.True(value + length <= (ulong)file.Length);
+                }
+
+                if (tag is 273 or 279 or 324 or 325)
+                {
+                    var values = Enumerable.Range(0, (int)length / size).Select(index => Read(value + (ulong)(index * size), size)).ToArray();
+                    (offsets, lengths) = tag is 273 or 324 ? (values, lengths) : (offsets, values);
+                }
+
+                entry += bigTiff ? 20UL : 12UL;
+            }
+
+            // The end of the last block, when the directory follows it
+            var end = offsets[^1] + lengths[^1];
+            if (end <= directory)
+            {
+                oddBlocks += (int)(end % 2);
+                Assert.True(directory - end < alignment, $"The directory at {directory} is padded too much after {end}: {description}");
+            }
+
+            directory = Read(entry, offsetSize);
+        }
+
+        Assert.Equal(pageCount, directories);
+        return oddBlocks;
+
+        ulong Read(ulong offset, int size)
+        {
+            var span = file.AsSpan((int)offset, size);
+            return (size, bigEndian) switch
+            {
+                (1, _) => span[0],
+                (2, false) => BinaryPrimitives.ReadUInt16LittleEndian(span),
+                (2, true) => BinaryPrimitives.ReadUInt16BigEndian(span),
+                (4, false) => BinaryPrimitives.ReadUInt32LittleEndian(span),
+                (4, true) => BinaryPrimitives.ReadUInt32BigEndian(span),
+                (_, false) => BinaryPrimitives.ReadUInt64LittleEndian(span),
+                (_, true) => BinaryPrimitives.ReadUInt64BigEndian(span),
+            };
+        }
+    }
+
     /// <summary>
     /// Reads the tags of the first directory of a little-endian classic TIFF, independently of the library: the values of
     /// each tag as numbers (a RATIONAL is its numerator then its denominator).

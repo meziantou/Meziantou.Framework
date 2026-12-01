@@ -23,12 +23,14 @@ namespace Meziantou.Framework.Imaging;
 /// </remarks>
 public sealed class DngRawImage : IDisposable
 {
+    private readonly DngDocument _document;
     private readonly DngRawDescriptor _raw;
     private DngPlanes? _stored;
     private DngPlanes? _linear;
 
-    private DngRawImage(DngRawDescriptor raw, DngPlanes stored, DngPlanes linear)
+    private DngRawImage(DngDocument document, DngRawDescriptor raw, DngPlanes stored, DngPlanes linear)
     {
+        _document = document;
         _raw = raw;
         _stored = stored;
         _linear = linear;
@@ -231,6 +233,7 @@ public sealed class DngRawImage : IDisposable
         _linear?.Dispose();
         _linear = null;
         _raw.Dispose();
+        _document.Dispose();
     }
 
     private static UnknownImageFormatException CreateNotDngException() => new("The data is not a DNG file: a TIFF file whose first image file directory has a DNGVersion tag.");
@@ -240,22 +243,26 @@ public sealed class DngRawImage : IDisposable
         {
             var header = TiffHeader.Read(source);
             var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
-            if (!DngDocument.IsDng(ifd0))
-                throw CreateNotDngException();
-
-            var document = DngDocument.Read(source, header, ifd0, context);
-            var raw = DngRawDescriptor.Resolve(document.RawImage, context);
+            DngDocument? document = null;
+            DngRawDescriptor? raw = null;
             DngPlanes? stored = null;
             try
             {
+                if (!DngDocument.IsDng(ifd0))
+                    throw CreateNotDngException();
+
+                document = DngDocument.Read(source, header, ifd0, context);
+                raw = DngRawDescriptor.Resolve(document.RawImage, context);
                 stored = DngPipeline.ReadStage1(source, raw, context);
                 var linear = DngPipeline.Linearize(stored, raw, context);
-                return new DngRawImage(raw, stored, linear);
+                return new DngRawImage(document, raw, stored, linear);
             }
             catch
             {
                 stored?.Dispose();
-                raw.Dispose();
+                raw?.Dispose();
+                document?.Dispose();
+                ifd0.Dispose();
                 throw;
             }
         });

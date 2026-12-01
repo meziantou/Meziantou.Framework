@@ -9,7 +9,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// (compression, predictor, tiles, byte order, offset size, layout), a byte of rows per strip, then an image (its first
 /// frame is the page). The page written in separate planes and the one written with chunky samples succeed or fail
 /// together, and decode to the same pixels; an uncompressed page written to a stream that cannot seek is the file written
-/// to a seekable one.
+/// to a seekable one. The directory and the values of both files start at even offsets, or at multiples of 8 in a BigTIFF.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -68,6 +68,8 @@ public static partial class ImagingFuzzTargets
         if (chunkyFile is null || planarFile is null)
             return;
 
+        CheckTiffAlignment(chunkyFile, chunky);
+        CheckTiffAlignment(planarFile, planar);
         using (var expected = Image.Load(chunkyFile))
         using (var actual = Image.Load(planarFile))
         {
@@ -82,6 +84,35 @@ public static partial class ImagingFuzzTargets
             using var forwardOnly = new ForwardOnlyStream();
             image.Save(forwardOnly, planar);
             FuzzAssert.True(forwardOnly.ToArray().AsSpan().SequenceEqual(planarFile), "An uncompressed page written forward only is not the file written to a seekable stream");
+        }
+    }
+
+    private static void CheckTiffAlignment(byte[] file, TiffEncoder encoder)
+    {
+        var offsetSize = encoder.BigTiff ? 8 : 4;
+        var alignment = encoder.BigTiff ? 8 : 2;
+        var directory = (int)Read(offsetSize, offsetSize);
+        FuzzAssert.True(directory % alignment == 0, "The directory is not aligned");
+        var count = (int)Read(directory, alignment);
+        for (var i = 0; i < count; i++)
+        {
+            var entry = directory + alignment + (i * (encoder.BigTiff ? 20 : 12));
+            var size = Read(entry + 2, 2) switch { 1 or 2 or 7 => 1, 3 => 2, 5 or 16 => 8, _ => 4 };
+            if (size * (long)Read(entry + 4, offsetSize) > offsetSize)
+            {
+                FuzzAssert.True(Read(entry + 4 + offsetSize, offsetSize) % (ulong)alignment == 0, "The values of an entry are not aligned");
+            }
+        }
+
+        ulong Read(int offset, int size)
+        {
+            var value = 0UL;
+            for (var i = 0; i < size; i++)
+            {
+                value = (value << 8) | file[offset + (encoder.BigEndian ? i : size - 1 - i)];
+            }
+
+            return value;
         }
     }
 

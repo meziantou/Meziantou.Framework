@@ -30,7 +30,7 @@ internal static class DngExifExtractor
 
         try
         {
-            var exif = TiffDirectory.Read(ifd0.Source, document.Header, offset);
+            using var exif = TiffDirectory.Read(ifd0.Source, document.Header, offset);
             var first = Copy(ifd0, ifd0.Fields.ToArray().Where(field => Array.IndexOf(Ifd0Tags, field.Tag) >= 0), maxBytes);
             var second = Copy(exif, exif.Fields.ToArray().Where(field => field.Tag is not (InteroperabilityIfdTag or GpsIfdTag or TiffFormat.ExifIfdPointerTag)), maxBytes);
             if (first is null || second is null)

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.Color;
@@ -2266,6 +2267,135 @@ public sealed class TiffCodecTests
     }
 
     [Theory]
+    [InlineData(false, 0, 8, false)]
+    [InlineData(false, 0, 8, true)]
+    [InlineData(false, 2, 8, false)]
+    [InlineData(true, 0, 8, false)]
+    [InlineData(true, 0, 8, true)]
+    [InlineData(true, 2, 8, true)]
+    [InlineData(false, 0, 12, false)]
+    [InlineData(true, 0, 12, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void OldJpegPlanesWithHuffmanTablesOfDifferentLengthsDecodeLikeTheirBlocks(bool tiled, int restartInterval, int precision, bool longestFirst)
+    {
+        // Each plane has its own tables, limited to the first symbols of the fixed codes of the test-side encoder (the code
+        // of a symbol is its rank, so the other codes do not change): the frame headers of the planes start at different
+        // offsets. The last strip is shorter than the others
+        const int Width = 21;
+        const int Height = 37;
+        (int DcSymbols, int AcSymbols)[] planes = precision == 8 ? [(4, 1), (6, 9), (12, 162)] : [(4, 1), (6, 9), (16, 226)];
+        if (longestFirst)
+        {
+            Array.Reverse(planes);
+        }
+
+        (int H, int V)[] sampling = [(1, 1)];
+        var random = new Random(1234);
+        ushort[][] quantization = [[.. Enumerable.Range(0, 64).Select(static i => (ushort)(i + 1))], [.. Enumerable.Repeat((ushort)1, 64)]];
+        var blocks = new List<(int X, int Y, JpegTestImage Image)>[3];
+        var encoded = new List<ParsedJpeg>();
+        for (var plane = 0; plane < 3; plane++)
+        {
+            blocks[plane] = [];
+            var (dcSymbols, acSymbols) = planes[plane];
+            for (var y = 0; y < Height; y += 16)
+            {
+                for (var x = 0; x < Width; x += tiled ? 16 : Width)
+                {
+                    var block = JpegTestImage.FromCoefficients(tiled ? 16 : Width, tiled ? 16 : Math.Min(16, Height - y), sampling, quantization, (_, _, _) => CreateBlock(dcSymbols, acSymbols), precision: precision);
+                    blocks[plane].Add((x, y, block));
+                    encoded.Add(ParseJpeg(block.Encode(new JpegTestEncodeOptions { RestartInterval = restartInterval })));
+                }
+            }
+        }
+
+        var page = new TiffPageSpec
+        {
+            Width = Width,
+            Height = Height,
+            SamplesPerPixel = 3,
+            BitsPerSample = precision,
+            Photometric = 2,
+            Compression = 6,
+            PlanarConfiguration = 2,
+            RowsPerStrip = 16,
+            TileWidth = tiled ? 16 : null,
+            TileLength = tiled ? 16 : null,
+            EncodedBlocks = [.. encoded.Select(static parsed => parsed.Scan)],
+            Samples = [],
+        };
+        if (restartInterval > 0)
+        {
+            page.ExtraFields.Add(TiffFieldSpec.Short(515, (ushort)restartInterval));
+        }
+
+        var blob = new List<byte>();
+        var data = BuildWithAppendedData(page, blob, offset =>
+        {
+            blob.Clear();
+            var offsets = new ulong[3][];
+            for (var plane = 0; plane < 3; plane++)
+            {
+                var tables = encoded[plane * blocks[0].Count];
+                offsets[plane] = new ulong[3];
+                offsets[plane][0] = offset + (ulong)blob.Count;
+                blob.AddRange(tables.QuantizationTables[0]);
+                offsets[plane][1] = offset + (ulong)blob.Count;
+                blob.AddRange(KeepFirstSymbols(tables.HuffmanTables[(0, 0)], planes[plane].DcSymbols));
+                offsets[plane][2] = offset + (ulong)blob.Count;
+                blob.AddRange(KeepFirstSymbols(tables.HuffmanTables[(1, 0)], planes[plane].AcSymbols));
+            }
+
+            return [new TiffFieldSpec(512, 3, [1]), .. Enumerable.Range(0, 3).Select(table => new TiffFieldSpec((ushort)(519 + table), 4, [.. offsets.Select(values => values[table])]))];
+        });
+
+        using var image = Image.Load(data);
+        var samples = blocks.Select(plane => ComposeOldJpegPixels(Width, Height, [.. plane])).ToArray();
+        if (precision == 8)
+        {
+            Assert.Equal(PixelFormat.Rgb24, image.PixelFormat);
+            Assert.Equal([.. Enumerable.Range(0, Width * Height).SelectMany(i => samples.Select(plane => plane[i]))], GetBytes(image));
+        }
+        else
+        {
+            Assert.Equal(PixelFormat.Rgb48, image.PixelFormat);
+            Assert.Equal([.. Enumerable.Range(0, Width * Height).SelectMany(i => samples.SelectMany(plane => plane.AsSpan(i * 2, 2).ToArray()))], GetBytes(image));
+        }
+
+        // The DC differences have at most dcSymbols - 1 bits; the AC symbols after the end of block and ZRL are the runs of
+        // no zeros, by category
+        int[] CreateBlock(int dcSymbols, int acSymbols)
+        {
+            var largestDc = Math.Min((1 << (dcSymbols - 2)) - 1, 1000);
+            while (true)
+            {
+                var block = new int[64];
+                block[0] = random.Next(-largestDc, largestDc + 1);
+                if (acSymbols > 1)
+                {
+                    block[1] = random.Next(1, 100);
+                    block[8] = -random.Next(1, 100);
+                }
+
+                if (acSymbols > 100)
+                {
+                    block[10] = random.Next(1, 100);
+                }
+
+                if (JpegTestImage.TryTransform(block, quantization[0], precision, out _))
+                    return block;
+            }
+        }
+
+        static byte[] KeepFirstSymbols(byte[] table, int count)
+        {
+            var result = table.AsSpan(0, 16 + count).ToArray();
+            result[Array.FindIndex(result, static value => value != 0)] = (byte)count;
+            return result;
+        }
+    }
+
+    [Theory]
     [InlineData(false, 8)]
     [InlineData(true, 8)]
     [InlineData(false, 12)]
@@ -2406,7 +2536,7 @@ public sealed class TiffCodecTests
     {
         TiffPageSpec WithFields(TiffFieldSpec[] fields)
         {
-            var copy = new TiffPageSpec { Width = page.Width, Height = page.Height, BitsPerSample = page.BitsPerSample, SamplesPerPixel = page.SamplesPerPixel, Photometric = page.Photometric, Compression = page.Compression, RowsPerStrip = page.RowsPerStrip, TileWidth = page.TileWidth, TileLength = page.TileLength, OmitByteCounts = page.OmitByteCounts, EncodedBlocks = page.EncodedBlocks, Samples = page.Samples };
+            var copy = new TiffPageSpec { Width = page.Width, Height = page.Height, BitsPerSample = page.BitsPerSample, SamplesPerPixel = page.SamplesPerPixel, Photometric = page.Photometric, Compression = page.Compression, RowsPerStrip = page.RowsPerStrip, TileWidth = page.TileWidth, TileLength = page.TileLength, OmitByteCounts = page.OmitByteCounts, PlanarConfiguration = page.PlanarConfiguration, EncodedBlocks = page.EncodedBlocks, Samples = page.Samples };
             foreach (var field in page.ExtraFields.Concat(fields))
             {
                 copy.ExtraFields.Add(field);
@@ -4208,6 +4338,148 @@ public sealed class TiffCodecTests
             using var some = Image.Load(data, WithWorkers(workers, high + (256 << 10)));
             Assert.Equal(GetBytes(expected), GetBytes(some));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheEntriesOfADirectoryAreChargedToTheLiveAllocationLimit(bool bigTiff)
+    {
+        // 9 entries of the builder and 2,000 private ones: 24 bytes each (tag, type, count, value) are retained, while their
+        // 12 bytes (20 in a BigTIFF) are read from the file
+        var page = new TiffPageSpec { Width = 1, Height = 1, Samples = [7] };
+        for (var i = 0; i < 2000; i++)
+        {
+            page.ExtraFields.Add(TiffFieldSpec.Short((ushort)(40000 + i), 1));
+        }
+
+        var data = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).Build();
+        AssertIdentifyLimit(data, (2009 * 24) + GetBufferSize(2009 * (bigTiff ? 20 : 12)), ImageIdentifyMode.Header);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheTablesOfTheStripsAndTilesAreChargedToTheLiveAllocationLimit(bool tiled, bool bigTiff)
+    {
+        // 4,096 strips or tiles: 8 bytes each for the offsets and for the byte counts, retained while the 4 bytes (8 in a
+        // BigTIFF) of each byte count are read from the file. Their blocks are not read
+        var page = CreateManyBlocks(tiled);
+        var entries = (tiled ? 10 : 9) * 24;
+        var data = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).Build();
+        var limit = entries + (2 * 4096 * 8) + GetBufferSize(4096 * (bigTiff ? 8 : 4));
+        AssertIdentifyLimit(data, limit, ImageIdentifyMode.Header);
+
+        // An identification of every page retains the first page and the one it resolves, however many there are
+        var pages = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).AddPage(page).AddPage(page).AddPage(page).Build();
+        AssertIdentifyLimit(pages, limit, ImageIdentifyMode.Header);
+        AssertIdentifyLimit(pages, limit + entries + (2 * 4096 * 8), ImageIdentifyMode.FullScan);
+    }
+
+    [Fact]
+    public void TheLeadingByteCountsOfALenientPageAreChargedToTheLiveAllocationLimit()
+    {
+        // 4,096 strips with 5,000 byte counts: the ones that are used are retained, after the 10 entries and the offsets
+        var page = new TiffPageSpec { Width = 1, Height = 4096, RowsPerStrip = 1, OmitByteCounts = true, EncodedBlocks = [.. Enumerable.Repeat<byte[]>([0], 4096)], Samples = [] };
+        page.ExtraFields.Add(new TiffFieldSpec(279, 4, [.. Enumerable.Repeat(1UL, 5000)]));
+        var data = new TiffFileBuilder().AddPage(page).Build();
+        AssertIdentifyLimit(data, (9 * 24) + (2 * 4096 * 8) + GetBufferSize(4096 * 4), ImageIdentifyMode.Header, DecodingStrictness.Lenient);
+    }
+
+    [Fact]
+    public void TheTablesOfTheCollectionsAndTheLevelsAreReleased()
+    {
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits() };
+        var data = new TiffFileBuilder().AddPage(CreateManyBlocks(tiled: false)).AddPage(CreateManyBlocks(tiled: true)).Build();
+        using (var audit = new PoolAudit())
+        {
+            // A collection describes its pages until it is disposed
+            using (var collection = ImageCollection.Load(data, configuration))
+            {
+                Assert.Equal(2, collection.Count);
+                Assert.Equal(GetBufferSize(data.Length) + ((9 + 10) * 24) + (2 * 2 * 4096 * 8), audit.LiveBytes);
+            }
+
+            audit.AssertClean("a disposed collection");
+
+            // The limit bounds the tables of every page: without room for the second page, the first one is released. The
+            // file stays in the stream, so nothing else is charged
+            var limit = ((9 + 10) * 24) + (2 * 2 * 4096 * 8) + GetBufferSize(4096 * 4);
+            using (var stream = new MemoryStream(data, writable: false))
+            {
+                using var collection = ImageCollection.Load(stream, WithLimit(limit));
+                Assert.Equal(2, collection.Count);
+            }
+
+            audit.AssertClean("a collection at the limit");
+            using (var stream = new MemoryStream(data, writable: false))
+            {
+                Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(stream, WithLimit(limit - 1))).Kind);
+            }
+
+            audit.AssertClean("a collection above the limit");
+
+            // A chain that comes back to its first directory, and a directory that overlaps another one
+            Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(new TiffFileBuilder { CycleToFirstDirectory = true }.AddPage(CreateManyBlocks(tiled: false)).Build()));
+            audit.AssertClean("a cyclic chain");
+        }
+
+        // The levels that are not decoded, the ones that are not usable, and the level that is decoded
+        var page = new TiffPageSpec { Width = 64, Height = 64, RowsPerStrip = 1, Samples = new byte[64 * 64] };
+        foreach (var (size, samplesPerPixel, type) in new[] { (32, 1, 1), (16, 1, 1), (32, 3, 1), (16, 1, 4) })
+        {
+            var level = new TiffPageSpec { Width = size, Height = size, SamplesPerPixel = samplesPerPixel, Photometric = samplesPerPixel == 1 ? 1 : 2, RowsPerStrip = 1, Samples = new byte[size * size * samplesPerPixel] };
+            level.ExtraFields.Add(TiffFieldSpec.Long(254, (uint)type));
+            page.SubPages.Add(level);
+        }
+
+        var pyramid = new TiffFileBuilder().AddPage(page).Build();
+        using (var audit = new PoolAudit())
+        {
+            foreach (var target in new[] { 64, 32, 10 })
+            {
+                using (var image = Image.Load(pyramid, new ImageDecodeOptions { TargetSize = new Size(target, target) }))
+                {
+                    Assert.Equal(Math.Max(target, 16), image.Width);
+                }
+
+                audit.AssertClean("a level of a pyramid");
+            }
+
+            Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(pyramid, new ImageDecodeOptions { ScaleDenominator = 8 }));
+            audit.AssertClean("a scale without level");
+        }
+
+        static ImageConfiguration WithLimit(long limit) => new() { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+    }
+
+    /// <summary>A page of 4,096 strips of one row, or tiles of 16x16 pixels, that all have the same byte.</summary>
+    private static TiffPageSpec CreateManyBlocks(bool tiled) => new()
+    {
+        Width = tiled ? 64 * 16 : 1,
+        Height = tiled ? 64 * 16 : 4096,
+        RowsPerStrip = 1,
+        TileWidth = tiled ? 16 : null,
+        TileLength = tiled ? 16 : null,
+        EncodedBlocks = [.. Enumerable.Repeat<byte[]>([0], 4096)],
+        Samples = [],
+    };
+
+    /// <summary>The size charged for a buffer rented from the pool.</summary>
+    private static long GetBufferSize(int length) => new AllocationScope(new ImageResourceLimits()).GetChargedSize(length);
+
+    /// <summary>Asserts that the limit is enough to identify a file, and that one byte less is not.</summary>
+    private static void AssertIdentifyLimit(byte[] data, long limit, ImageIdentifyMode mode, DecodingStrictness strictness = DecodingStrictness.Strict)
+    {
+        using var audit = new PoolAudit();
+        ImageIdentifyOptions Options(long bytes) => new() { Mode = mode, Configuration = new ImageConfiguration { DecodingStrictness = strictness, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = bytes } } };
+        _ = Image.Identify(data, Options(limit));
+        audit.AssertClean("an identification at the limit");
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, Options(limit - 1)));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        audit.AssertClean("an identification above the limit");
     }
 
     private static ImageDecodeOptions WithWorkers(int workers, long maxLiveAllocationBytes = long.MaxValue) => new()

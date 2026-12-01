@@ -88,13 +88,17 @@ internal static class DpxFormat
     /// <summary>
     /// Gets the CICP color description of a pair of transfer characteristic and colorimetric specification that describe a
     /// television signal of ITU-T H.273, or <see langword="null"/>: SMPTE ST 274 and BT.709 (primaries 1, transfer 1),
-    /// BT.601 625 lines (5, 6) and 525 lines (6, 6). The samples are R'G'B' in full range (matrix 0) once decoded.
+    /// BT.601 625 lines (5, 6) and 525 lines (6, 6), or linear samples of the primaries of BT.601 (5, 8 and 6, 8). The samples
+    /// are in full range (matrix 0) once decoded. Linear samples of the other colorimetric specifications have no description:
+    /// <see cref="ColorTransferFunction.Linear"/> means the primaries of BT.709.
     /// </summary>
     public static CicpColorDescription? ToCicp(DpxTransferCharacteristic transfer, DpxColorimetricSpecification colorimetric) => (transfer, colorimetric) switch
     {
         (DpxTransferCharacteristic.Smpte274 or DpxTransferCharacteristic.Bt709, DpxColorimetricSpecification.Smpte274 or DpxColorimetricSpecification.Bt709) => new CicpColorDescription(1, 1, 0, fullRange: true),
         (DpxTransferCharacteristic.Bt601System625, DpxColorimetricSpecification.Bt601System625) => new CicpColorDescription(5, 6, 0, fullRange: true),
         (DpxTransferCharacteristic.Bt601System525, DpxColorimetricSpecification.Bt601System525) => new CicpColorDescription(6, 6, 0, fullRange: true),
+        (DpxTransferCharacteristic.Linear, DpxColorimetricSpecification.Bt601System625) => new CicpColorDescription(5, 8, 0, fullRange: true),
+        (DpxTransferCharacteristic.Linear, DpxColorimetricSpecification.Bt601System525) => new CicpColorDescription(6, 8, 0, fullRange: true),
         _ => null,
     };
 
@@ -113,6 +117,8 @@ internal static class DpxFormat
             (1, 1) => (DpxTransferCharacteristic.Bt709, DpxColorimetricSpecification.Bt709),
             (5, 6) => (DpxTransferCharacteristic.Bt601System625, DpxColorimetricSpecification.Bt601System625),
             (6, 6) => (DpxTransferCharacteristic.Bt601System525, DpxColorimetricSpecification.Bt601System525),
+            (5, 8) => (DpxTransferCharacteristic.Linear, DpxColorimetricSpecification.Bt601System625),
+            (6, 8) => (DpxTransferCharacteristic.Linear, DpxColorimetricSpecification.Bt601System525),
             _ => null,
         };
     }

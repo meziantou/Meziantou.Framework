@@ -514,4 +514,131 @@ public sealed class ColorValueTests
         Assert.Equal("chromaWeight", Assert.Throws<ArgumentOutOfRangeException>(() => ColorDifference.DeltaE2000(color, color, chromaWeight: weight)).ParamName);
         Assert.Equal("hueWeight", Assert.Throws<ArgumentOutOfRangeException>(() => ColorDifference.DeltaE2000(color, color, hueWeight: weight)).ParamName);
     }
+
+    // CSS Values 4 section 2.5: white space may appear between components, and is only required to tell tokens apart.
+    // Chromium and Firefox accept the same texts
+    [Theory]
+    [InlineData("rgb(10%20%30%)", "rgb(10% 20% 30%)")]
+    [InlineData("rgb(1+2+3)", "rgb(1 2 3)")]
+    [InlineData("rgb(1.2.3.4)", "rgb(1.2 0.3 0.4)")]
+    [InlineData("rgb(1 2 3/.5)", "rgb(1 2 3 / 0.5)")]
+    [InlineData("lab(50%10+20)", "lab(50% 10 20)")]
+    [InlineData("oklch(50%.1+30)", "oklch(50% 0.1 30)")]
+    [InlineData("hsl(120deg 50%50%)", "hsl(120 50% 50%)")]
+    [InlineData("hwb(120deg 20%30%)", "hwb(120 20% 30%)")]
+    public void ComponentsNeedWhiteSpaceOnlyToTellThemApart(string text, string expected)
+    {
+        Assert.True(Rgba32.TryParseCss(text, out var color));
+        Assert.True(Rgba32.TryParseCss(expected, out var expectedColor));
+        Assert.Equal(expectedColor, color);
+    }
+
+    // CSS Syntax 3 section 4.3.11: 'deg50', 'none30', 'none-5' are identifiers. Chromium and Firefox reject these texts
+    [Theory]
+    [InlineData("hsl(120deg50%50%)")]
+    [InlineData("hsl(120deg-50% 50%)")]
+    [InlineData("rgb(10% none30%)")]
+    [InlineData("rgb(none1 2)")]
+    [InlineData("rgb(1 none-5)")]
+    [InlineData("rgb(nonenone none)")]
+    [InlineData("lch(50 30 120deg_)")]
+    public void ComponentsThatCannotBeToldApartAreRejected(string text)
+        => Assert.False(Rgba32.TryParseCss(text, out _));
+
+    [Fact]
+    public void EuclideanDifferencesOfAnyMagnitudeAreInRange()
+    {
+        var lab = new CieLab(0, 0, 0);
+        AssertRelative(1.414213562373095e200, ColorDifference.DeltaE76(lab, new CieLab(1e200, 1e200, 0)));
+        AssertRelative(1e-200, ColorDifference.DeltaE76(lab, new CieLab(1e-200, 0, 0)));
+        AssertRelative(5e-320, ColorDifference.DeltaE76(lab, new CieLab(0, 3e-320, 4e-320)), 1e-3);
+        var oklab = new Oklab(0, 0, 0);
+        AssertRelative(1e200, ColorDifference.DeltaEOK(oklab, new Oklab(1e200, 0, 0)));
+        AssertRelative(1e-200, ColorDifference.DeltaEOK(oklab, new Oklab(0, 0, 1e-200)));
+        Assert.Equal(0, ColorDifference.DeltaE76(lab, lab));
+        Assert.Equal(double.PositiveInfinity, ColorDifference.DeltaE76(lab, new CieLab(double.PositiveInfinity, 0, 0)));
+        Assert.Equal(double.NaN, ColorDifference.DeltaE76(lab, new CieLab(double.NaN, 0, 0)));
+        Assert.Equal(5, ColorDifference.DeltaE76(lab, new CieLab(0, 3, 4)));
+    }
+
+    [Theory]
+    [InlineData(1e45)]
+    [InlineData(1e160)]
+    [InlineData(1e200)]
+    [InlineData(1e300)]
+    [InlineData(double.MaxValue)]
+    public void TheDifferencesOfAnExtremeColorWithItselfAreZero(double value)
+    {
+        foreach (var color in new[] { new CieLab(50, value, 0), new CieLab(50, value, value), new CieLab(50, 0, -value), new CieLab(value, 1, 2), new CieLab(value, value, value) })
+        {
+            Assert.Equal(0, ColorDifference.DeltaE76(color, color));
+            Assert.Equal(0, ColorDifference.DeltaE94(color, color));
+            Assert.Equal(0, ColorDifference.DeltaE94(color, color, Cie94Application.Textiles));
+            Assert.Equal(0, ColorDifference.DeltaE2000(color, color));
+        }
+    }
+
+    [Fact]
+    public void WeightedDifferencesOfExtremeColorsAreTheirLimits()
+    {
+        // Same chroma, a quarter turn apart: the hue difference is sqrt(2) C, and its weight 1 + 0.015 C
+        AssertRelative(Math.Sqrt(2) / 0.015, ColorDifference.DeltaE94(new CieLab(50, 1e200, 0), new CieLab(50, 0, 1e200)));
+        AssertRelative(Math.Sqrt(2) / 0.015, ColorDifference.DeltaE94(new CieLab(50, 1.5e308, 0), new CieLab(50, 0, 1.5e308)));
+
+        // Same hue: the chroma difference is C, and its weight 1 + 0.045 C (the reference has the chroma C)
+        AssertRelative(1 / 0.045, ColorDifference.DeltaE94(new CieLab(50, 1e250, 0), new CieLab(50, 2e250, 0)));
+        AssertRelative(1e-200, ColorDifference.DeltaE94(new CieLab(50, 0, 0), new CieLab(50, 1e-200, 0)));
+
+        // Same hue: the chroma difference is C, and its weight 1 + 0.045 (1.5 C)
+        AssertRelative(1 / 0.0675, ColorDifference.DeltaE2000(new CieLab(50, 1e45, 0), new CieLab(50, 2e45, 0)));
+        AssertRelative(1 / 0.0675, ColorDifference.DeltaE2000(new CieLab(50, 1e200, 0), new CieLab(50, 2e200, 0)));
+        AssertRelative(1 / 0.0675, ColorDifference.DeltaE2000(new CieLab(50, 8e307, 0), new CieLab(50, 1.6e308, 0)));
+    }
+
+    [Theory]
+    [InlineData(1e200)]
+    [InlineData(1e-200)]
+    [InlineData(1e307)]
+    [InlineData(1e-307)]
+    [InlineData(1)]
+    public void PolarCoordinatesOfAnyMagnitudeRoundTrip(double value)
+    {
+        var lch = CieLch.FromLab(new CieLab(50, value, value));
+        AssertRelative(value * Math.Sqrt(2), lch.C);
+        Assert.Equal(45, lch.H, 1e-12);
+        AssertRelative(value, lch.ToLab().A);
+        AssertRelative(value, lch.ToLab().B);
+
+        var oklch = Oklch.FromOklab(new Oklab(0.5, -value, value));
+        AssertRelative(value * Math.Sqrt(2), oklch.C);
+        AssertRelative(-value, oklch.ToOklab().A);
+        AssertRelative(value, oklch.ToOklab().B);
+    }
+
+    [Theory]
+    [InlineData(1e15, 280)]
+    [InlineData(-1e15, -280)]
+    [InlineData(1e18, 280)]
+    [InlineData(1e22, 280)]
+    [InlineData(1e308, 296)]
+    public void LargeHuesLoseTheirFullTurns(double hue, double expected)
+    {
+        Assert.Equal(new CieLch(50, 20, expected).ToLab(), new CieLch(50, 20, hue).ToLab());
+        Assert.Equal(new Oklch(0.5, 0.2, expected).ToOklab(), new Oklch(0.5, 0.2, hue).ToOklab());
+    }
+
+    [Theory]
+    [InlineData(1e308, 1e308, 128, 32768)]
+    [InlineData(1.2e308, 1.2e308, 128, 32768)]
+    [InlineData(1.5e308, 0.5e308, 191, 49151)]
+    [InlineData(1e300, 1e300, 128, 32768)]
+    public void WhitenessAndBlacknessWhoseSumOverflowsGiveTheGrayOfTheirRatio(double whiteness, double blackness, byte level8, int level16)
+    {
+        var color = new Hwb(0, whiteness, blackness);
+        Assert.Equal(new Rgba32(level8, level8, level8), color.ToRgba32());
+        Assert.Equal(new Rgba64((ushort)level16, (ushort)level16, (ushort)level16, ushort.MaxValue), color.ToRgba64());
+    }
+
+    private static void AssertRelative(double expected, double actual, double tolerance = 1e-13)
+        => Assert.True(Math.Abs(actual - expected) <= Math.Abs(expected) * tolerance, $"Expected {expected}, got {actual}.");
 }

@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -8,7 +10,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// load must agree (the same size and pixel format, the same rejections, but for the 64-bit components single precision
 /// does not hold, which only the pixels reveal), a sequential reader must give the pixels of the load, and the decoded
 /// pixels must encode without error to a DPX file of the default depths that the decoder reads back exactly, and that
-/// encodes again to the same bytes.
+/// encodes again to the same bytes, with the same linear label and color description for a DPX file. A Cineon file of a
+/// depth the encoder writes must encode to a Cineon file of the same pixels and header.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -19,7 +22,7 @@ public static partial class ImagingFuzzTargets
         "SDPX", "XPDS", "\x80\x2a\x5f\xd7", "\xd7\x5f\x2a\x80", "V1.0", "V2.0", "V4.5", "\xff\xff\xff\xff", "\0\0\0\0",
         "\x01", "\x02", "\x03", "\x04", "\x06", "\x32", "\x33", "\x34", "\x64", "\x65", "\x66", "\x67",
         "\x08", "\x0a", "\x0c", "\x10", "\x20", "\x40", "\0\x01", "\0\x02", "\x05", "\x85", "\x06",
-        "\0\0\x06\x80", "\0\0\x08\0", "\0\0\x20\0",
+        "\0\0\x06\x80", "\0\0\x04\0", "\0\0\x08\0", "\0\0\x20\0",
     ];
 
     // Small images: a file that declares a large one fails at the limits instead of allocating
@@ -74,11 +77,53 @@ public static partial class ImagingFuzzTargets
             FuzzAssert.Equal(image.Size, decoded.Size, "The size of the encoded image");
             FuzzAssert.True(GetPixels(decoded, isFloat).AsSpan().SequenceEqual(GetPixels(image, isFloat)), "The encoded image decodes to other pixels");
             FuzzAssert.True(first.AsSpan().SequenceEqual(Save(decoded, encoder)), "A decoded image does not encode to the same bytes again");
+
+            // The encoder stores every label the decoder gives
+            if (format == ImageFormat.Dpx)
+            {
+                var labeled = Image.Identify(Save(image, new DpxEncoder())).Metadata;
+                FuzzAssert.Equal(image.Metadata.TransferFunction, labeled.TransferFunction, "The transfer function of the encoded image");
+                FuzzAssert.True(Equals(image.Metadata.Cicp, labeled.Cicp), "The encoded image has another color description");
+            }
+            else if (image.Metadata.CineonHeader is { BitsPerSample: 8 or 10 or 16 } header)
+            {
+                CheckCineonRoundTrip(image, header);
+            }
         }
         finally
         {
             image?.Dispose();
         }
+    }
+
+    /// <summary>Checks that a decoded Cineon file saved at its own depth keeps its pixels and its header.</summary>
+    private static void CheckCineonRoundTrip(Image image, CineonHeader header)
+    {
+        // Nothing the decoder gives is metadata the format cannot store
+        var encoder = new CineonEncoder { BitDepth = header.BitsPerSample, AllowBitDepthReduction = true };
+        var encoded = Save(image, encoder);
+        using var decoded = Image.Load(encoded);
+        FuzzAssert.True(GetPixels(decoded, isFloat: false).AsSpan().SequenceEqual(GetPixels(image, isFloat: false)), "The Cineon file of a Cineon file has other pixels");
+        FuzzAssert.Equal(image.Metadata.Orientation, decoded.Metadata.Orientation, "The orientation of the Cineon file");
+        FuzzAssert.True(encoded.AsSpan().SequenceEqual(Save(decoded, encoder)), "A decoded Cineon image does not encode to the same bytes again");
+
+        // The channels are written red, green, blue: a stable sort of both headers by designator compares the same channels
+        var written = decoded.Metadata.CineonHeader!;
+        FuzzAssert.True(GetChannels(header).SequenceEqual(GetChannels(written)), "The Cineon file has other designators or channel ranges");
+        FuzzAssert.True(GetFields(header).SequenceEqual(GetFields(written)), "The Cineon file has another header");
+
+        static IEnumerable<(ushort Designator, float? MinimumData, float? MinimumQuantity, float? MaximumData, float? MaximumQuantity)> GetChannels(CineonHeader header)
+            => Enumerable.Range(0, header.ChannelDesignators.Count)
+                .Select(c => (header.ChannelDesignators[c], header.MinimumDataValues[c], header.MinimumQuantities[c], header.MaximumDataValues[c], header.MaximumQuantities[c]))
+                .OrderBy(channel => channel.Item1);
+
+        static IEnumerable<object?> GetFields(CineonHeader header) =>
+        [
+            header.BitsPerSample, header.IsNegative, header.Label, header.FileName, header.CreationDate, header.CreationTime,
+            header.XOffset, header.YOffset, header.SourceFileName, header.SourceCreationDate, header.SourceCreationTime,
+            header.InputDevice, header.InputDeviceModel, header.InputDeviceSerialNumber, header.XDevicePitch, header.YDevicePitch,
+            header.Gamma, header.FilmFormat, header.FramePosition, header.FrameRate, header.FrameAttribute, header.SlateInformation,
+        ];
     }
 
     /// <summary>Gets the pixels of an image as 16-bit RGBA samples, or as floats for floating-point images.</summary>
@@ -98,7 +143,43 @@ public static partial class ImagingFuzzTargets
 
     private static IEnumerable<FuzzSeed> GetDpxSeeds() => GetEmbeddedSeeds("Seeds/dpx/");
 
-    private static IEnumerable<FuzzSeed> GetCineonSeeds() => GetEmbeddedSeeds("Seeds/cineon/");
+    private static IEnumerable<FuzzSeed> GetCineonSeeds()
+    {
+        foreach (var seed in GetEmbeddedSeeds("Seeds/cineon/"))
+        {
+            yield return seed;
+        }
+
+        // Pixels in the cells of the packing: four 8-bit pixels in 32-bit cells, two 16-bit ones in two cells each
+        yield return new FuzzSeed("cells-8", CreateCineonCells(bits: 8, width: 4, dataLength: 16));
+        yield return new FuzzSeed("cells-16", CreateCineonCells(bits: 16, width: 2, dataLength: 16));
+
+        // A user-defined section after the generic one, undefined ranges, and a text that starts with 0xFF
+        using var image = new Image<Rgb24>(3, 1, new Rgb24(1, 2, 3));
+        image.Metadata.CineonHeader = new CineonHeader { Label = "\u00FFlabel", FilmFormat = "ACADEMY", MinimumDataValues = [null, 1, 2], MaximumQuantities = [null, 1.5f, 2], BitsPerSample = 10 };
+        var data = Save(image, new CineonEncoder());
+        yield return new FuzzSeed("undefined-ranges", data);
+        var user = (byte[])data.Clone();
+        (user[14], user[18]) = (0, 4);
+        yield return new FuzzSeed("user-section", user);
+    }
+
+    /// <summary>Creates a big-endian file of one line of three channels with packing 5, from the stream of samples the encoder writes.</summary>
+    private static byte[] CreateCineonCells(int bits, int width, int dataLength)
+    {
+        using var image = new Image<Rgb24>(width, 1, new Rgb24(10, 20, 30));
+        var data = new byte[2048 + dataLength];
+        Save(image, new CineonEncoder { BitDepth = bits }).AsSpan(0, 2048).CopyTo(data);
+        data[681] = 5;
+        data.AsSpan(684, 4).Clear();
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(20), (uint)data.Length);
+        for (var i = 2048; i < data.Length; i++)
+        {
+            data[i] = (byte)i;
+        }
+
+        return data;
+    }
 
     private static IEnumerable<FuzzSeed> GetEmbeddedSeeds(string prefix)
     {

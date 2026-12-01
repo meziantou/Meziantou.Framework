@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.Tests.Codecs;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -113,6 +114,122 @@ public sealed class GifIdentifyTests
         Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, limited)).Kind);
     }
 
+    [Fact]
+    public void TheMemoryOfACommentDoesNotDependOnItsDataSubBlocks()
+    {
+        // GIF89a section 15: a data sub-block has 0 to 255 bytes, and a comment (section 24) has any number of them
+        const int Length = 1 << 18;
+        var large = CreateComment(Length, 255);
+        var small = CreateComment(Length, 1);
+        foreach (var data in new[] { large, small })
+        {
+            Assert.Equal(new string('x', Length), Assert.Single(Image.Identify(data).Metadata.TextEntries).Value);
+            Assert.Equal(new string('x', Length), Assert.Single(Image.Identify(data, FullScan).Metadata.TextEntries).Value);
+        }
+
+        Assert.InRange(MeasureAllocations(small), 0, MeasureAllocations(large) + (Length / 2));
+
+        // The comment is put together in memory of the operation, which its limit bounds and which is given back
+        foreach (var data in new[] { large, small })
+        {
+            var limits = new ImageResourceLimits { MaxLiveAllocationBytes = 65_536 };
+            foreach (var mode in Enum.GetValues<ImageIdentifyMode>())
+            {
+                var limited = new ImageIdentifyOptions { Mode = mode, Configuration = new ImageConfiguration { Limits = limits } };
+                Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, limited)).Kind);
+            }
+
+            Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = limits } })).Kind);
+
+            // The metadata limit counts the bytes of the comment, whatever its sub-blocks
+            foreach (var (limit, accepted) in new[] { (Length, true), (Length - 1, false) })
+            {
+                var allocator = new OutstandingAllocator();
+                var options = new ImageIdentifyOptions { Configuration = new ImageConfiguration { BufferAllocator = allocator, Limits = new ImageResourceLimits { MaxMetadataBytes = limit } } };
+                if (accepted)
+                {
+                    Assert.Equal(new string('x', Length), Assert.Single(Image.Identify(data, options).Metadata.TextEntries).Value);
+                }
+                else
+                {
+                    Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, options)).Kind);
+                }
+
+                Assert.True(allocator.Rented >= Length / 2);
+                Assert.Equal(0, allocator.Outstanding);
+            }
+        }
+
+        static byte[] CreateComment(int length, int blockSize)
+        {
+            var blocks = new List<byte> { 0x21, 0xFE };
+            for (var remaining = length; remaining > 0; remaining -= blockSize)
+            {
+                var count = Math.Min(remaining, blockSize);
+                blocks.Add((byte)count);
+                blocks.AddRange(Enumerable.Repeat((byte)'x', count));
+            }
+
+            blocks.Add(0);
+            return new SyntheticImages.GifBuilder().Header(1, 1).Raw([.. blocks]).Image(0, 0, 1, 1).Trailer().ToArray();
+        }
+
+        static long MeasureAllocations(byte[] data)
+        {
+            _ = Image.Identify(data);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = Image.Identify(data);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public void ConsecutiveCommentsAndProfilesKeepTheirOwnBytes()
+    {
+        var data = new SyntheticImages.GifBuilder().Header(1, 1)
+            .Comment(new string('a', 300))
+            .Comment("")
+            .Comment("é")
+            .Raw([0x21, 0xFF, 11, .. "ICCRGBG1012"u8, 0])
+            .Comment("b")
+            .Image(0, 0, 1, 1).Trailer().ToArray();
+        Assert.Equal([new string('a', 300), "", "é", "b"], Image.Identify(data).Metadata.TextEntries.Select(entry => entry.Value));
+        Assert.Null(Image.Identify(data).Metadata.IccProfile);
+    }
+
+    public static TheoryData<byte, uint, uint> PixelAspectRatioBytes => new()
+    {
+        // GIF89a section 18: the width of a pixel divided by its height is (value + 15) / 64
+        { 1, 1, 4 },
+        { 2, 17, 64 },
+        { 49, 1, 1 },
+        { 53, 17, 16 },
+        { 113, 2, 1 },
+        { 241, 4, 1 },
+        { 255, 135, 32 },
+    };
+
+    [Theory]
+    [MemberData(nameof(PixelAspectRatioBytes))]
+    public void ThePixelAspectRatioOfTheLogicalScreenIsRead(byte value, uint horizontal, uint vertical)
+    {
+        var data = new SyntheticImages.GifBuilder().Header(2, 2).Image(0, 0, 2, 2).Trailer().ToArray();
+        Assert.Null(Image.Identify(data).Metadata.PixelAspectRatio);
+        data[12] = value;
+        var expected = new PixelAspectRatio(horizontal, vertical);
+        Assert.Equal(expected, Image.Identify(data).Metadata.PixelAspectRatio);
+        Assert.Equal(expected, Image.Identify(data, FullScan).Metadata.PixelAspectRatio);
+        using (var image = Image.Load(data))
+        {
+            Assert.Equal(expected, image.Metadata.PixelAspectRatio);
+        }
+
+        using var reader = Image.OpenReader<Rgba32>(new MemoryStream(data));
+        Assert.Equal(expected, reader.Info.Metadata.PixelAspectRatio);
+        using var frame = reader.ReadFrame();
+        Assert.Equal(expected, frame?.Metadata.PixelAspectRatio);
+    }
+
     public static TheoryData<string, byte[]> InvalidHeaders => new()
     {
         { "empty logical screen", new SyntheticImages.GifBuilder().Header(0, 2).Image(0, 0, 1, 1).Trailer().ToArray() },
@@ -196,5 +313,21 @@ public sealed class GifIdentifyTests
     {
         var data = new SyntheticImages.GifBuilder().Header(2, 2, version: "87a", globalColorTable: false).Image(0, 0, 2, 2).Trailer().ToArray();
         Assert.Equal(1, Image.Identify(data, FullScan).FrameCount);
+    }
+
+    private sealed class OutstandingAllocator : ImageBufferAllocator
+    {
+        public long Rented { get; private set; }
+
+        public long Outstanding { get; private set; }
+
+        public override byte[] Rent(int length)
+        {
+            Rented += length;
+            Outstanding += length;
+            return new byte[length];
+        }
+
+        public override void Return(byte[] buffer) => Outstanding -= buffer.Length;
     }
 }

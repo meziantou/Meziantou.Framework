@@ -785,8 +785,8 @@ header (65,536 bytes) rejects.
 | BMP errors | invalid: zero width/height, two planes, bit count 7, undefined compression, pixel offset inside the header, truncated header and pixel data, palette index out of range, overlapping/non-contiguous/zero masks; run-length: `BI_RLE8` with top-down rows or 4 bits per pixel, a run past the end of its row, a delta outside the canvas, data after the last row, a missing end-of-bitmap marker, a palette index out of range; OS/2: `BITMAPCOREHEADER` with 16 bits per pixel or a pixel offset that leaves no palette entry; unsupported: OS/2 Huffman 1D, `BI_PNG`, 2 bits per pixel, a 10-bit channel mask; limits: width, frame pixels |
 | TGA | uncompressed 24-bit bottom-left and top-left, 32-bit with and without declared alpha bits, 32-bit right-to-left, 16-bit 1-5-5-5 and 15-bit, 8-bit grayscale, 16-bit grayscale with eight declared alpha bits (gray and alpha) and with none (the attribute byte is discarded), color maps with a first-entry offset (24-bit entries) and with 32-bit RGBA entries, 16-bit little-endian color-map indexes on both sides of 255 (300 entries from index 250), run-length true color with runs of 7/130/20/30 crossing scan lines (128-pixel packets) and raw packets, run-length grayscale, run-length 16-bit grayscale with alpha and run-length color-mapped data with 16-bit indexes (two-byte pixels in packets), an 11-byte identification field with a footer, a file whose extension area (attributes type 3) and footer follow the raster, a file with a developer area between the raster and the extension area, FFmpeg-encoded run-length files |
 | TGA errors | invalid: a packet past the last pixel, a truncated packet, truncated pixel data, a color-map index below the first stored entry, a 16-bit color-map index one past the last stored entry, a footer that locates the extension area over the footer, an extension area too short for its attributes type; unsupported: premultiplied alpha (attributes type 4); limits: width, encoded bytes |
-| Netpbm | binary PBM with padding bits and a header comment, the same pixels as plain PBM, binary PGM 8-bit (with a comment) and 16-bit, plain PGM with `MAXVAL` 15, binary PPM 8-bit and 16-bit, plain PPM with `MAXVAL` 1000, PAM `RGB_ALPHA` 8-bit and 16-bit, PAM `GRAYSCALE_ALPHA`, PAM `BLACKANDWHITE`, FFmpeg-encoded PPM and PAM files |
-| Netpbm errors | invalid: zero width, `MAXVAL` 0 and 65536, a plain sample above `MAXVAL`, a truncated raster, a 70,000-byte comment (the bounded header), a comment interrupting the last header token, the digit 2 in a plain PBM raster, a PAM header without `ENDHDR`, duplicated `WIDTH`, a `DEPTH` contradicting the tuple type, an undefined PAM keyword; unsupported: `TUPLTYPE CMYK`; limits: width, total pixels |
+| Netpbm | binary PBM with padding bits and a header comment, the same pixels as plain PBM, binary PGM 8-bit (with a comment, and with a comment right after `MAXVAL`) and 16-bit, plain PGM with `MAXVAL` 15, binary PPM 8-bit and 16-bit, plain PPM with `MAXVAL` 1000, PAM `RGB_ALPHA` 8-bit and 16-bit, PAM `GRAYSCALE_ALPHA`, PAM `BLACKANDWHITE`, FFmpeg-encoded PPM and PAM files |
+| Netpbm errors | invalid: zero width, `MAXVAL` 0 and 65536, a plain sample above `MAXVAL`, a truncated raster, a 70,000-byte comment (the bounded header), the digit 2 in a plain PBM raster, a PAM header without `ENDHDR`, duplicated `WIDTH`, a `DEPTH` contradicting the tuple type, an undefined PAM keyword; unsupported: `TUPLTYPE CMYK`; limits: width, total pixels |
 | WebP errors | invalid: RIFF/chunk sizes past the data, `VP8X` canvas mismatch, extended file without image, VP8L bad signature/version/corrupt prefix code/truncation, VP8 bad start code/first partition overflow/truncated partition, `ALPH` bad compression method, `ANIM` missing, frame outside the canvas, truncated animation; unsupported: a VP8 interframe; limits: width, frame pixels, metadata bytes, animation frames and total pixels |
 | Metadata | `png/metadata-rgb8-profiles`: RGB ICC profile (`iCCP`), `pHYs` 3780x2835 per meter, big-endian EXIF (orientation 8, Software, Exif IFD pixel dimensions, IFD1 thumbnail placeholder), XMP `iTXt`, `tEXt`/`zTXt`/international `iTXt`, a `tEXt` after `IDAT`; `png/metadata-gray8-icc`: gray ICC profile, aspect-ratio-only `pHYs`, little-endian EXIF orientation 3. The ICC profiles are small hand-built ICC v4.3 test profiles (CC0, never applied) |
 | APNG errors | Header defects: `acTL` with zero frames or `num_plays` 2^31, partial default-image `fcTL`, `dispose_op` 3, `fdAT` before `IDAT`; structure defects: sequence gap, region outside the canvas, fewer/more frames than declared, `fcTL` without data, `blend_op` 2, `fdAT` shorter than its sequence number; frame datastream defects (`fdAT` zlib truncated, one extra scanline); limits: `MaxFrames` counting the poster, `MaxTotalPixels` counting full-canvas displayed frames (decode-only) |
@@ -851,7 +851,7 @@ follows it, so keep both headings unique in this file.
 | jp2 | 95 | 17 | 10 | 5 |
 | jxl | 54 | 7 | 4 | 6 |
 | png | 109 | 31 | 1 | 6 |
-| pnm | 15 | 12 | 1 | 2 |
+| pnm | 16 | 11 | 1 | 2 |
 | psd | 40 | 24 | 7 | 4 |
 | qoi | 9 | 12 | 0 | 4 |
 | tga | 23 | 7 | 1 | 2 |
@@ -1095,24 +1095,24 @@ follows it, so keep both headings unique in this file.
 | Netpbm plain PGM (`P2`) | `pnm.magic=P2` | 1 | 0 | 0 | 0 |
 | Netpbm plain PPM (`P3`) | `pnm.magic=P3` | 1 | 0 | 0 | 0 |
 | Netpbm binary PBM (`P4`) | `pnm.magic=P4` | 1 | 0 | 0 | 1 |
-| Netpbm binary PGM (`P5`) | `pnm.magic=P5` | 3 | 0 | 0 | 0 |
+| Netpbm binary PGM (`P5`) | `pnm.magic=P5` | 4 | 0 | 0 | 0 |
 | Netpbm binary PPM (`P6`) | `pnm.magic=P6` | 3 | 0 | 0 | 1 |
 | Netpbm PAM (`P7`) | `pnm.magic=P7` | 5 | 0 | 0 | 0 |
 | Netpbm plain (ASCII) raster | `pnm.raster=plain` | 3 | 0 | 0 | 0 |
-| Netpbm binary raster | `pnm.raster=binary` | 12 | 0 | 0 | 2 |
+| Netpbm binary raster | `pnm.raster=binary` | 13 | 0 | 0 | 2 |
 | Netpbm `BLACKANDWHITE` tuple | `pnm.tuple=BLACKANDWHITE` | 3 | 0 | 0 | 1 |
-| Netpbm `GRAYSCALE` tuple | `pnm.tuple=GRAYSCALE` | 4 | 0 | 0 | 0 |
+| Netpbm `GRAYSCALE` tuple | `pnm.tuple=GRAYSCALE` | 5 | 0 | 0 | 0 |
 | Netpbm `RGB` tuple | `pnm.tuple=RGB` | 4 | 0 | 0 | 1 |
 | Netpbm `GRAYSCALE_ALPHA` tuple | `pnm.tuple=GRAYSCALE_ALPHA` | 1 | 0 | 0 | 0 |
 | Netpbm `RGB_ALPHA` tuple | `pnm.tuple=RGB_ALPHA` | 3 | 0 | 0 | 0 |
 | Netpbm `MAXVAL` 1 | `pnm.maxval=1` | 3 | 0 | 0 | 1 |
-| Netpbm `MAXVAL` 255 (8-bit samples) | `pnm.maxval=255` | 7 | 0 | 0 | 1 |
+| Netpbm `MAXVAL` 255 (8-bit samples) | `pnm.maxval=255` | 8 | 0 | 0 | 1 |
 | Netpbm `MAXVAL` 65535 (16-bit samples) | `pnm.maxval=65535` | 3 | 0 | 0 | 0 |
 | Netpbm `MAXVAL` needing normalization | `pnm.maxval.normalized` | 2 | 0 | 0 | 0 |
-| Netpbm header comments | `pnm.comments` | 4 | 0 | 0 | 1 |
+| Netpbm header comments | `pnm.comments` | 5 | 0 | 0 | 1 |
 | Netpbm PBM row padding bits | `pnm.pbm.rowPadding` | 2 | 0 | 0 | 1 |
 | Netpbm bytes after the first image (not read) | `pnm.trailingData` | 3 | 0 | 0 | 0 |
-| Netpbm odd width | `pnm.width=odd` | 15 | 0 | 0 | 2 |
+| Netpbm odd width | `pnm.width=odd` | 16 | 0 | 0 | 2 |
 | Netpbm unsupported PAM tuple type (rejected) | `pnm.unsupported=tuple-type` | 0 | 0 | 1 | 0 |
 | AVIF 8-bit samples | `avif.bitDepth=8` | 135 | 0 | 0 | 0 |
 | AVIF 10-bit samples | `avif.bitDepth=10` | 30 | 0 | 0 | 0 |

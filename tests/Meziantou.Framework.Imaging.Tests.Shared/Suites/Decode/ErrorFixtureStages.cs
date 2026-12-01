@@ -247,7 +247,6 @@ internal static class ErrorFixtureStages
         "limit/tga/width-over-limit",
 
         // PNM: the magic number and the header tokens or PAM header lines up to ENDHDR
-        "invalid/pnm/comment-in-token",
         "invalid/pnm/header-too-long",
         "invalid/pnm/maxval-65536",
         "invalid/pnm/maxval-zero",

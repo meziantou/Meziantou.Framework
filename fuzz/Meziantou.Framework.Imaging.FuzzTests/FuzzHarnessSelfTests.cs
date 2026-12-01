@@ -58,7 +58,7 @@ public sealed class FuzzHarnessSelfTests
     {
         // No encoder writes old-style JPEG: the builder seeds must decode, so that their mutations reach the decoder
         var seeds = FuzzSeeds.Get("tiff").Where(seed => seed.Id.StartsWith("tiff/builder-ojpeg", StringComparison.Ordinal)).ToList();
-        Assert.HasCount(5, seeds);
+        Assert.HasCount(6, seeds);
         foreach (var seed in seeds)
         {
             using var image = Image.Load(seed.Data, cancellationToken: TestContext.Current.CancellationToken);

@@ -5,7 +5,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <summary>
 /// The functional notations of CSS Color Module Level 4 (sections 5 to 9): <c>rgb()</c>, <c>rgba()</c>, <c>hsl()</c>,
 /// <c>hsla()</c>, <c>hwb()</c>, <c>lab()</c>, <c>lch()</c>, <c>oklab()</c> and <c>oklch()</c>, in the modern syntax
-/// (components separated by white space, an optional <c>/ alpha</c>, <c>none</c>) and, for <c>rgb()</c> and
+/// (components separated by white space, which is optional where they can be told apart without it, an optional
+/// <c>/ alpha</c>, <c>none</c>) and, for <c>rgb()</c> and
 /// <c>hsl()</c>, the legacy syntax (components separated by commas).
 /// </summary>
 /// <remarks>
@@ -287,7 +288,7 @@ internal static class CssColorSyntax
 
             if (char.IsAsciiLetter(c))
             {
-                var length = CountLetters(text[index..]);
+                var length = CountIdentifier(text[index..]);
                 if (!text.Slice(index, length).Equals("none", StringComparison.OrdinalIgnoreCase))
                     return false;
 
@@ -310,7 +311,7 @@ internal static class CssColorSyntax
             if (index < text.Length && char.IsAsciiLetter(text[index]))
             {
                 // CSS Values 4 section 7.1: deg, grad (400 per turn), rad and turn
-                var length = CountLetters(text[index..]);
+                var length = CountIdentifier(text[index..]);
                 var unit = text.Slice(index, length);
                 double degrees;
                 double fullTurn;
@@ -407,10 +408,12 @@ internal static class CssColorSyntax
         return index;
     }
 
-    private static int CountLetters(ReadOnlySpan<char> text)
+    // CSS Syntax 3 section 4.3.11: an identifier holds digits and hyphens too, so 'none30' and 'deg50' are not a keyword or
+    // a unit followed by a number
+    private static int CountIdentifier(ReadOnlySpan<char> text)
     {
         var index = 0;
-        while (index < text.Length && char.IsAsciiLetter(text[index]))
+        while (index < text.Length && (char.IsAsciiLetterOrDigit(text[index]) || text[index] is '-' or '_' or '\\' or >= '\u0080'))
         {
             index++;
         }

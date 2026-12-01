@@ -4,7 +4,7 @@ using Meziantou.Framework.Fuzzing;
 namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
-/// The Radiance HDR, PSD, DNG, DDS, DPX, Cineon and KTX 2.0 codecs of <c>Meziantou.Framework.Imaging</c> (and the
+/// The Radiance HDR, PSD, DNG, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs of <c>Meziantou.Framework.Imaging</c> (and the
 /// decoders of the BC1 to BC7 blocks, and the encoders of the BCn, ETC2, EAC and ASTC blocks), the OpenEXR encoder (its
 /// tiles, levels and compressions), the image data of PNG files (inflation and
 /// reconstruction), the lossy compression of its GIF encoder, the separate planes of its TIFF encoder, the structure of the outputs of its JPEG 2000 encoder, and its processing
@@ -43,6 +43,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-dds-blocks", DdsBlockTarget) { Seeds = GetDdsBlockSeeds, Dictionary = Tokens },
         new("imaging-dpx", DpxTarget) { Seeds = GetDpxSeeds, Dictionary = DpxTokens },
         new("imaging-cineon", CineonTarget) { Seeds = GetCineonSeeds, Dictionary = DpxTokens },
+        new("imaging-pnm", PnmTarget) { Seeds = GetPnmSeeds, Dictionary = PnmTokens },
         new("imaging-ktx2", Ktx2Target) { Seeds = GetKtx2Seeds, Dictionary = Ktx2Tokens },
         new("imaging-psd-encoder", PsdEncoderTarget) { Seeds = GetPsdEncoderSeeds, Dictionary = Tokens },
         new("imaging-dng-encoder", DngEncoderTarget) { Seeds = GetDngEncoderSeeds, Dictionary = Tokens },
@@ -86,8 +87,12 @@ public static partial class ImagingFuzzTargets
         new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens },
         new("imaging-jxl-optimized-animation", JpegXlOptimizedAnimationTarget) { Seeds = GetJpegXlOptimizedAnimationSeeds, Dictionary = Tokens },
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
+        new("imaging-numeric-range", NumericRangeTarget) { Seeds = GetNumericRangeSeeds, Dictionary = Tokens },
         new("imaging-css-color", CssColorTarget) { Seeds = GetCssColorSeeds, Dictionary = CssColorTokens },
         new("imaging-exif-edit", ExifEditTarget) { Seeds = GetExifEditSeeds, Dictionary = ExifEditTokens },
+        new("imaging-metadata", MetadataTarget) { Seeds = GetMetadataSeeds, Dictionary = MetadataTokens },
+        new("imaging-language-tag", LanguageTagTarget) { Seeds = GetLanguageTagSeeds, Dictionary = LanguageTagTokens },
+        new("imaging-color-label", ColorLabelTarget) { Seeds = GetColorLabelSeeds, Dictionary = Tokens },
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
     ];

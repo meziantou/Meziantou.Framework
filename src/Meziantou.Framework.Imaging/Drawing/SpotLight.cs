@@ -99,7 +99,7 @@ public sealed class SpotLight : FilterLightSource
         var cone = double.NegativeInfinity;
         if (LimitingConeAngle is { } angle)
         {
-            DeterministicAngle.SinCos(Math.Abs(angle) / 180, out _, out cone);
+            DeterministicAngle.SinCos(StableMath.ToHalfTurns(Math.Abs(angle)), out _, out cone);
         }
 
         return new FilterLight

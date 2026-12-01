@@ -59,9 +59,6 @@ internal static class RadianceFormat
     /// <summary>The largest color of a pixel at or below which the encoder writes black, as Radiance writes it.</summary>
     public const double BlackThreshold = 1e-32;
 
-    /// <summary>The standard primaries of Radiance (<c>src/common/color.h</c>, as the file format documentation gives them): red, green, blue and white, x then y.</summary>
-    public static ReadOnlySpan<double> StandardPrimaries => [0.640, 0.330, 0.290, 0.600, 0.150, 0.060, 0.333, 0.333];
-
     /// <summary>The factors of the exponents: <c>2^(e - 136)</c>, and 0 for the exponent 0.</summary>
     private static readonly float[] ExponentScales = CreateExponentScales();
 

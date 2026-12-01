@@ -375,7 +375,7 @@
           ]
         },
         "pixelAspectRatio": {
-          "description": "Pixel aspect ratio of an AVIF input (ImageMetadata.PixelAspectRatio): the terms of the pasp box of its primary item, or of the sample entry of its track, as they are stored (not reduced); null or absent when the input has no such box, and for every other format.",
+          "description": "Pixel aspect ratio of an AVIF, DPX, PNG or GIF input (ImageMetadata.PixelAspectRatio): the terms of the pasp box of the primary item, or of the sample entry of the track, of an AVIF file, and those of the field of a DPX file, as they are stored (not reduced); the Y then the X density of the pHYs chunk of unit 0 of a PNG file; (value + 15)/64 in lowest terms for the byte of a GIF file. Null or absent when the input declares none, and for every other format.",
           "oneOf": [
             { "type": "null" },
             {

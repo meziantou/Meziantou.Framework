@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// (its next directory) is not part of a DNG file ("SubIFD chains are not supported"): it is not read.
 /// </para>
 /// </remarks>
-internal sealed class DngDocument
+internal sealed class DngDocument : IDisposable
 {
     private DngDocument(TiffHeader header, TiffDirectory ifd0, byte[] version, byte[] backwardVersion, List<DngDirectory> directories)
     {
@@ -91,13 +91,22 @@ internal sealed class DngDocument
     {
         ArgumentNullException.ThrowIfNull(source);
         var header = TiffHeader.Read(source);
-        return Read(source, header, TiffDirectory.Read(source, header, header.FirstDirectoryOffset), context);
+        var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
+        try
+        {
+            return Read(source, header, ifd0, context);
+        }
+        catch
+        {
+            ifd0.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Reads the structure of a DNG file whose header and first directory are read.</summary>
     /// <param name="source">The input.</param>
     /// <param name="header">The TIFF header.</param>
-    /// <param name="ifd0">The first image file directory.</param>
+    /// <param name="ifd0">The first image file directory: the structure releases it with the other ones; the caller does when this method fails.</param>
     /// <param name="context">The operation context.</param>
     /// <returns>The structure.</returns>
     public static DngDocument Read(RandomAccessSource source, TiffHeader header, TiffDirectory ifd0, ImageCodecContext context)
@@ -120,11 +129,31 @@ internal sealed class DngDocument
             throw DngFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The DNG file requires a reader of version {DngFormat.FormatVersion(backward)} (DNGBackwardVersion); this reader implements version {DngFormat.FormatVersion(DngFormat.SupportedVersion)}."), "DNGBackwardVersion: " + DngFormat.FormatVersion(backward));
 
         var directories = new List<DngDirectory>();
-        var visited = new HashSet<ulong> { header.FirstDirectoryOffset };
-        Walk(source, header, ifd0, parent: -1, directories, visited, context);
-        return new DngDocument(header, ifd0, version, backward, directories);
+        try
+        {
+            var visited = new HashSet<ulong> { header.FirstDirectoryOffset };
+            Walk(source, header, ifd0, parent: -1, directories, visited, context);
+            return new DngDocument(header, ifd0, version, backward, directories);
+        }
+        catch
+        {
+            DisposeDirectories(directories);
+            throw;
+        }
     }
 
+    /// <summary>Releases the directories, IFD 0 included.</summary>
+    public void Dispose() => DisposeDirectories(Directories);
+
+    private static void DisposeDirectories(IEnumerable<DngDirectory> directories)
+    {
+        foreach (var directory in directories)
+        {
+            directory.Directory.Dispose();
+        }
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The document owns the directories; the one of a failed walk is disposed.")]
     private static void Walk(RandomAccessSource source, TiffHeader header, TiffDirectory directory, int parent, List<DngDirectory> directories, HashSet<ulong> visited, ImageCodecContext context)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
@@ -144,7 +173,16 @@ internal sealed class DngDocument
             if (directories.Count >= DngFormat.MaxDirectories)
                 throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The SubIFD tree of the DNG file has more than {DngFormat.MaxDirectories} image file directories."));
 
-            Walk(source, header, TiffDirectory.Read(source, header, offset), index, directories, visited, context);
+            var child = TiffDirectory.Read(source, header, offset);
+            try
+            {
+                Walk(source, header, child, index, directories, visited, context);
+            }
+            catch
+            {
+                child.Dispose();
+                throw;
+            }
         }
     }
 }

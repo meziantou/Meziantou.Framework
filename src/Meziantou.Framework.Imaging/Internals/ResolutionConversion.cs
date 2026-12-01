@@ -10,7 +10,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Decoding computes <c>dpi = pixelsPerMeter * 0.0254</c> (or <c>dotsPerCentimeter * 2.54</c>) in IEEE double precision,
 /// so the same encoded value always yields the same <see cref="ImageResolution"/>. Encoding rounds to the nearest integer
 /// unit (ties away from zero), which reproduces the original encoded value for every decoded resolution.
-/// Aspect-ratio-only fields (PNG unit 0, JFIF units 0) are not physical resolutions and decode to <see langword="null"/>.
+/// Aspect-ratio-only fields (PNG unit 0, JFIF units 0) are not physical resolutions and decode to <see langword="null"/>;
+/// the fields of PNG are a <see cref="PixelAspectRatio"/> (<see cref="FromPngPhysAspectRatio"/>).
 /// </remarks>
 internal static class ResolutionConversion
 {
@@ -41,6 +42,38 @@ internal static class ResolutionConversion
     {
         ArgumentNullException.ThrowIfNull(resolution);
         return (ToInteger(resolution.HorizontalDpi / MetersPerInch, MaxPngInteger, ImageFormat.Png), ToInteger(resolution.VerticalDpi / MetersPerInch, MaxPngInteger, ImageFormat.Png));
+    }
+
+    /// <summary>
+    /// Converts a PNG <c>pHYs</c> chunk without unit to a pixel aspect ratio. The chunk stores a number of pixels per unit
+    /// along each axis, so the width of a pixel is to its height as the Y density is to the X density.
+    /// </summary>
+    /// <param name="x">Pixels per unit, X axis.</param>
+    /// <param name="y">Pixels per unit, Y axis.</param>
+    /// <param name="unit">The unit specifier: 1 is the meter, 0 is unknown (aspect ratio only).</param>
+    /// <returns>The ratio, or <see langword="null"/> for a physical resolution, zero, or unknown-unit values.</returns>
+    public static PixelAspectRatio? FromPngPhysAspectRatio(uint x, uint y, byte unit)
+        => unit == 0 && x != 0 && y != 0 ? new PixelAspectRatio(horizontalSpacing: y, verticalSpacing: x) : null;
+
+    /// <summary>Converts a pixel aspect ratio to PNG <c>pHYs</c> densities (unit 0), in lowest terms when a term exceeds 2^31 - 1.</summary>
+    /// <param name="ratio">The ratio.</param>
+    /// <returns>The pixels per unit on each axis, or <see langword="null"/> when a term does not fit the fields.</returns>
+    public static (uint X, uint Y)? ToPngPhys(PixelAspectRatio ratio)
+    {
+        ArgumentNullException.ThrowIfNull(ratio);
+        var (x, y) = (ratio.VerticalSpacing, ratio.HorizontalSpacing);
+        if (Math.Max(x, y) > MaxPngInteger)
+        {
+            var (divisor, rest) = (x, y);
+            while (rest != 0)
+            {
+                (divisor, rest) = (rest, divisor % rest);
+            }
+
+            (x, y) = (x / divisor, y / divisor);
+        }
+
+        return Math.Max(x, y) <= MaxPngInteger ? (x, y) : null;
     }
 
     /// <summary>Converts the BMP <c>biXPelsPerMeter</c>/<c>biYPelsPerMeter</c> fields to a resolution.</summary>

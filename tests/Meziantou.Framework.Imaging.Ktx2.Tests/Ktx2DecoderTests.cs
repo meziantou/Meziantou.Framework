@@ -653,6 +653,65 @@ public sealed class Ktx2DecoderTests
     public void MalformedOrientationsAreInvalid(string orientation)
         => Assert.Throws<InvalidImageContentException>(() => Image.Load(Rgba8(3, 2, Pixels).AddString("KTXorientation", orientation).Build()));
 
+    [Theory]
+    [InlineData(106, 96, null, PixelFormat.RgbaFloat, ImageColorModel.Rgb, false)] // R32G32B32_SFLOAT
+    [InlineData(106, 96, "rgb1", PixelFormat.RgbaFloat, ImageColorModel.Rgb, false)]
+    [InlineData(106, 96, "rgb0", PixelFormat.RgbaFloat, ImageColorModel.Rgba, true)]
+    [InlineData(106, 96, "rgbr", PixelFormat.RgbaFloat, ImageColorModel.Rgba, true)]
+    [InlineData(106, 96, "rrr1", PixelFormat.GrayFloat, ImageColorModel.Grayscale, false)]
+    [InlineData(106, 96, "rrrg", PixelFormat.LaFloat, ImageColorModel.GrayscaleAlpha, true)]
+    [InlineData(103, 64, null, PixelFormat.RgbaFloat, ImageColorModel.Rgb, false)] // R32G32_SFLOAT
+    [InlineData(100, 32, null, PixelFormat.RgbaFloat, ImageColorModel.Rgb, false)] // R32_SFLOAT
+    [InlineData(109, 128, null, PixelFormat.RgbaFloat, ImageColorModel.Rgba, true)] // R32G32B32A32_SFLOAT
+    [InlineData(109, 128, "rgb1", PixelFormat.RgbaFloat, ImageColorModel.Rgb, false)]
+    [InlineData(90, 48, null, PixelFormat.RgbaHalf, ImageColorModel.Rgb, false)] // R16G16B16_SFLOAT
+    [InlineData(97, 64, null, PixelFormat.RgbaHalf, ImageColorModel.Rgba, true)] // R16G16B16A16_SFLOAT
+    [InlineData(143, 128, null, PixelFormat.RgbaHalf, ImageColorModel.Rgb, false)] // BC6H_UFLOAT_BLOCK
+    [InlineData(144, 128, null, PixelFormat.RgbaHalf, ImageColorModel.Rgb, false)] // BC6H_SFLOAT_BLOCK
+    public void FloatingPointFormatsReportTheChannelsOfTheTexture(int vkFormat, int bitsPerBlock, string? swizzle, PixelFormat pixelFormat, ImageColorModel colorModel, bool mayHaveTransparency)
+    {
+        // Vulkan, "Identification of Formats": R32G32B32_SFLOAT and the BC6H formats have three components, and a component
+        // the format lacks is 1 for alpha: their pixels are always opaque, whatever the pixel format they decode to
+        var isBc6H = vkFormat is 143 or 144;
+        var bits = vkFormat is 90 or 97 ? 16 : 32;
+        var one = BitConverter.SingleToUInt32Bits(1);
+        var minusOne = BitConverter.SingleToUInt32Bits(-1);
+        (int, int, int, uint, uint)[] samples = isBc6H
+            ? [vkFormat == 143 ? (0x80, 0, 128, 0, one) : (0xC0, 0, 128, minusOne, one)]
+            : [.. Enumerable.Range(0, bitsPerBlock / bits).Select(i => ((i == 3 ? 15 : i) | 0xC0, i * bits, bits, minusOne, one))];
+        var builder = new Ktx2FileBuilder
+        {
+            VkFormat = (uint)vkFormat,
+            TypeSize = isBc6H ? 1u : (uint)bits / 8,
+            PixelWidth = isBc6H ? 4u : 1u,
+            PixelHeight = isBc6H ? 4u : 1u,
+            BlockSize = bitsPerBlock / 8,
+            Dfd = Ktx2FileBuilder.BasicDfd(isBc6H ? 133 : 1, 1, 1, 0, isBc6H ? (4, 4) : (1, 1), [bitsPerBlock / 8], samples),
+        };
+        builder.Levels.Add(new byte[bitsPerBlock / 8]);
+        if (swizzle is not null)
+        {
+            builder.AddString("KTXswizzle", swizzle);
+        }
+
+        var data = builder.Build();
+        var info = Image.Identify(data);
+        Assert.Equal(pixelFormat, info.PixelFormat);
+        Assert.Equal(colorModel, info.ColorModel);
+        Assert.Equal(mayHaveTransparency, info.MayHaveTransparency);
+        Assert.Equal(bits == 16 || isBc6H ? 16 : 32, info.BitsPerComponent);
+        using var collection = ImageCollection.Load(data);
+        Assert.Equal(colorModel, collection[0].ColorModel);
+        Assert.Equal(mayHaveTransparency, collection[0].MayHaveTransparency);
+        using var image = Image.Load(data);
+        Assert.Equal(pixelFormat, image.PixelFormat);
+        if (!mayHaveTransparency)
+        {
+            using var floats = image.CloneAs<RgbaFloat>();
+            Assert.Equal(1f, floats.Frames[0][0, 0].A);
+        }
+    }
+
     [Fact]
     public void AnimationsAreTheLayersOfTheBaseLevel()
     {

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -290,6 +291,75 @@ public sealed class QuantizeTests
         backward.Add(first, Ct);
 
         Assert.Equal(forward.Build(32).Colors.ToArray(), backward.Build(32).Colors.ToArray());
+    }
+
+    [Fact]
+    public void PaletteBuilder_CannotBeUsedAfterAFrameCountedInPart()
+    {
+        // The first row is counted before the second one is rejected
+        using var bad = new Image<RgbaFloat>(1, 2);
+        bad.Frames[0][0, 0] = new RgbaFloat(1, 0, 0, 1);
+        bad.Frames[0][0, 1] = new RgbaFloat(2, 0, 0, 1);
+        using var good = CreateImage(1, 1, (_, _) => new Rgba32(0, 0, 255));
+        using (var builder = new PaletteBuilder())
+        {
+            Assert.Throws<UnsupportedImageFeatureException>(() => builder.Add(bad, Ct));
+            Assert.Throws<InvalidOperationException>(() => builder.Add(good, Ct));
+            Assert.Throws<InvalidOperationException>(() => builder.Build());
+        }
+
+        // Nothing was counted: the builder is unchanged
+        bad.Frames[0][0, 0] = new RgbaFloat(2, 0, 0, 1);
+        using (var builder = new PaletteBuilder())
+        {
+            Assert.Throws<UnsupportedImageFeatureException>(() => builder.Add(bad, Ct));
+            builder.Add(good, Ct);
+            Assert.Equal([new Rgba32(0, 0, 255)], builder.Build().Colors.ToArray());
+        }
+    }
+
+    [Fact]
+    public void PaletteBuilder_CannotBeUsedAfterAnImageCountedInPart()
+    {
+        // The first frame is counted before the second one is rejected
+        using var image = new Image<RgbaFloat>(1, 1);
+        image.Frames[0][0, 0] = new RgbaFloat(1, 0, 0, 1);
+        image.AppendFrame();
+        image.Frames[1][0, 0] = new RgbaFloat(0, 2, 0, 1);
+        using var builder = new PaletteBuilder();
+        Assert.Throws<UnsupportedImageFeatureException>(() => builder.Add(image, Ct));
+        Assert.Throws<InvalidOperationException>(() => builder.Add(image.Frames[0], Ct));
+        Assert.Throws<InvalidOperationException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void Quantizer_CountsLongRunsWithoutOverflow()
+    {
+        // The exact set overflows first, then one run of a color whose samples times its length exceed an int: the same
+        // colors in two runs give the same palette
+        const int Length = 8_500_000;
+        var keys = new int[Length];
+        Array.Fill(keys, 0xFF0000);
+        for (var i = 0; i < 257; i++)
+        {
+            keys[i] = ((i / 256) << 16) | ((i % 256) << 8) | 1;
+        }
+
+        var scope = AllocationScope.Create(null, nameof(Quantizer_CountsLongRunsWithoutOverflow));
+        Assert.Equal(Build(Length), Build(Length / 2));
+
+        int[] Build(int rowLength)
+        {
+            using var quantizer = new PaletteQuantizer(scope, translucent: true);
+            quantizer.Begin(256);
+            for (var start = 0; start < Length; start += rowLength)
+            {
+                quantizer.Add(keys.AsSpan(start, Math.Min(rowLength, Length - start)));
+            }
+
+            quantizer.BuildPalette(2, includeTransparent: true);
+            return quantizer.Palette.ToArray();
+        }
     }
 
     [Fact]

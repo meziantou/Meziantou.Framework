@@ -46,9 +46,8 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
     private State _state;
     private BlockKind _block;
     private int _subBlockIndex;
-    private List<byte[]>? _comment;
-    private PooledBuffer? _profile;
-    private int _profileLength;
+    private PooledBuffer? _payload;
+    private int _payloadLength;
     private bool _loopExtensionPending;
     private GifGraphicControl? _pendingControl;
     private bool _headerReported;
@@ -297,8 +296,8 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
     {
         if (disposing)
         {
-            _profile?.Dispose();
-            _profile = null;
+            _payload?.Dispose();
+            _payload = null;
         }
 
         base.Dispose(disposing);
@@ -320,6 +319,7 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
         Width = width;
         Height = height;
         BackgroundColorIndex = header[11];
+        _metadata.Metadata.PixelAspectRatio = GifPixelAspectRatio.Decode(header[12]);
         _context.Limits.EnsureCanvasWithinLimits(Width, Height);
         var packed = header[10];
         if ((packed & 0x80) != 0)
@@ -337,6 +337,7 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
     private void StartExtension(byte label)
     {
         _subBlockIndex = 0;
+        _payloadLength = 0;
         _block = label switch
         {
             0xF9 => BlockKind.GraphicControl,
@@ -407,12 +408,12 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
                 if (data.Length != 4)
                     throw Invalid("The GIF Graphic Control Extension must have a 4-byte block.");
 
-                _pendingControl = new GifGraphicControl((data[0] >> 2) & 0x07, (data[0] & 0x01) != 0, BinaryPrimitives.ReadUInt16LittleEndian(data[1..]), data[3]);
+                _pendingControl = new GifGraphicControl((data[0] >> 2) & 0x07, (data[0] & 0x02) != 0, (data[0] & 0x01) != 0, BinaryPrimitives.ReadUInt16LittleEndian(data[1..]), data[3]);
                 break;
 
             case BlockKind.Comment:
                 _metadata.Charge(data.Length);
-                (_comment ??= []).Add(data.ToArray());
+                AppendPayload(data);
                 break;
 
             case BlockKind.Application when _subBlockIndex == 0:
@@ -425,12 +426,10 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
                 else if (data.SequenceEqual(XmpApplication))
                 {
                     _block = BlockKind.Xmp;
-                    _profileLength = 0;
                 }
                 else if (data.SequenceEqual(IccApplication))
                 {
                     _block = BlockKind.IccProfile;
-                    _profileLength = 0;
                 }
 
                 break;
@@ -438,13 +437,13 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
             case BlockKind.Xmp:
                 // The packet is stored as it is: the length bytes of the sub-blocks are bytes of the packet too
                 _metadata.Charge(data.Length + 1);
-                AppendProfile([(byte)data.Length]);
-                AppendProfile(data);
+                AppendPayload([(byte)data.Length]);
+                AppendPayload(data);
                 break;
 
             case BlockKind.IccProfile:
                 _metadata.Charge(data.Length);
-                AppendProfile(data);
+                AppendPayload(data);
                 break;
 
             case BlockKind.LoopApplication when _loopExtensionPending && data.Length >= 3 && data[0] == 1:
@@ -467,28 +466,18 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
                 throw Invalid("The GIF Graphic Control Extension has no data block.");
 
             case BlockKind.Comment:
-                if (_comment is not null)
-                {
-                    var bytes = Concatenate(_comment);
-                    _comment = null;
-                    _metadata.AddText(ImageTextEntry.CommentKeyword, Encoding.Latin1.GetString(bytes));
-                }
-                else
-                {
-                    _metadata.AddText(ImageTextEntry.CommentKeyword, "");
-                }
-
+                _metadata.AddText(ImageTextEntry.CommentKeyword, Encoding.Latin1.GetString(GetPayload()));
                 return true;
 
             case BlockKind.Xmp:
-                AdoptXmp(GetProfile());
+                AdoptXmp(GetPayload());
                 return true;
 
             case BlockKind.IccProfile:
                 // A GIF stores RGB colors: a profile of another color space cannot label them and is not adopted
-                if (_profileLength > 0)
+                if (_payloadLength > 0)
                 {
-                    _metadata.TryAdoptIccProfile(GetProfile().ToArray(), grayscaleSamples: false);
+                    _metadata.TryAdoptIccProfile(GetPayload().ToArray(), grayscaleSamples: false);
                 }
 
                 return true;
@@ -519,46 +508,33 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
     }
 
     /// <summary>
-    /// Appends bytes of an XMP or ICC application extension to a buffer of the allocation scope, which grows by doubling;
-    /// the metadata limit bounds its length, since every byte is charged before it is appended.
+    /// Appends bytes of a comment, or of an XMP or ICC application extension, to a buffer of the allocation scope, which
+    /// grows by doubling; the metadata limit bounds its length, since every byte is charged before it is appended.
     /// </summary>
-    private void AppendProfile(ReadOnlySpan<byte> data)
+    private void AppendPayload(ReadOnlySpan<byte> data)
     {
-        var required = (long)_profileLength + data.Length;
-        if (_profile is null || required > _profile.Length)
+        var required = (long)_payloadLength + data.Length;
+        if (_payload is null || required > _payload.Length)
         {
             if (required > CheckedSizes.MaxBufferLength)
                 throw new ImageResourceLimitException(ImageResourceLimitKind.LiveAllocationBytes, CheckedSizes.MaxBufferLength, required);
 
-            var grown = _context.Scope.Rent((int)Math.Min(CheckedSizes.MaxBufferLength, Math.Max(required, Math.Max(1024L, (_profile?.Length ?? 0) * 2L))), AllocationKind.DecoderState, clear: false);
-            if (_profile is not null)
+            var grown = _context.Scope.Rent((int)Math.Min(CheckedSizes.MaxBufferLength, Math.Max(required, Math.Max(1024L, (_payload?.Length ?? 0) * 2L))), AllocationKind.DecoderState, clear: false);
+            if (_payload is not null)
             {
-                _profile.Span[.._profileLength].CopyTo(grown.Span);
-                _profile.Dispose();
+                _payload.Span[.._payloadLength].CopyTo(grown.Span);
+                _payload.Dispose();
             }
 
-            _profile = grown;
+            _payload = grown;
         }
 
-        data.CopyTo(_profile.Span[_profileLength..]);
-        _profileLength = (int)required;
+        data.CopyTo(_payload.Span[_payloadLength..]);
+        _payloadLength = (int)required;
     }
 
     /// <summary>Gets the bytes of the extension that ended; they stay valid until the next extension starts.</summary>
-    private ReadOnlySpan<byte> GetProfile() => _profile is null ? [] : _profile.Span[.._profileLength];
-
-    private static byte[] Concatenate(List<byte[]> parts)
-    {
-        var bytes = new byte[parts.Sum(part => part.Length)];
-        var offset = 0;
-        foreach (var part in parts)
-        {
-            part.CopyTo(bytes, offset);
-            offset += part.Length;
-        }
-
-        return bytes;
-    }
+    private ReadOnlySpan<byte> GetPayload() => _payload is null ? [] : _payload.Span[.._payloadLength];
 
     private void OnTrailer()
     {

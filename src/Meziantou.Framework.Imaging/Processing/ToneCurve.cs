@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging;
 
 /// <summary>
@@ -207,13 +209,13 @@ public sealed class ToneCurve
             if (double.IsNaN(value))
                 return value;
 
-            var t = Math.Clamp((value - inputBlack) / (inputWhite - inputBlack), 0, 1);
+            var t = Math.Clamp(StableMath.GetFraction(value, inputBlack, inputWhite), 0, 1);
             if (exponent != 1)
             {
                 t = Math.Pow(t, exponent);
             }
 
-            return outputBlack + ((outputWhite - outputBlack) * t);
+            return StableMath.Lerp(outputBlack, outputWhite, t);
         }
     }
 
@@ -234,7 +236,7 @@ public sealed class ToneCurve
             var position = value * last;
             var index = Math.Min((int)position, last - 1);
             var fraction = position - index;
-            return values[index] + (fraction * (values[index + 1] - values[index]));
+            return StableMath.Lerp(values[index], values[index + 1], fraction);
         }
     }
 
@@ -247,6 +249,11 @@ public sealed class ToneCurve
         // The coefficients of each segment, from the cubic term: y = ((c0 s + c1) s + c2) s + y[k], s = v - x[k]
         private readonly double[] _coefficients;
 
+        // When these coefficients are out of range (points too close or too far apart): the slopes at both ends of each
+        // segment, times the width of the segment, and the scale of the ordinates
+        private readonly double[]? _normalizedSlopes;
+        private readonly double _normalizedScale = 1;
+
         public MonotoneCubicStage(double[] x, double[] y)
         {
             _x = x;
@@ -254,12 +261,28 @@ public sealed class ToneCurve
             var n = x.Length;
             var h = new double[n - 1];
             var m = new double[n - 1];
+            _coefficients = new double[3 * (n - 1)];
+            var scaleX = GetScale(x);
+            var scaleY = GetScale(y);
+            var isInRange = scaleX == 1 && scaleY == 1;
             for (var k = 0; k < n - 1; k++)
             {
                 h[k] = x[k + 1] - x[k];
                 m[k] = (y[k + 1] - y[k]) / h[k];
+                isInRange &= double.IsNormal(h[k] * h[k]) && (double.IsNormal(m[k]) || y[k + 1] == y[k]);
             }
 
+            if (!isInRange || !TrySetCoefficients(h, m))
+            {
+                _normalizedScale = scaleY;
+                _normalizedSlopes = GetNormalizedSlopes(x, y, scaleX, scaleY);
+            }
+        }
+
+        /// <summary>Computes the coefficients of the segments from their widths and slopes; returns <see langword="false"/> when one of them is out of range.</summary>
+        private bool TrySetCoefficients(double[] h, double[] m)
+        {
+            var n = h.Length + 1;
             var d = new double[n];
             if (n == 2)
             {
@@ -286,13 +309,21 @@ public sealed class ToneCurve
                 d[n - 1] = GetEndSlope(h[n - 2], h[n - 3], m[n - 2], m[n - 3]);
             }
 
-            _coefficients = new double[3 * (n - 1)];
             for (var k = 0; k < n - 1; k++)
             {
-                _coefficients[3 * k] = (d[k] + d[k + 1] - (2 * m[k])) / (h[k] * h[k]);
-                _coefficients[(3 * k) + 1] = ((3 * m[k]) - (2 * d[k]) - d[k + 1]) / h[k];
+                var cubic = d[k] + d[k + 1] - (2 * m[k]);
+                var quadratic = (3 * m[k]) - (2 * d[k]) - d[k + 1];
+                _coefficients[3 * k] = cubic / (h[k] * h[k]);
+                _coefficients[(3 * k) + 1] = quadratic / h[k];
                 _coefficients[(3 * k) + 2] = d[k];
+                if (!IsInRange(_coefficients[3 * k], cubic) || !IsInRange(_coefficients[(3 * k) + 1], quadratic) || !double.IsFinite(d[k]))
+                    return false;
             }
+
+            return true;
+
+            // A quotient that keeps the precision of its dividend
+            static bool IsInRange(double quotient, double dividend) => double.IsNormal(quotient) || dividend == 0;
         }
 
         public override double Evaluate(double value)
@@ -310,14 +341,110 @@ public sealed class ToneCurve
             // The segment whose start is the last point at or before the value
             var index = Array.BinarySearch(_x, value);
             var k = index >= 0 ? index : ~index - 1;
+            if (_normalizedSlopes is not null)
+                return index >= 0 ? _y[index] : EvaluateNormalized(_normalizedSlopes, k, value);
+
             var s = value - _x[k];
             return (((((_coefficients[3 * k] * s) + _coefficients[(3 * k) + 1]) * s) + _coefficients[(3 * k) + 2]) * s) + _y[k];
+        }
+
+        /// <summary>Evaluates a segment as a function of the position in it, from 0 to 1: the same curve, whose coefficients stay in range.</summary>
+        private double EvaluateNormalized(double[] slopes, int k, double value)
+        {
+            var t = StableMath.GetFraction(value, _x[k], _x[k + 1]);
+            var start = _y[k] * _normalizedScale;
+            var difference = (_y[k + 1] * _normalizedScale) - start;
+            var startSlope = slopes[2 * k];
+            var endSlope = slopes[(2 * k) + 1];
+            var cubic = startSlope + endSlope - (2 * difference);
+            var quadratic = (3 * difference) - (2 * startSlope) - endSlope;
+            var result = (((((cubic * t) + quadratic) * t) + startSlope) * t) + start;
+
+            // The curve never overshoots its points: the rounding of the sum does not either
+            return Math.Clamp(result / _normalizedScale, Math.Min(_y[k], _y[k + 1]), Math.Max(_y[k], _y[k + 1]));
+        }
+
+        /// <summary>Computes the slopes at both ends of each segment, times the width of the segment, from ratios of widths and of differences only.</summary>
+        private static double[] GetNormalizedSlopes(double[] x, double[] y, double scaleX, double scaleY)
+        {
+            var n = x.Length;
+            var slopes = new double[2 * (n - 1)];
+            if (n == 2)
+            {
+                slopes[0] = slopes[1] = Difference(y, 0, scaleY);
+                return slopes;
+            }
+
+            slopes[0] = GetNormalizedEndSlope(Difference(x, 0, scaleX), Difference(x, 1, scaleX), Difference(y, 0, scaleY), Difference(y, 1, scaleY));
+            slopes[^1] = GetNormalizedEndSlope(Difference(x, n - 2, scaleX), Difference(x, n - 3, scaleX), Difference(y, n - 2, scaleY), Difference(y, n - 3, scaleY));
+            for (var k = 1; k < n - 1; k++)
+            {
+                var h0 = Difference(x, k - 1, scaleX);
+                var h1 = Difference(x, k, scaleX);
+                var dy0 = Difference(y, k - 1, scaleY);
+                var dy1 = Difference(y, k, scaleY);
+                if (dy0 == 0 || dy1 == 0 || Math.Sign(dy0) != Math.Sign(dy1))
+                    continue;
+
+                // The harmonic mean of the slopes of both segments, a ratio of widths times a ratio of differences: the
+                // largest width and the largest difference are 1
+                var width = Math.Max(h0, h1);
+                h0 /= width;
+                h1 /= width;
+                var height = Math.Max(Math.Abs(dy0), Math.Abs(dy1));
+                dy0 /= height;
+                dy1 /= height;
+                if (dy0 == 0 || dy1 == 0)
+                    continue;
+
+                var w1 = (2 * h1) + h0;
+                var w2 = h1 + (2 * h0);
+                var slope = height * ((w1 + w2) / ((w1 * h0 / dy0) + (w2 * h1 / dy1)));
+                slopes[(2 * k) - 1] = slope * h0;
+                slopes[2 * k] = slope * h1;
+            }
+
+            return slopes;
+
+            static double Difference(double[] values, int index, double scale) => (values[index + 1] * scale) - (values[index] * scale);
+        }
+
+        /// <summary>Gets the factor that keeps the sums of a few of the values in range.</summary>
+        private static double GetScale(double[] values)
+        {
+            foreach (var value in values)
+            {
+                if (Math.Abs(value) > 1e300)
+                    return 1.0 / 16;
+            }
+
+            return 1;
+        }
+
+        /// <summary><see cref="GetEndSlope"/>, times the width of the segment, from differences.</summary>
+        private static double GetNormalizedEndSlope(double h0, double h1, double dy0, double dy1)
+        {
+            // Both widths at most 1, as a fraction of the largest
+            var width = Math.Max(h0, h1);
+            h0 /= width;
+            h1 /= width;
+            var d = ((((2 * h0) + h1) * dy0) - (h0 * (h0 / h1) * dy1)) / (h0 + h1);
+            if (Math.Sign(dy0) != Math.Sign(dy1) && Math.Abs(d) > 3 * Math.Abs(dy0))
+                return 3 * dy0;
+
+            if (!double.IsFinite(d) || Math.Sign(d) != Math.Sign(dy0))
+                return 0;
+
+            return d;
         }
 
         /// <summary>The slope at an end point: the three-point estimate, made 0 against the slope of its segment and limited to three times that slope at a change of direction.</summary>
         private static double GetEndSlope(double h0, double h1, double m0, double m1)
         {
             var d = ((((2 * h0) + h1) * m0) - (h0 * m1)) / (h0 + h1);
+            if (double.IsNaN(d))
+                return d;
+
             if (Math.Sign(m0) != Math.Sign(m1) && Math.Abs(d) > 3 * Math.Abs(m0))
                 return 3 * m0;
 

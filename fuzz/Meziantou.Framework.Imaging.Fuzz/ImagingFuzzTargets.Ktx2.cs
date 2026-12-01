@@ -7,7 +7,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// full scan) and a load must agree (the same size, pixel format and frames, the same rejections); the collection must
 /// have the number of entries the identification reports, its first entry must decode to the pixels of the load (unless
 /// the load is an animation), and every entry must decode to the size and the pixel format its description gives, or be
-/// rejected with a documented exception.
+/// rejected with a documented exception. A color model has alpha when the texture may be transparent; the pixels of a
+/// texture that may not are opaque, even in a pixel format with alpha.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -57,6 +58,9 @@ public static partial class ImagingFuzzTargets
             FuzzAssert.Equal(info.PixelFormat, image.PixelFormat, "The identified pixel format");
             FuzzAssert.Equal(info.FrameCount, image.Frames.Count, "The identified frame count");
 
+            FuzzAssert.Equal(info.MayHaveTransparency, info.ColorModel is ImageColorModel.Rgba or ImageColorModel.GrayscaleAlpha, "The alpha of the color model");
+            FuzzAssert.True(info.MayHaveTransparency is true || IsOpaque(image), "A texture that cannot be transparent has transparent pixels");
+
             // The same file read from a stream
             using (var fromStream = Image.Load(new MemoryStream(input), new ImageDecodeOptions { Configuration = Ktx2Configuration }))
             {
@@ -92,6 +96,8 @@ public static partial class ImagingFuzzTargets
 
                         FuzzAssert.Equal(entry.Size, decoded.Size, "The size of an entry");
                         FuzzAssert.Equal(entry.PixelFormat, decoded.PixelFormat, "The pixel format of an entry");
+                        FuzzAssert.Equal(info.ColorModel, entry.ColorModel, "The color model of an entry");
+                        FuzzAssert.Equal(info.MayHaveTransparency, entry.MayHaveTransparency, "The transparency of an entry");
                         if (i == 0 && !image.IsAnimated)
                         {
                             FuzzAssert.True(GetPixelBytes(decoded).AsSpan().SequenceEqual(GetPixelBytes(image)), "The first entry is not the image of a load");
@@ -104,6 +110,23 @@ public static partial class ImagingFuzzTargets
         {
             image?.Dispose();
         }
+    }
+
+    private static bool IsOpaque(Image image)
+    {
+        if (!PixelFormats.HasAlpha(image.PixelFormat))
+            return true;
+
+        using var floats = image.CloneAs<RgbaFloat>();
+        var pixels = new RgbaFloat[image.Width * image.Height];
+        foreach (var frame in floats.Frames)
+        {
+            frame.CopyPixelDataTo(pixels);
+            if (Array.Exists(pixels, pixel => pixel.A != 1))
+                return false;
+        }
+
+        return true;
     }
 
     private static byte[] GetPixelBytes(Image image)

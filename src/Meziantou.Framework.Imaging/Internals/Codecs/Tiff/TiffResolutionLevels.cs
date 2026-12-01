@@ -42,22 +42,43 @@ internal static class TiffResolutionLevels
 
         // The region is checked against the page before any level is read
         var area = request.Region is null ? (Rectangle?)null : request.GetRegion(page.Size, ImageFormat.Tiff);
-        var (level, denominator) = Select(source, page, request, context);
-        if (level is null)
-            return TiffPageDecoder.Decode(source, page, request, context);
 
-        Rectangle? levelArea = null;
-        if (area is { } region)
+        // The directories of the levels that are not decoded are released before the level is
+        var directories = new List<TiffDirectory>();
+        try
         {
-            var size = level.Size;
-            var left = Math.Min(region.Left / denominator, size.Width - 1);
-            var top = Math.Min(region.Top / denominator, size.Height - 1);
-            var right = Math.Clamp(ImageDecodeRequest.GetScaledLength(region.Right, denominator), left + 1, size.Width);
-            var bottom = Math.Clamp(ImageDecodeRequest.GetScaledLength(region.Bottom, denominator), top + 1, size.Height);
-            levelArea = Rectangle.FromLTRB(left, top, right, bottom);
-        }
+            var (level, denominator) = Select(source, page, request, context, directories);
+            foreach (var directory in directories)
+            {
+                if (directory != level?.Directory)
+                {
+                    directory.Dispose();
+                }
+            }
 
-        return TiffPageDecoder.Decode(source, level, request with { ScaleDenominator = 1, TargetSize = null, Region = levelArea }, context, page.Metadata);
+            if (level is null)
+                return TiffPageDecoder.Decode(source, page, request, context);
+
+            Rectangle? levelArea = null;
+            if (area is { } region)
+            {
+                var size = level.Size;
+                var left = Math.Min(region.Left / denominator, size.Width - 1);
+                var top = Math.Min(region.Top / denominator, size.Height - 1);
+                var right = Math.Clamp(ImageDecodeRequest.GetScaledLength(region.Right, denominator), left + 1, size.Width);
+                var bottom = Math.Clamp(ImageDecodeRequest.GetScaledLength(region.Bottom, denominator), top + 1, size.Height);
+                levelArea = Rectangle.FromLTRB(left, top, right, bottom);
+            }
+
+            return TiffPageDecoder.Decode(source, level, request with { ScaleDenominator = 1, TargetSize = null, Region = levelArea }, context, page.Metadata);
+        }
+        finally
+        {
+            foreach (var directory in directories)
+            {
+                directory.Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -65,9 +86,9 @@ internal static class TiffResolutionLevels
     /// whose size is still at least <see cref="ImageDecodeRequest.TargetSize"/>.
     /// </summary>
     /// <returns>The level and its scale denominator, or <see langword="null"/> for the page itself.</returns>
-    private static (TiffPage? Level, int Denominator) Select(RandomAccessSource source, TiffPage page, ImageDecodeRequest request, ImageCodecContext context)
+    private static (TiffPage? Level, int Denominator) Select(RandomAccessSource source, TiffPage page, ImageDecodeRequest request, ImageCodecContext context, List<TiffDirectory> directories)
     {
-        var levels = GetLevels(source, page, context);
+        var levels = GetLevels(source, page, context, directories);
         if (request.ScaleDenominator > 1)
         {
             foreach (var (level, denominator) in levels)
@@ -99,10 +120,10 @@ internal static class TiffResolutionLevels
     }
 
     /// <summary>Gets the levels of a page that can stand for it at a reduced resolution, with their scale denominators.</summary>
-    private static List<(TiffPage Level, int Denominator)> GetLevels(RandomAccessSource source, TiffPage page, ImageCodecContext context)
+    private static List<(TiffPage Level, int Denominator)> GetLevels(RandomAccessSource source, TiffPage page, ImageCodecContext context, List<TiffDirectory> directories)
     {
         var levels = new List<(TiffPage Level, int Denominator)>();
-        foreach (var directory in EnumerateCandidates(source, page.Directory))
+        foreach (var directory in EnumerateCandidates(source, page.Directory, directories))
         {
             TiffPage level;
             try
@@ -113,6 +134,7 @@ internal static class TiffResolutionLevels
             catch (Exception exception) when (exception is InvalidImageContentException or UnsupportedImageFeatureException)
             {
                 // A level that cannot be decoded is not used: the page itself is still decoded
+                directory.Dispose();
                 continue;
             }
 
@@ -121,6 +143,10 @@ internal static class TiffResolutionLevels
                 && GetDenominator(page.Size, level.Size) is { } denominator && !levels.Exists(existing => existing.Denominator == denominator))
             {
                 levels.Add((level, denominator));
+            }
+            else
+            {
+                directory.Dispose();
             }
         }
 
@@ -131,7 +157,8 @@ internal static class TiffResolutionLevels
     /// Enumerates the reduced-resolution images of a page: those of its <c>SubIFDs</c>, then the ones that follow it in the
     /// chain of directories. A directory that cannot be read ends its list.
     /// </summary>
-    private static IEnumerable<TiffDirectory> EnumerateCandidates(RandomAccessSource source, TiffDirectory page)
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The list of directories, which the caller disposes, owns them.")]
+    private static IEnumerable<TiffDirectory> EnumerateCandidates(RandomAccessSource source, TiffDirectory page, List<TiffDirectory> directories)
     {
         var header = page.Header;
         var visited = new HashSet<ulong> { page.Offset };
@@ -147,14 +174,14 @@ internal static class TiffResolutionLevels
 
         foreach (var offset in subDirectories ?? [])
         {
-            if (offset != 0 && visited.Add(offset) && TryRead(source, header, offset) is { } directory && IsReducedResolution(directory))
+            if (offset != 0 && visited.Add(offset) && TryRead(source, header, offset, directories) is { } directory)
                 yield return directory;
         }
 
         var next = page.NextDirectoryOffset;
         for (var i = 0; i < MaxLevels && next != 0 && visited.Add(next); i++)
         {
-            if (TryRead(source, header, next) is not { } directory || !IsReducedResolution(directory))
+            if (TryRead(source, header, next, directories) is not { } directory)
                 yield break;
 
             yield return directory;
@@ -162,16 +189,29 @@ internal static class TiffResolutionLevels
         }
     }
 
-    private static TiffDirectory? TryRead(RandomAccessSource source, TiffHeader header, ulong offset)
+    /// <summary>
+    /// Reads the directory of a reduced-resolution image and adds it to <paramref name="directories"/>, or returns
+    /// <see langword="null"/> when it cannot be read or is another image.
+    /// </summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The list of directories, which the caller disposes, owns them.")]
+    private static TiffDirectory? TryRead(RandomAccessSource source, TiffHeader header, ulong offset, List<TiffDirectory> directories)
     {
+        TiffDirectory directory;
         try
         {
-            return TiffDirectory.Read(source, header, offset);
+            directory = TiffDirectory.Read(source, header, offset);
         }
         catch (InvalidImageContentException)
         {
             return null;
         }
+
+        directories.Add(directory);
+        if (IsReducedResolution(directory))
+            return directory;
+
+        directory.Dispose();
+        return null;
     }
 
     /// <summary>Gets a value indicating whether a directory is a reduced-resolution image that is not a transparency mask.</summary>

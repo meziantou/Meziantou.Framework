@@ -30,6 +30,9 @@ public sealed class ImageResolution : IEquatable<ImageResolution>
     /// <summary>Gets the vertical resolution, in dots per inch.</summary>
     public double VerticalDpi { get; }
 
+    /// <summary>Gets the resolution of the pixels once their axes are swapped.</summary>
+    internal ImageResolution Transpose() => HorizontalDpi == VerticalDpi ? this : new ImageResolution(VerticalDpi, HorizontalDpi);
+
     /// <inheritdoc />
     public bool Equals([NotNullWhen(true)] ImageResolution? other) => other is not null && HorizontalDpi == other.HorizontalDpi && VerticalDpi == other.VerticalDpi;
 

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -13,9 +14,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <see cref="MaxEntries"/> is reported as <see cref="InvalidImageContentException"/>. Values are read on demand, so an
 /// unread tag never costs anything.
 /// </para>
+/// <para>
+/// The entries, and the tables of the strips or tiles read with <see cref="ReadTable"/> or <see cref="ReadLeadingTable"/>,
+/// are charged to the allocation scope of the source until the directory is disposed: the owner of the directory disposes
+/// it when it stops retaining it and the page resolved from it. The other arrays have a small bounded length.
+/// </para>
 /// <para>The chain of directories is walked by <see cref="TiffDirectoryChain"/>, which rejects cycles and bounds the page count.</para>
 /// </remarks>
-internal sealed class TiffDirectory
+internal sealed class TiffDirectory : IDisposable
 {
     /// <summary>
     /// The largest number of entries one directory may declare. A classic IFD cannot declare more (the count is a 16-bit
@@ -28,8 +34,11 @@ internal sealed class TiffDirectory
     private readonly TiffHeader _header;
     private readonly TiffField[] _fields;
 
-    private TiffDirectory(RandomAccessSource source, TiffHeader header, ulong offset, TiffField[] fields, ulong nextOffset, long length)
+    private readonly List<AllocationCharge> _charges = [];
+
+    private TiffDirectory(RandomAccessSource source, TiffHeader header, ulong offset, TiffField[] fields, AllocationCharge fieldsCharge, ulong nextOffset, long length)
     {
+        _charges.Add(fieldsCharge);
         _source = source;
         _header = header;
         _fields = fields;
@@ -91,28 +100,48 @@ internal sealed class TiffDirectory
         var totalLength = countLength + entriesLength + header.OffsetSize;
         source.EnsureRange(start, totalLength);
 
-        var fields = new TiffField[entryCount];
-        if (entryCount > 0)
+        var fieldsCharge = source.Scope.Charge((long)entryCount * Unsafe.SizeOf<TiffField>(), AllocationKind.DecoderState);
+        try
         {
-            using var buffer = source.ReadToBuffer(start + countLength, entriesLength);
-            var span = buffer.Span;
-            Span<byte> raw = stackalloc byte[8];
-            for (var i = 0; i < entryCount; i++)
+            var fields = new TiffField[entryCount];
+            if (entryCount > 0)
             {
-                var entry = span.Slice(i * header.EntryLength, header.EntryLength);
-                var tag = header.ReadUInt16(entry);
-                var type = (TiffFieldType)header.ReadUInt16(entry[2..]);
-                var valueCount = header.IsBigTiff ? header.ReadUInt64(entry[4..]) : header.ReadUInt32(entry[4..]);
-                raw.Clear();
-                entry[(header.IsBigTiff ? 12 : 8)..].CopyTo(raw);
-                fields[i] = new TiffField(tag, type, valueCount, BinaryPrimitives.ReadUInt64LittleEndian(raw));
+                using var buffer = source.ReadToBuffer(start + countLength, entriesLength);
+                var span = buffer.Span;
+                Span<byte> raw = stackalloc byte[8];
+                for (var i = 0; i < entryCount; i++)
+                {
+                    var entry = span.Slice(i * header.EntryLength, header.EntryLength);
+                    var tag = header.ReadUInt16(entry);
+                    var type = (TiffFieldType)header.ReadUInt16(entry[2..]);
+                    var valueCount = header.IsBigTiff ? header.ReadUInt64(entry[4..]) : header.ReadUInt32(entry[4..]);
+                    raw.Clear();
+                    entry[(header.IsBigTiff ? 12 : 8)..].CopyTo(raw);
+                    fields[i] = new TiffField(tag, type, valueCount, BinaryPrimitives.ReadUInt64LittleEndian(raw));
+                }
             }
+
+            Span<byte> nextBuffer = stackalloc byte[8];
+            source.Read(start + countLength + entriesLength, nextBuffer[..header.OffsetSize]);
+            var next = header.ReadOffset(nextBuffer);
+            return new TiffDirectory(source, header, offset, fields, fieldsCharge, next, totalLength);
+        }
+        catch
+        {
+            fieldsCharge.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Releases the charges of the entries and of the tables of the strips or tiles.</summary>
+    public void Dispose()
+    {
+        foreach (var charge in _charges)
+        {
+            charge.Dispose();
         }
 
-        Span<byte> nextBuffer = stackalloc byte[8];
-        source.Read(start + countLength + entriesLength, nextBuffer[..header.OffsetSize]);
-        var next = header.ReadOffset(nextBuffer);
-        return new TiffDirectory(source, header, offset, fields, next, totalLength);
+        _charges.Clear();
     }
 
     /// <summary>Finds an entry by tag.</summary>
@@ -219,7 +248,20 @@ internal sealed class TiffDirectory
     /// <param name="expectedCount">The required number of values.</param>
     /// <returns>The values.</returns>
     /// <exception cref="InvalidImageContentException">The count differs, the type is not an unsigned integer, or the values do not fit in the input.</exception>
-    public ulong[] ReadUnsignedArray(in TiffField field, long expectedCount)
+    public ulong[] ReadUnsignedArray(in TiffField field, long expectedCount) => ReadUnsignedArray(field, expectedCount, retain: false);
+
+    /// <summary>
+    /// Reads a table of one value per strip or tile, as <see cref="ReadUnsignedArray(in TiffField, long)"/> reads an array,
+    /// and charges it to the allocation scope until the directory is disposed.
+    /// </summary>
+    /// <param name="field">The entry.</param>
+    /// <param name="expectedCount">The required number of values.</param>
+    /// <returns>The values.</returns>
+    /// <exception cref="InvalidImageContentException">The count differs, the type is not an unsigned integer, or the values do not fit in the input.</exception>
+    /// <exception cref="ImageResourceLimitException">The table exceeds the live-allocation limit.</exception>
+    public ulong[] ReadTable(in TiffField field, long expectedCount) => ReadUnsignedArray(field, expectedCount, retain: true);
+
+    private ulong[] ReadUnsignedArray(in TiffField field, long expectedCount, bool retain)
     {
         if (field.Count != (ulong)expectedCount)
             throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TIFF tag {field.Tag} declares {field.Count} values; {expectedCount} are expected."));
@@ -227,8 +269,14 @@ internal sealed class TiffDirectory
         if (!TiffFieldTypes.IsUnsignedInteger(field.Type))
             throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TIFF tag {field.Tag} uses {TiffFieldTypes.GetName(field.Type)}; an unsigned integer type is expected."));
 
-        var result = new ulong[expectedCount];
+        // The values are in the input before an array is charged and allocated for them
         using var buffer = ReadValues(field);
+        if (retain)
+        {
+            ChargeTable(expectedCount);
+        }
+
+        var result = new ulong[expectedCount];
         var span = buffer.Span;
         for (var i = 0; i < result.Length; i++)
         {
@@ -246,37 +294,64 @@ internal sealed class TiffDirectory
     /// <param name="count">The number of values to read, at most the number the entry declares.</param>
     /// <returns>The first <paramref name="count"/> values.</returns>
     /// <exception cref="InvalidImageContentException">The type is not an unsigned integer, or the values do not fit in the input.</exception>
-    public ulong[] ReadLeadingUnsignedValues(in TiffField field, int count)
+    public ulong[] ReadLeadingUnsignedValues(in TiffField field, int count) => ReadLeadingUnsignedValues(field, count, retain: false);
+
+    /// <summary>
+    /// Reads the first values of a table of strips or tiles, as <see cref="ReadLeadingUnsignedValues(in TiffField, int)"/>
+    /// does, and charges them to the allocation scope until the directory is disposed.
+    /// </summary>
+    /// <param name="field">The entry.</param>
+    /// <param name="count">The number of values to read, at most the number the entry declares.</param>
+    /// <returns>The first <paramref name="count"/> values.</returns>
+    /// <exception cref="InvalidImageContentException">The type is not an unsigned integer, or the values do not fit in the input.</exception>
+    /// <exception cref="ImageResourceLimitException">The table exceeds the live-allocation limit.</exception>
+    public ulong[] ReadLeadingTable(in TiffField field, int count) => ReadLeadingUnsignedValues(field, count, retain: true);
+
+    private ulong[] ReadLeadingUnsignedValues(in TiffField field, int count, bool retain)
     {
         if (!TiffFieldTypes.IsUnsignedInteger(field.Type))
             throw TiffFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The TIFF tag {field.Tag} uses {TiffFieldTypes.GetName(field.Type)}; an unsigned integer type is expected."));
 
         // Values that fit in the value field are stored there; the others are stored at its offset, all of them in the input
         var length = GetValueLength(field);
-        var size = TiffFieldTypes.GetSize(field.Type);
-        var result = new ulong[count];
-        if (length <= _header.OffsetSize)
+        Span<byte> raw = stackalloc byte[8];
+        scoped ReadOnlySpan<byte> values;
+        PooledBuffer? buffer = null;
+        try
         {
-            Span<byte> raw = stackalloc byte[8];
-            BinaryPrimitives.WriteUInt64LittleEndian(raw, field.RawValue);
+            if (length <= _header.OffsetSize)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(raw, field.RawValue);
+                values = raw;
+            }
+            else
+            {
+                var offset = GetValueOffset(field);
+                _source.EnsureRange(offset, length);
+                buffer = _source.ReadToBuffer(offset, (long)count * TiffFieldTypes.GetSize(field.Type));
+                values = buffer.Span;
+            }
+
+            if (retain)
+            {
+                ChargeTable(count);
+            }
+
+            var result = new ulong[count];
             for (var i = 0; i < count; i++)
             {
-                result[i] = ReadUnsignedAt(raw, field.Type, i);
+                result[i] = ReadUnsignedAt(values, field.Type, i);
             }
 
             return result;
         }
-
-        var offset = GetValueOffset(field);
-        _source.EnsureRange(offset, length);
-        using var buffer = _source.ReadToBuffer(offset, (long)count * size);
-        for (var i = 0; i < count; i++)
+        finally
         {
-            result[i] = ReadUnsignedAt(buffer.Span, field.Type, i);
+            buffer?.Dispose();
         }
-
-        return result;
     }
+
+    private void ChargeTable(long count) => _charges.Add(_source.Scope.Charge(count * sizeof(ulong), AllocationKind.DecoderState));
 
     /// <summary>Reads an array of unsigned integers of a bounded, unknown length.</summary>
     /// <param name="tag">The tag.</param>

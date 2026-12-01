@@ -468,6 +468,54 @@ public sealed class GifDecoderTests
         Assert.Equal(TimeSpan.FromMilliseconds(70), image.Frames[2].Metadata.Duration.ToTimeSpan()); // no minimum-delay heuristic
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void TheUserInputFlagOfAFrameIsKept(int delay)
+    {
+        // GIF89a section 23: bit 1 of the packed field; the delay is the one of a frame that does not wait for the user
+        var data = new SyntheticImages.GifBuilder().Header(2, 2)
+            .Raw([0x21, 0xF9, 4, 0b0000_0110, (byte)delay, 0, 0, 0]).Image(0, 0, 2, 2)
+            .Raw([0x21, 0xF9, 4, 0b0000_0100, (byte)delay, 0, 0, 0]).Image(0, 0, 2, 2)
+            .Raw([0x21, 0xF9, 4, 0b0000_1010, 5, 0, 0, 0]).Image(0, 0, 2, 2)
+            .Image(0, 0, 2, 2)
+            .Trailer().ToArray();
+        bool[] expected = [true, false, true, false];
+        FrameDuration[] durations = [new(delay, 100), new(delay, 100), new(5, 100), FrameDuration.Zero];
+        Assert.Equal(4, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).FrameCount);
+
+        using var image = Image.Load(data);
+        Assert.Equal(expected, GetFlags(image));
+        Assert.Equal(durations, image.Frames.Select(frame => frame.Metadata.Duration));
+        using (var clone = image.Clone())
+        using (var converted = image.CloneAs<Rgb24>())
+        {
+            Assert.Equal(expected, GetFlags(clone));
+            Assert.Equal(expected, GetFlags(converted));
+        }
+
+        using (var reader = Image.OpenReader<Rgba32>(new MemoryStream(data)))
+        {
+            foreach (var value in expected)
+            {
+                using var frame = reader.ReadFrame();
+                Assert.Equal(value, frame?.Frames[0].Metadata.WaitsForUserInput);
+            }
+        }
+
+        using (var reader = Image.OpenReader<Rgba32>(new MemoryStream(data)))
+        using (var destination = new Image<Rgba32>(2, 2))
+        {
+            foreach (var value in expected)
+            {
+                Assert.True(reader.ReadFrameInto(destination));
+                Assert.Equal(value, destination.Frames[0].Metadata.WaitsForUserInput);
+            }
+        }
+
+        static IEnumerable<bool> GetFlags(Image image) => image.Frames.Select(frame => frame.Metadata.WaitsForUserInput);
+    }
+
     [Fact]
     public void ExtensionsAreSkippedOrRejectedAndCommentsBecomeMetadata()
     {

@@ -16,7 +16,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// written; then <c>mDCV</c> and <c>cLLI</c> (light levels in units of 0.0001 cd/m2);
 /// </description></item>
 /// <item><description><c>iCCP</c>: profile name <c>ICC profile</c>, zlib-compressed profile (the plan checked that its color space matches the pixels);</description></item>
-/// <item><description><c>pHYs</c>: nearest pixels per meter, unit 1 (<see cref="ResolutionConversion.ToPngPhys"/>);</description></item>
+/// <item><description>
+/// <c>pHYs</c>: nearest pixels per meter, unit 1 (<see cref="ResolutionConversion.ToPngPhys(ImageResolution)"/>), or without
+/// resolution the pixel aspect ratio, unit 0 (<see cref="ResolutionConversion.ToPngPhys(PixelAspectRatio)"/>);
+/// </description></item>
 /// <item><description><c>eXIf</c>: the TIFF-structured EXIF data with the typed orientation and the canvas dimensions reconciled;</description></item>
 /// <item><description><c>iTXt</c> <c>XML:com.adobe.xmp</c>: the XMP packet, uncompressed (as the XMP specification recommends), empty language and translated keyword;</description></item>
 /// <item><description>
@@ -77,7 +80,8 @@ internal sealed class PngMetadataWriter
             _items.Add(new Item(ItemKind.Icc, -1));
         }
 
-        if (plan.Resolution is not null)
+        // The plan has at most one of them: there is one pHYs chunk
+        if (plan.Resolution is not null || plan.PixelAspectRatio is not null)
         {
             _items.Add(new Item(ItemKind.Resolution, -1));
         }
@@ -160,7 +164,7 @@ internal sealed class PngMetadataWriter
                 break;
 
             case ItemKind.Resolution:
-                WriteResolution(output, _plan.Resolution!);
+                WritePhysicalDimensions(output, _plan);
                 break;
 
             case ItemKind.Exif:
@@ -231,13 +235,15 @@ internal sealed class PngMetadataWriter
         PngChunkWriter.Write(output, PngChunkWriter.Mdcv, data);
     }
 
-    private static void WriteResolution(IBufferWriter<byte> output, ImageResolution resolution)
+    private static void WritePhysicalDimensions(IBufferWriter<byte> output, MetadataWritePlan plan)
     {
-        var (x, y) = ResolutionConversion.ToPngPhys(resolution);
+        var (x, y) = plan.Resolution is { } resolution
+            ? ResolutionConversion.ToPngPhys(resolution)
+            : ResolutionConversion.ToPngPhys(plan.PixelAspectRatio!) ?? throw new InvalidOperationException("The metadata plan keeps the pixel aspect ratios that a pHYs chunk can store.");
         Span<byte> data = stackalloc byte[9];
         BinaryPrimitives.WriteUInt32BigEndian(data, x);
         BinaryPrimitives.WriteUInt32BigEndian(data[4..], y);
-        data[8] = 1; // unit: meter
+        data[8] = plan.Resolution is null ? (byte)0 : (byte)1; // unit: unknown, or meter
         PngChunkWriter.Write(output, PngChunkWriter.Phys, data);
     }
 

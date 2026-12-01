@@ -20,10 +20,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// comments and white space cannot make the walk unbounded.
 /// </para>
 /// <para>
-/// A comment that follows the digits of a header token without white space is invalid, except in lenient decoding
-/// (<see cref="ImageCodecContext.IsLenient"/>): the comment then ends the token, and the line feed or carriage return that
-/// ends the comment is the white space that delimits it (for the last token, the raster starts after it), as Netpbm,
-/// ImageMagick and FFmpeg read it and as the Netpbm specification describes comments.
+/// A comment goes from a <c>#</c> up to the next carriage return or line feed, which is not part of it (PBM specification,
+/// "The layout"): a comment that follows the digits of a header token ends the token, and the carriage return or line feed
+/// is the white space that delimits it (for the last token, the raster starts after it), as Netpbm, ImageMagick and FFmpeg
+/// read it.
 /// </para>
 /// <para>
 /// Netpbm files may concatenate several images. This version reads the first one and stops: the bytes after its raster are
@@ -95,7 +95,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
     /// <summary>Gets the canvas size.</summary>
     public Size Size => new(_header.Width, _header.Height);
 
-    /// <summary>Gets the metadata: Netpbm files store none.</summary>
+    /// <summary>Gets the metadata: Netpbm files store none, except the color description the configuration gives.</summary>
     public ImageMetadata Metadata => _metadata.Metadata;
 
     /// <summary>Gets the layout of the rows handed to the decoder.</summary>
@@ -267,7 +267,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
                 {
                     _inComment = false;
 
-                    // Lenient: the line feed or carriage return that ends a comment interrupting a token delimits it
+                    // The line feed or carriage return is not part of the comment: it delimits the token before the comment
                     if (_inNumber)
                     {
                         StoreToken();
@@ -279,9 +279,6 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
 
             if (value == (byte)'#')
             {
-                if (_inNumber && !_context.IsLenient)
-                    throw PnmFormat.Invalid("A Netpbm comment interrupts a header token; a token must be followed by white space.");
-
                 _inComment = true;
                 continue;
             }
@@ -367,13 +364,13 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
     /// <summary>Processes one PAM header line; returns true for <c>ENDHDR</c>.</summary>
     private bool ProcessPamLine(ReadOnlySpan<byte> line)
     {
-        line = line.Trim((byte)' ').Trim((byte)'\t');
+        line = line.Trim(" \t"u8);
         if (line.IsEmpty || line[0] == (byte)'#')
             return false;
 
         var space = line.IndexOfAny((byte)' ', (byte)'\t');
         var keyword = space < 0 ? line : line[..space];
-        var value = space < 0 ? default : line[(space + 1)..].Trim((byte)' ').Trim((byte)'\t');
+        var value = space < 0 ? default : line[(space + 1)..].Trim(" \t"u8);
         if (keyword.SequenceEqual("ENDHDR"u8))
             return true;
 
@@ -468,14 +465,9 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
         if (_width == 0 || _height == 0 || _depth < 0 || _maxValue < 0)
             throw PnmFormat.Invalid("The PAM header must declare WIDTH, HEIGHT, DEPTH and MAXVAL before ENDHDR.");
 
-        var tupleType = _tupleType ?? _depth switch
-        {
-            1 => PnmTupleType.Grayscale,
-            2 => PnmTupleType.GrayscaleAlpha,
-            3 => PnmTupleType.Rgb,
-            4 => PnmTupleType.RgbAlpha,
-            _ => throw PnmFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The PAM header declares DEPTH {_depth} without a TUPLTYPE; this version decodes the standard grayscale, RGB and alpha tuples (depth 1 to 4)."), "PAM tuple type"),
-        };
+        // The tuple type gives their meaning to the samples, whatever the depth: none is guessed
+        if (_tupleType is not { } tupleType)
+            throw PnmFormat.Unsupported("The PAM header has no TUPLTYPE, so its samples have no meaning; this version decodes the standard grayscale, RGB and alpha tuples.", "PAM tuple type");
 
         var expectedDepth = tupleType switch
         {
@@ -511,6 +503,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
             throw CheckedSizes.CreateOverflowException(limits);
         }
 
+        PnmFormat.SetColorDescription(_metadata.Metadata, tupleType, _context.Configuration.PnmDecoding.ColorInterpretation);
         if (_walk == StructureWalk.FullScan)
         {
             _context.Tracker.ChargeScannedFrame();

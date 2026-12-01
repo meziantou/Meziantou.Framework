@@ -47,6 +47,50 @@ public sealed class Av1ForwardTransformTests
         }
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    public void TheReconstructionOfALosslessBlockIsItsSource(int bitDepth)
+    {
+        // The encoder relies on it: it copies the source instead of reconstructing the transform block
+        const int Stride = 6;
+        var random = new Random(bitDepth);
+        var maxSample = (1 << bitDepth) - 1;
+        var residual = new int[16];
+        var coefficients = new int[16];
+        var source = new ushort[4 * Stride];
+        var samples = new ushort[4 * Stride];
+        var scratch = new int[1024 + 4096];
+        var scan = Enumerable.Range(0, 16).Select(value => (ushort)value).ToArray();
+        for (var iteration = 0; iteration < 8000; iteration++)
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                (source[i], samples[i]) = (iteration % 4) switch
+                {
+                    // Only the largest differences, of any sign
+                    0 => random.Next(2) == 0 ? ((ushort)maxSample, (ushort)0) : ((ushort)0, (ushort)maxSample),
+                    1 => ((ushort)random.Next(maxSample + 1), (ushort)random.Next(maxSample + 1)),
+                    2 => ((ushort)maxSample, (ushort)random.Next(3)),
+                    _ => ((ushort)random.Next(5), (ushort)random.Next(5)),
+                };
+            }
+
+            for (var i = 0; i < 16; i++)
+            {
+                residual[i] = source[((i / 4) * Stride) + (i % 4)] - samples[((i / 4) * Stride) + (i % 4)];
+            }
+
+            Av1ForwardTransform.ForwardWalshHadamard4x4(residual, coefficients);
+            Av1Reconstruction.Reconstruct(samples, Stride, 0, 0, coefficients, new Av1Scan(scan), eob: 16, scratch, Av1Constants.Tx4x4, Av1Constants.DctDct, lossless: true, bitDepth, Av1Reconstruction.GetDcQuantizer(0, bitDepth), Av1Reconstruction.GetAcQuantizer(0, bitDepth), quantizerMatrix: []);
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Equal(source.AsSpan(i * Stride, 4).ToArray(), samples.AsSpan(i * Stride, 4).ToArray());
+            }
+        }
+    }
+
     [Fact]
     public void EveryTransformSizeAndTypeIsUndoneByTheInverseTransform()
     {

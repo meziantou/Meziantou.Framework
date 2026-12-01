@@ -19,6 +19,49 @@ internal static partial class Av1InverseTransform
 {
     private const int ColumnShift = 4;
 
+    // The 2D transform of TransformScalar for a lossless block, which is a 4x4 block: the Walsh-Hadamard transform of the rows
+    // (the vectors hold one coefficient of each row), then of the columns (the vectors hold the rows)
+    private static void TransformLosslessVector(ReadOnlySpan<int> dequant, Span<int> residual, int bitDepth)
+    {
+        dequant = dequant[..16];
+        residual = residual[..16];
+        Av1Simd.Transpose(
+            Vector128.Create(dequant), Vector128.Create(dequant[4..]), Vector128.Create(dequant[8..]), Vector128.Create(dequant[12..]),
+            out var t0, out var t1, out var t2, out var t3);
+        InverseWalshHadamard(ref t0, ref t1, ref t2, ref t3, shift: 2);
+        Av1Simd.Transpose(t0, t1, t2, t3, out t0, out t1, out t2, out t3);
+        var colClampRange = Math.Max(bitDepth + 6, 16);
+        var min = Vector128.Create(-(1 << (colClampRange - 1)));
+        var max = Vector128.Create((1 << (colClampRange - 1)) - 1);
+        t0 = Vector128.Clamp(t0, min, max);
+        t1 = Vector128.Clamp(t1, min, max);
+        t2 = Vector128.Clamp(t2, min, max);
+        t3 = Vector128.Clamp(t3, min, max);
+        InverseWalshHadamard(ref t0, ref t1, ref t2, ref t3, shift: 0);
+        t0.CopyTo(residual);
+        t1.CopyTo(residual[4..]);
+        t2.CopyTo(residual[8..]);
+        t3.CopyTo(residual[12..]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void InverseWalshHadamard(ref Vector128<int> t0, ref Vector128<int> t1, ref Vector128<int> t2, ref Vector128<int> t3, int shift)
+    {
+        var a = t0 >> shift;
+        var c = t1 >> shift;
+        var d = t2 >> shift;
+        var b = t3 >> shift;
+        a += c;
+        d -= b;
+        var e = (a - d) >> 1;
+        b = e - b;
+        c = e - c;
+        t0 = a - b;
+        t1 = b;
+        t2 = c;
+        t3 = d + c;
+    }
+
     // The 2D transform of TransformScalar with the operations that give its results for the bit depth: the 32-bit products
     // of NarrowLanes128 and NarrowLanes256 when no product of the kernels can exceed 32 bits (IsNarrowExact, for inputs of
     // the dequantization range: inRange for the rows), the 64-bit products of Lanes128 and Lanes256 otherwise. The inputs of

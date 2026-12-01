@@ -20,8 +20,9 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// </para>
 /// <para>
 /// The transfer characteristic and the colorimetric specification come from the metadata: linear light
-/// (<see cref="Metadata.ColorTransferFunction.Linear"/>) is written as transfer 2 (linear), and the CICP descriptions of
-/// BT.709 and of the two BT.601 systems as their codes of Tables 5A and 5B; other images are written as user defined
+/// (<see cref="Metadata.ColorTransferFunction.Linear"/>) is written as transfer 2 (linear), with the colorimetric
+/// specification of BT.601 for the linear CICP descriptions of its primaries (5 and 6) and BT.709 without description, and
+/// the CICP descriptions of BT.709 and of the two BT.601 systems as their codes of Tables 5A and 5B; other images are written as user defined
 /// (transfer 0) with the primaries of BT.709 (colorimetric 6), the primaries of sRGB. Another CICP description or an ICC
 /// profile, EXIF, XMP, a resolution and text entries follow <see cref="ImageEncoder.MetadataHandling"/> (rejected by default).
 /// The orientation is written as the orientation code of the image header and the pixel aspect ratio in its field;

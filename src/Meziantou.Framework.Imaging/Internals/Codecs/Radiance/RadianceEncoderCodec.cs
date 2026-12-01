@@ -31,6 +31,7 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
         private readonly int _height;
         private readonly bool _encoded;
         private readonly byte _primaries;
+        private readonly float[]? _chromaticities;
         private readonly Rgba64? _background;
         private readonly PixelConversionPlan? _plan;
         private PooledBuffer? _floats;
@@ -48,6 +49,7 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
             _height = options.CanvasSize.Height;
             _encoded = encoder.Compression == RadianceCompression.RunLength && _width is >= RadianceFormat.MinEncodedLength and <= RadianceFormat.MaxEncodedLength;
             _primaries = options.Metadata.Cicp?.ColorPrimaries ?? 1;
+            _chromaticities = options.Metadata.Chromaticities;
             _background = PixelFormats.HasAlpha(source) ? encoder.BackgroundColor : null;
             if ((long)_width * 16 > CheckedSizes.MaxBufferLength)
                 throw CheckedSizes.CreateOverflowException(options.Configuration.Limits);
@@ -242,14 +244,14 @@ internal sealed class RadianceEncoderCodec : ImageEncoderCodec
 
         private byte[] CreateHeader()
         {
-            var chromaticities = RadianceColorDescription.GetChromaticities(_primaries);
+            var chromaticities = _chromaticities ?? RadianceColorDescription.GetChromaticities(_primaries);
             var builder = new StringBuilder();
             builder.Append("#?RADIANCE\n");
             builder.Append("FORMAT=").Append(RadianceFormat.RgbeFormat).Append('\n');
             builder.Append("PRIMARIES=");
             foreach (var value in chromaticities)
             {
-                builder.Append(' ').Append(value.ToString("0.0000", CultureInfo.InvariantCulture));
+                builder.Append(' ').Append(RadianceColorDescription.Format(value));
             }
 
             builder.Append("\n\n");

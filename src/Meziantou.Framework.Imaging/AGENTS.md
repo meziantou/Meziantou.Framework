@@ -181,6 +181,11 @@ reference white, values outside [0, 1] are meaningful (highlights, negative out-
   decoders are the ones that produce them. TIFF floating-point pages are linear light unless an ICC profile describes
   them: `MetadataWritePlan` gives them the linear label (`FormatCapabilities.TiffFloatingPoint`) and rejects sRGB-labeled
   floats without profile, which would be relabeled.
+- `MetadataWritePlan` decides on one description of the samples: the ICC profile that is written, else the CICP description,
+  whose unspecified code points (2) are completed by BT.709 and by the transfer function label, else the label. The label
+  `Linear` is linear sRGB: only BT.709 (or unspecified) primaries make a linear CICP description equivalent to it, and a
+  plan that stores a description does not declare the label too (`TransferFunction` is then `Srgb`). The fuzz target
+  `imaging-color-label` checks that a strict plan keeps the color space, for every format.
 - `GrayFloat`, `GrayHalf`, `LaFloat` and `LaHalf` are the floating-point gray formats (`PixelConverter.IsFloatGray`).
   Their conversions are in `PixelConverter.Float.cs` too: a color becomes its luma in double precision without
   clipping, but a gray color keeps its level (`PixelConverter.GetGrayLevel`), and an integer gray sample is the same
@@ -963,9 +968,12 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   power-of-two reduction of the page (floor or ceil per dimension) with the same pixel format, color model and alpha, and
   decodes the chosen one with the metadata of the page (`TiffPageDecoder.Decode(..., metadata)`). Directories that fail to
   read or resolve are skipped. Collection entries still go through `ForFullResolution`. The test builder writes SubIFDs from
-  `TiffPageSpec.SubPages`; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
+  `TiffPageSpec.SubPages`; the directories of the levels that are not decoded are released before the decoding; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
 - **TIFF** (`Internals/Codecs/Tiff`). `TiffPage` resolves and validates a directory without reading a pixel, so every
-  rejection also comes from `Identify`, except the ones of the compressed data. `TiffBlockReader` turns a strip or a
+  rejection also comes from `Identify`, except the ones of the compressed data. The entries of a `TiffDirectory` and the
+  tables of the blocks of its page (`ReadTable`) are charged to the scope until the directory is disposed: whoever reads a
+  directory disposes it when nothing retains it or its page anymore (the collection reader when it is disposed, a
+  `DngDocument` with all of its directories, a `DngRawImage` with its document). `TiffBlockReader` turns a strip or a
   tile into rows of samples (fill order, compression, predictor, YCbCr data units) and `TiffRowExpander` turns the rows
   into pixels (packed samples, palette, inks). The decompressed size of a block is always known first: a decompressor
   fills a buffer of that size, it never grows one, and it never repairs data. LZW, PackBits and the CCITT compressions
@@ -996,8 +1004,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   chunky, because ImageMagick 7.1.2 ignores `WhiteIsZero` and the color map of a one-sample page in separate planes. The
   directory of an uncompressed page precedes its blocks (`WriteDirectoryFirst`: their lengths are known) and the header
   already points to it, so a one-page uncompressed document needs no patch and goes to non-seekable streams
-  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. Default settings must
-  keep writing the same bytes.
+  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. The directories
+  are padded to even offsets (TIFF 6.0, section 2: "must begin on a word boundary"), and to multiples of 8 in a BigTIFF,
+  whose out-of-line values all start at multiples of 8 ("All values must begin at an 8-byte-aligned address"; libtiff 4.7.2
+  only aligns them on words): `AlignDirectory` and `GetValuesStart`. Default settings must keep writing the same bytes.
 - **OpenEXR** (`Internals/Codecs/Exr`). The structure parser reads the header (validated whole by `ExrHeader.Complete`,
   so that `Identify` reports every rejection), the offset table, then the chunks in the order of their offsets: the input
   is read forward only, and a chunk must start at its offset, carry its own coordinates and end before the next one.
@@ -1042,7 +1052,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   layout; FLOAT and UINT channels are rejected with the header (32-bit components need a 64-bit block decoder path), and
   LJ2K too (irreversible colors and OpenJPH's type 4 NLT table, not bit-exact).
   `MetadataWritePlan` treats OpenEXR as linear light only (`FormatCapabilities.LinearOnly`): an sRGB label is metadata
-  the format cannot store.
+  the format cannot store. Chromaticities without a CICP code point are labeled with a profile of `LinearColorProfile`,
+  gray for a luminance image (RGB when color pixels are requested): its description holds the values, and the encoder
+  stores them again (`MetadataWritePlan.Chromaticities`) when the profile is, byte for byte, the one they give. An encoder
+  that gets gray floating-point pixels as color ones gets the RGB profile of the same chromaticities.
 - **Radiance HDR** (`Internals/Codecs/Radiance`). Written from the Radiance file format documentation ("Picture File
   Format") and "Real Pixels" (Graphics Gems II). The structure parser reads the header lines (every byte charged to
   `MaxMetadataBytes` as it arrives, so a line without line feed reaches the limit), the resolution string and the
@@ -1054,7 +1067,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`RadianceFormat.FromColor`, a scaling by a power of two), so a decoded image encodes back to the same bytes (the
   SharpFuzz target checks it). Header variables are metadata: one that cannot be read is skipped, never an error.
   XYZE is identified and rejected by a load, since converting XYZ to RGB would be an implicit color conversion.
-  `MetadataWritePlan` treats it as linear light only, like OpenEXR.
+  `MetadataWritePlan` treats it as linear light only, like OpenEXR, with the same profiles of `LinearColorProfile`. A file
+  without `PRIMARIES` is labeled linear sRGB, not with the standard primaries of the format, which only its own tools use:
+  FFmpeg and OpenImageIO write sRGB primaries without the variable, and OpenImageIO, ImageMagick and Apple ImageIO read
+  them so. Explicit standard primaries (`ra_xyze -r` writes them) are a profile.
 - **PSD** (`Internals/Codecs/Psd`). Written from the Adobe Photoshop File Formats Specification. Only the composite image (the image data section, written with "Maximize Compatibility") is decoded; the layer
   section is skipped, and a version info resource (1057) without real merged data is `UnsupportedImageFeatureException`
   (`No composite image`) from a load. `PsdStructureParser` walks the header, the color mode data (the color table of an
@@ -1155,15 +1171,25 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     1-bit MSB-first, against the standard). No tool reads run-length encoding: it is rejected, not implemented.
   - Samples load as stored, scaled with `(v × 65535 + max / 2) / max` (OpenImageIO uses bit replication, which differs by
     one at most: the generator recovers its codes with a shift). The transfer is a label: only linear (2) and the
-    BT.709/BT.601 pairs of Tables 5A/5B map to `ColorTransferFunction.Linear` or a CICP description; printing density is
-    never converted (no log-to-linear helper exists).
-  - Cineon 8/16-bit samples are streams whatever the cell (ImageMagick and OpenImageIO), but lines end on a cell boundary
-    (ImageMagick writes it; OpenImageIO does not skip it).
+    BT.709/BT.601 pairs of Tables 5A/5B map to `ColorTransferFunction.Linear` or a CICP description (linear BT.601 to
+    both, as FFmpeg reads it: linear, bt470bg or smpte170m primaries); printing density is never converted (no
+    log-to-linear helper exists).
+  - Cineon 8/16-bit samples are streams whatever the cell (ImageMagick, OpenImageIO and Blender read them so), but lines
+    end on a cell boundary (ImageMagick writes it for 8 bits only, and no tool reads it for 16 bits; OpenImageIO does not
+    skip it). Note 1 of the draft says one pixel per cell: `CineonStructureParser.UsesPixelCells` reads such a file when
+    the declared total size is exactly that of the cells and not of the stream. The total size of ImageMagick is
+    4 × width × height + 8,192 or + the data offset, whatever the depth: its files (designators 0, 0, 0) are always streams.
+  - Every tool ignores the Cineon designators but OpenImageIO, which names the channels with them. ImageMagick writes 0, 0,
+    0 (a bug) and Blender 0, 1, 2 for RGB, GraphicsMagick 1, 2, 3: only the sets of the universal metric that contradict
+    the order red, green, blue are rejected, and one channel is gray whatever its designator (as a DPX red element).
+  - The Cineon motion-picture section exists when its declared length says so (Blender writes 0). Inconsistent lengths only
+    mean that it is not read: the image data have their own offset.
   - Only the first DPX image element is decoded. The encoder writes one element at offset 8,192, 10/12 bits filled with
     method A, and ignores `DpxHeader`.
   - `CineonEncoderCodec` writes big-endian packing 5 (10-bit RGB one pixel per left-justified word, gray three per word
-    from the top; 8/16 bits as streams padded to a word, as ImageMagick) and copies `CineonHeader` (carried by
-    `MetadataWritePlan.CineonHeader`). ImageMagick reads gray 10-bit words from the bottom and converts Cineon from log
+    from the top) and 8/16 bits as streams padded to a word: packing 5 for gray, whose cells are full, and packing 0 with
+    the end-of-line padding for RGB (0x85 describes the same bytes, but Blender rejects it). It copies `CineonHeader`
+    (carried by `MetadataWritePlan.CineonHeader`), scaling the code values of the ranges with the samples. ImageMagick reads gray 10-bit words from the bottom and converts Cineon from log
     unless the colorspace is set (`sRGB`, `Gray` for one channel); FFmpeg has no Cineon decoder (its `.cin` is Delphine
     CIN). Encoders that store separate components share `ComponentRowReader`.
 - **KTX 2.0** (`Internals/Codecs/Ktx2`). Written from the KTX File Format Specification 2.0 (revision 4), the
@@ -1901,7 +1927,12 @@ thin public types over its `FontFace`.
 - A kernel that only has an `AdvSimd` path runs its scalar reference on x64. The AV1 vector kernels use `Av1Simd` for
   what `Vector128` does not express: each operation has an `AdvSimd` and an SSE branch, so the x64 branch only runs on
   x64 (the Windows and Linux CI legs, or an x64 machine). The inverse transform kernels are written once over
-  `ILanes`: with AVX2, blocks at least 8 wide run the column pass 8 columns at a time in `Vector256`.
+  `ILanes`: with AVX2, blocks at least 8 wide run the column pass 8 columns at a time in `Vector256`. Lossless blocks
+  (4x4 Walsh-Hadamard) have their own kernel (`TransformLosslessVector`). The encoder search does not call it: it copies
+  the source, which is what a lossless transform block is reconstructed as
+  (`TheReconstructionOfALosslessBlockIsItsSource`). Measured on 256x192 and 128x128 stills (instructions, efforts 0 to 7), the
+  context snapshots of the search are at most 2% of a lossless encode and 5% of a lossy one, the pixel snapshots at most
+  1.5%: not worth undo logs.
 - `Vector256` (AVX2) and `Vector512` (AVX-512) paths never run on Arm64. Test them on an x64 machine three ways: by
   default, with `DOTNET_EnableAVX512=0` (`DOTNET_EnableAVX512F=0` leaves `Vector512` accelerated on .NET 11) and with
   `DOTNET_EnableAVX2=0` (it turns off AVX2, FMA and `Vector256` together; `DOTNET_EnableAVX=0` changes nothing), and check

@@ -185,6 +185,14 @@ internal static class FuzzGeneratedSeeds
             seeds.Add(OldJpegFromTables("tiff/builder-ojpeg12-gray-table-tags", gray16, new JpegEncoder { Quality = 85, BitDepth = 12 }, bitsPerSample: 12));
         }
 
+        // Separate planes whose Huffman tables are made from the samples of each plane, and differ in length
+        using (var flat = Create(19, 13, (_, _) => new Gray8(90)))
+        using (var ramp = CreateGray8(19, 13, salt: 8))
+        using (var noise = CreateGray8(19, 13, salt: 9))
+        {
+            seeds.Add(OldJpegFromTables("tiff/builder-ojpeg-rgb-planes-table-tags", [flat, ramp, noise], new JpegEncoder { Quality = 80, OptimizeHuffmanTables = true }, bitsPerSample: 8));
+        }
+
         seeds.Add(new FuzzSeed("tiff/builder-rgba32-bigtiff-unassociated", new TiffFileBuilder { BigTiff = true }.AddPage(new TiffPageSpec { Width = 5, Height = 4, SamplesPerPixel = 4, Photometric = 2, ExtraSamples = [2], Compression = 8, Samples = Samples(5 * 4 * 4, 256) }).Build()));
         return seeds;
     }
@@ -479,11 +487,80 @@ internal static class FuzzGeneratedSeeds
     /// decoder assembles the header of the strip from the tags.
     /// </summary>
     private static FuzzSeed OldJpegFromTables(string id, Image image, JpegEncoder encoder, int bitsPerSample)
-    {
-        using var stream = new MemoryStream();
-        image.Save(stream, encoder);
-        var jpeg = stream.ToArray();
+        => OldJpegFromTables(id, [image], encoder, bitsPerSample);
 
+    /// <summary>
+    /// Builds an old-style JPEG page from JPEG files as <see cref="OldJpegFromTables(string, Image, JpegEncoder, int)"/>
+    /// does: the strip of one file, or RGB data in separate planes with the strip and the tables of one gray file each.
+    /// </summary>
+    private static FuzzSeed OldJpegFromTables(string id, Image[] planes, JpegEncoder encoder, int bitsPerSample)
+    {
+        var image = planes[0];
+        var files = planes.Select(plane =>
+        {
+            using var stream = new MemoryStream();
+            plane.Save(stream, encoder);
+            return ParseJpegTables(stream.ToArray());
+        }).ToArray();
+        var components = files.SelectMany(file => file.Components).ToArray();
+        var isPlanar = planes.Length > 1;
+        var appended = new List<byte>();
+        var offsets = (Quantization: new ulong[components.Length], Dc: new ulong[components.Length], Ac: new ulong[components.Length]);
+
+        TiffPageSpec CreatePage(ulong offset)
+        {
+            // Each component reads its own copy of its tables, at the offsets the tags give
+            appended.Clear();
+            for (var i = 0; i < components.Length; i++)
+            {
+                offsets.Quantization[i] = offset + (ulong)appended.Count;
+                appended.AddRange(components[i].Quantization);
+                offsets.Dc[i] = offset + (ulong)appended.Count;
+                appended.AddRange(components[i].Dc);
+                offsets.Ac[i] = offset + (ulong)appended.Count;
+                appended.AddRange(components[i].Ac);
+            }
+
+            var page = new TiffPageSpec
+            {
+                Width = image.Width,
+                Height = image.Height,
+                SamplesPerPixel = components.Length,
+                BitsPerSample = bitsPerSample,
+                Photometric = isPlanar ? 2 : components.Length == 1 ? 1 : 6,
+                PlanarConfiguration = isPlanar ? 2 : null,
+                Compression = 6,
+                RowsPerStrip = image.Height,
+                EncodedBlocks = [.. files.Select(file => file.Scan)],
+                Samples = [],
+            };
+            page.ExtraFields.Add(new TiffFieldSpec(512, 3, [1]));
+            page.ExtraFields.Add(new TiffFieldSpec(519, 4, offsets.Quantization));
+            page.ExtraFields.Add(new TiffFieldSpec(520, 4, offsets.Dc));
+            page.ExtraFields.Add(new TiffFieldSpec(521, 4, offsets.Ac));
+            if (files[0].RestartInterval > 0)
+            {
+                page.ExtraFields.Add(TiffFieldSpec.Short(515, (ushort)files[0].RestartInterval));
+            }
+
+            if (!isPlanar && components.Length == 3)
+            {
+                // The sampling factors of the luma component of the file
+                page.ExtraFields.Add(TiffFieldSpec.Shorts(530, [(ushort)(files[0].LumaSampling >> 4), (ushort)(files[0].LumaSampling & 15)]));
+            }
+
+            return page;
+        }
+
+        // The tables are appended to the file, whose length the values of the offsets do not change
+        var fileLength = (ulong)new TiffFileBuilder().AddPage(CreatePage(0)).Build().Length;
+        var data = new TiffFileBuilder().AddPage(CreatePage(fileLength)).Build();
+        return new FuzzSeed(id, [.. data, .. appended]);
+    }
+
+    /// <summary>Reads the tables of each component of a JPEG file of one scan, and its entropy-coded data.</summary>
+    private static (List<(byte[] Quantization, byte[] Dc, byte[] Ac)> Components, int RestartInterval, int LumaSampling, byte[] Scan) ParseJpegTables(byte[] jpeg)
+    {
         // The tables of the file, the quantization table of each component and the Huffman tables of the scan
         var quantization = new Dictionary<int, byte[]>();
         var huffman = new Dictionary<(int Class, int Id), byte[]>();
@@ -551,59 +628,8 @@ internal static class FuzzGeneratedSeeds
             position += 2 + length;
         }
 
-        var componentCount = componentQuantization.Count;
-        byte[] scan = jpeg[position..^2];
-        var appended = new List<byte>();
-        var offsets = (Quantization: new ulong[componentCount], Dc: new ulong[componentCount], Ac: new ulong[componentCount]);
-
-        TiffPageSpec CreatePage(ulong offset)
-        {
-            // Each component reads its own copy of its tables, at the offsets the tags give
-            appended.Clear();
-            for (var component = 0; component < componentCount; component++)
-            {
-                offsets.Quantization[component] = offset + (ulong)appended.Count;
-                appended.AddRange(quantization[componentQuantization[component]]);
-                offsets.Dc[component] = offset + (ulong)appended.Count;
-                appended.AddRange(huffman[(0, selectors[component].Dc)]);
-                offsets.Ac[component] = offset + (ulong)appended.Count;
-                appended.AddRange(huffman[(1, selectors[component].Ac)]);
-            }
-
-            var page = new TiffPageSpec
-            {
-                Width = image.Width,
-                Height = image.Height,
-                SamplesPerPixel = componentCount,
-                BitsPerSample = bitsPerSample,
-                Photometric = componentCount == 1 ? 1 : 6,
-                Compression = 6,
-                RowsPerStrip = image.Height,
-                EncodedBlocks = [scan],
-                Samples = [],
-            };
-            page.ExtraFields.Add(new TiffFieldSpec(512, 3, [1]));
-            page.ExtraFields.Add(new TiffFieldSpec(519, 4, offsets.Quantization));
-            page.ExtraFields.Add(new TiffFieldSpec(520, 4, offsets.Dc));
-            page.ExtraFields.Add(new TiffFieldSpec(521, 4, offsets.Ac));
-            if (restartInterval > 0)
-            {
-                page.ExtraFields.Add(TiffFieldSpec.Short(515, (ushort)restartInterval));
-            }
-
-            if (componentCount == 3)
-            {
-                // The sampling factors of the luma component of the file
-                page.ExtraFields.Add(TiffFieldSpec.Shorts(530, [(ushort)(lumaSampling >> 4), (ushort)(lumaSampling & 15)]));
-            }
-
-            return page;
-        }
-
-        // The tables are appended to the file, whose length the values of the offsets do not change
-        var fileLength = (ulong)new TiffFileBuilder().AddPage(CreatePage(0)).Build().Length;
-        var data = new TiffFileBuilder().AddPage(CreatePage(fileLength)).Build();
-        return new FuzzSeed(id, [.. data, .. appended]);
+        var components = componentQuantization.Select((table, i) => (quantization[table], huffman[(0, selectors[i].Dc)], huffman[(1, selectors[i].Ac)])).ToList();
+        return (components, restartInterval, lumaSampling, jpeg[position..^2]);
     }
 
     private static List<FuzzSeed> GetRadianceSeeds()

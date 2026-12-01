@@ -82,6 +82,12 @@ internal static class FuzzSeeds
             // A concatenation of images of several variants, the pages of a collection, with white space between two of them
             var images = seeds.Where(seed => seed.Id.StartsWith("pnm/", StringComparison.Ordinal)).Take(3).Select(seed => seed.Data).ToArray();
             seeds.Add(new FuzzSeed("pnm/generated-concatenation", [.. images[0], .. images[1], .. "\n\n"u8, .. images[2]]));
+
+            // Comments right after the header tokens, the white space of a PAM header, and the text that can follow a plain image
+            seeds.Add(new FuzzSeed("pnm/generated-comments", [.. "P5#a\n2#b\r1#c\n255#d\n"u8, 10, 20]));
+            seeds.Add(new FuzzSeed("pnm/generated-pam-white-space", [.. "P7\n \t WIDTH\t \t2 \t\n\t \nHEIGHT 1\nDEPTH 1\nMAXVAL 255\nTUPLTYPE \t GRAYSCALE\t \nENDHDR \t\n"u8, 10, 20]));
+            seeds.Add(new FuzzSeed("pnm/generated-pam-without-tuple-type", [.. "P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nENDHDR\n"u8, 1, 2, 3]));
+            seeds.Add(new FuzzSeed("pnm/generated-plain-text", [.. "P1\n2 1\n0 1 #comment\nP2\n2 1\n15\n1 15#comment\n\nany text\n"u8]));
         }
         else if (group is "heic-sequence")
         {

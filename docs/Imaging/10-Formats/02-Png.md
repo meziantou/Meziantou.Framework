@@ -12,7 +12,7 @@ nothing is ever reduced, unless you ask for a palette with color reduction.
 | --- | --- | --- |
 | Pixels | Every color type and bit depth (1 to 16 bits), palettes with transparency, Adam7 interlacing (also at 1/2, 1/4 or 1/8 of the size, see [Decode a thumbnail](#decode-a-thumbnail)) | Gray, gray and alpha, RGB and RGBA at 8 or 16 bits; palettes of 1, 2, 4 or 8 bits on request; Adam7 |
 | Animations | APNG animations and their poster frame, composited into full frames with exact delays | APNG with exact delays, play count and poster frame |
-| Metadata | ICC profile, color description (`cICP`), EXIF, XMP, text, resolution, HDR light levels | The same |
+| Metadata | ICC profile, color description (`cICP`), EXIF, XMP, text, resolution or pixel aspect ratio (`pHYs`), HDR light levels | The same; the pixel aspect ratio when there is no resolution, whose densities give it otherwise; language tags that are well-formed (RFC 5646) |
 | Other chunks | The ancillary chunks the library does not interpret, in [ImageMetadata.PngChunks](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.PngChunks) | The ones that are safe to copy, at their position |
 | Other | Apple CgBI files (the iOS-optimized PNG files of `xcrun pngcrush -iphone`) | Standard PNG only |
 

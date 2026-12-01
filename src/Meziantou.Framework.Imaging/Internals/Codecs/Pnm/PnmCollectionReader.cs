@@ -12,7 +12,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// White space between two images and after the last one is skipped, as Netpbm reads a concatenation
-/// (<c>pnm_nextimage</c>); any other byte after an image must start the next one.
+/// (<c>pnm_nextimage</c>); any other byte after a binary image must start the next one.
+/// </para>
+/// <para>
+/// A plain image is the only image of its file and can be followed by any text that starts with white space (PBM
+/// specification, "Plain PBM"). An image that follows it, after white space and comments, is still read, as ImageMagick reads
+/// it: the text is an image when it starts with a magic number, and ends the collection otherwise, unread.
 /// </para>
 /// </remarks>
 internal sealed class PnmCollectionReader : ImageCollectionReader
@@ -72,7 +77,22 @@ internal sealed class PnmCollectionReader : ImageCollectionReader
             }
 
             entries.Add(new Entry(offset, length, info, header.HasAlpha));
-            offset = SkipWhiteSpace(source, offset + length, context);
+            offset += length;
+            if (!header.IsPlain)
+            {
+                offset = SkipSeparators(source, offset, context, skipComments: false, inComment: false);
+                continue;
+            }
+
+            // The raster of a plain image ends at the white space or the comment that ends its last sample. The digits of a
+            // plain PBM need no separator, so an image or a comment can also follow the last one immediately
+            source.Read(offset - 1, magic[..1], charge: false);
+            var inComment = magic[0] == (byte)'#';
+            var rasterEnd = offset;
+            var isSeparated = inComment || PnmFormat.IsWhiteSpace(magic[0]);
+            offset = SkipSeparators(source, offset, context, skipComments: true, inComment);
+            if ((isSeparated || offset > rasterEnd) && !IsMagicNumber(source, offset))
+                break;
         }
         while (offset < source.Length);
 
@@ -110,9 +130,23 @@ internal sealed class PnmCollectionReader : ImageCollectionReader
         return ImageInputPump.Run(data, parser, context);
     }
 
-    /// <summary>Skips the white space that follows an image, reading the input in bounded chunks.</summary>
-    /// <returns>The offset of the first byte that is not white space, or the length of the input.</returns>
-    private static long SkipWhiteSpace(RandomAccessSource source, long offset, ImageCodecContext context)
+    /// <summary>Determines whether a magic number starts at an offset: the input may end right after it, and before its white space.</summary>
+    private static bool IsMagicNumber(RandomAccessSource source, long offset)
+    {
+        Span<byte> bytes = stackalloc byte[3];
+        bytes = bytes[..(int)Math.Min(bytes.Length, source.Length - offset)];
+        source.Read(offset, bytes, charge: false);
+        return bytes.Length >= 2 && bytes[0] == (byte)'P' && bytes[1] is >= (byte)'1' and <= (byte)'7' && (bytes.Length == 2 || PnmFormat.IsWhiteSpace(bytes[2]));
+    }
+
+    /// <summary>Skips the white space, and the comments after a plain image, that follow an image, reading the input in bounded chunks.</summary>
+    /// <param name="source">The input.</param>
+    /// <param name="offset">The offset of the first byte after the image.</param>
+    /// <param name="context">The context, charged for the skipped bytes.</param>
+    /// <param name="skipComments"><see langword="true"/> to skip the comments too.</param>
+    /// <param name="inComment"><see langword="true"/> when <paramref name="offset"/> is inside a comment.</param>
+    /// <returns>The offset of the first byte that is not skipped, or the length of the input.</returns>
+    private static long SkipSeparators(RandomAccessSource source, long offset, ImageCodecContext context, bool skipComments, bool inComment)
     {
         while (offset < source.Length)
         {
@@ -121,9 +155,27 @@ internal sealed class PnmCollectionReader : ImageCollectionReader
             using (var chunk = source.ReadToBuffer(offset, length, charge: false))
             {
                 skipped = 0;
-                while (skipped < length && PnmFormat.IsWhiteSpace(chunk.Span[skipped]))
+                var bytes = chunk.Span[..length];
+                while (skipped < length)
                 {
-                    skipped++;
+                    if (inComment)
+                    {
+                        var end = bytes[skipped..].IndexOfAny((byte)'\n', (byte)'\r');
+                        inComment = end < 0;
+                        skipped = inComment ? length : skipped + end;
+                    }
+                    else if (skipComments && bytes[skipped] == (byte)'#')
+                    {
+                        inComment = true;
+                    }
+                    else if (PnmFormat.IsWhiteSpace(bytes[skipped]))
+                    {
+                        skipped++;
+                    }
+                    else
+                    {
+                        break;
+                    }
                 }
             }
 

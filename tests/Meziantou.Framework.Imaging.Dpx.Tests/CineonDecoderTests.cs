@@ -73,10 +73,164 @@ public sealed class CineonDecoderTests
         Assert.Equal(new Rgb24(30, 20, 10), image.Frames[0][0, 0]);
         Assert.Equal([3, 2, 1], image.Metadata.CineonHeader!.ChannelDesignators.Select(value => (int)value).ToArray());
 
-        // Designators that are not red, green and blue keep the order of the file
-        var other = new CineonFileBuilder { Width = 1, Height = 1, BitsPerSample = 8, Designators = [0, 0, 0], Samples = [10, 20, 30] }.Build();
-        using var otherImage = Image.Load<Rgb24>(other);
-        Assert.Equal(new Rgb24(10, 20, 30), otherImage.Frames[0][0, 0]);
+    }
+
+    [Theory]
+    [InlineData(new ushort[] { 2, 3, 1 }, 30, 10, 20)]
+    [InlineData(new ushort[] { 6, 4, 5 }, 20, 30, 10)]
+    [InlineData(new ushort[] { 0, 0, 0 }, 10, 20, 30)] // Written by ImageMagick
+    [InlineData(new ushort[] { 0, 1, 2 }, 10, 20, 30)] // Written by Blender
+    [InlineData(new ushort[] { 0x101, 0x102, 0x103 }, 10, 20, 30)] // Vendor-specific metric
+    [InlineData(new ushort[] { 0x103, 0x102, 0x101 }, 10, 20, 30)]
+    [InlineData(new ushort[] { 7, 8, 9 }, 10, 20, 30)] // Reserved
+    [InlineData(new ushort[] { 0xFFFF, 0xFFFF, 0xFFFF }, 10, 20, 30)] // Undefined
+    [InlineData(new ushort[] { 1, 5, 3 }, 10, 20, 30)]
+    public void DesignatorsThatDoNotContradictRgbAreRead(ushort[] designators, byte r, byte g, byte b)
+    {
+        var data = new CineonFileBuilder { Width = 1, Height = 1, BitsPerSample = 8, Designators = designators, Samples = [10, 20, 30] }.Build();
+        using var image = Image.Load<Rgb24>(data);
+        Assert.Equal(new Rgb24(r, g, b), image.Frames[0][0, 0]);
+        Assert.Equal(designators, image.Metadata.CineonHeader!.ChannelDesignators);
+    }
+
+    [Theory]
+    [InlineData((ushort)0)]
+    [InlineData((ushort)1)]
+    [InlineData((ushort)6)]
+    [InlineData((ushort)0x105)]
+    [InlineData((ushort)0xFFFF)]
+    public void ASingleChannelIsGrayWhateverItsDesignator(ushort designator)
+    {
+        // As ImageMagick, OpenImageIO and GraphicsMagick read it, and as a DPX element of one component
+        var data = new CineonFileBuilder { Width = 1, Height = 1, BitsPerSample = 8, Designators = [designator], Samples = [10] }.Build();
+        using var image = Image.Load<Gray8>(data);
+        Assert.Equal(10, image.Frames[0][0, 0].Value);
+        Assert.Equal([designator], image.Metadata.CineonHeader!.ChannelDesignators);
+    }
+
+    [Theory]
+    [InlineData(8, 5, true, "0B162100 2C374200 4D586300")] // R G B in the most significant bits of a longword
+    [InlineData(8, 6, true, "000B1621 002C3742 004D5863")] // Right-justified
+    [InlineData(8, 5, false, "0021160B 0042372C 0063584D")] // Little-endian longwords
+    [InlineData(8, 6, false, "21160B00 42372C00 63584D00")]
+    [InlineData(8, 3, true, "0B162100 2C374200 4D586300")] // R G in a word, B alone in the next one
+    [InlineData(8, 4, true, "0B160021 2C370042 4D580063")]
+    [InlineData(8, 3, false, "160B0021 372C0042 584D0063")]
+    [InlineData(16, 5, true, "000B001600210000 002C003700420000 004D005800630000")] // R G in a longword, B alone in the next one
+    [InlineData(16, 6, true, "000B001600000021 002C003700000042 004D005800000063")]
+    [InlineData(16, 5, false, "16000B0000002100 37002C0000004200 58004D0000006300")]
+    public void PixelsInTheCellsOfThePackingAreRead(int bits, byte packing, bool bigEndian, string line)
+    {
+        // Draft 4.5, note 1: at most one pixel per cell, so the next pixel starts a new cell
+        // The fourth pixel is black: lines of three 8-bit pixels would have the size of a stream, which is read as one
+        byte[] bytes = [.. Convert.FromHexString(line.Replace(" ", "", StringComparison.Ordinal)), .. new byte[bits / 2]];
+        foreach (var padding in new[] { 0, 3 })
+        {
+            byte[] lines = [.. bytes, .. new byte[padding], .. bytes];
+            foreach (var data in new byte[][] { lines, [.. lines, .. new byte[padding]] })
+            {
+                var file = new CineonFileBuilder { Width = 4, Height = 2, BitsPerSample = bits, Packing = packing, BigEndian = bigEndian, RawData = data, EndOfLinePadding = (uint)padding }.Build();
+                using var image = Image.Load(file);
+                using var pixels = image.CloneAs<Rgb48>();
+                var frame = pixels.Frames[0];
+                var scale = bits == 8 ? 257 : 1;
+                for (var y = 0; y < 2; y++)
+                {
+                    Assert.Equal(new Rgb48((ushort)(11 * scale), (ushort)(22 * scale), (ushort)(33 * scale)), frame[0, y]);
+                    Assert.Equal(new Rgb48((ushort)(44 * scale), (ushort)(55 * scale), (ushort)(66 * scale)), frame[1, y]);
+                    Assert.Equal(new Rgb48((ushort)(77 * scale), (ushort)(88 * scale), (ushort)(99 * scale)), frame[2, y]);
+                    Assert.Equal(new Rgb48(0, 0, 0), frame[3, y]);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 5, true, "0B16212C37420000", null)]
+    [InlineData(8, 5, false, "0B16212C37420000", null)]
+    [InlineData(8, 0x85, true, "0B16212C37420000", null)]
+    [InlineData(8, 0, true, "0B16212C3742", null)]
+    [InlineData(8, 5, true, "0B16212C37420000", uint.MaxValue)] // The total size is undefined
+    [InlineData(8, 5, true, "0B16212C37420000", 0u)]
+    [InlineData(8, 5, true, "0B16212C37420000", 2048u + 5000u)]
+    [InlineData(16, 5, true, "000B00160021002C00370042", null)]
+    [InlineData(16, 5, false, "0B00160021002C0037004200", null)]
+    public void StreamsOfSamplesAreRead(int bits, byte packing, bool bigEndian, string line, uint? totalSize)
+    {
+        // What ImageMagick, Blender and the versions of the library that write packing 5 store, and OpenImageIO reads
+        var bytes = Convert.FromHexString(line);
+        var builder = new CineonFileBuilder { Width = 2, Height = 2, BitsPerSample = bits, Packing = packing, BigEndian = bigEndian, RawData = (byte[])[.. bytes, .. bytes] };
+        if (totalSize is { } value)
+        {
+            builder.Words[20] = value;
+        }
+
+        using var image = Image.Load(builder.Build());
+        using var pixels = image.CloneAs<Rgb48>();
+        var frame = pixels.Frames[0];
+        var scale = bits == 8 ? 257 : 1;
+        for (var y = 0; y < 2; y++)
+        {
+            Assert.Equal(new Rgb48((ushort)(11 * scale), (ushort)(22 * scale), (ushort)(33 * scale)), frame[0, y]);
+            Assert.Equal(new Rgb48((ushort)(44 * scale), (ushort)(55 * scale), (ushort)(66 * scale)), frame[1, y]);
+        }
+    }
+
+    [Theory]
+    [InlineData(2048u + (4 * 2 * 2))]
+    [InlineData(8192u + (4 * 2 * 2))]
+    public void FilesOfImageMagickAreStreamsWhateverTheirTotalSize(uint totalSize)
+    {
+        // Its total size is four bytes per pixel and the header (8,192 bytes in the older versions): the size of the cells of
+        // 8-bit pixels. Its designators are black and white
+        var builder = new CineonFileBuilder { Width = 2, Height = 2, BitsPerSample = 8, Designators = [0, 0, 0], RawData = Convert.FromHexString("0B16212C374200000B16212C37420000") };
+        builder.Words[20] = totalSize;
+        using var image = Image.Load<Rgb24>(builder.Build());
+        Assert.Equal(new Rgb24(44, 55, 66), image.Frames[0][1, 0]);
+        Assert.Equal(new Rgb24(11, 22, 33), image.Frames[0][0, 1]);
+    }
+
+    [Theory]
+    [InlineData(1024u, 1024u, 0u, 2048, true)]
+    [InlineData(1024u, 2048u, 0u, 4096, true)]
+    [InlineData(0u, 1024u, 0u, 2048, true)]
+    [InlineData(uint.MaxValue, 1024u, uint.MaxValue, 2048, true)]
+    [InlineData(1024u, 1024u, 1024u, 3072, true)]
+    [InlineData(1024u, 0u, 1024u, 2048, false)] // The user-defined section follows the generic one
+    [InlineData(1024u, 0u, 3072u, 4096, false)]
+    [InlineData(1024u, uint.MaxValue, 1024u, 2048, false)]
+    [InlineData(1024u, 1000u, 24u, 2048, false)] // Truncated
+    [InlineData(2048u, 1024u, 0u, 4096, false)] // After another generic section
+    [InlineData(512u, 1024u, 512u, 2048, false)]
+    public void TheMotionPictureSectionIsReadWhenTheHeaderDeclaresIt(uint genericLength, uint industryLength, uint userLength, int dataOffset, bool hasFilm)
+    {
+        var builder = new CineonFileBuilder { Width = 1, Height = 1, Samples = [1023, 0, 1023], DataOffset = dataOffset };
+        builder.Text[(1036, 32)] = "USER-DATA";
+        builder.Words[1068] = 1001;
+        builder.Words[8] = genericLength;
+        builder.Words[12] = industryLength;
+        builder.Words[16] = userLength;
+        using var image = Image.Load<Rgba32>(builder.Build());
+        Assert.Equal(new Rgba32(255, 0, 255, 255), image.Frames[0][0, 0]);
+        Assert.Equal(hasFilm ? "USER-DATA" : null, image.Metadata.CineonHeader!.FilmFormat);
+        Assert.Equal(hasFilm ? 1001u : null, image.Metadata.CineonHeader.FramePosition);
+
+        // The bytes of the user-defined section do not become the motion-picture section of another file
+        using var stream = new MemoryStream();
+        image.Save(stream, new Formats.CineonEncoder());
+        Assert.Equal(hasFilm ? "USER-DATA" : null, Image.Identify(stream.ToArray()).Metadata.CineonHeader!.FilmFormat);
+    }
+
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(1500)]
+    public void AMotionPictureSectionThatDoesNotFitBeforeTheImageIsNotRead(int dataOffset)
+    {
+        var builder = new CineonFileBuilder { Width = 1, Height = 1, Samples = [1023, 0, 1023], DataOffset = dataOffset };
+        builder.Words[12] = 1024;
+        using var image = Image.Load<Rgba32>(builder.Build());
+        Assert.Equal(new Rgba32(255, 0, 255, 255), image.Frames[0][0, 0]);
+        Assert.Null(image.Metadata.CineonHeader!.FilmFormat);
     }
 
     [Theory]
@@ -121,9 +275,28 @@ public sealed class CineonDecoderTests
         Assert.Null(header.Gamma);
     }
 
+    [Fact]
+    public void TextsOfOnlyUndefinedBytesAreUndefined()
+    {
+        var builder = new CineonFileBuilder { Width = 1, Height = 1, Samples = [1, 2, 3] };
+        builder.Text[(844, 64)] = new string('\u00FF', 64);
+        builder.Text[(908, 32)] = "\u00FF";
+        builder.Text[(940, 32)] = "\u00FF1";
+        builder.Text[(1036, 32)] = new string('\u00FF', 32);
+        var header = Image.Identify(builder.Build()).Metadata.CineonHeader!;
+        Assert.Null(header.Label);
+        Assert.Null(header.InputDevice);
+        Assert.Null(header.InputDeviceModel);
+        Assert.Equal("\u00FF1", header.InputDeviceSerialNumber);
+        Assert.Null(header.FilmFormat);
+    }
+
     public static TheoryData<string, Type, string?> Rejections() => new()
     {
         { "two-channels", typeof(UnsupportedImageFeatureException), "Images of 2 channels" },
+        { "black-and-white-channel", typeof(UnsupportedImageFeatureException), "Channel designators" },
+        { "two-red-channels", typeof(UnsupportedImageFeatureException), "Channel designators" },
+        { "incomplete-set", typeof(UnsupportedImageFeatureException), "Channel designators" },
         { "line-interleave", typeof(UnsupportedImageFeatureException), "Data interleave 1" },
         { "signed", typeof(UnsupportedImageFeatureException), "Signed samples" },
         { "sizes", typeof(UnsupportedImageFeatureException), "Channels of different sizes or depths" },
@@ -143,6 +316,9 @@ public sealed class CineonDecoderTests
         Action<CineonFileBuilder> edit = name switch
         {
             "two-channels" => b => (b.Designators, b.Samples) = ([0, 0], [1, 2, 3, 4]),
+            "black-and-white-channel" => b => b.Designators = [1, 2, 0],
+            "two-red-channels" => b => b.Designators = [1, 1, 2],
+            "incomplete-set" => b => b.Designators = [2, 1, 6],
             "line-interleave" => b => b.Interleave = 1,
             "signed" => b => b.Sign = 1,
             "sizes" => b => b.OtherChannelWidth = 3,

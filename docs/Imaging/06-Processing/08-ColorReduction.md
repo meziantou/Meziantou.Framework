@@ -60,6 +60,9 @@ public static void SaveGifWithSharedPalette(string inputPath, string outputPath)
 ```
 <!-- endref -->
 
+When a call to `Add` fails or is canceled after some pixels were counted, the builder can only be disposed: the palette
+would hold colors of the rejected frame.
+
 An [ImagePalette](cref:Meziantou.Framework.Imaging.ImagePalette) can also be listed color by color, from at most 256 [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) colors, for a fixed palette such as the
 colors of a brand or of an old console (see [Binarization](09-Binarization.md) for black and white). A gray pixel
 format uses only the gray entries of a fixed palette, and a format without alpha only its opaque entries.

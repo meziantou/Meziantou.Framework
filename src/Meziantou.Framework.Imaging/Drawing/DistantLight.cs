@@ -26,8 +26,8 @@ public sealed class DistantLight : FilterLightSource
 
     internal override FilterLight Place(FilterProcessor processor)
     {
-        DeterministicAngle.SinCos(Azimuth / 180, out var sinAzimuth, out var cosAzimuth);
-        DeterministicAngle.SinCos(Elevation / 180, out var sinElevation, out var cosElevation);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(Azimuth), out var sinAzimuth, out var cosAzimuth);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(Elevation), out var sinElevation, out var cosElevation);
         return new FilterLight { Kind = FilterLightKind.Distant, X = cosAzimuth * cosElevation, Y = sinAzimuth * cosElevation, Z = sinElevation };
     }
 }

@@ -1004,7 +1004,7 @@ internal sealed class TiffPage
         // The blocks of the planes follow each other
         var blockCount = (long)BlocksAcross * BlocksDown * PlaneCount;
         var offsetsField = Directory.Find(offsetsTag)!.Value;
-        BlockOffsets = Directory.ReadUnsignedArray(offsetsField, blockCount);
+        BlockOffsets = Directory.ReadTable(offsetsField, blockCount);
 
         // Leniently, the one uncompressed block of a page is as long as its geometry says when the byte counts are missing
         // or, for a strip, too small, as libtiff, Pillow and Apple ImageIO read it: these bytes are in the file, and a block
@@ -1020,8 +1020,8 @@ internal sealed class TiffPage
         }
 
         BlockByteCounts = _isLenient && byteCountsField.Count > (ulong)blockCount
-            ? Directory.ReadLeadingUnsignedValues(byteCountsField, (int)blockCount)
-            : Directory.ReadUnsignedArray(byteCountsField, blockCount);
+            ? Directory.ReadLeadingTable(byteCountsField, (int)blockCount)
+            : Directory.ReadTable(byteCountsField, blockCount);
 
         if (hasGeometricLength && !IsTiled && BlockByteCounts[0] < (ulong)blockLength)
         {

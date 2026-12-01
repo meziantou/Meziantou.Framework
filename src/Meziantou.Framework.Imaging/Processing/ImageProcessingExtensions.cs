@@ -425,7 +425,7 @@ public static partial class ImageProcessingExtensions
     /// gains get <see cref="TransformOptions.BackgroundColor"/> (transparent by default). A rotation by a multiple of 90
     /// degrees whose canvas holds exactly the rotated image (always the case with <see cref="TransformCanvasMode.Expand"/>)
     /// is the exact pixel permutation of <see cref="Rotate(Image, RotateMode, CancellationToken)"/>, which also swaps the
-    /// axes of <see cref="ImageMetadata.PixelAspectRatio"/>; a rotation by a multiple of 360 degrees leaves the image
+    /// axes of <see cref="ImageMetadata.PixelAspectRatio"/> and <see cref="ImageMetadata.Resolution"/>; a rotation by a multiple of 360 degrees leaves the image
     /// unchanged. See <see cref="Transform(Image, ProjectiveTransform, TransformOptions?, CancellationToken)"/> for the
     /// sampling, the background and the canvas.
     /// </para>

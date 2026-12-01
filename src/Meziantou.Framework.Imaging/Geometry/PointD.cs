@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging;
 
@@ -52,11 +53,7 @@ public readonly struct PointD : IEquatable<PointD>
     /// <param name="other">The other point.</param>
     /// <returns>The length of the segment between both points.</returns>
     public double DistanceTo(PointD other)
-    {
-        var dx = other.X - X;
-        var dy = other.Y - Y;
-        return Math.Sqrt((dx * dx) + (dy * dy));
-    }
+        => StableMath.Length(other.X - X, other.Y - Y);
 
     /// <summary>Adds the coordinates of two points.</summary>
     /// <param name="left">The first point.</param>

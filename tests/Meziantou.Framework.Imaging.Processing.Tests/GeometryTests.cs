@@ -1034,4 +1034,113 @@ public sealed class GeometryTests
         Assert.IsNotAssignableTo<bool[]>(estimate.Inliers);
         Assert.Throws<NotSupportedException>(() => ((IList<bool>)estimate.Inliers)[0] = false);
     }
+
+    [Theory]
+    [InlineData(1e200)]
+    [InlineData(1e-200)]
+    [InlineData(1e308)]
+    [InlineData(1e-310)]
+    [InlineData(1)]
+    public void TheDistanceOfPointsOfAnyMagnitudeIsInRange(double value)
+    {
+        var expected = value * Math.Sqrt(2);
+        Assert.Equal(1, new PointD(0, 0).DistanceTo(new PointD(value, -value)) / expected, 1e-12);
+        Assert.Equal(value, new PointD(0, 0).DistanceTo(new PointD(0, value)));
+        Assert.Equal(0, new PointD(value, value).DistanceTo(new PointD(value, value)));
+    }
+
+    [Fact]
+    public void TheDistanceToAPointThatIsNotFinite()
+    {
+        Assert.Equal(5, new PointD(0, 0).DistanceTo(new PointD(3, 4)));
+        Assert.Equal(double.PositiveInfinity, new PointD(0, 0).DistanceTo(new PointD(double.NegativeInfinity, 1)));
+        Assert.Equal(double.NaN, new PointD(0, 0).DistanceTo(new PointD(double.NaN, 1)));
+    }
+
+    // The remainders are exact (IEEE 754): 1e15, 1e18 and 1e22 degrees are 280 degrees after their full turns
+    [Theory]
+    [InlineData(1e15, 280)]
+    [InlineData(-1e15, -280)]
+    [InlineData(1e18, 280)]
+    [InlineData(-1e18, -280)]
+    [InlineData(1e22, 280)]
+    [InlineData(9e17, 0)]
+    public void LargeAnglesLoseTheirFullTurns(double degrees, double expected)
+    {
+        Assert.Equal(AffineTransform.CreateRotation(expected), AffineTransform.CreateRotation(degrees));
+        Assert.Equal(AffineTransform.CreateRotation(expected, new PointD(1, 2)), AffineTransform.CreateRotation(degrees, new PointD(1, 2)));
+        Assert.Equal(Transform3D.CreateRotationX(expected), Transform3D.CreateRotationX(degrees));
+        Assert.Equal(Transform3D.CreateRotationY(expected), Transform3D.CreateRotationY(degrees));
+        Assert.Equal(Transform3D.CreateRotationZ(expected), Transform3D.CreateRotationZ(degrees));
+        Assert.Equal(Transform3D.CreateRotation(1, 2, 3, expected), Transform3D.CreateRotation(1, 2, 3, degrees));
+
+        var pixel = new Rgba32(200, 40, 90);
+        using var actual = new Image<Rgba32>(1, 1, pixel);
+        using var reference = new Image<Rgba32>(1, 1, pixel);
+        actual.ApplyColorMatrix(ColorMatrix.CreateHueRotation(degrees), Ct);
+        reference.ApplyColorMatrix(ColorMatrix.CreateHueRotation(expected), Ct);
+        Assert.Equal(reference.Frames[0][0, 0], actual.Frames[0][0, 0]);
+    }
+
+    [Theory]
+    [InlineData(1e200, 1e200)]
+    [InlineData(1e-200, 1e-200)]
+    [InlineData(1e200, 1e-100)]
+    [InlineData(-1e160, 1e170)]
+    [InlineData(1e-160, -1e-170)]
+    public void ScalingsOfAnyMagnitudeAreInverted(double x, double y)
+    {
+        Assert.True(AffineTransform.CreateScale(x, y).TryInvert(out var inverse));
+        Assert.Equal(1, inverse.M11 * x, 1e-14);
+        Assert.Equal(1, inverse.M22 * y, 1e-14);
+        Assert.Equal((0, 0, 0, 0), (inverse.M12, inverse.M21, inverse.OffsetX, inverse.OffsetY));
+
+        var transform = new AffineTransform(3 * x, y, -x, 2 * y, x, -y);
+        Assert.True(transform.TryInvert(out inverse));
+        var point = inverse.Transform(transform.Transform(new PointD(2, -3)));
+        Assert.Equal(2, point.X, 1e-12);
+        Assert.Equal(-3, point.Y, 1e-12);
+    }
+
+    [Fact]
+    public void FlatTransformationsOfAnyMagnitudeHaveNoInverse()
+    {
+        foreach (var scale in new[] { 1, 1e200, 1e-200, 1e-320 })
+        {
+            Assert.False(new AffineTransform(scale, 2 * scale, 2 * scale, 4 * scale, 0, 0).TryInvert(out var inverse));
+            Assert.Equal(AffineTransform.Identity, inverse);
+            Assert.False(AffineTransform.CreateScale(scale, 0).TryInvert(out _));
+            Assert.False(AffineTransform.CreateScale(0, scale).TryInvert(out _));
+        }
+
+        // The inverse is out of range
+        Assert.False(AffineTransform.CreateScale(5e-324, 1).TryInvert(out _));
+    }
+
+    [Fact]
+    public void TheScaleOfAProjectiveTransformationDoesNotChangeItsPoints()
+    {
+        // X = (2x + y + 10) / (x / 1024 + 1), Y = (3y - 4) / (x / 1024 + 1), multiplied by powers of two
+        foreach (var point in new[] { new PointD(2, 1), new PointD(0, 0), new PointD(-512, 100), new PointD(4096, -3) })
+        {
+            var divisor = (point.X / 1024) + 1;
+            var expected = new PointD(((2 * point.X) + point.Y + 10) / divisor, ((3 * point.Y) - 4) / divisor);
+            foreach (var exponent in new[] { 0, 1020, 1000, 500, -500, -1000, -1030 })
+            {
+                double S(double value) => Math.ScaleB(value, exponent);
+                var transform = new ProjectiveTransform(S(2), 0, S(1.0 / 1024), S(1), S(3), 0, S(10), S(-4), S(1));
+                Assert.True(transform.TryTransform(point, out var result));
+                Assert.Equal(1, (1 + result.X) / (1 + expected.X), 1e-12);
+                Assert.Equal(1, (1 + result.Y) / (1 + expected.Y), 1e-12);
+                Assert.False(transform.TryTransform(new PointD(-1024, 5), out result));
+                Assert.Equal(default, result);
+                Assert.False(transform.TryTransform(new PointD(-2048, 5), out _));
+            }
+        }
+
+        Assert.True(new ProjectiveTransform(1e308, 0, 0, 0, 1e308, 0, 0, 0, 1e308).TryTransform(new PointD(2, 1), out var scaled));
+        Assert.Equal(new PointD(2, 1), scaled);
+        Assert.False(ProjectiveTransform.Identity.TryTransform(new PointD(double.NaN, 1), out _));
+        Assert.False(ProjectiveTransform.Identity.TryTransform(new PointD(double.PositiveInfinity, 1), out _));
+    }
 }

@@ -630,6 +630,9 @@ public static class EncodedFieldInspector
                     var x = BinaryPrimitives.ReadUInt32BigEndian(body);
                     var y = BinaryPrimitives.ReadUInt32BigEndian(body[4..]);
                     result.Resolution = body[8] == 1 && x > 0 && y > 0 ? new EncodedResolution { Unit = ResolutionExpectation.Meter, X = (int)x, Y = (int)y } : null;
+
+                    // Densities without unit: a pixel is as wide as the Y density for a height of the X density
+                    result.PixelAspectRatio = body[8] == 0 && x > 0 && y > 0 ? new PixelAspectRatioExpectation { HorizontalSpacing = y, VerticalSpacing = x } : null;
                     break;
                 case "iCCP":
                     var nameEnd = body.IndexOf((byte)0);
@@ -691,6 +694,18 @@ public static class EncodedFieldInspector
             throw new InvalidDataException("Missing GIF signature.");
 
         var result = new EncodedFields();
+        if (data[12] != 0)
+        {
+            // GIF89a section 18: the width of a pixel divided by its height is (value + 15) / 64, in lowest terms here
+            var (numerator, denominator) = (data[12] + 15, 64);
+            while (numerator % 2 == 0 && denominator > 1)
+            {
+                (numerator, denominator) = (numerator / 2, denominator / 2);
+            }
+
+            result.PixelAspectRatio = new PixelAspectRatioExpectation { HorizontalSpacing = numerator, VerticalSpacing = denominator };
+        }
+
         var offset = 13;
         if ((data[10] & 0x80) != 0)
         {

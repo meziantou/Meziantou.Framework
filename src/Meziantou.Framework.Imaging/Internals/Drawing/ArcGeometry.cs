@@ -54,7 +54,7 @@ internal static class ArcGeometry
     public static void AppendCenterArc<T>(ref T receiver, double centerX, double centerY, double radiusX, double radiusY, double startAngle, double sweepAngle, bool lineToStart)
         where T : struct, IPathReceiver
     {
-        var start = startAngle / 180;
+        var start = StableMath.ToHalfTurns(startAngle);
         var sweep = sweepAngle / 180;
         sweep = sweep > 2 ? 2 : sweep < -2 ? -2 : sweep;
         DeterministicAngle.SinCos(start, out var sin, out var cos);
@@ -307,7 +307,7 @@ internal static class ArcGeometry
         if ((startX == endX && startY == endY) || !(radiusX > 0 && radiusY > 0))
             return false;
 
-        DeterministicAngle.SinCos(rotation / 180, out var sin, out var cos);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(rotation), out var sin, out var cos);
 
         // Half the vector from the end to the start, in the axes of the ellipse
         var halfX = (startX - endX) / 2;

@@ -202,10 +202,13 @@ rounding and alpha conversion.
 
 ## Pitfalls
 
-- OpenEXR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with an ICC
-  profile follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default: saving an 8-bit PNG as OpenEXR throws. A CICP
+- OpenEXR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with another
+  ICC profile than the one the library makes for the chromaticities of a file follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default: saving an 8-bit PNG as OpenEXR throws. A CICP
   description with linear transfer characteristics and BT.709, BT.2020, DCI-P3 or Display P3 primaries is written as
   chromaticities.
+- Chromaticities that are none of these label the image with an ICC profile with linear curves, which the OpenEXR and
+  Radiance HDR encoders store as the values of the source file. A luminance image gets a gray profile of their white
+  point, or the linear label when it is D65.
 - Compressed output needs a seekable destination (the offset table precedes the chunks); [None](cref:Meziantou.Framework.Imaging.Formats.OpenExrCompression.None) does not, tiled or not.
 - A lossy compression changes the stored samples: B44 also changes alpha (and so the colors divided by it), and DWA
   stores float colors as half values. Keep a lossless master.

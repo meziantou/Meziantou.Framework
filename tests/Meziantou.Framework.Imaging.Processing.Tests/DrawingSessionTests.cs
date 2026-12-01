@@ -5383,6 +5383,17 @@ public sealed class DrawingSessionTests
         Assert.Equal(new Rgba32(64, 0, 0, 128), DrawFiltered(new FilterGraph(new ComponentTransferPrimitive { Red = TransferFunction.CreateGamma(1, 2, 0), Alpha = TransferFunction.CreateDiscrete(0.5), ColorSpace = FilterColorSpace.Srgb }), new Rgba32(128, 0, 0))[0, 0]);
         Assert.Equal(new Rgba32(1, 2, 3), DrawFiltered(new FilterGraph(new ComponentTransferPrimitive { Red = TransferFunction.CreateTable(), Green = TransferFunction.Identity }), new Rgba32(1, 2, 3))[0, 0]);
 
+        // The difference of the values of a table can overflow: the endpoints are exact, and the middle is the mean
+        foreach (var (level, expected) in new[] { (0, 255), (255, 0) })
+        {
+            var table = new ComponentTransferPrimitive { Red = TransferFunction.CreateTable(1e308, -1e308), ColorSpace = FilterColorSpace.Srgb };
+            Assert.Equal(new Rgba32((byte)expected, 0, 0), DrawFiltered(new FilterGraph(table), new Rgba32((byte)level, 0, 0))[0, 0]);
+        }
+
+        Assert.Equal(1, TransferFunction.CreateTable(1e308, -1e308).Evaluate(0.25));
+        Assert.Equal(0, TransferFunction.CreateTable(1e308, -1e308).Evaluate(0.75));
+        Assert.Equal(0, TransferFunction.CreateTable(1e308, -1e308).Evaluate(0.5));
+
         Assert.Throws<ArgumentException>(() => TransferFunction.CreateTable(0, double.NaN));
         Assert.Throws<ArgumentException>(() => TransferFunction.CreateGamma(1, double.PositiveInfinity, 0));
         Assert.Throws<ArgumentNullException>(() => new ComponentTransferPrimitive { Alpha = null! });
@@ -6058,6 +6069,22 @@ public sealed class DrawingSessionTests
         {
             Assert.IsNotAssignableTo<T[]>(list);
             Assert.Throws<NotSupportedException>(() => ((IList<T>)list)[0] = list[0]);
+        }
+    }
+
+    [Fact]
+    public void AColorMatrixWhoseTermsOverflowAndCancelGivesZero()
+    {
+        // The terms are added in double precision, and a sum that is not a number is 0: Chromium and Firefox also give
+        // black for contrast(1e38), whose terms overflow in single precision
+        using var image = new Image<Rgba32>(20, 1, new Rgba32(255, 255, 255));
+        image.ApplyColorMatrix(ColorMatrix.CreateContrast(double.MaxValue), Ct);
+        using var large = new Image<Rgba32>(20, 1, new Rgba32(255, 255, 255));
+        large.ApplyColorMatrix(ColorMatrix.CreateContrast(1e300), Ct);
+        for (var x = 0; x < 20; x++)
+        {
+            Assert.Equal(new Rgba32(0, 0, 0), image.Frames[0][x, 0]);
+            Assert.Equal(new Rgba32(255, 255, 255), large.Frames[0][x, 0]);
         }
     }
 }

@@ -305,7 +305,7 @@ internal sealed class GradientEvaluator : PaintEvaluator, IDisposable
                 _kind = GradientKind.Sweep;
                 _originX = sweep.Center.X;
                 _originY = sweep.Center.Y;
-                _axisX = sweep.StartAngle / 180;
+                _axisX = StableMath.ToHalfTurns(sweep.StartAngle);
                 _divisor = (sweep.EndAngle - sweep.StartAngle) / 180;
                 break;
         }

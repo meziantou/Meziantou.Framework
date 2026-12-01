@@ -72,11 +72,12 @@ internal sealed class DpxEncoderCodec : ImageEncoderCodec
                 throw DpxFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"Writing {_source} pixels with {_bitDepth}-bit components loses precision. Set DpxEncoder.AllowBitDepthReduction to round them, or write 16-bit components."), "Bit depth reduction");
 
             var plan = options.Metadata;
+            var codes = plan.Cicp is { } cicp ? DpxFormat.FromCicp(cicp) : null;
+
+            // The linear label replaces the transfer characteristics of a description, which then gives the primaries only
             (_transfer, _colorimetric) = plan.TransferFunction == ColorTransferFunction.Linear
-                ? (DpxTransferCharacteristic.Linear, DpxColorimetricSpecification.Bt709)
-                : plan.Cicp is { } cicp && DpxFormat.FromCicp(cicp) is { } codes
-                    ? codes
-                    : (DpxTransferCharacteristic.UserDefined, DpxColorimetricSpecification.Bt709);
+                ? (DpxTransferCharacteristic.Linear, codes?.Colorimetric ?? DpxColorimetricSpecification.Bt709)
+                : codes ?? (DpxTransferCharacteristic.UserDefined, DpxColorimetricSpecification.Bt709);
             _orientation = DpxFormat.FromExifOrientation(plan.Orientation);
             _pixelAspectRatio = plan.PixelAspectRatio;
 

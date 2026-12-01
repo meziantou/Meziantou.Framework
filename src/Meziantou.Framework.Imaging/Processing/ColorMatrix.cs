@@ -20,7 +20,8 @@ namespace Meziantou.Framework.Imaging;
 /// <para>
 /// <b>Arithmetic.</b> The matrix is applied to the stored sample values of the pixel, at their precision: with
 /// <c>M</c> the largest sample value, a sample of the result is <c>floor(m0 R + m1 G + m2 B + m3 A + m4 M + 1/2 + 2^-20)</c>,
-/// the terms added in that order in double precision, kept between 0 and <c>M</c>. Only multiplications and additions
+/// the terms added in that order in double precision, kept between 0 and <c>M</c>; a sum that is not a number, because
+/// terms too large for a double cancel each other, gives 0. Only multiplications and additions
 /// are involved: the result does not depend on the platform. A pixel format without alpha has an alpha of <c>M</c> and
 /// gets the color of the result over black (each color multiplied by the alpha of the result); a grayscale format
 /// has its gray level as red, green and blue, and gets the Rec. 709 luma of the result.
@@ -220,7 +221,7 @@ public sealed class ColorMatrix
         if (!double.IsFinite(degrees))
             throw new ArgumentException("The angle must be a finite number.", nameof(degrees));
 
-        DeterministicAngle.SinCos(degrees / 180, out var sin, out var cos);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(degrees), out var sin, out var cos);
         if (sin == 0 && cos == 1)
             return Identity;
 

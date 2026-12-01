@@ -417,6 +417,49 @@ public sealed class ProcessingTests
     }
 
     [Fact]
+    public void OperationsThatSwapTheAxesSwapTheResolution()
+    {
+        // PNG (pHYs) and TIFF 6.0 (XResolution) give a density per axis of the stored pixels: the 0.03 x 0.01 inches of
+        // 3 x 2 pixels at 100 x 200 dpi become 0.01 x 0.03 inches once the image is turned by a quarter
+        using var image = Build<Rgba32>(Source3X2);
+        image.Metadata.Resolution = new ImageResolution(100, 200);
+        image.Rotate(RotateMode.Rotate90, Ct);
+        Assert.Equal(new ImageResolution(200, 100), image.Metadata.Resolution);
+        image.Rotate(RotateMode.Rotate270, Ct);
+        Assert.Equal(new ImageResolution(100, 200), image.Metadata.Resolution);
+        image.Rotate(90, cancellationToken: Ct);
+        Assert.Equal(new ImageResolution(200, 100), image.Metadata.Resolution);
+        image.Rotate(-90, cancellationToken: Ct);
+        Assert.Equal(new ImageResolution(100, 200), image.Metadata.Resolution);
+
+        // Half turns, flips and crops keep the axes
+        image.Rotate(RotateMode.Rotate180, Ct);
+        image.Flip(FlipMode.Horizontal, Ct);
+        image.Crop(new Rectangle(0, 0, 2, 2), Ct);
+        Assert.Equal(new ImageResolution(100, 200), image.Metadata.Resolution);
+
+        // The orientations that transpose do it too; a failed operation changes nothing
+        foreach (var orientation in Enum.GetValues<ExifOrientation>())
+        {
+            image.Metadata.Resolution = new ImageResolution(100, 200);
+            image.Metadata.Orientation = orientation;
+            image.AutoOrient(Ct);
+            var transposed = orientation is ExifOrientation.LeftTop or ExifOrientation.RightTop or ExifOrientation.RightBottom or ExifOrientation.LeftBottom;
+            Assert.Equal(transposed ? new ImageResolution(200, 100) : new ImageResolution(100, 200), image.Metadata.Resolution);
+        }
+
+        image.Metadata.Resolution = new ImageResolution(100, 200);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => image.Rotate(RotateMode.Rotate90, canceled.Token));
+        Assert.Equal(new ImageResolution(100, 200), image.Metadata.Resolution);
+
+        using var unspecified = Build<Rgba32>(Source3X2);
+        unspecified.Rotate(RotateMode.Rotate90, Ct);
+        Assert.Null(unspecified.Metadata.Resolution);
+    }
+
+    [Fact]
     public void OperationsThatSwapTheAxesSwapThePixelAspectRatio()
     {
         // A pixel twice as wide as it is high is twice as high as it is wide once the image is turned by a quarter

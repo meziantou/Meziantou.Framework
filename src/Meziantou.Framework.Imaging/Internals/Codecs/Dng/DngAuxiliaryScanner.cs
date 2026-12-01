@@ -14,19 +14,9 @@ internal static class DngAuxiliaryScanner
         var context = new ImageCodecContext(configuration, "AuxiliaryImages", cancellationToken);
         using var input = RandomAccessInput.Create(data);
         var source = new RandomAccessSource(input, context, ImageFormat.Dng, chargeReads: false);
-        DngDocument document;
-        try
-        {
-            document = DngDocument.Read(source, context);
-        }
-        catch (InvalidImageContentException)
-        {
+        using var document = TryRead(source, context);
+        if (document is null)
             return result;
-        }
-        catch (UnsupportedImageFeatureException)
-        {
-            return result;
-        }
 
         foreach (var directory in document.Directories)
         {
@@ -51,5 +41,17 @@ internal static class DngAuxiliaryScanner
         }
 
         return result;
+    }
+
+    private static DngDocument? TryRead(RandomAccessSource source, ImageCodecContext context)
+    {
+        try
+        {
+            return DngDocument.Read(source, context);
+        }
+        catch (Exception exception) when (exception is InvalidImageContentException or UnsupportedImageFeatureException)
+        {
+            return null;
+        }
     }
 }

@@ -334,9 +334,11 @@ internal sealed class DpxStructureParser : ImageParser<ImageInfo>
         metadata.Orientation = DpxFormat.ToExifOrientation(orientation);
         if (transfer == DpxTransferCharacteristic.Linear)
         {
+            // The label alone means the primaries of BT.709: a description gives the other ones
             metadata.TransferFunction = ColorTransferFunction.Linear;
         }
-        else if (DpxFormat.ToCicp(transfer, colorimetric) is { } cicp)
+
+        if (DpxFormat.ToCicp(transfer, colorimetric) is { } cicp)
         {
             metadata.Cicp = cicp;
         }

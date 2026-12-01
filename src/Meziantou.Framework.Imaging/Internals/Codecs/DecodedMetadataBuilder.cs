@@ -109,5 +109,5 @@ internal sealed class DecodedMetadataBuilder
 
     /// <summary>Adds a text entry, in file order. The caller charges its bytes first.</summary>
     public void AddText(string keyword, string value, string? languageTag = null, string? translatedKeyword = null)
-        => Metadata.TextEntries.Add(new ImageTextEntry(keyword, value, string.IsNullOrEmpty(languageTag) ? null : languageTag, string.IsNullOrEmpty(translatedKeyword) ? null : translatedKeyword));
+        => Metadata.TextEntries.Add(new ImageTextEntry(keyword, value, languageTag, translatedKeyword));
 }

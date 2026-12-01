@@ -65,8 +65,14 @@ internal abstract class ImageCollectionReader : IDisposable
             return;
 
         _disposed = true;
+        DisposeCore();
         _input.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what the reader retains to describe the entries, once.</summary>
+    protected virtual void DisposeCore()
+    {
     }
 
     /// <summary>Decodes one entry; the context and the source belong to this call only.</summary>

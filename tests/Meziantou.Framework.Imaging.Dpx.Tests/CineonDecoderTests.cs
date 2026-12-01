@@ -121,6 +121,22 @@ public sealed class CineonDecoderTests
         Assert.Null(header.Gamma);
     }
 
+    [Fact]
+    public void TextsOfOnlyUndefinedBytesAreUndefined()
+    {
+        var builder = new CineonFileBuilder { Width = 1, Height = 1, Samples = [1, 2, 3] };
+        builder.Text[(844, 64)] = new string('\u00FF', 64);
+        builder.Text[(908, 32)] = "\u00FF";
+        builder.Text[(940, 32)] = "\u00FF1";
+        builder.Text[(1036, 32)] = new string('\u00FF', 32);
+        var header = Image.Identify(builder.Build()).Metadata.CineonHeader!;
+        Assert.Null(header.Label);
+        Assert.Null(header.InputDevice);
+        Assert.Null(header.InputDeviceModel);
+        Assert.Equal("\u00FF1", header.InputDeviceSerialNumber);
+        Assert.Null(header.FilmFormat);
+    }
+
     public static TheoryData<string, Type, string?> Rejections() => new()
     {
         { "two-channels", typeof(UnsupportedImageFeatureException), "Images of 2 channels" },

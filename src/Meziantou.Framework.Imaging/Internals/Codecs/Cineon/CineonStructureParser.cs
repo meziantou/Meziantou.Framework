@@ -578,6 +578,10 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
 
         public byte? Byte(int offset) => _header[offset] == 0xFF ? null : _header[offset];
 
+        /// <summary>
+        /// Reads a text field. The undefined text is empty (all NUL); a text of 0xFF bytes only, the undefined value of the
+        /// unsigned numbers, is undefined too.
+        /// </summary>
         public string? Ascii(int offset, int length)
         {
             var field = _header.Slice(offset, length);
@@ -587,7 +591,7 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
                 field = field[..end];
             }
 
-            return field.IsEmpty || field[0] == 0xFF ? null : Encoding.Latin1.GetString(field);
+            return field.ContainsAnyExcept((byte)0xFF) ? Encoding.Latin1.GetString(field) : null;
         }
     }
 }

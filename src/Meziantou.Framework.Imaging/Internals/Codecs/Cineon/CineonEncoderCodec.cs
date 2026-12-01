@@ -353,7 +353,7 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
         private static void WriteReal(Span<byte> header, int offset, float? value) => BinaryPrimitives.WriteSingleBigEndian(header[offset..], value ?? float.PositiveInfinity);
 
         /// <summary>Writes a text field: Latin-1, the rest of the field NUL (an undefined field is all NUL).</summary>
-        /// <exception cref="UnsupportedImageFeatureException">The text is longer than the field, or is not Latin-1.</exception>
+        /// <exception cref="UnsupportedImageFeatureException">The text is longer than the field, is not Latin-1, or would be read as an undefined field (0xFF characters only).</exception>
         private static void WriteText(Span<byte> header, int offset, int length, string? value)
         {
             var field = header.Slice(offset, length);
@@ -363,6 +363,9 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
 
             if (value.Length > length || value.AsSpan().ContainsAnyExceptInRange('\u0001', 'ÿ'))
                 throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The text '{value}' of the Cineon header does not fit its field of {length} Latin-1 characters (offset {offset})."), "Metadata: Cineon header text");
+
+            if (!value.AsSpan().ContainsAnyExcept('ÿ'))
+                throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The text '{value}' of the Cineon header has only 0xFF characters, which mark an undefined field (offset {offset})."), "Metadata: Cineon header text");
 
             for (var i = 0; i < value.Length; i++)
             {

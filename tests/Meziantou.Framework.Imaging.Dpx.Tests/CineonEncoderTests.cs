@@ -148,6 +148,31 @@ public sealed class CineonEncoderTests
         Assert.Equal("Metadata: Cineon header text", Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new CineonEncoder())).Feature);
     }
 
+    [Theory]
+    [InlineData("\u00FFabc")]
+    [InlineData("\u00FF\u00FFa")]
+    [InlineData("a\u00FF")]
+    public void TextsWithTheCharacter255AreKept(string label)
+    {
+        using var image = CreatePattern(2, 1);
+        image.Metadata.CineonHeader = new CineonHeader { Label = label };
+        var data = Save(image, new CineonEncoder());
+        Assert.Equal((byte)label[0], data[452]);
+        Assert.Equal(0, data[452 + label.Length]);
+        Assert.Equal(label, Image.Identify(data).Metadata.CineonHeader!.Label);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(31)]
+    [InlineData(32)]
+    public void TextsThatMeanAnUndefinedFieldAreRejected(int length)
+    {
+        using var image = CreatePattern(2, 1);
+        image.Metadata.CineonHeader = new CineonHeader { InputDeviceModel = new string('\u00FF', length) };
+        Assert.Equal("Metadata: Cineon header text", Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new CineonEncoder())).Feature);
+    }
+
     [Fact]
     public void WithoutHeaderTheChannelsArePrintingDensities()
     {

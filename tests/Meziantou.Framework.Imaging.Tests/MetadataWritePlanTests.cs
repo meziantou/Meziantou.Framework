@@ -374,7 +374,6 @@ public sealed class MetadataWritePlanTests
 
         Assert.Same(lightLevel, MetadataWritePlan.Create(new ImageMetadata { ContentLightLevel = lightLevel }, ImageFormat.Png, MetadataHandling.Strict, Canvas).ContentLightLevel);
         AssertUnsupported(new ImageMetadata { MasteringDisplay = display }, ImageFormat.Png, "mastering display color volume");
-        AssertUnsupported(new ImageMetadata { PixelAspectRatio = new PixelAspectRatio(2, 1) }, ImageFormat.Png, "pixel aspect ratio");
     }
 
     [Theory]

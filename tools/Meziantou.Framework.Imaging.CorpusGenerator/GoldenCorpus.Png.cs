@@ -223,7 +223,7 @@ internal static partial class GoldenCorpus
                    "EXIF data (from the TIFF header) and the XMP packet; pHYs pixels per meter converted with dpi = ppm x 0.0254. " +
                    "The EXIF thumbnail is placeholder bytes (decoders never decode thumbnails). Orientation 8 is metadata only.");
 
-        // Metadata: gray ICC profile, aspect-ratio-only pHYs (unit 0: no physical resolution), little-endian EXIF orientation 3
+        // Metadata: gray ICC profile, aspect-ratio-only pHYs (unit 0: pixels of 1:2, no physical resolution), little-endian EXIF orientation 3
         (w, h) = (4, 2);
         gray = CommonCorpus.Grid(w, h, (x, y) => new Px((x * 60 + y * 20) % 256));
         img = new Img(w, h, "gray", 8, gray);
@@ -236,7 +236,7 @@ internal static partial class GoldenCorpus
         Add("png/metadata-gray8-icc", CommonCorpus.PngFile(w, h, 8, 0, gray, beforeIdat: before), img, "Gray8", "Grayscale", 8,
             "PngFile gray8 metadata", new Obj { ["width"] = w, ["height"] = h, ["pHYs"] = new List<object?> { 2, 1, "unknown (aspect ratio only)" }, ["exifOrientation"] = 3 },
             layouts: ["rgba8", "gray8"], orientation: 3, icc: "gray",
-            notes: "pHYs unit 0 only gives an aspect ratio: no physical resolution is expected (resolution null).");
+            notes: "pHYs unit 0 only gives an aspect ratio: two pixels per unit along X for one along Y are pixels of 1:2 (width:height), and no physical resolution is expected (resolution null).");
 
         // Every remaining palette depth, tRNS keys at every gray depth class and 16 bits, all filters on 4-byte
         // pixels, and the smallest Adam7 image (passes 2-7 empty)

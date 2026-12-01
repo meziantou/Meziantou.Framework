@@ -55,8 +55,8 @@ public sealed class TimingAndMetadataConformanceTests
             Assert.Equal(animation.EditList?.TrackDuration, fields.EditList?.TrackDuration);
         }
 
-        // The light levels, the mastering display and the shape of the pixels are boxes of AVIF and HEIC: what the manifest expects is
-        // what the inspector reads from them
+        // The light levels and the mastering display are boxes of AVIF and HEIC, the shape of the pixels is a box or a field of
+        // some formats: what the manifest expects is what the inspector reads from them
         Assert.Equal(expected.ContentLightLevel?.ToString(), fields.ContentLightLevel?.ToString());
         Assert.Equal(expected.MasteringDisplay?.ToString(), fields.MasteringDisplay?.ToString());
         Assert.Equal(expected.PixelAspectRatio?.ToString(), fields.PixelAspectRatio?.ToString());
@@ -64,7 +64,7 @@ public sealed class TimingAndMetadataConformanceTests
         {
             Assert.Null(expected.ContentLightLevel);
             Assert.Null(expected.MasteringDisplay);
-            if (fixture.Entry.Format is not "dpx")
+            if (fixture.Entry.Format is not ("dpx" or "png" or "gif"))
             {
                 Assert.Null(expected.PixelAspectRatio);
             }
@@ -416,12 +416,15 @@ public sealed class TimingAndMetadataConformanceTests
     }
 
     [Fact]
-    public void AspectRatioOnlyResolutionIsUnknown()
+    public void AspectRatioOnlyResolutionIsAPixelAspectRatio()
     {
         var fixture = GoldenCorpus.Default.Get("png/metadata-gray8-icc");
         Assert.Null(fixture.Expected.Resolution);
         Assert.True(fixture.Entry.HasFeature("png.chunk=pHYs"));
         Assert.Null(ResolutionConversion.FromPngPhys(2, 1, 0));
+        Assert.Equal("1:2", fixture.Expected.PixelAspectRatio?.ToString());
+        using var image = Image.Load(fixture.ReadInput());
+        Assert.Equal(new PixelAspectRatio(1, 2), image.Metadata.PixelAspectRatio);
     }
 
     public static TheoryData<string> PixelEdits => ["indexer", "rows", "rows-state", "bytes", "bytes-state", "custom", "throw"];

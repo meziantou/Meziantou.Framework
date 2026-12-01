@@ -838,9 +838,9 @@ public static partial class FixtureManifestValidator
 
         if (expected.PixelAspectRatio is { } pixelAspectRatio)
         {
-            if (entry.Format is not ("avif" or "dpx"))
+            if (entry.Format is not ("avif" or "dpx" or "png" or "gif"))
             {
-                errors.Add($"{name}: only AVIF and DPX inputs declare a pixel aspect ratio.");
+                errors.Add($"{name}: only AVIF, DPX, PNG and GIF inputs declare a pixel aspect ratio.");
             }
 
             if (pixelAspectRatio.HorizontalSpacing is < 1 or > uint.MaxValue || pixelAspectRatio.VerticalSpacing is < 1 or > uint.MaxValue)

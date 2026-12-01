@@ -392,6 +392,11 @@ internal sealed class MetadataWritePlan
             pixelAspectRatio = null;
         }
 
+        if (format == ImageFormat.Png && pixelAspectRatio is not null && !IsStoredAsPngAspectRatio(pixelAspectRatio, resolution, context))
+        {
+            pixelAspectRatio = null;
+        }
+
         var orientation = capabilities.NativeOrientation ? metadata.Orientation : ExifOrientation.TopLeft;
         if (format == ImageFormat.Ktx2 && Ktx2TextureWriter.GetOrientation(orientation) is null)
         {
@@ -411,6 +416,30 @@ internal sealed class MetadataWritePlan
 
         var cineonHeader = format == ImageFormat.Cineon ? metadata.CineonHeader : null;
         return new MetadataWritePlan(icc, exif, xmp, text, resolution, transferFunction, orientation, storedCicp, contentLightLevel, masteringDisplay, pixelAspectRatio, pngChunks, cineonHeader);
+    }
+
+    /// <summary>
+    /// Determines whether a pixel aspect ratio is written in the pHYs chunk of a PNG file, which is the place of the resolution
+    /// when there is one: the densities that are written for it must then have this ratio, which needs no other field.
+    /// </summary>
+    private static bool IsStoredAsPngAspectRatio(PixelAspectRatio ratio, ImageResolution? resolution, PlanContext context)
+    {
+        if (resolution is null)
+        {
+            if (ResolutionConversion.ToPngPhys(ratio) is not null)
+                return true;
+
+            context.Unsupported("pixel aspect ratio (outside the range of the format's integer density fields)");
+            return false;
+        }
+
+        var (x, y) = ResolutionConversion.ToPngPhys(resolution);
+        if ((ulong)ratio.HorizontalSpacing * x != (ulong)ratio.VerticalSpacing * y)
+        {
+            context.Unsupported("pixel aspect ratio with a resolution that gives another one (the pHYs chunk stores one or the other)");
+        }
+
+        return false;
     }
 
     private static bool IsPsdResolution(double dpi) => Math.Round(dpi * 65536, MidpointRounding.AwayFromZero) is >= 1 and <= int.MaxValue;
@@ -465,8 +494,9 @@ internal sealed class MetadataWritePlan
         private static readonly FormatCapabilities None = new(icc: false, exif: false, xmp: false, resolution: false, TextSupport.None);
         private static readonly FormatCapabilities Qoi = new(icc: false, exif: false, xmp: false, resolution: false, TextSupport.None, linearTransfer: true);
         // PNG stores a CICP color description in a cICP chunk when no ICC profile is written, with the mastering display
-        // (mDCV, which needs the cICP chunk) and the light levels (cLLI)
-        private static readonly FormatCapabilities Png = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.PngKeywords, cicpWithoutIcc: true, contentLightLevel: true, masteringDisplay: true);
+        // (mDCV, which needs the cICP chunk) and the light levels (cLLI); a pHYs chunk stores a resolution, or the pixel
+        // aspect ratio when there is none
+        private static readonly FormatCapabilities Png = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.PngKeywords, cicpWithoutIcc: true, contentLightLevel: true, masteringDisplay: true, pixelAspectRatio: true);
         // GIF stores an ICC profile and an XMP packet in application extensions (ICCRGBG1012, XMP DataXMP), and the pixel
         // aspect ratios that the byte of its logical screen descriptor can express (GifPixelAspectRatio)
         private static readonly FormatCapabilities Gif = new(icc: true, exif: false, xmp: true, resolution: false, TextSupport.CommentsOnly, pixelAspectRatio: true);

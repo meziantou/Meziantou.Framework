@@ -22,6 +22,22 @@ public sealed class ResolutionConversionTests
     [InlineData(2835u, 2835u, (byte)2)] // unknown unit
     public void PngPhysWithoutPhysicalResolutionIsUnknown(uint x, uint y, byte unit) => Assert.Null(ResolutionConversion.FromPngPhys(x, y, unit));
 
+    [Theory]
+    [InlineData(1000u, 2000u, 2000u, 1000u)]
+    [InlineData(2u, 1u, 1u, 2u)]
+    [InlineData(5u, 5u, 5u, 5u)]
+    public void PngPhysWithoutUnitIsThePixelAspectRatio(uint x, uint y, uint horizontal, uint vertical)
+    {
+        // The densities are pixels per unit: libpng gives y / x as the aspect ratio (png_get_pixel_aspect_ratio)
+        var ratio = ResolutionConversion.FromPngPhysAspectRatio(x, y, 0);
+        Assert.Equal(new PixelAspectRatio(horizontal, vertical), ratio);
+        Assert.Equal((x, y), ResolutionConversion.ToPngPhys(ratio!));
+        Assert.Null(ResolutionConversion.FromPngPhysAspectRatio(x, y, 1));
+        Assert.Null(ResolutionConversion.FromPngPhysAspectRatio(x, y, 2));
+        Assert.Null(ResolutionConversion.FromPngPhysAspectRatio(0, y, 0));
+        Assert.Null(ResolutionConversion.FromPngPhysAspectRatio(x, 0, 0));
+    }
+
     [Fact]
     public void PngPhysRoundTripsEveryEncodedValue()
     {

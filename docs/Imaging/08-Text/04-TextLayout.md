@@ -218,7 +218,8 @@ The breaks minimize the sum of the costs of the lines of the paragraph:
   overflows as with greedy breaking.
 - Right-to-left and mixed directions, several fonts and sizes, vertical lines, indents and tabulations are measured as
   greedy breaking measures them. A line never ends inside the base of a ruby.
-- The result is deterministic: among breaks of the same cost, the earliest ones are kept.
+- The result is deterministic: among breaks of the same cost, those that make the fewest lines are kept,
+  then those that put the most text on the lines before the last one.
 - The breaks are found from the advances of the paragraph shaped as a whole. A line is shaped again once it is cut;
   when a kerning pair or a ligature across the break makes it wider than its width, the breaks of the rest of the
   paragraph are chosen again (up to 8 times, then greedily).

@@ -1340,10 +1340,11 @@ internal sealed partial class TextLayoutEngine
             AddHyphenationPoints(paragraph, start, candidates, isHyphenation);
         }
 
-        // The cost of the best lines up to each position, the line before it and how that line ends
+        // The cost of the best lines up to each position, the number of these lines, the line before it and how that line ends
         var costs = new double[length + 1];
         costs.AsSpan().Fill(double.PositiveInfinity);
         costs[0] = 0;
+        var lineCounts = new int[length + 1];
         var previous = new int[length + 1];
         var hyphenated = new bool[length + 1];
         var forced = new bool[length + 1];
@@ -1406,16 +1407,21 @@ internal sealed partial class TextLayoutEngine
         plan.Reverse();
         return plan;
 
-        // Of two ways to reach a position that cost the same, the one whose last line starts later is kept: the lines before
-        // hold more of the text, as greedy breaking chooses. Two breaks can measure the same: before and after a mark that the
+        // Of two ways to reach a position that cost the same, the one with fewer lines is kept, so that a mark that adds
+        // nothing to the measure is not left alone on a line that the line before it has room for. Of as many lines, the
+        // one whose last line starts later is kept: the lines before hold more of the text, as greedy breaking chooses. Two breaks can measure the same: before and after a mark that the
         // paragraph shapes with the character before it (a virama after a symbol), whose advance is in the measure of both,
         // and the line that ends before the mark is narrower once it is shaped alone.
         void Relax(int from, int to, double cost, bool isHyphenated, bool isForced)
         {
             var total = costs[from - start] + cost;
-            if (total < costs[to - start] || (total == costs[to - start] && from > previous[to - start]))
+            var lineCount = lineCounts[from - start] + 1;
+            var bestLineCount = lineCounts[to - start];
+            if (total < costs[to - start] ||
+                (total == costs[to - start] && (lineCount < bestLineCount || (lineCount == bestLineCount && from > previous[to - start]))))
             {
                 costs[to - start] = total;
+                lineCounts[to - start] = lineCount;
                 previous[to - start] = from;
                 hyphenated[to - start] = isHyphenated;
                 forced[to - start] = isForced;

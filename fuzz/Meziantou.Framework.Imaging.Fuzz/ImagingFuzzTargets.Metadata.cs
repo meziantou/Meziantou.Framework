@@ -1,0 +1,234 @@
+using System.Text.RegularExpressions;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
+using Meziantou.Framework.Imaging.Metadata;
+
+namespace Meziantou.Framework.Imaging.Fuzz;
+
+/// <summary>
+/// The metadata of GIF and PNG files, the language tags, and the color labels of the save-time metadata policy.
+/// </summary>
+public static partial class ImagingFuzzTargets
+{
+    private static string[] MetadataTokens => ["\0", "\u0001", "1", "\u0002", "iTXt", "tEXt", "pHYs", "Comment", "Title", "XML:com.adobe.xmp", "en", "fr-CA", "x-private"];
+
+    private static string[] LanguageTagTokens => ["-", "en", "x", "i-", "a-", "Latn", "US", "419", "1901", "en-GB-oed", "sgn-BE-FR", "zh-min-nan", "abcdefgh"];
+
+    // RFC 5646, section 2.1, as it is written
+    [GeneratedRegex("^(?:(?:[a-z]{2,3}(?:-[a-z]{3}(?:-[a-z]{3}){0,2})?|[a-z]{4}|[a-z]{5,8})(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*(?:-[0-9a-wy-z](?:-[a-z0-9]{2,8})+)*(?:-x(?:-[a-z0-9]{1,8})+)?|x(?:-[a-z0-9]{1,8})+|en-gb-oed|i-(?:ami|bnn|default|enochian|hak|klingon|lux|mingo|navajo|pwn|tao|tay|tsu)|sgn-be-fr|sgn-be-nl|sgn-ch-de)\\z", RegexOptions.NonBacktracking)]
+    private static partial Regex LanguageTagRegex();
+
+    /// <summary>
+    /// Whether a language tag is well-formed: the answer is the one of the ABNF of RFC 5646, and a tag that is a valid one of a
+    /// PNG text entry round-trips.
+    /// </summary>
+    private static void LanguageTagTarget(ReadOnlySpan<byte> data)
+    {
+        var tag = FuzzInput.ReadText(data);
+
+        // The case of ASCII letters only: the Kelvin sign is not a K
+        var lower = string.Create(tag.Length, tag, (span, value) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = char.IsAsciiLetterUpper(value[i]) ? (char)(value[i] | 0x20) : value[i];
+            }
+        });
+        FuzzAssert.Equal(LanguageTagRegex().IsMatch(lower), LanguageTagSyntax.IsWellFormed(tag), "Whether the language tag is well-formed");
+
+        using var image = new Image<Gray8>(1, 1);
+        var entry = new ImageTextEntry("Title", "text", tag);
+        image.Metadata.TextEntries.Add(entry);
+        byte[]? png = null;
+        var saved = Catch(() => png = Save(image, new PngEncoder()));
+        if (png is null)
+        {
+            FuzzAssert.True(saved.Exception is UnsupportedImageFeatureException, "The text entry is rejected for another reason: " + saved.Exception?.Message);
+            FuzzAssert.False(tag.Length == 0 || LanguageTagSyntax.IsWellFormed(tag), "A well-formed language tag is rejected");
+            return;
+        }
+
+        using var decoded = Image.Load(png);
+        FuzzAssert.Equal(1, decoded.Metadata.TextEntries.Count, "The number of text entries");
+        FuzzAssert.Equal(entry, decoded.Metadata.TextEntries[0], "The text entry");
+    }
+
+    /// <summary>
+    /// The metadata of a GIF or a PNG file. The input is a byte of options, then the bytes of the fields: the pixel aspect ratio,
+    /// the packed field of the Graphic Control Extension and the sub-blocks of a comment of a GIF file; the <c>pHYs</c> chunk and
+    /// a text chunk of a PNG file. What is read from the file is written back, and read again the same.
+    /// </summary>
+    private static void MetadataTarget(ReadOnlySpan<byte> data)
+    {
+        var isGif = (FuzzInput.ReadByte(ref data) & 1) == 0;
+        var file = isGif ? CreateGif(ref data, out var aspect, out var packed, out var comment) : CreateMetadataPng(ref data, out aspect, out packed, out comment);
+        Image? loaded = null;
+        var result = Catch(() => loaded = Image.Load(file));
+        if (loaded is null)
+        {
+            FuzzAssert.True(result.Exception is InvalidImageContentException or UnsupportedImageFeatureException, "Loading fails with another exception: " + result.Exception);
+            return;
+        }
+
+        using var image = loaded;
+        var info = Image.Identify(file, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        FuzzAssert.Equal(info.Metadata.PixelAspectRatio, image.Metadata.PixelAspectRatio, "The pixel aspect ratio of the identification");
+        FuzzAssert.True(info.Metadata.TextEntries.SequenceEqual(image.Metadata.TextEntries), "The text entries of the identification");
+        if (isGif)
+        {
+            FuzzAssert.Equal(aspect == 0 ? null : (aspect + 15) / 64.0, image.Metadata.PixelAspectRatio?.Ratio, "The pixel aspect ratio");
+            FuzzAssert.Equal((packed & 2) != 0, image.Frames[0].Metadata.WaitsForUserInput, "The user input flag");
+            FuzzAssert.Equal(comment, image.Metadata.TextEntries[0].Value, "The comment");
+        }
+        else
+        {
+            FuzzAssert.False(image.Metadata.PixelAspectRatio is not null && image.Metadata.Resolution is not null, "One pHYs chunk gives a resolution and a pixel aspect ratio");
+        }
+
+        byte[]? saved = null;
+        result = Catch(() => saved = Save(image, isGif ? new GifEncoder() : new PngEncoder()));
+        if (saved is null)
+        {
+            // A GIF file only has metadata that a GIF file stores; a PNG file can have text and densities that violate the specification
+            FuzzAssert.True(!isGif && result.Exception is UnsupportedImageFeatureException, "Saving fails: " + result.Exception);
+            saved = Save(image, new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
+            using var partial = Image.Load(saved);
+            return;
+        }
+
+        using var reloaded = Image.Load(saved);
+        FuzzAssert.Equal(image.Metadata.PixelAspectRatio?.Ratio, reloaded.Metadata.PixelAspectRatio?.Ratio, "The pixel aspect ratio read again");
+
+        // The terms that do not fit the fields of a pHYs chunk are written in lowest terms
+        if (image.Metadata.PixelAspectRatio is { HorizontalSpacing: <= int.MaxValue, VerticalSpacing: <= int.MaxValue } ratio)
+        {
+            FuzzAssert.Equal(ratio, reloaded.Metadata.PixelAspectRatio, "The terms of the pixel aspect ratio read again");
+        }
+
+        FuzzAssert.Equal(image.Metadata.Resolution, reloaded.Metadata.Resolution, "The resolution read again");
+        FuzzAssert.True(image.Metadata.TextEntries.SequenceEqual(reloaded.Metadata.TextEntries), "The text entries read again");
+        FuzzAssert.Equal(image.Metadata.XmpProfile is null, reloaded.Metadata.XmpProfile is null, "The XMP packet read again");
+        FuzzAssert.Equal(image.Frames[0].Metadata.WaitsForUserInput, reloaded.Frames[0].Metadata.WaitsForUserInput, "The user input flag read again");
+        FuzzAssert.Equal(image.Frames[0].Metadata.Duration, reloaded.Frames[0].Metadata.Duration, "The duration read again");
+    }
+
+    private static byte[] CreateGif(ref ReadOnlySpan<byte> data, out byte aspect, out byte packed, out string comment)
+    {
+        aspect = FuzzInput.ReadByte(ref data);
+        packed = FuzzInput.ReadByte(ref data);
+        var delay = FuzzInput.ReadByte(ref data);
+        var blockSize = Math.Max(1, (int)FuzzInput.ReadByte(ref data));
+        comment = System.Text.Encoding.Latin1.GetString(data);
+        using var file = new MemoryStream();
+        file.Write([.. "GIF89a"u8, 1, 0, 1, 0, 0x80, 0, aspect, 0, 0, 0, 255, 255, 255, 0x21, 0xFE]);
+        for (; !data.IsEmpty; data = data[Math.Min(blockSize, data.Length)..])
+        {
+            var block = data[..Math.Min(blockSize, data.Length)];
+            file.WriteByte((byte)block.Length);
+            file.Write(block);
+        }
+
+        // A pixel of index 0: a clear code, the index and the end code, of 3 bits each
+        file.Write([0, 0x21, 0xF9, 4, packed, delay, 0, 1, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3B]);
+        return file.ToArray();
+    }
+
+    private static byte[] CreateMetadataPng(ref ReadOnlySpan<byte> data, out byte aspect, out byte packed, out string comment)
+    {
+        (aspect, packed, comment) = (0, 0, "");
+        var phys = new byte[9];
+        for (var i = 0; i < phys.Length; i++)
+        {
+            phys[i] = FuzzInput.ReadByte(ref data);
+        }
+
+        var type = (FuzzInput.ReadByte(ref data) & 1) == 0 ? "iTXt"u8 : "tEXt"u8;
+        using var file = new MemoryStream();
+        file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        WriteChunk(file, "IHDR"u8, [0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
+        WriteChunk(file, "pHYs"u8, phys);
+        WriteChunk(file, type, data);
+
+        // A stored block of two bytes (no filter, black), and their Adler-32
+        WriteChunk(file, "IDAT"u8, [0x78, 0x01, 1, 2, 0, 0xFD, 0xFF, 0, 0, 0, 2, 0, 1]);
+        WriteChunk(file, "IEND"u8, []);
+        return file.ToArray();
+    }
+
+    /// <summary>
+    /// The color labels of the save-time metadata policy. The input is a byte of format, of pixel format, of label, and the two code
+    /// points of a CICP description. A strict save that accepts them writes the same color space: the primaries and the transfer
+    /// function of the description, those the label completes when they are unspecified, and those of the label without description.
+    /// </summary>
+    private static void ColorLabelTarget(ReadOnlySpan<byte> data)
+    {
+        var format = FuzzInput.Pick(Enum.GetValues<ImageFormat>(), FuzzInput.ReadByte(ref data));
+        var pixelFormat = FuzzInput.Pick(Formats, FuzzInput.ReadByte(ref data));
+        var options = FuzzInput.ReadByte(ref data);
+        var metadata = new ImageMetadata { TransferFunction = (options & 1) == 0 ? ColorTransferFunction.Srgb : ColorTransferFunction.Linear };
+        if ((options & 2) == 0)
+        {
+            metadata.Cicp = new CicpColorDescription(FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data), (options & 4) == 0);
+        }
+
+        MetadataWritePlan? plan = null;
+        var result = Catch(() => plan = MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, new Size(1, 1), pixelFormat));
+        _ = MetadataWritePlan.Create(metadata, format, MetadataHandling.DiscardUnsupported, new Size(1, 1), pixelFormat);
+        if (plan is null)
+        {
+            FuzzAssert.True(result.Exception is UnsupportedImageFeatureException, "The labels are rejected for another reason: " + result.Exception);
+            return;
+        }
+
+        FuzzAssert.Equal(GetColorSpace(metadata.Cicp, metadata.TransferFunction), GetColorSpace(plan.Cicp, plan.TransferFunction), $"The color space of a {format} file of {pixelFormat} pixels");
+
+        static (int Primaries, int Transfer) GetColorSpace(CicpColorDescription? cicp, ColorTransferFunction label)
+        {
+            var primaries = cicp?.ColorPrimaries is null or 2 ? 1 : cicp.ColorPrimaries;
+            var transfer = cicp?.TransferCharacteristics is null or 2 ? (label == ColorTransferFunction.Linear ? 8 : 13) : cicp.TransferCharacteristics;
+            return (primaries, transfer);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetMetadataSeeds()
+    {
+        yield return new FuzzSeed("gif-aspect", (byte[])[0, 113, 0, 0, 255, .. "comment"u8]);
+        yield return new FuzzSeed("gif-square", (byte[])[0, 49, 0, 10, 1, .. "comment"u8]);
+        yield return new FuzzSeed("gif-user-input", (byte[])[0, 0, 0b0000_0110, 0, 2, .. "café"u8]);
+        yield return new FuzzSeed("gif-user-input-delay", (byte[])[0, 255, 0b0000_0010, 10, 255, .. new byte[600]]);
+        yield return new FuzzSeed("gif-no-comment", (byte[])[0, 1, 0, 0, 1]);
+        yield return new FuzzSeed("png-aspect", (byte[])[1, 0, 0, 3, 0xE8, 0, 0, 7, 0xD0, 0, 0, .. "Title\0\0\0en\0Titre\0text"u8]);
+        yield return new FuzzSeed("png-resolution", (byte[])[1, 0, 0, 0x0E, 0xC4, 0, 0, 0x0B, 0x13, 1, 1, .. "Title\0text"u8]);
+        yield return new FuzzSeed("png-no-density", (byte[])[1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0en--US\0\0text"u8]);
+        yield return new FuzzSeed("png-large-density", (byte[])[1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0\0\0text"u8]);
+        yield return new FuzzSeed("png-xmp", (byte[])[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, .. "XML:com.adobe.xmp\0\0\0en\0label\0<x/>"u8]);
+    }
+
+    private static IEnumerable<FuzzSeed> GetLanguageTagSeeds()
+    {
+        foreach (var tag in new[] { "en", "en-GB", "es-419", "zh-Hans-CN", "ar-AE-u-nu-latn", "x-private", "i-klingon", "EN-gb-oed", "zh-min-nan", "de-CH-1901", "qaa-Qaaa-QM-x-southern", "en-a-myext-b-another", "abcdefgh", "en--US", "-en", "en-", "en_US", "abcdefghi", "en-a", "x", "K-en", "" })
+        {
+            yield return FuzzSeed.FromText(tag.Length == 0 ? "empty" : string.Concat(tag.Where(char.IsAsciiLetterOrDigit)) + tag.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), tag);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetColorLabelSeeds()
+    {
+        // Every format, integer and floating-point samples, with the linear and the sRGB labels and descriptions
+        for (byte format = 0; format < Enum.GetValues<ImageFormat>().Length; format++)
+        {
+            foreach (var pixelFormat in new byte[] { 0, 6 })
+            {
+                foreach (var label in new byte[] { 0, 1 })
+                {
+                    yield return new FuzzSeed($"label-{format}-{pixelFormat}-{label}", (byte[])[format, pixelFormat, (byte)(label | 2)]);
+                    foreach (var (primaries, transfer) in new (byte, byte)[] { (1, 8), (2, 8), (9, 8), (12, 8), (1, 13), (2, 2), (9, 2), (9, 16), (1, 1) })
+                    {
+                        yield return new FuzzSeed($"cicp-{format}-{pixelFormat}-{label}-{primaries}-{transfer}", (byte[])[format, pixelFormat, label, primaries, transfer, 0]);
+                    }
+                }
+            }
+        }
+    }
+}

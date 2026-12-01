@@ -88,6 +88,9 @@ public static partial class ImagingFuzzTargets
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
         new("imaging-css-color", CssColorTarget) { Seeds = GetCssColorSeeds, Dictionary = CssColorTokens },
         new("imaging-exif-edit", ExifEditTarget) { Seeds = GetExifEditSeeds, Dictionary = ExifEditTokens },
+        new("imaging-metadata", MetadataTarget) { Seeds = GetMetadataSeeds, Dictionary = MetadataTokens },
+        new("imaging-language-tag", LanguageTagTarget) { Seeds = GetLanguageTagSeeds, Dictionary = LanguageTagTokens },
+        new("imaging-color-label", ColorLabelTarget) { Seeds = GetColorLabelSeeds, Dictionary = Tokens },
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
     ];

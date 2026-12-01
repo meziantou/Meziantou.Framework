@@ -14,7 +14,7 @@ and 16-bit samples, and the encoder needs no other setting to do it.
 | Files | GIF87a and GIF89a, global and local palettes, interlacing | GIF89a, one local palette per frame, optional interlacing |
 | Animations | Composited into full frames with exact durations (hundredths of a second) and the play count | Full frames, durations to the hundredth of a second, play count |
 | Transparency | The transparent color; cleared areas are transparent black | One transparent color: alpha is thresholded or flattened, never partial |
-| Metadata | Comments, XMP and ICC profile | Comments, XMP and RGB ICC profile |
+| Metadata | Comments, XMP, ICC profile, pixel aspect ratio, user input flag of each frame | Comments, XMP, RGB ICC profile, pixel aspect ratio (a multiple of 1/64 from 1/4 to 270/64), user input flag |
 
 Every GIF loads as [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32). A frame whose colors fit its palette is written exactly; the others are reduced with the
 deterministic quantizer of [Quantize](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.Quantize).
@@ -185,5 +185,10 @@ pixel each) and writes each frame when the next one is given, or when the output
   [lenient mode](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) reads these files, and
   skips plain-text extensions without drawing their text, as browsers and the reference decoders do. A file that ends
   inside an image is still rejected.
+- The pixel aspect ratio is a label ([PixelAspectRatio](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.PixelAspectRatio)): nothing resamples the pixels, and web browsers ignore it. Saving an image
+  whose pixels are not square to a format that cannot say it, such as JPEG or WebP, follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects
+  it by default.
+- A frame can ask the application to wait for the user before the next one ([WaitsForUserInput](cref:Meziantou.Framework.Imaging.Metadata.FrameMetadata.WaitsForUserInput)). Web browsers ignore it and
+  only use the duration. Only GIF stores it: the other encoders ignore it, like web browsers.
 - The background color of the file is never painted: areas a frame clears are transparent black.
 - A writer created with [Image.CreateWriter](cref:Meziantou.Framework.Imaging.Image.CreateWriter) streams frames as they come and does not need to know the frame count.

@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.Imaging.Metadata;
 
 /// <summary>
-/// An immutable pixel aspect ratio (the <c>pasp</c> box of ISO/IEC 14496-12): the relative width and height of a pixel,
+/// An immutable pixel aspect ratio (such as the <c>pasp</c> box of ISO/IEC 14496-12): the relative width and height of a pixel,
 /// for images whose pixels are not square.
 /// </summary>
 /// <remarks>

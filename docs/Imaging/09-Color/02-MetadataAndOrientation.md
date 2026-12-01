@@ -13,11 +13,12 @@ and you can read and change it in between.
 | [ExifProfile](cref:Meziantou.Framework.Imaging.Metadata.ExifProfile), [XmpProfile](cref:Meziantou.Framework.Imaging.Metadata.XmpProfile) | The EXIF and XMP payloads, kept byte for byte |
 | [TextEntries](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TextEntries) | Text entries, such as the `tEXt` chunks of PNG or the comments of GIF and JPEG |
 | [Resolution](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Resolution) | The horizontal and vertical resolution, in dots per inch |
-| [PixelAspectRatio](cref:Meziantou.Framework.Imaging.Metadata.PixelAspectRatio) | The relative width and height of a pixel, for formats whose pixels are not square |
+| [PixelAspectRatio](cref:Meziantou.Framework.Imaging.Metadata.PixelAspectRatio) | The relative width and height of a pixel, for formats whose pixels are not square: AVIF, HEIC, PNG, GIF and DPX store it |
 | [Cicp](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Cicp), [TransferFunction](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TransferFunction), [ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ContentLightLevel), [MasteringDisplay](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.MasteringDisplay) | Color descriptions of AVIF, HEIC, PNG, JPEG XL and QOI images: see [Color management](03-ColorManagement.md) |
 | [SourceFormat](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.SourceFormat) | The format the image was loaded from, for information only |
 
-Each frame also has its own metadata (`frame.Metadata`): its duration in an animation, and the hotspot of a cursor.
+Each frame also has its own metadata (`frame.Metadata`): its duration in an animation, whether a GIF frame waits for the
+user, and the hotspot of a cursor.
 Decoded metadata is bounded by [MaxMetadataBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxMetadataBytes) (16 MiB by default), decompressed text included: see
 [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
 

@@ -181,6 +181,11 @@ reference white, values outside [0, 1] are meaningful (highlights, negative out-
   decoders are the ones that produce them. TIFF floating-point pages are linear light unless an ICC profile describes
   them: `MetadataWritePlan` gives them the linear label (`FormatCapabilities.TiffFloatingPoint`) and rejects sRGB-labeled
   floats without profile, which would be relabeled.
+- `MetadataWritePlan` decides on one description of the samples: the ICC profile that is written, else the CICP description,
+  whose unspecified code points (2) are completed by BT.709 and by the transfer function label, else the label. The label
+  `Linear` is linear sRGB: only BT.709 (or unspecified) primaries make a linear CICP description equivalent to it, and a
+  plan that stores a description does not declare the label too (`TransferFunction` is then `Srgb`). The fuzz target
+  `imaging-color-label` checks that a strict plan keeps the color space, for every format.
 - `GrayFloat`, `GrayHalf`, `LaFloat` and `LaHalf` are the floating-point gray formats (`PixelConverter.IsFloatGray`).
   Their conversions are in `PixelConverter.Float.cs` too: a color becomes its luma in double precision without
   clipping, but a gray color keeps its level (`PixelConverter.GetGrayLevel`), and an integer gray sample is the same

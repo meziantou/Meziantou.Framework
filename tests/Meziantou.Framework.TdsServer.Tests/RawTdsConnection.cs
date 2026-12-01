@@ -124,6 +124,30 @@ internal sealed class RawTdsConnection : IDisposable
         return (header[1], BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(2)), BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8)), BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12)), data);
     }
 
+    /// <summary>Connects and logs in.</summary>
+    public static async Task<RawTdsConnection> LoginAsync(int port, bool mars = false)
+    {
+        var connection = await ConnectAsync(port, mars);
+        try
+        {
+            await connection.SendMessageAsync(0x10, CreateLogin7());
+            _ = await connection.ReadMessageAsync();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Closes the connection with a TCP reset, as a client that crashes may do.</summary>
+    public void Reset()
+    {
+        _client.Client.LingerState = new LingerOption(enable: true, seconds: 0);
+        _client.Client.Close();
+    }
+
     public void Dispose()
     {
         _stream?.Dispose();

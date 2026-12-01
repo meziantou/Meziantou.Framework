@@ -165,11 +165,14 @@ public sealed class TdsServer : IDisposable
 
     private async Task ProcessClientAsync(TcpClient client, CancellationToken cancellationToken)
     {
-        using var _ = client;
-        var endpoint = client.Client.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0);
-        var processor = new TdsConnectionProcessor(_options, _authenticationHandler, _queryHandler, _logger);
+        // Disposed last, once the socket is closed: it waits for the handlers, which must not keep the socket open
+        var processor = new TdsConnectionProcessor(_options, _authenticationHandler, _queryHandler, _logger, Guid.NewGuid().ToString("N"));
+        await using var processorScope = processor.ConfigureAwait(false);
+        using var clientScope = client;
         try
         {
+            var endpoint = client.Client.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0);
+            TdsTcpKeepAlive.Configure(client.Client, _options.TcpKeepAliveTime, _logger);
             using var stream = client.GetStream();
             await processor.ProcessAsync(stream, stream, endpoint, cancellationToken).ConfigureAwait(false);
         }

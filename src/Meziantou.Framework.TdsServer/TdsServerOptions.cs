@@ -23,7 +23,11 @@ public sealed class TdsServerOptions
     private const int MaxProgramNameLength = byte.MaxValue;
 
     private readonly Lock _tlsCertificateLock = new();
+    // The largest idle time Linux accepts
+    private const int MaxTcpKeepAliveSeconds = 32767;
+
     private int _packetSize = 4096;
+    private TimeSpan? _tcpKeepAliveTime = TimeSpan.FromSeconds(30);
     private int _maxMessageSize = DefaultMaxMessageSize;
     private string _programName = DefaultProgramName;
     private Version _serverVersion = DefaultServerVersion;
@@ -155,6 +159,48 @@ public sealed class TdsServerOptions
     /// rollback request whose <see cref="Handler.TdsTransactionContext.IsConnectionClosing"/> is <see langword="true"/>.
     /// </remarks>
     public Handler.TdsTransactionDelegate? TransactionHandler { get; set; }
+
+    /// <summary>Gets or sets the callback invoked when an authenticated connection closes.</summary>
+    /// <remarks>
+    /// <para>
+    /// The callback is invoked once per connection whose authentication handler returned a success, whether the client
+    /// closes the connection, vanishes, or the server stops. It runs after the other handlers of the connection
+    /// completed and its active transaction was rolled back, so it can release what they use. A handler that ignores its
+    /// cancellation token delays it.
+    /// </para>
+    /// <para>The exceptions of the callback are logged. Its cancellation token is never canceled.</para>
+    /// </remarks>
+    public TdsConnectionClosedDelegate? ConnectionClosedHandler { get; set; }
+
+    /// <summary>
+    /// Gets or sets how long a connection stays idle before the server checks, with TCP keep-alive, that the client is
+    /// still there, or <see langword="null"/> to leave the sockets unchanged. The default value is 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// The server closes the connection when the client does not answer any of the probes, sent every second. Without
+    /// keep-alive, the connection of a client that vanishes while idle, such as a machine that loses power, can stay open
+    /// forever. Must be a whole number of seconds between 1 and 32767.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The value is not a whole number of seconds.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is outside the supported range.</exception>
+    public TimeSpan? TcpKeepAliveTime
+    {
+        get => _tcpKeepAliveTime;
+        set
+        {
+            if (value is { } time)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(time, TimeSpan.FromSeconds(1), nameof(value));
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(time, TimeSpan.FromSeconds(MaxTcpKeepAliveSeconds), nameof(value));
+                if (time.Ticks % TimeSpan.TicksPerSecond != 0)
+                {
+                    throw new ArgumentException("The value must be a whole number of seconds.", nameof(value));
+                }
+            }
+
+            _tcpKeepAliveTime = value;
+        }
+    }
 
     /// <summary>Gets or sets the SQL Server Browser responder options, or <see langword="null"/> to disable the responder.</summary>
     /// <remarks>

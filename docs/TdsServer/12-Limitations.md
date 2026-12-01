@@ -23,6 +23,12 @@ The library implements the protocol of SQL Server, not a database. This page lis
   decimal columns are declared `decimal(38, 10)`. See [Bulk loads](11-BulkLoads.md).
 - **Text columns use one collation.** [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant), [UserDefined](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.UserDefined) and `Table` columns are sent as `nvarchar` text.
 
+- **Pooled connections are not reported when they are reused**: the server ignores the connection resets that clients
+  request when they take a connection from their pool. See [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
+- **A handler that ignores its cancellation token** delays the rollback and the notification of a closed connection, and
+  the graceful stop of an ASP.NET Core application.
+- [TdsServer.Dispose](cref:Meziantou.Framework.Tds.TdsServer.Dispose) does not wait for the handlers, nor for the connection closed handler.
+
 ## Authentication and encryption
 
 - **No Microsoft Entra ID authentication.** SQL logins and integrated Windows authentication (NTLM, Kerberos, through

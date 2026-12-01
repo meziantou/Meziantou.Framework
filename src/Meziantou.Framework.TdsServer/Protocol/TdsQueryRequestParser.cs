@@ -19,7 +19,7 @@ internal static class TdsQueryRequestParser
     /// <summary>The largest UTC offset, in minutes, that <see cref="DateTimeOffset"/> accepts.</summary>
     private const int MaxOffsetMinutes = 14 * 60;
 
-    public static TdsQueryContext Parse(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, long? transactionId = null)
+    public static TdsQueryContext Parse(TdsPacket packet, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, long? transactionId = null)
     {
         ArgumentNullException.ThrowIfNull(packet);
         ArgumentNullException.ThrowIfNull(remoteEndPoint);
@@ -28,18 +28,19 @@ internal static class TdsQueryRequestParser
         {
             TdsPacketType.SqlBatch => new TdsQueryContext
             {
+                ConnectionId = connectionId,
                 RemoteEndPoint = remoteEndPoint,
                 RequestType = TdsQueryRequestType.SqlBatch,
                 CommandText = DecodeSqlBatchText(packet.Payload),
                 UserContext = userContext,
                 TransactionId = transactionId,
             },
-            TdsPacketType.Rpc => CreateRpcContext(packet.Payload, remoteEndPoint, userContext, transactionId),
+            TdsPacketType.Rpc => CreateRpcContext(packet.Payload, connectionId, remoteEndPoint, userContext, transactionId),
             _ => throw new InvalidOperationException($"Unsupported query packet type '{packet.Type}'."),
         };
     }
 
-    private static TdsQueryContext CreateRpcContext(byte[] payload, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, long? transactionId)
+    private static TdsQueryContext CreateRpcContext(byte[] payload, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, long? transactionId)
     {
         var request = TryParseRpc(payload) ?? new TdsRpcRequest
         {
@@ -49,6 +50,7 @@ internal static class TdsQueryRequestParser
 
         return new TdsQueryContext
         {
+            ConnectionId = connectionId,
             RemoteEndPoint = remoteEndPoint,
             RequestType = TdsQueryRequestType.Rpc,
             ProcedureName = request.ProcedureName,

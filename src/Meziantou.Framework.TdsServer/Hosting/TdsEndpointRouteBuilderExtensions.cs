@@ -39,6 +39,17 @@ public static class TdsEndpointRouteBuilderExtensions
         return endpoints;
     }
 
+    /// <summary>Registers the callback invoked when an authenticated connection closes.</summary>
+    /// <remarks>This sets <see cref="TdsServerOptions.ConnectionClosedHandler"/>.</remarks>
+    public static IEndpointRouteBuilder MapTdsConnectionClosedHandler(this IEndpointRouteBuilder endpoints, TdsConnectionClosedDelegate handler)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        endpoints.ServiceProvider.GetRequiredService<TdsServerOptions>().ConnectionClosedHandler = handler;
+        return endpoints;
+    }
+
     /// <summary>Registers the built-in TDS query engine as the query callback.</summary>
     [RequiresUnreferencedCode(TdsQueryEngine.RequiresUnreferencedCodeMessage)]
     [RequiresDynamicCode(TdsQueryEngine.RequiresDynamicCodeMessage)]

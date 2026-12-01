@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Meziantou.Framework.Tds;
 
-internal sealed partial class TdsConnectionProcessor
+internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 {
     /// <summary>The content type of a TLS handshake record, the first byte a TDS 8.0 client sends.</summary>
     private const byte TlsHandshakeRecordType = 0x16;
@@ -22,22 +22,31 @@ internal sealed partial class TdsConnectionProcessor
     private readonly TdsAuthenticationDelegate _authenticationHandler;
     private readonly TdsQueryDelegate _queryHandler;
     private readonly ILogger _logger;
+    private readonly string _connectionId;
+    private readonly AbandonedRequests _abandonedRequests = new();
+
+    // Set once the client is authenticated
+    private TdsTransactionManager? _transactions;
+    private TdsConnectionClosedContext? _connectionClosedContext;
 
     public TdsConnectionProcessor(
         TdsServerOptions options,
         TdsAuthenticationDelegate authenticationHandler,
         TdsQueryDelegate queryHandler,
-        ILogger logger)
+        ILogger logger,
+        string connectionId)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(authenticationHandler);
         ArgumentNullException.ThrowIfNull(queryHandler);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(connectionId);
 
         _options = options;
         _authenticationHandler = authenticationHandler;
         _queryHandler = queryHandler;
         _logger = logger;
+        _connectionId = connectionId;
     }
 
     public async Task ProcessAsync(Stream input, Stream output, EndPoint remoteEndPoint, CancellationToken cancellationToken)
@@ -49,7 +58,6 @@ internal sealed partial class TdsConnectionProcessor
         var writer = new TdsPacketWriter(output, _options.PacketSize);
         SslStream? sslStream = null;
         var usingTls = false;
-        TdsTransactionManager? transactions = null;
         TdsPreLoginNegotiationResult? negotiationResult;
         try
         {
@@ -161,6 +169,7 @@ internal sealed partial class TdsConnectionProcessor
 
             var authenticationContext = new TdsAuthenticationContext
             {
+                ConnectionId = _connectionId,
                 RemoteEndPoint = remoteEndPoint,
                 UserName = login.UserName,
                 Password = login.Password,
@@ -183,6 +192,16 @@ internal sealed partial class TdsConnectionProcessor
                 return;
             }
 
+            // The handler accepted the login, so it may already hold resources for the connection, even when the
+            // response cannot be sent. A transaction belongs to the connection, so its MARS sessions share it.
+            _connectionClosedContext = new TdsConnectionClosedContext
+            {
+                ConnectionId = _connectionId,
+                RemoteEndPoint = remoteEndPoint,
+                UserContext = authenticationResult.UserContext,
+            };
+            _transactions = new TdsTransactionManager(_options.TransactionHandler, _connectionId, remoteEndPoint, authenticationResult.UserContext);
+
             if (negotiationResult.Value.DowngradeAfterLogin && usingTls)
             {
                 // The client asked for encryption of the login packet only, so the rest of the session goes back
@@ -195,15 +214,13 @@ internal sealed partial class TdsConnectionProcessor
 
             await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult), cancellationToken).ConfigureAwait(false);
 
-            // A transaction belongs to the connection, so the MARS sessions of a connection share it.
-            transactions = new TdsTransactionManager(_options.TransactionHandler, remoteEndPoint, authenticationResult.UserContext);
             if (TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload))
             {
-                await ProcessMarsSessionsAsync(input, output, remoteEndPoint, authenticationResult, transactions, cancellationToken).ConfigureAwait(false);
+                await ProcessMarsSessionsAsync(input, output, remoteEndPoint, authenticationResult, _transactions, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
-            await ProcessRequestsAsync(input, writer, remoteEndPoint, authenticationResult, transactions, cancellationToken).ConfigureAwait(false);
+            await ProcessRequestsAsync(input, writer, remoteEndPoint, authenticationResult, _transactions, cancellationToken).ConfigureAwait(false);
         }
         catch (AuthenticationException ex)
         {
@@ -211,11 +228,49 @@ internal sealed partial class TdsConnectionProcessor
         }
         finally
         {
-            await AbortTransactionAsync(transactions).ConfigureAwait(false);
-            transactions?.Dispose();
             if (sslStream is not null)
             {
                 await sslStream.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends the connection, once <see cref="ProcessAsync"/> completed and the transport is closed: waits for the canceled
+    /// requests, rolls back the active transaction, then notifies that the connection is closed. It does not throw.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _abandonedRequests.WaitAsync().ConfigureAwait(false);
+
+        if (_transactions is not null)
+        {
+            try
+            {
+                await _transactions.AbortAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Unhandled exception in transaction handler while rolling back the transaction of a closed connection");
+            }
+
+            _transactions.Dispose();
+            _transactions = null;
+        }
+
+        if (_connectionClosedContext is { } context)
+        {
+            _connectionClosedContext = null;
+            if (_options.ConnectionClosedHandler is { } handler)
+            {
+                try
+                {
+                    await handler(context, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Unhandled exception in connection closed handler");
+                }
             }
         }
     }
@@ -365,21 +420,6 @@ internal sealed partial class TdsConnectionProcessor
         }
     }
 
-    private async ValueTask AbortTransactionAsync(TdsTransactionManager? transactions)
-    {
-        if (transactions is null)
-            return;
-
-        try
-        {
-            await transactions.AbortAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unhandled exception in transaction handler while rolling back the transaction of a closed connection");
-        }
-    }
-
     private async Task<byte[]> ExecuteRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, int payloadSizePerPacket, CancellationToken cancellationToken)
     {
         var isRpc = packet.Type == TdsPacketType.Rpc;
@@ -390,7 +430,7 @@ internal sealed partial class TdsConnectionProcessor
                 return await ExecuteBulkLoadAsync(packet, remoteEndPoint, userContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false);
             }
 
-            var queryContext = TdsQueryRequestParser.Parse(packet, remoteEndPoint, userContext, transactionId);
+            var queryContext = TdsQueryRequestParser.Parse(packet, _connectionId, remoteEndPoint, userContext, transactionId);
             if (await TryExecuteBulkCopyCommandAsync(queryContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false) is { } bulkCopyResponse)
             {
                 return bulkCopyResponse;
@@ -458,19 +498,28 @@ internal sealed partial class TdsConnectionProcessor
     }
 
     /// <summary>
-    /// Signals the running request and stops waiting for it. The cancellation token source is disposed once the
-    /// request actually completes so a handler still holding the token cannot observe a disposed source.
+    /// Signals the running request and stops waiting for it, until the connection closes. The cancellation token source
+    /// is disposed once the request actually completes so a handler still holding the token cannot observe a disposed source.
     /// </summary>
-    private static void AbandonRequest(CancellationTokenSource requestCancellationTokenSource, Task task)
+    private void AbandonRequest(CancellationTokenSource requestCancellationTokenSource, Task task)
     {
-        requestCancellationTokenSource.Cancel();
+        _abandonedRequests.Add(task);
+        try
+        {
+            requestCancellationTokenSource.Cancel();
+        }
+        catch (AggregateException ex)
+        {
+            _logger.LogError(ex, "Unhandled exception in a cancellation callback of a handler");
+        }
+
         _ = task.ContinueWith(
-            static (completedTask, state) =>
+            completedTask =>
             {
                 _ = completedTask.Exception;
-                ((CancellationTokenSource)state!).Dispose();
+                _abandonedRequests.Remove(completedTask);
+                requestCancellationTokenSource.Dispose();
             },
-            requestCancellationTokenSource,
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
@@ -528,6 +577,41 @@ internal sealed partial class TdsConnectionProcessor
 
         baseStream.SwitchToRawMode();
         return sslStream;
+    }
+
+    /// <summary>The canceled requests of the connection that did not complete yet. Its MARS sessions share it.</summary>
+    private sealed class AbandonedRequests
+    {
+        private readonly Lock _lock = new();
+        private readonly HashSet<Task> _tasks = [];
+
+        public void Add(Task task)
+        {
+            lock (_lock)
+            {
+                _tasks.Add(task);
+            }
+        }
+
+        public void Remove(Task task)
+        {
+            lock (_lock)
+            {
+                _tasks.Remove(task);
+            }
+        }
+
+        /// <summary>Waits for the requests. No request is added anymore: the connection is closed.</summary>
+        public async Task WaitAsync()
+        {
+            Task[] tasks;
+            lock (_lock)
+            {
+                tasks = [.. _tasks];
+            }
+
+            await Task.WhenAll(tasks).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
     }
 
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Transport streams are owned and disposed by the caller.")]

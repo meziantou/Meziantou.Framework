@@ -167,6 +167,9 @@ builder.AddTdsServer(options =>
 | [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) | `16.0.1000.6` ([DefaultServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultServerVersion)) | The version the server reports to the clients, SQL Server 2022 by default. |
 | [ProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.ProgramName) | `Microsoft SQL Server` ([DefaultProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultProgramName)) | The program name the server reports to the clients when they log in, from 1 to 255 characters. |
 
+| [ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) | none | The callback called when an authenticated connection closes. See [Connection lifetime](#connection-lifetime). |
+| [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) | 30 seconds | How long a connection stays idle before the server checks that the client is still there; `null` to leave the sockets unchanged. See [Detect the clients that vanish](#detect-the-clients-that-vanish). |
+
 The server buffers a whole request before it parses it, so [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) bounds the memory a client can make the
 server allocate, including before it logs in. A larger request closes the connection. Raise the limit when clients
 send large SQL batches or parameters.
@@ -179,6 +182,66 @@ which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports 
 
 The TLS certificate is loaded when the server starts ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) or [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync)): a missing file or an invalid
 combination of options throws there, not on the first connection.
+
+## Connection lifetime
+
+Every handler context has a `ConnectionId`, which identifies the connection among those of the process. Set
+[ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) to release what you keep for a connection when it closes. In an ASP.NET Core
+application, you can also register it with [MapTdsConnectionClosedHandler](cref:Meziantou.Framework.Tds.Hosting.TdsEndpointRouteBuilderExtensions.MapTdsConnectionClosedHandler).
+
+<!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_ConnectionClosed;format=md-fenced-code-block;dedent=true -->
+```csharp
+var sessions = new ConcurrentDictionary<string, string>();
+var options = new TdsServerOptions();
+options.AddTcpListener(port: 0, bindAddress: IPAddress.Loopback);
+options.ConnectionClosedHandler = (context, cancellationToken) =>
+{
+    sessions.TryRemove(context.ConnectionId, out _);
+    return ValueTask.CompletedTask;
+};
+
+using var server = new TdsServer(
+    options,
+    authenticationHandler: (context, cancellationToken) =>
+    {
+        sessions[context.ConnectionId] = context.UserName ?? "";
+        return ValueTask.FromResult(TdsAuthenticationResult.Success());
+    },
+    queryHandler: (context, cancellationToken) =>
+    {
+        var userName = sessions[context.ConnectionId];
+        var result = new TdsQueryResult();
+        result.InfoMessages.Add("Hello " + userName);
+        return ValueTask.FromResult(result);
+    });
+await server.StartAsync();
+```
+<!-- endref -->
+
+The handler is called once for each connection whose authentication handler returned a success, even when the login
+response cannot be sent. It is not called for failed logins, nor for clients that never log in. The
+[TdsConnectionClosedContext](cref:Meziantou.Framework.Tds.Handler.TdsConnectionClosedContext) gives the identifier, the endpoint and the user of the connection.
+
+- The cause does not matter: the client closes the connection or crashes, the network fails, or the server stops. TDS
+  has no message to announce a disconnection, so the handler is not told why.
+- The handler runs last: after the running handlers of the connection complete, then after the active transaction is
+  rolled back. It can release the resources they use.
+- A handler that ignores its cancellation token delays the rollback and the notification. The socket is closed before.
+- Its cancellation token is never canceled, and the exceptions it throws are logged.
+- All the sessions of a MARS connection have the same identifier, and the handler is called once for the connection.
+- With connection pooling, which is the default of `SqlClient`, closing a `SqlConnection` returns the connection to the
+  pool. The handler is called when the pool closes it.
+
+### Detect the clients that vanish
+
+A client that loses power or network does not close its connection. The server uses TCP keep-alive to notice it: after
+[TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) without traffic, the system sends a probe every second, and closes the connection after 10 probes
+without an answer. With the default of 30 seconds, an idle client that vanishes is detected after about 40 seconds. The
+operating system of the client answers the probes, so a connection is not closed because a query takes long.
+
+An outage longer than that closes the idle connections, which could otherwise survive it. Set a longer time, or `null` to
+leave the sockets unchanged. When the client has not acknowledged a response yet, the TCP retransmission timeout of the
+system applies instead.
 
 ## Trimming and Native AOT
 

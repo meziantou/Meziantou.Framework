@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.TdsServer.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.TdsServer.Tests" />
   </ItemGroup>
 
 </Project>

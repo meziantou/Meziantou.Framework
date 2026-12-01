@@ -48,6 +48,7 @@ internal sealed partial class TdsConnectionProcessor
         {
             columns = await handler.GetTableColumns(new TdsBulkLoadTableContext
             {
+                ConnectionId = _connectionId,
                 RemoteEndPoint = queryContext.RemoteEndPoint,
                 UserContext = queryContext.UserContext,
                 TableName = name,
@@ -106,6 +107,7 @@ internal sealed partial class TdsConnectionProcessor
         {
             result = await handler.LoadRows(new TdsBulkLoadContext
             {
+                ConnectionId = _connectionId,
                 RemoteEndPoint = remoteEndPoint,
                 UserContext = userContext,
                 TableName = name,

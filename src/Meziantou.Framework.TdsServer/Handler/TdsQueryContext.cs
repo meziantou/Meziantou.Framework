@@ -6,6 +6,10 @@ namespace Meziantou.Framework.Tds.Handler;
 /// <summary>Provides query execution context for a TDS request.</summary>
 public sealed class TdsQueryContext
 {
+    /// <summary>Gets the identifier of the connection, unique among the connections of the process.</summary>
+    /// <remarks>It is the same for all the requests of a connection. See <see cref="TdsConnectionClosedContext.ConnectionId"/>.</remarks>
+    public string ConnectionId { get; init; } = "";
+
     /// <summary>Gets the remote endpoint of the client.</summary>
     public required EndPoint RemoteEndPoint { get; init; }
 

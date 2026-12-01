@@ -1122,6 +1122,33 @@ public sealed class NtpServerTests : IAsyncLifetime
         Assert.Throws<ArgumentException>(() => new NtpServer(new NtpServerOptions { ReferenceIdentifier = "é" }));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(255)]
+    public void Options_InvalidStratumThrows(byte stratum)
+    {
+        var options = new NtpServerOptions { Stratum = 3 };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.Stratum = stratum);
+        Assert.Equal(3, options.Stratum);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(15)]
+    public void Server_AdvertisesTheConfiguredStratum(byte stratum)
+    {
+        using var server = new NtpServer(new NtpServerOptions { Stratum = stratum });
+
+        var response = server.CreateResponse(BuildRequest(), IPAddress.Loopback, activity: null);
+
+        Assert.NotNull(response);
+        Assert.Equal(stratum, response[1]);
+    }
+
     private sealed class FixedTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _fixedUtcNow;

@@ -187,6 +187,8 @@ public static class NtpFuzzTargets
             FuzzAssert.True(NtpMac.Verify(key, reply, HeaderSize), "The MAC of the reply is not valid");
         }
 
+        FuzzAssert.True(reply[1] is >= 1 and <= 15, "The stratum of a reply that carries the time is not the one of a synchronized server");
+
         // A request without a transmit timestamp gets a reply without an originate timestamp, which the client rejects
         if (data.Slice(TransmitTimestampOffset, 8).IndexOfAnyExcept((byte)0) < 0)
             return;

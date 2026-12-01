@@ -401,20 +401,6 @@ internal sealed class MetadataWritePlan
                     context.Unsupported($"CICP color description (the samples would be read as {read})");
                 }
             }
-
-            // DPX stores the primaries of linear samples in their colorimetric specification: BT.709 (the meaning of the linear
-            // label, 1 or unspecified) and the two BT.601 systems
-            if (format == ImageFormat.Dpx && transferFunction == ColorTransferFunction.Linear && storedCicp is null && metadata.Cicp is { TransferCharacteristics: 8 } linearCicp)
-            {
-                if (DpxFormat.FromCicp(linearCicp) is not null)
-                {
-                    storedCicp = linearCicp;
-                }
-                else if (linearCicp.ColorPrimaries is not (1 or 2))
-                {
-                    context.Unsupported("CICP color description (the linear samples would be read with the primaries of BT.709)");
-                }
-            }
         }
 
         // The light levels and the mastering display describe high dynamic range samples: dropping them changes how the

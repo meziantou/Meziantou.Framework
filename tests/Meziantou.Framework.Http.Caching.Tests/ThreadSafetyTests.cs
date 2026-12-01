@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using Meziantou.Framework.Http.Caching.InMemory;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.Http.Caching.Tests;
 
@@ -506,6 +507,260 @@ public class ThreadSafetyTests
 
         Assert.Equal("content", await delayedRequest);
         Assert.Equal(1, requestCount);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WhenUnsafeRequestCompletesDuringAGetThenTheOlderResponseIsNotStored(bool coalesceRequests, bool useAnotherHandler)
+    {
+        using var origin = new VersionedOrigin();
+        var store = new InMemoryHttpCacheStore();
+        var options = new HttpCachingOptions { CoalesceRequests = coalesceRequests };
+        using var cache = new HttpCachingDelegateHandler(origin, store, options);
+        using var httpClient = new HttpClient(cache);
+
+        // The handlers of IHttpClientFactory share the store
+        using var otherCache = new HttpCachingDelegateHandler(origin, store, options);
+        using var otherHttpClient = new HttpClient(otherCache);
+
+        var gate = origin.PauseNextGet();
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        await gate.Reached.WaitAsync(XunitCancellationToken);
+
+        using var postResponse = await (useAnotherHandler ? otherHttpClient : httpClient).PostAsync("http://example.com/resource", content: null, XunitCancellationToken);
+        gate.Release();
+
+        Assert.Equal("version 1", await inFlightRequest);
+        Assert.Equal("version 2", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+
+        // The responses to the requests sent since then are stored
+        Assert.Equal("version 2", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+        Assert.Equal(2, origin.GetCount);
+    }
+
+    [Theory]
+    [InlineData("Location", "/resource")]
+    [InlineData("Content-Location", "http://example.com/resource")]
+    public async Task WhenRelatedUriIsInvalidatedDuringAGetThenTheOlderResponseIsNotStored(string headerName, string headerValue)
+    {
+        using var origin = new VersionedOrigin { PostResponseHeader = new(headerName, headerValue) };
+        using var cache = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var httpClient = new HttpClient(cache);
+
+        var gate = origin.PauseNextGet();
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        await gate.Reached.WaitAsync(XunitCancellationToken);
+        using var postResponse = await httpClient.PostAsync("http://example.com/action", content: null, XunitCancellationToken);
+        gate.Release();
+
+        Assert.Equal("version 1", await inFlightRequest);
+        Assert.Equal("version 2", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenUnsafeRequestCompletesDuringAGetThenTheOlderResponseWithNoVarySearchIsNotStored()
+    {
+        using var origin = new VersionedOrigin { NoVarySearch = "params" };
+        using var cache = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var httpClient = new HttpClient(cache);
+
+        var gate = origin.PauseNextGet();
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource?a=1", XunitCancellationToken);
+        await gate.Reached.WaitAsync(XunitCancellationToken);
+        using var postResponse = await httpClient.PostAsync("http://example.com/resource", content: null, XunitCancellationToken);
+        gate.Release();
+
+        Assert.Equal("version 1", await inFlightRequest);
+        Assert.Equal("version 2", await httpClient.GetStringAsync("http://example.com/resource?a=2", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenUnsafeRequestCompletesDuringARevalidationThenTheOlderResponseIsNotStoredAgain()
+    {
+        var timeProvider = new FakeTimeProvider();
+        using var origin = new VersionedOrigin();
+        using var cache = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore(), new HttpCachingOptions { TimeProvider = timeProvider });
+        using var httpClient = new HttpClient(cache);
+
+        Assert.Equal("version 1", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+        timeProvider.Advance(TimeSpan.FromHours(2));
+
+        // The server answers 304, which is received after the resource changed
+        var gate = origin.PauseNextGet();
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        await gate.Reached.WaitAsync(XunitCancellationToken);
+        using var postResponse = await httpClient.PostAsync("http://example.com/resource", content: null, XunitCancellationToken);
+        gate.Release();
+
+        Assert.Equal("version 1", await inFlightRequest);
+        Assert.Equal(1, origin.NotModifiedCount);
+
+        // A plain GET would revalidate the entry if it came back stale: only-if-cached tells whether there is one
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://example.com/resource");
+        request.Headers.TryAddWithoutValidation("Cache-Control", "only-if-cached, max-stale");
+        using var response = await httpClient.SendAsync(request, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task WhenUnsafeRequestCompletesWhileAResponseIsBeingStoredThenItIsRemoved()
+    {
+        using var origin = new VersionedOrigin();
+        var store = new DelayedWriteStore();
+        using var cache = new HttpCachingDelegateHandler(origin, store);
+        using var httpClient = new HttpClient(cache);
+
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        await store.FirstWriteStarted.WaitAsync(XunitCancellationToken);
+
+        // The invalidation waits for the write in progress, otherwise the entry would be written after its removal
+        var postRequest = httpClient.PostAsync("http://example.com/resource", content: null, XunitCancellationToken);
+        await origin.PostReceived.WaitAsync(XunitCancellationToken);
+        Assert.False(postRequest.IsCompleted);
+
+        // It does not block the other URLs
+        Assert.Equal("version 2", await httpClient.GetStringAsync("http://example.com/other", XunitCancellationToken));
+        using var otherPostResponse = await httpClient.PostAsync("http://example.com/other", content: null, XunitCancellationToken);
+
+        store.ReleaseFirstWrite();
+        Assert.Equal("version 1", await inFlightRequest);
+        using var postResponse = await postRequest;
+        Assert.Equal("version 3", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task WhenUnsafeRequestFailsOrTargetsAnotherUrlDuringAGetThenTheResponseIsStored()
+    {
+        using var origin = new VersionedOrigin();
+        using var cache = new HttpCachingDelegateHandler(origin, new InMemoryHttpCacheStore());
+        using var httpClient = new HttpClient(cache);
+
+        var gate = origin.PauseNextGet();
+        var inFlightRequest = httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken);
+        await gate.Reached.WaitAsync(XunitCancellationToken);
+        using var otherUrlResponse = await httpClient.PostAsync("http://example.com/other", content: null, XunitCancellationToken);
+        origin.PostStatusCode = HttpStatusCode.Conflict;
+        using var failedResponse = await httpClient.PostAsync("http://example.com/resource", content: null, XunitCancellationToken);
+        gate.Release();
+
+        Assert.Equal("version 1", await inFlightRequest);
+        Assert.Equal("version 1", await httpClient.GetStringAsync("http://example.com/resource", XunitCancellationToken));
+        Assert.Equal(1, origin.GetCount);
+    }
+
+    /// <summary>A server whose resources change at each POST, and whose GET responses can be held back once they are generated.</summary>
+    private sealed class VersionedOrigin : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _postReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _version = 1;
+        private Gate? _nextGetGate;
+
+        public int GetCount { get; private set; }
+
+        public int NotModifiedCount { get; private set; }
+
+        public string? NoVarySearch { get; init; }
+
+        public KeyValuePair<string, string>? PostResponseHeader { get; init; }
+
+        public HttpStatusCode PostStatusCode { get; set; } = HttpStatusCode.NoContent;
+
+        public Task PostReceived => _postReceived.Task;
+
+        public Gate PauseNextGet() => _nextGetGate = new Gate();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            HttpResponseMessage response;
+            if (request.Method == HttpMethod.Post)
+            {
+                response = new HttpResponseMessage(PostStatusCode);
+                if (PostResponseHeader is { } header && !response.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                {
+                    response.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+
+                _version++;
+                _postReceived.TrySetResult();
+                return response;
+            }
+
+            GetCount++;
+            var version = _version.ToString(CultureInfo.InvariantCulture);
+            var entityTag = $"\"{version}\"";
+            if (string.Equals(request.Headers.IfNoneMatch.ToString(), entityTag, StringComparison.Ordinal))
+            {
+                NotModifiedCount++;
+                response = new HttpResponseMessage(HttpStatusCode.NotModified);
+
+                // Restarts the freshness of the stored response
+                response.Headers.TryAddWithoutValidation("Cache-Control", "max-age=7200");
+            }
+            else
+            {
+                response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("version " + version) };
+                response.Headers.TryAddWithoutValidation("Cache-Control", "max-age=3600");
+            }
+
+            response.Headers.TryAddWithoutValidation("ETag", entityTag);
+            if (NoVarySearch is not null)
+            {
+                response.Headers.TryAddWithoutValidation("No-Vary-Search", NoVarySearch);
+            }
+
+            var gate = _nextGetGate;
+            _nextGetGate = null;
+            if (gate is not null)
+            {
+                await gate.PauseAsync(cancellationToken);
+            }
+
+            return response;
+        }
+    }
+
+    private sealed class Gate
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => _reached.Task;
+
+        public void Release() => _released.SetResult();
+
+        public Task PauseAsync(CancellationToken cancellationToken)
+        {
+            _reached.SetResult();
+            return _released.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class DelayedWriteStore : IHttpCacheStore
+    {
+        private readonly InMemoryHttpCacheStore _inner = new();
+        private readonly Gate _gate = new();
+        private int _writeCount;
+
+        public Task FirstWriteStarted => _gate.Reached;
+
+        public void ReleaseFirstWrite() => _gate.Release();
+
+        public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken) => _inner.GetEntriesAsync(primaryKey, cancellationToken);
+
+        public async ValueTask SetEntryAsync(string primaryKey, HttpCachePersistenceEntry entry, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _writeCount) is 1)
+            {
+                await _gate.PauseAsync(cancellationToken);
+            }
+
+            await _inner.SetEntryAsync(primaryKey, entry, cancellationToken);
+        }
+
+        public ValueTask RemoveEntriesAsync(string primaryKey, CancellationToken cancellationToken) => _inner.RemoveEntriesAsync(primaryKey, cancellationToken);
     }
 
     private sealed class DelayedLookupStore : IHttpCacheStore

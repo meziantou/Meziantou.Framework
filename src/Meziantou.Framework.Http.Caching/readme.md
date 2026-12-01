@@ -164,7 +164,7 @@ var response2 = await httpClient.GetAsync("https://api.example.com/data");
 The handler follows these rules when processing requests:
 
 1. **Only GET and HEAD requests are cached** (per RFC 7234 Section 4), each under its own cache key, so a stored `HEAD` response is never served for a `GET`
-1. **Requests that carry their own validators** (`If-None-Match`, `If-Modified-Since`, `If-Match`, `If-Unmodified-Since`) are forwarded to the origin unchanged, so the caller receives the `304` or `200` it asked for
+1. **Requests that carry their own validators** (`If-None-Match`, `If-Modified-Since`, `If-Match`, `If-Unmodified-Since`) are forwarded to the origin unchanged, so the caller receives the `304` or `200` it asked for, unless they have `only-if-cached`
 1. **Range requests are answered from stored complete responses** (`If-Range` is evaluated against them); when nothing is stored they are forwarded to the origin, and `206 Partial Content` responses are never stored
 2. **Checks request directives** like `no-store`, `no-cache`, `max-age`, `min-fresh`, `max-stale`, `only-if-cached`
 3. **Evaluates cache freshness** using `Cache-Control: max-age` and `Expires` headers (and `s-maxage` in shared cache mode)
@@ -176,8 +176,10 @@ The handler follows these rules when processing requests:
 
 Unsafe HTTP methods (POST, PUT, DELETE, PATCH) automatically invalidate cache entries for:
 - The request URI
-- URIs in `Location` header
-- URIs in `Content-Location` header
+- The URI in the `Location` header, when it has the same origin (scheme, host and port)
+- The URI in the `Content-Location` header, when it has the same origin
+
+A response to a request sent before the invalidation is not stored, as it may be older than the change.
 
 ### Vary Header Support
 
@@ -236,7 +238,7 @@ Queries are compared after being parsed as `application/x-www-form-urlencoded`, 
 
 ### Immutable Directive (RFC 8246)
 
-The `immutable` directive indicates that the response body will not change over time. When a response has `Cache-Control: immutable` and is still fresh, the cache will NOT perform conditional revalidation even if the client sends `Cache-Control: no-cache`:
+The `immutable` directive indicates that the response body will not change over time. When a response has `Cache-Control: immutable` and is still fresh, the cache will NOT perform conditional revalidation even if the client sends `Cache-Control: no-cache` (a response that has `no-cache` itself is always revalidated):
 
 <!-- ref:../../tests/Meziantou.Framework.Http.Caching.Tests/AdvancedCachingTests.cs;region=HttpCachingDelegateHandler_Immutable;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -268,7 +270,7 @@ This is particularly useful for versioned resources (e.g., `/assets/script.v123.
 | | `max-age=<seconds>` | Maximum age for cached response |
 | | `min-fresh=<seconds>` | Requires response to be fresh for at least this duration |
 | | `max-stale[=<seconds>]` | Accepts stale responses (optionally up to specified staleness) |
-| | `only-if-cached` | Returns cached response or 504 Gateway Timeout |
+| | `only-if-cached` | Returns cached response (or 304 when the preconditions of the request match it) or 504 Gateway Timeout |
 | `Pragma` | `no-cache` | HTTP/1.0 compatibility (equivalent to `Cache-Control: no-cache`) |
 | `If-None-Match` | `<etag>` | Used for conditional validation |
 | `If-Modified-Since` | `<date>` | Used for conditional validation |
@@ -278,7 +280,7 @@ This is particularly useful for versioned resources (e.g., `/assets/script.v123.
 | Header | Directive | Description |
 |--------|-----------|-------------|
 | `Cache-Control` | `max-age=<seconds>` | How long the response is fresh |
-| | `no-cache` | Requires validation before reuse |
+| | `no-cache` | Requires validation before reuse, even when the response is `immutable` |
 | | `no-store` | Must not be cached |
 | | `must-revalidate` | Must validate when stale |
 | | `immutable` | Response will never change; prevents conditional revalidation when fresh (RFC 8246) |

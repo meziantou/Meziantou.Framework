@@ -1,4 +1,5 @@
 using System.Net;
+using Meziantou.Framework.Http.Caching.InMemory;
 
 namespace Meziantou.Framework.Http.Caching.Tests;
 
@@ -548,5 +549,133 @@ public sealed class UnsafeMethodInvalidationTests
 
         // A Location the cache cannot resolve is not a failure of the store
         Assert.Empty(storeErrors);
+    }
+
+    [Theory]
+    [InlineData("http://example.com:81/related", "Location")]
+    [InlineData("http://example.com:81/related", "Content-Location")]
+    [InlineData("https://example.com/related", "Location")]
+    [InlineData("https://example.com/related", "Content-Location")]
+    [InlineData("https://example.com:80/related", "Location")]
+    [InlineData("https://example.com:80/related", "Content-Location")]
+    [InlineData("http://www.example.com/related", "Location")]
+    [InlineData("http://www.example.com/related", "Content-Location")]
+    public async Task WhenRelatedUriHasAnotherOriginThenItIsNotInvalidated(string relatedUrl, string headerName)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "cached", ("Cache-Control", "max-age=3600"));
+        context.AddResponse(HttpStatusCode.Created, "result", (headerName, relatedUrl));
+        var httpClient = context.HttpClient;
+
+        Assert.Equal("cached", await httpClient.GetStringAsync(relatedUrl, XunitCancellationToken));
+        using var postResponse = await httpClient.PostAsync("http://example.com/action", content: null, XunitCancellationToken);
+        Assert.Equal(HttpStatusCode.Created, postResponse.StatusCode);
+        Assert.Equal("cached", await httpClient.GetStringAsync(relatedUrl, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("http://EXAMPLE.com:80/related", "Location")]
+    [InlineData("http://EXAMPLE.com:80/related", "Content-Location")]
+    [InlineData("HTTP://example.com/related", "Location")]
+    public async Task WhenRelatedUriHasTheSameOriginWrittenDifferentlyThenItIsInvalidated(string relatedUrl, string headerName)
+    {
+        await using var context = new HttpTestContext();
+        context.AddResponse(HttpStatusCode.OK, "before", ("Cache-Control", "max-age=3600"));
+        context.AddResponse(HttpStatusCode.Created, "result", (headerName, relatedUrl));
+        context.AddResponse(HttpStatusCode.OK, "after", ("Cache-Control", "max-age=3600"));
+        var httpClient = context.HttpClient;
+
+        Assert.Equal("before", await httpClient.GetStringAsync("http://example.com/related", XunitCancellationToken));
+        using var postResponse = await httpClient.PostAsync("http://example.com/action", content: null, XunitCancellationToken);
+        Assert.Equal("after", await httpClient.GetStringAsync("http://example.com/related", XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData("Location", "/related")]
+    [InlineData("Location", "http://example.com/related")]
+    [InlineData("Content-Location", "/related")]
+    [InlineData("Content-Location", "http://example.com/related")]
+    public async Task WhenInnerHandlerDoesNotSetRequestMessageThenRelatedUriIsInvalidated(string headerName, string headerValue)
+    {
+        var getCount = 0;
+        using var innerHandler = new DelegateHandler(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                var postResponse = new HttpResponseMessage(HttpStatusCode.Created);
+                if (!postResponse.Headers.TryAddWithoutValidation(headerName, headerValue))
+                {
+                    postResponse.Content.Headers.TryAddWithoutValidation(headerName, headerValue);
+                }
+
+                return postResponse;
+            }
+
+            getCount++;
+            return CreateCacheableResponse("content " + getCount.ToString(CultureInfo.InvariantCulture));
+        });
+        using var cache = new HttpCachingDelegateHandler(innerHandler, new InMemoryHttpCacheStore());
+        using var invoker = new HttpMessageInvoker(cache);
+        Assert.Equal("content 1", await SendAsync(invoker, HttpMethod.Get, "http://example.com/related"));
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "http://example.com/action");
+        using var response = await invoker.SendAsync(request, XunitCancellationToken);
+        Assert.Same(request, response.RequestMessage);
+
+        Assert.Equal("content 2", await SendAsync(invoker, HttpMethod.Get, "http://example.com/related"));
+    }
+
+    [Theory]
+    [InlineData("GET")] // 301, 302 and 303
+    [InlineData("POST")] // 307 and 308
+    public async Task WhenInnerHandlerFollowsARedirectionThenTheOriginalTargetUriIsInvalidated(string redirectedMethod)
+    {
+        var getCount = 0;
+        using var innerHandler = new DelegateHandler(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                // SocketsHttpHandler modifies the request when it follows a redirection
+                request.Method = new HttpMethod(redirectedMethod);
+                request.RequestUri = new Uri("http://example.com/redirected");
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            getCount++;
+            return CreateCacheableResponse("content " + getCount.ToString(CultureInfo.InvariantCulture));
+        });
+        using var cache = new HttpCachingDelegateHandler(innerHandler, new InMemoryHttpCacheStore());
+        using var invoker = new HttpMessageInvoker(cache);
+
+        Assert.Equal("content 1", await SendAsync(invoker, HttpMethod.Get, "http://example.com/action"));
+        Assert.Equal("content 2", await SendAsync(invoker, HttpMethod.Get, "http://example.com/redirected"));
+        await SendAsync(invoker, HttpMethod.Post, "http://example.com/action");
+        Assert.Equal("content 3", await SendAsync(invoker, HttpMethod.Get, "http://example.com/action"));
+
+        // The unsafe request was only repeated on the redirected URL when its method was kept
+        var expected = redirectedMethod is "POST" ? "content 4" : "content 2";
+        Assert.Equal(expected, await SendAsync(invoker, HttpMethod.Get, "http://example.com/redirected"));
+    }
+
+    private static async Task<string> SendAsync(HttpMessageInvoker invoker, HttpMethod method, string url)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        using var response = await invoker.SendAsync(request, XunitCancellationToken);
+        return await response.Content.ReadAsStringAsync(XunitCancellationToken);
+    }
+
+    private static HttpResponseMessage CreateCacheableResponse(string content)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) };
+        response.Headers.TryAddWithoutValidation("Cache-Control", "max-age=3600");
+        return response;
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(responseFactory(request));
+        }
     }
 }

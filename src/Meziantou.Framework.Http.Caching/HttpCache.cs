@@ -6,6 +6,7 @@ namespace Meziantou.Framework.Http.Caching;
 internal sealed class HttpCache
 {
     private readonly IHttpCacheStore _persistenceProvider;
+    private readonly CacheInvalidationTracker _invalidationTracker;
     private readonly HttpCachingOptions _options;
     private readonly bool _isSharedCache;
 
@@ -15,6 +16,7 @@ internal sealed class HttpCache
         ArgumentNullException.ThrowIfNull(options);
 
         _persistenceProvider = persistenceProvider;
+        _invalidationTracker = CacheInvalidationTracker.GetOrCreate(persistenceProvider);
         _options = options;
         _isSharedCache = options.IsSharedCache;
     }
@@ -31,10 +33,14 @@ internal sealed class HttpCache
     // reused for any equivalent URL, so it cannot be stored under a key that contains the query. Those
     // responses get their own key, built from the URL without its query. The marker holds a space, which a
     // URI never does because Uri escapes it, so the key can never collide with that of a query-less URL.
-    private static string ComputeNoVarySearchKey(HttpMethod method, Uri uri)
+    internal static string ComputeNoVarySearchKey(HttpMethod method, Uri uri)
     {
         return method.Method + " " + uri.GetLeftPart(UriPartial.Path) + " no-vary-search";
     }
+
+    /// <summary>Starts an operation that can store responses, except the ones of the URLs that are invalidated before it is disposed.</summary>
+    /// <remarks>It must start before the lookup of the entry to revalidate, and before the request is sent.</remarks>
+    public CacheInvalidationTracker.Operation BeginOperation() => _invalidationTracker.BeginOperation();
 
     public async ValueTask<CacheEntry?> TryGetAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -123,7 +129,7 @@ internal sealed class HttpCache
         return string.Equals(query, entry.NormalizedQuery, StringComparison.Ordinal);
     }
 
-    public async ValueTask StoreAsync(HttpRequestMessage request, HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
+    public async ValueTask StoreAsync(CacheInvalidationTracker.Operation operation, HttpRequestMessage request, HttpResponseMessage response, DateTimeOffset requestTime, DateTimeOffset responseTime, CancellationToken cancellationToken)
     {
         if (request.RequestUri is null)
             return;
@@ -150,15 +156,16 @@ internal sealed class HttpCache
         if (entry is null)
             return;
 
-        await _persistenceProvider.SetEntryAsync(ComputeStorageKey(request.Method, request.RequestUri, entry), entry.ToPersistenceEntry(), cancellationToken).ConfigureAwait(false);
+        await PersistEntryAsync(operation, request.Method, request.RequestUri, entry, cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask PersistEntryAsync(HttpMethod method, Uri? uri, CacheEntry entry, CancellationToken cancellationToken)
+    public ValueTask PersistEntryAsync(CacheInvalidationTracker.Operation operation, HttpMethod method, Uri? uri, CacheEntry entry, CancellationToken cancellationToken)
     {
         if (uri is null)
             return ValueTask.CompletedTask;
 
-        return _persistenceProvider.SetEntryAsync(ComputeStorageKey(method, uri, entry), entry.ToPersistenceEntry(), cancellationToken);
+        var key = ComputeStorageKey(method, uri, entry);
+        return operation.WriteAsync(key, () => _persistenceProvider.SetEntryAsync(key, entry.ToPersistenceEntry(), cancellationToken));
     }
 
     /// <summary>Removes the entries stored under the key of <paramref name="entry"/>, its other variants included.</summary>
@@ -180,16 +187,27 @@ internal sealed class HttpCache
         if (uri is null)
             return;
 
-        // The primary key includes the request method, so every cacheable method must be invalidated.
-        await _persistenceProvider.RemoveEntriesAsync(ComputePrimaryKey(HttpMethod.Get, uri), cancellationToken).ConfigureAwait(false);
-        await _persistenceProvider.RemoveEntriesAsync(ComputePrimaryKey(HttpMethod.Head, uri), cancellationToken).ConfigureAwait(false);
+        string[] keys =
+        [
+            // The primary key includes the request method, so every cacheable method must be invalidated.
+            ComputePrimaryKey(HttpMethod.Get, uri),
+            ComputePrimaryKey(HttpMethod.Head, uri),
 
-        // draft-ietf-httpbis-no-vary-search Section 7: invalidating the URLs that are only equivalent modulo
-        // a variation config is optional. Dropping the whole key is the conservative choice: the entries it
-        // holds are keyed on the URL without its query, so the query of the invalidated URL says nothing
-        // about which of them are still valid.
-        await _persistenceProvider.RemoveEntriesAsync(ComputeNoVarySearchKey(HttpMethod.Get, uri), cancellationToken).ConfigureAwait(false);
-        await _persistenceProvider.RemoveEntriesAsync(ComputeNoVarySearchKey(HttpMethod.Head, uri), cancellationToken).ConfigureAwait(false);
+            // draft-ietf-httpbis-no-vary-search Section 7: invalidating the URLs that are only equivalent modulo
+            // a variation config is optional. Dropping the whole key is the conservative choice: the entries it
+            // holds are keyed on the URL without its query, so the query of the invalidated URL says nothing
+            // about which of them are still valid.
+            ComputeNoVarySearchKey(HttpMethod.Get, uri),
+            ComputeNoVarySearchKey(HttpMethod.Head, uri),
+        ];
+
+        // The requests in progress may hold a response older than the change: they must not store it after the removal.
+        await _invalidationTracker.InvalidateAsync(keys, cancellationToken).ConfigureAwait(false);
+
+        foreach (var key in keys)
+        {
+            await _persistenceProvider.RemoveEntriesAsync(key, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static bool IsCacheable(HttpRequestMessage request, HttpResponseMessage response, bool isSharedCache)
@@ -271,30 +289,20 @@ internal sealed class HttpCache
 
     private static bool IsCacheableStatusCode(HttpStatusCode status)
     {
-        // RFC 7234 Section 3: Cacheable status codes
-        // RFC 7231 Section 6.1: These can be cached with explicit caching directives
+        // RFC 9111 Section 3: a final response can be stored, whatever its status code, when it is explicitly cacheable.
+        // This cache only does so for the redirections and 500, in addition to the status codes cacheable by default.
         // 206 is excluded: the cache answers range requests from stored complete responses, and does not store
         // or combine partial ones (RFC 9111 Section 3.3 allows, but does not require, storing them).
-        return status switch
-        {
-            HttpStatusCode.OK => true,
-            HttpStatusCode.NonAuthoritativeInformation => true,
-            HttpStatusCode.NoContent => true,
-            HttpStatusCode.MultipleChoices => true,
-            HttpStatusCode.MovedPermanently => true,
-            HttpStatusCode.NotFound => true,
-            HttpStatusCode.MethodNotAllowed => true,
-            HttpStatusCode.Gone => true,
-            HttpStatusCode.RequestUriTooLong => true,
-            HttpStatusCode.NotImplemented => true,
-            HttpStatusCode.InternalServerError => true,
-            _ => false,
-        };
+        return HasDefaultCacheableStatusCode(status) || status is
+            HttpStatusCode.Found or
+            HttpStatusCode.SeeOther or
+            HttpStatusCode.TemporaryRedirect or
+            HttpStatusCode.InternalServerError;
     }
 
     private static bool HasDefaultCacheableStatusCode(HttpStatusCode status)
     {
-        // RFC 7231 Section 6.1: Status codes that are cacheable by default
+        // RFC 9110 Section 15.1: Status codes that are cacheable by default
         return status switch
         {
             HttpStatusCode.OK => true,
@@ -302,6 +310,7 @@ internal sealed class HttpCache
             HttpStatusCode.NoContent => true,
             HttpStatusCode.MultipleChoices => true,
             HttpStatusCode.MovedPermanently => true,
+            HttpStatusCode.PermanentRedirect => true,
             HttpStatusCode.NotFound => true,
             HttpStatusCode.MethodNotAllowed => true,
             HttpStatusCode.Gone => true,

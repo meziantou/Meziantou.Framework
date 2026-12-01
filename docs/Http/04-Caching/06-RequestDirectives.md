@@ -57,11 +57,18 @@ Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
 ```
 <!-- endref -->
 
+`only-if-cached` also applies to the requests that would otherwise be sent to the server unchanged:
+
+- With `no-store`, the cache still serves the stored response: `no-store` only prevents storing a new one.
+- With `If-None-Match` or `If-Modified-Since`, the cache evaluates the precondition against the stored `200` response, and
+  returns `304 Not Modified` when the caller already has it.
+- With `If-Match` or `If-Unmodified-Since`, which only the server can evaluate, the cache returns `504 Gateway Timeout`.
+
 ## All the request directives
 
 | Directive | Effect |
 | --- | --- |
-| `no-store` | The cache is not used: the request is sent to the server, and the response is not stored |
+| `no-store` | The cache is not used: the request is sent to the server, unless it has `only-if-cached`, and the response is not stored |
 | `no-cache` | The stored response is revalidated before use, unless it is `immutable` and fresh |
 | `max-age=<seconds>` | A stored response older than this is treated as stale |
 | `min-fresh=<seconds>` | A stored response that stays fresh for less than this is treated as stale |
@@ -72,7 +79,7 @@ A stale response is revalidated as described in [Freshness and validation](04-Fr
 
 A request that carries its own precondition (`If-None-Match`, `If-Modified-Since`, `If-Match` or `If-Unmodified-Since`)
 bypasses the cache: it is sent to the server unchanged, so the caller gets the `304` or the `200` it asked for, and the
-response is not stored.
+response is not stored. With `only-if-cached`, see [Only use the cache](#only-use-the-cache).
 
 ## Range requests
 
@@ -133,4 +140,5 @@ Assert.NotNull(response2.Headers.Age);
 ```
 <!-- endref -->
 
-Once the response is stale, `immutable` has no effect: it is revalidated like any other.
+Once the response is stale, `immutable` has no effect: it is revalidated like any other. When the response itself has
+`Cache-Control: no-cache`, `immutable` has no effect either: the server requires a revalidation before each use.

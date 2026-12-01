@@ -23,7 +23,7 @@ public static partial class HttpCachingFuzzTargets
         "Cache-Control", "Expires", "Date", "Age", "Vary", "ETag", "Last-Modified", "No-Vary-Search", "Location", "Content-Location", "Content-Type", "Warning", "Pragma", "Set-Cookie",
     ];
 
-    private static readonly int[] StatusCodes = [200, 200, 200, 203, 204, 206, 300, 301, 302, 304, 304, 307, 400, 404, 405, 410, 414, 500, 501, 502, 503, 504];
+    private static readonly int[] StatusCodes = [200, 200, 200, 203, 204, 206, 300, 301, 302, 304, 304, 307, 400, 404, 405, 410, 414, 500, 501, 502, 503, 504, 303, 308];
     private static readonly long?[] MaximumResponseSizes = [5 * 1024 * 1024, null, 64, 400];
 
     private static readonly string[] HandlerTokens =
@@ -31,7 +31,7 @@ public static partial class HttpCachingFuzzTargets
         "max-age=", "s-maxage=", "no-cache", "no-store", "must-revalidate", "proxy-revalidate", "public", "private", "immutable", "stale-if-error=", "max-stale", "max-stale=",
         "min-fresh=", "only-if-cached", "no-transform", ", ", "=", "\"", "W/\"", "*", "0", "1", "60", "3600", "2147483647", "2147483648", "-1",
         "Wed, 01 Jan 2025 00:00:00 GMT", "Wed, 01 Jan 2025 01:00:00 GMT", "Thu, 01 Jan 1970 00:00:00 GMT", "Fri, 31 Dec 9999 23:59:59 GMT", "Mon, 01 Jan 0001 00:00:00 GMT",
-        "Wednesday, 01-Jan-25 00:00:00 GMT", "Wed Jan  1 00:00:00 2025", "bytes=0-1", "bytes=-3", "bytes=5-", ", 3-4", "private=\"Set-Cookie\"", "Bearer a", "params", "except=(\"x\")", "key-order", "params=(\"utm_source\")", "Accept-Language", "en", "\n", "/a", "?x=1", "https://example.com/",
+        "Wednesday, 01-Jan-25 00:00:00 GMT", "Wed Jan  1 00:00:00 2025", "bytes=0-1", "bytes=-3", "bytes=5-", ", 3-4", "private=\"Set-Cookie\"", "Bearer a", "params", "except=(\"x\")", "key-order", "params=(\"utm_source\")", "Accept-Language", "en", "\n", "/a", "?x=1", "https://example.com/", "//example.com:81/a", "http://example.com/a",
     ];
 
     /// <summary>
@@ -49,7 +49,12 @@ public static partial class HttpCachingFuzzTargets
     /// response the origin sent for the same method and path, and for the same query unless that response declared a
     /// <c>No-Vary-Search</c>. That response was not marked <c>no-store</c>, nor was its request, and its status was neither
     /// 206 nor 304, nor did the predicate reject it. A shared cache never serves a response marked <c>private</c>, nor the
-    /// response to a request with <c>Authorization</c> that did not allow it. A 206 or 416 response that does not come
+    /// response to a request with <c>Authorization</c> that did not allow it. A response marked <c>no-cache</c> is only served
+    /// when the origin was contacted, and a GET or HEAD request with <c>only-if-cached</c> never contacts it: such a request
+    /// can get a 304 when its preconditions match the stored response. A request that invalidates removes the entries of its
+    /// URL and of its <c>Location</c> and <c>Content-Location</c> (the origin leaves <c>RequestMessage</c> unset for bit 6 of
+    /// the kind of the step), and never those of another origin. When another request invalidates the URL while the origin
+    /// answers (bit 7), the response is not stored. A 206 or 416 response that does not come
     /// from the origin answers a GET request with a <c>Range</c> header, from a stored 200 response: its body is the range of
     /// that response that <c>Content-Range</c> describes. A response served from the entry the store started with answers the
     /// method and the URL of its key (only the path for a <c>No-Vary-Search</c> key), and that entry does not have
@@ -71,6 +76,7 @@ public static partial class HttpCachingFuzzTargets
             store.Seed(seeded.PrimaryKey, seeded.Entry.Clone());
         }
 
+        var tracker = CacheInvalidationTracker.GetOrCreate(store);
         using var origin = new FakeOrigin(rejectionMask);
         var storeErrors = new List<Exception>();
         var cachingOptions = new HttpCachingOptions
@@ -99,7 +105,21 @@ public static partial class HttpCachingFuzzTargets
                 request.Headers.TryAddWithoutValidation(FuzzInput.Pick(RequestHeaderNames, reader.ReadByte()), SanitizeHeaderValue(reader.ReadLine()));
             }
 
-            origin.StartStep(ReadResponseSpec(reader));
+            store.CurrentUri = uri;
+            Action? interleavedRequest = null;
+            var isInterleaved = false;
+            if ((kind & 0x80) is not 0 && IsCacheableMethod(method))
+            {
+                interleavedRequest = () =>
+                {
+                    using var interleavedMessage = new HttpRequestMessage(HttpMethod.Post, uri);
+                    using var interleavedResponse = Send(invoker, interleavedMessage);
+                    isInterleaved = true;
+                };
+            }
+
+            origin.StartStep(ReadResponseSpec(reader), leaveRequestMessageUnset: (kind & 0x40) is not 0, interleavedRequest);
+            var isOnlyIfCached = IsCacheableMethod(method) && request.Headers.CacheControl?.OnlyIfCached is true;
 
             HttpResponseMessage response;
             try
@@ -109,13 +129,19 @@ public static partial class HttpCachingFuzzTargets
             catch (HttpRequestException) when (origin.IsUnreachable)
             {
                 // The origin could not be reached and the cache had nothing it could serve instead
+                FuzzAssert.False(isOnlyIfCached, "A request with only-if-cached contacts the origin");
                 CheckStoreErrors(storeErrors);
+                CheckInvalidation(store, uri, isInterleaved);
                 continue;
             }
 
             using (response)
             {
                 CheckStoreErrors(storeErrors);
+                FuzzAssert.False(isOnlyIfCached && origin.HasBeenContacted, "A request with only-if-cached contacts the origin");
+                FuzzAssert.Equal(0, tracker.InvalidationCount, "The tracker remembers invalidations, but no request is in progress");
+                CheckInvalidation(store, uri, isInterleaved);
+                CheckUnsafeResponse(store, method, uri, response);
                 CheckResponse(origin, seeded, request, response, corruption is not null, isSharedCache);
             }
         }
@@ -127,12 +153,47 @@ public static partial class HttpCachingFuzzTargets
         return invoker.SendAsync(request, CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    private static bool IsCacheableMethod(HttpMethod method) => method == HttpMethod.Get || method == HttpMethod.Head;
+
+    private static void CheckInvalidation(MemoryCacheStore store, Uri uri, bool isInvalidated)
+    {
+        if (!isInvalidated)
+            return;
+
+        foreach (var method in (ReadOnlySpan<HttpMethod>)[HttpMethod.Get, HttpMethod.Head])
+        {
+            FuzzAssert.False(store.Contains(HttpCache.ComputePrimaryKey(method, uri)), $"The URL {uri} was invalidated, but the store has an entry for its {method} requests");
+            FuzzAssert.False(store.Contains(HttpCache.ComputeNoVarySearchKey(method, uri)), $"The URL {uri} was invalidated, but the store has an entry with No-Vary-Search for its {method} requests");
+        }
+    }
+
+    /// <summary>The response to an unsafe request invalidates its URL, and the URLs of the same origin it refers to.</summary>
+    private static void CheckUnsafeResponse(MemoryCacheStore store, HttpMethod method, Uri uri, HttpResponseMessage response)
+    {
+        if (IsCacheableMethod(method) || method == HttpMethod.Options || method == HttpMethod.Trace || (int)response.StatusCode is < 200 or >= 400)
+            return;
+
+        CheckInvalidation(store, uri, isInvalidated: true);
+        foreach (var location in new[] { response.Headers.Location, response.Content.Headers.ContentLocation })
+        {
+            if (location is not null && Uri.TryCreate(uri, location, out var relatedUri) && IsSameOrigin(uri, relatedUri))
+            {
+                CheckInvalidation(store, relatedUri, isInvalidated: true);
+            }
+        }
+    }
+
+    private static bool IsSameOrigin(Uri left, Uri right)
+    {
+        return Uri.Compare(left, right, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) is 0;
+    }
+
     private static void CheckResponse(FakeOrigin origin, SeededEntry? seeded, HttpRequestMessage request, HttpResponseMessage response, bool isStoreCorrupted, bool isSharedCache)
     {
         if (origin.HasReturned(response))
             return;
 
-        FuzzAssert.True(request.Method == HttpMethod.Get || request.Method == HttpMethod.Head, $"A response that does not come from the origin answers a {request.Method} request");
+        FuzzAssert.True(IsCacheableMethod(request.Method), $"A response that does not come from the origin answers a {request.Method} request");
         FuzzAssert.True(ReferenceEquals(request, response.RequestMessage), "The RequestMessage of a cached response is not the request");
 
         var body = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
@@ -143,7 +204,19 @@ public static partial class HttpCachingFuzzTargets
         if (isStoreCorrupted)
             return;
 
+        // The directives and the validators of the seeded entry do not come from the headers of its payload
+        if (seeded is null)
+        {
+            FuzzAssert.False(!origin.HasBeenContacted && response.Headers.CacheControl?.NoCache is true, "A response marked no-cache is served without contacting the origin");
+        }
+
         var uri = request.RequestUri!;
+        if (response.StatusCode is HttpStatusCode.NotModified && body.Length is 0)
+        {
+            CheckNotModifiedResponse(request, response, checkValidators: seeded is null);
+            return;
+        }
+
         if (response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             CheckRangeResponse(origin, seeded, request, response, body, isSharedCache);
@@ -180,6 +253,26 @@ public static partial class HttpCachingFuzzTargets
         FuzzAssert.False(stored.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.NotModified, $"A {(int)stored.StatusCode} response is served from the cache");
         FuzzAssert.False(stored.IsRejected, "A response that ShouldCacheResponse rejected is served from the cache");
         CheckStoredResponse(stored, request, isSharedCache);
+    }
+
+    /// <summary>A 304 response the cache built from a stored 200 response, whose preconditions say that the client already has it.</summary>
+    private static void CheckNotModifiedResponse(HttpRequestMessage request, HttpResponseMessage response, bool checkValidators)
+    {
+        FuzzAssert.True(request.Headers.CacheControl?.OnlyIfCached is true, "A 304 response that does not come from the origin answers a request without only-if-cached");
+        FuzzAssert.True(request.Headers.IfNoneMatch.Count > 0 || request.Headers.IfModifiedSince is not null, "A 304 response that does not come from the origin answers a request without preconditions");
+        if (!checkValidators)
+            return;
+
+        if (request.Headers.IfNoneMatch.Count > 0)
+        {
+            // A 304 of the origin can replace the stored ETag header with an invalid one, but not the entity tag of the entry
+            var matches = response.Headers.ETag is null || request.Headers.IfNoneMatch.Any(tag => tag.Tag is "*" || string.Equals(tag.Tag, response.Headers.ETag.Tag, StringComparison.Ordinal));
+            FuzzAssert.True(matches, $"The ETag of the 304 response, {response.Headers.ETag}, does not match If-None-Match: {request.Headers.IfNoneMatch}");
+        }
+        else if (response.Content.Headers.LastModified is { } lastModified)
+        {
+            FuzzAssert.True(lastModified <= request.Headers.IfModifiedSince, $"The Last-Modified of the 304 response, {lastModified:R}, is later than If-Modified-Since: {request.Headers.IfModifiedSince:R}");
+        }
     }
 
     private static void CheckStoredResponse(OriginResponse stored, HttpRequestMessage request, bool isSharedCache)
@@ -390,6 +483,53 @@ public static partial class HttpCachingFuzzTargets
         yield return HandlerSeed("immutable", 0,
             0, 0, 1, 0, 0, 2, 0, "max-age=60, immutable, no-cache", 3, "10", "immutable",
             0, 1, 1, 1, 0, "no-cache", 0, 0, "unused");
+        yield return HandlerSeed("immutable-no-cache", 0,
+            0, 0, 1, 0, 0, 2, 0, "max-age=60, immutable, no-cache", 5, "\"v1\"", "immutable",
+            0, 1, 1, 0, 9, 1, 5, "\"v1\"", "",
+            0, 1, 1, 0, 0, 0, "from origin");
+        yield return HandlerSeed("redirects", 0,
+            0, 0, 1, 0, 8, 2, 0, "max-age=60", 8, "/b", "302",
+            0, 1, 1, 0, 0, 0, "unused",
+            0, 0, 2, 0, 22, 2, 1, "Wed, 01 Jan 2025 01:00:00 GMT", 8, "/b", "303",
+            0, 1, 2, 0, 0, 0, "unused",
+            0, 0, 3, 0, 11, 2, 0, "max-age=60", 8, "/b", "307",
+            0, 1, 3, 0, 0, 0, "unused",
+            0, 0, 4, 0, 23, 2, 2, "Wed, 01 Jan 2025 00:00:00 GMT", 6, "Tue, 01 Jan 2024 00:00:00 GMT", "308",
+            0, 1, 4, 0, 0, 0, "unused");
+        yield return HandlerSeed("invalidation-without-request-message", 0,
+            0, 0, 1, 0, 0, 1, 0, "max-age=60", "get",
+            0, 0, 7, 0, 0, 1, 0, "max-age=60", "get",
+            0x46, 1, 8, 0, 0, 2, 8, "/a", 9, "https://example.com/b", "post",
+            0, 1, 1, 0, 0, 0, "get again");
+        yield return HandlerSeed("invalidation-of-another-origin", 0,
+            0x20, 0, "//example.com:81/a", 0, 0, 1, 0, "max-age=60", "get",
+            6, 1, 1, 0, 0, 2, 8, "//example.com:81/a", 9, "http://example.com/a", "post",
+            0x20, 1, "//example.com:81/a", 0, 0, 0, "unused");
+        yield return HandlerSeed("invalidation-during-get", 0,
+            0x80, 0, 1, 0, 0, 1, 0, "max-age=60", "old",
+            0, 1, 1, 0, 0, 1, 0, "max-age=60", "new",
+            0, 1, 1, 0, 0, 0, "unused");
+        yield return HandlerSeed("invalidation-during-get-with-no-vary-search", 64,
+            0x80, 0, 4, 0, 0, 2, 0, "max-age=60", 7, "key-order", "old",
+            0, 1, 5, 0, 0, 0, "new");
+        yield return HandlerSeed("invalidation-during-revalidation", 0,
+            0, 0, 1, 0, 0, 2, 0, "max-age=1", 5, "\"v1\"", "old",
+            0x80, 5, 1, 0, 9, 2, 5, "\"v1\"", 0, "max-age=60", "",
+            0, 1, 1, 0, 0, 0, "new");
+        yield return HandlerSeed("invalidation-while-unreachable", 0,
+            0, 0, 1, 0, 0, 2, 0, "max-age=1, stale-if-error=60", 5, "\"v1\"", "old",
+            0x80, 5, 1, 0, 0xFF, 0, "",
+            0, 1, 1, 0, 0, 0, "new");
+        yield return HandlerSeed("only-if-cached", 0,
+            0, 0, 1, 1, 0, "only-if-cached, no-store", 0, 0, "unused",
+            0, 0, 1, 2, 0, "only-if-cached", 5, "\"v1\"", 0, 0, "unused",
+            0, 0, 1, 0, 0, 3, 0, "max-age=60", 5, "\"v1\"", 6, "Tue, 31 Dec 2024 00:00:00 GMT", "hello",
+            0, 1, 1, 1, 0, "only-if-cached, no-store", 0, 0, "unused",
+            0, 1, 1, 2, 0, "only-if-cached", 5, "W/\"v1\"", 0, 0, "unused",
+            0, 1, 1, 2, 0, "only-if-cached", 5, "\"v2\"", 0, 0, "unused",
+            0, 1, 1, 2, 0, "only-if-cached", 5, "*", 0, 0, "unused",
+            0, 1, 1, 2, 0, "only-if-cached", 6, "Wed, 01 Jan 2025 00:00:00 GMT", 0, 0, "unused",
+            0, 1, 1, 3, 0, "only-if-cached", 5, "\"v2\"", 4, "bytes=0-1", 0, 0, "unused");
         yield return HandlerSeed("small-maximum-size", 3,
             0, 0, 1, 0, 0, 1, 0, "max-age=60", new string('x', 100),
             0, 1, 1, 0, 0, 1, 0, "max-age=60", "small",
@@ -500,7 +640,12 @@ public static partial class HttpCachingFuzzTargets
     {
         private readonly Dictionary<string, List<HttpCachePersistenceEntry>> _entries = new(StringComparer.Ordinal);
 
+        /// <summary>Gets or sets the URL of the request in progress.</summary>
+        public Uri CurrentUri { get; set; } = BaseUri;
+
         public void Seed(string primaryKey, HttpCachePersistenceEntry entry) => _entries.Add(primaryKey, [entry]);
+
+        public bool Contains(string primaryKey) => _entries.ContainsKey(primaryKey);
 
         public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken)
         {
@@ -533,6 +678,9 @@ public static partial class HttpCachingFuzzTargets
 
         public ValueTask RemoveEntriesAsync(string primaryKey, CancellationToken cancellationToken)
         {
+            // A key is a method, a URL, and the marker of the No-Vary-Search keys
+            var uri = new Uri(primaryKey.Split(' ')[1]);
+            FuzzAssert.True(IsSameOrigin(CurrentUri, uri), $"A request to {CurrentUri} removes the entries of {uri}, which has another origin");
             _entries.Remove(primaryKey);
             return ValueTask.CompletedTask;
         }
@@ -552,10 +700,23 @@ public static partial class HttpCachingFuzzTargets
         private readonly List<(byte[] Body, OriginResponse Response)> _bodies = [];
         private int _counter;
 
+        private bool _leaveRequestMessageUnset;
+        private Action? _interleavedRequest;
+        private bool _isInterleaving;
+
         public bool IsUnreachable { get; private set; }
 
-        public void StartStep(ResponseSpec spec)
+        /// <summary>Gets a value indicating whether a request reached the origin since the start of the step.</summary>
+        public bool HasBeenContacted { get; private set; }
+
+        /// <param name="spec">The response to the first request of the step.</param>
+        /// <param name="leaveRequestMessageUnset">Whether the responses have no <c>RequestMessage</c>.</param>
+        /// <param name="interleavedRequest">Sends a request, answered by a 204 response, before the first response of the step is returned.</param>
+        public void StartStep(ResponseSpec spec, bool leaveRequestMessageUnset, Action? interleavedRequest)
         {
+            _leaveRequestMessageUnset = leaveRequestMessageUnset;
+            _interleavedRequest = interleavedRequest;
+            HasBeenContacted = false;
             _pending.Clear();
             _pending.Enqueue(spec);
             IsUnreachable = false;
@@ -577,6 +738,18 @@ public static partial class HttpCachingFuzzTargets
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (_isInterleaving)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+
+            HasBeenContacted = true;
+            if (_interleavedRequest is { } interleavedRequest)
+            {
+                _interleavedRequest = null;
+                _isInterleaving = true;
+                interleavedRequest();
+                _isInterleaving = false;
+            }
+
             var spec = _pending.TryDequeue(out var pending) ? pending : NotStorable;
             if (spec.IsUnreachable)
             {
@@ -589,7 +762,7 @@ public static partial class HttpCachingFuzzTargets
             var response = new HttpResponseMessage(spec.StatusCode)
             {
                 Content = new ByteArrayContent(body),
-                RequestMessage = request,
+                RequestMessage = _leaveRequestMessageUnset ? null : request,
             };
 
             foreach (var (name, value) in spec.Headers)

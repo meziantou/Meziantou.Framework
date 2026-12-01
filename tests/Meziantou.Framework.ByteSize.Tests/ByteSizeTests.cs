@@ -572,4 +572,170 @@ public sealed class ByteSizeTests
         Assert.True(ByteSize.TryParse(str, CultureInfo.InvariantCulture, out var result));
         Assert.Equal(expected, result.Value);
     }
+
+    private static readonly ByteSizeUnit[] AllUnits = Enum.GetValues<ByteSizeUnit>();
+
+    private static NumberFormatInfo CreateCustomNumberFormat() => new() { NumberDecimalSeparator = ",", NegativeSign = "\u2212" };
+
+    private static bool TryParseUtf8<T>(ReadOnlySpan<byte> text, IFormatProvider? provider, [MaybeNullWhen(false)] out T value)
+        where T : IUtf8SpanParsable<T>
+        => T.TryParse(text, provider, out value);
+
+    private static T ParseUtf8<T>(ReadOnlySpan<byte> text, IFormatProvider? provider)
+        where T : IUtf8SpanParsable<T>
+        => T.Parse(text, provider);
+
+    private static void AssertParse(string text, long expected)
+    {
+        Assert.Equal(expected, ByteSize.Parse(text, CultureInfo.InvariantCulture).Value);
+        Assert.Equal(expected, ByteSize.Parse(System.Text.Encoding.UTF8.GetBytes(text)).Value);
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue, "", "9.223372036854775807EB")]
+    [InlineData(long.MinValue, "", "-9.223372036854775808EB")]
+    [InlineData(long.MaxValue - 1, "", "9.223372036854775806EB")]
+    [InlineData(9_007_199_254_740_993L, "", "9.007199254740993PB")]
+    [InlineData(long.MaxValue, "kB", "9223372036854775.807kB")]
+    [InlineData(long.MaxValue, "kB3", "9223372036854775.807kB")]
+    [InlineData(long.MaxValue, "gi", "7.9999999999999999992EiB")]
+    [InlineData(long.MinValue, "kiB", "-9007199254740992kiB")]
+    public void ToString_LargeValue_RoundTrips(long value, string format, string expected)
+    {
+        Assert.Equal(expected, new ByteSize(value).ToString(format, CultureInfo.InvariantCulture));
+        AssertParse(expected, value);
+    }
+
+    [Fact]
+    public void ToString_EveryUnit_RoundTrips()
+    {
+        var values = new List<long> { 0, 1, 249, 999, 1001, long.MaxValue, long.MinValue, long.MaxValue - 1, long.MinValue + 1 };
+        foreach (var boundary in Enumerable.Range(0, 62).Select(n => 1L << n).Concat([1_000_000_000_000_000L, 1L << 62]).Concat(AllUnits.Select(unit => (long)unit)))
+        {
+            for (var delta = -3; delta <= 3; delta++)
+            {
+                values.Add(boundary + delta);
+                values.Add(-boundary + delta);
+            }
+        }
+
+#pragma warning disable CA5394 // The values do not need to be secure
+        var random = new Random(42);
+        for (var i = 0; i < 2_000; i++)
+        {
+            values.Add(random.NextInt64(long.MinValue, long.MaxValue) >> random.Next(64));
+        }
+#pragma warning restore CA5394
+
+        Span<char> chars = stackalloc char[64];
+        Span<byte> bytes = stackalloc byte[64];
+        var formats = AllUnits.Select(unit => new ByteSize((long)unit).ToString(unit, CultureInfo.InvariantCulture)[1..]).Concat(["g", "gi"]).ToArray();
+        foreach (var provider in new IFormatProvider[] { CultureInfo.InvariantCulture, CreateCustomNumberFormat() })
+        {
+            foreach (var value in values)
+            {
+                var size = new ByteSize(value);
+                foreach (var format in formats)
+                {
+                    var text = size.ToString(format, provider);
+                    Assert.Equal(size, ByteSize.Parse(text, provider));
+
+                    Assert.True(size.TryFormat(chars, out var charsWritten, format, provider));
+                    Assert.Equal(text, chars[..charsWritten].ToString());
+
+                    Assert.True(size.TryFormat(bytes, out var bytesWritten, format, provider));
+                    Assert.Equal(text, System.Text.Encoding.UTF8.GetString(bytes[..bytesWritten]));
+                    Assert.Equal(size, ParseUtf8<ByteSize>(bytes[..bytesWritten], provider));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("0.000249MB", 249L)]
+    [InlineData("0.000249999MB", 249L)]
+    [InlineData("-0.000249999MB", -249L)]
+    [InlineData("1.9B", 1L)]
+    [InlineData("0.9999999999999999999999kB", 999L)]
+    [InlineData("2.49e-4MB", 249L)]
+    [InlineData("2.49E+2", 249L)]
+    [InlineData("0.0249e+4 B", 249L)]
+    [InlineData("249e-6MB", 249L)]
+    [InlineData(".5kB", 500L)]
+    [InlineData("+1.5kB", 1500L)]
+    [InlineData("5.kB", 5000L)]
+    [InlineData("0e99999999999B", 0L)]
+    [InlineData("1e-99999999999EB", 0L)]
+    [InlineData("1e-18EB", 1L)]
+    [InlineData("1e-19EB", 0L)]
+    [InlineData("1.0000009536743164MiB", 1_048_577L)]
+    [InlineData("9223372036854775807.5B", long.MaxValue)]
+    [InlineData("-9223372036854775808.5B", long.MinValue)]
+    public void Parse_DecimalNumber_IsExactAndTruncatesFractionsOfBytes(string text, long expected) => AssertParse(text, expected);
+
+    [Theory]
+    [InlineData("9.223372036854775808EB")]
+    [InlineData("-9.223372036854775809EB")]
+    [InlineData("8.0EiB")]
+    [InlineData("1e99999999999B")]
+    public void TryParse_DecimalNumberOutOfRange_ReturnsFalse(string text)
+    {
+        Assert.False(ByteSize.TryParse(text, CultureInfo.InvariantCulture, out _));
+        Assert.False(ByteSize.TryParse(System.Text.Encoding.UTF8.GetBytes(text), out _));
+    }
+
+    [Fact]
+    public void Parse_LongText()
+    {
+        AssertParse("1." + new string('9', 10_000) + "kB", 1_999);
+        AssertParse(new string(' ', 10_000) + "0." + new string('0', 1_000) + "15e1001kB", 1_500);
+        AssertParse("1" + new string('0', 1_000) + "e-1000kB", 1_000);
+    }
+
+    [Fact]
+    public void Parse_LeadingAndTrailingWhitespace_IsTheSameInUtf8()
+    {
+        for (var i = 0; i <= char.MaxValue; i++)
+        {
+            var c = (char)i;
+            if (char.IsWhiteSpace(c))
+            {
+                AssertParse(c + "1.5MB" + c, 1_500_000);
+            }
+        }
+
+        AssertParse("\r\n\t \u00A0\u30001.5MB\u2028\u0085\v\f\r\n", 1_500_000);
+    }
+
+    [Fact]
+    public void Parse_Utf8_WhitespaceBeforeTheUnit_IsTheSameAsUtf16()
+    {
+        AssertParse("1.5\v\fMB", 1_500_000);
+        Assert.False(ByteSize.TryParse("1.5\u00A0MB", CultureInfo.InvariantCulture, out _));
+        Assert.False(ByteSize.TryParse("1.5\u00A0MB"u8, out _));
+    }
+
+    [Fact]
+    public void TryParse_Utf8_InvalidUtf8_ReturnsFalse()
+    {
+        Assert.False(ByteSize.TryParse([0xFF, (byte)'1', (byte)'B'], out _));
+        Assert.False(ByteSize.TryParse([(byte)'1', (byte)'B', 0xC2], out _));
+    }
+
+    [Fact]
+    public void Parse_Utf8_UsesTheFormatProvider()
+    {
+        var provider = CreateCustomNumberFormat();
+        Assert.True(TryParseUtf8<ByteSize>("\u22121,5MB"u8, provider, out var value));
+        Assert.Equal(-1_500_000, value.Value);
+        Assert.Equal(-1_500_000, ParseUtf8<ByteSize>("\u22121,5MB"u8, provider).Value);
+        Assert.Equal(249, ParseUtf8<ByteSize>("2,49e\u22124MB"u8, provider).Value);
+
+        Assert.False(TryParseUtf8<ByteSize>("1.5MB"u8, provider, out _));
+        Assert.Throws<FormatException>(() => ParseUtf8<ByteSize>("1.5MB"u8, provider));
+        Assert.False(TryParseUtf8<ByteSize>("1,5MB"u8, CultureInfo.InvariantCulture, out _));
+
+        // The overloads without provider use the invariant culture
+        Assert.False(ByteSize.TryParse("1,5MB"u8, out _));
+    }
 }

@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
+using System.Text.Unicode;
 
 namespace Meziantou.Framework;
 
@@ -317,29 +319,106 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         return (double)Value / divisor;
     }
 
-    // The Byte unit is formatted straight from the long so the value stays exact: going
-    // through double loses integer precision above 2^53 and lets the "G" specifier emit
-    // scientific notation, which none of this type's parsers accept. The scaled units are
-    // fractional by nature and keep using double.
+    // Going through double loses integer precision, and can round the value out of the range of a long. A double holds
+    // any size below these limits closely enough for its shortest representation to identify the number of bytes: 15
+    // significant digits for a decimal unit, and 2^53 for a binary unit as dividing by a power of two is exact.
+    // The Byte unit never goes through double: the "G" specifier could emit scientific notation.
+    private const ulong MaxDoubleMagnitudeDecimal = 1_000_000_000_000_000;
+    private const ulong MaxDoubleMagnitudeBinary = 1UL << 53;
+
+    private static bool IsBinaryUnit(ByteSizeUnit unit) => unit is not ByteSizeUnit.Byte && long.IsPow2((long)unit);
+
+    private bool MustFormatAsDecimal(ByteSizeUnit unit) => Magnitude >= (IsBinaryUnit(unit) ? MaxDoubleMagnitudeBinary : MaxDoubleMagnitudeDecimal);
+
+    // Returns the value in the unit, as a number that parses back to the same number of bytes. It is exact for the decimal
+    // units. A binary unit can require up to 60 decimals, so the value is limited to the decimals needed to identify a byte,
+    // and rounded away from zero because the parser truncates.
+    private decimal GetDecimalValue(ByteSizeUnit unit)
+    {
+        var divisor = (ulong)unit;
+        byte scale = 0;
+        UInt128 power = UInt128.One;
+        while (power < divisor)
+        {
+            power *= 10;
+            scale++;
+        }
+
+        // Magnitude <= 2^63 and power <= 10^19, so the product fits in 127 bits
+        var (mantissa, remainder) = UInt128.DivRem(Magnitude * power, divisor);
+        if (remainder != UInt128.Zero)
+        {
+            mantissa++;
+        }
+
+        // Remove the trailing zeros, as the "G" specifier writes them
+        while (scale > 0)
+        {
+            var (quotient, digit) = UInt128.DivRem(mantissa, 10);
+            if (digit != UInt128.Zero)
+                break;
+
+            mantissa = quotient;
+            scale--;
+        }
+
+        var low = (ulong)mantissa;
+        return new decimal((int)(uint)low, (int)(uint)(low >> 32), (int)(uint)(mantissa >> 64), isNegative: Value < 0, scale);
+    }
+
+    // .NET 10 writes 2^-25 as 2.980232238769531E-08, which is the previous double: 17 significant digits always identify the
+    // value. It is the only power of two from 2^-60 to 2^-1 that does not round-trip.
+    private bool MustFormatWithAllDigits(ByteSizeUnit unit, ReadOnlySpan<char> numberFormat)
+    {
+        return numberFormat is "" or "G" && IsBinaryUnit(unit) && Magnitude == (ulong)unit >> 25 && Magnitude != 0;
+    }
+
     private string FormatValue(ByteSizeUnit unit, string? numberFormat, IFormatProvider? formatProvider)
     {
-        return unit is ByteSizeUnit.Byte
-            ? Value.ToString(numberFormat, formatProvider)
-            : GetValue(unit).ToString(numberFormat, formatProvider);
+        if (unit is ByteSizeUnit.Byte)
+            return Value.ToString(numberFormat, formatProvider);
+
+        if (MustFormatAsDecimal(unit))
+            return GetDecimalValue(unit).ToString(numberFormat, formatProvider);
+
+        if (MustFormatWithAllDigits(unit, numberFormat))
+        {
+            numberFormat = "G17";
+        }
+
+        return GetValue(unit).ToString(numberFormat, formatProvider);
     }
 
     private bool TryFormatValue(Span<char> destination, out int charsWritten, ByteSizeUnit unit, ReadOnlySpan<char> numberFormat, IFormatProvider? provider)
     {
-        return unit is ByteSizeUnit.Byte
-            ? Value.TryFormat(destination, out charsWritten, numberFormat, provider)
-            : GetValue(unit).TryFormat(destination, out charsWritten, numberFormat, provider);
+        if (unit is ByteSizeUnit.Byte)
+            return Value.TryFormat(destination, out charsWritten, numberFormat, provider);
+
+        if (MustFormatAsDecimal(unit))
+            return GetDecimalValue(unit).TryFormat(destination, out charsWritten, numberFormat, provider);
+
+        if (MustFormatWithAllDigits(unit, numberFormat))
+        {
+            numberFormat = "G17";
+        }
+
+        return GetValue(unit).TryFormat(destination, out charsWritten, numberFormat, provider);
     }
 
     private bool TryFormatValue(Span<byte> utf8Destination, out int bytesWritten, ByteSizeUnit unit, ReadOnlySpan<char> numberFormat, IFormatProvider? provider)
     {
-        return unit is ByteSizeUnit.Byte
-            ? Value.TryFormat(utf8Destination, out bytesWritten, numberFormat, provider)
-            : GetValue(unit).TryFormat(utf8Destination, out bytesWritten, numberFormat, provider);
+        if (unit is ByteSizeUnit.Byte)
+            return Value.TryFormat(utf8Destination, out bytesWritten, numberFormat, provider);
+
+        if (MustFormatAsDecimal(unit))
+            return GetDecimalValue(unit).TryFormat(utf8Destination, out bytesWritten, numberFormat, provider);
+
+        if (MustFormatWithAllDigits(unit, numberFormat))
+        {
+            numberFormat = "G17";
+        }
+
+        return GetValue(unit).TryFormat(utf8Destination, out bytesWritten, numberFormat, provider);
     }
 
     private static string UnitToString(ByteSizeUnit unit)
@@ -550,7 +629,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
             return TryFrom(resultLong, unit, out result);
 
         if (double.TryParse(s, NumberStyles.Float, provider, out var resultDouble))
-            return TryFrom(resultDouble, unit, out result);
+            return TryFromFloat(s, resultDouble, unit, NumberFormatInfo.GetInstance(provider), out result);
 
         result = default;
         return false;
@@ -589,6 +668,137 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
 
         result = new ByteSize((long)scaled);
         return true;
+    }
+
+    // Computes the number of bytes from the digits of a number that double.TryParse accepted, so that a size that is a whole
+    // number of bytes is not changed by the rounding of the double. A fraction of a byte is truncated.
+    private static bool TryFromFloat(ReadOnlySpan<char> text, double value, ByteSizeUnit unit, NumberFormatInfo numberFormat, out ByteSize result)
+    {
+        var decimalSeparator = numberFormat.NumberDecimalSeparator;
+
+        // A fraction of a binary unit usually has more digits than a double can hold, so texts contain the shortest
+        // representation of the double, which can be slightly less than the number of bytes it represents. Multiplying a
+        // double by a power of two is exact, so below 2^53 the product is the value that was formatted.
+        // Also use double for NaN and the infinities, which have no digits.
+        if (!double.IsFinite(value) || (IsBinaryUnit(unit) && double.Abs(value * (long)unit) < MaxDoubleMagnitudeBinary))
+            return TryFrom(value, unit, out result);
+
+        // Skip the sign and the leading white spaces
+        var position = 0;
+        while (position < text.Length && !char.IsAsciiDigit(text[position]) && !text[position..].StartsWith(decimalSeparator, StringComparison.Ordinal))
+        {
+            position++;
+        }
+
+        var integerDigits = ReadDigits(text, ref position);
+        ReadOnlySpan<char> fractionDigits = default;
+        if (text[position..].StartsWith(decimalSeparator, StringComparison.Ordinal))
+        {
+            position += decimalSeparator.Length;
+            fractionDigits = ReadDigits(text, ref position);
+        }
+
+        var exponent = 0L;
+        if (position < text.Length && text[position] is 'e' or 'E')
+        {
+            exponent = ReadExponent(text[(position + 1)..], numberFormat.PositiveSign);
+        }
+
+        // Digits before pointIndex are the integer part
+        var digitCount = (long)integerDigits.Length + fractionDigits.Length;
+        var pointIndex = integerDigits.Length + exponent;
+
+        var total = UInt128.Zero;
+        for (var i = 0L; i < Math.Min(pointIndex, digitCount); i++)
+        {
+            total = (total * 10) + GetDigit(integerDigits, fractionDigits, i);
+            if (total > (UInt128)long.MaxValue + 1)
+            {
+                result = default;
+                return false;
+            }
+        }
+
+        if (total != UInt128.Zero)
+        {
+            for (var i = digitCount; i < pointIndex; i++)
+            {
+                total *= 10;
+                if (total > (UInt128)long.MaxValue + 1)
+                {
+                    result = default;
+                    return false;
+                }
+            }
+        }
+
+        // Compute floor(fraction * unit) from the last digit to the first one. Truncating each step is the same as truncating
+        // the final result, as floor((n + x) / 10) == floor((n + floor(x)) / 10) when n is an integer.
+        var fraction = 0UL;
+        for (var i = digitCount - 1; i >= Math.Max(pointIndex, 0); i--)
+        {
+            fraction = ((GetDigit(integerDigits, fractionDigits, i) * (ulong)unit) + fraction) / 10;
+        }
+
+        for (var i = pointIndex; i < 0 && fraction > 0; i++)
+        {
+            fraction /= 10;
+        }
+
+        total = (total * (ulong)unit) + fraction;
+
+        var isNegative = double.IsNegative(value);
+        var limit = isNegative ? (UInt128)long.MaxValue + 1 : (UInt128)long.MaxValue;
+        if (total > limit)
+        {
+            result = default;
+            return false;
+        }
+
+        // The unchecked negation maps 2^63 to long.MinValue
+        var magnitude = (ulong)total;
+        result = new ByteSize(isNegative ? unchecked((long)(0UL - magnitude)) : (long)magnitude);
+        return true;
+
+        static ReadOnlySpan<char> ReadDigits(ReadOnlySpan<char> text, scoped ref int position)
+        {
+            var start = position;
+            while (position < text.Length && char.IsAsciiDigit(text[position]))
+            {
+                position++;
+            }
+
+            return text[start..position];
+        }
+
+        static ulong GetDigit(ReadOnlySpan<char> integerDigits, ReadOnlySpan<char> fractionDigits, long index)
+        {
+            var c = index < integerDigits.Length ? integerDigits[(int)index] : fractionDigits[(int)(index - integerDigits.Length)];
+            return (ulong)(c - '0');
+        }
+
+        // double.TryParse returned a finite number, so the sign is the only thing that can precede the digits. There is no
+        // need for the exact value once it is greater than the length of any text.
+        static long ReadExponent(ReadOnlySpan<char> text, string positiveSign)
+        {
+            const long MaxExponent = 10_000_000_000;
+
+            var signLength = text.IndexOfAnyInRange('0', '9');
+            if (signLength < 0)
+                return 0;
+
+            var isNegative = signLength > 0 && !text[..signLength].SequenceEqual(positiveSign);
+            var exponent = 0L;
+            foreach (var c in text[signLength..])
+            {
+                if (!char.IsAsciiDigit(c))
+                    break;
+
+                exponent = Math.Min((exponent * 10) + (c - '0'), MaxExponent);
+            }
+
+            return isNegative ? -exponent : exponent;
+        }
     }
 
     /// <summary>Tries to format the value as UTF-8 into the provided span of bytes.</summary>
@@ -675,8 +885,15 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         return true;
     }
 
-    static bool IUtf8SpanParsable<ByteSize>.TryParse(ReadOnlySpan<byte> s, IFormatProvider? provider, out ByteSize result) => TryParse(s, out result);
-    static ByteSize IUtf8SpanParsable<ByteSize>.Parse(ReadOnlySpan<byte> s, IFormatProvider? provider) => Parse(s);
+    static bool IUtf8SpanParsable<ByteSize>.TryParse(ReadOnlySpan<byte> s, IFormatProvider? provider, out ByteSize result) => TryParseUtf8(s, provider, out result);
+
+    static ByteSize IUtf8SpanParsable<ByteSize>.Parse(ReadOnlySpan<byte> s, IFormatProvider? provider)
+    {
+        if (TryParseUtf8(s, provider, out var result))
+            return result;
+
+        throw new FormatException("The value is not valid");
+    }
 
     /// <summary>Parses a span of UTF-8 characters into a ByteSize value.</summary>
     /// <param name="utf8Text">The span of UTF-8 characters to parse.</param>
@@ -696,111 +913,35 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <returns>true if utf8Text was successfully parsed; otherwise, false.</returns>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, out ByteSize result)
     {
-        // Trim leading and trailing whitespace
-        while (utf8Text.Length > 0 && IsWhitespace(utf8Text[0]))
-        {
-            utf8Text = utf8Text[1..];
-        }
-        while (utf8Text.Length > 0 && IsWhitespace(utf8Text[^1]))
-        {
-            utf8Text = utf8Text[..^1];
-        }
-
-        // Find unit by checking from the end
-        if (TryParseUtf8Unit(utf8Text, out var unit, out var unitLength))
-        {
-            utf8Text = utf8Text[..^unitLength];
-
-            // Trim trailing whitespace after removing unit
-            while (utf8Text.Length > 0 && IsWhitespace(utf8Text[^1]))
-            {
-                utf8Text = utf8Text[..^1];
-            }
-        }
-        else
-        {
-            unit = ByteSizeUnit.Byte;
-        }
-
-        // Convert number from UTF-8
-        if (System.Buffers.Text.Utf8Parser.TryParse(utf8Text, out long resultLong, out var bytesConsumed) && bytesConsumed == utf8Text.Length)
-            return TryFrom(resultLong, unit, out result);
-
-        if (System.Buffers.Text.Utf8Parser.TryParse(utf8Text, out double resultDouble, out bytesConsumed) && bytesConsumed == utf8Text.Length)
-            return TryFrom(resultDouble, unit, out result);
-
-        result = default;
-        return false;
+        return TryParseUtf8(utf8Text, CultureInfo.InvariantCulture, out result);
     }
 
-    private static bool IsWhitespace(byte b)
+    // The text is parsed by the UTF-16 parser, so both accept the same texts
+    private static bool TryParseUtf8(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out ByteSize result)
     {
-        return b is 0x20 or 0x09 or 0x0A or 0x0D; // space, tab, LF, CR
-    }
+        const int StackallocThreshold = 256;
 
-    private static bool TryParseUtf8Unit(ReadOnlySpan<byte> unit, out ByteSizeUnit result, out int parsedLength)
-    {
-        if (unit.IsEmpty || unit[^1] is not (byte)'b' and not (byte)'B')
+        // UTF-8 never has fewer bytes than UTF-16 has chars
+        char[]? rented = null;
+        var buffer = utf8Text.Length <= StackallocThreshold
+            ? stackalloc char[StackallocThreshold]
+            : (rented = ArrayPool<char>.Shared.Rent(utf8Text.Length));
+
+        try
         {
+            if (Utf8.ToUtf16(utf8Text, buffer, out _, out var charsWritten, replaceInvalidSequences: false) is OperationStatus.Done)
+                return TryParse(buffer[..charsWritten], provider, out result);
+
             result = default;
-            parsedLength = 0;
             return false;
         }
-
-        if (unit.Length > 1)
+        finally
         {
-            parsedLength = 2;
-            var isI = false;
-            var c = (char)unit[^2];
-            c = char.ToUpperInvariant(c);
-            if (c is 'I')
+            if (rented is not null)
             {
-                parsedLength = 3;
-                if (unit.Length > 2)
-                {
-                    c = (char)unit[^3];
-                    c = char.ToUpperInvariant(c);
-                    isI = true;
-                }
-                else
-                {
-                    result = default;
-                    parsedLength = 0;
-                    return false;
-                }
-            }
-
-            switch (c)
-            {
-                case 'K':
-                    result = isI ? ByteSizeUnit.KibiByte : ByteSizeUnit.KiloByte;
-                    return true;
-
-                case 'M':
-                    result = isI ? ByteSizeUnit.MebiByte : ByteSizeUnit.MegaByte;
-                    return true;
-
-                case 'G':
-                    result = isI ? ByteSizeUnit.GibiByte : ByteSizeUnit.GigaByte;
-                    return true;
-
-                case 'T':
-                    result = isI ? ByteSizeUnit.TebiByte : ByteSizeUnit.TeraByte;
-                    return true;
-
-                case 'P':
-                    result = isI ? ByteSizeUnit.PebiByte : ByteSizeUnit.PetaByte;
-                    return true;
-
-                case 'E':
-                    result = isI ? ByteSizeUnit.ExbiByte : ByteSizeUnit.ExaByte;
-                    return true;
+                ArrayPool<char>.Shared.Return(rented);
             }
         }
-
-        parsedLength = 1;
-        result = ByteSizeUnit.Byte;
-        return true;
     }
 
     /// <summary>Creates a <see cref="ByteSize"/> instance from a value and unit.</summary>

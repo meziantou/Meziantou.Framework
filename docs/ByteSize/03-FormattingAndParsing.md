@@ -87,12 +87,19 @@ Assert.False(ByteSize.TryParse("100EB", CultureInfo.InvariantCulture, out _));
 - The number is parsed with the format provider: `1,5kB` is 1,500 bytes with the French culture. `TryParse(string,
   out ByteSize)` uses the current culture.
 - The `ReadOnlySpan<char>` overloads read a span, and the `ReadOnlySpan<byte>` overloads read UTF-8 text with the
-  invariant number format.
+  invariant number format. They accept the same text, including all the Unicode white spaces around the size.
 
 [ByteSize](cref:Meziantou.Framework.ByteSize) implements `ISpanParsable<ByteSize>` and `IUtf8SpanParsable<ByteSize>`, so generic code that parses values
-through these interfaces accepts it.
+through these interfaces accepts it. Both interfaces use the format provider.
 
 ### Rounding
+
+A format without a number of decimals writes enough digits to parse back to the same number of bytes, in any unit and
+for any size, with the same format provider.
+
+A size that is not a whole number of bytes is truncated: `1.9B` is 1 byte. The computation is exact for the decimal
+units: `0.000249MB` is 249 bytes. A size in a binary unit below 2^53 bytes is read as a `double` first, as its text is
+usually rounded: `1.0000009536743164MiB` is 1,048,577 bytes.
 
 A format with a number of decimals rounds the value: `1.54MB`, written with `G2`, parses back as 1,540,000 bytes and
 not 1,536,000. Use the `B` format to write the exact number of bytes.

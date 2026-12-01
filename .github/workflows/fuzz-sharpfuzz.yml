@@ -25,6 +25,7 @@ on:
           - barcodes
           - bencode
           - bloomfilter
+          - byte-size
           - charts
           - codeowners
           - compression
@@ -125,6 +126,7 @@ env:
       { "project": "Meziantou.Framework.Barcodes.Fuzz",            "component": "barcodes",              "day": 5 },
       { "project": "Meziantou.Framework.Bencode.Fuzz",             "component": "bencode",               "day": 2 },
       { "project": "Meziantou.Framework.BloomFilters.Fuzz",        "component": "bloomfilter",           "day": 6 },
+      { "project": "Meziantou.Framework.ByteSize.Fuzz",            "component": "byte-size",             "day": 4 },
       { "project": "Meziantou.Framework.Charts.Fuzz",              "component": "charts",                "day": 1 },
       { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
       { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5 },

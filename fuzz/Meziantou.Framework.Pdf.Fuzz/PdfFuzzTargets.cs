@@ -14,7 +14,7 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 /// them: the writer is deterministic (<see cref="PdfRoundTripValidator"/>), and the optimizer and the sanitizer give files
 /// that can be read back with the same pages.
 /// </summary>
-public static class PdfFuzzTargets
+public static partial class PdfFuzzTargets
 {
     private static readonly PdfReadOptions ReadOptions = new()
     {
@@ -109,7 +109,7 @@ public static class PdfFuzzTargets
     private static readonly string[] RedactionTokens =
     [
         "BT", "ET", "Tj", "TJ", "'", "\"", "Tc", "Tw", "Tz", "TL", "Ts", "Tr", "Tf", "Td", "TD", "Tm", "T*", "/F1", "/F2", "/Im1", "/Fm1", "/Fm2", "/Fm3", "Do", "q", "Q", "cm", "re", "m", "l", "c", "h", "f", "S", "W", "n", "w", "M",
-        "/Span", "BDC", "EMC", "BI", "ID", "EI", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
+        "/Span", "BDC", "EMC", "BI", "ID", "EI", "sh", "/Sh1", "-6", "1000", "0", "(SECRET)", "[(S) 600 (E)]",
     ];
 
     // The standard fonts, then the embedded fonts
@@ -157,6 +157,7 @@ public static class PdfFuzzTargets
         new("pdf-pdfa-conversion", PdfAConversion) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
         new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
         new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens },
+        .. DocumentTargets,
     ];
 
     /// <summary>
@@ -1512,7 +1513,7 @@ public static class PdfFuzzTargets
     }
 
     /// <summary>
-    /// The input is the content of a page with a font, a Type 3 font, an image and two forms, one of which paints text
+    /// The input is the content of a page with a font, a Type 3 font, an image, a shading and two forms, one of which paints text
     /// outside its bounding box and itself. The
     /// document that loses the content of an area is read back, a text that loses nothing has no glyph whose box is in the
     /// area, and the resources that retain removed content are streams.
@@ -1632,6 +1633,7 @@ public static class PdfFuzzTargets
         {
             [PdfNames.Font] = fonts,
             [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Fm1")] = form, [PdfName.Create("Fm2")] = clippedForm, [PdfName.Create("Fm3")] = inheritingForm, [PdfName.Create("Im1")] = image },
+            [PdfNames.Shading] = new PdfDictionary { [PdfName.Create("Sh1")] = PdfShading.Axial(PdfDeviceColorSpace.Gray, 0, 0, 200, 0, PdfFunction.Exponential([0], [1])).GetReference(document) },
         };
         page.Dictionary[PdfNames.Contents] = document.Objects.Add(new PdfStream(new PdfDictionary(), content));
         return document;
@@ -1652,6 +1654,7 @@ public static class PdfFuzzTargets
             "/Fm2 Do q 1 0 0 1 10 10 cm /Fm2 Do Q 500 Ts 1 0 0 1 100 100 cm /Fm2 Do",
             "2 0 0 2 0 0 cm q /Fm3 Do Q Q 100 0 0 100 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI q",
             "q 50 0 0 50 0 0 cm /Im1 Do Q 20 20 20 20 re f 0 0 m 200 200 l S",
+            "q 30 30 10 10 re W n /Sh1 sh Q q 100 0 50 50 re W n /Sh1 sh Q /Sh1 sh",
         ];
         return seeds.Select((seed, index) => FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"redaction-{index}"), seed));
     }

@@ -170,6 +170,8 @@ document.Form.Flatten();
 
 - The text and choice fields without appearance, or all of them when [NeedAppearances](cref:Meziantou.Framework.Pdf.PdfInteractiveForm.NeedAppearances) is set, get the appearance of
   their value first. The hidden widgets are not drawn.
-- The signed signature fields are kept, so that the signatures stay. The form is removed when no field is left.
+- The signed signature fields are kept, so that the signatures stay. Their ancestors are kept too, without the other
+  fields these contain. The form is removed when no field is left.
+- The fields removed leave the calculation order of the form and the structure tree.
 
 To run the calculation and format scripts of a form, see [Form scripts](10-FormScripts.md).

@@ -76,6 +76,7 @@ public abstract class PdfFunction
     /// <param name="domainStart">The start of the domain.</param>
     /// <param name="domainEnd">The end of the domain.</param>
     /// <returns>The function.</returns>
+    /// <exception cref="ArgumentException">The functions, the bounds or the encoding are not valid, or the domain is reversed or not finite.</exception>
     public static PdfFunction Stitching(IReadOnlyList<PdfFunction> functions, ReadOnlySpan<double> bounds, ReadOnlySpan<double> encode = default, double domainStart = 0, double domainEnd = 1)
     {
         ArgumentNullException.ThrowIfNull(functions);
@@ -96,6 +97,9 @@ public abstract class PdfFunction
                 throw new ArgumentException("The functions must have one input and the same number of outputs", nameof(functions));
         }
 
+        if (!double.IsFinite(domainStart) || !double.IsFinite(domainEnd) || domainStart > domainEnd)
+            throw new ArgumentException("The domain must be finite, and its start not after its end", nameof(domainEnd));
+
         var previous = domainStart;
         foreach (var bound in bounds)
         {
@@ -113,10 +117,17 @@ public abstract class PdfFunction
     /// <summary>Creates a stitching function of linear interpolations between colors at positions from 0 to 1: the stops of a gradient.</summary>
     /// <param name="stops">The positions, in increasing order from 0 to 1, and the colors, all in the same color space.</param>
     /// <returns>The function.</returns>
+    /// <exception cref="ArgumentException">There are fewer than two stops, or their positions are not finite or not in increasing order.</exception>
     public static PdfFunction Gradient(params ReadOnlySpan<(double Position, PdfColor Color)> stops)
     {
         if (stops.Length < 2)
             throw new ArgumentException("A gradient needs at least two stops", nameof(stops));
+
+        for (var i = 0; i < stops.Length; i++)
+        {
+            if (!double.IsFinite(stops[i].Position) || (i > 0 && stops[i].Position < stops[i - 1].Position))
+                throw new ArgumentException("The positions of the stops must be finite, in increasing order", nameof(stops));
+        }
 
         if (stops.Length == 2 && stops[0].Position == 0 && stops[1].Position == 1)
             return Exponential(stops[0].Color, stops[1].Color);

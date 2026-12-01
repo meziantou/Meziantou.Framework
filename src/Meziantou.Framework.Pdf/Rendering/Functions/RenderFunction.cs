@@ -27,13 +27,49 @@ internal abstract class RenderFunction
 
     public abstract int OutputCount { get; }
 
-    /// <summary>Reads a function, or an array of functions of one output each that act as one function.</summary>
-    public static RenderFunction Read(PdfObject? value, int depth = 0)
+    /// <summary>Gets the number of levels of functions under the function.</summary>
+    private protected virtual int Height => 0;
+
+    /// <summary>
+    /// Reads a function, or an array of functions of one output each that act as one function. Each object is read once,
+    /// and the functions that use it share it: the work and the memory are those of the objects, whatever the number of
+    /// paths that lead to them.
+    /// </summary>
+    /// <param name="value">The object of the function.</param>
+    /// <param name="cache">The cache that has the functions already read, and counts the work.</param>
+    public static RenderFunction Read(PdfObject? value, RenderCache cache) => Read(value, cache, depth: 0);
+
+    private static RenderFunction Read(PdfObject? value, RenderCache cache, int depth)
     {
+        value = value is null ? null : PdfReference.ResolveIfReference(value);
+        if (value is not null && cache.TryGetFunction(value, out var function))
+        {
+            CheckNested(value, depth);
+            if (depth + function.Height > MaxDepth)
+                throw new InvalidPdfContentException("The functions are nested too deeply");
+
+            return function;
+        }
+
         if (depth > MaxDepth)
             throw new InvalidPdfContentException("The functions are nested too deeply");
 
-        value = value is null ? null : PdfReference.ResolveIfReference(value);
+        cache.Charge(1);
+        CheckNested(value, depth);
+        function = ReadCore(value, cache, depth);
+        cache.AddFunction(value!, function);
+        return function;
+
+        // Evaluating an array evaluates all its functions: an array of arrays would evaluate its functions exponentially
+        static void CheckNested(PdfObject? value, int depth)
+        {
+            if (depth > 0 && value is PdfArray)
+                throw new InvalidPdfContentException("An array of functions is not a function of another one");
+        }
+    }
+
+    private static RenderFunction ReadCore(PdfObject? value, RenderCache cache, int depth)
+    {
         if (value is PdfArray array)
         {
             if (array.Count is 0 or > MaxComponents)
@@ -42,7 +78,7 @@ internal abstract class RenderFunction
             var functions = new RenderFunction[array.Count];
             for (var i = 0; i < array.Count; i++)
             {
-                functions[i] = Read(array.GetResolved(i), depth + 1);
+                functions[i] = Read(array.GetResolved(i), cache, depth + 1);
             }
 
             return new ArrayFunction(functions);
@@ -69,10 +105,10 @@ internal abstract class RenderFunction
 
         return dictionary.GetInteger(PdfName.Create("FunctionType"), -1) switch
         {
-            0 when value is PdfStream stream => ReadSampled(stream, domain, range),
+            0 when value is PdfStream stream => ReadSampled(stream, domain, range, cache),
             2 => ReadExponential(dictionary, domain, range),
-            3 => ReadStitching(dictionary, domain, range, depth),
-            4 when value is PdfStream stream && range is not null => new PostScriptFunction(PostScriptProgram.Parse(stream.GetDecodedData()), domain, range, range.Length / 2),
+            3 => ReadStitching(dictionary, domain, range, cache, depth),
+            4 when value is PdfStream stream && range is not null => ReadPostScript(stream, domain, range, cache),
             _ => throw new InvalidPdfContentException("Unknown function type"),
         };
     }
@@ -128,7 +164,14 @@ internal abstract class RenderFunction
 
     private static double Interpolate(double x, double xMin, double xMax, double yMin, double yMax) => xMax == xMin ? yMin : yMin + ((x - xMin) * (yMax - yMin) / (xMax - xMin));
 
-    private static SampledFunction ReadSampled(PdfStream stream, double[] domain, double[]? range)
+    private static PostScriptFunction ReadPostScript(PdfStream stream, double[] domain, double[] range, RenderCache cache)
+    {
+        var data = stream.GetDecodedData();
+        cache.Charge(data.Length / 16);
+        return new PostScriptFunction(PostScriptProgram.Parse(data), domain, range, range.Length / 2);
+    }
+
+    private static SampledFunction ReadSampled(PdfStream stream, double[] domain, double[]? range, RenderCache cache)
     {
         var dictionary = stream.Dictionary;
         if (range is null)
@@ -174,6 +217,8 @@ internal abstract class RenderFunction
         }
 
         // The samples, as doubles from 0 to 1
+        cache.Charge(count / 256);
+        cache.ChargeFunctionMemory(count * sizeof(double));
         var data = stream.GetDecodedData();
         var samples = new double[count];
         var maxValue = bitsPerSample == 32 ? uint.MaxValue : (1UL << bitsPerSample) - 1;
@@ -204,13 +249,14 @@ internal abstract class RenderFunction
         return new ExponentialFunction(domain, range, c0, c1, dictionary.GetNumber(PdfNames.N, 1));
     }
 
-    private static StitchingFunction ReadStitching(PdfDictionary dictionary, double[] domain, double[]? range, int depth)
+    private static StitchingFunction ReadStitching(PdfDictionary dictionary, double[] domain, double[]? range, RenderCache cache, int depth)
     {
         var array = dictionary.Get<PdfArray>(PdfName.Create("Functions")) ?? throw new InvalidPdfContentException("A stitching function has no /Functions");
+        cache.Charge(array.Count / 16);
         var functions = new RenderFunction[array.Count];
         for (var i = 0; i < array.Count; i++)
         {
-            functions[i] = Read(array.GetResolved(i), depth + 1);
+            functions[i] = Read(array.GetResolved(i), cache, depth + 1);
         }
 
         if (functions.Length == 0)
@@ -231,7 +277,11 @@ internal abstract class RenderFunction
 
     private sealed class ArrayFunction(RenderFunction[] functions) : RenderFunction([0, 1], range: null)
     {
+        private readonly int _height = 1 + functions.Max(function => function.Height);
+
         public override int OutputCount => functions.Length;
+
+        private protected override int Height => _height;
 
         private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs)
         {
@@ -327,7 +377,11 @@ internal abstract class RenderFunction
 
     private sealed class StitchingFunction(double[] domain, double[]? range, RenderFunction[] functions, double[] bounds, double[] encode) : RenderFunction(domain, range)
     {
+        private readonly int _height = 1 + functions.Max(function => function.Height);
+
         public override int OutputCount => functions[0].OutputCount;
+
+        private protected override int Height => _height;
 
         private protected override void EvaluateCore(ReadOnlySpan<double> inputs, Span<double> outputs)
         {

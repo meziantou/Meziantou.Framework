@@ -105,7 +105,12 @@ public sealed class PdfPrintProductionReport
         }
         catch (PdfException)
         {
-            colorants = new PdfColorantUsage([], [], [], usesOverprint: false);
+            colorants = new PdfColorantUsage([], [], [], usesOverprint: false, isTruncated: false);
+        }
+
+        if (colorants.IsTruncated)
+        {
+            issues.Add("The content of the page is too long or nested too deeply to be read as a whole: it may paint other colorants");
         }
 
         return new PdfPageProductionInfo(index, media, crop, bleed, trim, art, colorants, issues);

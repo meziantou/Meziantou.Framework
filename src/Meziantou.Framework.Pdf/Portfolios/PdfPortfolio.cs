@@ -112,9 +112,7 @@ public sealed class PdfPortfolio
             Dictionary[SchemaName] = schema;
         }
 
-        // After the fields of the schema: after the greatest order, the fields without an order counted
-        var fields = Fields;
-        var order = Math.Max(fields.Count, fields.Max(item => item.Order + 1) ?? 0);
+        var order = GetNextOrder(key);
         var field = new PdfDictionary
         {
             [PdfNames.Type] = CollectionFieldName,
@@ -124,6 +122,27 @@ public sealed class PdfPortfolio
         };
         schema[PdfName.Create(key)] = field;
         return new PdfPortfolioField(key, field);
+    }
+
+    /// <summary>Gets the order of a new field: after the fields of the schema, except the field it replaces.</summary>
+    /// <remarks>
+    /// When no order is after the one of a field (the greatest order, or no order, which sorts after all the others), the
+    /// fields are numbered again, in their order.
+    /// </remarks>
+    private int GetNextOrder(string key)
+    {
+        var fields = Fields.Where(field => field.Key != key).ToList();
+        if (fields.Exists(field => field.Order is null or int.MaxValue))
+        {
+            for (var i = 0; i < fields.Count; i++)
+            {
+                fields[i].Order = i;
+            }
+
+            return fields.Count;
+        }
+
+        return fields.Aggregate(fields.Count, (order, field) => Math.Max(order, field.Order.GetValueOrDefault() + 1));
     }
 
     /// <summary>Sets the fields the files are sorted by (<c>/Sort</c>).</summary>

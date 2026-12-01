@@ -12,9 +12,6 @@ namespace Meziantou.Framework.Pdf;
 /// </remarks>
 public sealed class PdfAnnotationBorder
 {
-    // The dashes of a dashed border: a bounded number of numbers
-    private const int MaxDashes = 16;
-
     private readonly PdfDictionary _annotation;
 
     internal PdfAnnotationBorder(PdfDictionary annotation)
@@ -103,7 +100,7 @@ public sealed class PdfAnnotationBorder
                 return [3];
 
             var result = new List<double>();
-            for (var i = 0; i < array.Count && i < MaxDashes; i++)
+            for (var i = 0; i < array.Count; i++)
             {
                 var value = array.GetNumber(i);
                 result.Add(double.IsFinite(value) ? Math.Abs(value) : 0);

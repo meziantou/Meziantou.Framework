@@ -28,6 +28,9 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     /// <summary>The largest size of the objects the caches keep from one page to the next, measured roughly.</summary>
     public const long MaxCachedBytes = 256L * 1024 * 1024;
 
+    // The samples of the functions a page reads
+    private const long MaxFunctionBytes = 256L * 1024 * 1024;
+
     // The temporary buffers of the font code
     private const long MaxFontAllocationBytes = 64L * 1024 * 1024;
 
@@ -58,6 +61,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     private int _creating;
     private int _softMaskImages;
     private long _operations;
+    private long _functionBytes;
     private CancellationToken _cancellationToken;
 
     public PdfRenderOptions Options { get; } = options;
@@ -81,6 +85,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
     public void BeginPage(CancellationToken cancellationToken = default)
     {
         _operations = 0;
+        _functionBytes = 0;
         _cancellationToken = cancellationToken;
         if (CachedBytes > MaxCachedBytes)
         {
@@ -140,12 +145,31 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         var key = PdfReference.ResolveIfReference(value);
         if (!_functions.TryGetValue(key, out var function))
         {
-            function = RenderFunction.Read(key);
-            _functions[key] = function;
-            CachedBytes += ObjectCost;
+            function = RenderFunction.Read(key, this);
         }
 
         return function;
+    }
+
+    /// <summary>Gets a function that was already read, as a whole function or as a part of another one.</summary>
+    public bool TryGetFunction(PdfObject value, [NotNullWhen(true)] out RenderFunction? function) => _functions.TryGetValue(value, out function);
+
+    /// <summary>Keeps a function that was read.</summary>
+    public void AddFunction(PdfObject value, RenderFunction function)
+    {
+        _functions[value] = function;
+        CachedBytes += ObjectCost;
+    }
+
+    /// <summary>Counts the memory a function needs, before it is allocated.</summary>
+    /// <exception cref="PdfResourceLimitException">The functions of the page need more than <see cref="MaxFunctionBytes"/>.</exception>
+    public void ChargeFunctionMemory(long bytes)
+    {
+        _functionBytes += bytes;
+        if (_functionBytes > MaxFunctionBytes)
+            throw new PdfResourceLimitException("The functions of the page have too many samples");
+
+        CachedBytes += bytes;
     }
 
     /// <summary>Gets the colors an axial or radial shading takes along its axis, computing them once: a shading is often painted many times.</summary>

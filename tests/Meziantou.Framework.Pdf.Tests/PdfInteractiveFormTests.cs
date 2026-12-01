@@ -869,4 +869,35 @@ public sealed class PdfInteractiveFormTests
         Assert.DoesNotContain("1234.5", appearance, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => ((PdfTextField)form.FindField("Total")!).SetValue("1", "1"));
     }
+
+    [Fact]
+    public void TheFieldsNextToASignatureAreRemovedWhenFlattened()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 8 0 R] /CO [5 0 R 7 0 R 8 0 R] >> /StructTreeRoot 10 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [5 0 R 6 0 R 7 0 R 8 0 R] >>")
+            .Add(4, "<< /T (form) /Kids [5 0 R 6 0 R 9 0 R] >>")
+            .Add(5, "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /FT /Tx /T (text) /V (Hello) /DA (/Helv 12 Tf) /Rect [0 0 100 20] /P 3 0 R /StructParent 0 >>")
+            .Add(6, "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /FT /Sig /T (signature) /V << /Type /Sig /Contents <00> >> /Rect [0 0 0 0] /P 3 0 R /StructParent 1 >>")
+            .Add(7, "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /FT /Tx /T (nested) /Rect [0 40 100 60] /P 3 0 R >>")
+            .Add(8, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (top) /Rect [0 80 100 100] /P 3 0 R >>")
+            .Add(9, "<< /T (group) /Parent 4 0 R /Kids [7 0 R] >>")
+            .Add(10, "<< /Type /StructTreeRoot /K [11 0 R 12 0 R] >>")
+            .Add(11, "<< /Type /StructElem /S /Form /P 10 0 R /K << /Type /OBJR /Obj 5 0 R /Pg 3 0 R >> >>")
+            .Add(12, "<< /Type /StructElem /S /Form /P 10 0 R /K [<< /Type /OBJR /Obj 6 0 R /Pg 3 0 R >>] >>");
+        var document = PdfDocument.Open(file.ToArray());
+
+        document.Form.Flatten();
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Equal(["form.signature"], read.Form.GetFields().Select(field => field.FullName));
+        var root = Assert.Single(read.Form.Fields);
+        Assert.HasCount(1, root.Dictionary.Get<PdfArray>(PdfNames.Kids)!);
+        Assert.Null(read.Form.Dictionary![PdfName.Create("CO")]);
+        Assert.HasCount(1, read.Pages[0].Annotations);
+        var elements = read.StructureTree.Elements;
+        Assert.Null(elements[0].Dictionary[PdfNames.K]);
+        Assert.HasCount(1, elements[1].Dictionary.Get<PdfArray>(PdfNames.K)!);
+    }
 }

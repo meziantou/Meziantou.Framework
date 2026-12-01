@@ -71,6 +71,9 @@ The content of the page is rewritten, and so is the content of the forms it pain
 - **Text**: the glyphs whose box touches an area, or that paint in it (their outline, and its stroke when the text is stroked,
   can go beyond their box), the invisible ones included (the text layer of a scanned page). The other glyphs stay in
   place, even on the same line. A Type 3 glyph whose bounds cannot be established is removed.
+- **Shadings**: a gradient painted by the `sh` operator fills the clipping region. It is removed when the region lies
+  inside an area, and clipped so that nothing of it is painted in the areas when it touches one. The region is bounded by
+  the rectangle of its clipping paths. [RedactedShadingCount](cref:Meziantou.Framework.Pdf.PdfRedactionResult.RedactedShadingCount) counts them.
 - **Paths**: the subpaths that lie inside an area are removed. A path that crosses an area is kept, clipped so that
   nothing of it is painted in the area.
 - **Images**: the pixels under an area are erased (transparent). The image is replaced by a copy without them, stored in
@@ -117,7 +120,7 @@ whole document, so call it once all the pages are redacted. It does not look for
 
 ## What is not removed
 
-- The content of the tiling patterns, the soft masks, the glyphs of Type 3 fonts, and the appearances of the
+- The content of the tiling patterns, the definitions of the shadings, the soft masks, the glyphs of Type 3 fonts, and the appearances of the
   annotations that are kept.
 - The text of the document outside the pages: its metadata, its bookmarks, the names of its files, the alternate
   descriptions of its structure elements.

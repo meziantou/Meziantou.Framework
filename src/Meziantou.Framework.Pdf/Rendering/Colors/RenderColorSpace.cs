@@ -243,7 +243,7 @@ internal abstract class RenderColorSpace
 
                     var colorant = array.GetResolved(1) is PdfName colorantName ? colorantName.Value : "";
                     var alternate = Read(array.GetResolved(2), resources, cache, depth + 1);
-                    return new DeviceNSpace(1, alternate, RenderFunction.Read(array.GetResolved(3)), paintsNothing: colorant == "None", [colorant]);
+                    return new DeviceNSpace(1, alternate, cache.GetFunction(array[3]), paintsNothing: colorant == "None", [colorant]);
                 }
 
             case "DeviceN":
@@ -257,7 +257,7 @@ internal abstract class RenderColorSpace
                     var alternate = Read(array.GetResolved(2), resources, cache, depth + 1);
                     var paintsNothing = names.Count > 0 && names.All(item => PdfReference.ResolveIfReference(item) is PdfName { Value: "None" });
                     string[] colorants = [.. names.Select(item => PdfReference.ResolveIfReference(item) is PdfName name ? name.Value : "")];
-                    return new DeviceNSpace(Math.Max(1, names.Count), alternate, RenderFunction.Read(array.GetResolved(3)), paintsNothing, colorants);
+                    return new DeviceNSpace(Math.Max(1, names.Count), alternate, cache.GetFunction(array[3]), paintsNothing, colorants);
                 }
 
             case "Pattern":

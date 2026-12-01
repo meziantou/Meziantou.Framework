@@ -10,6 +10,11 @@ namespace Meziantou.Framework.Pdf;
 /// rewritten, and the other properties of an item read from the file only when they were changed.
 /// </para>
 /// <para>
+/// At most 100,000 items are read, on 65 levels. The other items of the file are not in the collections, and a save
+/// keeps them as they are, after the items of their level, unless the item that contains them is removed or
+/// <see cref="Clear"/> is called.
+/// </para>
+/// <para>
 /// An item is in one collection at most, once: adding an item that is already in a collection, or that contains the
 /// collection, throws <see cref="InvalidOperationException"/>. Remove it from its collection first.
 /// </para>
@@ -21,6 +26,12 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
 
     private readonly List<PdfOutlineItem> _items = [];
 
+    // The first item of the level that was not read, and what a save needs to keep it: the last item of the level, and the
+    // number of visible items that were not read. They are not read when the outline has too many items or is too deep
+    private PdfReference? _unread;
+    private PdfObject? _lastUnread;
+    private long _unreadVisible;
+
     internal PdfOutlineCollection(PdfOutlineItem? owner = null)
     {
         Owner = owner;
@@ -28,6 +39,9 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
 
     /// <summary>Gets the item whose children the collection holds, or <see langword="null"/> for the top level.</summary>
     internal PdfOutlineItem? Owner { get; }
+
+    /// <summary>Gets a value indicating whether the outline of the file has items that were not read.</summary>
+    internal bool IsTruncated { get; private set; }
 
     /// <summary>Gets the number of items.</summary>
     public int Count => _items.Count;
@@ -93,6 +107,7 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
         }
 
         _items.Clear();
+        _unread = null;
     }
 
     /// <inheritdoc/>
@@ -148,7 +163,7 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
         {
             var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
             var count = 0;
-            collection.LoadChildren(document, root, visited, ref count, depth: 0);
+            collection.IsTruncated = collection.LoadChildren(document, root, visited, ref count, depth: 0);
         }
 
         return collection;
@@ -158,7 +173,7 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
     internal void WriteTo(PdfDocument document)
     {
         var catalog = document.Catalog;
-        if (_items.Count == 0)
+        if (_items.Count == 0 && !HasUnreadItems(document))
         {
             catalog.Remove(PdfNames.Outlines);
             return;
@@ -182,13 +197,16 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
         root[PdfNames.Count] = PdfInteger.Get(visible);
     }
 
+    private bool HasUnreadItems(PdfDocument document) => _unread is not null && ReferenceEquals(_unread.Owner, document.Objects);
+
     /// <summary>Writes the items as children of a node and returns the number of visible descendants.</summary>
-    private int WriteChildren(PdfDocument document, PdfReference parentReference, PdfDictionary parent, int depth)
+    private long WriteChildren(PdfDocument document, PdfReference parentReference, PdfDictionary parent, int depth)
     {
-        if (depth > MaxDepth)
+        if (depth > MaxDepth && _items.Count > 0)
             throw new InvalidOperationException("The outline is nested too deeply");
 
-        var visible = 0;
+        var unread = HasUnreadItems(document) ? _unread : null;
+        long visible = 0;
         foreach (var item in _items)
         {
             if (item.Dictionary is null || item.Reference is null || !ReferenceEquals(item.Reference.Owner, document.Objects))
@@ -205,7 +223,7 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
             var dictionary = item.Dictionary!;
             dictionary[PdfNames.Parent] = parentReference;
             dictionary[PdfNames.Prev] = i > 0 ? _items[i - 1].Reference : null;
-            dictionary[PdfNames.Next] = i + 1 < _items.Count ? _items[i + 1].Reference : null;
+            dictionary[PdfNames.Next] = i + 1 < _items.Count ? _items[i + 1].Reference : unread;
             if (item.Changes.HasFlag(OutlineItemChanges.Title))
             {
                 dictionary[PdfNames.Title] = PdfString.FromText(item.Title);
@@ -239,11 +257,9 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
             }
 
             visible++;
-            if (item.Children.Count > 0)
+            if (item.Children.Count > 0 || item.Children.HasUnreadItems(document))
             {
                 var childVisible = item.Children.WriteChildren(document, item.Reference!, dictionary, depth + 1);
-                dictionary[PdfNames.First] = item.Children._items[0].Reference;
-                dictionary[PdfNames.Last] = item.Children._items[^1].Reference;
                 dictionary[PdfNames.Count] = PdfInteger.Get(item.IsOpen ? childVisible : -childVisible);
                 if (item.IsOpen)
                 {
@@ -260,19 +276,37 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
             item.Changes = OutlineItemChanges.None;
         }
 
-        parent[PdfNames.First] = _items[0].Reference;
-        parent[PdfNames.Last] = _items[^1].Reference;
+        parent[PdfNames.First] = _items.Count > 0 ? _items[0].Reference : unread;
+        parent[PdfNames.Last] = unread is not null ? _lastUnread : _items[^1].Reference;
+        if (unread?.Resolve() is PdfDictionary unreadDictionary)
+        {
+            unreadDictionary[PdfNames.Prev] = _items.Count > 0 ? _items[^1].Reference : null;
+            visible += _unreadVisible;
+        }
+
         return visible;
     }
 
-    private void LoadChildren(PdfDocument document, PdfDictionary node, HashSet<PdfDictionary> visited, ref int count, int depth)
+    /// <summary>Reads the children of a node, and returns whether some of its descendants were not read.</summary>
+    private bool LoadChildren(PdfDocument document, PdfDictionary node, HashSet<PdfDictionary> visited, ref int count, int depth)
     {
-        if (depth > MaxDepth)
-            return;
-
+        var isTruncated = false;
         var current = node[PdfNames.First] as PdfReference;
-        while (current is not null && count < MaxItems)
+        while (current is not null)
         {
+            if (depth > MaxDepth || count >= MaxItems)
+            {
+                if (current.Resolve() is PdfDictionary unread && !visited.Contains(unread))
+                {
+                    _unread = current;
+                    _lastUnread = node[PdfNames.Last] ?? current;
+                    _unreadVisible = Math.Max(0, GetVisibleCount(node) - _items.Sum(item => 1 + (item.IsOpen ? GetVisibleCount(item.Dictionary!) : 0)));
+                    isTruncated = true;
+                }
+
+                break;
+            }
+
             if (current.Resolve() is not PdfDictionary dictionary || !visited.Add(dictionary))
                 break;
 
@@ -288,11 +322,16 @@ public sealed class PdfOutlineCollection : IList<PdfOutlineItem>, IReadOnlyList<
             var flags = dictionary.GetInteger(PdfNames.F, 0);
             var action = destination is null && dictionary.Get<PdfDictionary>(PdfNames.A) is { } actionDictionary && actionDictionary.GetName(PdfNames.S) != PdfNames.GoTo ? PdfAction.Read(document, actionDictionary) : null;
             var item = new PdfOutlineItem(title, destination, action, isOpen: dictionary.GetInteger(PdfNames.Count, 0) > 0, color, isBold: (flags & 2) != 0, isItalic: (flags & 1) != 0, dictionary, current);
-            item.Children.LoadChildren(document, dictionary, visited, ref count, depth + 1);
+            isTruncated |= item.Children.LoadChildren(document, dictionary, visited, ref count, depth + 1);
             item.Collection = this;
             _items.Add(item);
             current = dictionary[PdfNames.Next] as PdfReference;
         }
+
+        return isTruncated;
+
+        // The numbers of the file are bounded, so that their sum does not overflow
+        static long GetVisibleCount(PdfDictionary node) => Math.Abs(Math.Clamp(node.GetInteger(PdfNames.Count, 0), -int.MaxValue, int.MaxValue));
     }
 
     private static PdfDestination? ReadGoToAction(PdfDocument document, PdfDictionary item)

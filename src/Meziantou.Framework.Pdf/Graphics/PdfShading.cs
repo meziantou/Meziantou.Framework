@@ -46,7 +46,7 @@ public abstract class PdfShading
         if (domain is not null && domain.Length != 4)
             throw new ArgumentException("The domain must have four values", nameof(domain));
 
-        var shading = new FunctionShading(colorSpace, function, domain ?? [0, 1, 0, 1], matrix);
+        var shading = new FunctionShading(colorSpace, function, domain is null ? [0, 1, 0, 1] : [.. domain], matrix);
         CheckFunction(shading, function, inputs: 2);
         return shading;
     }
@@ -124,7 +124,7 @@ public abstract class PdfShading
         if (verticesPerRow < 2)
             throw new ArgumentOutOfRangeException(nameof(verticesPerRow), verticesPerRow, "A row needs at least two vertices");
 
-        if (vertices.Count < verticesPerRow * 2 || vertices.Count % verticesPerRow != 0)
+        if (vertices.Count < verticesPerRow * 2L || vertices.Count % verticesPerRow != 0)
             throw new ArgumentException("The vertices must be whole rows, at least two", nameof(vertices));
 
         var shading = new MeshShading(5, colorSpace) { VerticesPerRow = verticesPerRow };

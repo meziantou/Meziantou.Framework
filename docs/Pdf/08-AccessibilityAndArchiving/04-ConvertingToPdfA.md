@@ -33,7 +33,8 @@ document even when some requirements cannot be met: open the file again to start
   links to pages and to web sites are kept.
 - **Forms**: the XFA form is removed; when the form asks the viewer to generate the appearances of the fields, they are
   generated and the flag is removed.
-- **Annotations**: the 3D, Sound, Screen, Movie and RichMedia annotations are removed, the appearances other than the
+- **Annotations**: the 3D, Sound, Screen, Movie and RichMedia annotations and those of a type that is not standard are
+  removed, the appearances other than the
   normal one are removed, and the missing appearances are generated for the shapes, the lines, the ink, the text
   markups and the fields.
 - **Fonts**: a standard font that is not embedded (Helvetica, Times, Courier and their styles, and the names readers
@@ -53,7 +54,8 @@ document even when some requirements cannot be met: open the file again to start
   meaning.
 - **Metadata**: the XMP metadata is removed, and the save writes it again from the document information, whose characters
   that XML does not allow are removed. Set [KeepXmpMetadata](cref:Meziantou.Framework.Pdf.PdfAConversionOptions.KeepXmpMetadata) to keep it when it has no property of another schema.
-- **Optional content**: each configuration gets a name, and none keeps automatic states (`AS`).
+- **Optional content**: each configuration gets a name of its own, its order gets the groups it does not have, and none
+  keeps automatic states (`AS`).
 
 ## What it cannot fix
 

@@ -152,9 +152,9 @@ public sealed class PdfViewerPreferences
                 for (var i = 0; i + 1 < array.Count && result.Count < 4096; i += 2)
                 {
                     var (first, last) = (array.GetNumber(i), array.GetNumber(i + 1));
-                    if (first >= 1 && last >= first && last <= int.MaxValue)
+                    if (first >= 1 && last >= first && last <= int.MaxValue + 1L)
                     {
-                        result.Add(((int)first - 1, (int)last - 1));
+                        result.Add(((int)(first - 1), (int)(last - 1)));
                     }
                 }
             }
@@ -168,7 +168,7 @@ public sealed class PdfViewerPreferences
             if (value.Any(range => range.First < 0 || range.Last < range.First))
                 throw new ArgumentException("The ranges must be positive and in order", nameof(value));
 
-            Set(PrintPageRangeName, value.Count == 0 ? null : PdfArray.FromNumbers([.. value.SelectMany(range => new double[] { range.First + 1, range.Last + 1 })]));
+            Set(PrintPageRangeName, value.Count == 0 ? null : PdfArray.FromNumbers([.. value.SelectMany(range => new double[] { range.First + 1d, range.Last + 1d })]));
         }
     }
 

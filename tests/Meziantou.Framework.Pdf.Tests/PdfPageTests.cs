@@ -2148,4 +2148,80 @@ public sealed class PdfPageTests
         Assert.Equal([a, b], document.Pages.Skip(1).Select(page => page.Reference));
         Assert.HasCount(3, PdfDocument.Open(document.ToByteArray()).Pages);
     }
+
+    [Theory]
+    [InlineData("/BaseState /ON /OFF [6 0 R]")]
+    [InlineData("/BaseState /OFF /ON [7 0 R]")]
+    public void TheLayersOfImportedPagesKeepTheirState(string configuration)
+    {
+        var source = OpenLayers(configuration);
+        var other = OpenLayers("/ON [6 0 R 7 0 R]");
+        var target = new PdfDocument();
+        target.Pages.Add(new PdfSize(100, 100));
+        target.OptionalContent.AddGroup("Own", visible: false);
+        target.Pages.Add(source.Pages[0]);
+        target.Pages.Add(source.Pages[0]);
+        target.Pages.Add(other.Pages[0]);
+
+        foreach (var document in new[] { PdfImposition.CreateNUp(source, new PdfNUpOptions { Columns = 1, Rows = 1 }), target })
+        {
+            var read = PdfDocument.Open(document.ToByteArray());
+            var page = read.Pages[document == target ? 1 : 0];
+            using var image = Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { Dpi = 72 });
+            Assert.Equal(255, image.Frames[0][25, 50].G); // The hidden layer
+            Assert.Equal(0, image.Frames[0][75, 50].G); // The visible layer
+            Assert.Equal(document == target ? 5 : 2, read.OptionalContent.Groups.Count);
+            using var alternate = Rendering.PdfRenderer.RenderPage(page, new Rendering.PdfRenderOptions { Dpi = 72, OptionalContentConfiguration = "Alternate" });
+            Assert.Equal(0, alternate.Frames[0][25, 50].G);
+            Assert.Equal(255, alternate.Frames[0][75, 50].G);
+        }
+
+        Assert.Equal([false, false, true, true, true], target.OptionalContent.Groups.Select(group => group.IsVisible));
+        Assert.Equal(["Own", "Hidden", "Visible", "Hidden", "Visible"], target.OptionalContent.Groups.Select(group => group.Name));
+        Assert.HasCount(3, target.OptionalContent.DefaultConfiguration!.Dictionary.Get<PdfArray>(PdfName.Create("Order"))!);
+
+        static PdfDocument OpenLayers(string configuration) => PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R 7 0 R] /D << " + configuration + " /Order [[(Layers) 6 0 R 7 0 R]] >> /Configs [<< /Name (Alternate) /BaseState /OFF /ON [6 0 R] >>] >> >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Properties << /A 6 0 R /B 7 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("1 0 0 rg /OC /A BDC 0 0 50 100 re f EMC /OC /B BDC 50 0 50 100 re f EMC"))
+            .Add(6, "<< /Type /OCG /Name (Hidden) >>")
+            .Add(7, "<< /Type /OCG /Name (Visible) >>")
+            .ToArray());
+    }
+
+    [Theory]
+    [InlineData("/Sh1 sh", 1)]
+    [InlineData("q 0 0 100 100 re W n /Sh1 sh Q", 1)]
+    [InlineData("q 60 0 30 100 re W n /Sh1 sh Q", 0)] // Clipped out of the area
+    [InlineData("q 60 0 30 100 re W n Q /Sh1 sh", 1)] // The clip is restored
+    [InlineData("q 60 0 (a) 100 re W n /Sh1 sh Q", 1)] // The clip is not known
+    [InlineData("q 2 0 0 2 0 0 cm /Sh1 sh Q", 1)]
+    [InlineData("q 10 10 20 20 re W n /Sh1 sh Q", 1)] // Inside the area
+    [InlineData("/Fm Do", 1)]
+    public void ShadingsAreRedacted(string content, int count)
+    {
+        var document = PdfDocument.Open(new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /Shading << /Sh1 5 0 R >> /XObject << /Fm 6 0 R >> >> /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream(content))
+            .Add(5, "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >>")
+            .Add(6, HandWrittenPdf.Stream("/Sh1 sh", " /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /Shading << /Sh1 5 0 R >> >>"))
+            .ToArray());
+        using var before = Rendering.PdfRenderer.RenderPage(document.Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+
+        var result = document.Pages[0].Redact([new PdfRectangle(0, 0, 50, 100)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(count, result.RedactedShadingCount);
+        Assert.Equal(count > 0, result.HasChanges);
+        using var after = Rendering.PdfRenderer.RenderPage(PdfDocument.Open(document.ToByteArray()).Pages[0], new Rendering.PdfRenderOptions { Dpi = 72 });
+        for (var x = 0; x < 100; x++)
+        {
+            if (x is not (49 or 50))
+            {
+                Assert.Equal(x < 50 ? 255 : before.Frames[0][x, 50].G, after.Frames[0][x, 50].G);
+            }
+        }
+    }
 }

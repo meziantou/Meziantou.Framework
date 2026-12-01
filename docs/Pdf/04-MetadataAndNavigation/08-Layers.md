@@ -39,6 +39,13 @@ The default configuration ([DefaultConfiguration](cref:Meziantou.Framework.Pdf.P
 
 The other configurations of a file, which viewers can offer, are in [Configurations](cref:Meziantou.Framework.Pdf.PdfOptionalContentProperties.Configurations).
 
+## Import layers
+
+When a page that has layers is copied from another document ([PdfPageCollection.Insert](cref:Meziantou.Framework.Pdf.PdfPageCollection.Insert),
+[CreateFormFromPage](cref:Meziantou.Framework.Pdf.PdfDocument.CreateFormFromPage), [PdfImposition.CreateNUp](cref:Meziantou.Framework.Pdf.PdfImposition.CreateNUp)), the groups of its document are added
+once to the target, with their state in the default configuration, their order and the other configurations. A
+configuration imported into a document that already has layers does not change the state of these layers.
+
 ## Render and flatten layers
 
 The renderer draws the groups that are on in the default configuration, or in a configuration of

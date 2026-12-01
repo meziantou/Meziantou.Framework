@@ -4961,4 +4961,182 @@ public sealed class PdfDocumentTests
 
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+
+    private static PdfDocument OpenForPdfA(string content = "", string resources = "<< >>", string pageEntries = "", string catalogEntries = "", string? contentEntries = null, params string[] objects)
+    {
+        var file = new HandWrittenPdf { Header = "%PDF-1.4\n" }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R " + catalogEntries + " >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources " + resources + " /Contents 4 0 R " + pageEntries + " >>")
+            .Add(4, HandWrittenPdf.Stream(content, contentEntries ?? ""));
+        for (var i = 0; i < objects.Length; i++)
+        {
+            file.Add(5 + i, objects[i]);
+        }
+
+        return PdfDocument.Open(file.ToArray());
+    }
+
+    private static string GetPdfAErrors(PdfDocument document, PdfAConformance conformance)
+    {
+        document.PdfAConformance = conformance;
+        try
+        {
+            _ = document.ToByteArray();
+            return "";
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    [Theory]
+    [InlineData("Form", "", "/Filter /LZWDecode", "LZWDecode")]
+    [InlineData("Form", "", "/Ref << >>", "Ref")]
+    [InlineData("Form", "", "/Subtype2 /PS", "Subtype2")]
+    [InlineData("Form", "", "/OPI << >>", "OPI")]
+    [InlineData("Form", "", "/F (file)", "external|The F entry|the F entry")]
+    [InlineData("Image", "\0", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Alternates []", "Alternates")]
+    [InlineData("Image", "\0", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /OPI << >>", "OPI")]
+    [InlineData("Image", "\0", "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Interpolate true", "Interpolate")]
+    [InlineData("PS", "", "", "PostScript")]
+    public void PdfAForbidsEntriesOfStreams(string subtype, string data, string entries, string expected)
+    {
+        foreach (var conformance in new[] { PdfAConformance.PdfA1B, PdfAConformance.PdfA2B, PdfAConformance.PdfA3B, PdfAConformance.PdfA4 })
+        {
+            var document = OpenForPdfA("", "<< /XObject << /X 5 0 R >> >>", objects: HandWrittenPdf.Stream(data, " /Type /XObject /Subtype /" + subtype + " /BBox [0 0 1 1] " + entries));
+            Assert.Contains(expected.Split('|'), text => GetPdfAErrors(document, conformance).Contains(text, StringComparison.Ordinal));
+        }
+
+        if (expected.StartsWith("external", StringComparison.Ordinal))
+            return;
+
+        var converted = OpenForPdfA("", "<< /XObject << /X 5 0 R >> >>", objects: HandWrittenPdf.Stream(subtype == "Form" && entries.Contains("LZW", StringComparison.Ordinal) ? Encoding.Latin1.GetString(Meziantou.Framework.Pdf.Filters.LzwFilter.Encode([])) : data, " /Type /XObject /Subtype /" + subtype + " /BBox [0 0 1 1] " + entries));
+        Assert.Empty(converted.ConvertToPdfA(PdfAConformance.PdfA2B).Violations);
+    }
+
+    [Theory]
+    [InlineData("Polygon", false, true)]
+    [InlineData("Caret", false, true)]
+    [InlineData("FileAttachment", false, true)]
+    [InlineData("Screen", false, false)]
+    [InlineData("3D", false, false)]
+    [InlineData("Custom", false, false)]
+    [InlineData("Square", true, true)]
+    [InlineData("Stamp", true, true)]
+    public void PdfAAllowsSomeAnnotations(string subtype, bool allowedByPdfA1, bool allowedByPdfA2)
+    {
+        foreach (var (conformance, allowed) in new[] { (PdfAConformance.PdfA1B, allowedByPdfA1), (PdfAConformance.PdfA2B, allowedByPdfA2), (PdfAConformance.PdfA3B, allowedByPdfA2), (PdfAConformance.PdfA4, allowedByPdfA2), (PdfAConformance.PdfA4E, allowedByPdfA2 || subtype == "3D") })
+        {
+            var errors = GetPdfAErrors(Open(), conformance);
+            Assert.Equal(!allowed, errors.Contains($"does not allow the {subtype} annotations", StringComparison.Ordinal));
+            Assert.Equal(allowed, errors.Length == 0);
+        }
+
+        var converted = Open();
+        Assert.Empty(converted.ConvertToPdfA(PdfAConformance.PdfA2B).Violations);
+        Assert.Equal(allowedByPdfA2 ? 1 : 0, converted.Pages[0].Annotations.Count);
+
+        PdfDocument Open() => OpenForPdfA(pageEntries: "/Annots [<< /Type /Annot /Subtype /" + subtype + " /Rect [0 0 10 10] /F 4 /AP << /N 5 0 R >> >>]", objects: HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"));
+    }
+
+    [Fact]
+    public void PdfAChecksTheStreamsOfTheAppearances()
+    {
+        foreach (var conformance in new[] { PdfAConformance.PdfA1B, PdfAConformance.PdfA2B })
+        {
+            var document = OpenForPdfA(pageEntries: "/Annots [<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /F 4 /AP << /N 5 0 R >> >>]", objects: HandWrittenPdf.Stream("", " /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Filter /LZWDecode"));
+            Assert.Contains("LZWDecode filter (a form)", GetPdfAErrors(document, conformance));
+        }
+    }
+
+    [Fact]
+    public void PdfA1AllowsJbig2()
+    {
+        foreach (var (filter, allowed) in new[] { ("JBIG2Decode", true), ("JPXDecode", false) })
+        {
+            var document = OpenForPdfA("", "<< /XObject << /X 5 0 R >> >>", objects: HandWrittenPdf.Stream("\0", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 1 /ColorSpace /DeviceGray /Filter /" + filter));
+            Assert.Equal(allowed, GetPdfAErrors(document, PdfAConformance.PdfA1B).Length == 0);
+        }
+    }
+
+    [Theory]
+    [InlineData("/AcroForm << /Fields [] /XFA [] >>", "XFA")]
+    [InlineData("/NeedsRendering true", "NeedsRendering")]
+    [InlineData("/OCProperties << /OCGs [] /D << /AS [] >> >>", "AS")]
+    [InlineData("/OCProperties << /OCGs [5 0 R] /D << /Order [] >> >>", "Order")]
+    public void PdfAForbidsEntriesOfTheCatalog(string entries, string expected)
+    {
+        foreach (var conformance in new[] { PdfAConformance.PdfA2B, PdfAConformance.PdfA3B, PdfAConformance.PdfA4 })
+        {
+            Assert.Contains(expected, GetPdfAErrors(Open(), conformance));
+        }
+
+        var converted = Open();
+        Assert.Empty(converted.ConvertToPdfA(PdfAConformance.PdfA2B).Violations);
+
+        PdfDocument Open() => OpenForPdfA(catalogEntries: entries, objects: "<< /Type /OCG /Name (Layer) >>");
+    }
+
+    [Theory]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /G /I true ID \0 EI", "<< >>", "Interpolate")]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /G /F /LZW ID \u0080\u0000\u0010\u0010 EI", "<< >>", "LZWDecode filter (an inline image)")]
+    [InlineData("", "<< /ExtGState << /G << /TR /Identity >> >> >>", "transfer functions")]
+    [InlineData("", "<< /ExtGState << /G << /TR2 /Identity >> >> >>", "transfer functions")]
+    [InlineData("", "<< /ExtGState << /G << /TR2 /Default >> >> >>", "")]
+    public void PdfAChecksTheContentsAndTheGraphicsStates(string content, string resources, string expected)
+    {
+        foreach (var conformance in new[] { PdfAConformance.PdfA1B, PdfAConformance.PdfA2B, PdfAConformance.PdfA4 })
+        {
+            var errors = GetPdfAErrors(OpenForPdfA(content, resources), conformance);
+            Assert.Contains(expected, errors);
+            Assert.Equal(expected.Length == 0, errors.Length == 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA2B, PdfUAConformance.None)]
+    [InlineData(PdfAConformance.PdfA4, PdfUAConformance.None)]
+    [InlineData(PdfAConformance.None, PdfUAConformance.PdfUA1)]
+    public void TheOptionalContentConfigurationsAreNamed(PdfAConformance pdfA, PdfUAConformance pdfUA)
+    {
+        var document = new PdfDocument { PdfAConformance = pdfA, PdfUAConformance = pdfUA, Language = "en" };
+        document.Information.Title = "Title";
+        document.Pages.Add(PdfSize.A4);
+        document.StructureTree.AddElement("Document");
+        document.OptionalContent.AddGroup("Layer");
+        document.OptionalContent.Dictionary![PdfName.Create("Configs")] = new PdfArray(
+            new PdfDictionary(),
+            new PdfDictionary { [PdfNames.Name] = PdfString.FromText("Default") },
+            new PdfDictionary { [PdfNames.Name] = PdfString.FromText("Default") },
+            new PdfDictionary { [PdfNames.Name] = PdfString.FromText(" ") });
+
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        Assert.Equal("Default (2)", read.OptionalContent.DefaultConfiguration!.Name);
+        Assert.Equal(["Configuration 2", "Default", "Default (3)", "Configuration 5"], read.OptionalContent.Configurations.Select(configuration => configuration.Name));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheDefaultColorSpacesAreThoseOfTheResourcesOfAForm(bool formHasResources)
+    {
+        // The first page has a default color space, the second one has none; a form without resources uses those of the page
+        const string ColorSpace = "/ColorSpace << /DefaultRGB [/CalRGB << /WhitePoint [0.95 1 1.09] >>] >>";
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << " + ColorSpace + " /XObject << /Fm 6 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Fm 6 0 R >> >> /Contents 7 0 R >>")
+            .Add(5, HandWrittenPdf.Stream("/Fm Do"))
+            .Add(6, HandWrittenPdf.Stream("1 0 0 rg 0 0 100 100 re f", " /Type /XObject /Subtype /Form /BBox [0 0 100 100]" + (formHasResources ? " /Resources << >>" : "")))
+            .Add(7, HandWrittenPdf.Stream("/Fm Do"));
+        var document = PdfDocument.Open(file.ToArray());
+        var errors = new List<string>();
+        Conformance.ConformanceWriter.CheckDeviceColorSpaces(document, 2, "CMYK", errors);
+
+        Assert.Contains(formHasResources ? "page 1" : "page 2", Assert.Single(errors));
+    }
 }

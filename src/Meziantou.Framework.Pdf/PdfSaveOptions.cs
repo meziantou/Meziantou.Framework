@@ -25,11 +25,15 @@ public sealed class PdfSaveOptions
     /// </summary>
     /// <remarks>
     /// A linearized file uses cross-reference tables and no object stream (<see cref="UseObjectStreams"/> is ignored),
-    /// and is built in memory before it is written. The inheritable attributes of the page tree are written on the
+    /// and its objects are serialized before it is written, in memory up to 64 MB: the objects of a larger file are
+    /// serialized a second time instead of being kept. The inheritable attributes of the page tree are written on the
     /// pages. It cannot be encrypted, and an incremental save cannot be linearized: an incremental update of a
     /// linearized file keeps the original file, which is then no longer linearized.
     /// </remarks>
     public bool Linearize { get; init; }
+
+    /// <summary>Gets the largest size of the objects of a linearized file that are kept in memory: those of a larger file are serialized twice.</summary>
+    internal long MaxLinearizedBufferLength { get; init; } = 64 * 1024 * 1024;
 
     /// <summary>
     /// Gets the number of whitespace bytes the XMP packet the save writes for <see cref="PdfDocument.PdfAConformance"/>

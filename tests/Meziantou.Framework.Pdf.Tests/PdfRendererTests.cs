@@ -2646,4 +2646,138 @@ public sealed class PdfRendererTests
         Assert.Same(corporateSans, resolved);
         Assert.True(Pixel(image, 22, 50).R < 64);
     }
+
+    [Theory]
+    [InlineData("1 0 0 0 k 0 0 0 0 k 0 0 10 10 re f", "", "DeviceCMYK")] // A color that is not used, then no ink
+    [InlineData("1 0 0 0 k", "", "")]
+    [InlineData("0 0 10 10 re n", "", "")]
+    [InlineData("f", "", "")]
+    [InlineData("0 0 10 10 re f", "Black", "DeviceGray")] // The initial color
+    [InlineData("0 0 m 10 10 l S", "Black", "DeviceGray")]
+    [InlineData("0 0 0 0 k 0 1 0 0 sc 0 0 10 10 re f", "Magenta", "DeviceCMYK")] // k selects DeviceCMYK
+    [InlineData("/DeviceCMYK cs q /DeviceGray cs Q 0 1 0 0 sc 0 0 10 10 re f", "Magenta", "DeviceCMYK")] // Q restores it
+    [InlineData("/DeviceCMYK cs 0 0 10 10 re f", "Black", "DeviceCMYK")]
+    [InlineData("1 0 0 0 K 0 1 0 0 k 0 0 10 10 re B", "Cyan,Magenta", "DeviceCMYK")]
+    [InlineData("1 0 0 0 K 0 1 0 0 k BT /F 1 Tf 1 Tr (a) Tj 3 Tr (a) Tj ET", "Cyan", "DeviceCMYK")]
+    [InlineData("BT /F 1 Tf () Tj [10] TJ ET", "", "")]
+    [InlineData("BT /F 1 Tf [(a)] TJ ET", "Black", "DeviceGray")]
+    [InlineData("0 0 1 0 k /Fm Do", "Yellow", "DeviceCMYK")] // A form inherits the color
+    [InlineData("0 0 1 0 k /Fm Do 1 0 0 0 k /Fm Do", "Cyan,Yellow", "DeviceCMYK")]
+    [InlineData("0 0 1 0 k /Mask Do", "Yellow", "DeviceCMYK")]
+    [InlineData("0 0 1 0 k BI /W 1 /H 1 /IM true ID \0 EI", "Yellow", "DeviceCMYK")]
+    [InlineData("/Uncolored cs 0 1 0 0 /Cell scn 0 0 10 10 re f", "Magenta", "DeviceCMYK,Pattern")]
+    [InlineData("/Pattern cs /Colored scn 0 0 10 10 re f", "Cyan", "DeviceCMYK,Pattern")]
+    [InlineData("/Pattern cs /Colored scn", "", "")]
+    public void ColorantsAreThoseOfWhatIsPainted(string content, string colorants, string colorSpaces)
+    {
+        var page = OpenHandWritten(
+            content,
+            resources: "<< /XObject << /Fm 5 0 R /Mask 6 0 R >> /Pattern << /Cell 7 0 R /Colored 8 0 R >> /ColorSpace << /Uncolored [/Pattern /DeviceCMYK] >> >>",
+            objects:
+            [
+                HandWrittenPdf.Stream("0 0 10 10 re f", " /Type /XObject /Subtype /Form /BBox [0 0 10 10]"),
+                HandWrittenPdf.Stream("\0", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /BitsPerComponent 1"),
+                HandWrittenPdf.Stream("0 0 1 1 re f", " /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 /Resources << >>"),
+                HandWrittenPdf.Stream("1 0 0 0 k 0 0 1 1 re f", " /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 /Resources << >>"),
+            ]).Pages[0];
+
+        var usage = PdfSeparations.GetColorants(page);
+
+        Assert.Equal(colorants, string.Join(',', usage.ProcessColorants));
+        Assert.Equal(colorSpaces, string.Join(',', usage.ColorSpaces));
+        Assert.Empty(usage.SpotColorants);
+        Assert.False(usage.IsTruncated);
+    }
+
+    [Theory]
+    [InlineData("/Spot")]
+    [InlineData("[/Indexed /Spot 0 <00>]")]
+    public void ColorantsOfImagesInNamedColorSpacesAreListed(string colorSpace)
+    {
+        var page = OpenHandWritten(
+            "/Im Do",
+            resources: "<< /XObject << /Im 5 0 R >> /ColorSpace << /Spot [/Separation /Gold /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 0.8 0] /N 1 >>] >> >>",
+            objects: HandWrittenPdf.Stream("\0", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace " + colorSpace)).Pages[0];
+
+        var usage = PdfSeparations.GetColorants(page);
+
+        Assert.Equal(["Gold"], usage.SpotColorants);
+        Assert.Contains("Separation", usage.ColorSpaces);
+        Assert.DoesNotContain("Spot", usage.ColorSpaces);
+        Assert.Empty(usage.ProcessColorants);
+    }
+
+    [Fact]
+    public void ColorantsThatAreNotAllReadAreReported()
+    {
+        var content = new StringBuilder();
+        content.Insert(0, "0 0 m ", 1_000_000);
+        content.Append("1 0 0 0 k 0 0 10 10 re f");
+        var document = OpenHandWritten(content.ToString());
+
+        Assert.True(PdfSeparations.GetColorants(document.Pages[0]).IsTruncated);
+        Assert.Contains("too long", PdfPrintProductionReport.Create(document).Pages[0].Issues[^1], StringComparison.Ordinal);
+        Assert.False(PdfSeparations.GetColorants(OpenHandWritten("0 0 10 10 re f").Pages[0]).IsTruncated);
+    }
+
+    [Theory]
+    [InlineData("[0.0003 0.0003] 0 d")]
+    [InlineData("[0.0003] 0 d")]
+    [InlineData("[0.00048] 0 d")]
+    public void TooShortDashesAreASolidLine(string dashes)
+    {
+        foreach (var dpi in new[] { 72, 300, 2400 })
+        {
+            using var solid = PdfRenderer.RenderPage(OpenHandWritten("0 5 m 10 5 l S", pageEntries: "/CropBox [0 0 10 10]").Pages[0], new PdfRenderOptions { Dpi = dpi });
+            using var dashed = PdfRenderer.RenderPage(OpenHandWritten(dashes + " 0 5 m 10 5 l S", pageEntries: "/CropBox [0 0 10 10]").Pages[0], new PdfRenderOptions { Dpi = dpi });
+            Assert.Equal(Pixel(solid, solid.Width / 2, solid.Height / 2), Pixel(dashed, solid.Width / 2, solid.Height / 2));
+        }
+    }
+
+    [Fact]
+    public void SharedFunctionsAreReadOnce()
+    {
+        // 14 levels of stitching functions that refer 8 times to the next one: 8^14 paths to the last one
+        const int Levels = 14;
+        var objects = new List<string>();
+        for (var i = 0; i < Levels; i++)
+        {
+            objects.Add($"<< /FunctionType 3 /Domain [0 1] /Bounds [0.1 0.2 0.3 0.4 0.5 0.6 0.7] /Encode [0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1] /Functions [{string.Join(' ', Enumerable.Repeat($"{6 + i} 0 R", 8))}] >>");
+        }
+
+        objects.Add("<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >>");
+        var document = OpenHandWritten("/S sh", "<< /Shading << /S << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Function 5 0 R >> >> >>", objects: [.. objects]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { Dpi = 72, MaxOperations = 100_000 });
+
+        AssertColor(Pixel(image, 50, 50), 255, 0, 0);
+    }
+
+    [Fact]
+    public void FunctionsNestedTooDeeplyAreNotEvaluated()
+    {
+        // Each color space reads a chain of functions that ends with the chain of the previous one, already read
+        const int Chains = 400;
+        const int Length = 10;
+        var content = new StringBuilder();
+        var spaces = new StringBuilder();
+        var objects = new List<string> { "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [0 1 0] /N 1 >>" };
+        for (var chain = 0; chain < Chains; chain++)
+        {
+            for (var i = 0; i < Length; i++)
+            {
+                objects.Add($"<< /FunctionType 3 /Domain [0 1] /Bounds [] /Encode [0 1] /Functions [{5 + objects.Count - 1} 0 R] >>");
+            }
+
+            spaces.Append(System.Globalization.CultureInfo.InvariantCulture, $"/C{chain} [/Separation /Gold /DeviceRGB {5 + objects.Count - 1} 0 R] ");
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"/C{chain} cs 1 scn ");
+        }
+
+        content.Append("0 1 0 rg 0 0 100 100 re f");
+        var document = OpenHandWritten(content.ToString(), $"<< /ColorSpace << {spaces} >> >>", objects: [.. objects]);
+
+        using var image = PdfRenderer.RenderPage(document.Pages[0], new PdfRenderOptions { Dpi = 72 });
+
+        AssertColor(Pixel(image, 50, 50), 0, 255, 0);
+    }
 }

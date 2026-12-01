@@ -15,6 +15,7 @@ internal sealed class PdfObjectImporter
     private readonly PdfDocument _target;
     private readonly Dictionary<PdfReference, PdfReference> _references = [];
     private readonly Dictionary<PdfReference, List<Action<PdfReference>>> _pendingPages = [];
+    private bool _isOptionalContentImported;
 
     public PdfObjectImporter(PdfDocument source, PdfDocument target)
     {
@@ -198,6 +199,19 @@ internal sealed class PdfObjectImporter
         }
 
         return importer;
+    }
+
+    /// <summary>
+    /// Imports the optional content properties of the source when an object copied uses one of its groups: without them, a
+    /// group that is off would be visible in the target. They are imported once.
+    /// </summary>
+    public void ImportOptionalContent()
+    {
+        if (!_isOptionalContentImported && OptionalContentImporter.IsUsed(_source, _references))
+        {
+            _isOptionalContentImported = true;
+            OptionalContentImporter.Import(_source, _target, this);
+        }
     }
 
     /// <summary>Gets the source document.</summary>

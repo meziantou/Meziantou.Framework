@@ -424,6 +424,7 @@ namespace Meziantou.Framework.Pdf
     {
         public System.Collections.Generic.IReadOnlyList<string> ColorSpaces { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Colorants { get => throw null; }
+        public bool IsTruncated { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> ProcessColorants { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> SpotColorants { get => throw null; }
         public bool UsesOverprint { get => throw null; }
@@ -1994,6 +1995,7 @@ namespace Meziantou.Framework.Pdf
         public int ClippedPathCount { get => throw null; }
         public bool HasChanges { get => throw null; }
         public int RedactedImageCount { get => throw null; }
+        public int RedactedShadingCount { get => throw null; }
         public int RemovedAnnotationCount { get => throw null; }
         public int RemovedGlyphCount { get => throw null; }
         public int RemovedPathCount { get => throw null; }

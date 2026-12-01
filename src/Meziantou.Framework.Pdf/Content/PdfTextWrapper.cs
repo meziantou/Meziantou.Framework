@@ -12,8 +12,8 @@ namespace Meziantou.Framework.Pdf;
 /// </summary>
 internal static class PdfTextWrapper
 {
-    private const char SoftHyphen = '\u00AD';
-    private const string Hyphen = "-";
+    internal const char SoftHyphen = '\u00AD';
+    internal const string Hyphen = "-";
 
     // The first prefix of a candidate line that is measured before the whole line: the next ones are twice as long
     private const int MinPrefixLength = 32;
@@ -134,10 +134,25 @@ internal static class PdfTextWrapper
     }
 
     // The spaces after which UAX #14 allows a break (classes SP, ZW and the spaces of BA): they are not shown at the end of a line
-    private static bool IsSpace(char c) => c is ' ' or '\t' or '\u200B' or '\u1680' or '\u205F' or '\u3000' or (>= '\u2000' and <= '\u200A' and not '\u2007');
+    internal static bool IsSpace(char c) => c is ' ' or '\t' or '\u200B' or '\u1680' or '\u205F' or '\u3000' or (>= '\u2000' and <= '\u200A' and not '\u2007');
 
     // The characters that end a paragraph (classes BK, CR, LF and NL)
-    private static bool IsMandatoryBreak(char c) => c is '\n' or '\r' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
+    internal static bool IsMandatoryBreak(char c) => c is '\n' or '\r' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
+
+    /// <summary>Gets the text without the characters that are not shown: the soft hyphens and the mandatory breaks.</summary>
+    internal static string RemoveBreakCharacters(ReadOnlySpan<char> text)
+    {
+        var builder = new StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            if (c != SoftHyphen && !IsMandatoryBreak(c))
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private static bool IsWordCharacter(Rune rune) => Rune.GetUnicodeCategory(rune) is
         UnicodeCategory.UppercaseLetter or

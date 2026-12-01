@@ -286,8 +286,7 @@ public class RelativeDateTests
         Assert.Equal("10 hours ago", result);
     }
 
-    // Windows does not have the same historical rules
-    [Theory, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [Theory]
     // The standard offset was -11:00 in 2010; the current base offset is +13:00
     [InlineData("Pacific/Apia", "2010-09-26T00:30:00", "2010-09-26T11:30:00")]
     [InlineData("Europe/Paris", "2018-03-25T02:00:00", "2018-03-25T01:00:00")]

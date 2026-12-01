@@ -573,6 +573,37 @@ public sealed class DngDecoderTests
         Assert.Equal(ReferenceDng.Render(data).Rgba, GetPixels(image).SelectMany(pixel => new[] { pixel.R, pixel.G, pixel.B, pixel.A }));
     }
 
+    [Fact]
+    public void ACameraProfileWhoseOutputOverflowsIsMalformed()
+    {
+        // Finite values so far from each other in scale that the inverse has a coefficient of 6E41 (fuzz regression)
+        AssertOverflows(50721, [-7.674044172745198e-05, -2.941403803566569e+31, -1.0449379767591436e-19, -0.0781073272228241, 3.434643845376395e-12, -6.855414014239614e-10, 4.469305135899813e+32, 6.97170859697111e+16, -2.059816622823618e-10]);
+
+        // Forward matrices beyond the single-precision values, and beyond the double-precision ones once transformed
+        AssertOverflows(50964, [1e39, 0, 0, 0, 1e39, 0, 0, 0, 1e39]);
+        AssertOverflows(50964, [double.MaxValue, 0, 0, 0, double.MaxValue, 0, 0, 0, double.MaxValue]);
+
+        // Large values that fit are rendered
+        using var image = Image.Load<RgbaFloat>(CreateFile(50964, [1e30, 0, 0, 0, 1e30, 0, 0, 0, 1e30]));
+        Assert.All(GetPixels(image), pixel => Assert.True(float.IsFinite(pixel.R) && float.IsFinite(pixel.G) && float.IsFinite(pixel.B), "The samples are finite."));
+
+        static byte[] CreateFile(int tag, double[] values)
+        {
+            var builder = new DngFileBuilder { Width = 16, Height = 16, Samples = DngScenes.Mosaic(16, 16, 2, 2, [0, 1, 1, 2], 0, 65535), AsShotNeutral = null };
+            builder.ExtraIfd0Tags.Add(new DngTag((ushort)tag, 12, values.Length, values.SelectMany(BitConverter.GetBytes).ToArray()));
+            return builder.Build();
+        }
+
+        static void AssertOverflows(int tag, double[] values)
+        {
+            var data = CreateFile(tag, values);
+            var error = Assert.Throws<InvalidImageContentException>(() => Image.Identify(data));
+            Assert.Equal(ImageFormat.Dng, error.Format);
+            Assert.Contains("beyond the range", error.Message, StringComparison.Ordinal);
+            Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        }
+    }
+
     private static DngFileBuilder Variant(DngFileBuilder builder, byte[]? opcodeList2 = null, byte[]? opcodeList3 = null, double? baselineExposure = null) => new()
     {
         Width = builder.Width,

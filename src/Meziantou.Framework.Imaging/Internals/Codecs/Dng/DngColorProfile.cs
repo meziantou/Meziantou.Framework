@@ -123,7 +123,7 @@ internal sealed class DngColorProfile
     /// linear BT.709 RGB (D65), with the exposure of the rendering applied.
     /// </summary>
     /// <returns>A 3 x <see cref="Planes"/> matrix.</returns>
-    /// <exception cref="InvalidImageContentException">The matrices of the profile cannot be inverted.</exception>
+    /// <exception cref="InvalidImageContentException">The matrices of the profile cannot be inverted, or map a pixel beyond the range of the samples of the output.</exception>
     public DngMatrix GetCameraToOutput()
     {
         var gain = Math.Pow(2, Exposure);
@@ -135,7 +135,23 @@ internal sealed class DngColorProfile
         }
 
         var cameraToXyz = GetCameraToXyzD50(out _);
-        return GetXyzD50ToOutput().Multiply(cameraToXyz).Scale(gain);
+        var result = GetXyzD50ToOutput().Multiply(cameraToXyz).Scale(gain);
+
+        // The values of a pixel are in [0, 1]: the sum of the magnitudes of a row bounds every sample it gives. Finite
+        // matrices can differ so much in scale that a sample overflows
+        for (var row = 0; row < result.Rows; row++)
+        {
+            var bound = 0.0;
+            for (var column = 0; column < result.Columns; column++)
+            {
+                bound += Math.Abs(result[row, column]);
+            }
+
+            if (!(bound <= float.MaxValue))
+                throw DngFormat.Invalid("The camera profile of the DNG file maps its pixels beyond the range of single-precision values.");
+        }
+
+        return result;
     }
 
     /// <summary>Computes the camera to XYZ (D50) transform of chapter 6.</summary>

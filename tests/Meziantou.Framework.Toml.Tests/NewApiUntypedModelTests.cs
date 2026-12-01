@@ -231,4 +231,145 @@ public sealed class NewApiUntypedModelTests
         Assert.False(array.Remove(null!));
         Assert.HasCount(1, array);
     }
+
+    public static IEnumerable<object[]> ScalarValues()
+    {
+        yield return ["id", TomlValue.Create(Guid.Empty), "\"00000000-0000-0000-0000-000000000000\""];
+        yield return ["char", TomlValue.Create('"'), "\"\\\"\""];
+        yield return ["uri", TomlValue.Create(new Uri("https://example.com/a")), "\"https://example.com/a\""];
+        yield return ["version", TomlValue.Create(new Version(1, 2, 3)), "\"1.2.3\""];
+        yield return ["timespan", TomlValue.Create(new TimeSpan(0, 1, 2, 3, 450)), "01:02:03.45"];
+        yield return ["nint", TomlValue.Create((nint)(-1)), "-1"];
+        yield return ["nuint", TomlValue.Create((nuint)1), "1"];
+        yield return ["int128", TomlValue.Create((Int128)long.MinValue), "-9223372036854775808"];
+        yield return ["uint128", TomlValue.Create((UInt128)long.MaxValue), "9223372036854775807"];
+        yield return ["half", TomlValue.Create((Half)1.5f), "1.5"];
+        yield return ["enum", TomlValue.Create(DayOfWeek.Friday), "5"];
+        yield return ["complex", TomlValue.Create(new System.Numerics.Complex(1.5, -2)), "{Real = 1.5, Imaginary = -2.0}"];
+#if NET11_0_OR_GREATER
+        yield return ["bfloat16", TomlValue.Create((System.Numerics.BFloat16)1.5f), "1.5"];
+        yield return ["decimal32", TomlValue.Create((System.Numerics.Decimal32)1), "1.0"];
+        yield return ["decimal64", TomlValue.Create(System.Numerics.Decimal64.NegativeInfinity), "-inf"];
+        yield return ["decimal64inf", TomlValue.Create(System.Numerics.Decimal64.PositiveInfinity), "+inf"];
+        yield return ["decimal64nan", TomlValue.Create(System.Numerics.Decimal64.NaN), "nan"];
+        yield return ["decimal128", TomlValue.Create(System.Numerics.Decimal128.Parse("1.50", System.Globalization.CultureInfo.InvariantCulture)), "1.50"];
+        yield return ["complexDouble", TomlValue.Create(new System.Numerics.Complex<double>((double)1, (double)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexSingle", TomlValue.Create(new System.Numerics.Complex<float>((float)1, (float)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexHalf", TomlValue.Create(new System.Numerics.Complex<Half>((Half)1, (Half)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexBFloat16", TomlValue.Create(new System.Numerics.Complex<System.Numerics.BFloat16>((System.Numerics.BFloat16)1, (System.Numerics.BFloat16)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexDecimal32", TomlValue.Create(new System.Numerics.Complex<System.Numerics.Decimal32>((System.Numerics.Decimal32)1, (System.Numerics.Decimal32)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexDecimal64", TomlValue.Create(new System.Numerics.Complex<System.Numerics.Decimal64>((System.Numerics.Decimal64)1, (System.Numerics.Decimal64)2)), "{Real = 1.0, Imaginary = 2.0}"];
+        yield return ["complexDecimal128", TomlValue.Create(new System.Numerics.Complex<System.Numerics.Decimal128>((System.Numerics.Decimal128)1, (System.Numerics.Decimal128)2)), "{Real = 1.0, Imaginary = 2.0}"];
+#endif
+    }
+
+    [Theory]
+    [MemberData(nameof(ScalarValues))]
+    public void ToTomlString_ScalarTypes_LikeTheSerializer(string key, TomlValue value, string expected)
+    {
+        Assert.Equal(expected, value.ToTomlString());
+
+        var table = new TomlTable { [key] = value };
+        Assert.Equal(key + " = " + expected + "\n", table.ToTomlString());
+        Assert.True(TomlNode.DeepEquals(TomlTable.Parse(TomlSerializer.Serialize(table)), TomlTable.Parse(table.ToTomlString())));
+    }
+
+    private enum LargeEnum : ulong
+    {
+        Max = ulong.MaxValue,
+    }
+
+    [Serialization.TomlConverter(typeof(Serialization.TomlStringEnumConverter))]
+    private enum ConvertedEnum
+    {
+        Value,
+    }
+
+    [Fact]
+    public void ToTomlString_UnsupportedValues_Throw()
+    {
+        Assert.Throws<TomlException>(() => TomlValue.Create(Int128.MaxValue).ToTomlString());
+        Assert.Throws<TomlException>(() => TomlValue.Create(UInt128.MaxValue).ToTomlString());
+        Assert.Throws<TomlException>(() => TomlValue.Create(TimeSpan.FromDays(1)).ToTomlString());
+        Assert.Throws<TomlException>(() => TomlValue.Create(LargeEnum.Max).ToTomlString());
+        Assert.Throws<TomlException>(() => TomlValue.Create(ConvertedEnum.Value).ToTomlString());
+        Assert.Throws<TomlException>(() => TomlValue.Create(new object()).ToTomlString());
+    }
+
+    [Fact]
+    public void ToTomlString_InlineTable_WritesADocument()
+    {
+        var table = new TomlTable(inline: true) { ["x"] = 1, ["y"] = new TomlTable(inline: true) { ["z"] = 2 } };
+        Assert.Equal("x = 1\ny = {z = 2}\n", table.ToTomlString());
+        Assert.Equal("x = 1\ny = {z = 2}\n", table.ToString());
+        Assert.Equal("", new TomlTable(inline: true).ToTomlString());
+
+        var document = TomlTable.Parse("child = {x = 1}");
+        Assert.Equal("x = 1\n", document["child"]!.ToTomlString());
+        Assert.Equal("child = {x = 1}\n", document.ToTomlString());
+    }
+
+    [Theory]
+    [InlineData("a", "$.a")]
+    [InlineData("", "$[\"\"]")]
+    [InlineData("a b", "$[\"a b\"]")]
+    [InlineData("a\"b", "$[\"a\\\"b\"]")]
+    [InlineData("a\\b", "$[\"a\\\\b\"]")]
+    [InlineData("line\nbreak\r\t\b\f", "$[\"line\\nbreak\\r\\t\\b\\f\"]")]
+    [InlineData("\0\u001B\u007F\u0085", "$[\"\\u0000\\u001B\\u007F\\u0085\"]")]
+    [InlineData("\u00E9", "$[\"\u00E9\"]")]
+    public void GetPath_EscapesKeys(string key, string expected)
+    {
+        var table = new TomlTable { [key] = 1 };
+        Assert.Equal(expected, table[key]!.GetPath());
+    }
+
+    [Fact]
+    public void TomlValue_FloatEquality_IsAnEquivalenceRelation()
+    {
+        TomlValue[] equalValues =
+        [
+            TomlValue.Create(0.1m),
+            TomlValue.Create(0.1d),
+            TomlValue.Create(0.1f),
+            TomlValue.Create(0.1000000000000000000000000001m),
+        ];
+        foreach (var a in equalValues)
+        {
+            foreach (var b in equalValues)
+            {
+                Assert.True(a.Equals(b));
+                Assert.Equal(a.GetHashCode(), b.GetHashCode());
+            }
+        }
+
+        Assert.False(TomlValue.Create(0.1d).Equals(TomlValue.Create((double)0.1f)));
+        Assert.False(TomlValue.Create(1d).Equals(TomlValue.Create(1)));
+        Assert.True(TomlValue.Create(float.NaN).Equals(TomlValue.Create(double.NaN)));
+        Assert.True(TomlValue.Create(float.NegativeInfinity).Equals(TomlValue.Create(double.NegativeInfinity)));
+        Assert.True(TomlValue.Create(-0.0m).Equals(TomlValue.Create(0d)));
+        Assert.Equal(TomlValue.Create(-0.0f).GetHashCode(), TomlValue.Create(0m).GetHashCode());
+    }
+
+    [Theory]
+    [InlineData(0.1f)]
+    [InlineData(float.Epsilon)]
+    [InlineData(float.MaxValue)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void DeepEquals_Float_AfterRoundTrip(float value)
+    {
+        var table = new TomlTable { ["x"] = value };
+        Assert.True(TomlNode.DeepEquals(table, TomlTable.Parse(table.ToTomlString())));
+    }
+
+    [Fact]
+    public void DeepEquals_Decimal_AfterRoundTrip()
+    {
+        foreach (var value in new[] { 0.1m, decimal.MaxValue, decimal.MinValue, 0.3333333333333333333333333333m, 1234567890.123456789m, -0.0m })
+        {
+            var table = new TomlTable { ["x"] = value };
+            Assert.True(TomlNode.DeepEquals(table, TomlTable.Parse(table.ToTomlString())));
+        }
+    }
 }

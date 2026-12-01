@@ -27,13 +27,15 @@ internal sealed class TomlUInt128Converter : TomlConverter<UInt128>
         return unchecked((ulong)raw);
     }
 
-    public override void Write(TomlWriter writer, UInt128 value)
+    public override void Write(TomlWriter writer, UInt128 value) => writer.WriteIntegerValue(ToInt64(value));
+
+    internal static long ToInt64(UInt128 value)
     {
         if (value > (UInt128)long.MaxValue)
         {
             throw new TomlException($"TOML integers are limited to signed 64-bit. Value {value} cannot be written.");
         }
 
-        writer.WriteIntegerValue(unchecked((long)(ulong)value));
+        return unchecked((long)(ulong)value);
     }
 }

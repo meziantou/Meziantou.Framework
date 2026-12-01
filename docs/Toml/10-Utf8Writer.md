@@ -85,6 +85,13 @@ buffer to the destination: it ends the line of the last key/value pair first.
 [BytesPending](cref:Meziantou.Framework.Toml.Utf8TomlWriter.BytesPending) and
 [BytesCommitted](cref:Meziantou.Framework.Toml.Utf8TomlWriter.BytesCommitted) tell how much is buffered and written.
 
+When the destination is a `Stream`, the writer only writes to it when it is flushed or disposed, whatever the size of the
+document. [FlushAsync](cref:Meziantou.Framework.Toml.Utf8TomlWriter.FlushAsync) and
+[DisposeAsync](cref:Meziantou.Framework.Toml.Utf8TomlWriter.DisposeAsync) only use the asynchronous methods of the stream, so
+the writer works with a stream that does not allow synchronous I/O, such as an ASP.NET Core response. To limit the memory a
+large document uses, flush the writer regularly. An `IBufferWriter<byte>` receives the bytes in blocks of about 64 KiB,
+without waiting for a flush.
+
 To write your own types, a [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable) or a
 [TomlDocument](cref:Meziantou.Framework.Toml.TomlDocument), call
 [WriteTo](cref:Meziantou.Framework.Toml.Nodes.TomlNode.WriteTo) or use

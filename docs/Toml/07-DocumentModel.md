@@ -46,11 +46,19 @@ All of them derive from [TomlNode](cref:Meziantou.Framework.Toml.Nodes.TomlNode)
 - `string`, `long`, `int`, `double`, `bool`, [TomlDateTime](cref:Meziantou.Framework.Toml.TomlDateTime) and the .NET date
   types convert implicitly to a node, so `table["port"] = 443` sets a value.
 - Two values are equal when they hold the same TOML value: `1` stored as an `int` equals `1` stored as a `long`.
+  Floats are compared by the `double` their TOML text reads back to: `0.1` stored as a `float`, a `double` or a `decimal` are
+  equal, and so are two `decimal` values that read back to the same `double`.
   [DeepEquals](cref:Meziantou.Framework.Toml.Nodes.TomlNode.DeepEquals) compares tables and arrays.
 - A node has one [Parent](cref:Meziantou.Framework.Toml.Nodes.TomlNode.Parent): add a
   [DeepClone](cref:Meziantou.Framework.Toml.Nodes.TomlNode.DeepClone) of a node to put it in another place.
 - [WriteTo](cref:Meziantou.Framework.Toml.Nodes.TomlNode.WriteTo) writes a node with a [Utf8TomlWriter](10-Utf8Writer.md),
-  and [ToTomlString](cref:Meziantou.Framework.Toml.Nodes.TomlNode.ToTomlString) returns its text.
+  and [ToTomlString](cref:Meziantou.Framework.Toml.Nodes.TomlNode.ToTomlString) returns its text: a document for a
+  table, even an inline one, and a value for the other nodes. They write the built-in scalar types, such as `Guid`, `TimeSpan`,
+  `Half`, `Int128` and the enums (as integers), but do not use converters: call
+  [TomlSerializer](cref:Meziantou.Framework.Toml.TomlSerializer) for a value that needs one, such as an enum with a
+  `[TomlConverter]` attribute.
+- [GetPath](cref:Meziantou.Framework.Toml.Nodes.TomlNode.GetPath) returns the path of a node from its root, such as
+  `$.servers[0].name`. A key that is not a bare key is quoted and escaped like a TOML basic string: `$["a\\b"]`.
 
 A member of your own types typed as [TomlTable](cref:Meziantou.Framework.Toml.Nodes.TomlTable), [TomlNode](cref:Meziantou.Framework.Toml.Nodes.TomlNode)
 or `object` receives this model (an `object` receives a `string`, a `long`, a `double`, a `bool` or a

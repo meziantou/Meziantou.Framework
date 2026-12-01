@@ -70,7 +70,20 @@ internal static class TomlValueConverter
 
             if (targetType == typeof(DateTime) && dateTime.Kind != TomlDateTimeKind.LocalTime)
             {
-                result = value is DateTime original ? original : ((IConvertible)dateTime).ToType(typeof(DateTime), CultureInfo.InvariantCulture);
+                if (value is DateTime original)
+                {
+                    result = original;
+                    return true;
+                }
+
+                // The local time of an offset date-time can be out of the range of DateTime
+                if (dateTime.Kind is TomlDateTimeKind.OffsetDateTimeByNumber && !TomlFormatHelper.TryGetLocalDateTime(dateTime.DateTime, out _))
+                {
+                    result = null;
+                    return false;
+                }
+
+                result = ((IConvertible)dateTime).ToType(typeof(DateTime), CultureInfo.InvariantCulture);
                 return true;
             }
 
@@ -119,19 +132,9 @@ internal static class TomlValueConverter
             return TryGetInteger(right, out var rightInteger) && leftInteger == rightInteger;
         }
 
-        if (TryGetFloat(left, out var leftFloat))
+        if (TryGetComparableFloat(left, out var leftFloat))
         {
-            if (!TryGetFloat(right, out var rightFloat))
-            {
-                return false;
-            }
-
-            if (left is decimal leftDecimal && right is decimal rightDecimal)
-            {
-                return leftDecimal == rightDecimal;
-            }
-
-            return leftFloat.Equals(rightFloat);
+            return TryGetComparableFloat(right, out var rightFloat) && leftFloat.Equals(rightFloat);
         }
 
         if (TryGetDateTime(left, out var leftDateTime))
@@ -139,7 +142,8 @@ internal static class TomlValueConverter
             return TryGetDateTime(right, out var rightDateTime) && leftDateTime.Equals(rightDateTime);
         }
 
-        return left.Equals(right);
+        // A local DateTime that is out of range in UTC is not a TOML value, and DateTime.Equals ignores the kind
+        return !TryGetDateTime(right, out _) && left.Equals(right);
     }
 
     public static int GetValueHashCode(object value)
@@ -149,7 +153,7 @@ internal static class TomlValueConverter
             return integer.GetHashCode();
         }
 
-        if (TryGetFloat(value, out var floatValue))
+        if (TryGetComparableFloat(value, out var floatValue))
         {
             return floatValue.GetHashCode();
         }
@@ -218,6 +222,28 @@ internal static class TomlValueConverter
         }
     }
 
+    // A TOML float is a double, so floats are compared by the double their TOML text reads back to. A cast gives another
+    // value: the float 0.1 is written 0.1, and (double)0.1f is 0.10000000149011612.
+    private static bool TryGetComparableFloat(object value, out double result)
+    {
+        Span<byte> buffer = stackalloc byte[64];
+        int written;
+        switch (value)
+        {
+            case float f:
+                f.TryFormat(buffer, out written, "R", CultureInfo.InvariantCulture);
+                break;
+            case decimal m:
+                m.TryFormat(buffer, out written, "G", CultureInfo.InvariantCulture);
+                break;
+            default:
+                return TryGetFloat(value, out result);
+        }
+
+        result = double.Parse(buffer[..written], NumberStyles.Float, CultureInfo.InvariantCulture);
+        return true;
+    }
+
     private static bool TryGetDateTime(object value, out TomlDateTime result)
     {
         switch (value)
@@ -226,8 +252,7 @@ internal static class TomlValueConverter
                 result = dateTime;
                 return true;
             case DateTime dateTime:
-                result = TomlFormatHelper.ToTomlDateTime(dateTime);
-                return true;
+                return TomlFormatHelper.TryToTomlDateTime(dateTime, TimeZoneInfo.Local, out result);
             case DateTimeOffset dateTimeOffset:
                 result = TomlFormatHelper.ToTomlDateTime(dateTimeOffset);
                 return true;

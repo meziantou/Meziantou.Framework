@@ -59,30 +59,35 @@ internal sealed class TomlDecimalFloatingPointConverter<T> : TomlConverter<T>
 
     public override void Write(TomlWriter writer, T value)
     {
-        if (T.IsNaN(value))
+        if (TryGetNonFinite(value, out var nonFinite))
         {
-            writer.WriteFloatValue(double.NaN);
-        }
-        else if (T.IsPositiveInfinity(value))
-        {
-            writer.WriteFloatValue(double.PositiveInfinity);
-        }
-        else if (T.IsNegativeInfinity(value))
-        {
-            writer.WriteFloatValue(double.NegativeInfinity);
+            writer.WriteFloatValue(nonFinite);
         }
         else
         {
-            // TOML parsers read floats as 64-bit floating-point numbers, so a literal that overflows a double cannot be read back.
-            // The digits beyond the precision of a double, and values too small for a double, are kept.
-            var text = value.ToString(format: null, CultureInfo.InvariantCulture);
-            if (OverflowsDouble(text))
-            {
-                throw new TomlException($"TOML floats are limited to the range of a 64-bit floating-point number. Value {text} cannot be written.");
-            }
-
-            writer.WriteFloatLiteral(text);
+            writer.WriteFloatLiteral(GetText(value));
         }
+    }
+
+    internal static bool TryGetNonFinite(T value, out double result)
+    {
+        result = T.IsPositiveInfinity(value) ? double.PositiveInfinity
+            : T.IsNegativeInfinity(value) ? double.NegativeInfinity
+            : double.NaN;
+        return !T.IsFinite(value);
+    }
+
+    internal static string GetText(T value)
+    {
+        // TOML parsers read floats as 64-bit floating-point numbers, so a literal that overflows a double cannot be read back.
+        // The digits beyond the precision of a double, and values too small for a double, are kept.
+        var text = value.ToString(format: null, CultureInfo.InvariantCulture);
+        if (OverflowsDouble(text))
+        {
+            throw new TomlException($"TOML floats are limited to the range of a 64-bit floating-point number. Value {text} cannot be written.");
+        }
+
+        return text;
     }
 }
 

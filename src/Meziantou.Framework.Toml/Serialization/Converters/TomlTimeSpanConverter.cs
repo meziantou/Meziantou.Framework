@@ -28,7 +28,9 @@ internal sealed class TomlTimeSpanConverter : TomlConverter<TimeSpan>
         throw reader.CreateException($"Expected {TomlTokenType.DateTime} token but was {reader.TokenType}.");
     }
 
-    public override void Write(TomlWriter writer, TimeSpan value)
+    public override void Write(TomlWriter writer, TimeSpan value) => writer.WriteDateTimeValue(ToTomlDateTime(value));
+
+    internal static TomlDateTime ToTomlDateTime(TimeSpan value)
     {
         if (value < TimeSpan.Zero || value >= TimeSpan.FromDays(1))
         {
@@ -50,7 +52,6 @@ internal sealed class TomlTimeSpanConverter : TomlConverter<TimeSpan>
             }
         }
 
-        var tomlTime = new TomlDateTime(new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Unspecified), TimeSpan.Zero), precision, TomlDateTimeKind.LocalTime);
-        writer.WriteDateTimeValue(tomlTime);
+        return new TomlDateTime(new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Unspecified), TimeSpan.Zero), precision, TomlDateTimeKind.LocalTime);
     }
 }

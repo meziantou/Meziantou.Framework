@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Meziantou.Framework.Toml.Helpers;
+using Meziantou.Framework.Toml.Text;
 
 namespace Meziantou.Framework.Toml.Nodes;
 
@@ -97,7 +98,7 @@ public abstract partial class TomlNode
     public abstract TomlNode DeepClone();
 
     /// <summary>Compares two nodes and their descendants.</summary>
-    /// <remarks>Tables are equal when they have the same keys with equal values, in any order. Numbers are compared by value, so <c>1</c> stored as an <see cref="int"/> equals <c>1</c> stored as a <see cref="long"/>.</remarks>
+    /// <remarks>Tables are equal when they have the same keys with equal values, in any order. Integers are compared by value, so <c>1</c> stored as an <see cref="int"/> equals <c>1</c> stored as a <see cref="long"/>. Floats are equal when their TOML texts read back to the same <see cref="double"/>, so <c>0.1</c> stored as a <see cref="float"/> or a <see cref="decimal"/> equals <c>0.1</c> stored as a <see cref="double"/>.</remarks>
     public static bool DeepEquals(TomlNode? node1, TomlNode? node2)
     {
         if (ReferenceEquals(node1, node2))
@@ -117,6 +118,7 @@ public abstract partial class TomlNode
     private protected abstract bool DeepEqualsCore(TomlNode other);
 
     /// <summary>Gets the path of the node from its root, such as <c>$.servers[0].name</c>.</summary>
+    /// <remarks>A key that is not a bare key is quoted and escaped like a TOML basic string, such as <c>$["a\\b"]</c>.</remarks>
     public string GetPath()
     {
         var segments = new List<string>();
@@ -127,7 +129,7 @@ public abstract partial class TomlNode
             {
                 case TomlTable table:
                     var key = table.GetKeyOf(node);
-                    segments.Add(TomlTextFormatter.IsBareKey(key) ? "." + key : "[\"" + key.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"]");
+                    segments.Add(TomlTextFormatter.IsBareKey(key) ? "." + key : "[\"" + key.EscapeForToml() + "\"]");
                     break;
                 case TomlArray array:
                     segments.Add("[" + array.IndexOf(node).ToString(System.Globalization.CultureInfo.InvariantCulture) + "]");
@@ -155,7 +157,7 @@ public abstract partial class TomlNode
     /// <param name="writer">The writer.</param>
     public abstract void WriteTo(Utf8TomlWriter writer);
 
-    /// <summary>Gets the TOML text of the node: a document for a table, and a value for the other nodes.</summary>
+    /// <summary>Gets the TOML text of the node: a document for a table, inline or not, and a value for the other nodes.</summary>
     /// <param name="options">The options of the writer.</param>
     public string ToTomlString(Utf8TomlWriterOptions options = default)
     {

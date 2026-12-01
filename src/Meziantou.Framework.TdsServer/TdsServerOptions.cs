@@ -84,8 +84,11 @@ public sealed class TdsServerOptions
         }
     }
 
-    /// <summary>Gets or sets the packet size used when writing TDS packets.</summary>
+    /// <summary>Gets or sets the largest packet size used when writing TDS packets.</summary>
     /// <remarks>
+    /// The login response announces the size of the packets to the client: the smaller of this value and the size the
+    /// client asks for, up to the limits of the protocol, 32767 bytes, and of TLS, 16383 bytes, or 16368 bytes with MARS.
+    /// The packets of the login are limited to 4096 bytes.
     /// Must be between <see cref="MinimumPacketSize"/> and <see cref="MaximumPacketSize"/>. The TDS packet
     /// header stores the packet length in 16 bits, so a larger value cannot be represented on the wire.
     /// </remarks>

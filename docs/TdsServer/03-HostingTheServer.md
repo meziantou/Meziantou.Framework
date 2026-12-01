@@ -146,7 +146,7 @@ builder.AddTdsServer(options =>
 {
     options.AddTcpListener(port: 1433, bindAddress: IPAddress.Any); // every IPv4 interface
     options.AddTcpListener(port: 1433, bindAddress: IPAddress.IPv6Any);
-    options.PacketSize = 8192; // size of the packets the server writes
+    options.PacketSize = 8192; // largest size of the packets
     options.MaxMessageSize = 64 * 1024 * 1024; // largest request a client can send
     options.TlsPfxPath = "certificates/server.pfx";
     options.TlsPfxPassword = builder.Configuration["Tds:CertificatePassword"];
@@ -158,7 +158,7 @@ builder.AddTdsServer(options =>
 
 | Option | Default | Description |
 | --- | --- | --- |
-| [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize) | 4096 | The size of the packets the server writes, from [MinimumPacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MinimumPacketSize) (512) to [MaximumPacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaximumPacketSize) (65535). |
+| [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize) | 4096 | The largest size of the packets the server writes, from [MinimumPacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MinimumPacketSize) (512) to [MaximumPacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaximumPacketSize) (65535). The client can ask for a smaller one: see [Packet size](#packet-size). |
 | [MaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaxMessageSize) | 16 MB ([DefaultMaxMessageSize](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultMaxMessageSize)) | The largest request a client can send, at least [MaximumPacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.MaximumPacketSize). |
 | [RequireEncryption](cref:Meziantou.Framework.Tds.TdsServerOptions.RequireEncryption) | `false` | Rejects the clients that do not encrypt. See [Encryption](09-Encryption.md). |
 | [TlsPfxPath](cref:Meziantou.Framework.Tds.TdsServerOptions.TlsPfxPath), [TlsPfxPassword](cref:Meziantou.Framework.Tds.TdsServerOptions.TlsPfxPassword) | none | The TLS certificate, as a PFX file. |
@@ -182,6 +182,19 @@ which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports 
 
 The TLS certificate is loaded when the server starts ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) or [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync)): a missing file or an invalid
 combination of options throws there, not on the first connection.
+
+### Packet size
+
+A client asks for a packet size when it logs in, and the login response announces the size that both sides use from then
+on: the smaller of the size the client asks for and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize). `SqlConnection.PacketSize` reports it.
+
+- `SqlClient` asks for 8000 bytes, unless the connection string sets `Packet Size`. To use larger packets, set both
+  `Packet Size` and [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize).
+- A client that asks for 0 leaves the choice to the server.
+- A packet has at least 512 bytes, even when the client asks for less.
+- TDS limits the announced size to 32767 bytes, so a larger [PacketSize](cref:Meziantou.Framework.Tds.TdsServerOptions.PacketSize) has the same effect as 32767.
+- When TLS encrypts the whole session, the limit is 16383 bytes, or 16368 bytes with MARS, as for SQL Server.
+- The packets of the login itself have at most 4096 bytes.
 
 ## Connection lifetime
 

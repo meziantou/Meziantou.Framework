@@ -41,10 +41,11 @@ internal sealed class RawTdsConnection : IDisposable
     }
 
     /// <summary>Creates a LOGIN7 payload with empty variable-length fields, and with the SSPI data when one is given.</summary>
-    public static byte[] CreateLogin7(byte[]? sspi = null)
+    public static byte[] CreateLogin7(byte[]? sspi = null, uint packetSize = 0)
     {
         var payload = new byte[94 + (sspi?.Length ?? 0)];
         BinaryPrimitives.WriteUInt32LittleEndian(payload, (uint)payload.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(8), packetSize);
         if (sspi is not null)
         {
             payload[25] = 0x80; // OptionFlags2: fIntSecurity

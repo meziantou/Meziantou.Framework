@@ -21,7 +21,7 @@ public static class Examples
         {
             options.AddTcpListener(port: 1433, bindAddress: IPAddress.Any); // every IPv4 interface
             options.AddTcpListener(port: 1433, bindAddress: IPAddress.IPv6Any);
-            options.PacketSize = 8192; // size of the packets the server writes
+            options.PacketSize = 8192; // largest size of the packets
             options.MaxMessageSize = 64 * 1024 * 1024; // largest request a client can send
             options.TlsPfxPath = "certificates/server.pfx";
             options.TlsPfxPassword = builder.Configuration["Tds:CertificatePassword"];

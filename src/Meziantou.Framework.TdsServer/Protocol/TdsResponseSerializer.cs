@@ -34,6 +34,10 @@ internal static class TdsResponseSerializer
     private const ushort CurCmdNone = 0x00;
     private const ushort CurCmdSelect = 0xC1;
 
+    // ENVCHANGE type of the packet size, and the value it replaces: the default packet size (MS-TDS 2.2.7.9)
+    private const byte EnvChangePacketSize = 4;
+    private const string DefaultPacketSize = "4096";
+
     // ENVCHANGE types of the transaction manager (MS-TDS 2.2.7.9).
     private const byte EnvChangeBeginTransaction = 8;
     private const byte EnvChangeCommitTransaction = 9;
@@ -46,7 +50,7 @@ internal static class TdsResponseSerializer
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
-    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion)
+    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize)
     {
         ArgumentNullException.ThrowIfNull(authenticationResult);
 
@@ -60,6 +64,7 @@ internal static class TdsResponseSerializer
         }
 
         WriteCollationEnvironmentChangeToken(writer, DefaultCollation);
+        WriteEnvironmentChangeToken(writer, EnvChangePacketSize, packetSize.ToString(CultureInfo.InvariantCulture), oldValue: DefaultPacketSize);
         WriteDoneToken(writer, status: DoneFinal, rowCount: 0);
         writer.Flush();
         return stream.ToArray();

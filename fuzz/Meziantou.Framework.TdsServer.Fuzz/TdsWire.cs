@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
@@ -72,12 +73,12 @@ internal static class TdsWire
     }
 
     /// <summary>A LOGIN7 payload: the 94-byte fixed part, then the variable-length fields it points to.</summary>
-    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null)
+    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096)
     {
         var fixedPart = new byte[94];
         var data = new List<byte>();
         BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(4), 0x74000004); // TDS 7.4
-        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(8), 4096); // packet size
+        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(8), packetSize);
         AddString(40, userName, obfuscate: false);
         AddString(44, password, obfuscate: true);
         AddString(48, applicationName, obfuscate: false);
@@ -396,7 +397,15 @@ internal static class TdsWire
 
                 case 0xE3:
                     // ENVCHANGE
-                    _ = reader.ReadBytes(reader.ReadUInt16());
+                    var environmentChange = new Reader(reader.ReadBytes(reader.ReadUInt16()));
+                    if (environmentChange.ReadByte() is 4)
+                    {
+                        FuzzAssert.True(result.PacketSize is null, "The packet size must be announced once");
+                        result.PacketSize = int.Parse(environmentChange.ReadUtf16(environmentChange.ReadByte() * 2), NumberStyles.None, CultureInfo.InvariantCulture);
+                        FuzzAssert.Equal("4096", environmentChange.ReadUtf16(environmentChange.ReadByte() * 2), "The old value must be the default packet size");
+                        FuzzAssert.True(environmentChange.IsEmpty, "The ENVCHANGE token is longer than its fields");
+                    }
+
                     break;
 
                 case 0x81:
@@ -771,6 +780,9 @@ internal static class TdsWire
         public List<ushort> DoneStatuses { get; } = [];
 
         public (string ProgramName, Version Version)? LoginAck { get; set; }
+
+        /// <summary>The packet size that the login response announces.</summary>
+        public int? PacketSize { get; set; }
     }
 
     public sealed class DecodedResultSet

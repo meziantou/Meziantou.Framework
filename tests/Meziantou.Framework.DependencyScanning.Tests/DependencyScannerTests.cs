@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Enumeration;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Meziantou.Framework.DependencyScanning.Internals;
@@ -1147,6 +1148,323 @@ public sealed class DependencyScannerTests
         Assert.Equal(expectedValid, document is not null);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task XmlUtilities_Load_CanceledToken_Throws(bool readsSynchronously)
+    {
+        using Stream stream = readsSynchronously ? new MemoryStream("<a />"u8.ToArray()) : new AsynchronousMemoryStream("<a />"u8.ToArray());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => XmlUtilities.TryLoadDocumentWithoutClosingStream(stream, new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void XmlUtilities_CreateXPath_OnlyCountsElements()
+    {
+        var document = XDocument.Parse("<!-- a --><root>text<a /><!-- b --><b>text<c /></b><?pi?><d /></root><!-- c -->");
+        var paths = document.Descendants().Select(XmlUtilities.CreateXPath);
+        Assert.Equal(["/*[1]", "/*[1]/*[1]", "/*[1]/*[2]", "/*[1]/*[2]/*[1]", "/*[1]/*[3]"], paths);
+    }
+
+    [Fact]
+    public async Task ScanDirectory_ManyDirectories_FindsTheFilesOfEveryDirectory()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var expected = new List<string>();
+        var current = directory.FullPath;
+        for (var depth = 0; depth < 20; depth++)
+        {
+            current /= "d" + depth.ToStringInvariant();
+            for (var i = 0; i < 10; i++)
+            {
+                var path = current / i.ToStringInvariant() / "file.txt";
+                Directory.CreateDirectory(path.Parent);
+                await File.WriteAllTextAsync(path, "value", XunitCancellationToken);
+                expected.Add(path);
+            }
+        }
+
+        expected.Sort(StringComparer.Ordinal);
+        foreach (var degreeOfParallelism in (int[])[1, 2, 16])
+        {
+            // The scanner is part of the library, so the directories are enumerated by several tasks
+            var options = new ScannerOptions
+            {
+                DegreeOfParallelism = degreeOfParallelism,
+                Scanners = [new RegexScanner { Regex = new Regex("(?<name>value)", RegexOptions.ExplicitCapture, TimeSpan.FromMinutes(1)), DependencyType = DependencyType.Unknown, FilePatterns = new GlobCollection(Glob.Parse("d0/**/*.txt", GlobDialect.Standard)) }],
+            };
+            var dependencies = await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options, XunitCancellationToken);
+            Assert.Equal(expected, dependencies.Select(dependency => dependency.NameLocation!.FilePath).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task ScanDirectory_CustomScanner_FilesAreFilteredByOneTaskAtATime()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        for (var i = 0; i < 50; i++)
+        {
+            await File.WriteAllTextAsync(directory.CreateEmptyFile($"{i.ToStringInvariant()}/file.txt"), "", XunitCancellationToken);
+        }
+
+        var scanner = new NonConcurrentFilterScanner();
+        await DependencyScanner.ScanDirectoryAsync(directory.FullPath, new ScannerOptions { Scanners = [scanner] }, XunitCancellationToken);
+        Assert.Equal(50, scanner.CallCount);
+        Assert.False(scanner.WasCalledConcurrently);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(16, false)]
+    [InlineData(16, true)]
+    public async Task ScanDirectory_ExcludeGitIgnoredFiles(int degreeOfParallelism, bool usePredicates)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        string[] included =
+        [
+            "outside.txt",
+            "repo/.dot/a.txt",
+            "repo/a.txt",
+            "repo/docs/deep/a/b/a.txt",
+            "repo/src/App/a.txt",
+            "repo/src/keep.ignored.txt",
+            "repo/submodule/bin/a.txt",
+            "repo/submodule/excluded.txt",
+        ];
+        string[] excluded =
+        [
+            "repo/.git/hooks/a.txt",
+            "repo/a.ignored.txt",
+            "repo/bin/a.txt",
+            "repo/bin/reincluded.txt",
+            "repo/excluded.txt",
+            "repo/local-only.txt",
+            "repo/src/App/a.ignored.txt",
+            "repo/src/App/bin/a.txt",
+            "repo/src/excluded.txt",
+            "repo/submodule/.git/a.txt",
+            "repo/submodule/sub.txt",
+            "repo/worktrees/wt/a.txt",
+        ];
+        foreach (var file in included.Concat(excluded))
+        {
+            await WriteFile(file, "value");
+        }
+
+        await WriteFile("repo/.gitignore", "*.ignored.txt\nbin/\n/local-only.txt\n");
+        await WriteFile("repo/bin/.gitignore", "!*\n");
+        await WriteFile("repo/src/.gitignore", "!keep.ignored.txt\n");
+        await WriteFile("repo/.git/info/exclude", "excluded.txt\nworktrees/\n");
+        await WriteFile("repo/worktrees/wt/.git", "gitdir: ../../.git/worktrees/wt\n");
+        await WriteFile("repo/submodule/.gitignore", "sub.txt\n");
+
+        Assert.Equal(included.Order(StringComparer.Ordinal), await Scan("", excludeGitIgnoredFiles: true));
+        Assert.Equal(included.Concat(excluded).Order(StringComparer.Ordinal), (await Scan("", excludeGitIgnoredFiles: false)).Order(StringComparer.Ordinal));
+
+        // The rules of the parent directories apply, whatever the way the directory is written
+        Assert.Equal(["repo/src/App/a.txt", "repo/src/keep.ignored.txt"], await Scan("repo/src", excludeGitIgnoredFiles: true));
+        Assert.Equal(["repo/src/App/a.txt", "repo/src/keep.ignored.txt"], await Scan("repo/src/", excludeGitIgnoredFiles: true));
+
+        // The directory that is scanned is never excluded itself
+        Assert.Equal(["repo/bin/a.txt", "repo/bin/reincluded.txt"], await Scan("repo/bin", excludeGitIgnoredFiles: true));
+        Assert.Equal(["repo/worktrees/wt/a.txt"], await Scan("repo/worktrees/wt", excludeGitIgnoredFiles: true));
+
+        // A list of files is not filtered
+        var listOptions = CreateOptions(excludeGitIgnoredFiles: true, usePredicates: false);
+        Assert.Single(await DependencyScanner.ScanFilesAsync(directory.FullPath, [directory.GetFullPath("repo/bin/a.txt")], listOptions, XunitCancellationToken));
+
+        async Task WriteFile(string path, string content)
+        {
+            var fullPath = directory.GetFullPath(path);
+            Directory.CreateDirectory(fullPath.Parent);
+            await File.WriteAllTextAsync(fullPath, content, XunitCancellationToken);
+        }
+
+        ScannerOptions CreateOptions(bool excludeGitIgnoredFiles, bool usePredicates)
+        {
+            return new ScannerOptions
+            {
+                DegreeOfParallelism = degreeOfParallelism,
+                ExcludeGitIgnoredFiles = excludeGitIgnoredFiles,
+                ShouldScanFilePredicate = usePredicates ? (ref FileSystemEntry entry) => entry.FileName.EndsWith(".txt", StringComparison.Ordinal) : null,
+                ShouldRecursePredicate = usePredicates ? (ref FileSystemEntry entry) => true : null,
+                Scanners = [new RegexScanner { Regex = new Regex("(?<name>value)", RegexOptions.ExplicitCapture, TimeSpan.FromMinutes(1)), DependencyType = DependencyType.Unknown }],
+            };
+        }
+
+        async Task<string[]> Scan(string path, bool excludeGitIgnoredFiles)
+        {
+            var dependencies = await DependencyScanner.ScanDirectoryAsync(Path.Join(directory.FullPath, path), CreateOptions(excludeGitIgnoredFiles, usePredicates), XunitCancellationToken);
+            return [.. dependencies.Select(dependency => Path.GetRelativePath(directory.FullPath, dependency.NameLocation!.FilePath).Replace('\\', '/')).Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [Fact]
+    public async Task ScanDirectory_ExcludeGitIgnoredFiles_FilterFailureOfAnIgnoredFileIsNotReported()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        Directory.CreateDirectory(directory.GetFullPath(".git"));
+        await File.WriteAllTextAsync(directory.GetFullPath(".gitignore"), ".gitignore\nignored.txt\n", XunitCancellationToken);
+        await File.WriteAllTextAsync(directory.GetFullPath("ignored.txt"), "", XunitCancellationToken);
+        await File.WriteAllTextAsync(directory.GetFullPath("a.txt"), "", XunitCancellationToken);
+
+        var failures = new ConcurrentQueue<string>();
+        var options = new ScannerOptions { ExcludeGitIgnoredFiles = true, Scanners = [new ShouldScanThrowScanner()], OnFileScanFailed = (path, _) => failures.Enqueue(Path.GetFileName(path)) };
+        await DependencyScanner.ScanDirectoryAsync(directory.FullPath, options, XunitCancellationToken);
+        Assert.Equal(["a.txt"], failures.ToArray());
+    }
+
+    [Fact]
+    public async Task ScanDirectory_ExcludeGitIgnoredFiles_CustomFileSystem_Throws()
+    {
+        var options = new ScannerOptions { ExcludeGitIgnoredFiles = true, FileSystem = new InMemoryFileSystem() };
+        await Assert.ThrowsAsync<NotSupportedException>(() => DependencyScanner.ScanDirectoryAsync("/repo", options, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task ScanDirectory_ParallelEnumeration_CanceledByCallback()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        for (var i = 0; i < 50; i++)
+        {
+            await File.WriteAllTextAsync(directory.CreateEmptyFile($"{i.ToStringInvariant()}/global.json"), """{ "sdk": { "version": "1.0.0" } }""", XunitCancellationToken);
+        }
+
+        using var cancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DependencyScanner.ScanDirectoryAsync(directory.FullPath, new ScannerOptions(), _ =>
+        {
+            cancellationTokenSource.Cancel();
+            cancellationTokenSource.Token.ThrowIfCancellationRequested();
+        }, cancellationTokenSource.Token).WaitAsync(TimeSpan.FromMinutes(1), XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    [InlineData(20_000)]
+    public async Task ScannedFileStream_ReadsLikeAMemoryStream(int length)
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var content = new byte[length];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)(i * 31 >> 3);
+        }
+
+        var path = directory.GetFullPath("file.bin");
+        await File.WriteAllBytesAsync(path, content, XunitCancellationToken);
+
+        using var stream = ScannedFileStream.Open(path);
+        Assert.IsType<ScannedFileStream>(stream);
+        Assert.Equal(length, stream.Length);
+        foreach (var bufferSize in (int[])[1, 7, 1024, 4096, 5000, 30_000])
+        {
+            foreach (var start in (int[])[0, length / 2, length, length + 10])
+            {
+                stream.Seek(start, SeekOrigin.Begin);
+                using var actual = new MemoryStream();
+                var buffer = new byte[bufferSize];
+                while (true)
+                {
+                    var task = stream.ReadAsync(buffer, XunitCancellationToken);
+                    Assert.True(task.IsCompleted);
+                    var read = await task;
+                    if (read is 0)
+                        break;
+
+                    actual.Write(buffer, 0, read);
+                }
+
+                Assert.Equal(Math.Max(start, length), stream.Position);
+                Assert.Equal(content.AsSpan(Math.Min(start, length)).ToArray(), actual.ToArray());
+            }
+        }
+
+        // A seek inside and outside of the buffered part
+        for (var i = 0; i < 200 && length > 0; i++)
+        {
+            var position = i * 7919 % length;
+            stream.Position = position;
+            Assert.Equal((int)content[position], stream.ReadByte());
+        }
+    }
+
+    [Fact]
+    public async Task ScannedFileStream_InvalidOperations()
+    {
+        await using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateEmptyFile("file.txt");
+
+        Assert.Throws<FileNotFoundException>(() => ScannedFileStream.Open(directory.GetFullPath("missing.txt")));
+
+        var stream = ScannedFileStream.Open(path);
+        Assert.True(stream.CanRead);
+        Assert.True(stream.CanSeek);
+        Assert.False(stream.CanWrite);
+        Assert.Throws<IOException>(() => stream.Seek(-1, SeekOrigin.Begin));
+        Assert.Throws<ArgumentOutOfRangeException>(() => stream.Position = -1);
+        Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await stream.ReadAsync(new byte[1], new CancellationToken(canceled: true)));
+
+        await stream.DisposeAsync();
+        await stream.DisposeAsync();
+        Assert.False(stream.CanRead);
+        Assert.Throws<ObjectDisposedException>(() => stream.ReadByte());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("//")]
+    [InlineData("/*")]
+    [InlineData("/**")]
+    [InlineData("/*/")]
+    [InlineData("/**/")]
+    [InlineData("/**/ ")]
+    [InlineData("/* a\n*/\n")]
+    [InlineData("// a\n")]
+    [InlineData("// a\r")]
+    [InlineData("\n\r \t\v\f")]
+    [InlineData("using System;\n")]
+    [InlineData("/ a\n")]
+    [InlineData("[assembly: A]\n")]
+    [InlineData("#nullable enable\n")]
+    [InlineData("#if A\n")]
+    [InlineData("#!/usr/bin/dotnet\n")]
+    [InlineData("\u00A0")]
+    [InlineData("\u2003")]
+    [InlineData("\u0085")]
+    [InlineData("\u001F")]
+    [InlineData("\0")]
+    [InlineData("\u00E9\n")]
+    public async Task DotNetFileBasedApp_FirstBytesCheck_AgreesWithTheScan(string prefix)
+    {
+        Encoding[] encodings = [new UTF8Encoding(false), new UTF8Encoding(true), new UnicodeEncoding(false, true), new UnicodeEncoding(true, true), new UTF32Encoding(false, true), new UTF32Encoding(true, true)];
+        string[] separators = ["", "\n", new string(' ', 1500), "//" + new string('a', 1500) + "\n", "/*" + new string('a', 1500) + "*/", "/*" + new string('a', 1500) + "*/\n"];
+        foreach (var encoding in encodings)
+        {
+            foreach (var separator in separators)
+            {
+                byte[] content = [.. encoding.GetPreamble(), .. encoding.GetBytes(prefix + separator + "#:package A@1.0.0\n")];
+                using var synchronousStream = new MemoryStream(content);
+                using var asynchronousStream = new AsynchronousMemoryStream(content);
+                var actual = await Scan(synchronousStream);
+                var expected = await Scan(asynchronousStream);
+                Assert.Equal(expected, actual);
+            }
+        }
+
+        static async Task<string[]> Scan(Stream stream)
+        {
+            var options = new ScannerOptions { FileSystem = new SingleStreamFileSystem(stream), Scanners = [new DotNetFileBasedAppDependencyScanner()] };
+            var dependencies = await DependencyScanner.ScanFileAsync("/repo", "/repo/app.cs", options, XunitCancellationToken);
+            return [.. dependencies.Select(dependency => $"{dependency.Name} {dependency.NameLocation} {dependency.Version} {dependency.VersionLocation}")];
+        }
+    }
+
     [Fact]
     public async Task XmlUtilities_Load_RejectsDocumentsLargerThanTheLimit()
     {
@@ -1699,6 +2017,34 @@ public sealed class DependencyScannerTests
             }
 
             return read;
+        }
+    }
+
+    /// <summary>A stream that is not known to read synchronously, so the scanners do not take the paths that require it.</summary>
+    private sealed class AsynchronousMemoryStream(byte[] content) : MemoryStream(content);
+
+    private sealed class NonConcurrentFilterScanner : DependencyScanner
+    {
+        private int _activeCalls;
+
+        public int CallCount { get; private set; }
+        public bool WasCalledConcurrently { get; private set; }
+
+        protected internal override IReadOnlyCollection<DependencyType> SupportedDependencyTypes { get; } = [DependencyType.Unknown];
+
+        public override ValueTask ScanAsync(ScanFileContext context) => ValueTask.CompletedTask;
+
+        protected override bool ShouldScanFileCore(CandidateFileContext file)
+        {
+            if (Interlocked.Increment(ref _activeCalls) > 1)
+            {
+                WasCalledConcurrently = true;
+            }
+
+            CallCount++;
+            Thread.Sleep(1);
+            Interlocked.Decrement(ref _activeCalls);
+            return false;
         }
     }
 

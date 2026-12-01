@@ -33,6 +33,8 @@ public static partial class TdsServerFuzzTargets
 
     private static readonly int[] PacketSizes = [512, 513, 1000, 4096, 8000, 32768, ushort.MaxValue];
 
+    private static readonly uint[] ClientPacketSizes = [0, 4096, 8000, 1, 512, 32767, uint.MaxValue];
+
     private static readonly string[] SqlTokens =
     [
         "SELECT ", " FROM ", " WHERE ", " AND ", " OR ", " NOT ", " IN ", " IS NULL", " IS NOT NULL", " LIKE ", " BETWEEN ", " EXISTS ", " AS ", " ON ", " JOIN ", " INNER JOIN ", " LEFT JOIN ", " RIGHT JOIN ", " FULL JOIN ", " CROSS APPLY ",
@@ -109,6 +111,7 @@ public static partial class TdsServerFuzzTargets
         new("tds-like-pattern", LikePattern) { Seeds = GetLikePatternSeeds, Dictionary = LikePatternTokens },
         new("tds-query-engine-rpc", QueryEngineRpc) { Seeds = GetQueryEngineRpcSeeds, Dictionary = [.. MessageTokens, .. QueryEngineRpcTokens] },
         new("tds-response-serializer", ResponseSerializer) { Seeds = GetResponseSerializerSeeds },
+        new("tds-streamed-response", StreamedResponse) { Seeds = GetStreamedResponseSeeds },
     ];
 
     /// <summary>The input is everything the client sends on the connection.</summary>
@@ -131,13 +134,14 @@ public static partial class TdsServerFuzzTargets
         }
 
         CheckLogs(logger);
-        _ = CheckResponses(output.ToArray(), options.PacketSize);
+        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
     }
 
     /// <summary>
     /// The harness logs in, then the input is a sequence of messages the harness frames correctly: a byte for the type
     /// and the packet split, two bytes for the length, then the payload. So mutations reach the request parsers instead
-    /// of breaking the framing. The first byte selects the packet size and the version of the server.
+    /// of breaking the framing. The first byte selects the packet sizes of the server and of the client, and the version of
+    /// the server.
     /// </summary>
     private static void Messages(ReadOnlySpan<byte> data)
     {
@@ -150,7 +154,8 @@ public static partial class TdsServerFuzzTargets
         };
         var input = new List<byte>();
         TdsWire.WriteMessage(input, TdsWire.PreLogin, TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
-        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master"));
+        var clientPacketSize = FuzzInput.Pick(ClientPacketSizes, (byte)(optionsByte / PacketSizes.Length));
+        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master", packetSize: clientPacketSize));
 
         var expectedResponses = new List<byte>();
         while (!data.IsEmpty)
@@ -185,11 +190,13 @@ public static partial class TdsServerFuzzTargets
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
         RunConnection(options, logger, [.. input], output);
         CheckLogs(logger);
-        var responses = CheckResponses(output.ToArray(), options.PacketSize);
+        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
         FuzzAssert.Equal(TdsWire.PreLogin, responses[0].Type, "The first response must answer PRELOGIN");
         FuzzAssert.False(IsError(responses[1].Payload), "The login must succeed");
-        var loginAck = TdsWire.ReadTabularResult(responses[1].Payload).LoginAck;
+        var loginResponse = TdsWire.ReadTabularResult(responses[1].Payload);
+        CheckNegotiatedPacketSize(loginResponse.PacketSize, options.PacketSize, clientPacketSize);
+        var loginAck = loginResponse.LoginAck;
         FuzzAssert.True(loginAck is not null, "The login response must contain a LOGINACK token");
         FuzzAssert.Equal(options.ProgramName, loginAck.Value.ProgramName, "The LOGINACK token must contain the program name");
         FuzzAssert.Equal(options.ServerVersion, loginAck.Value.Version, "The LOGINACK token must contain the server version");
@@ -319,11 +326,37 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(value is null || (value.Length > 0 && value.Length <= ushort.MaxValue), $"Invalid login field length: {FuzzAssert.Format(value)}");
         }
 
+        FuzzAssert.Equal(BinaryPrimitives.ReadUInt32LittleEndian(data[8..]), login.PacketSize, "The packet size must be the one of the payload");
+        foreach (var serverPacketSize in PacketSizes)
+        {
+            // TLS and MARS only lower the limit
+            var packetSize = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: false, usesMars: false);
+            var packetSizeOverTls = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: true, usesMars: false);
+            var packetSizeOverTlsWithMars = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: true, usesMars: true);
+            CheckNegotiatedPacketSize(packetSize, serverPacketSize, login.PacketSize);
+            FuzzAssert.Equal(packetSize, TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: false, usesMars: true), "MARS does not change the packet size without TLS");
+            FuzzAssert.Equal(Math.Min(packetSize, 16383), packetSizeOverTls, "A packet must fit in a TLS record");
+            FuzzAssert.Equal(Math.Min(packetSize, 16368), packetSizeOverTlsWithMars, "A packet and its SMP header must fit in a TLS record");
+        }
+
         FuzzAssert.True(login.Sspi.Length <= data.Length, "The SSPI blob is longer than the payload");
         if (login.AuthenticationToken is { } token)
         {
             FuzzAssert.True(Convert.FromBase64String(token).AsSpan().SequenceEqual(login.Sspi), "The authentication token must be the SSPI blob");
         }
+    }
+
+    /// <summary>Checks the packet size of a connection without TLS.</summary>
+    private static void CheckNegotiatedPacketSize(int? packetSize, int serverPacketSize, uint clientPacketSize)
+    {
+        // A client accepts the sizes from 512 to 32767 only
+        var expected = Math.Min(serverPacketSize, 32767);
+        if (clientPacketSize is not 0 && clientPacketSize < expected)
+        {
+            expected = Math.Max((int)clientPacketSize, 512);
+        }
+
+        FuzzAssert.Equal(expected, packetSize, "The packet size must be the smaller of those of the server and of the client");
     }
 
     private static void PreLogin(ReadOnlySpan<byte> data)
@@ -536,6 +569,25 @@ public static partial class TdsServerFuzzTargets
     /// </summary>
     private static void ResponseSerializer(ReadOnlySpan<byte> data)
     {
+        var (payloadSizePerPacket, result) = ReadResult(ref data);
+        byte[] response;
+        try
+        {
+            response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket);
+        }
+        catch (OverflowException) when (result.ResultSets.Any(HasDecimalOverflow))
+        {
+            // A decimal column has a single scale: the values whose magnitude does not fit in decimal(38, scale) once
+            // rescaled to the largest scale of the column cannot be sent
+            return;
+        }
+
+        FuzzAssert.False(result.ResultSets.Any(HasDecimalOverflow), "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+        CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket));
+    }
+
+    private static (int PayloadSizePerPacket, TdsQueryResult Result) ReadResult(ref ReadOnlySpan<byte> data)
+    {
         var payloadSizePerPacket = FuzzInput.Pick(PacketSizes, FuzzInput.ReadByte(ref data)) - 8;
         var result = new TdsQueryResult();
         var resultSetCount = (FuzzInput.ReadByte(ref data) % 3) + 1;
@@ -564,20 +616,177 @@ public static partial class TdsServerFuzzTargets
             result.ResultSets.Add(resultSet);
         }
 
-        byte[] response;
+        return (payloadSizePerPacket, result);
+    }
+
+    /// <summary>
+    /// The first bytes select how the response is interrupted, where, and after which rows a packet that is not full is
+    /// sent. The rest describes a result, as for the serializer, whose rows are streamed: a client must read the rows
+    /// sent before the interruption, then the acknowledgment of its attention or the error.
+    /// </summary>
+    private static void StreamedResponse(ReadOnlySpan<byte> data)
+    {
+        var interruptionByte = FuzzInput.ReadByte(ref data);
+        var interruption = (StreamInterruption)(interruptionByte % 4);
+        var interruptedRow = FuzzInput.ReadByte(ref data) % 16;
+        var sendMask = FuzzInput.ReadByte(ref data);
+        var maxLengthMask = FuzzInput.ReadByte(ref data);
+        var (payloadSizePerPacket, source) = ReadResult(ref data);
+        if (source.ResultSets.Count == 0)
+            return;
+
+        var interruptedResultSet = (interruptionByte >> 2) % source.ResultSets.Count;
+        var logger = new RecordingLogger();
+        using var output = new MemoryStream();
+        using var cancellationTokenSource = new CancellationTokenSource();
+        var response = new TdsResponseWriter(new TdsPacketWriter(output, payloadSizePerPacket + 8), CancellationToken.None);
+        var expected = new TdsQueryResult();
+        var isOutputEmpty = false;
+        var result = new TdsQueryResult();
+        result.InfoMessages.Add("message");
+        expected.InfoMessages.Add("message");
+        for (var i = 0; i < source.ResultSets.Count; i++)
+        {
+            var resultSet = new TdsResultSet { StreamedRows = ReadRowsAsync(i) };
+            for (var column = 0; column < source.ResultSets[i].Columns.Count; column++)
+            {
+                resultSet.Columns.Add(CreateStreamedColumn(source.ResultSets[i], column, declareMaxLength: (maxLengthMask & (1 << column)) != 0));
+            }
+
+            result.ResultSets.Add(resultSet);
+        }
+
+        var hasOverflow = source.ResultSets.Any(HasDecimalOverflow);
         try
         {
-            response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket);
+            TdsStreamedResponse.WriteAsync(response, result, isRpc: (interruptionByte & 0x80) != 0, logger, cancellationTokenSource.Token).GetAwaiter().GetResult();
+            FuzzAssert.False(cancellationTokenSource.IsCancellationRequested, "A response interrupted by an attention must not complete");
         }
-        catch (OverflowException) when (result.ResultSets.Any(HasDecimalOverflow))
+        catch (OperationCanceledException) when (cancellationTokenSource.IsCancellationRequested)
         {
-            // A decimal column has a single scale: the values whose magnitude does not fit in decimal(38, scale) once
-            // rescaled to the largest scale of the column cannot be sent
+        }
+
+        // A chunk of a PLP value ends with its packet, whose length is only known when every packet but the last one is full
+        var messages = CheckResponses(output.ToArray(), payloadSizePerPacket + 8, checkChunks: sendMask == 0);
+        FuzzAssert.Equal(1, messages.Count, "The response must be one message");
+        var message = messages[0].Payload;
+        var decoded = TdsWire.ReadTabularResult(message);
+        var isInterrupted = expected.ResultSets.Count - 1 == interruptedResultSet && interruption is not StreamInterruption.None && expected.ResultSets[interruptedResultSet].Rows.Count == interruptedRow;
+        if (cancellationTokenSource.IsCancellationRequested)
+        {
+            FuzzAssert.Equal((ushort)0x0020, decoded.DoneStatuses[^1], "An ATTENTION must be acknowledged with DONE_ATTN");
+            FuzzAssert.Equal(0, decoded.Errors.Count, "An attention is not an error");
+            if (isOutputEmpty)
+            {
+                FuzzAssert.Equal(13, message.Length, "The tokens that were not sent must be dropped");
+                return;
+            }
+
+            CheckDecodedResult(expected, decoded);
             return;
         }
 
-        FuzzAssert.False(result.ResultSets.Any(HasDecimalOverflow), "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
-        CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket));
+        if (decoded.Errors.Count == 0)
+        {
+            FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
+            FuzzAssert.False(isInterrupted, "The error of the rows must be sent");
+            FuzzAssert.Equal(source.ResultSets.Count, expected.ResultSets.Count, "Every result set must be enumerated");
+            CheckDecodedResult(expected, decoded);
+            return;
+        }
+
+        FuzzAssert.Equal(1, decoded.Errors.Count, "Only one error must interrupt the response");
+        var error = decoded.Errors[0].Number;
+        FuzzAssert.Equal((ushort)0x0002, decoded.DoneStatuses[^1], "An error must end the response with DONE_ERROR");
+        if (error == 50005)
+        {
+            // The row that cannot be sent was enumerated, but a client does not see any part of it
+            FuzzAssert.True(hasOverflow, "The rows must be serialized");
+            expected.ResultSets[^1].Rows.RemoveAt(expected.ResultSets[^1].Rows.Count - 1);
+        }
+        else
+        {
+            FuzzAssert.True(isInterrupted, "The rows must not fail");
+            FuzzAssert.Equal(interruption is StreamInterruption.Throws ? 50002u : 208u, error, "The error must be the one of the rows");
+        }
+
+        CheckDecodedResult(expected, decoded);
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync(int resultSetIndex)
+        {
+            var sourceResultSet = source.ResultSets[resultSetIndex];
+            var expectedResultSet = new TdsResultSet();
+            for (var i = 0; i < sourceResultSet.Columns.Count; i++)
+            {
+                expectedResultSet.Columns.Add(result.ResultSets[resultSetIndex].Columns[i]);
+            }
+
+            expected.ResultSets.Add(expectedResultSet);
+            for (var i = 0; i <= sourceResultSet.Rows.Count; i++)
+            {
+                if (interruption is not StreamInterruption.None && resultSetIndex == interruptedResultSet && i == interruptedRow)
+                {
+                    switch (interruption)
+                    {
+                        case StreamInterruption.Attention:
+                            isOutputEmpty = output.Length == 0;
+                            await cancellationTokenSource.CancelAsync().ConfigureAwait(false);
+                            await response.EndWithAttentionAsync().ConfigureAwait(false);
+                            break;
+
+                        case StreamInterruption.Throws:
+                            throw new InvalidOperationException("The rows failed");
+
+                        default:
+                            result.Error = new TdsQueryError { Number = 208, Message = "The rows failed" };
+                            yield break;
+                    }
+                }
+
+                if (i == sourceResultSet.Rows.Count)
+                    break;
+
+                if (!cancellationTokenSource.IsCancellationRequested)
+                {
+                    expectedResultSet.Rows.Add(sourceResultSet.Rows[i]);
+                    if ((sendMask & (1 << (i % 8))) != 0)
+                    {
+                        await response.SendAsync().ConfigureAwait(false);
+                    }
+                }
+
+                yield return sourceResultSet.Rows[i];
+            }
+        }
+    }
+
+    /// <summary>Creates a column with the size of its values, which the server cannot compute when the rows are streamed.</summary>
+    private static TdsColumn CreateStreamedColumn(TdsResultSet resultSet, int index, bool declareMaxLength)
+    {
+        var column = resultSet.Columns[index];
+        var length = declareMaxLength ? resultSet.Rows.Select(row => GetLength(column.ColumnType, row[index])).DefaultIfEmpty(0).Max() : 0;
+        var isLengthValid = length >= 1 && length <= (column.ColumnType is TdsColumnType.Binary ? 8000 : 4000);
+        return new TdsColumn(column.Name, column.ColumnType, column.IsNullable)
+        {
+            Scale = column.ColumnType is TdsColumnType.Decimal ? GetDecimalScale(resultSet, index) : null,
+            MaxLength = isLengthValid ? length : null,
+        };
+
+        static int GetLength(TdsColumnType columnType, object? value) => (columnType, value) switch
+        {
+            (_, null) => 0,
+            (TdsColumnType.Binary, byte[] bytes) => bytes.Length,
+            (TdsColumnType.Binary, _) => Encoding.UTF8.GetByteCount(value.ToString() ?? ""),
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture)?.Length ?? 0,
+        };
+    }
+
+    private enum StreamInterruption
+    {
+        None,
+        Attention,
+        Throws,
+        SetsError,
     }
 
     private static object? CreateValue(TdsColumn column, ref ReadOnlySpan<byte> data)
@@ -715,7 +924,7 @@ public static partial class TdsServerFuzzTargets
                 var decodedColumn = decodedResultSet.Columns[column];
                 FuzzAssert.Equal(expectedColumn.Name, decodedColumn.Name, "The column name must be in COLMETADATA");
                 FuzzAssert.Equal(expectedColumn.IsNullable, decodedColumn.IsNullable, $"The nullability of the column {expectedColumn.Name} must be in COLMETADATA");
-                var scale = expectedColumn.ColumnType is TdsColumnType.Decimal ? GetDecimalScale(resultSet, column) : (byte)0;
+                var scale = expectedColumn.ColumnType is TdsColumnType.Decimal ? expectedColumn.Scale ?? GetDecimalScale(resultSet, column) : (byte)0;
                 for (var row = 0; row < resultSet.Rows.Count; row++)
                 {
                     var value = column < resultSet.Rows[row].Count ? resultSet.Rows[row][column] : null;
@@ -940,8 +1149,12 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    /// <summary>Splits the server output into messages, checking the framing of every packet and the DONE token that ends a tabular result.</summary>
-    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize)
+    /// <summary>
+    /// Splits the server output into messages, checking the framing of every packet and the DONE token that ends a tabular
+    /// result. The packets have at most <paramref name="packetSize"/> bytes, until a message announces another size, which
+    /// applies to the messages that follow it.
+    /// </summary>
+    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true)
     {
         var messages = new List<(byte Type, byte[] Payload)>();
         var payload = new List<byte>();
@@ -972,7 +1185,7 @@ public static partial class TdsServerFuzzTargets
                 {
                     // RPC responses end with DONEPROC, the others with DONE.
                     FuzzAssert.True(message.Length >= 13 && message[^13] is 0xFD or 0xFE, "A tabular result must end with a DONE or DONEPROC token");
-                    _ = TdsWire.ReadTabularResult(message, packetSize - 8);
+                    packetSize = TdsWire.ReadTabularResult(message, checkChunks ? packetSize - 8 : null).PacketSize ?? packetSize;
                 }
 
                 messages.Add((type, message));
@@ -1095,6 +1308,11 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-split-attention", CreateMessagesInput(1, (0x85, CreateExecuteSqlPayload())));
         yield return Seed("rpc-by-name", CreateMessagesInput(2, (0x01, TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(4, 1)), TdsWire.Parameter("@name", TdsWire.NVarChar("Alice"), status: 1)))));
         yield return Seed("all-types", CreateMessagesInput(6, (0x01, CreateAllTypesPayload())));
+        for (var i = 0; i < PacketSizes.Length * ClientPacketSizes.Length; i++)
+        {
+            yield return Seed($"packet-size-{i}", CreateMessagesInput((byte)i, (0x00, TdsWire.SqlBatchPayload(new string('x', 9000)))));
+        }
+
         yield return Seed("long-text", CreateMessagesInput(0, (0x00, TdsWire.SqlBatchPayload(new string('x', 300) + "\u00E9\U0001F600"))));
         yield return Seed("mixed", CreateMessagesInput(3, (0x02, []), (0x03, [0x01]), (0x40, TdsWire.SqlBatchPayload("SELECT 2")), (0x01, TdsWire.RpcPayload(13))));
         yield return Seed("transaction", CreateMessagesInput(3, (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x02, 0x02, 0x74, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x09, 0x00, 0x02, 0x73, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x08, 0x00, 0x02, 0x73, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x07, 0x00, 0x00, 0x01, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x00, 0x00])));
@@ -1156,6 +1374,11 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("short", new byte[93]);
         yield return Seed("fields", TdsWire.Login7Payload("sa", "Password123!", "Microsoft SqlClient Data Provider", "master"));
         yield return Seed("unicode", TdsWire.Login7Payload("us\u00E9r", "p\u00E2ss\U0001F511", "app", "d\u00E9"));
+        foreach (var packetSize in ClientPacketSizes)
+        {
+            yield return Seed($"packet-size-{packetSize}", TdsWire.Login7Payload("sa", "Password123!", "app", "master", packetSize: packetSize));
+        }
+
         yield return Seed("sspi", TdsWire.Login7Payload(null, null, "app", null, [0x4E, 0x54, 0x4C, 0x4D, 0x53, 0x53, 0x50, 0x00, 0x01, 0x00, 0x00, 0x00]));
     }
 
@@ -1325,9 +1548,28 @@ public static partial class TdsServerFuzzTargets
 
         yield return Seed("all-columns", [4, 2, 7, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 3, .. filler, 7, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 3, .. filler]);
         yield return Seed("long-text", [0, 0, 1, 10, 0x8A, 2, 1, 0x85, 0, 0, 0, 0, 0, 0, 0, (byte)'a', (byte)'b', (byte)'c', (byte)'d', (byte)'e', 1, 0x10, 0, 0, 0, 0, 0, 0, 0, (byte)'x']);
+
+        // Four binary columns of 405 bytes in total, so that the length of the first chunk of the text is the end of a 512-byte packet
+        byte[] padding = [.. Enumerable.Repeat<byte[]>([1, 127, 0, 0, 0, 0, 0, 0, 0, .. filler[..127]], 3).SelectMany(value => value), 1, 24, 0, 0, 0, 0, 0, 0, 0, .. filler[..24]];
+        yield return Seed("long-text-chunk-length-ends-packet", [0, 0, 4, 11, 11, 11, 11, 10, 1, .. padding, 1, 0x85, 0, 0, 0, 0, 0, 0, 0, (byte)'a', (byte)'b', (byte)'c', (byte)'d', (byte)'e']);
         yield return Seed("long-binary", [6, 0, 0, 11, 1, 1, 0x83, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
         yield return Seed("decimal-overflow", [3, 0, 0, 7, 2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28]);
         yield return Seed("decimal-scales", [3, 0, 0, 0x87, 3, 1, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0]);
+    }
+
+    private static IEnumerable<FuzzSeed> GetStreamedResponseSeeds()
+    {
+        var index = 0;
+        foreach (var seed in GetResponseSerializerSeeds())
+        {
+            foreach (var interruption in Enum.GetValues<StreamInterruption>())
+            {
+                index++;
+                var name = interruption.ToString().ToLowerInvariant();
+                yield return Seed($"{seed.Name}-{name}", [(byte)interruption, (byte)(index % 4), 0, 0, .. seed.Data.Span]);
+                yield return Seed($"{seed.Name}-{name}-partial-packets", [(byte)((int)interruption | 0x80), (byte)(index % 3), (byte)(index * 37), 0xFF, .. seed.Data.Span]);
+            }
+        }
     }
 
     /// <summary>Gets the value of a raw string literal: the lines between the quotes, without the indentation of the closing quotes.</summary>

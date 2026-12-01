@@ -51,6 +51,7 @@ internal static class Program
         var rootDirectoryOption = CreateRootDirectoryOption();
         var filesOption = CreateFilesOption();
         var dependencyTypesOption = CreateDependencyTypesOption();
+        var excludeGitIgnoredFilesOption = CreateExcludeGitIgnoredFilesOption();
         var updateLockFilesOption = new Option<bool>("--update-lock-files") { Description = "Update lock files when dependencies are updated. Runs 'dotnet restore' and 'npm install', which execute MSBuild targets and npm install scripts from the scanned repository, and 'gh actions-lock' for the GitHub Actions lock file. Only use it on repositories you trust." };
         var minimumAgeOption = CreateMinimumAgeOption();
 
@@ -61,6 +62,7 @@ internal static class Program
         updateCommand.Options.Add(rootDirectoryOption);
         updateCommand.Options.Add(filesOption);
         updateCommand.Options.Add(dependencyTypesOption);
+        updateCommand.Options.Add(excludeGitIgnoredFilesOption);
         updateCommand.Options.Add(updateLockFilesOption);
         updateCommand.Options.Add(minimumAgeOption);
 
@@ -70,6 +72,7 @@ internal static class Program
                 parseResult.GetValue(rootDirectoryOption),
                 parseResult.GetValue(filesOption),
                 parseResult.GetValue(dependencyTypesOption),
+                parseResult.GetValue(excludeGitIgnoredFilesOption),
                 parseResult.GetValue(updateLockFilesOption),
                 parseResult.GetValue(minimumAgeOption),
                 parseResult.InvocationConfiguration.Output,
@@ -85,6 +88,7 @@ internal static class Program
         var rootDirectoryOption = CreateRootDirectoryOption();
         var filesOption = CreateFilesOption();
         var dependencyTypesOption = CreateDependencyTypesOption();
+        var excludeGitIgnoredFilesOption = CreateExcludeGitIgnoredFilesOption();
         var upgradableOption = new Option<bool>("--upgradable") { Description = "Only list dependencies that can be upgraded" };
         var minimumAgeOption = CreateMinimumAgeOption();
         var formatOption = new Option<OutputFormat>("--format")
@@ -99,6 +103,7 @@ internal static class Program
         listCommand.Options.Add(rootDirectoryOption);
         listCommand.Options.Add(filesOption);
         listCommand.Options.Add(dependencyTypesOption);
+        listCommand.Options.Add(excludeGitIgnoredFilesOption);
         listCommand.Options.Add(upgradableOption);
         listCommand.Options.Add(minimumAgeOption);
         listCommand.Options.Add(formatOption);
@@ -109,6 +114,7 @@ internal static class Program
                 parseResult.GetValue(rootDirectoryOption),
                 parseResult.GetValue(filesOption),
                 parseResult.GetValue(dependencyTypesOption),
+                parseResult.GetValue(excludeGitIgnoredFilesOption),
                 parseResult.GetValue(upgradableOption),
                 parseResult.GetValue(minimumAgeOption),
                 parseResult.GetValue(formatOption),
@@ -136,6 +142,8 @@ internal static class Program
         CustomParser = ParseDependencyTypes,
     };
 
+    private static Option<bool> CreateExcludeGitIgnoredFilesOption() => new("--exclude-git-ignored-files") { Description = "Exclude the files and the folders ignored by the .gitignore files and the .git/info/exclude file of the repository" };
+
     private static DependencyType[]? ParseDependencyTypes(ArgumentResult result)
     {
         var values = new List<DependencyType>();
@@ -159,7 +167,7 @@ internal static class Program
         return [.. values.Distinct()];
     }
 
-    private static async Task<int> UpdateAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool updateLockFiles, int minimumAge, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    private static async Task<int> UpdateAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool updateLockFiles, int minimumAge, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         var globs = CreateGlobs(filePatterns, error);
         if (globs is null)
@@ -176,7 +184,7 @@ internal static class Program
         }
 
         WriteSearchScope(output, globs);
-        var dependencies = await ScanDependenciesAsync(rootPath, globs, cancellationToken).ConfigureAwait(false);
+        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, cancellationToken).ConfigureAwait(false);
         var filteredDependencies = FilterDependencies(dependencies, dependencyTypeSet);
         WriteDependenciesAsText(output, filteredDependencies);
 
@@ -269,7 +277,7 @@ internal static class Program
         return null;
     }
 
-    private static async Task<int> ListAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool upgradable, int minimumAge, OutputFormat format, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    private static async Task<int> ListAsync(string? rootDirectory, string[]? filePatterns, DependencyType[]? dependencyTypes, bool excludeGitIgnoredFiles, bool upgradable, int minimumAge, OutputFormat format, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         var globs = CreateGlobs(filePatterns, error);
         if (globs is null)
@@ -279,7 +287,7 @@ internal static class Program
 
         var rootPath = string.IsNullOrEmpty(rootDirectory) ? FullPath.CurrentDirectory() : FullPath.FromPath(rootDirectory);
         var dependencyTypeSet = dependencyTypes is { Length: > 0 } ? dependencyTypes.ToHashSet() : null;
-        var dependencies = await ScanDependenciesAsync(rootPath, globs, cancellationToken).ConfigureAwait(false);
+        var dependencies = await ScanDependenciesAsync(rootPath, globs, excludeGitIgnoredFiles, cancellationToken).ConfigureAwait(false);
         var filteredDependencies = FilterDependencies(dependencies, dependencyTypeSet);
         if (upgradable)
         {
@@ -358,11 +366,12 @@ internal static class Program
         return dependencies.Where(dependency => dependencyTypeSet.Contains(dependency.Type)).ToArray();
     }
 
-    private static async Task<Dependency[]> ScanDependenciesAsync(FullPath rootPath, GlobCollection globs, CancellationToken cancellationToken)
+    private static async Task<Dependency[]> ScanDependenciesAsync(FullPath rootPath, GlobCollection globs, bool excludeGitIgnoredFiles, CancellationToken cancellationToken)
     {
         var options = new ScannerOptions
         {
             RecurseSubdirectories = true,
+            ExcludeGitIgnoredFiles = excludeGitIgnoredFiles,
             ShouldScanFilePredicate = globs.IsMatch,
             ShouldRecursePredicate = globs.IsPartialMatch,
         };

@@ -1365,7 +1365,14 @@ internal sealed partial class CssRuleParser
             return null;
         }
 
-        return new CssPrivateDeclaration(nameToken.Value, type, GetOriginalText(value));
+        // As in the value of any custom property, what the end of the style sheet leaves open is closed
+        var text = GetOriginalText(value);
+        if (value[^1].End >= _source.Length)
+        {
+            text = CssStyleDeclaration.FixupEndOfFile(text, value[^1], _source, closeBlocks: true);
+        }
+
+        return new CssPrivateDeclaration(nameToken.Value, type, text);
     }
 
     /// <summary>

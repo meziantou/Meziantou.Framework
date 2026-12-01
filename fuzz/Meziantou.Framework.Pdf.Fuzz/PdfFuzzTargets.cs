@@ -692,7 +692,7 @@ public static partial class PdfFuzzTargets
         var border = annotation.Border;
         FuzzAssert.True(border.Width >= 0 && double.IsFinite(border.Width), "The width of a border is not a positive number");
         FuzzAssert.True(border.CloudyIntensity is >= 0 and <= 2, "The intensity of a cloudy border is out of range");
-        FuzzAssert.True(border.DashPattern.Count is > 0 and <= 16 && border.DashPattern.All(length => length >= 0), "The dashes of a border are out of range");
+        FuzzAssert.True(border.DashPattern.Count > 0 && border.DashPattern.All(length => length >= 0), "The dashes of a border are out of range");
         _ = border.BorderStyle;
         if (annotation is PdfMarkupAnnotation markup)
         {

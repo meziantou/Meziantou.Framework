@@ -268,7 +268,7 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
 
                 sourceChannels = CineonStructureParser.GetChannelOrder(designators);
                 if (sourceChannels is null && Options.Encoder.MetadataHandling == MetadataHandling.Strict)
-                    throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The channel designators {designators[0]}, {designators[1]} and {designators[2]} of the Cineon header are not red, green and blue, and the file stores these channels."), "Metadata: Cineon channel designators");
+                    throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The channel designators ({string.Join(", ", designators)}) of the Cineon header do not describe the channels that the file stores: {(_channels == 1 ? "gray" : "red, green and blue")}."), "Metadata: Cineon channel designators");
             }
 
             for (var c = 0; c < 8; c++)

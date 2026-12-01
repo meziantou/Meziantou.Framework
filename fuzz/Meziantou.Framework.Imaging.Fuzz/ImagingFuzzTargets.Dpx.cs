@@ -99,6 +99,9 @@ public static partial class ImagingFuzzTargets
     /// <summary>Checks that a decoded Cineon file saved at its own depth keeps its pixels and its header.</summary>
     private static void CheckCineonRoundTrip(Image image, CineonHeader header)
     {
+        // A single red, green or blue channel is not gray
+        FuzzAssert.True(header.ChannelDesignators is not [>= 1 and <= 6], "A single color channel was decoded as gray");
+
         // Nothing the decoder gives is metadata the format cannot store
         var encoder = new CineonEncoder { BitDepth = header.BitsPerSample, AllowBitDepthReduction = true };
         var encoded = Save(image, encoder);
@@ -162,6 +165,14 @@ public static partial class ImagingFuzzTargets
         var user = (byte[])data.Clone();
         (user[14], user[18]) = (0, 4);
         yield return new FuzzSeed("user-section", user);
+
+        // One channel: gray, then the red printing density, which is rejected
+        using var gray = new Image<Gray8>(2, 1, new Gray8(10));
+        var grayData = Save(gray, new CineonEncoder());
+        yield return new FuzzSeed("one-channel", grayData);
+        var red = (byte[])grayData.Clone();
+        red[197] = 1;
+        yield return new FuzzSeed("one-red-channel", red);
     }
 
     /// <summary>Creates a big-endian file of one line of three channels with packing 5, from the stream of samples the encoder writes.</summary>

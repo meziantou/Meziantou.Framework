@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.WasmEngine.Wasi</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.4</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <DisableDocumentationWarnings>false</DisableDocumentationWarnings>
     <Description>WASI for Meziantou.Framework.WasmEngine: WASI Preview 1 (wasi_snapshot_preview1) for modules, and WASI 0.2 and 0.3 for components, with arguments, environment variables, clocks, random numbers, standard streams, exit codes, a sandboxed file system of preopened directories on the disk or in memory, and the sandboxed sockets and HTTP of WASI 0.3 on the network of the machine or in memory.</Description>

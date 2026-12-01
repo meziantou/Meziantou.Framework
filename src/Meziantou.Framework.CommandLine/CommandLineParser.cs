@@ -62,25 +62,17 @@ public sealed class CommandLineParser
             if (string.IsNullOrEmpty(arg))
                 continue;
 
-            if (arg.All(c => c == ' '))
-            {
-                _positionArguments[i] = arg;
-                continue;
-            }
-
-            arg = arg.TrimStart();
-            if (string.IsNullOrEmpty(arg))
-                continue;
-
-            if (IsHelpArgument(arg))
+            // The leading whitespace is ignored only to recognize the help and named arguments
+            var trimmedArg = arg.TrimStart();
+            if (IsHelpArgument(trimmedArg))
             {
                 HelpRequested = true;
                 continue;
             }
 
-            if (arg[0] is '-' or '/')
+            if (trimmedArg is ['-' or '/', ..])
             {
-                arg = arg[1..];
+                arg = trimmedArg[1..];
                 var indexOfSeparator = arg.IndexOfAny(ValueDelimiters);
 
                 var name = arg;

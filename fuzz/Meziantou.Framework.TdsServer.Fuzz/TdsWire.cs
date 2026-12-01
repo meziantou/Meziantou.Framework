@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
@@ -18,6 +19,9 @@ internal static class TdsWire
     public const byte TransactionManager = 0x0E;
     public const byte Login7 = 0x10;
     public const byte PreLogin = 0x12;
+
+    private const ushort DoneError = 0x0002;
+    private const ushort DoneAttention = 0x0020;
 
     public const byte EncryptionOff = 0x00;
     public const byte EncryptionNotSupported = 0x02;
@@ -69,12 +73,12 @@ internal static class TdsWire
     }
 
     /// <summary>A LOGIN7 payload: the 94-byte fixed part, then the variable-length fields it points to.</summary>
-    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null)
+    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096)
     {
         var fixedPart = new byte[94];
         var data = new List<byte>();
         BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(4), 0x74000004); // TDS 7.4
-        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(8), 4096); // packet size
+        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(8), packetSize);
         AddString(40, userName, obfuscate: false);
         AddString(44, password, obfuscate: true);
         AddString(48, applicationName, obfuscate: false);
@@ -345,7 +349,8 @@ internal static class TdsWire
     /// <summary>
     /// Decodes the tokens of a tabular result as a client reads them, failing on anything a client could not read:
     /// an unknown token, a length that overruns the token or the message, a value that does not match its TYPE_INFO.
-    /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets.
+    /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets, and those
+    /// that start a packet hold a single byte.
     /// </summary>
     public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null)
     {
@@ -392,7 +397,15 @@ internal static class TdsWire
 
                 case 0xE3:
                     // ENVCHANGE
-                    _ = reader.ReadBytes(reader.ReadUInt16());
+                    var environmentChange = new Reader(reader.ReadBytes(reader.ReadUInt16()));
+                    if (environmentChange.ReadByte() is 4)
+                    {
+                        FuzzAssert.True(result.PacketSize is null, "The packet size must be announced once");
+                        result.PacketSize = int.Parse(environmentChange.ReadUtf16(environmentChange.ReadByte() * 2), NumberStyles.None, CultureInfo.InvariantCulture);
+                        FuzzAssert.Equal("4096", environmentChange.ReadUtf16(environmentChange.ReadByte() * 2), "The old value must be the default packet size");
+                        FuzzAssert.True(environmentChange.IsEmpty, "The ENVCHANGE token is longer than its fields");
+                    }
+
                     break;
 
                 case 0x81:
@@ -444,7 +457,8 @@ internal static class TdsWire
                     result.DoneStatuses.Add(status);
                     if (resultSet is not null)
                     {
-                        FuzzAssert.Equal((ulong)resultSet.Rows.Count, rowCount, "The DONE token must count the rows of the result set");
+                        // An error or an attention can interrupt the result set
+                        FuzzAssert.True((status & (DoneError | DoneAttention)) != 0 || (ulong)resultSet.Rows.Count == rowCount, "The DONE token must count the rows of the result set");
                         result.ResultSets.Add(resultSet);
                         resultSet = null;
                     }
@@ -695,6 +709,9 @@ internal static class TdsWire
             if (payloadSizePerPacket is { } size)
             {
                 FuzzAssert.Equal(start / size, (reader.Position - 1) / size, "A PLP chunk must not span two packets");
+
+                // SqlClient copies the characters of a chunk without reading the packet header in front of them
+                FuzzAssert.True(start % size != 0 || chunkLength == 1, "Only a PLP chunk of a single byte can start a packet");
             }
         }
 
@@ -763,6 +780,9 @@ internal static class TdsWire
         public List<ushort> DoneStatuses { get; } = [];
 
         public (string ProgramName, Version Version)? LoginAck { get; set; }
+
+        /// <summary>The packet size that the login response announces.</summary>
+        public int? PacketSize { get; set; }
     }
 
     public sealed class DecodedResultSet

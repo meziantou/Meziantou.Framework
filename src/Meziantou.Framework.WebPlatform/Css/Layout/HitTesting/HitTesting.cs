@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Svg;
 
@@ -462,6 +463,10 @@ internal static class HitTesting
         return hit;
     }
 
+    // Not in HitTestSvgElement: the closure would be allocated by every call
+    private static bool HitTestSvgElementOnNewStack(SvgHitTestContext context, Element element, SvgAffine parentToContent, Element? useElement)
+        => StackGuard.RunOnNewStack(() => HitTestSvgElement(context, element, parentToContent, useElement));
+
     /// <summary>
     /// Hit tests an element of an SVG document fragment and its descendants: the shapes with their geometry (the fill and the
     /// stroke, per <c>pointer-events</c>), the glyph cells of the texts (the innermost text content element is hit), the
@@ -470,6 +475,9 @@ internal static class HitTesting
     /// </summary>
     private static bool HitTestSvgElement(SvgHitTestContext context, Element element, SvgAffine parentToContent, Element? useElement)
     {
+        if (!StackGuard.HasSufficientStack)
+            return HitTestSvgElementOnNewStack(context, element, parentToContent, useElement);
+
         if (element is not SvgElement svgElement || !element.IsConnected)
             return false;
 
@@ -499,11 +507,17 @@ internal static class HitTesting
 
             case "use":
             {
-                if (SvgBoundingBox.GetUseTarget(element) is not { } target || useElement is not null && ReferenceEquals(target, useElement))
+                if (SvgBoundingBox.GetUseTarget(element) is not { } target || SvgBoundingBox.UseChain.Contains(context.Uses, element))
                     return false;
 
                 var targetToContent = SvgUserSpace.GetUseTranslation(element, context.Viewport).Then(toContent);
-                return HitTestSvgElement(context, target, targetToContent, useElement ?? element);
+
+                // The use elements that contain themselves through other elements (a reference cycle) have no content
+                var uses = context.Uses;
+                context.Uses = new SvgBoundingBox.UseChain(element, uses);
+                var targetHit = HitTestSvgElement(context, target, targetToContent, useElement ?? element);
+                context.Uses = uses;
+                return targetHit;
             }
 
             case "foreignObject":
@@ -713,6 +727,9 @@ internal static class HitTesting
         public SvgOutermostViewport Viewport { get; } = viewport;
 
         public PhysicalOffset Point { get; } = point;
+
+        /// <summary>Gets or sets the use elements whose referenced element is being hit tested, from the innermost.</summary>
+        public SvgBoundingBox.UseChain? Uses { get; set; }
     }
 
     /// <summary>

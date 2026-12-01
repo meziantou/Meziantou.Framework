@@ -223,14 +223,16 @@ command timeout), when the client disconnects, and when the server stops. Pass i
 handler.
 
 When the client cancels, the server acknowledges the cancellation at once, even when the handler ignores the token,
-and the connection stays usable. The result of the abandoned handler is discarded.
+and the connection stays usable. The result of the abandoned handler is discarded. When the response is already being
+sent, it ends after the current row. The token is also canceled while rows are
+[streamed](06-ReturningResults.md#stream-rows), and the enumeration stops.
 
 To release the resources of a connection when it closes, see [Connection lifetime](03-HostingTheServer.md#connection-lifetime).
 
 ## Concurrency
 
-A connection runs one request at a time: the handler is not called again for the same connection until it returns. The
-exception is a canceled request: the client can send the next one while the abandoned handler is still running.
+A connection runs one request at a time: the handler is not called again for the same connection until it returns and
+its response is sent. The exception is a canceled request: the client can send the next one while the abandoned handler is still running.
 Different connections call the handler concurrently.
 
 A connection with Multiple Active Result Sets (`MultipleActiveResultSets=True`) is the exception: the client opens

@@ -41,10 +41,11 @@ internal sealed class RawTdsConnection : IDisposable
     }
 
     /// <summary>Creates a LOGIN7 payload with empty variable-length fields, and with the SSPI data when one is given.</summary>
-    public static byte[] CreateLogin7(byte[]? sspi = null)
+    public static byte[] CreateLogin7(byte[]? sspi = null, uint packetSize = 0)
     {
         var payload = new byte[94 + (sspi?.Length ?? 0)];
         BinaryPrimitives.WriteUInt32LittleEndian(payload, (uint)payload.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(8), packetSize);
         if (sspi is not null)
         {
             payload[25] = 0x80; // OptionFlags2: fIntSecurity
@@ -81,6 +82,19 @@ internal sealed class RawTdsConnection : IDisposable
     {
         await Stream.WriteAsync(CreateTdsMessage(packetType, payload), _timeout.Token);
     }
+
+    /// <summary>Reads a TDS packet, which can be a part of a message.</summary>
+    public async Task<byte[]> ReadPacketAsync()
+    {
+        var header = new byte[8];
+        await Stream.ReadExactlyAsync(header, _timeout.Token);
+        var data = new byte[BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(2, 2)) - 8];
+        await Stream.ReadExactlyAsync(data, _timeout.Token);
+        return data;
+    }
+
+    /// <summary>Closes the sending side of the connection.</summary>
+    public void ShutdownSend() => _client.Client.Shutdown(SocketShutdown.Send);
 
     /// <summary>Reads a TDS message, and returns the type of its packets and its payload.</summary>
     public async Task<(byte PacketType, byte[] Payload)> ReadMessageAsync()

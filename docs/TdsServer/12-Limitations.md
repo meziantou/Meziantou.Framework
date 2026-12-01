@@ -20,7 +20,9 @@ The library implements the protocol of SQL Server, not a database. This page lis
 - **No distributed transactions** (`System.Transactions`, MSDTC): their requests return the error 50001. See
   [Transactions](05-HandlingQueries.md#transactions).
 - **Bulk loads are received batch by batch**: a batch of `SqlBulkCopy` cannot be larger than `MaxMessageSize`, and
-  decimal columns are declared `decimal(38, 10)`. See [Bulk loads](11-BulkLoads.md).
+  decimal columns are declared `decimal(38, 10)` unless they set their scale. See [Bulk loads](11-BulkLoads.md).
+- **A response is built in memory before it is sent**, and cannot exceed about 2 GB, unless its rows are
+  [streamed](06-ReturningResults.md#stream-rows).
 - **Text columns use one collation.** [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant), [UserDefined](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.UserDefined) and `Table` columns are sent as `nvarchar` text.
 
 - **Pooled connections are not reported when they are reused**: the server ignores the connection resets that clients
@@ -43,6 +45,7 @@ The library implements the protocol of SQL Server, not a database. This page lis
   See [Supported SQL](08-SupportedSql.md).
 - `INSERT`, `UPDATE` and `DELETE` call your handlers, which save the changes: the engine does not roll them back when
   the transaction is rolled back. See [Modify data](07-QueryEngine.md#modify-data).
+- The result sets are not [streamed](06-ReturningResults.md#stream-rows): all their rows are in memory.
 - Recursive common table expressions are computed in memory, with LINQ to objects.
 - `LIKE` compares characters ordinally, so it is case-sensitive.
 - The XML methods take XPath 1.0, not XQuery.

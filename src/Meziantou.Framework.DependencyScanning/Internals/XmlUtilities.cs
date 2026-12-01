@@ -12,12 +12,15 @@ internal static class XmlUtilities
     /// <summary>The maximum number of characters of a document, so that a huge file cannot exhaust the memory or the time of a scan.</summary>
     internal const long MaxCharactersInDocument = 16 * 1024 * 1024;
 
-    private static readonly XmlReaderSettings DefaultXmlSettings = CreateXmlReaderSettings(MaxCharactersInDocument);
+    private static readonly XmlReaderSettings DefaultXmlSettings = CreateXmlReaderSettings(MaxCharactersInDocument, isAsync: true);
+    private static readonly XmlReaderSettings DefaultSynchronousXmlSettings = CreateXmlReaderSettings(MaxCharactersInDocument, isAsync: false);
 
-    private static XmlReaderSettings CreateXmlReaderSettings(long maxCharactersInDocument) => new()
+    private static XmlReaderSettings CreateXmlReaderSettings(long maxCharactersInDocument, bool isAsync) => new()
     {
         CloseInput = false,
-        Async = true,
+
+        // An asynchronous reader allocates a buffer of 64K characters
+        Async = isAsync,
 
         // A DOCTYPE is skipped rather than rejected, as MSBuild does. Its entities are never expanded.
         DtdProcessing = DtdProcessing.Ignore,
@@ -64,8 +67,14 @@ internal static class XmlUtilities
             var (encoding, _) = StreamUtilities.GetXmlEncoding(header.AsSpan(0, headerLength), strict: false);
 
             using var textReader = new StreamReader(input, encoding, detectEncodingFromByteOrderMarks: true, bufferSize: -1, leaveOpen: true);
-            var settings = maxCharactersInDocument == MaxCharactersInDocument ? DefaultXmlSettings : CreateXmlReaderSettings(maxCharactersInDocument);
-            using var xmlReader = new DepthLimitingXmlReader(XmlReader.Create(textReader, settings), maxDepth);
+            var isAsync = !ScannedFileStream.ReadsSynchronously(input);
+            var settings = maxCharactersInDocument == MaxCharactersInDocument
+                ? (isAsync ? DefaultXmlSettings : DefaultSynchronousXmlSettings)
+                : CreateXmlReaderSettings(maxCharactersInDocument, isAsync);
+            using var xmlReader = new DepthLimitingXmlReader(XmlReader.Create(textReader, settings), maxDepth, cancellationToken);
+            if (!isAsync)
+                return XDocument.Load(xmlReader, loadOptions);
+
             return await XDocument.LoadAsync(xmlReader, loadOptions, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -113,15 +122,14 @@ internal static class XmlUtilities
 
     public static int GetElementIndex(XNode element)
     {
+        // XNode.PreviousNode searches the node from the start of its parent, so the nodes are read forward
         var index = 0;
-        while (element.PreviousNode is not null)
+        for (var node = element.Parent?.FirstNode; node is not null && node != element; node = node.NextNode)
         {
-            if (element.PreviousNode.NodeType == XmlNodeType.Element)
+            if (node.NodeType is XmlNodeType.Element)
             {
                 index++;
             }
-
-            element = element.PreviousNode;
         }
 
         return index;
@@ -300,11 +308,13 @@ internal static class XmlUtilities
     {
         private readonly XmlReader _reader;
         private readonly int _maxDepth;
+        private readonly CancellationToken _cancellationToken;
 
-        public DepthLimitingXmlReader(XmlReader reader, int maxDepth)
+        public DepthLimitingXmlReader(XmlReader reader, int maxDepth, CancellationToken cancellationToken)
         {
             _reader = reader;
             _maxDepth = maxDepth;
+            _cancellationToken = cancellationToken;
         }
 
         public override int AttributeCount => _reader.AttributeCount;
@@ -347,6 +357,7 @@ internal static class XmlUtilities
 
         public override bool Read()
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var result = _reader.Read();
             EnsureDepth();
             return result;

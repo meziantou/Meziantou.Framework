@@ -4,6 +4,7 @@ using System.Data;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -11,6 +12,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Xml;
 using Meziantou.Framework.Tds.Handler;
 using Meziantou.Framework.Tds.Hosting;
+using Meziantou.Framework.Tds.Protocol;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
@@ -511,6 +513,357 @@ public sealed class TdsServerProtocolTests
         var rows = await ReadResultSetAsync(resultSet, (reader, _) => (reader.IsDBNull(0) ? null : reader.GetString(0)) + "|" + reader.GetString(1));
 
         Assert.Equal(["abc|" + longValue, "|def"], rows);
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(1000)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [InlineData(8000)]
+    public void ResponseSerializer_PartiallyLengthPrefixedChunks_AreReadableBySqlClient(int packetSize)
+    {
+        // SqlClient copies the characters of a chunk from its buffer without reading the header of the packets: a chunk
+        // must not span two packets, nor start a packet, unless it is a single byte. The size of the first column moves
+        // the chunks of the second one to every position of a packet.
+        var payloadSizePerPacket = packetSize - 8;
+        var expected = CreateLongText(5000);
+        for (var paddingLength = 0; paddingLength < Math.Min(payloadSizePerPacket, 8000); paddingLength++)
+        {
+            var result = CreatePaddedLongTextResult(paddingLength, expected);
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket).AsSpan();
+
+            var position = LongTextOffset + paddingLength;
+            Assert.Equal(expected.Length * 2, (int)BinaryPrimitives.ReadInt64LittleEndian(response[position..]));
+            position += sizeof(long);
+
+            var actual = new List<byte>();
+            while (BinaryPrimitives.ReadInt32LittleEndian(response[position..]) is var chunkLength and not 0)
+            {
+                position += sizeof(int);
+                var positionInPacket = position % payloadSizePerPacket;
+                Assert.True(positionInPacket + chunkLength <= payloadSizePerPacket, $"The padding {paddingLength} makes a chunk span two packets");
+                Assert.True(positionInPacket != 0 || chunkLength == 1, $"The padding {paddingLength} makes a chunk of {chunkLength} bytes start a packet");
+                actual.AddRange(response.Slice(position, chunkLength));
+                position += chunkLength;
+            }
+
+            Assert.Equal(expected, Encoding.Unicode.GetString([.. actual]));
+        }
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(1000)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The command text is the length of the padding.")]
+    public async Task SqlClient_ResultSet_LongValue_FirstChunkNearTheEndOfAPacket(int packetSize)
+    {
+        var expected = CreateLongText(12_000);
+        var options = new TdsServerOptions { PacketSize = packetSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreatePaddedLongTextResult(int.Parse(context.CommandText!, CultureInfo.InvariantCulture), expected)));
+
+        await server.StartAsync();
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+
+        Assert.Equal(packetSize, connection.PacketSize);
+
+        // With this padding, the length of the first chunk is the end of the first packet
+        var alignedPaddingLength = packetSize - 8 - LongTextOffset - sizeof(long) - sizeof(int);
+        for (var paddingLength = alignedPaddingLength - 14; paddingLength <= alignedPaddingLength + 14; paddingLength++)
+        {
+            foreach (var behavior in (CommandBehavior[])[CommandBehavior.Default, CommandBehavior.SequentialAccess])
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = paddingLength.ToString(CultureInfo.InvariantCulture);
+
+                using (var reader = command.ExecuteReader(behavior))
+                {
+                    Assert.True(reader.Read());
+                    Assert.Equal(expected, reader.GetString(1));
+                }
+
+                await using (var reader = await command.ExecuteReaderAsync(behavior))
+                {
+                    Assert.True(await reader.ReadAsync());
+                    Assert.Equal(expected, reader.GetString(1));
+                }
+
+                // The text reader reads the value by pieces
+                await using (var reader = await command.ExecuteReaderAsync(behavior))
+                {
+                    Assert.True(await reader.ReadAsync());
+                    using var textReader = reader.GetTextReader(1);
+                    Assert.Equal(expected, await textReader.ReadToEndAsync());
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(520)]
+    [InlineData(1000)]
+    [InlineData(1023)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    [InlineData(8000)]
+    [InlineData(16384)]
+    [InlineData(32767)]
+    [InlineData(65535)]
+    public async Task SqlClient_ResultSet_LongValues_AnyPacketSize(int packetSize)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32));
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.NVarChar));
+        resultSet.Columns.Add(new TdsColumn("Bin", TdsColumnType.Binary));
+        for (var i = 0; i < 300; i++)
+        {
+            resultSet.Rows.Add([i, CreateLongText(i * 37), new byte[i * 30]]);
+        }
+
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+
+        var options = new TdsServerOptions { PacketSize = packetSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+
+        await server.StartAsync();
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)) + $";Packet Size={Math.Min(packetSize, MaxSqlClientPacketSize).ToString(CultureInfo.InvariantCulture)}");
+        await connection.OpenAsync();
+        Assert.Equal(Math.Min(packetSize, 32767), connection.PacketSize);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+
+        using (var reader = command.ExecuteReader())
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                Assert.True(reader.Read());
+                AssertRow(reader, i);
+            }
+
+            Assert.False(reader.Read());
+        }
+
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                Assert.True(await reader.ReadAsync());
+                AssertRow(reader, i);
+            }
+
+            Assert.False(await reader.ReadAsync());
+        }
+
+        static void AssertRow(SqlDataReader reader, int i)
+        {
+            Assert.Equal(i, reader.GetInt32(0));
+            Assert.Equal(CreateLongText(i * 37), reader.GetString(1));
+            Assert.HasCount(i * 30, (byte[])reader.GetValue(2));
+        }
+    }
+
+    [Theory]
+    [InlineData(4096, 8000u, 4096)] // the default of the server and of SqlClient
+    [InlineData(4096, 0u, 4096)]
+    [InlineData(512, 4096u, 512)]
+    [InlineData(8000, 512u, 512)]
+    [InlineData(8000, 1u, 512)]
+    [InlineData(8000, 511u, 512)]
+    [InlineData(8000, 4096u, 4096)]
+    [InlineData(8000, 0u, 8000)]
+    [InlineData(1023, 8000u, 1023)]
+    [InlineData(65535, 0u, 32767)]
+    [InlineData(65535, 32768u, 32767)]
+    [InlineData(65535, uint.MaxValue, 32767)]
+    [InlineData(32767, 32766u, 32766)]
+    public async Task RawClient_Login_AnnouncesThePacketSizeOfTheResponses(int serverPacketSize, uint clientPacketSize, int expectedPacketSize)
+    {
+        var result = new TdsQueryResult();
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.Binary));
+        resultSet.Rows.Add([new byte[100_000]]);
+        result.ResultSets.Add(resultSet);
+
+        var options = new TdsServerOptions { PacketSize = serverPacketSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: clientPacketSize));
+        var (_, loginResponse) = await client.ReadMessageAsync();
+        Assert.Equal([expectedPacketSize.ToString(CultureInfo.InvariantCulture)], GetAnnouncedPacketSizes(loginResponse));
+
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+        Assert.HasCount(expectedPacketSize - 8, await client.ReadPacketAsync());
+        Assert.HasCount(expectedPacketSize - 8, await client.ReadPacketAsync());
+    }
+
+    [Fact]
+    public async Task RawClient_Login_PacketsOfTheLoginResponse_AreLimitedTo4096Bytes()
+    {
+        var options = new TdsServerOptions { PacketSize = 32767 };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Fail(new string('a', 4000))),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: 32767));
+        Assert.HasCount(4096 - 8, await client.ReadPacketAsync());
+    }
+
+    [Theory]
+    [InlineData(4096, "Optional", false, null, 4096)]
+    [InlineData(4096, "Optional", false, 512, 512)]
+    [InlineData(16000, "Optional", false, null, 8000)] // SqlClient asks for 8000 by default
+    [InlineData(65535, "Optional", false, 32768, 32767)]
+    [InlineData(65535, "Optional", true, 32768, 32767)]
+    [InlineData(65535, "LoginOnly", false, 32768, 32767)]
+    [InlineData(65535, "LoginOnly", true, 32768, 32767)]
+    [InlineData(65535, "True", false, 32768, 16383)]
+    [InlineData(65535, "True", true, 32768, 16368)]
+    [InlineData(512, "True", false, null, 512)]
+    [InlineData(512, "True", true, null, 512)]
+    [InlineData(513, "LoginOnly", true, null, 513)]
+    public async Task SqlClient_PacketSize_IsNegotiated(int serverPacketSize, string encryption, bool mars, int? clientPacketSize, int expectedPacketSize)
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var options = new TdsServerOptions { PacketSize = serverPacketSize };
+        if (encryption is not "Optional")
+        {
+            options.TlsPfxPath = tlsCertificateFiles.PfxPath;
+            options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+        }
+
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) =>
+            {
+                var value = Assert.Single(context.Parameters, parameter => parameter.Name == "@value").AsString()!;
+                var resultSet = new TdsResultSet();
+                resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.NVarChar));
+                resultSet.Rows.Add([value]);
+                resultSet.Rows.Add(["end"]);
+
+                var result = new TdsQueryResult();
+                result.ResultSets.Add(resultSet);
+                return ValueTask.FromResult(result);
+            });
+
+        await server.StartAsync();
+        var connectionString = CreateConnectionString(Assert.Single(server.Ports), encrypt: encryption is "True" ? "True" : "Optional", connectTimeout: 30);
+        if (mars)
+        {
+            connectionString += ";MultipleActiveResultSets=True";
+        }
+
+        if (clientPacketSize is not null)
+        {
+            connectionString += $";Packet Size={clientPacketSize.Value.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        Assert.Equal(expectedPacketSize, connection.PacketSize);
+
+        // The request and the response both span many packets
+        var expected = CreateLongText(100_000);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT @value";
+        command.Parameters.Add("@value", System.Data.SqlDbType.NVarChar, -1).Value = expected;
+        using (var reader = command.ExecuteReader())
+        {
+            Assert.True(reader.Read());
+            Assert.Equal(expected, reader.GetString(0));
+            Assert.True(reader.Read());
+            Assert.Equal("end", reader.GetString(0));
+        }
+
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(expected, reader.GetString(0));
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal("end", reader.GetString(0));
+        }
+    }
+
+    /// <summary>The largest value <c>Packet Size</c> accepts in the connection string.</summary>
+    private const int MaxSqlClientPacketSize = 32768;
+
+    /// <summary>Returns the packet sizes that the ENVCHANGE tokens of a login response announce.</summary>
+    private static List<string> GetAnnouncedPacketSizes(ReadOnlySpan<byte> loginResponse)
+    {
+        var result = new List<string>();
+
+        // Every token has a length, except DONE, which is the last one
+        while (loginResponse[0] is not 0xFD)
+        {
+            var body = loginResponse.Slice(3, BinaryPrimitives.ReadUInt16LittleEndian(loginResponse[1..]));
+            if (loginResponse[0] is 0xE3 && body[0] is 4)
+            {
+                result.Add(Encoding.Unicode.GetString(body.Slice(2, body[1] * 2)));
+                Assert.Equal("4096", Encoding.Unicode.GetString(body[(3 + (body[1] * 2))..]));
+            }
+
+            loginResponse = loginResponse[(3 + body.Length)..];
+        }
+
+        return result;
+    }
+
+    /// <summary>The position of the second column in the result of <see cref="CreatePaddedLongTextResult"/> when the padding is empty.</summary>
+    private const int LongTextOffset = 3 /* COLMETADATA token and column count */ + 16 /* "Pad" */ + 23 /* "Long" */ + 1 /* ROW token */ + 2 /* length of "Pad" */;
+
+    private static TdsQueryResult CreatePaddedLongTextResult(int paddingLength, string text)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Pad", TdsColumnType.Binary));
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.NVarChar));
+        resultSet.Rows.Add([new byte[paddingLength], text]);
+
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+        return result;
+    }
+
+    private static string CreateLongText(int length)
+    {
+        return string.Create(length, state: 0, (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (char)('a' + (i % 26));
+            }
+        });
     }
 
     [Fact]
@@ -4502,6 +4855,1048 @@ public sealed class TdsServerProtocolTests
         }
     }
 
+    [Fact]
+    public async Task Documentation_StreamedRows()
+    {
+        #region TdsServer_StreamedRows
+        TdsQueryDelegate query = (context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult();
+            var measures = new TdsResultSet { StreamedRows = ReadMeasuresAsync(result, cancellationToken) };
+            measures.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32, isNullable: false));
+            measures.Columns.Add(new TdsColumn("Sensor", TdsColumnType.NVarChar) { MaxLength = 50 });
+            measures.Columns.Add(new TdsColumn("Value", TdsColumnType.Decimal) { Scale = 2 });
+            result.ResultSets.Add(measures);
+            return ValueTask.FromResult(result);
+        };
+
+        // Runs once the query handler returned, at the pace the client reads the rows
+        static async IAsyncEnumerable<IReadOnlyList<object?>> ReadMeasuresAsync(TdsQueryResult result, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var count = 0;
+            for (; count < 10_000; count++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return [count, $"sensor-{count % 10}", count / 4m];
+            }
+
+            // Sent after the rows
+            result.RecordsAffected = count;
+            await Task.CompletedTask;
+        }
+        #endregion
+
+        await using var connection = await OpenConnectionAsync(query);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT * FROM measures";
+        await using var reader = await command.ExecuteReaderAsync();
+        for (var i = 0; i < 10_000; i++)
+        {
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal((i, $"sensor-{i % 10}", i / 4m), (reader.GetInt32(0), reader.GetString(1), reader.GetDecimal(2)));
+        }
+
+        Assert.False(await reader.ReadAsync());
+        await reader.CloseAsync();
+        Assert.Equal(10_000, reader.RecordsAffected);
+    }
+
+    [Theory]
+    [InlineData(false, "Optional", false)]
+    [InlineData(false, "Optional", true)]
+    [InlineData(false, "True", false)]
+    [InlineData(false, "True", true)]
+    [InlineData(true, "Optional", false)]
+    [InlineData(true, "Optional", true)]
+    public async Task StreamedRows_AreSentBeforeTheNextOneIsProduced(bool hosted, string encrypt, bool mars)
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var options = new TdsServerOptions();
+        if (!hosted)
+        {
+            options.TlsPfxPath = tlsCertificateFiles.PfxPath;
+            options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+        }
+
+        using var readRows = new SemaphoreSlim(0);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreateStreamedResult(ReadRowsAsync(cancellationToken), new TdsColumn("Value", TdsColumnType.Int32), new TdsColumn("Text", TdsColumnType.NVarChar))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                // The first rows do not fill a packet, the last ones span several packets
+                yield return [i, new string('a', i * 5000)];
+                await readRows.WaitAsync(cancellationToken);
+            }
+        }
+
+        await using var connection = new SqlConnection(CreateConnectionString(server.Port, encrypt: encrypt, connectTimeout: 30) + (mars ? ";MultipleActiveResultSets=True" : ""));
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT";
+        await using var reader = await command.ExecuteReaderAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(i, reader.GetInt32(0));
+            Assert.Equal(new string('a', i * 5000), reader.GetString(1));
+            readRows.Release();
+        }
+
+        Assert.False(await reader.ReadAsync());
+    }
+
+    [Theory]
+    [InlineData(512, false)]
+    [InlineData(512, true)]
+    [InlineData(4096, false)]
+    [InlineData(4096, true)]
+    [InlineData(8000, false)]
+    [InlineData(8000, true)]
+    public async Task StreamedRows_AllColumnTypes_AreReadAsTheBufferedOnes(int packetSize, bool asynchronous)
+    {
+        var (bufferedResultSet, _) = CreateResultSetWithAllDataTypes();
+        var row = bufferedResultSet.Rows[0];
+        var nulls = new object?[row.Count];
+        var columns = bufferedResultSet.Columns.Select(column => new TdsColumn(column.Name, column.ColumnType) { Scale = 10 }).Append(new TdsColumn("Long", TdsColumnType.NVarChar)).Append(new TdsColumn("LongBinary", TdsColumnType.Binary)).ToArray();
+        var rows = Enumerable.Range(0, 300).Select(i => (IReadOnlyList<object?>)[.. i % 3 == 0 ? nulls : row, new string((char)('a' + (i % 26)), i * 37), new byte[i * 11]]).ToArray();
+
+        var bufferedResult = new TdsQueryResult();
+        var resultSet = new TdsResultSet();
+        foreach (var column in columns)
+        {
+            resultSet.Columns.Add(column);
+        }
+
+        foreach (var value in rows)
+        {
+            resultSet.Rows.Add(value);
+        }
+
+        bufferedResult.ResultSets.Add(resultSet);
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            var i = 0;
+            foreach (var value in rows)
+            {
+                if (asynchronous)
+                {
+                    await Task.Yield();
+                    if (i++ % 50 == 0)
+                    {
+                        // Long enough to send a packet that is not full
+                        await Task.Delay(50);
+                    }
+                }
+
+                yield return value;
+            }
+        }
+
+        var options = new TdsServerOptions { PacketSize = packetSize };
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(context.CommandText == "buffered" ? bufferedResult : CreateStreamedResult(ReadRowsAsync(), columns)));
+        await using var connection = new SqlConnection(CreateConnectionString(server.Port));
+        await connection.OpenAsync();
+
+        Assert.Equal(await ReadAsync(buffered: true), await ReadAsync(buffered: false));
+
+        async Task<List<string>> ReadAsync(bool buffered)
+        {
+            await using var command = connection.CreateCommand();
+            if (buffered)
+            {
+                command.CommandText = "buffered";
+            }
+            else
+            {
+                command.CommandText = "streamed";
+            }
+
+            await using var reader = await command.ExecuteReaderAsync();
+            var result = new List<string>();
+            while (await reader.ReadAsync())
+            {
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    var value = reader.GetValue(i);
+                    result.Add($"{reader.GetName(i)} {value.GetType()} {(value is byte[] bytes ? Convert.ToHexString(bytes) : Convert.ToString(value, CultureInfo.InvariantCulture))}");
+                }
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task StreamedRows_BetweenOtherResults_WithTrailer()
+    {
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult();
+            result.InfoMessages.Add("message");
+            result.ResultSets.Add(Assert.Single(CreateScalarResultSet(TdsColumnType.Int32, 1).ResultSets));
+            result.ResultSets.Add(CreateStreamedResultSet(ReadRowsAsync(), new TdsColumn("Value", TdsColumnType.Int32)));
+            result.ResultSets.Add(CreateStreamedResultSet(AsyncEnumerable.Empty<IReadOnlyList<object?>>(), new TdsColumn("Value", TdsColumnType.Int32)));
+            result.ResultSets.Add(Assert.Single(CreateScalarResultSet(TdsColumnType.Int32, 3).ResultSets));
+            return ValueTask.FromResult(result);
+
+            async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+            {
+                // The same row is reused
+                var row = new object?[1];
+                for (var i = 0; i < 1000; i++)
+                {
+                    await Task.Yield();
+                    row[0] = i;
+                    yield return row;
+                }
+
+                result.ReturnValue = 12;
+                result.RecordsAffected = 1000;
+                result.OutputParameters.Add(new TdsOutputParameter("@id", TdsColumnType.Int32, 42));
+            }
+        });
+
+        var messages = new List<string>();
+        connection.InfoMessage += (sender, e) => messages.Add(e.Message);
+        await using var command = connection.CreateCommand();
+        command.CommandType = CommandType.StoredProcedure;
+        command.CommandText = "procedure";
+        var id = command.Parameters.Add(new SqlParameter("@id", SqlDbType.Int) { Direction = ParameterDirection.Output });
+        var returnValue = command.Parameters.Add(new SqlParameter("@return", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue });
+        await using var reader = await command.ExecuteReaderAsync();
+        var values = new List<int[]>();
+        do
+        {
+            var resultSet = new List<int>();
+            while (await reader.ReadAsync())
+            {
+                resultSet.Add(reader.GetInt32(0));
+            }
+
+            values.Add([.. resultSet]);
+        }
+        while (await reader.NextResultAsync());
+        await reader.CloseAsync();
+
+        Assert.HasCount(4, values);
+        Assert.Equal([1], values[0]);
+        Assert.Equal(Enumerable.Range(0, 1000), values[1]);
+        Assert.Empty(values[2]);
+        Assert.Equal([3], values[3]);
+        Assert.Equal(["message"], messages);
+        Assert.Equal((1000, 42, 12), (reader.RecordsAffected, (int)id.Value, (int)returnValue.Value));
+    }
+
+    [Theory]
+    [InlineData("throws", 50002)]
+    [InlineData("throws after a pause", 50002)]
+    [InlineData("throws in finally", 50002)]
+    [InlineData("throws on dispose", 50002)]
+    [InlineData("cancels itself", 50002)]
+    [InlineData("sets an error", 208)]
+    [InlineData("invalid value", 50005)]
+    [InlineData("too many decimals", 50005)]
+    [InlineData("too long", 50005)]
+    [InlineData("invalid output parameter", 50005)]
+    public async Task StreamedRows_Error_FollowsTheRows_AndTheConnectionStaysUsable(string scenario, int expectedError)
+    {
+        var isDisposed = false;
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            if (context.CommandText == "next")
+                return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Int32, 42));
+
+            var result = new TdsQueryResult();
+            result.ResultSets.Add(CreateStreamedResultSet(
+                scenario == "throws on dispose" ? new AsyncEnumerableThatThrows(ReadRowsAsync()) : ReadRowsAsync(),
+                new TdsColumn("Value", TdsColumnType.Int32),
+                new TdsColumn("Decimal", TdsColumnType.Decimal) { Scale = 2 },
+                new TdsColumn("Text", TdsColumnType.NVarChar) { MaxLength = 10 },
+                new TdsColumn("Long", TdsColumnType.NVarChar)));
+            return ValueTask.FromResult(result);
+
+            async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+            {
+                try
+                {
+                    for (var i = 0; i < 200; i++)
+                    {
+                        yield return [i, 1.500m, "0123456789", new string('a', i)];
+                    }
+
+                    switch (scenario)
+                    {
+                        case "throws":
+                            throw new InvalidOperationException("streamed");
+
+                        case "throws after a pause":
+                            await Task.Delay(100, CancellationToken.None);
+                            throw new InvalidOperationException("streamed");
+
+                        case "cancels itself":
+                            throw new OperationCanceledException();
+
+                        case "sets an error":
+                            result.Error = new TdsQueryError { Number = 208, Class = 16, Message = "Invalid object name." };
+                            yield break;
+
+                        case "invalid output parameter":
+                            result.OutputParameters.Add(new TdsOutputParameter("@id", TdsColumnType.Int32, "a"));
+                            yield break;
+
+                        case "invalid value":
+                            yield return [200, 1m, "", "", 0];
+                            yield return ["a", 1m, "", ""];
+                            break;
+
+                        case "too many decimals":
+                            yield return [200, 1.501m, "", ""];
+                            break;
+
+                        case "too long":
+                            yield return [200, 1m, "01234567890", new string('a', 100_000)];
+                            break;
+                    }
+                }
+                finally
+                {
+                    isDisposed = true;
+                    ThrowIf(scenario == "throws in finally");
+                }
+            }
+        });
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "stream";
+            await using var reader = await command.ExecuteReaderAsync();
+            for (var i = 0; i < 200; i++)
+            {
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal(i, reader.GetInt32(0));
+                Assert.Equal(1.5m, reader.GetDecimal(1));
+            }
+
+            var exception = await Assert.ThrowsAsync<SqlException>(async () =>
+            {
+                while (await reader.ReadAsync())
+                {
+                }
+
+                await reader.NextResultAsync();
+            });
+            Assert.Equal(expectedError, exception.Number);
+        }
+
+        Assert.True(isDisposed);
+        await using var nextCommand = connection.CreateCommand();
+        nextCommand.CommandText = "next";
+        Assert.Equal(42, await nextCommand.ExecuteScalarAsync());
+    }
+
+    [Theory]
+    [InlineData("no scale", 50005)]
+    [InlineData("both rows", 50005)]
+    [InlineData("error", 208)]
+    [InlineData("enumerable throws", 50002)]
+    public async Task StreamedRows_InvalidResult_ReturnsAnError_WithoutEnumerating(string scenario, int expectedError)
+    {
+        var isEnumerated = false;
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            if (context.CommandText == "next")
+                return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Int32, 42));
+
+            var result = new TdsQueryResult();
+            var resultSet = CreateStreamedResultSet(scenario == "enumerable throws" ? new AsyncEnumerableThatThrows(rows: null) : ReadRowsAsync(), new TdsColumn("Value", scenario == "no scale" ? TdsColumnType.Decimal : TdsColumnType.Int32));
+            if (scenario == "both rows")
+            {
+                resultSet.Rows.Add([1]);
+            }
+
+            if (scenario == "error")
+            {
+                result.Error = new TdsQueryError { Number = 208, Class = 16, Message = "Invalid object name." };
+            }
+
+            result.ResultSets.Add(resultSet);
+            return ValueTask.FromResult(result);
+        });
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            isEnumerated = true;
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "stream";
+        var exception = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        Assert.Equal(expectedError, exception.Number);
+        Assert.False(isEnumerated);
+
+        command.CommandText = "next";
+        Assert.Equal(42, await command.ExecuteScalarAsync());
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task StreamedRows_Cancel_StopsTheRows_AndTheConnectionStaysUsable(bool hosted, bool mars, bool slow)
+    {
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(context.CommandText == "next" ? CreateScalarResultSet(TdsColumnType.Int32, 42) : CreateStreamedResult(ReadRowsAsync(cancellationToken), new TdsColumn("Value", TdsColumnType.Int32), new TdsColumn("Text", TdsColumnType.NVarChar))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                // Endless, and ignores its cancellation token when it is not slow
+                for (var i = 0; ; i++)
+                {
+                    yield return [i, new string('a', i % 9000)];
+                    if (slow && i == 50)
+                    {
+                        await Task.Delay(Timeout.Infinite, cancellationToken);
+                    }
+                }
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+
+        await using var connection = new SqlConnection(CreateConnectionString(server.Port, connectTimeout: 30) + (mars ? ";MultipleActiveResultSets=True" : ""));
+        await connection.OpenAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "stream";
+            await using var reader = await command.ExecuteReaderAsync();
+            for (var i = 0; i < 50; i++)
+            {
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal((i, i), (reader.GetInt32(0), reader.GetString(1).Length));
+            }
+
+            command.Cancel();
+            await Assert.ThrowsAsync<SqlException>(async () =>
+            {
+                while (await reader.ReadAsync())
+                {
+                }
+            });
+        }
+
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await using var nextCommand = connection.CreateCommand();
+        nextCommand.CommandText = "next";
+        Assert.Equal(42, await nextCommand.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task StreamedRows_Cancel_RowsThatIgnoreTheCancellation_DoNotDelayTheAcknowledgment()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) => ValueTask.FromResult(context.CommandText == "next" ? CreateScalarResultSet(TdsColumnType.Int32, 42) : CreateStreamedResult(ReadRowsAsync(), new TdsColumn("Value", TdsColumnType.Int32))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            try
+            {
+                yield return [1];
+                await release.Task;
+                yield return [2];
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "stream";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            command.Cancel();
+            await Assert.ThrowsAsync<SqlException>(() => reader.ReadAsync());
+        }
+
+        Assert.False(disposed.Task.IsCompleted);
+        await using var nextCommand = connection.CreateCommand();
+        nextCommand.CommandText = "next";
+        Assert.Equal(42, await nextCommand.ExecuteScalarAsync());
+
+        // The row produced after the acknowledgment is not sent in the middle of the next response
+        release.SetResult();
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(42, await nextCommand.ExecuteScalarAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_Attention_InterruptsTheResponseBeingSent(bool streamed)
+    {
+        // More than the buffers of the sockets hold, so the server is sending when it receives the attention
+        const int RowCount = 100_000;
+        const int RowLength = 1 + 2 + 2000;
+        var rows = Enumerable.Repeat((IReadOnlyList<object?>)[new string('a', 1000)], RowCount);
+        var column = new TdsColumn("Value", TdsColumnType.NVarChar) { MaxLength = 1000 };
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) =>
+            {
+                var result = new TdsQueryResult();
+                var resultSet = new TdsResultSet();
+                resultSet.Columns.Add(column);
+                if (streamed)
+                {
+                    resultSet.StreamedRows = rows.ToAsyncEnumerable();
+                }
+                else
+                {
+                    foreach (var row in rows)
+                    {
+                        resultSet.Rows.Add(row);
+                    }
+                }
+
+                result.ResultSets.Add(context.CommandText == "next" ? Assert.Single(CreateScalarResultSet(TdsColumnType.Int32, 42).ResultSets) : resultSet);
+                return ValueTask.FromResult(result);
+            });
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("large"));
+        await Task.Delay(200); // the server fills the buffers of the sockets
+        await client.SendMessageAsync(0x06, []);
+        await Task.Delay(200); // the server receives the attention
+
+        // One message: the columns, complete rows, then the acknowledgment
+        var (_, response) = await client.ReadMessageAsync();
+        var columnsLength = response.AsSpan().IndexOf((byte)0xD1);
+        var (rowCount, remainder) = Math.DivRem(response.Length - columnsLength - 13, RowLength);
+        Assert.Equal(0, remainder);
+        Assert.InRange(rowCount, 1, RowCount - 1);
+        for (var i = 0; i < rowCount; i++)
+        {
+            Assert.Equal(0xD1, response[columnsLength + (i * RowLength)]);
+        }
+
+        AssertAttentionAcknowledgment(response.AsSpan(^13..));
+
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("next"));
+        (_, response) = await client.ReadMessageAsync();
+        Assert.Equal(0x81, response[0]);
+
+        // The response is sent: the acknowledgment is a message of its own
+        await client.SendMessageAsync(0x06, []);
+        (_, response) = await client.ReadMessageAsync();
+        Assert.HasCount(13, response);
+        AssertAttentionAcknowledgment(response);
+
+        static void AssertAttentionAcknowledgment(ReadOnlySpan<byte> token)
+        {
+            Assert.Equal(0xFD, token[0]);
+            Assert.Equal(0x0020, BinaryPrimitives.ReadUInt16LittleEndian(token[1..]));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task StreamedRows_AreProducedAtThePaceOfTheClient_UntilItDisconnects(bool hosted, bool mars)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var rowCount = 0;
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            recorder.Options,
+            recorder.AuthenticateAsync,
+            (context, cancellationToken) => ValueTask.FromResult(CreateStreamedResult(ReadRowsAsync(), new TdsColumn("Value", TdsColumnType.NVarChar))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            var value = new string('a', 10_000);
+            try
+            {
+                // Ignores the cancellation
+                while (true)
+                {
+                    await Task.Yield();
+                    Interlocked.Increment(ref rowCount);
+                    yield return [value];
+                }
+            }
+            finally
+            {
+                recorder.Events.Enqueue("disposed");
+            }
+        }
+
+        using (var client = await RawTdsConnection.LoginAsync(server.Port, mars))
+        {
+            var request = RawTdsConnection.CreateSqlBatch("SELECT");
+            if (mars)
+            {
+                await client.SendSmpAsync(0x01, sessionId: 0, sequenceNumber: 0, window: 4);
+                await client.SendSmpAsync(0x08, sessionId: 0, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, request));
+            }
+            else
+            {
+                await client.SendMessageAsync(0x01, request);
+            }
+
+            // The client does not read, so the server stops asking for rows once the buffers of the sockets are full
+            await WaitForAsync(() => Volatile.Read(ref rowCount) > 0);
+            int previousCount;
+            do
+            {
+                previousCount = Volatile.Read(ref rowCount);
+                await Task.Delay(500);
+            }
+            while (previousCount != Volatile.Read(ref rowCount));
+
+            Assert.InRange(previousCount, 1, 5000);
+            Assert.HasCount(1, recorder.Events);
+        }
+
+        // The enumeration ends before the connection is reported as closed
+        var id = (await recorder.ReadClosedAsync()).ConnectionId;
+        Assert.Equal([$"authenticate {id}", "disposed", $"closed {id}"], recorder.Events);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    public async Task StreamedRows_ClientDisconnectsOrServerStops_CancelsThePendingRow(bool hosted, bool reset, bool stop)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            recorder.Options,
+            recorder.AuthenticateAsync,
+            (context, cancellationToken) => ValueTask.FromResult(CreateStreamedResult(ReadRowsAsync(CancellationToken.None), new TdsColumn("Value", TdsColumnType.NVarChar) { MaxLength = 10 })));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                yield return ["row"];
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            finally
+            {
+                recorder.Events.Enqueue($"disposed {cancellationToken.IsCancellationRequested}");
+            }
+        }
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT"));
+        await client.ReadPacketAsync(); // the first row
+        if (stop)
+        {
+            await server.StopAsync();
+        }
+        else if (reset)
+        {
+            client.Reset();
+        }
+        else
+        {
+            client.Dispose();
+        }
+
+        var id = (await recorder.ReadClosedAsync()).ConnectionId;
+        Assert.Equal([$"authenticate {id}", "disposed True", $"closed {id}"], recorder.Events);
+    }
+
+    [Fact]
+    public async Task RawClient_Mars_ClosingASessionThatIsBeingStreamed_StopsItOnly()
+    {
+        const byte Syn = 0x01, Fin = 0x04, Data = 0x08;
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(context.CommandText == "next" ? CreateScalarResultSet(TdsColumnType.NVarChar, "next") : CreateStreamedResult(ReadRowsAsync(), new TdsColumn("Value", TdsColumnType.NVarChar))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Yield();
+                    yield return [new string('a', 5000)];
+                }
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars: true);
+        await client.SendSmpAsync(Syn, sessionId: 0, sequenceNumber: 0, window: 4);
+        await client.SendSmpAsync(Syn, sessionId: 1, sequenceNumber: 0, window: 4);
+        await client.SendSmpAsync(Data, sessionId: 0, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("stream")));
+
+        // The session sends as many packets as its window allows, then waits for the client
+        for (var i = 0; i < 4; i++)
+        {
+            var packet = await client.ReadSmpAsync();
+            Assert.Equal((Data, (ushort)0), (packet.Flags, packet.SessionId));
+        }
+
+        // A session that waits does not block the other one
+        await client.SendSmpAsync(Data, sessionId: 1, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("next")));
+        var response = await client.ReadSmpAsync();
+        Assert.Equal((Data, (ushort)1), (response.Flags, response.SessionId));
+        Assert.False(disposed.Task.IsCompleted);
+
+        await client.SendSmpAsync(Fin, sessionId: 0, sequenceNumber: 1, window: 4);
+        var fin = await client.ReadSmpAsync();
+        Assert.Equal((Fin, (ushort)0), (fin.Flags, fin.SessionId));
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await client.SendSmpAsync(Data, sessionId: 1, sequenceNumber: 2, window: 5, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("next")));
+        response = await client.ReadSmpAsync();
+        Assert.Equal((Data, (ushort)1), (response.Flags, response.SessionId));
+        Assert.True(ContainsUtf16(response.Data, "next"));
+    }
+
+    [Fact]
+    public async Task RawClient_Mars_ClosingASessionThatWaitsForTheClient_EndsIt()
+    {
+        const byte Syn = 0x01, Fin = 0x04, Data = 0x08;
+        var logger = new CollectingLogger();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Binary, new byte[100_000])),
+            logger);
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port, mars: true);
+        await client.SendSmpAsync(Syn, sessionId: 0, sequenceNumber: 0, window: 4);
+        await client.SendSmpAsync(Data, sessionId: 0, sequenceNumber: 1, window: 4, RawTdsConnection.CreateTdsMessage(0x01, RawTdsConnection.CreateSqlBatch("SELECT")));
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal(Data, (await client.ReadSmpAsync()).Flags);
+        }
+
+        // The session waits for a window that the client will not extend anymore
+        await client.SendSmpAsync(Fin, sessionId: 0, sequenceNumber: 1, window: 4);
+        Assert.Equal(Fin, (await client.ReadSmpAsync()).Flags);
+        await WaitForAsync(() => logger.Entries.Any(message => message.Contains("MARS session 0 closed with exception", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task RawClient_Attention_IsAcknowledgedWhileTheRowsBlockTheirThread()
+    {
+        using var started = new SemaphoreSlim(0);
+        using var release = new ManualResetEventSlim();
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreateStreamedResult(ReadRows().ToAsyncEnumerable(), new TdsColumn("Value", TdsColumnType.Int32))));
+
+        IEnumerable<IReadOnlyList<object?>> ReadRows()
+        {
+            started.Release();
+            release.Wait(TimeSpan.FromSeconds(30));
+            yield return [1];
+        }
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT"));
+        Assert.True(await started.WaitAsync(TimeSpan.FromSeconds(30)));
+        await client.SendMessageAsync(0x06, []);
+
+        // Nothing was sent, so the acknowledgment is the whole response
+        var (_, response) = await client.ReadMessageAsync();
+        Assert.False(release.IsSet);
+        Assert.HasCount(13, response);
+        Assert.Equal(0x0020, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(1)));
+        release.Set();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RawClient_HalfClosedConnection_StopsTheStreamedRows(bool hosted)
+    {
+        var recorder = new ConnectionClosedRecorder();
+        var rowCount = 0;
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = await ConnectionServer.StartAsync(
+            hosted,
+            recorder.Options,
+            recorder.AuthenticateAsync,
+            (context, cancellationToken) => ValueTask.FromResult(CreateStreamedResult(ReadRowsAsync(), new TdsColumn("Value", TdsColumnType.NVarChar))));
+
+        async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Yield();
+                    Interlocked.Increment(ref rowCount);
+                    yield return [new string('a', 10_000)];
+                }
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+
+        // The client does not read, so the server is blocked while it sends a packet. No error unblocks it: the client
+        // keeps its socket open.
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT"));
+        await WaitForAsync(() => Volatile.Read(ref rowCount) > 0);
+        int previousCount;
+        do
+        {
+            previousCount = Volatile.Read(ref rowCount);
+            await Task.Delay(500);
+        }
+        while (previousCount != Volatile.Read(ref rowCount));
+
+        client.ShutdownSend();
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // Kestrel waits for the client to read what it already accepted
+        client.Dispose();
+        _ = await recorder.ReadClosedAsync();
+    }
+
+    [Fact]
+    public async Task RawClient_HalfClosedConnection_ReceivesTheWholeResponse()
+    {
+        // The client stops sending while the server sends a response that is already complete
+        var expectedLength = 0;
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            new TdsServerOptions(),
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Binary, new byte[expectedLength = 50_000_000])));
+
+        using var client = await RawTdsConnection.LoginAsync(server.Port);
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT"));
+        await client.ReadPacketAsync();
+        client.ShutdownSend();
+        await Task.Delay(200);
+        var (_, response) = await client.ReadMessageAsync();
+        Assert.InRange(response.Length, expectedLength, expectedLength + 100_000);
+    }
+
+    [Fact]
+    public async Task SqlClient_Column_ScaleAndMaxLength_AreDeclared()
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Decimal", TdsColumnType.Decimal) { Scale = 4 });
+        resultSet.Columns.Add(new TdsColumn("Text", TdsColumnType.NVarChar) { MaxLength = 12 });
+        resultSet.Columns.Add(new TdsColumn("Binary", TdsColumnType.Binary) { MaxLength = 7 });
+        resultSet.Rows.Add([1.5m, "abc", new byte[7]]);
+        resultSet.Rows.Add([0.12340m, null, null]);
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) => ValueTask.FromResult(result));
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT";
+        await using var reader = await command.ExecuteReaderAsync();
+        var schema = await reader.GetColumnSchemaAsync();
+        Assert.Equal(4, schema[0].NumericScale);
+        Assert.Equal(12, schema[1].ColumnSize);
+        Assert.Equal(7, schema[2].ColumnSize);
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal((1.5m, "abc"), (reader.GetDecimal(0), reader.GetString(1)));
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(0.1234m, reader.GetDecimal(0));
+        Assert.True(reader.IsDBNull(1));
+    }
+
+    [Theory]
+    [InlineData(TdsColumnType.NVarChar, 1, true)]
+    [InlineData(TdsColumnType.NVarChar, 4000, true)]
+    [InlineData(TdsColumnType.NVarChar, 4001, false)]
+    [InlineData(TdsColumnType.NVarChar, 0, false)]
+    [InlineData(TdsColumnType.Binary, 8000, true)]
+    [InlineData(TdsColumnType.Binary, 8001, false)]
+    [InlineData(TdsColumnType.Binary, -1, false)]
+    public void TdsColumn_MaxLength_IsValidated(TdsColumnType type, int maxLength, bool isValid)
+    {
+        if (isValid)
+        {
+            Assert.Equal(maxLength, new TdsColumn("Value", type) { MaxLength = maxLength }.MaxLength);
+        }
+        else
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TdsColumn("Value", type) { MaxLength = maxLength });
+        }
+    }
+
+    [Fact]
+    public void TdsColumn_Scale_IsValidated()
+    {
+        Assert.Null(new TdsColumn("Value", TdsColumnType.Decimal).Scale);
+        Assert.Equal((byte?)28, new TdsColumn("Value", TdsColumnType.Decimal) { Scale = 28 }.Scale);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TdsColumn("Value", TdsColumnType.Decimal) { Scale = 29 });
+    }
+
+    [Fact]
+    public async Task SqlClient_BulkCopy_ColumnsThatDeclareTheirSize_KeepIt()
+    {
+        var rows = new List<IReadOnlyList<object?>>();
+        var options = new TdsServerOptions
+        {
+            BulkLoadHandler = new TdsBulkLoadHandler
+            {
+                GetTableColumns = (context, cancellationToken) => ValueTask.FromResult<IReadOnlyList<TdsColumn>?>(
+                [
+                    new TdsColumn("Decimal", TdsColumnType.Decimal) { Scale = 2 },
+                    new TdsColumn("Text", TdsColumnType.NVarChar) { MaxLength = 5 },
+                    new TdsColumn("Binary", TdsColumnType.Binary) { MaxLength = 3 },
+                    new TdsColumn("LongText", TdsColumnType.NVarChar),
+                ]),
+                LoadRows = (context, cancellationToken) =>
+                {
+                    rows.AddRange(context.Rows);
+                    return ValueTask.FromResult(TdsBulkLoadResult.Success());
+                },
+            },
+        };
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await using var connection = new SqlConnection(CreateConnectionString(server.Port));
+        await connection.OpenAsync();
+
+        // SqlBulkCopy rounds the decimals to the declared scale
+        await CopyAsync(1.256m, "abcde", [1, 2, 3], new string('a', 10_000));
+        var row = Assert.Single(rows);
+        Assert.Equal((1.26m, "abcde", new string('a', 10_000)), ((decimal)row[0]!, (string)row[1]!, (string)row[3]!));
+        Assert.Equal([1, 2, 3], (byte[])row[2]!);
+
+        // SqlBulkCopy validates the values against the declared size
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CopyAsync(1m, "abcdef", [1], ""));
+
+        async Task CopyAsync(decimal number, string text, byte[] binary, string longText)
+        {
+            using var table = new DataTable();
+            table.Columns.Add("Decimal", typeof(decimal));
+            table.Columns.Add("Text", typeof(string));
+            table.Columns.Add("Binary", typeof(byte[]));
+            table.Columns.Add("LongText", typeof(string));
+            table.Rows.Add(number, text, binary, longText);
+            using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "Table" };
+            await bulkCopy.WriteToServerAsync(table);
+        }
+    }
+
+    private static TdsQueryResult CreateStreamedResult(IAsyncEnumerable<IReadOnlyList<object?>> rows, params TdsColumn[] columns)
+    {
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(CreateStreamedResultSet(rows, columns));
+        return result;
+    }
+
+    private static TdsResultSet CreateStreamedResultSet(IAsyncEnumerable<IReadOnlyList<object?>> rows, params TdsColumn[] columns)
+    {
+        var resultSet = new TdsResultSet { StreamedRows = rows };
+        foreach (var column in columns)
+        {
+            resultSet.Columns.Add(column);
+        }
+
+        return resultSet;
+    }
+
+    private static void ThrowIf(bool condition)
+    {
+        if (condition)
+        {
+            throw new InvalidOperationException("dispose");
+        }
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        using var cancellationTokenSource = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!condition())
+        {
+            await Task.Delay(10, cancellationTokenSource.Token);
+        }
+    }
+
+    /// <summary>Rows that throw when the enumerator is disposed, or when it is created when there are none.</summary>
+    private sealed class AsyncEnumerableThatThrows : IAsyncEnumerable<IReadOnlyList<object?>>
+    {
+        private readonly IAsyncEnumerable<IReadOnlyList<object?>>? _rows;
+
+        public AsyncEnumerableThatThrows(IAsyncEnumerable<IReadOnlyList<object?>>? rows) => _rows = rows;
+
+        public IAsyncEnumerator<IReadOnlyList<object?>> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            return _rows is null ? throw new InvalidOperationException("enumerable") : new Enumerator(_rows.GetAsyncEnumerator(cancellationToken));
+        }
+
+        private sealed class Enumerator : IAsyncEnumerator<IReadOnlyList<object?>>
+        {
+            private readonly IAsyncEnumerator<IReadOnlyList<object?>> _enumerator;
+
+            public Enumerator(IAsyncEnumerator<IReadOnlyList<object?>> enumerator) => _enumerator = enumerator;
+
+            public IReadOnlyList<object?> Current => _enumerator.Current;
+
+            public ValueTask<bool> MoveNextAsync() => _enumerator.MoveNextAsync();
+
+            public async ValueTask DisposeAsync()
+            {
+                await _enumerator.DisposeAsync();
+                throw new InvalidOperationException("dispose");
+            }
+        }
+    }
+
     /// <summary>Records the calls of the handlers, with the identifier of their connection.</summary>
     private sealed class ConnectionClosedRecorder
     {
@@ -4585,7 +5980,11 @@ public sealed class TdsServerProtocolTests
 
             var app = builder.Build();
             app.MapTdsHandlers(authenticate, query);
-            app.MapTdsConnectionClosedHandler(options.ConnectionClosedHandler!);
+            if (options.ConnectionClosedHandler is { } connectionClosedHandler)
+            {
+                app.MapTdsConnectionClosedHandler(connectionClosedHandler);
+            }
+
             await app.StartAsync();
             return new ConnectionServer(server: null, app, new Uri(Assert.Single(app.Urls)).Port);
         }

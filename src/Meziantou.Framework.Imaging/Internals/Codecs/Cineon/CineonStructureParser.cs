@@ -24,7 +24,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// An orientation code above 7, a number of channels outside 1 to 8, an empty image, a depth of 0, data that start inside
 /// the generic section, a cell smaller than a sample and truncation are <see cref="InvalidImageContentException"/>. Other
-/// numbers of channels, designators that are not red, green and blue, channels of different sizes or depths, depths above 16 bits, line or channel interleaving, signed
+/// numbers of channels, designators that are not red, green and blue, a single channel of one of these colors, channels of different sizes or depths, depths above 16 bits, line or channel interleaving, signed
 /// samples and bit-field packing of depths other than 8 and 16 bits are <see cref="UnsupportedImageFeatureException"/>,
 /// reported by the header walk.
 /// </para>
@@ -237,7 +237,11 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
             throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The Cineon image has {channels} channels: only gray (one channel) and RGB (three channels) images are decoded."), "Images of " + channels.ToString(CultureInfo.InvariantCulture) + " channels");
 
         var channelOrder = GetChannelOrder(designators)
-            ?? throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The Cineon image has the channel designators {designators[0]}, {designators[1]} and {designators[2]}: only the red, green and blue of one metric are decoded, in any order."), "Channel designators");
+            ?? throw CineonFormat.Unsupported(
+                channels == 1
+                    ? string.Create(CultureInfo.InvariantCulture, $"The Cineon image has one channel, whose designator is {designators[0]}: a red, green or blue channel without the other two is not decoded.")
+                    : string.Create(CultureInfo.InvariantCulture, $"The Cineon image has the channel designators {designators[0]}, {designators[1]} and {designators[2]}: only the red, green and blue of one metric are decoded, in any order."),
+                "Channel designators");
 
         var interleave = header[680];
         var packing = header[681];
@@ -333,19 +337,20 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
     /// <summary>
     /// Gets the channel of the file that holds red, green and blue: the order of their designators when they are the
     /// printing densities (1, 2, 3) or the CCIR XA/11 colors (4, 5, 6) of the universal metric, the order of the file
-    /// otherwise, or <see langword="null"/> when the designators say that this order is not red, green and blue.
+    /// otherwise, or <see langword="null"/> when the designators say that this order is not red, green and blue, or that a
+    /// single channel is red, green or blue.
     /// </summary>
     /// <remarks>
     /// The readers (ImageMagick, GraphicsMagick, Blender) ignore the designators and take three channels as red, green and
     /// blue. The vendor-specific metrics, the reserved codes and undefined designators say nothing about the colors, so they
     /// are read that way, and so are two sets that tools write for red, green and blue: black and white three times
-    /// (ImageMagick) and 0, 1, 2 (Blender). A single channel is gray whatever its designator, as a DPX element of one
-    /// component.
+    /// (ImageMagick) and 0, 1, 2 (Blender). A single channel is gray, unless it is a color of the universal metric (1 to 6):
+    /// its samples are not gray levels.
     /// </remarks>
     internal static int[]? GetChannelOrder(ReadOnlySpan<ushort> designators)
     {
         if (designators.Length != 3)
-            return [0];
+            return designators[0] is >= 1 and <= 6 ? null : [0];
 
         foreach (var first in (ReadOnlySpan<int>)[1, 4])
         {

@@ -1,6 +1,6 @@
 ---
 title: Returning results
-description: Return result sets with typed columns, several result sets, informational messages, row counts, output parameters and SQL Server-style errors.
+description: Return result sets with typed columns, stream large ones, return several result sets, informational messages, row counts, output parameters and SQL Server-style errors.
 ---
 
 The query handler returns a [TdsQueryResult](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult), which holds the result sets, the informational messages, the number of affected
@@ -94,14 +94,85 @@ The type of a column sets the SQL Server type the client receives, and how the v
 | [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) | `json` | A JSON `string`, a `JsonNode`, a `JsonElement`, a `JsonDocument`, or any object, serialized with `System.Text.Json` (not in [trimmed applications](03-HostingTheServer.md#trimming-and-native-aot)) |
 | [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant), [UserDefined](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.UserDefined), `Table` | `nvarchar` | The text of the value (`ToString()`) |
 
-- The scale of a [Decimal](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Decimal) column is the largest scale of its values, so `49.90m` and `19.5m` are sent with two
+- Unless the column sets its [Scale](cref:Meziantou.Framework.Tds.Handler.TdsColumn.Scale), the scale of a [Decimal](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Decimal) column is the largest scale of its values, so `49.90m` and `19.5m` are sent with two
   decimals. A value that does not fit in 38 digits at that scale makes the whole response an error (50005).
-- Text and binary values of any length are sent in full, including values longer than 8,000 bytes.
+- Text and binary values of any length are sent in full, including values longer than 8,000 bytes, unless the column sets
+  its [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength).
 - `json` is a recent SQL Server type: the client must support it to read a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column.
 
 A value that cannot be converted to the type of its column (a text in an [Int32](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Int32) column, for instance) makes the
-server return the error 50005 "Failed to build the query response" instead of the result sets. The connection is not
-dropped by the server.
+server return the error 50005 "Failed to build the query response" instead of the result sets (after the previous rows
+when they are [streamed](#stream-rows)). The connection is not dropped by the server.
+
+## Stream rows
+
+By default, the server serializes the whole response before it sends it, so the memory it uses grows with the number of
+rows, and a response cannot exceed about 2 GB. For large result sets, set
+[StreamedRows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.StreamedRows) instead of adding rows to [Rows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.Rows). The server enumerates the rows
+once the handler returned, and sends them while they are produced:
+
+<!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_StreamedRows;format=md-fenced-code-block;dedent=true -->
+```csharp
+TdsQueryDelegate query = (context, cancellationToken) =>
+{
+    var result = new TdsQueryResult();
+    var measures = new TdsResultSet { StreamedRows = ReadMeasuresAsync(result, cancellationToken) };
+    measures.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32, isNullable: false));
+    measures.Columns.Add(new TdsColumn("Sensor", TdsColumnType.NVarChar) { MaxLength = 50 });
+    measures.Columns.Add(new TdsColumn("Value", TdsColumnType.Decimal) { Scale = 2 });
+    result.ResultSets.Add(measures);
+    return ValueTask.FromResult(result);
+};
+
+// Runs once the query handler returned, at the pace the client reads the rows
+static async IAsyncEnumerable<IReadOnlyList<object?>> ReadMeasuresAsync(TdsQueryResult result, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+{
+    var count = 0;
+    for (; count < 10_000; count++)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        yield return [count, $"sensor-{count % 10}", count / 4m];
+    }
+
+    // Sent after the rows
+    result.RecordsAffected = count;
+    await Task.CompletedTask;
+}
+```
+<!-- endref -->
+
+- The rows are produced at the pace the client reads them: the server holds about one packet, or one row when a row is
+  larger. The rows that do not fill a packet are sent when the next one takes more than a few milliseconds to come.
+- A row is serialized before the next one is requested, so the same array can be used for all the rows.
+- Streamed and other result sets can be mixed in a [TdsQueryResult](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult). A result set cannot have both
+  [Rows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.Rows) and [StreamedRows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.StreamedRows).
+- [RecordsAffected](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.RecordsAffected), [OutputParameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.OutputParameters) and
+  [ReturnValue](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.ReturnValue) are sent after the rows, so the enumeration can set them.
+- The enumeration is canceled when the client cancels the command or disconnects, and when the server stops. Both the
+  token of the handler and the `[EnumeratorCancellation]` token are canceled. See
+  [Cancellation](05-HandlingQueries.md#cancellation).
+- The rows are not enumerated when the response is an error, or when the client cancels before. Open the resources that
+  produce the rows, such as a database connection, in the iterator: it also disposes them in all cases.
+- The result sets of the [query engine](07-QueryEngine.md) are not streamed.
+
+### Declare the size of the columns
+
+The columns are sent before the rows, so the server cannot look at the values to size them:
+
+- A [Decimal](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Decimal) column needs a [Scale](cref:Meziantou.Framework.Tds.Handler.TdsColumn.Scale), from 0 to 28. A value with more
+  decimals is an error: round it in the handler.
+- A text or binary column is declared `nvarchar(max)` or `varbinary(max)`. Set its [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) when the values are
+  short: clients read it faster. A longer value is an error.
+
+Both properties also apply to result sets that are not streamed, and to the columns of [bulk loads](11-BulkLoads.md).
+
+### Report an error after some rows
+
+An error ends the response after the rows already sent. The client reads these rows, then gets the exception.
+
+- To return a SQL Server-style error, set [Error](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.Error) in the iterator, then end it with `yield break`.
+- An exception of the iterator is logged and sent as the error 50002.
+- A value that cannot be sent is the error 50005. No part of its row is sent.
 
 ## Return a row count
 
@@ -205,7 +276,8 @@ TdsQueryDelegate query = (context, cancellationToken) =>
 
 The client throws a `SqlException` with the [Number](cref:Meziantou.Framework.Tds.Handler.TdsQueryError.Number), [Class](cref:Meziantou.Framework.Tds.Handler.TdsQueryError.Class) (severity) and [State](cref:Meziantou.Framework.Tds.Handler.TdsQueryError.State) of the error; they default to
 50000, 16 and 1. Use the numbers of SQL Server (208 for an unknown object, 2812 for an unknown stored procedure, …)
-when the client handles specific errors. When [Error](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.Error) is set, the result sets and informational messages are not
+when the client handles specific errors. Unless it is set while rows are [streamed](#report-an-error-after-some-rows),
+when [Error](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.Error) is set, the result sets and informational messages are not
 sent. Messages longer than the protocol allows are truncated.
 
 The connection stays open after an error, as with SQL Server: the next command runs on the same connection. Like

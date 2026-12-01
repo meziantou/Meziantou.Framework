@@ -28,6 +28,7 @@ on:
           - byte-size
           - charts
           - codeowners
+          - command-line
           - compression
           - csv
           - dependency-scanning
@@ -133,6 +134,7 @@ env:
       { "project": "Meziantou.Framework.ByteSize.Fuzz",            "component": "byte-size",             "day": 4 },
       { "project": "Meziantou.Framework.Charts.Fuzz",              "component": "charts",                "day": 1 },
       { "project": "Meziantou.Framework.CodeOwners.Fuzz",          "component": "codeowners",            "day": 1 },
+      { "project": "Meziantou.Framework.CommandLine.Fuzz",         "component": "command-line",          "day": 1 },
       { "project": "Meziantou.Framework.Compression.Fuzz",         "component": "compression",           "day": 5 },
       { "project": "Meziantou.Framework.Csv.Fuzz",                 "component": "csv",                   "day": 3 },
       { "project": "Meziantou.Framework.DependencyScanning.Fuzz",  "component": "dependency-scanning",   "day": 0 },

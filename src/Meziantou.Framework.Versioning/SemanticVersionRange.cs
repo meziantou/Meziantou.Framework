@@ -914,7 +914,8 @@ public sealed class SemanticVersionRange : IEquatable<SemanticVersionRange>
     private static bool TryParseInt(ReadOnlySpan<char> value, out int result)
     {
         // Like the components of a semantic version, those of a partial version cannot have a leading zero
-        if (value is ['0', _, ..])
+        // int.TryParse ignores the null characters at the end of the text
+        if (value is ['0', _, ..] || value.ContainsAnyExceptInRange('0', '9'))
         {
             result = 0;
             return false;

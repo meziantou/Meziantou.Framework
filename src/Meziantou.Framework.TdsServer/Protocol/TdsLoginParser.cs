@@ -5,6 +5,7 @@ namespace Meziantou.Framework.Tds.Protocol;
 internal static class TdsLoginParser
 {
     private const int FixedLength = 94;
+    private const int PacketSizeOffset = 8;
     private const int OptionFlags2Offset = 25;
     private const byte IntegratedSecurityFlag = 0x80;
 
@@ -28,6 +29,7 @@ internal static class TdsLoginParser
             ApplicationName = applicationName,
             Database = database,
             Sspi = sspi,
+            PacketSize = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(PacketSizeOffset, 4)),
             IsIntegratedSecurity = (payload[OptionFlags2Offset] & IntegratedSecurityFlag) != 0,
         };
     }

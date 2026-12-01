@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Xml;
@@ -24,6 +25,10 @@ public sealed class DotNetFileBasedAppDependencyScanner : DependencyScanner
 
     public override async ValueTask ScanAsync(ScanFileContext context)
     {
+        // Most C# files are not file-based apps, and their first token is in the first bytes
+        if (ScannedFileStream.ReadsSynchronously(context.Content) && StartsWithCode(context.Content))
+            return;
+
         using var sr = await StreamUtilities.CreateReaderAsync(context.Content, context.CancellationToken).ConfigureAwait(false);
         var lineNo = 0;
         var isInsideMultilineComment = false;
@@ -102,6 +107,67 @@ public sealed class DotNetFileBasedAppDependencyScanner : DependencyScanner
             else
             {
                 context.ReportDependency(this, dependency.Name, dependency.Version, dependency.Type, dependency.NameLocation, dependency.VersionLocation);
+            }
+        }
+    }
+
+    /// <summary>Determines whether the first token of the file, where the directives end, is in its first bytes without any directive before it.</summary>
+    /// <returns><see langword="true"/> when the file has no directive, or <see langword="false"/> when it may have some.</returns>
+    private static bool StartsWithCode(Stream stream)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(1024);
+        try
+        {
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            stream.Seek(0, SeekOrigin.Begin);
+            return StartsWithCode(buffer.AsSpan(0, read));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private static bool StartsWithCode(ReadOnlySpan<byte> text)
+    {
+        if (text.StartsWith("\uFEFF"u8))
+        {
+            text = text[3..];
+        }
+
+        while (true)
+        {
+            text = text.TrimStart(" \t\r\n\v\f"u8);
+            switch (text)
+            {
+                case [(byte)'/', (byte)'/', ..]:
+                    var endOfLine = text.IndexOfAny((byte)'\r', (byte)'\n');
+                    if (endOfLine < 0)
+                        return false;
+
+                    text = text[endOfLine..];
+                    break;
+
+                case [(byte)'/', (byte)'*', ..]:
+                    var endOfComment = text[2..].IndexOf("*/"u8);
+                    if (endOfComment < 0)
+                        return false;
+
+                    text = text[(endOfComment + 4)..];
+                    break;
+
+                // The start of a comment, cut by the end of the text
+                case [(byte)'/']:
+                    return false;
+
+                // The directives start with '#'. A non-ASCII character can be a whitespace, and a null byte can be a part
+                // of the mark of an encoding that is not ASCII-compatible.
+                case []:
+                case [(byte)'#' or 0 or >= 0x80, ..]:
+                    return false;
+
+                default:
+                    return true;
             }
         }
     }

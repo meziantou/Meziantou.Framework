@@ -137,7 +137,9 @@ namespace Meziantou.Framework.Tds.Handler
     {
         public Meziantou.Framework.Tds.Handler.TdsColumnType ColumnType { get => throw null; }
         public bool IsNullable { get => throw null; }
+        public int? MaxLength { get => throw null; init { } }
         public string Name { get => throw null; }
+        public byte? Scale { get => throw null; init { } }
         public TdsColumn(string name, Meziantou.Framework.Tds.Handler.TdsColumnType columnType, bool isNullable = true) { }
     }
 
@@ -247,6 +249,7 @@ namespace Meziantou.Framework.Tds.Handler
     {
         public System.Collections.ObjectModel.Collection<Meziantou.Framework.Tds.Handler.TdsColumn> Columns { get => throw null; }
         public System.Collections.ObjectModel.Collection<System.Collections.Generic.IReadOnlyList<object?>> Rows { get => throw null; }
+        public System.Collections.Generic.IAsyncEnumerable<System.Collections.Generic.IReadOnlyList<object?>>? StreamedRows { get => throw null; set { } }
     }
 
     public sealed class TdsTransactionContext

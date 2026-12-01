@@ -63,7 +63,7 @@ internal static class SvgBoundingBox
     private static double? ResolveLength(Element element, string? value, double percentageBasis) => SvgUserSpace.ResolveLength(element, value, percentageBasis);
 
     /// <summary>The use elements whose referenced element is being measured, from the innermost: they detect the reference cycles.</summary>
-    private sealed record UseChain(Element Use, UseChain? Parent)
+    internal sealed record UseChain(Element Use, UseChain? Parent)
     {
         public static bool Contains(UseChain? chain, Element use)
         {

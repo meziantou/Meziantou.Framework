@@ -57,6 +57,18 @@ public static class ReadmeExamples
         _ = dependencies;
     }
 
+    public static ScannerOptions ExcludeGitIgnoredFiles()
+    {
+        #region DependencyScanner_ExcludeGitIgnoredFiles
+        var options = new ScannerOptions
+        {
+            ExcludeGitIgnoredFiles = true,
+        };
+        #endregion
+
+        return options;
+    }
+
     public static ScannerOptions ErrorHandling()
     {
         #region DependencyScanner_ErrorHandling

@@ -40,7 +40,8 @@ An argument that starts with `-` or `/` is a named argument. The parser accepts 
 - The value starts after the first `:` or `=`, so it can contain these characters: `/path=C:\temp` has the value
   `C:\temp`. Spaces before the separator are removed from the name; the value is kept as is.
 - When the same name appears several times, the last value wins.
-- Any other argument is positional.
+- Whitespace before the prefix is ignored: `"  /name=value"` is a named argument. This also applies to the help switches.
+- Any other argument is positional, and is kept as is, including its leading and trailing whitespace.
 
 ## Positions
 
@@ -48,7 +49,8 @@ An argument that starts with `-` or `/` is a named argument. The parser accepts 
 position: `GetArgument(2)` returns `force` for `/force`, without its prefix. Count the named arguments when you compute
 the position of a positional argument, or put the positional arguments first.
 
-Empty arguments are skipped but keep their index, so the positions of the following arguments match the array.
+Empty arguments are skipped but keep their index, and arguments that contain only whitespace are kept, so the positions of the
+following arguments match the array.
 
 ## Prefixes
 

@@ -4,11 +4,18 @@
 
 namespace Meziantou.Framework.Globbing
 {
+    public sealed class GitIgnoreDirectory
+    {
+        public Meziantou.Framework.Globbing.GitIgnoreDirectory GetSubdirectory(System.ReadOnlySpan<char> name) => throw null;
+        public bool IsIgnored(System.ReadOnlySpan<char> name, Meziantou.Framework.Globbing.PathItemType itemType) => throw null;
+    }
+
     public sealed class GitIgnoreMatcher
     {
         public string RootDirectory { get => throw null; }
         public GitIgnoreMatcher(string rootDirectory, Meziantou.Framework.Globbing.GitIgnoreMatcherOptions? options = null) { }
         public System.Collections.Generic.IEnumerable<string> EnumerateFiles(System.IO.EnumerationOptions? options = null) => throw null;
+        public Meziantou.Framework.Globbing.GitIgnoreDirectory GetDirectory(System.ReadOnlySpan<char> path) => throw null;
         public bool IsIgnored(string path) => throw null;
         public bool IsIgnored(System.ReadOnlySpan<char> path, Meziantou.Framework.Globbing.PathItemType itemType) => throw null;
     }

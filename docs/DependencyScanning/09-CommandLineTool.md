@@ -123,6 +123,13 @@ Meziantou.Framework.DependencyScanning.Tool list --directory . --files "src/**/*
 Without `--files`, the tool scans every file, including those in folders whose name starts with `.` such as
 `.github` and `.config`, except the content of `node_modules` and `.playwright/package` folders.
 
+`--exclude-git-ignored-files` also skips the files and the folders that git ignores. See
+[Exclude the files ignored by git](04-ConfiguringTheScan.md#exclude-the-files-ignored-by-git) for the rules:
+
+```bash
+Meziantou.Framework.DependencyScanning.Tool list --directory . --exclude-git-ignored-files
+```
+
 ## Lock files
 
 `--update-lock-files` regenerates the lock files after the updates:
@@ -160,6 +167,7 @@ workflow fail, so use `--update-lock-files` on these repositories.
 | `--directory <directory>` | `list`, `update` | The root folder. Defaults to the current folder |
 | `--files <files>` | `list`, `update` | Glob patterns of the files to scan |
 | `--dependency-type <types>` | `list`, `update` | The dependency types to include |
+| `--exclude-git-ignored-files` | `list`, `update` | Exclude the files and the folders that git ignores |
 | `--minimum-age <days>` | `list`, `update` | The minimum age of a version, in days. Defaults to 7 |
 | `--upgradable` | `list` | Only list the dependencies that can be upgraded |
 | `--format <Text\|Json>` | `list` | The output format |

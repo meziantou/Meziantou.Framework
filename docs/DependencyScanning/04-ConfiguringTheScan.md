@@ -68,11 +68,43 @@ The filter makes the scan faster too: a scanner that cannot report any of the re
 The predicates run for every file and folder, before any scanner: skipping large folders such as `node_modules`, `bin`
 or `.git` saves the time of listing them.
 
+## Exclude the files ignored by git
+
+[ExcludeGitIgnoredFiles](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.ExcludeGitIgnoredFiles) skips the files and the folders that git ignores. It makes the scan of a repository with large
+build outputs, `node_modules` folders or worktrees much faster, because the ignored folders are not listed:
+
+<!-- ref:../../samples/DependencyScannerSample/ReadmeExamples.cs;region=DependencyScanner_ExcludeGitIgnoredFiles;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new ScannerOptions
+{
+    ExcludeGitIgnoredFiles = true,
+};
+```
+<!-- endref -->
+
+- It is `false` by default, as it removes dependencies from the result: `obj/project.assets.json`, which holds the
+  resolved NuGet packages, is usually ignored.
+- The rules come from the `.gitignore` files and from the `.git/info/exclude` file. When the scan starts in a subfolder
+  of a repository, the files of the parent folders apply. The global excludes file (`core.excludesFile`) is not read.
+- A folder that contains a `.git` folder or file, such as a submodule, is another repository with its own rules, unless
+  the repository that contains it ignores it.
+- The files that are not in a repository are scanned, and the `.git` folders are not.
+- Only the rules are evaluated: a file that git tracks although a rule ignores it is not scanned.
+- The rules are case-sensitive on every platform: `packages/` does not exclude a `Packages` folder, although git does
+  when `core.ignoreCase` is set, as it is by default on Windows and macOS.
+- The folder you scan is never excluded, even when its parent ignores it.
+- The option does not apply to [ScanFileAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFileAsync) and [ScanFilesAsync](cref:Meziantou.Framework.DependencyScanning.DependencyScanner.ScanFilesAsync), and a directory scan with a custom
+  file system throws a `NotSupportedException` when it is set.
+
 ## Parallelism
 
 [DegreeOfParallelism](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.DegreeOfParallelism) is the number of files scanned at the same time. It is 16 by default; `-1` uses the number of
 processors, and `0` or less than `-1` throws an `ArgumentOutOfRangeException`. Set it to `1` to scan one file at a time,
 for instance when the `onDependencyFound` callback is not thread-safe.
+
+A directory scan also lists the folders in parallel, with up to 8 tasks in addition to the tasks that scan the files. It
+lists them with one task when the options have a [ShouldScanFilePredicate](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.ShouldScanFilePredicate), a [ShouldRecursePredicate](cref:Meziantou.Framework.DependencyScanning.ScannerOptions.ShouldRecursePredicate), a [custom scanner](08-CustomScanners.md)
+or a custom file system, so the code that filters the files is called by one task at a time.
 
 ## Choose the scanners
 

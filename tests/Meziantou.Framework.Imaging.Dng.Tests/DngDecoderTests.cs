@@ -761,11 +761,11 @@ public sealed class DngDecoderTests
     [InlineData("clip")]
     public void AnOpcodeIsCanceledWithinItsPass(string opcode)
     {
-        // Another thread cancels the operation once the first sample is written: the rest of the image takes far longer
-        using var cancellation = new CancellationTokenSource();
-        var context = new ImageCodecContext(ImageConfiguration.Default, "Test", cancellation.Token);
-        using var image = DngPlanes.Create(context, 4096, 4096, 1);
-        image.Samples.Fill(opcode == "clip" ? 2f : 0.25f);
+        // Another thread cancels the operation once the first sample is written: the rest of the image takes far longer. A
+        // busy machine may still not run that thread before the end of the pass, so a pass that completes is tried again;
+        // no attempt is canceled when the passes do not check the token
+        const int MaxAttempts = 20;
+        var initial = opcode == "clip" ? 2f : 0.25f;
         var writer = opcode switch
         {
             "polynomial" => new DngOpcodeWriter().Add(8, Polynomial()),
@@ -773,19 +773,36 @@ public sealed class DngDecoderTests
             _ => new DngOpcodeWriter().Add(13, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]),
         };
         var list = DngOpcodeList.Parse(writer.ToArray(), 2, isLenient: false);
-        var initial = image.Samples[0];
-        var canceler = new Thread(() =>
+        var isCanceled = false;
+        for (var attempt = 0; attempt < MaxAttempts && !isCanceled; attempt++)
         {
-            while (Volatile.Read(ref image.Samples[0]) == initial)
+            using var cancellation = new CancellationTokenSource();
+            var context = new ImageCodecContext(ImageConfiguration.Default, "Test", cancellation.Token);
+            using var image = DngPlanes.Create(context, 4096, 4096, 1);
+            image.Samples.Fill(initial);
+            var canceler = new Thread(() =>
             {
-                Thread.SpinWait(1);
+                while (Volatile.Read(ref image.Samples[0]) == initial)
+                {
+                    Thread.SpinWait(1);
+                }
+
+                cancellation.Cancel();
+            }) { IsBackground = true };
+            canceler.Start();
+            try
+            {
+                list.Apply(image, DngSampleValues.Linear, context);
+            }
+            catch (OperationCanceledException)
+            {
+                isCanceled = true;
             }
 
-            cancellation.Cancel();
-        }) { IsBackground = true };
-        canceler.Start();
-        Assert.Throws<OperationCanceledException>(() => list.Apply(image, DngSampleValues.Linear, context));
-        canceler.Join();
+            canceler.Join();
+        }
+
+        Assert.True(isCanceled, "The opcode was not canceled within its pass.");
 
         static byte[] Area() => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
 

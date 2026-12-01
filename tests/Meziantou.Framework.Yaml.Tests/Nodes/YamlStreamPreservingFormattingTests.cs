@@ -830,6 +830,22 @@ public sealed class YamlStreamPreservingFormattingTests
         }
     }
 
+    // The copy of an anchored node is written as a block when its parent is written again, instead of the alias of the text
+    [Theory]
+    [InlineData("a: &x\n  b: c\nd: *x")]
+    [InlineData("a: &x\n  b: c\nd: *x\n")]
+    public void ToStringPreservingFormatting_AliasCopyThatEndsWithAKeptBlockScalar_KeepsItsLastLineBreaks(string source)
+    {
+        var stream = Load(source);
+        var root = Root(stream);
+        ((YamlMapping)root["d"]!)["b"] = new YamlValue("new\nvalue\n\n") { Style = ScalarStyle.Folded };
+        root.Anchor = "root";
+
+        var written = stream.ToStringPreservingFormatting();
+        var copy = (YamlMapping)Root(Load(written))["d"]!;
+        Assert.Equal("new\nvalue\n\n", ((YamlValue)copy["b"]!).Value);
+    }
+
     // The text written again is reused until a node of a model changes, in any thread: every change gives the text of the change
     [Fact]
     public void ToStringPreservingFormatting_AfterEachChange_WritesTheChange()

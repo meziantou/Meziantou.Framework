@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
-    <Version>2.0.7</Version>
+    <Version>2.0.8</Version>
     <Description>Bencode parser/writer and torrent file model</Description>
     <PackageTags>bencode, torrent, bittorrent, parser, serialization</PackageTags>
   </PropertyGroup>

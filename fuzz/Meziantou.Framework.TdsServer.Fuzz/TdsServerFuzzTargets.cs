@@ -52,7 +52,7 @@ public static partial class TdsServerFuzzTargets
         "S\u0000E\u0000L\u0000E\u0000C\u0000T\u0000 \u0000", "@\u0000p\u0000", "\u0002@\u0000p\u0000", "\u000A\u0000", "\u000D\u0000", "\u0000\u0000", "\u0000\u0000\u0000\u0000", "\u0001\u0000\u0000\u0000",
         "&\u0001\u0001", "&\u0002\u0002", "&\u0004\u0004", "&\u0008\u0008", "&\u0004\u0000", "h\u0001\u0001", "m\u0004\u0004", "m\u0008\u0008", "$\u0010\u0010", "j\u0011&\u0002\u0011\u0001", "l\u0011&\u0000\u0005\u0000",
         "n\u0004\u0004", "n\u0008\u0008", "o\u0004\u0004", "o\u0008\u0008", "(\u0003", ")\u0007\u0005", ")\u0000\u0003", "*\u0007\u0008", "*\u0003\u0006", "+\u0007\u000A", "+\u0000\u0005", "\u0009\u0004\u0000\u0000\u0034", "\u0000\u0000\u0000\u0004\u0000",
-        "\u000E", "\u0005\u0000", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000",
+        "c\u0004\u0000\u0000\u0000\u0009\u0004\u0000\u0000\u0034", "#\u0004\u0000\u0000\u0000\u0009\u0004\u0000\u0000\u0034", "\u0022\u0004\u0000\u0000\u0000", "\u000E", "\u0005\u0000", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000",
     ];
 
     private static readonly string[] LoginTokens =
@@ -101,6 +101,7 @@ public static partial class TdsServerFuzzTargets
         new("tds-session", Session) { Seeds = GetSessionSeeds, Dictionary = [.. MessageTokens, .. LoginTokens] },
         new("tds-messages", Messages) { Seeds = GetMessagesSeeds, Dictionary = MessageTokens },
         new("tds-request-parser", RequestParser) { Seeds = GetRequestParserSeeds, Dictionary = MessageTokens },
+        new("tds-long-parameter", LongParameter) { Seeds = GetLongParameterSeeds, Dictionary = MessageTokens },
         new("tds-login", Login) { Seeds = GetLoginSeeds, Dictionary = LoginTokens },
         new("tds-prelogin", PreLogin) { Seeds = GetPreLoginSeeds, Dictionary = LoginTokens },
         new("tds-query-engine", QueryEngine) { Seeds = GetQueryEngineSeeds, Dictionary = SqlTokens },
@@ -245,6 +246,57 @@ public static partial class TdsServerFuzzTargets
         var echo = Echo(context);
         var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(echo, PayloadSizePerPacket), PayloadSizePerPacket);
         CheckDecodedResult(echo, decoded);
+    }
+
+    /// <summary>
+    /// The first byte selects the type and the second the size of the PLP chunks, then come five bytes of collation (except
+    /// for image) and the value. A text, ntext or image parameter decodes to the same value as the same bytes sent as its
+    /// (max) counterpart, and a truncated one is rejected.
+    /// </summary>
+    private static void LongParameter(ReadOnlySpan<byte> data)
+    {
+        var (longToken, maxToken, hasCollation) = (FuzzInput.ReadByte(ref data) % 3) switch
+        {
+            0 => ((byte)0x63, (byte)0xE7, true),
+            1 => ((byte)0x23, (byte)0xA7, true),
+            _ => ((byte)0x22, (byte)0xA5, false),
+        };
+        var chunkSize = FuzzInput.ReadByte(ref data) + 1;
+        var collation = new byte[hasCollation ? 5 : 0];
+        for (var i = 0; i < collation.Length; i++)
+        {
+            collation[i] = FuzzInput.ReadByte(ref data);
+        }
+
+        var longBytes = TdsWire.Parameter("@p", TdsWire.LongValue(longToken, collation, data));
+        var longPosition = 0;
+        var longParameter = TdsQueryRequestParser.TryParseParameter(longBytes, ref longPosition);
+
+        var maxBytes = TdsWire.Parameter("@p", TdsWire.MaxValue(maxToken, collation, data, chunkSize));
+        var maxPosition = 0;
+        var maxParameter = TdsQueryRequestParser.TryParseParameter(maxBytes, ref maxPosition);
+
+        FuzzAssert.Equal(maxParameter is null, longParameter is null, "Both forms must be decoded, or none");
+        if (longParameter is null || maxParameter is null)
+            return;
+
+        CheckParameter(longParameter);
+        FuzzAssert.Equal(longBytes.Length, longPosition, "The whole parameter must be read");
+        FuzzAssert.Equal(maxBytes.Length, maxPosition, "The whole (max) parameter must be read");
+        FuzzAssert.Equal(maxParameter.Type, longParameter.Type, "Both forms must have the same type");
+        if (longParameter.Value is byte[] binary)
+        {
+            FuzzAssert.True(binary.AsSpan().SequenceEqual((byte[])maxParameter.Value), "Both forms must have the same value");
+        }
+        else
+        {
+            FuzzAssert.Equal((string)maxParameter.Value, (string)longParameter.Value, "Both forms must have the same value");
+        }
+
+        var truncatedPosition = 0;
+        var truncated = longBytes.AsSpan(0, longBytes.Length - 1);
+        FuzzAssert.True(TdsQueryRequestParser.TryParseParameter(truncated, ref truncatedPosition) is null, "A truncated parameter must be rejected");
+        FuzzAssert.True(truncatedPosition <= truncated.Length, "The position must stay in the payload");
     }
 
     private static void Login(ReadOnlySpan<byte> data)
@@ -1050,7 +1102,22 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-by-name", [1, .. TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(8, long.MinValue)))]);
         yield return Seed("rpc-prepare", [1, .. TdsWire.RpcPayload(11, TdsWire.Parameter("@handle", TdsWire.IntN(4, null), status: 1), TdsWire.Parameter("@params", TdsWire.NVarChar("@p0 int")), TdsWire.Parameter("@stmt", TdsWire.NVarChar("SELECT @p0")))]);
         yield return Seed("rpc-varchar-collations", [1, .. CreateVarCharPayload()]);
+        yield return Seed("rpc-long-values", [1, .. CreateLongValuesPayload()]);
+        yield return Seed("rpc-ntext-negative-length", [1, .. TdsWire.RpcPayload("p", TdsWire.Parameter("@v", [0x63, 0x04, 0x00, 0x00, 0x00, .. TdsWire.DefaultCollation, 0xFE, 0xFF, 0xFF, 0xFF]))]);
+        yield return Seed("rpc-ntext-length-overflow", [1, .. TdsWire.RpcPayload("p", TdsWire.Parameter("@v", [0x63, 0x04, 0x00, 0x00, 0x00, .. TdsWire.DefaultCollation, 0xFF, 0xFF, 0xFF, 0x7F]))]);
         yield return Seed("rpc-date-out-of-range", [1, .. TdsWire.RpcPayload("p", TdsWire.Parameter("@d", [0x28, 0x03, 0xFF, 0xFF, 0xFF]))]);
+    }
+
+    private static IEnumerable<FuzzSeed> GetLongParameterSeeds()
+    {
+        yield return Seed("ntext", [0, 6, .. TdsWire.DefaultCollation, .. Encoding.Unicode.GetBytes("SELECT @p0")]);
+        yield return Seed("ntext-empty", [0, 6, .. TdsWire.DefaultCollation]);
+        yield return Seed("ntext-long", [0, 255, .. TdsWire.DefaultCollation, .. Encoding.Unicode.GetBytes(new string('\u00E9', 4001))]);
+        yield return Seed("text", [1, 6, .. TdsWire.DefaultCollation, 0x63, 0x61, 0x66, 0xE9]);
+        yield return Seed("text-utf8", [1, 0, 0x09, 0x04, 0xD0, 0x04, 0x00, .. "\u00E9"u8]);
+        yield return Seed("text-unknown-collation", [1, 6, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61]);
+        yield return Seed("image", [2, 6, 0x01, 0x02, 0x03]);
+        yield return Seed("image-empty", [2, 6]);
     }
 
     private static IEnumerable<FuzzSeed> GetLoginSeeds()
@@ -1315,6 +1382,17 @@ public static partial class TdsServerFuzzTargets
             TdsWire.Parameter("@varbinarymax", [0xA5, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
             TdsWire.Parameter("@json", [0xF4, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
             TdsWire.Parameter(string.Empty, [0x24, 16, 0]));
+    }
+
+    private static byte[] CreateLongValuesPayload()
+    {
+        return TdsWire.RpcPayload(
+            10,
+            TdsWire.Parameter("@stmt", TdsWire.LongValue(0x63, TdsWire.DefaultCollation, Encoding.Unicode.GetBytes("SELECT @text, @image"))),
+            TdsWire.Parameter("@text", TdsWire.LongValue(0x23, TdsWire.DefaultCollation, [0x63, 0x61, 0x66, 0xE9])),
+            TdsWire.Parameter("@image", TdsWire.LongValue(0x22, [], [0x01, 0x02, 0x03])),
+            TdsWire.Parameter("@null", [0x63, 0xFF, 0xFF, 0xFF, 0x7F, .. TdsWire.DefaultCollation, 0xFF, 0xFF, 0xFF, 0xFF]),
+            TdsWire.Parameter("@int", TdsWire.IntN(4, 1)));
     }
 
     private static byte[] CreateVarCharPayload()

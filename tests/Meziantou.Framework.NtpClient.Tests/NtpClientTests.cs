@@ -260,13 +260,142 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         await Assert.ThrowsAsync<TimeoutException>(() => CreateClient(server).QueryAsync(XunitCancellationToken));
     }
 
-    [Fact]
-    public async Task Query_RejectsKissOfDeathPacket()
+    private const uint RateKissCode = 0x52415445;
+    private const uint DenyKissCode = 0x44454E59;
+    private const uint RstrKissCode = 0x52535452;
+    private const uint InitKissCode = 0x494E4954;
+
+    /// <summary>Builds a Kiss-o'-Death packet that carries no time, with the leap indicator ntpd and chrony set in it.</summary>
+    private static byte[] BuildKissOfDeath(byte[] request, uint code, bool echoOriginate = true)
     {
-        using var server = FakeNtpServer.Start(request => [BuildResponse(request, stratum: 0, referenceIdentifier: 0x52415445)]);
+        var response = BuildResponse(request, stratum: 0, leapIndicator: 3, referenceIdentifier: code, echoOriginate: echoOriginate);
+        response.AsSpan(OriginateTimestampOffset + 8, 16).Clear();
+        return response;
+    }
+
+    [Theory]
+    [InlineData(RateKissCode, "RATE", true)]
+    [InlineData(RateKissCode, "RATE", false)]
+    [InlineData(DenyKissCode, "DENY", true)]
+    [InlineData(DenyKissCode, "DENY", false)]
+    [InlineData(RstrKissCode, "RSTR", true)]
+    [InlineData(RstrKissCode, "RSTR", false)]
+    public async Task Query_Refused_ThrowsWithoutRetrying(uint code, string expectedCode, bool hasTimestamps)
+    {
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return [hasTimestamps ? BuildResponse(request, stratum: 0, referenceIdentifier: code) : BuildKissOfDeath(request, code)];
+        });
+
+        // The refusal must end the query: waiting for the timeout would end in a TimeoutException
+        var exception = await Assert.ThrowsAsync<NtpKissOfDeathException>(() => CreateClient(server, options =>
+        {
+            options.RetryCount = 2;
+            options.Timeout = TimeSpan.FromSeconds(5);
+        }).QueryAsync(XunitCancellationToken));
+
+        Assert.Equal(expectedCode, exception.KissCode);
+        Assert.Equal(new IPEndPoint(IPAddress.Loopback, server.Port), exception.EndPoint);
+        Assert.Contains(expectedCode, exception.Message);
+        Assert.Equal(1, Volatile.Read(ref requestCount));
+    }
+
+    [Fact]
+    public async Task Documentation_KissOfDeath()
+    {
+        using var server = FakeNtpServer.Start(request => [BuildKissOfDeath(request, RateKissCode)]);
+        var port = server.Port;
+
+        #region NtpClient_KissOfDeath
+        var client = new NtpClient("127.0.0.1", new NtpClientOptions { Port = port });
+
+        var exception = await Assert.ThrowsAsync<NtpKissOfDeathException>(() => client.QueryAsync());
+
+        // RATE: query the server less often. DENY, RSTR: do not query it again.
+        Assert.Equal("RATE", exception.KissCode);
+        #endregion
+    }
+
+    [Theory]
+    [InlineData(InitKissCode, "INIT")]
+    [InlineData(0x58595A57u, "XYZW")] // experimental
+    [InlineData(0x52415400u, "RAT")]
+    [InlineData(0u, "Kiss-o'-Death")]
+    public async Task Query_IgnoresKissOfDeathPacketsThatAreNotRefusals(uint code, string expectedMessage)
+    {
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return [BuildKissOfDeath(request, code)];
+        });
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => CreateClient(server, options =>
+        {
+            options.RetryCount = 1;
+            options.Timeout = TimeSpan.FromMilliseconds(200);
+        }).QueryAsync(XunitCancellationToken));
+
+        Assert.Contains(expectedMessage, exception.Message);
+        Assert.Equal(2, Volatile.Read(ref requestCount));
+    }
+
+    [Fact]
+    public async Task Query_IgnoresARefusalThatDoesNotAnswerTheRequest()
+    {
+        // Otherwise anyone who can send a datagram to the client could make it stop querying its server
+        using var server = FakeNtpServer.Start(request =>
+        [
+            BuildKissOfDeath(request, DenyKissCode, echoOriginate: false),
+            BuildResponse(request, mode: 3, stratum: 0, referenceIdentifier: DenyKissCode),
+            BuildResponse(request, version: 7, stratum: 0, referenceIdentifier: DenyKissCode),
+            BuildResponse(request, stratum: 4),
+        ]);
+
+        var response = await CreateClient(server).QueryAsync(XunitCancellationToken);
+
+        Assert.Equal(4, response.Stratum);
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(255)]
+    public async Task Query_RejectsUnsynchronizedAndReservedStrata(byte stratum)
+    {
+        using var server = FakeNtpServer.Start(request => [BuildResponse(request, stratum: stratum)]);
 
         var exception = await Assert.ThrowsAsync<TimeoutException>(() => CreateClient(server).QueryAsync(XunitCancellationToken));
-        Assert.Contains("RATE", exception.Message);
+        Assert.Contains($"its stratum is {stratum}", exception.Message);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => CreateClient(server, options => options.Timeout = TimeSpan.FromMilliseconds(100))
+            .MeasureAsync(new NtpMeasurementOptions { SampleCount = 2, SampleInterval = TimeSpan.Zero }, XunitCancellationToken));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    public async Task Query_AcceptsSynchronizedStrata(byte stratum)
+    {
+        using var server = FakeNtpServer.Start(request => [BuildResponse(request, stratum: stratum)]);
+
+        var response = await CreateClient(server).QueryAsync(XunitCancellationToken);
+
+        Assert.Equal(stratum, response.Stratum);
+    }
+
+    [Theory]
+    [InlineData(16)]
+    [InlineData(255)]
+    public async Task Query_ValidationDisabled_ReturnsUnsynchronizedAndReservedStrata(byte stratum)
+    {
+        using var server = FakeNtpServer.Start(request => [BuildResponse(request, stratum: stratum)]);
+
+        var response = await CreateClient(server, options => options.ValidateResponse = false).QueryAsync(XunitCancellationToken);
+
+        Assert.Equal(stratum, response.Stratum);
     }
 
     [Fact]
@@ -344,14 +473,30 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task Query_ValidationDisabled_StillRejectsAPacketWithNoTimestamps()
+    public async Task Query_ValidationDisabled_ReturnsKissOfDeathPacketWithoutTimestamps()
+    {
+        using var server = FakeNtpServer.Start(request => [BuildKissOfDeath(request, RateKissCode)]);
+
+        var response = await CreateClient(server, options => options.ValidateResponse = false).QueryAsync(XunitCancellationToken);
+
+        Assert.True(response.IsKissOfDeath);
+        Assert.Equal("RATE", response.KissCode);
+        Assert.Equal(TimeSpan.Zero, response.ClockOffset);
+        Assert.Equal(TimeSpan.Zero, response.RoundTripDelay);
+    }
+
+    [Theory]
+    [InlineData(OriginateTimestampOffset)]
+    [InlineData(32)]
+    [InlineData(TransmitTimestampOffset)]
+    public async Task Query_ValidationDisabled_StillRejectsAPacketWithNoTimestamps(int timestampOffset)
     {
         // Disabling validation opts out of trusting the peer, not out of arithmetic: a response with no
         // timestamps cannot produce an offset, and must never yield one measured from the year 1.
         using var server = FakeNtpServer.Start(request =>
         {
             var response = BuildResponse(request);
-            response.AsSpan(OriginateTimestampOffset, 8).Clear();
+            response.AsSpan(timestampOffset, 8).Clear();
             return [response];
         });
 
@@ -597,6 +742,108 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         Assert.Contains("None of the 2 queries", exception.Message);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Measure_StopsWhenTheServerRefuses(bool validateResponse)
+    {
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request =>
+        {
+            Interlocked.Increment(ref requestCount);
+            return [BuildKissOfDeath(request, RateKissCode)];
+        });
+
+        var exception = await Assert.ThrowsAsync<NtpKissOfDeathException>(() => CreateClient(server, options =>
+        {
+            options.ValidateResponse = validateResponse;
+            options.RetryCount = 2;
+        }).MeasureAsync(new NtpMeasurementOptions { SampleCount = 4, SampleInterval = TimeSpan.Zero }, XunitCancellationToken));
+
+        Assert.Equal("RATE", exception.KissCode);
+        Assert.Equal(1, Volatile.Read(ref requestCount));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Measure_KeepsTheSamplesReceivedBeforeTheRefusal(bool validateResponse)
+    {
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request => [Interlocked.Increment(ref requestCount) <= 2 ? BuildResponse(request) : BuildResponse(request, stratum: 0, referenceIdentifier: RateKissCode)]);
+
+        var measurement = await CreateClient(server, options => options.ValidateResponse = validateResponse)
+            .MeasureAsync(new NtpMeasurementOptions { SampleCount = 8, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.Equal(2, measurement.Samples.Count);
+        Assert.All(measurement.Samples, sample => Assert.False(sample.IsKissOfDeath));
+        Assert.Equal("RATE", Assert.IsType<NtpKissOfDeathException>(Assert.Single(measurement.Errors)).KissCode);
+        Assert.Equal(3, Volatile.Read(ref requestCount));
+    }
+
+    [Fact]
+    public async Task Measure_ValidationDisabled_AKissOfDeathPacketThatIsNotARefusalIsNotASample()
+    {
+        var requestCount = 0;
+        using var server = FakeNtpServer.Start(request => [Interlocked.Increment(ref requestCount) is 1 ? BuildKissOfDeath(request, InitKissCode) : BuildResponse(request)]);
+
+        var measurement = await CreateClient(server, options => options.ValidateResponse = false)
+            .MeasureAsync(new NtpMeasurementOptions { SampleCount = 3, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.Equal(2, measurement.Samples.Count);
+        Assert.Equal("INIT", Assert.IsType<NtpKissOfDeathException>(Assert.Single(measurement.Errors)).KissCode);
+    }
+
+    [Fact]
+    public async Task Measure_DoesNotQueryAnAddressThatRefusedAgain()
+    {
+        var addresses = await Dns.GetHostAddressesAsync("localhost", XunitCancellationToken);
+        if (!addresses.Contains(IPAddress.Loopback) || !addresses.Contains(IPAddress.IPv6Loopback))
+        {
+            global::Xunit.Assert.Skip("'localhost' must resolve to both loopback addresses to test a refusal of only one of them");
+        }
+
+        var refusedRequestCount = 0;
+        var answeredRequestCount = 0;
+        var otherAddress = addresses[0].Equals(IPAddress.Loopback) ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        var (first, second) = FakeNtpServer.StartPair(
+            addresses[0],
+            request =>
+            {
+                Interlocked.Increment(ref refusedRequestCount);
+                return [BuildKissOfDeath(request, DenyKissCode)];
+            },
+            otherAddress,
+            request =>
+            {
+                Interlocked.Increment(ref answeredRequestCount);
+                return [BuildResponse(request)];
+            });
+        using var refusingServer = first;
+        using var answeringServer = second;
+
+        var client = new NtpClient("localhost", new NtpClientOptions { Port = refusingServer.Port, Timeout = TimeSpan.FromSeconds(5) });
+        var measurement = await client.MeasureAsync(new NtpMeasurementOptions { SampleCount = 3, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.Equal(3, measurement.Samples.Count);
+        Assert.Empty(measurement.Errors);
+        Assert.Equal(1, Volatile.Read(ref refusedRequestCount));
+        Assert.Equal(3, Volatile.Read(ref answeredRequestCount));
+    }
+
+    [Fact]
+    public async Task MeasureServers_AServerThatRefusesIsAFailedServer()
+    {
+        using var refusingServer = FakeNtpServer.Start(request => [BuildKissOfDeath(request, RateKissCode)]);
+        using var server = FakeNtpServer.Start(request => [BuildResponse(request)]);
+        NtpClient[] clients = [CreateClient(refusingServer), CreateClient(server)];
+
+        var measurement = await NtpClient.MeasureAsync(clients, new NtpMeasurementOptions { SampleCount = 2, SampleInterval = TimeSpan.Zero }, XunitCancellationToken);
+
+        Assert.Same(clients[1], Assert.Single(measurement.SelectedServers).Client);
+        Assert.Equal("RATE", Assert.IsType<NtpKissOfDeathException>(measurement.FailedServers[clients[0]]).KissCode);
+    }
+
     [Fact]
     public async Task MeasureServers_RejectsInvalidLists()
     {
@@ -789,6 +1036,33 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task Query_Authenticated_IgnoresARefusalThatIsNotAuthenticated()
+    {
+        var keyBytes = "secret"u8.ToArray();
+        using var server = FakeNtpServer.Start(request =>
+        [
+            BuildKissOfDeath(request, DenyKissCode),
+            AppendMd5Mac(BuildKissOfDeath(request, DenyKissCode), keyId: 5, "other"u8.ToArray()),
+            AppendMd5Mac(BuildResponse(request, stratum: 4), keyId: 5, keyBytes),
+        ]);
+
+        var response = await CreateClient(server, options => options.AuthenticationKey = new NtpAuthenticationKey(5, NtpAuthenticationAlgorithm.Md5, keyBytes)).QueryAsync(XunitCancellationToken);
+
+        Assert.Equal(4, response.Stratum);
+    }
+
+    [Fact]
+    public async Task Query_Authenticated_AnAuthenticatedRefusalThrows()
+    {
+        var keyBytes = "secret"u8.ToArray();
+        using var server = FakeNtpServer.Start(request => [AppendMd5Mac(BuildKissOfDeath(request, DenyKissCode), keyId: 5, keyBytes)]);
+
+        var exception = await Assert.ThrowsAsync<NtpKissOfDeathException>(() => CreateClient(server, options => options.AuthenticationKey = new NtpAuthenticationKey(5, NtpAuthenticationAlgorithm.Md5, keyBytes)).QueryAsync(XunitCancellationToken));
+
+        Assert.Equal("DENY", exception.KissCode);
+    }
+
+    [Fact]
     public async Task Query_Authenticated_IsEnforcedWhenValidationIsDisabled()
     {
         using var server = FakeNtpServer.Start(request => [BuildResponse(request)]);
@@ -827,11 +1101,11 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         private readonly bool _replyFromDifferentSocket;
         private readonly CancellationTokenSource _cts = new();
 
-        private FakeNtpServer(Func<byte[], byte[][]> responder, bool replyFromDifferentSocket)
+        private FakeNtpServer(IPEndPoint endpoint, Func<byte[], byte[][]> responder, bool replyFromDifferentSocket)
         {
             _responder = responder;
             _replyFromDifferentSocket = replyFromDifferentSocket;
-            _udpClient = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            _udpClient = new UdpClient(endpoint);
             Port = ((IPEndPoint)_udpClient.Client.LocalEndPoint!).Port;
 
             _ = RunAsync();
@@ -840,9 +1114,29 @@ public sealed class NtpClientTests(ITestOutputHelper testOutputHelper)
         public int Port { get; }
 
         public static FakeNtpServer Start(Func<byte[], byte[][]> responder, bool replyFromDifferentSocket = false)
-            => new(responder, replyFromDifferentSocket);
+            => new(new IPEndPoint(IPAddress.Loopback, 0), responder, replyFromDifferentSocket);
 
-        public static FakeNtpServer Blackhole() => new(_ => [], replyFromDifferentSocket: false);
+        /// <summary>Starts two servers on the same port of two addresses.</summary>
+        public static (FakeNtpServer First, FakeNtpServer Second) StartPair(IPAddress firstAddress, Func<byte[], byte[][]> firstResponder, IPAddress secondAddress, Func<byte[], byte[][]> secondResponder)
+        {
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                var first = new FakeNtpServer(new IPEndPoint(firstAddress, 0), firstResponder, replyFromDifferentSocket: false);
+                try
+                {
+                    var second = new FakeNtpServer(new IPEndPoint(secondAddress, first.Port), secondResponder, replyFromDifferentSocket: false);
+                    return (first, second);
+                }
+                catch (SocketException)
+                {
+                    first.Dispose();
+                }
+            }
+
+            throw new InvalidOperationException("Could not bind the same port on both addresses");
+        }
+
+        public static FakeNtpServer Blackhole() => Start(_ => []);
 
         private async Task RunAsync()
         {

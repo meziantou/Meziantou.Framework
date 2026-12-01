@@ -98,7 +98,7 @@ Assert.Equal("GPS", response.ReferenceIdentifierText);
 
 | Option | Default | Use |
 | --- | --- | --- |
-| [Stratum](cref:Meziantou.Framework.Ntp.NtpServerOptions.Stratum) | 2 | From 1 to 15; setting another value throws an `ArgumentOutOfRangeException`. 1 claims a reference clock attached to the machine. Clients prefer lower strata. |
+| [Stratum](cref:Meziantou.Framework.Ntp.NtpServerOptions.Stratum) | 2 | From 1 to 15: clients reject the other strata, so setting one throws an `ArgumentOutOfRangeException`. 1 claims a reference clock attached to the machine. Clients prefer lower strata. |
 | [ReferenceIdentifier](cref:Meziantou.Framework.Ntp.NtpServerOptions.ReferenceIdentifier) | `LOCL` | Up to four ASCII characters naming the reference clock, such as `GPS` or `PPS`. |
 | [RootDispersion](cref:Meziantou.Framework.Ntp.NtpServerOptions.RootDispersion) | 100 ms | The maximum error of the clock. Clients use it as the error bound of the offset; zero claims a perfect clock. |
 | [MaxRequestsPerSecond](cref:Meziantou.Framework.Ntp.NtpServerOptions.MaxRequestsPerSecond) | 100 | See [Rate limiting](#rate-limiting). |
@@ -107,7 +107,8 @@ Assert.Equal("GPS", response.ReferenceIdentifierText);
 
 The server answers at most [MaxRequestsPerSecond](cref:Meziantou.Framework.Ntp.NtpServerOptions.MaxRequestsPerSecond) requests per second from each source address. The first request over
 the limit in a second gets a `RATE` Kiss-o'-Death reply, and the following ones are dropped, so the server cannot be
-used to send a flood of replies to a spoofed address. Set 0 to disable the limit.
+used to send a flood of replies to a spoofed address. Set 0 to disable the limit. [NtpClient](cref:Meziantou.Framework.Ntp.NtpClient) reports the `RATE` reply as
+an [NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException).
 
 The limit is approximate: source addresses are mapped to a fixed number of buckets, so the memory does not grow with
 the number of addresses, and addresses that share a bucket share their budget. It is measured with the real clock of

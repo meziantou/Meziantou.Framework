@@ -58,6 +58,14 @@ namespace Meziantou.Framework.Ntp
         public NtpClockSelectionException(string message, System.Exception innerException) { }
     }
 
+    public sealed class NtpKissOfDeathException : System.Exception
+    {
+        public System.Net.IPEndPoint? EndPoint { get => throw null; }
+        public string? KissCode { get => throw null; }
+        public NtpKissOfDeathException(string message) { }
+        public NtpKissOfDeathException(string message, System.Exception innerException) { }
+    }
+
     public enum NtpLeapIndicator
     {
         NoWarning = 0,

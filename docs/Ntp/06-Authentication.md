@@ -75,7 +75,7 @@ same on both sides.
 - A request without a MAC gets an unauthenticated reply, or nothing when [RequireAuthentication](cref:Meziantou.Framework.Ntp.NtpServerOptions.RequireAuthentication) is `true`.
 
 The rate limit applies before authentication, so a flood of forged requests does not cost the server a MAC computation
-each.
+each. Its `RATE` reply is therefore not authenticated: a client with a key ignores it.
 
 ## Network Time Security (NTS)
 

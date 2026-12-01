@@ -9,8 +9,9 @@ using NtpServerOptions = NtpServerAssembly::Meziantou.Framework.Ntp.NtpServerOpt
 namespace Meziantou.Framework.Ntp.Fuzz;
 
 /// <summary>
-/// The client accepts a reply only when it answers the request (mode, version, echoed transmit timestamp, no
-/// Kiss-o'-Death or alarm) and, with a key, ends with a valid MAC. The server answers a request with a reply that the
+/// The client accepts a reply only when it answers the request (mode, version, echoed transmit timestamp, stratum of a
+/// synchronized server, no alarm) and, with a key, ends with a valid MAC. It reports a refusal for exactly the
+/// Kiss-o'-Death packets that answer the request and whose code is RATE, DENY or RSTR. The server answers a request with a reply that the
 /// client accepts, authenticated with the key of the request, a crypto-NAK when the MAC is not valid, or nothing. A MAC
 /// written after a packet is found and verifies, and any change to the packet breaks it. The selection algorithm keeps a
 /// majority of the candidates, whatever their order, and combines them into an offset within their range.
@@ -21,6 +22,11 @@ public static class NtpFuzzTargets
     private const int TransmitTimestampOffset = 40;
     private const int OriginateTimestampOffset = 24;
     private const int MaxCandidates = 16;
+
+    private const uint RateKissCode = 0x52415445;
+    private const uint DenyKissCode = 0x44454E59;
+    private const uint RstrKissCode = 0x52535452;
+    private const uint InitKissCode = 0x494E4954;
 
     private static readonly DateTimeOffset RequestTime = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly DateTimeOffset DestinationTime = RequestTime.AddMilliseconds(20);
@@ -59,8 +65,9 @@ public static class NtpFuzzTargets
     /// <summary>
     /// <c>options, reply</c>: bit 0 of <c>options</c> disables the validation, the other bits pick the key of the client.
     /// The reply answers a fixed request. An accepted reply is in server mode and, unless validation is off, has
-    /// version 3 or 4, is not a Kiss-o'-Death packet, reports no alarm and echoes the transmit timestamp of the request.
-    /// With a key, it ends with a valid MAC.
+    /// version 3 or 4, has a stratum from 1 to 15, reports no alarm and echoes the transmit timestamp of the request.
+    /// With a key, it ends with a valid MAC. A refusal is reported for exactly the validated Kiss-o'-Death packets whose
+    /// code is RATE, DENY or RSTR.
     /// </summary>
     private static void ClientResponse(ReadOnlySpan<byte> data)
     {
@@ -68,20 +75,36 @@ public static class NtpFuzzTargets
         var clientOptions = CreateClientOptions(options);
         var request = NtpClient.CreateRequest(clientOptions, RequestTime);
 
-        if (!NtpClient.TryReadResponse(clientOptions, data, request, DestinationTime, out var response, out var rejection))
+        var isAccepted = NtpClient.TryReadResponse(clientOptions, data, request, DestinationTime, out var response, out var rejection, out var refusalCode);
+        FuzzAssert.Equal(GetExpectedRefusalCode(clientOptions, data, request), refusalCode, "The refusal does not match the packet");
+
+        if (!isAccepted)
         {
             FuzzAssert.False(string.IsNullOrEmpty(rejection), "A rejected reply must have a reason");
             return;
         }
 
+        FuzzAssert.True(response is not null, "An accepted reply has no response");
+        FuzzAssert.True(refusalCode is null, "A refusal was accepted");
         FuzzAssert.True(data.Length >= HeaderSize, "A reply shorter than the header was accepted");
         FuzzAssert.Equal(4, data[0] & 0x07, "A reply that is not in server mode was accepted");
+
+        if (response.IsKissOfDeath)
+        {
+            FuzzAssert.Equal(TimeSpan.Zero, response.ClockOffset, "An offset was computed from the undefined timestamps of a Kiss-o'-Death packet");
+            FuzzAssert.Equal(TimeSpan.Zero, response.RoundTripDelay, "A delay was computed from the undefined timestamps of a Kiss-o'-Death packet");
+        }
+        else
+        {
+            FuzzAssert.True(data.Slice(32, 8).IndexOfAnyExcept((byte)0) >= 0, "A reply without a receive timestamp was accepted");
+            FuzzAssert.True(data.Slice(TransmitTimestampOffset, 8).IndexOfAnyExcept((byte)0) >= 0, "A reply without a transmit timestamp was accepted");
+        }
 
         if (clientOptions.ValidateResponse)
         {
             FuzzAssert.True(data.Slice(OriginateTimestampOffset, 8).SequenceEqual(request.AsSpan(TransmitTimestampOffset, 8)), "A reply that does not echo the request was accepted");
             FuzzAssert.True(response.Version is NtpVersion.V3 or NtpVersion.V4, "A reply with an unsupported version was accepted");
-            FuzzAssert.False(response.IsKissOfDeath, "A Kiss-o'-Death reply was accepted");
+            FuzzAssert.True(response.Stratum is >= 1 and <= 15, "A reply with the stratum of a Kiss-o'-Death packet or of an unsynchronized server, or a reserved one, was accepted");
             FuzzAssert.True(response.LeapIndicator is not NtpLeapIndicator.AlarmCondition, "A reply reporting an alarm was accepted");
         }
 
@@ -94,6 +117,27 @@ public static class NtpFuzzTargets
         _ = response.ClockOffset;
         _ = response.RoundTripDelay;
         _ = response.ReferenceIdentifierText;
+    }
+
+    /// <summary>The code of a reply that tells the client to stop or to slow down, computed independently of the library.</summary>
+    private static string? GetExpectedRefusalCode(NtpClientOptions options, ReadOnlySpan<byte> reply, ReadOnlySpan<byte> request)
+    {
+        if (!options.ValidateResponse || reply.Length < HeaderSize || reply[0] is not (0x1C or 0x24 or 0x5C or 0x64 or 0x9C or 0xA4 or 0xDC or 0xE4) || reply[1] is not 0)
+            return null;
+
+        if (!reply.Slice(OriginateTimestampOffset, 8).SequenceEqual(request.Slice(TransmitTimestampOffset, 8)))
+            return null;
+
+        if (options.AuthenticationKey is { } key && (!NtpMac.TryGetMacOffset(reply, out var macOffset) || !NtpMac.Verify(key, reply, macOffset)))
+            return null;
+
+        return BinaryPrimitives.ReadUInt32BigEndian(reply.Slice(12, 4)) switch
+        {
+            RateKissCode => "RATE",
+            DenyKissCode => "DENY",
+            RstrKissCode => "RSTR",
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -150,7 +194,7 @@ public static class NtpFuzzTargets
             return;
 
         var clientOptions = new NtpClientOptions { AuthenticationKey = key };
-        FuzzAssert.True(NtpClient.TryReadResponse(clientOptions, reply, data, DestinationTime, out var response, out var rejection), "The client rejects the reply of the server: " + rejection);
+        FuzzAssert.True(NtpClient.TryReadResponse(clientOptions, reply, data, DestinationTime, out var response, out var rejection, out _), "The client rejects the reply of the server: " + rejection);
         FuzzAssert.Equal(ServerTime, response.TransmitTimestamp, "The reply does not carry the time of the server");
     }
 
@@ -281,7 +325,17 @@ public static class NtpFuzzTargets
             var key = clientOptions.AuthenticationKey;
 
             yield return Seed($"valid-{options}", options, Sign(BuildReply(request), key));
-            yield return Seed($"kiss-of-death-{options}", options, Sign(BuildReply(request, stratum: 0, referenceIdentifier: 0x52415445), key));
+            yield return Seed($"kiss-of-death-{options}", options, Sign(BuildReply(request, stratum: 0, referenceIdentifier: RateKissCode), key));
+            yield return Seed($"kiss-of-death-no-timestamps-{options}", options, Sign(BuildKissOfDeath(request, RateKissCode), key));
+            yield return Seed($"kiss-of-death-deny-{options}", options, Sign(BuildKissOfDeath(request, DenyKissCode), key));
+            yield return Seed($"kiss-of-death-rstr-{options}", options, Sign(BuildKissOfDeath(request, RstrKissCode), key));
+            yield return Seed($"kiss-of-death-init-{options}", options, Sign(BuildKissOfDeath(request, InitKissCode), key));
+            yield return Seed($"kiss-of-death-no-code-{options}", options, Sign(BuildKissOfDeath(request, 0), key));
+            yield return Seed($"kiss-of-death-no-echo-{options}", options, Sign(BuildKissOfDeath(request, RateKissCode, echo: false), key));
+            yield return Seed($"stratum-1-{options}", options, Sign(BuildReply(request, stratum: 1), key));
+            yield return Seed($"stratum-15-{options}", options, Sign(BuildReply(request, stratum: 15), key));
+            yield return Seed($"stratum-16-{options}", options, Sign(BuildReply(request, stratum: 16), key));
+            yield return Seed($"stratum-255-{options}", options, Sign(BuildReply(request, stratum: 255), key));
             yield return Seed($"alarm-{options}", options, Sign(BuildReply(request, leapIndicator: 3), key));
             yield return Seed($"client-mode-{options}", options, Sign(BuildReply(request, mode: 3), key));
             yield return Seed($"version-7-{options}", options, Sign(BuildReply(request, version: 7), key));
@@ -390,6 +444,15 @@ public static class NtpFuzzTargets
         NtpTimestamp.Encode(ServerTime, buffer.AsSpan(16));
         NtpTimestamp.Encode(ServerTime, buffer.AsSpan(32));
         NtpTimestamp.Encode(ServerTime, buffer.AsSpan(TransmitTimestampOffset));
+        return buffer;
+    }
+
+    /// <summary>A Kiss-o'-Death packet without receive and transmit timestamps, reporting an alarm as ntpd does.</summary>
+    private static byte[] BuildKissOfDeath(byte[] request, uint code, bool echo = true)
+    {
+        var buffer = BuildReply(request, stratum: 0, leapIndicator: 3, echo: echo, referenceIdentifier: code);
+        buffer.AsSpan(16, 8).Clear();
+        buffer.AsSpan(32, 16).Clear();
         return buffer;
     }
 

@@ -58,6 +58,23 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Theory]
+    [InlineData(15, "t", 0u)]
+    [InlineData(28, "t", 1u)]
+    [InlineData(35, "t", 1u)]
+    [InlineData(48, "t", 2u)]
+    [InlineData(55, "s", 0u)]
+    [InlineData(75, "s", 1u)]
+    [InlineData(85, "s", 2u)]
+    public void Text_CaretPositionFromPoint(double x, string parent, uint expectedOffset)
+    {
+        // "ab" is 10..50 and "cd" 50..90
+        var document = Parse("<style>body { margin: 0 }</style><svg style='display: block' width=200 height=100><g transform='translate(10 20)'><text id=t x=0 y=20 style='font: 20px Ahem'>ab<tspan id=s>cd</tspan></text></g></svg>");
+        var position = document.CaretPositionFromPoint(x, 35)!;
+        Assert.Same(document.GetElementById(parent)!.FirstChild, position.OffsetNode);
+        Assert.Equal(expectedOffset, position.Offset);
+    }
+
+    [Theory]
     [InlineData("start", 100)]
     [InlineData("middle", 80)]
     [InlineData("end", 60)]

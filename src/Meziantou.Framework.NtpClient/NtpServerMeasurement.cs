@@ -52,7 +52,7 @@ public sealed class NtpServerMeasurement
     /// <summary>Gets the valid replies of the server, in the order of the queries.</summary>
     public IReadOnlyList<NtpResponse> Samples { get; }
 
-    /// <summary>Gets the errors of the queries that got no valid reply, such as <see cref="TimeoutException"/>.</summary>
+    /// <summary>Gets the errors of the queries that got no valid reply, such as <see cref="TimeoutException"/> or <see cref="NtpKissOfDeathException"/>.</summary>
     public IReadOnlyList<Exception> Errors { get; }
 
     /// <summary>Gets the sample with the shortest round-trip delay, whose offset is the most accurate.</summary>

@@ -42,8 +42,12 @@ The [NtpServerMeasurement](cref:Meziantou.Framework.Ntp.NtpServerMeasurement) it
 | [Jitter](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Jitter) | How much the offsets of the samples differ from the best one |
 | [RootDistance](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.RootDistance) | The maximum error of the offset: half the delay to the server and to its reference clock, plus the dispersion and the precision the server reports, plus the jitter |
 
-The call fails only when no query gets a valid reply: it throws `TimeoutException` when they all time out, and
-`AggregateException` when they fail for different reasons.
+The call fails only when no query gets a valid reply: it throws `TimeoutException` when they all time out,
+[NtpKissOfDeathException](cref:Meziantou.Framework.Ntp.NtpKissOfDeathException) when the server refuses the first one, and `AggregateException` when they fail for different reasons.
+
+An address that [refuses](05-ResponseValidation.md#kiss-o-death-replies) a query is not queried again. When every address of the server
+refused, the measurement ends: it has the samples received before, which can be fewer than [SampleCount](cref:Meziantou.Framework.Ntp.NtpMeasurementOptions.SampleCount), and the refusal is
+in [Errors](cref:Meziantou.Framework.Ntp.NtpServerMeasurement.Errors). A Kiss-o'-Death packet is never a sample, even with [ValidateResponse](cref:Meziantou.Framework.Ntp.NtpClientOptions.ValidateResponse) off.
 
 | Option | Default | Use |
 | --- | --- | --- |

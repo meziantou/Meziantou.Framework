@@ -1082,6 +1082,145 @@ public sealed class TdsServerProtocolTests
         Assert.Equal(Expected, parameter.AsString());
     }
 
+    [Theory]
+    [InlineData(SqlDbType.NVarChar, 0, 4000)]
+    [InlineData(SqlDbType.NVarChar, 0, 4001)]
+    [InlineData(SqlDbType.NVarChar, 0, 100_000)]
+    [InlineData(SqlDbType.NVarChar, -1, 0)]
+    [InlineData(SqlDbType.NVarChar, -1, 10)]
+    [InlineData(SqlDbType.NVarChar, 5000, 5000)]
+    [InlineData(SqlDbType.VarChar, 0, 8001)]
+    [InlineData(SqlDbType.VarChar, -1, 10)]
+    [InlineData(SqlDbType.NChar, 0, 4001)]
+    [InlineData(SqlDbType.Char, 0, 8001)]
+    [InlineData(SqlDbType.NText, 0, 0)]
+    [InlineData(SqlDbType.NText, 0, 10)]
+    [InlineData(SqlDbType.NText, 0, 5000)]
+    [InlineData(SqlDbType.NText, 0, -1)]
+    [InlineData(SqlDbType.Text, 0, 0)]
+    [InlineData(SqlDbType.Text, 0, 10)]
+    [InlineData(SqlDbType.Text, 0, 100_000)]
+    [InlineData(SqlDbType.Text, 0, -1)]
+    public async Task SqlClient_RpcParameters_LongString_AreAllDecoded(SqlDbType type, int size, int length)
+    {
+        object expected = length < 0 ? DBNull.Value : new string('\u00E9', length);
+        var context = await CaptureRpcAsync(command =>
+        {
+            command.CommandText = "SELECT @before, @value, @after";
+            _ = command.Parameters.Add(new SqlParameter("@before", SqlDbType.Int) { Value = 1 });
+            var parameter = new SqlParameter("@value", type) { Value = expected };
+            if (size is not 0)
+            {
+                parameter.Size = size;
+            }
+
+            _ = command.Parameters.Add(parameter);
+            _ = command.Parameters.Add(new SqlParameter("@after", SqlDbType.NVarChar) { Value = "end" });
+        });
+
+        Assert.True(context.HasCompleteParameters);
+        Assert.Equal(1, GetParameterValue(context, "@before", TdsColumnType.Int32));
+        Assert.Equal(expected, GetParameterValue(context, "@value", TdsColumnType.NVarChar));
+        Assert.Equal("end", GetParameterValue(context, "@after", TdsColumnType.NVarChar));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5000)]
+    [InlineData(100_000)]
+    [InlineData(-1)]
+    public async Task SqlClient_RpcParameters_Image_AreAllDecoded(int length)
+    {
+        object expected = length < 0 ? DBNull.Value : Enumerable.Range(0, length).Select(i => (byte)i).ToArray();
+        var context = await CaptureRpcAsync(command =>
+        {
+            command.CommandText = "SELECT @value, @after";
+            _ = command.Parameters.Add(new SqlParameter("@value", SqlDbType.Image) { Value = expected });
+            _ = command.Parameters.Add(new SqlParameter("@after", SqlDbType.Int) { Value = 1 });
+        });
+
+        Assert.True(context.HasCompleteParameters);
+        Assert.Equal(expected, GetParameterValue(context, "@value", TdsColumnType.Binary));
+        Assert.Equal(1, GetParameterValue(context, "@after", TdsColumnType.Int32));
+    }
+
+    [Theory]
+    [InlineData(4000, 3)]
+    [InlineData(4001, 3)]
+    [InlineData(100_000, 3)]
+    [InlineData(100, 500)]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The statement is a constant padded with spaces")]
+    public async Task SqlClient_ExecuteSql_LongStatementOrDeclarations_AreAllDecoded(int statementLength, int parameterCount)
+    {
+        // SqlClient sends the statement and the parameter declarations as ntext when they exceed 4000 characters
+        var statement = "SELECT @p0".PadRight(statementLength);
+        var context = await CaptureRpcAsync(command =>
+        {
+            command.CommandText = statement;
+            for (var i = 0; i < parameterCount; i++)
+            {
+                _ = command.Parameters.Add(new SqlParameter("@p" + i.ToString(CultureInfo.InvariantCulture), SqlDbType.NVarChar) { Value = "value" });
+            }
+        });
+
+        Assert.True(context.HasCompleteParameters);
+        Assert.Equal(parameterCount + 2, context.Parameters.Count);
+        Assert.Equal(statement, context.Parameters[0].AsString());
+        Assert.StartsWith("@p0 nvarchar", context.Parameters[1].AsString());
+        Assert.All(context.Parameters.Skip(2), parameter => Assert.Equal("value", parameter.AsString()));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x63, 0x04, 0x00, 0x00, 0x00 })] // no collation
+    [InlineData(new byte[] { 0x63, 0x04, 0x00, 0x00, 0x00, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x04, 0x00, 0x00 })] // truncated length
+    [InlineData(new byte[] { 0x63, 0x04, 0x00, 0x00, 0x00, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x04, 0x00, 0x00, 0x00, 0x61, 0x00 })] // truncated value
+    [InlineData(new byte[] { 0x63, 0x04, 0x00, 0x00, 0x00, 0x09, 0x04, 0xD0, 0x00, 0x34, 0xFE, 0xFF, 0xFF, 0xFF })] // negative length
+    [InlineData(new byte[] { 0x63, 0x04, 0x00, 0x00, 0x00, 0x09, 0x04, 0xD0, 0x00, 0x34, 0xFF, 0xFF, 0xFF, 0x7F })] // length overflow
+    [InlineData(new byte[] { 0x23, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x61 })] // unknown collation
+    [InlineData(new byte[] { 0x22, 0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x61 })] // truncated value
+    public async Task RawClient_RpcRequest_InvalidLongValue_ReportsIncompleteParameters(byte[] typeAndValue)
+    {
+        var payload = new List<byte> { 0x01, 0x00 };
+        payload.AddRange(Encoding.Unicode.GetBytes("p"));
+        payload.AddRange([0x00, 0x00]); // option flags
+        payload.Add(0x02); // parameter name length, in characters
+        payload.AddRange(Encoding.Unicode.GetBytes("@v"));
+        payload.Add(0x00); // status
+        payload.AddRange(typeAndValue);
+
+        var context = await RawTdsClient.SendRpcRequestAsync([.. payload]);
+
+        Assert.False(context.HasCompleteParameters);
+        Assert.Empty(context.Parameters);
+    }
+
+    private static async Task<TdsQueryContext> CaptureRpcAsync(Action<SqlCommand> configure)
+    {
+        var queryContextTask = new TaskCompletionSource<TdsQueryContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success()),
+            (context, cancellationToken) =>
+            {
+                if (context.RequestType == TdsQueryRequestType.Rpc)
+                {
+                    queryContextTask.TrySetResult(context);
+                }
+
+                return ValueTask.FromResult(CreateScalarResultSet(TdsColumnType.Int32, 1));
+            });
+
+        await server.StartAsync();
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        configure(command);
+        _ = await command.ExecuteScalarAsync();
+        return await queryContextTask.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     [Fact]
     public async Task SqlClient_RpcParameters_CommonSqlTypes_AreAllDecoded()
     {

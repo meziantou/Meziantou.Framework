@@ -61,8 +61,8 @@ var response = await client.QueryAsync(cts.Token);
 <!-- endref -->
 
 `QueryAsync` throws `TimeoutException` when a query times out, `OperationCanceledException` when the
-caller's token is cancelled, and `AggregateException` when several resolved addresses failed for
-differing reasons.
+caller's token is cancelled, `NtpKissOfDeathException` when the server refuses to answer, and
+`AggregateException` when several resolved addresses failed for differing reasons.
 
 ### Custom port
 
@@ -129,21 +129,28 @@ source. On top of that, `NtpClientOptions.ValidateResponse` (enabled by default)
 
 - echoes the request's transmit timestamp in its originate timestamp (RFC 5905 TEST2), byte for byte;
 - uses version 3 or 4, and server mode;
-- is not a Kiss-o'-Death packet (stratum 0);
+- has a stratum from 1 to 15: 0 is a Kiss-o'-Death packet, 16 an unsynchronized server, and the others are
+  reserved;
 - does not report an alarm condition, which means the server's own clock is unsynchronized.
 
 A reply that fails is ignored and the client keeps waiting for a valid one until the timeout, so a
 single stray or forged datagram cannot deny service.
 
-You can inspect a refusal by turning validation off:
+A Kiss-o'-Death packet that echoes the request and whose code is `RATE`, `DENY` or `RSTR` is a refusal of the
+server: the client does not wait nor retry, and throws `NtpKissOfDeathException`. `MeasureAsync` stops querying
+that server:
 
-<!-- ref:../../samples/Meziantou.Framework.NtpClient.Samples/ReadmeExamples.cs;region=NtpClient_WithoutValidation;format=md-fenced-code-block;dedent=true -->
+<!-- ref:../../samples/Meziantou.Framework.NtpClient.Samples/ReadmeExamples.cs;region=NtpClient_ReadmeKissOfDeath;format=md-fenced-code-block;dedent=true -->
 ```csharp
-var client = new NtpClient("pool.ntp.org", new NtpClientOptions { ValidateResponse = false });
-var response = await client.QueryAsync();
-if (response.IsKissOfDeath)
+var client = new NtpClient("pool.ntp.org");
+try
 {
-    Console.WriteLine($"The server refused to answer: {response.KissCode}"); // RATE, DENY, RSTR, ...
+    var response = await client.QueryAsync();
+}
+catch (NtpKissOfDeathException ex)
+{
+    // RATE: query the server less often. DENY, RSTR: do not query it again.
+    Console.WriteLine($"{ex.EndPoint} refused to answer: {ex.KissCode}");
 }
 ```
 <!-- endref -->

@@ -156,6 +156,8 @@ internal static class TdsQueryRequestParser
 
         var parameter = typeToken switch
         {
+            0x22 => ParseImageParameter(payload, ref position, name),
+            0x23 or 0x63 => ParseTextParameter(payload, ref position, name, isUnicode: typeToken == 0x63),
             0x24 => ParseGuidParameter(payload, ref position, name),
             0x26 => ParseIntNParameter(payload, ref position, name),
             0x28 => ParseDateParameter(payload, ref position, name),
@@ -419,6 +421,45 @@ internal static class TdsQueryRequestParser
         var bytes = payload.Slice(position, valueLength).ToArray();
         position += valueLength;
         return CreateParameter(name, bytes, TdsColumnType.Binary);
+    }
+
+    /// <summary>Reads a <c>text</c> or <c>ntext</c> parameter.</summary>
+    /// <remarks>
+    /// SqlClient sends the statement and the parameter declarations of <c>sp_executesql</c> as <c>ntext</c> when they
+    /// exceed 4000 characters, even though the type is deprecated.
+    /// </remarks>
+    private static TdsQueryParameter? ParseTextParameter(ReadOnlySpan<byte> payload, ref int position, string name, bool isUnicode)
+    {
+        if (payload.Length - position < sizeof(int) + TdsCollation.Size)
+        {
+            return null;
+        }
+
+        position += sizeof(int); // max length
+        var encoding = isUnicode ? Encoding.Unicode : TdsCollation.TryGetEncoding(payload.Slice(position, TdsCollation.Size));
+        position += TdsCollation.Size;
+        if (encoding is null || !TryReadLongPayload(payload, ref position, out var value, out var isNull))
+        {
+            return null;
+        }
+
+        return CreateParameter(name, isNull ? null : encoding.GetString(value), TdsColumnType.NVarChar);
+    }
+
+    private static TdsQueryParameter? ParseImageParameter(ReadOnlySpan<byte> payload, ref int position, string name)
+    {
+        if (payload.Length - position < sizeof(int))
+        {
+            return null;
+        }
+
+        position += sizeof(int); // max length
+        if (!TryReadLongPayload(payload, ref position, out var value, out var isNull))
+        {
+            return null;
+        }
+
+        return CreateParameter(name, isNull ? null : value.ToArray(), TdsColumnType.Binary);
     }
 
     private static TdsQueryParameter? ParseJsonParameter(ReadOnlySpan<byte> payload, ref int position, string name)
@@ -804,6 +845,35 @@ internal static class TdsQueryRequestParser
     private static int ReadUInt24LittleEndian(ReadOnlySpan<byte> value)
     {
         return value[0] | (value[1] << 8) | (value[2] << 16);
+    }
+
+    /// <summary>Reads the value of a <c>text</c>, <c>ntext</c> or <c>image</c> parameter: a 32-bit length, -1 for NULL, then the data.</summary>
+    /// <remarks>Unlike the columns of a result set, RPC parameters have no text pointer.</remarks>
+    private static bool TryReadLongPayload(ReadOnlySpan<byte> payload, ref int position, out ReadOnlySpan<byte> value, out bool isNull)
+    {
+        value = default;
+        isNull = false;
+        if (payload.Length - position < sizeof(int))
+        {
+            return false;
+        }
+
+        var length = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(position, sizeof(int)));
+        position += sizeof(int);
+        if (length == -1)
+        {
+            isNull = true;
+            return true;
+        }
+
+        if (length < 0 || length > payload.Length - position)
+        {
+            return false;
+        }
+
+        value = payload.Slice(position, length);
+        position += length;
+        return true;
     }
 
     private static byte[]? TryReadPlpPayload(ReadOnlySpan<byte> payload, ref int position, out bool isNull)

@@ -357,6 +357,45 @@ public sealed class SvgAnimationTests : IDisposable
     }
 
     [Fact]
+    public void BeginElement_SeekingBeforeTheIntervalRemovesItsInstanceTimes()
+    {
+        var (document, svg) = LoadPaused("<rect width=10 height=10><animate id=animate attributeName=x from=30 to=90 dur=3s begin='indefinite; 20s' fill=freeze /></rect>");
+        var animate = (SvgAnimateElement)document.GetElementById("animate")!;
+        svg.SetCurrentTime(1);
+        animate.BeginElement();
+        svg.SetCurrentTime(2);
+        animate.BeginElement();
+        svg.SetCurrentTime(3);
+        Assert.Equal(2, animate.GetStartTime());
+
+        // Seeking in the interval keeps it
+        svg.SetCurrentTime(2.5f);
+        Assert.Equal(2, animate.GetStartTime());
+
+        // Seeking before the interval removes the times created by the scripts, but not the times of the attributes
+        svg.SetCurrentTime(0);
+        Assert.Equal(20, animate.GetStartTime());
+        svg.SetCurrentTime(1.5f);
+        Assert.Equal(20, animate.GetStartTime());
+    }
+
+    [Theory]
+    [InlineData("to='M 10'")]
+    [InlineData("to='invalid'")]
+    [InlineData("from='invalid' to='invalid'")]
+    [InlineData("values='invalid; invalid'")]
+    [InlineData("values='M 0 0 V 10; invalid'")]
+    public void Animate_MalformedPathDataIsAnEmptyPath(string values)
+    {
+        var (document, svg) = LoadPaused($"<path id=target d='M 0 0 H 100'><animate attributeName=d {values} dur=4s /></path>");
+        var path = (SvgPathElement)document.GetElementById("target")!;
+        svg.SetCurrentTime(3);
+        Assert.Equal("none", GetComputedValue(path, "d"));
+        Assert.Equal(0, path.GetTotalLength());
+        Assert.Equal("M 0 0 H 100", path.GetAttribute("d"));
+    }
+
+    [Fact]
     public void TargetElement_IsTheReferencedElement()
     {
         var (document, svg) = LoadPaused("<rect id=target width=10 height=10 /><set id=set href='#target' attributeName=width to=50 />");

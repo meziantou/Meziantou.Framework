@@ -264,6 +264,170 @@ public sealed class BencodeDocumentTests
         Assert.Equal("li1e3:abce", Encoding.ASCII.GetString(stream.ToArray()));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(16 * 1024 - 1)]
+    [InlineData(16 * 1024)]
+    [InlineData(64 * 1024)]
+    [InlineData(64 * 1024 + 1)]
+    [InlineData(300_000)]
+    public async Task WriteToAsync_WritesTheSameBytesAsToUtf8ByteArray(int length)
+    {
+        var bytes = Enumerable.Range(0, length).Select(index => (byte)(index * 7)).ToArray();
+        var text = new BencodeString(bytes);
+        var otherKey = new BencodeString((byte[])[.. bytes, 0]);
+        BencodeValue[] values =
+        [
+            text,
+            new BencodeList([text, new BencodeInteger(1), text]),
+            new BencodeDictionary { { otherKey, text }, { Utf8Key("b"), new BencodeList() }, { text, new BencodeDictionary { { Utf8Key("z"), text }, { Utf8Key("y"), text } } } },
+            new BencodeList(Enumerable.Range(0, length / 10).Select(value => new BencodeInteger(value))),
+            new CustomValue(writer => writer.WriteString(bytes)),
+            new BencodeList([new CustomValue(writer => writer.WriteString(bytes)), text, new CustomValue(WriteList)]),
+        ];
+
+        foreach (var value in values)
+        {
+            foreach (var canonical in new[] { true, false })
+            {
+                await using var stream = new MemoryStream();
+                await value.WriteToAsync(stream, canonical);
+
+                Assert.Equal(value.ToUtf8ByteArray(canonical), stream.ToArray());
+                Assert.True(stream.CanWrite);
+            }
+        }
+
+        void WriteList(BencodeWriter writer)
+        {
+            writer.WriteStartList();
+            writer.WriteString(bytes);
+            writer.WriteEndList();
+        }
+    }
+
+    [Fact]
+    public async Task WriteToAsync_StreamThatCompletesAsynchronously()
+    {
+        var value = new BencodeDictionary
+        {
+            { Utf8Key("b"), new BencodeString(new byte[200_000]) },
+            { Utf8Key("a"), new BencodeList(Enumerable.Range(0, 20_000).Select(value => new BencodeInteger(value))) },
+        };
+        await using var stream = new CountingStream(isAsynchronous: true);
+
+        await value.WriteToAsync(stream);
+
+        Assert.Equal(value.ToUtf8ByteArray().Length, stream.TotalLength);
+        Assert.True(stream.MaxWriteLength <= 64 * 1024);
+    }
+
+    [Theory]
+    [InlineData("string")]
+    [InlineData("list")]
+    [InlineData("dictionary")]
+    public async Task WriteToAsync_LargeValue_DoesNotAllocateTheWholeOutput(string kind)
+    {
+        BencodeValue value = kind switch
+        {
+            "string" => new BencodeString(new byte[8 * 1024 * 1024]),
+            "list" => new BencodeList(Enumerable.Repeat(new BencodeString(new byte[1000]), 8000)),
+            _ => new BencodeDictionary(Enumerable.Range(0, 1000).Select(key => KeyValuePair.Create(Utf8Key(key.ToString(CultureInfo.InvariantCulture)), (BencodeValue)new BencodeString(new byte[8000])))),
+        };
+
+        // Run the code once, so that what it allocates the first time, such as static fields, does not count
+        await using (var warmupStream = new CountingStream())
+        {
+            await value.WriteToAsync(warmupStream);
+        }
+
+        await using var stream = new CountingStream();
+
+        // The stream completes synchronously, so the whole operation runs on this thread
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var task = value.WriteToAsync(stream);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(task.IsCompletedSuccessfully);
+        await task;
+
+        Assert.True(stream.TotalLength >= 8_000_000);
+        Assert.True(stream.MaxWriteLength <= 64 * 1024);
+        Assert.True(allocated < 1_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public async Task WriteToAsync_DeeplyNestedValue_DoesNotOverflowTheStack()
+    {
+        const int Depth = 100_000;
+        BencodeValue value = new BencodeInteger(1);
+        for (var i = 0; i < Depth; i++)
+        {
+            value = new BencodeList([value]);
+        }
+
+        await using var stream = new MemoryStream();
+        await value.WriteToAsync(stream);
+
+        Assert.Equal(new string('l', Depth) + "i1e" + new string('e', Depth), Encoding.ASCII.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public async Task WriteToAsync_CanceledToken_WritesNothing()
+    {
+        await using var stream = new CountingStream();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await new BencodeInteger(1).WriteToAsync(stream, cancellationToken: new CancellationToken(canceled: true)));
+
+        Assert.Equal(0, stream.TotalLength);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WriteToAsync_CanceledWhileWriting_Stops(bool isString)
+    {
+        BencodeValue value = isString ? new BencodeString(new byte[1_000_000]) : new BencodeList(Enumerable.Repeat(new BencodeString(new byte[1000]), 1000));
+        using var cancellationTokenSource = new CancellationTokenSource();
+        await using var stream = new CountingStream { OnWrite = cancellationTokenSource.Cancel };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await value.WriteToAsync(stream, cancellationToken: cancellationTokenSource.Token));
+
+        Assert.True(stream.TotalLength is > 0 and < 100_000);
+    }
+
+    [Fact]
+    public async Task WriteToAsync_ValueModifiedWhileWriting_Throws()
+    {
+        var value = new BencodeList(Enumerable.Repeat(new BencodeString(new byte[1000]), 1000));
+        await using var stream = new CountingStream { OnWrite = () => value.Add(new BencodeInteger(1)) };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await value.WriteToAsync(stream));
+    }
+
+    [Fact]
+    public async Task WriteToAsync_CustomValueThatDoesNotWriteAValue_Throws()
+    {
+        BencodeValue[] values =
+        [
+            new CustomValue(_ => { }),
+            new CustomValue(writer => writer.WriteStartList()),
+            new BencodeDictionary { { Utf8Key("a"), new CustomValue(_ => { }) } },
+        ];
+
+        foreach (var value in values)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await value.WriteToAsync(Stream.Null));
+        }
+    }
+
+    private sealed class CustomValue(Action<BencodeWriter> write) : BencodeValue
+    {
+        public override BencodeValueKind Kind => BencodeValueKind.String;
+
+        public override void WriteTo(BencodeWriter writer, bool canonical) => write(writer);
+    }
+
     [Fact]
     public void Parse_DeeplyNestedLists_ThrowsInsteadOfOverflowingTheStack()
     {

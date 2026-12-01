@@ -45,6 +45,13 @@ public sealed class BencodeDocument
         return Root.ToUtf8ByteArray(canonical: true);
     }
 
+    /// <summary>Encodes the document canonically to a stream as it goes, without encoding it whole in memory. The stream is left open and is not flushed.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <remarks>
+    /// Do not modify the values of the document until the returned task completes. When the operation fails or is canceled,
+    /// the start of the document may already be written to the stream.
+    /// </remarks>
     public ValueTask WriteToAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         return Root.WriteToAsync(stream, canonical: true, cancellationToken);

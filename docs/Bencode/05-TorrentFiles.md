@@ -52,7 +52,7 @@ complete yourself.
 | --- | --- | --- |
 | [Name](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Name) | `name` | The name of the file, or of the folder for a multi-file torrent. |
 | [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength) | `piece length` | The size of a piece, in bytes. |
-| [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) | `pieces` | The SHA-1 hashes of the pieces, 20 bytes each, concatenated. Empty for a BitTorrent v2 only torrent. |
+| [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) | `pieces` | The SHA-1 hashes of the pieces, 20 bytes each, concatenated: one hash per piece of the content. Empty for a BitTorrent v2 only torrent, or when there is no content. |
 | [Length](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Length) | `length` | The size of the file, for a single-file torrent. |
 | [Files](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Files) | `files` | The files of a multi-file torrent, each with a [Path](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfoFile.Path) (its segments), a `Length`, an optional `Md5Sum`, and `AdditionalKeys`. |
 | [IsPrivate](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.IsPrivate) | `private` | Whether clients must only use the trackers of the torrent. |
@@ -161,16 +161,17 @@ Assert.Equal(data, torrent.ToUtf8ByteArray());
   library uses the provider without registering it, so it does not change the encodings of your application.
 - An unknown name is ignored: the text is read and written as UTF-8.
 - Bytes that are not valid in the encoding are an error when parsing, and characters it cannot represent are an
-  error when writing: both throw a `FormatException`.
+  error when writing: both throw a `FormatException`. UTF-8 represents every character, but not an unpaired surrogate.
 - Setting [Encoding](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Encoding) on a torrent you create writes its text with that encoding. The info-hash of a torrent you create
   depends on it, since the name is part of the `info` dictionary.
 
 ## Untrusted torrents
 
 [Parse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.Parse) and [ParseAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.ParseAsync) throw a `FormatException` when the data is not bencode, or is not a valid torrent: a missing
-`info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20, both `length` and `files` or
-neither, a negative length, an unsafe path segment, a key of the wrong type, an integer out of the range of its
-property, or text that is not valid in its encoding. For BitTorrent v2, they also reject a `file tree` without a
+`info`, `name`, `piece length` or `pieces`, `pieces` whose length is not a multiple of 20 or that does not hold [one hash
+per piece](#the-number-of-piece-hashes), both `length` and `files` or neither, a negative length, an unsafe path segment,
+a key of the wrong type, an integer out of the range of its property, or text that is not valid in its encoding. For
+BitTorrent v2, they also reject a `file tree` without a
 `meta version` of 2 or the reverse, a piece length that is not a power of two of at least 16 KiB, a file that is also a
 folder, a `pieces root` that is not 32 bytes, and `piece layers` whose hashes are not a multiple of 32 bytes.
 [TryParse](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.TryParse) returns `false` instead:
@@ -187,6 +188,16 @@ Assert.False(TorrentFile.TryParse("d4:infod6:lengthi1e4:name1:xee"u8, out _));
 Assert.False(TorrentFile.TryParse("d4:infod5:filesld6:lengthi1e4:pathl2:..6:passwdeee4:name4:test12:piece lengthi16384e6:pieces20:01234567890123456789ee"u8, out _));
 ```
 <!-- endref -->
+
+### The number of piece hashes
+
+The content of a BitTorrent v1 or hybrid torrent is the concatenation of its files, split into pieces of [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength)
+bytes. [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must hold exactly one hash per piece, the last one being possibly shorter:
+
+- Padding files (`attr` contains `p`) are part of the content.
+- Symbolic links (`attr` contains `l`) are not, whatever their length, as BEP 47 says.
+- When there is no content, because all the files are empty, [Pieces](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.Pieces) must be empty. The `pieces` key is still
+  required, and is written. Some clients refuse to load such a torrent.
 
 ## Create a torrent
 
@@ -229,7 +240,8 @@ Assert.Equal(torrent.GetInfoHashSha1(), parsed.GetInfoHashSha1());
 <!-- endref -->
 
 The last piece can be shorter than [PieceLength](cref:Meziantou.Framework.Bencode.Torrent.TorrentInfo.PieceLength). Writing checks the model and throws a `FormatException` when it is
-not a valid torrent, with the same rules as parsing.
+not a valid torrent, with the same rules as parsing. [WriteToAsync](cref:Meziantou.Framework.Bencode.Torrent.TorrentFile.WriteToAsync) checks it before writing anything, then
+writes the torrent [as it encodes it](04-WritingBencode.md#write-to-a-stream).
 
 ## Writing a parsed torrent
 

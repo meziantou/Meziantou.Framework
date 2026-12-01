@@ -2,6 +2,9 @@ namespace Meziantou.Framework.Bencode.Torrent;
 
 internal static class TorrentField
 {
+    // Like the encodings of ResolveEncoding, it throws on the text it cannot encode, which for UTF-8 is an unpaired surrogate
+    private static readonly Encoding Utf8Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>Gets the encoding the 'encoding' key names, or <see langword="null"/> for UTF-8 and for names that are not known.</summary>
     /// <remarks>
     /// The encoding throws on bytes it cannot decode and characters it cannot encode, so a text field is never silently
@@ -49,11 +52,11 @@ internal static class TorrentField
     {
         try
         {
-            return new BencodeString(encoding is null ? Encoding.UTF8.GetBytes(value) : encoding.GetBytes(value));
+            return new BencodeString((encoding ?? Utf8Encoding).GetBytes(value));
         }
         catch (EncoderFallbackException ex)
         {
-            throw new FormatException($"The '{fieldName}' field cannot be encoded with {encoding?.WebName}.", ex);
+            throw new FormatException($"The '{fieldName}' field cannot be encoded with {encoding?.WebName ?? "UTF-8"}.", ex);
         }
     }
 

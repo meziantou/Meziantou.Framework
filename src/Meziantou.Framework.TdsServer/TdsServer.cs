@@ -173,6 +173,9 @@ public sealed class TdsServer : IDisposable
         {
             var endpoint = client.Client.RemoteEndPoint ?? new IPEndPoint(IPAddress.Loopback, 0);
             TdsTcpKeepAlive.Configure(client.Client, _options.TcpKeepAliveTime, _logger);
+
+            // Streamed rows are sent as they come, as Kestrel does, instead of waiting for the client to acknowledge the previous ones
+            client.NoDelay = true;
             using var stream = client.GetStream();
             await processor.ProcessAsync(stream, stream, endpoint, cancellationToken).ConfigureAwait(false);
         }

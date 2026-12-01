@@ -19,6 +19,9 @@ internal static class TdsWire
     public const byte Login7 = 0x10;
     public const byte PreLogin = 0x12;
 
+    private const ushort DoneError = 0x0002;
+    private const ushort DoneAttention = 0x0020;
+
     public const byte EncryptionOff = 0x00;
     public const byte EncryptionNotSupported = 0x02;
     public const byte EncryptionRequired = 0x03;
@@ -444,7 +447,8 @@ internal static class TdsWire
                     result.DoneStatuses.Add(status);
                     if (resultSet is not null)
                     {
-                        FuzzAssert.Equal((ulong)resultSet.Rows.Count, rowCount, "The DONE token must count the rows of the result set");
+                        // An error or an attention can interrupt the result set
+                        FuzzAssert.True((status & (DoneError | DoneAttention)) != 0 || (ulong)resultSet.Rows.Count == rowCount, "The DONE token must count the rows of the result set");
                         result.ResultSets.Add(resultSet);
                         resultSet = null;
                     }

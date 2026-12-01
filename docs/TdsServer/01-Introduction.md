@@ -19,6 +19,8 @@ answers.
 - **Answer queries and stored procedure calls**: read the SQL text, the procedure name and the typed parameters, and
   return result sets, informational messages or SQL Server-style errors. See [Handling queries](05-HandlingQueries.md)
   and [Returning results](06-ReturningResults.md).
+- **Stream large result sets**: send the rows while they are produced, at the pace the client reads them, without holding
+  them in memory. See [Stream rows](06-ReturningResults.md#stream-rows).
 - **Receive bulk loads** from `SqlBulkCopy`. See [Bulk loads](11-BulkLoads.md).
 - **Encrypt connections** with TLS, from a PFX file or a PEM certificate and key. See [Encryption](09-Encryption.md).
 

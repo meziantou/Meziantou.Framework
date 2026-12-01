@@ -279,6 +279,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     private async Task ProcessRequestsAsync(Stream input, TdsPacketWriter writer, EndPoint remoteEndPoint, TdsAuthenticationResult authenticationResult, TdsTransactionManager transactions, CancellationToken cancellationToken)
     {
         Task<TdsPacket?>? pendingRead = null;
+        TdsResponseWriter? response = null;
+        using var writeCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var session = new TdsSessionState();
         try
         {
@@ -325,19 +327,27 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                     continue;
                 }
 
-                // The request runs while the connection keeps reading, so an ATTENTION packet sent by the client
-                // in the middle of a long query is seen instead of waiting behind it. AbandonRequest takes over
-                // the ownership of the cancellation token source, hence the null assignments.
+                // The request runs and sends its response while the connection keeps reading, so an ATTENTION packet
+                // sent by the client in the middle of a long query is seen instead of waiting behind it. AbandonRequest
+                // takes over the ownership of the cancellation token source, hence the null assignments.
+                response = new TdsResponseWriter(writer, writeCancellationTokenSource.Token);
                 var requestCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
-                    var executionTask = ExecuteRequestAsync(packet, remoteEndPoint, authenticationResult.UserContext, session, transactions.TransactionId, writer.PayloadSizePerPacket, requestCancellationTokenSource.Token);
+                    var executionTask = ProcessRequestAsync(packet, remoteEndPoint, authenticationResult.UserContext, session, transactions.TransactionId, response, requestCancellationTokenSource.Token);
                     var attentionReceived = false;
                     while (!executionTask.IsCompleted && !attentionReceived && bufferedPacket is null)
                     {
                         pendingRead ??= TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).AsTask();
                         if (await Task.WhenAny(executionTask, pendingRead).ConfigureAwait(false) != pendingRead)
                         {
+                            break;
+                        }
+
+                        if (response.IsBuffered && (!pendingRead.IsCompletedSuccessfully || await pendingRead.ConfigureAwait(false) is null))
+                        {
+                            // The client does not send anything anymore, but it may still read the response. The next
+                            // iteration handles the end of the connection.
                             break;
                         }
 
@@ -381,15 +391,14 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                         // MS-TDS requires the attention to be acknowledged with a DONE token carrying DONE_ATTN.
                         // The handler is signalled and then abandoned: a handler that ignores its cancellation
                         // token must not keep the connection from acknowledging the attention and from serving
-                        // the next request.
+                        // the next request. The acknowledgment ends the response when it is being sent.
                         AbandonRequest(requestCancellationTokenSource, executionTask);
                         requestCancellationTokenSource = null;
-                        await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateAttentionResponse(), cancellationToken).ConfigureAwait(false);
+                        await response.EndWithAttentionAsync().ConfigureAwait(false);
                         continue;
                     }
 
-                    var responsePayload = await executionTask.ConfigureAwait(false);
-                    await writer.WriteAsync(TdsPacketType.TabularResult, responsePayload, cancellationToken).ConfigureAwait(false);
+                    await executionTask.ConfigureAwait(false);
                 }
                 finally
                 {
@@ -399,6 +408,13 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         }
         finally
         {
+            // An abandoned request may be sending its response: it must not use the streams once they are closed
+            await writeCancellationTokenSource.CancelAsync().ConfigureAwait(false);
+            if (response is not null)
+            {
+                await response.AbortAsync().ConfigureAwait(false);
+            }
+
             ObserveExceptions(pendingRead);
         }
     }
@@ -420,20 +436,39 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         }
     }
 
-    private async Task<byte[]> ExecuteRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, int payloadSizePerPacket, CancellationToken cancellationToken)
+    /// <summary>Runs a request and sends its response.</summary>
+    private async Task ProcessRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, TdsResponseWriter response, CancellationToken cancellationToken)
+    {
+        var rowEnds = new List<int>();
+        var (payload, streamedResult) = await ExecuteRequestAsync(packet, remoteEndPoint, userContext, session, transactionId, response.PayloadSizePerPacket, rowEnds, cancellationToken).ConfigureAwait(false);
+        if (streamedResult is not null)
+        {
+            // Rows that complete synchronously, sent to a client that reads them fast enough, would keep the connection
+            // from reading the packets of the client
+            await Task.Yield();
+            await TdsStreamedResponse.WriteAsync(response, streamedResult, isRpc: packet.Type == TdsPacketType.Rpc, _logger, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await response.SendBufferedAsync(payload, rowEnds).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Runs a request and returns its response: either the whole response, or a result whose rows are streamed.</summary>
+    private async Task<(byte[] Response, TdsQueryResult? StreamedResult)> ExecuteRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, int payloadSizePerPacket, List<int> rowEnds, CancellationToken cancellationToken)
     {
         var isRpc = packet.Type == TdsPacketType.Rpc;
         try
         {
             if (packet.Type == TdsPacketType.BulkLoad)
             {
-                return await ExecuteBulkLoadAsync(packet, remoteEndPoint, userContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false);
+                return (await ExecuteBulkLoadAsync(packet, remoteEndPoint, userContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false), null);
             }
 
             var queryContext = TdsQueryRequestParser.Parse(packet, _connectionId, remoteEndPoint, userContext, transactionId);
             if (await TryExecuteBulkCopyCommandAsync(queryContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false) is { } bulkCopyResponse)
             {
-                return bulkCopyResponse;
+                return (bulkCopyResponse, null);
             }
 
             TdsQueryResult queryResult;
@@ -458,22 +493,17 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 });
             }
 
-            return TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, isRpc);
+            return TdsStreamedResponse.IsStreamed(queryResult)
+                ? ([], queryResult)
+                : (TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, isRpc, rowEnds), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Request parsing and response serialization run on caller-supplied data, so a bad request
             // or a value that does not match its declared column type must not drop the connection.
             _logger.LogError(ex, "Failed to build the TDS response");
-            return TdsResponseSerializer.CreateQueryResponse(
-                TdsQueryResult.FromError(new TdsQueryError
-                {
-                    Number = 50005,
-                    State = 1,
-                    Class = 16,
-                    Message = "Failed to build the query response",
-                }),
-                payloadSizePerPacket);
+            rowEnds.Clear();
+            return (CreateErrorResponse(50005, "Failed to build the query response", payloadSizePerPacket), null);
         }
     }
 

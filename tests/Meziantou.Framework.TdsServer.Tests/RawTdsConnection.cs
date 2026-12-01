@@ -82,6 +82,19 @@ internal sealed class RawTdsConnection : IDisposable
         await Stream.WriteAsync(CreateTdsMessage(packetType, payload), _timeout.Token);
     }
 
+    /// <summary>Reads a TDS packet, which can be a part of a message.</summary>
+    public async Task<byte[]> ReadPacketAsync()
+    {
+        var header = new byte[8];
+        await Stream.ReadExactlyAsync(header, _timeout.Token);
+        var data = new byte[BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(2, 2)) - 8];
+        await Stream.ReadExactlyAsync(data, _timeout.Token);
+        return data;
+    }
+
+    /// <summary>Closes the sending side of the connection.</summary>
+    public void ShutdownSend() => _client.Client.Shutdown(SocketShutdown.Send);
+
     /// <summary>Reads a TDS message, and returns the type of its packets and its payload.</summary>
     public async Task<(byte PacketType, byte[] Payload)> ReadMessageAsync()
     {

@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework;
 using Meziantou.Framework.Fuzzing;
 
@@ -32,6 +33,11 @@ public static partial class UriFuzzTargets
         FuzzAssert.True(sources is not PublicSuffixRuleSources.None, "A domain is valid without any rule source");
         var expectedDomain = (domain.EndsWith('.', StringComparison.Ordinal) ? domain[..^1] : domain).ToLowerInvariant();
         FuzzAssert.Equal(expectedDomain, info.Domain, "The domain is not normalized");
+        if (Ascii.IsValid(info.Domain))
+        {
+            FuzzAssert.True(info.Domain.Length <= 253 && info.Domain.Split('.').All(label => label.Length is > 0 and <= 63), $"The length of the domain {FuzzAssert.Format(info.Domain)} or of one of its labels is not valid");
+        }
+
         FuzzAssert.Equal(info.IsKnownPublicSuffix, info.Source is not PublicSuffixRuleSources.None, "IsKnownPublicSuffix disagrees with Source");
         FuzzAssert.True((info.Source & ~sources) is PublicSuffixRuleSources.None && info.Source is not PublicSuffixRuleSources.All, $"The source {info.Source} is not one of {sources}");
         FuzzAssert.True(IsLabelSuffix(info.Domain, info.PublicSuffix), $"The public suffix {FuzzAssert.Format(info.PublicSuffix)} is not a suffix of {FuzzAssert.Format(info.Domain)}");
@@ -130,6 +136,14 @@ public static partial class UriFuzzTargets
             {
                 yield return FuzzSeed.FromText("psl-" + sources, [(byte)sources], domain);
             }
+        }
+
+        foreach (var length in new[] { 63, 64 })
+        {
+            var label = new string('a', length);
+            yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], label + ".com");
+            yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], "www." + label);
+            yield return FuzzSeed.FromText("label-length", [(byte)PublicSuffixRuleSources.All], label + ".\u98DF\u72EE.com");
         }
 
         foreach (var literal in GetStringLiterals("PublicSuffixListTests.cs"))

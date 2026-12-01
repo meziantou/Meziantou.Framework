@@ -61,13 +61,16 @@ A sequence is removed only when it is complete:
 Assert.Equal("Done\u001b[1;3", AnsiTextProcessor.RemoveAnsiSequences("Done\u001b[1;3"));
 Assert.False(AnsiTextProcessor.ContainsAnsiSequences("Done\u001b[1;3"));
 
+// The sequences that follow an OSC sequence without terminator are removed
+Assert.Equal("\u001b]8;;url red", AnsiTextProcessor.RemoveAnsiSequences("\u001b]8;;url \u001b[31mred\u001b[0m"));
+
 // An escape character that does not start a CSI or OSC sequence is kept
 Assert.Equal("a\u001bb", AnsiTextProcessor.RemoveAnsiSequences("a\u001bb"));
 ```
 <!-- endref -->
 
-- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept with the rest of
-  the text, so nothing is silently lost.
+- A sequence that never reaches its terminator, such as text cut in the middle of a sequence, is kept, so nothing
+  is silently lost. The complete sequences that follow an OSC sequence without terminator are still removed.
 - An escape character that is not followed by `[` or `]` is kept.
 - [ContainsAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.ContainsAnsiSequences) returns `true` exactly for the texts that [RemoveAnsiSequences](cref:Meziantou.Framework.AnsiTextProcessor.RemoveAnsiSequences) changes.
 

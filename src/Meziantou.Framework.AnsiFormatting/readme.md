@@ -44,4 +44,4 @@ Assert.Equal(
 
 Only SGR sequences (those ending with `m`) produce styles. Every other recognized sequence is removed from the text without contributing any styling.
 
-A sequence that never reaches its terminator is left in the text unchanged, so a value that was cut off mid-sequence is not silently truncated. `ContainsAnsiSequences` reports `true` for exactly the inputs that `RemoveAnsiSequences` would change.
+A sequence that never reaches its terminator is left in the text unchanged, so a value that was cut off mid-sequence is not silently truncated. The complete sequences that follow an OSC sequence without terminator are still removed. `ContainsAnsiSequences` reports `true` for exactly the inputs that `RemoveAnsiSequences` would change.

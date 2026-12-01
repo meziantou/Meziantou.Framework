@@ -6,11 +6,11 @@ namespace Meziantou.Framework.AnsiFormatting.Fuzz;
 
 /// <summary>
 /// <see cref="AnsiTextProcessor.RemoveAnsiSequences(string)"/> and its span overload agree, only remove characters, and
-/// return the input instance when they remove nothing. They remove something only when
-/// <see cref="AnsiTextProcessor.ContainsAnsiSequences(string)"/> (string and span) is <see langword="true"/>, and always then
-/// for a text without OSC sequences. <see cref="AnsiTextProcessor.ParseTextWithAnsiStyles"/> only removes
-/// characters, agrees with <c>RemoveAnsiSequences</c> on a text without OSC sequences, and its runs cover the text without
-/// gaps, each run not empty and with a style other than the style of the previous run.
+/// return the input instance when they remove nothing. They remove something exactly when
+/// <see cref="AnsiTextProcessor.ContainsAnsiSequences(string)"/> (string and span) is <see langword="true"/>.
+/// <see cref="AnsiTextProcessor.ParseTextWithAnsiStyles"/> only removes characters, agrees with
+/// <c>RemoveAnsiSequences</c> on the text, and its runs cover the text without gaps, each run not empty
+/// and with a style other than the style of the previous run.
 /// </summary>
 public static partial class AnsiFormattingFuzzTargets
 {
@@ -54,12 +54,7 @@ public static partial class AnsiFormattingFuzzTargets
         else
         {
             FuzzAssert.True(ReferenceEquals(result, text), "RemoveAnsiSequences does not return the input when it removes nothing");
-
-            // RemoveAnsiSequences keeps the rest of the text after an OSC sequence without terminator, where ContainsAnsiSequences goes on
-            if (!text.Contains("\u001b]", StringComparison.Ordinal))
-            {
-                FuzzAssert.False(contains, "ContainsAnsiSequences found a sequence RemoveAnsiSequences did not remove");
-            }
+            FuzzAssert.False(contains, "ContainsAnsiSequences found a sequence RemoveAnsiSequences did not remove");
         }
     }
 
@@ -70,11 +65,7 @@ public static partial class AnsiFormattingFuzzTargets
         var parsed = AnsiTextProcessor.ParseTextWithAnsiStyles(text);
         CheckSubsequence(parsed.Text, text, "ParseTextWithAnsiStyles");
 
-        // RemoveAnsiSequences keeps the rest of the text after an OSC sequence without terminator, where ParseTextWithAnsiStyles goes on
-        if (!text.Contains("\u001b]", StringComparison.Ordinal))
-        {
-            FuzzAssert.Equal(AnsiTextProcessor.RemoveAnsiSequences(text), parsed.Text, "ParseTextWithAnsiStyles and RemoveAnsiSequences disagree on the text");
-        }
+        FuzzAssert.Equal(AnsiTextProcessor.RemoveAnsiSequences(text), parsed.Text, "ParseTextWithAnsiStyles and RemoveAnsiSequences disagree on the text");
 
         if (!text.Contains(EscapeCharacter, StringComparison.Ordinal))
         {

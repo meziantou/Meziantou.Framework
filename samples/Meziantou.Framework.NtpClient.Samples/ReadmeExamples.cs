@@ -56,14 +56,18 @@ internal static class ReadmeExamples
         return response;
     }
 
-    public static async Task QueryWithoutValidationAsync()
+    public static async Task QueryRefusedAsync()
     {
-        #region NtpClient_WithoutValidation
-        var client = new NtpClient("pool.ntp.org", new NtpClientOptions { ValidateResponse = false });
-        var response = await client.QueryAsync();
-        if (response.IsKissOfDeath)
+        #region NtpClient_ReadmeKissOfDeath
+        var client = new NtpClient("pool.ntp.org");
+        try
         {
-            Console.WriteLine($"The server refused to answer: {response.KissCode}"); // RATE, DENY, RSTR, ...
+            var response = await client.QueryAsync();
+        }
+        catch (NtpKissOfDeathException ex)
+        {
+            // RATE: query the server less often. DENY, RSTR: do not query it again.
+            Console.WriteLine($"{ex.EndPoint} refused to answer: {ex.KissCode}");
         }
         #endregion
     }

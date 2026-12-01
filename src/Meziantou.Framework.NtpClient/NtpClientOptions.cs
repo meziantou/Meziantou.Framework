@@ -28,9 +28,15 @@ public sealed class NtpClientOptions
     /// <remarks>
     /// <para>
     /// When enabled, a response is only accepted if its originate timestamp echoes the transmit
-    /// timestamp of the request (RFC 5905 TEST2), its version is 3 or 4, its stratum is not 0
-    /// (Kiss-o'-Death), and the server does not report an alarm condition. Responses that fail are
-    /// ignored and the client keeps waiting for a valid one until <see cref="Timeout"/> elapses.
+    /// timestamp of the request (RFC 5905 TEST2), its version is 3 or 4, its stratum is between 1 and 15
+    /// (0 is a Kiss-o'-Death packet, 16 an unsynchronized server, and the others are reserved), and the
+    /// server does not report an alarm condition. Responses that fail are ignored and the client keeps
+    /// waiting for a valid one until <see cref="Timeout"/> elapses.
+    /// </para>
+    /// <para>
+    /// A Kiss-o'-Death packet that echoes the request and whose code is <c>RATE</c>, <c>DENY</c> or
+    /// <c>RSTR</c> is not ignored: the server refuses to answer, so the client stops waiting, does not
+    /// retry, and throws <see cref="NtpKissOfDeathException"/>.
     /// </para>
     /// <para>
     /// The originate timestamp is what ties a reply to this specific request, so disabling this makes
@@ -47,7 +53,8 @@ public sealed class NtpClientOptions
     /// </summary>
     /// <remarks>
     /// Each attempt sends a new request and waits <see cref="Timeout"/> for its reply, so an address can take
-    /// <c>Timeout × (RetryCount + 1)</c>. Only a missing reply is retried, not a network error.
+    /// <c>Timeout × (RetryCount + 1)</c>. Only a missing reply is retried, not a network error, nor a
+    /// query that the server refuses (<see cref="NtpKissOfDeathException"/>).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public int RetryCount

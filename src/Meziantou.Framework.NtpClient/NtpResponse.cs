@@ -10,10 +10,11 @@ public sealed class NtpResponse
     internal NtpResponse(NtpPacket packet, DateTimeOffset destinationTimestamp)
     {
         // The client rejects a response missing any of these before constructing the result, so the
-        // offset and delay below can never be computed from an unset timestamp.
+        // offset and delay below can never be computed from an unset timestamp. The receive and transmit
+        // timestamps of a Kiss-o'-Death packet are undefined, and no offset or delay is computed from them.
         Debug.Assert(packet.OriginateTimestamp is not null, "The originate timestamp must be validated before building a response");
-        Debug.Assert(packet.ReceiveTimestamp is not null, "The receive timestamp must be validated before building a response");
-        Debug.Assert(packet.TransmitTimestamp is not null, "The transmit timestamp must be validated before building a response");
+        Debug.Assert(packet.ReceiveTimestamp is not null || packet.Stratum is NtpPacket.KissOfDeathStratum, "The receive timestamp must be validated before building a response");
+        Debug.Assert(packet.TransmitTimestamp is not null || packet.Stratum is NtpPacket.KissOfDeathStratum, "The transmit timestamp must be validated before building a response");
 
         LeapIndicator = packet.LeapIndicator;
         Version = packet.Version;
@@ -36,7 +37,7 @@ public sealed class NtpResponse
     /// <summary>Gets the NTP version used by the server.</summary>
     public NtpVersion Version { get; }
 
-    /// <summary>Gets the stratum level of the server (0 = Kiss-o'-Death, 1 = primary reference, 2-15 = secondary).</summary>
+    /// <summary>Gets the stratum level of the server (0 = Kiss-o'-Death, 1 = primary reference, 2-15 = secondary, 16 = unsynchronized).</summary>
     public byte Stratum { get; }
 
     /// <summary>Gets the maximum interval between successive messages, in log2 seconds.</summary>
@@ -73,7 +74,8 @@ public sealed class NtpResponse
     /// </summary>
     /// <remarks>
     /// This is only ever <see langword="true"/> when <see cref="NtpClientOptions.ValidateResponse"/>
-    /// is disabled; otherwise the client rejects such a response instead of returning it.
+    /// is disabled; otherwise the client rejects such a response instead of returning it, and throws
+    /// <see cref="NtpKissOfDeathException"/> when the code is <c>RATE</c>, <c>DENY</c> or <c>RSTR</c>.
     /// </remarks>
     public bool IsKissOfDeath => Stratum is NtpPacket.KissOfDeathStratum;
 
@@ -94,19 +96,25 @@ public sealed class NtpResponse
     public DateTimeOffset OriginateTimestamp { get; }
 
     /// <summary>Gets the time at which the request arrived at the server.</summary>
+    /// <remarks>It is undefined, and can be <see langword="default"/>, when <see cref="IsKissOfDeath"/> is <see langword="true"/>.</remarks>
     public DateTimeOffset ReceiveTimestamp { get; }
 
     /// <summary>Gets the time at which the reply was sent from the server.</summary>
+    /// <remarks>It is undefined, and can be <see langword="default"/>, when <see cref="IsKissOfDeath"/> is <see langword="true"/>.</remarks>
     public DateTimeOffset TransmitTimestamp { get; }
 
     /// <summary>Gets the local time at which the reply was received by the client.</summary>
     public DateTimeOffset DestinationTimestamp { get; }
 
     /// <summary>Gets the estimated clock offset between the client and the server.</summary>
+    /// <remarks>It is zero, and meaningless, when <see cref="IsKissOfDeath"/> is <see langword="true"/>: the timestamps of such a packet are undefined.</remarks>
     public TimeSpan ClockOffset
     {
         get
         {
+            if (IsKissOfDeath)
+                return TimeSpan.Zero;
+
             // θ = ((T2 - T1) + (T3 - T4)) / 2
             var t1 = OriginateTimestamp;
             var t2 = ReceiveTimestamp;
@@ -118,10 +126,14 @@ public sealed class NtpResponse
     }
 
     /// <summary>Gets the estimated round-trip delay between the client and the server.</summary>
+    /// <remarks>It is zero, and meaningless, when <see cref="IsKissOfDeath"/> is <see langword="true"/>: the timestamps of such a packet are undefined.</remarks>
     public TimeSpan RoundTripDelay
     {
         get
         {
+            if (IsKissOfDeath)
+                return TimeSpan.Zero;
+
             // δ = (T4 - T1) - (T3 - T2)
             var t1 = OriginateTimestamp;
             var t2 = ReceiveTimestamp;

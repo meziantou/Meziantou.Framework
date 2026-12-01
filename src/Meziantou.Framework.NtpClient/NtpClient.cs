@@ -48,8 +48,20 @@ public sealed class NtpClient
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The NTP response containing timestamps and computed offset/delay.</returns>
     /// <exception cref="TimeoutException">Every resolved address timed out.</exception>
+    /// <exception cref="NtpKissOfDeathException">Every resolved address refused the query. Do not query the server again immediately.</exception>
     /// <exception cref="AggregateException">Every resolved address failed, for differing reasons.</exception>
-    public async Task<NtpResponse> QueryAsync(CancellationToken cancellationToken = default)
+    public Task<NtpResponse> QueryAsync(CancellationToken cancellationToken = default)
+    {
+        return QueryCoreAsync(refusals: null, cancellationToken);
+    }
+
+    /// <param name="refusals">
+    /// The addresses that refused a query of the same measurement, which are not queried again, or
+    /// <see langword="null"/> for a query that is not part of a measurement. A Kiss-o'-Death packet is never a sample, so
+    /// it is an error in a measurement even when <see cref="NtpClientOptions.ValidateResponse"/> is disabled.
+    /// </param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    private async Task<NtpResponse> QueryCoreAsync(Dictionary<IPEndPoint, NtpKissOfDeathException>? refusals, CancellationToken cancellationToken)
     {
         using var activity = NtpTelemetry.ActivitySource.StartActivity("ntp.query");
         activity?.SetTag("ntp.server", _server);
@@ -62,9 +74,17 @@ public sealed class NtpClient
             List<Exception> exceptions = [];
             foreach (var endpoint in endpoints)
             {
+                if (refusals is not null && refusals.TryGetValue(endpoint, out var previousRefusal))
+                {
+                    exceptions.Add(previousRefusal);
+                    continue;
+                }
+
                 try
                 {
                     var response = await QueryEndpointAsync(endpoint, activity, cancellationToken).ConfigureAwait(false);
+                    if (refusals is not null && response.IsKissOfDeath)
+                        throw new NtpKissOfDeathException(endpoint, response.KissCode);
 
                     activity?.SetTag("ntp.stratum", response.Stratum);
                     activity?.SetTag("ntp.address_family", endpoint.AddressFamily.ToString());
@@ -79,6 +99,11 @@ public sealed class NtpClient
                 catch (Exception ex)
                 {
                     exceptions.Add(ex);
+
+                    if (ex is NtpKissOfDeathException { IsRefusal: true } refusal)
+                    {
+                        refusals?.Add(endpoint, refusal);
+                    }
                 }
             }
 
@@ -98,7 +123,12 @@ public sealed class NtpClient
     /// <param name="options">The number of samples and the delay between them. Default is 4 samples, 2 seconds apart.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The samples, the best one, and the jitter and root distance of the measurement.</returns>
+    /// <remarks>
+    /// An address that refuses a query (<see cref="NtpKissOfDeathException"/>) is not queried again. The measurement ends
+    /// when every address of the server refused, with the samples it already has.
+    /// </remarks>
     /// <exception cref="TimeoutException">No query got a valid reply in time.</exception>
+    /// <exception cref="NtpKissOfDeathException">The server refused the first query. Do not query it again immediately.</exception>
     /// <exception cref="AggregateException">No query got a valid reply, for differing reasons.</exception>
     public async Task<NtpServerMeasurement> MeasureAsync(NtpMeasurementOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -108,6 +138,7 @@ public sealed class NtpClient
 
         List<NtpResponse> samples = [];
         List<Exception> errors = [];
+        var refusals = new Dictionary<IPEndPoint, NtpKissOfDeathException>();
         for (var i = 0; i < sampleCount; i++)
         {
             if (i > 0 && sampleInterval > TimeSpan.Zero)
@@ -117,7 +148,7 @@ public sealed class NtpClient
 
             try
             {
-                samples.Add(await QueryAsync(cancellationToken).ConfigureAwait(false));
+                samples.Add(await QueryCoreAsync(refusals, cancellationToken).ConfigureAwait(false));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -126,11 +157,15 @@ public sealed class NtpClient
             catch (Exception ex)
             {
                 errors.Add(ex);
+
+                // Every address refused: RFC 5905 section 7.4 requires to stop (DENY, RSTR) or to slow down (RATE)
+                if (ex is NtpKissOfDeathException { IsRefusal: true })
+                    break;
             }
         }
 
         if (samples.Count is 0)
-            throw CreateFailureException(errors, $"None of the {sampleCount} queries to NTP server '{_server}' got a valid reply");
+            throw CreateFailureException(errors, $"None of the {errors.Count} queries to NTP server '{_server}' got a valid reply");
 
         return new NtpServerMeasurement(this, samples, errors);
     }
@@ -289,17 +324,22 @@ public sealed class NtpClient
                 var result = await client.ReceiveAsync(timeoutToken).ConfigureAwait(false);
                 var destinationTimestamp = DateTimeOffset.UtcNow;
 
-                if (TryReadResponse(_options, result.Buffer, requestBuffer, destinationTimestamp, out var response, out var rejection))
+                if (TryReadResponse(_options, result.Buffer, requestBuffer, destinationTimestamp, out var response, out var rejection, out var refusalCode))
                     return response;
 
-                // Keep waiting for a valid reply instead of failing, so a single stray or forged
-                // datagram cannot deny service for the whole timeout.
                 lastRejection = rejection;
                 activity?.AddEvent(new ActivityEvent("ntp.response_rejected", tags: new ActivityTagsCollection
                 {
                     { "ntp.rejection_reason", rejection },
                     { "ntp.peer.address", endpoint.ToString() },
                 }));
+
+                // The reply answers this request: it is the server that refuses, so neither wait nor retry
+                if (refusalCode is not null)
+                    throw new NtpKissOfDeathException(endpoint, refusalCode);
+
+                // Keep waiting for a valid reply instead of failing, so a single stray or forged
+                // datagram cannot deny service for the whole timeout.
             }
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -327,15 +367,21 @@ public sealed class NtpClient
     }
 
     /// <summary>Checks that <paramref name="buffer"/> is a valid reply to <paramref name="request"/>, and decodes it.</summary>
+    /// <remarks>
+    /// <paramref name="refusalCode"/> is set when the reply is rejected because it is a Kiss-o'-Death packet that answers
+    /// <paramref name="request"/>, and whose code tells the client to stop or to slow down.
+    /// </remarks>
     internal static bool TryReadResponse(
         NtpClientOptions options,
         ReadOnlySpan<byte> buffer,
         ReadOnlySpan<byte> request,
         DateTimeOffset destinationTimestamp,
         [NotNullWhen(true)] out NtpResponse? response,
-        [NotNullWhen(false)] out string? rejection)
+        [NotNullWhen(false)] out string? rejection,
+        out string? refusalCode)
     {
         response = null;
+        refusalCode = null;
 
         if (buffer.Length < NtpPacket.PacketSize)
         {
@@ -384,9 +430,16 @@ public sealed class NtpClient
             return false;
         }
 
-        if (packet.OriginateTimestamp is null || packet.ReceiveTimestamp is null || packet.TransmitTimestamp is null)
+        if (packet.OriginateTimestamp is null)
         {
-            rejection = "it is missing the originate, receive, or transmit timestamp";
+            rejection = "it is missing the originate timestamp";
+            return false;
+        }
+
+        // RFC 5905 section 7.4: the receive and transmit timestamps of a Kiss-o'-Death packet are undefined
+        if (packet.Stratum is not NtpPacket.KissOfDeathStratum && (packet.ReceiveTimestamp is null || packet.TransmitTimestamp is null))
+        {
+            rejection = "it is missing the receive or transmit timestamp";
             return false;
         }
 
@@ -415,6 +468,13 @@ public sealed class NtpClient
                 rejection = kissCode is null
                     ? "the server returned a Kiss-o'-Death packet"
                     : $"the server returned a Kiss-o'-Death packet ({kissCode})";
+                refusalCode = NtpPacket.IsRefusalKissCode(kissCode) ? kissCode : null;
+                return false;
+            }
+
+            if (packet.Stratum > NtpPacket.MaxSynchronizedStratum)
+            {
+                rejection = $"its stratum is {packet.Stratum}, expected 1 to {NtpPacket.MaxSynchronizedStratum}: the server is not synchronized";
                 return false;
             }
 
@@ -442,6 +502,10 @@ public sealed class NtpClient
                 $"The NTP query to '{_server}' timed out on all {exceptions.Count} resolved address(es), allowing {_options.Timeout} each.",
                 exceptions[0]);
         }
+
+        // A refusal of every address tells the caller to stop or to slow down, so do not bury it either
+        if (exceptions.TrueForAll(ex => ex is NtpKissOfDeathException { IsRefusal: true }))
+            return exceptions[0];
 
         return CreateFailureException(exceptions, $"Failed to query NTP server '{_server}' on all resolved addresses");
     }

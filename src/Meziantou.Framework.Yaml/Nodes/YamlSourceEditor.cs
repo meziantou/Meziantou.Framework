@@ -658,7 +658,7 @@ internal static class YamlSourceEditor
                     current++;
                 }
 
-                previousEnd = BlockEndOf(mapping[current].Value ?? keys[k], source);
+                previousEnd = BlockEndOf(mapping[current].Value ?? keys[k], source, isEmitted: false);
             }
             else
             {
@@ -805,7 +805,7 @@ internal static class YamlSourceEditor
         {
             if (isKept[k])
             {
-                previousEnd = BlockEndOf(items[k], source);
+                previousEnd = BlockEndOf(items[k], source, isEmitted: false);
             }
             else
             {
@@ -1062,14 +1062,15 @@ internal static class YamlSourceEditor
         return NextLineStart(source, index);
     }
 
-    // The block scalar that ends the text of a node, when the node is written in the block style
-    private static BlockEnd BlockEndOf(YamlNode? node, string source)
+    // The block scalar that ends the text of a node, when the node is written in the block style. A copy of an anchored node
+    // is an alias in the source, but Emit writes it as any other node.
+    private static BlockEnd BlockEndOf(YamlNode? node, string source, bool isEmitted = true)
     {
         while (true)
         {
             switch (node)
             {
-                case { AliasStart: not null }:
+                case { AliasStart: not null } when !isEmitted:
                     return BlockEnd.None;
 
                 case YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } mapping:

@@ -5907,7 +5907,12 @@ animation; `ImageCollection.Load` gives every image of the concatenation as a pa
 | Tuple types | `BLACKANDWHITE`, `GRAYSCALE`, `RGB` and their `_ALPHA` forms; the others, and a header without `TUPLTYPE` (whose samples have no meaning: `DEPTH` is never used to guess one), are `UnsupportedImageFeatureException` | `RGB_ALPHA` for pixel formats with alpha |
 | Samples | 8 or 16 bits (big-endian); a sample above `MAXVAL` is `InvalidImageContentException`; a set PBM bit is black, while a PAM `BLACKANDWHITE` sample is an intensity | `MAXVAL` 255 or 65,535, so the output is always lossless (no bit-depth setting). A portable bitmap is lossless too: one bit per pixel, a set bit is black, and a pixel that is not exactly black or white (once composited over `BackgroundColor`) is `UnsupportedImageFeatureException` (binarize the image first with `Threshold`, see [Binarization](#binarization)); it is read back as `Gray8` with one bit per component |
 | Plain rasters | Decimal samples with comments allowed; a prefix of a plain raster can be a complete raster with a smaller last sample, so truncation is not detectable there | Lines within 70 characters; PAM has no plain form, so alpha then needs `BackgroundColor`, as it does for a portable bitmap. A plain portable bitmap has one digit per pixel, without separators |
+| Color | The files do not say what their samples measure. `ImageConfiguration.PnmDecoding` does: with `PnmColorInterpretation.Srgb` (the default) the image has no color description, with `Bt709` it has the CICP description (1, 1, 0, full range), and with `Linear` it is labeled `ColorTransferFunction.Linear`. Only the label changes, never the samples. Bitmaps (PBM and `BLACKANDWHITE` tuples) have no label | `PnmEncoder.ColorInterpretation` (`Srgb` by default) is the description the image must have: any other one follows `MetadataHandling`, and the samples are written as they are. A portable bitmap ignores it |
 | Metadata | Netpbm stores none | Follows `MetadataHandling` |
+
+The PGM and PPM specifications define BT.709 samples, and name sRGB and linear-light samples as common variants. `Srgb` is
+the default because the programs in use read the samples so (ImageMagick and Apple ImageIO do), and because an image
+labeled BT.709 cannot be saved in the formats that do not store the label (JPEG, for example) without discarding it.
 
 ### TIFF and BigTIFF
 

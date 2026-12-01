@@ -41,6 +41,7 @@ public sealed class ApiSurfaceTests
         typeof(IccColorTransformOptions),
         typeof(CmykConversionOptions),
         typeof(OpenExrDecodingOptions),
+        typeof(PnmDecodingOptions),
         typeof(PngEncoder),
         typeof(GifEncoder),
         typeof(JpegEncoder),

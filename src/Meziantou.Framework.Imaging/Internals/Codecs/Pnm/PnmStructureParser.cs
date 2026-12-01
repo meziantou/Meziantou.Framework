@@ -95,7 +95,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
     /// <summary>Gets the canvas size.</summary>
     public Size Size => new(_header.Width, _header.Height);
 
-    /// <summary>Gets the metadata: Netpbm files store none.</summary>
+    /// <summary>Gets the metadata: Netpbm files store none, except the color description the configuration gives.</summary>
     public ImageMetadata Metadata => _metadata.Metadata;
 
     /// <summary>Gets the layout of the rows handed to the decoder.</summary>
@@ -503,6 +503,7 @@ internal sealed class PnmStructureParser : ImageParser<ImageInfo>
             throw CheckedSizes.CreateOverflowException(limits);
         }
 
+        PnmFormat.SetColorDescription(_metadata.Metadata, tupleType, _context.Configuration.PnmDecoding.ColorInterpretation);
         if (_walk == StructureWalk.FullScan)
         {
             _context.Tracker.ChargeScannedFrame();

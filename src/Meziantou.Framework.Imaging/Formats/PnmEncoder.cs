@@ -34,6 +34,11 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <see cref="Metadata.ExifOrientation.TopLeft"/>, a resolution and text entries follow
 /// <see cref="ImageEncoder.MetadataHandling"/> (rejected by default).
 /// </para>
+/// <para>
+/// They do not say what their samples measure either: the specifications define BT.709 samples, and name the sRGB and
+/// linear-light ones as common variants. The samples are written as they are, never converted, and <see cref="ColorInterpretation"/> says which
+/// ones they must be.
+/// </para>
 /// </remarks>
 public sealed class PnmEncoder : ImageEncoder
 {
@@ -63,6 +68,31 @@ public sealed class PnmEncoder : ImageEncoder
         {
             if (!Enum.IsDefined(value))
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The pixel layout is not valid.");
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets what the gray and color samples of the output measure: the color description that the image must have, since
+    /// the file cannot tell. Defaults to <see cref="PnmColorInterpretation.Srgb"/>.
+    /// </summary>
+    /// <remarks>
+    /// An image with another description (or an ICC profile) follows <see cref="ImageEncoder.MetadataHandling"/>: it is
+    /// rejected by default, and its samples are never converted.
+    /// <see cref="PnmColorInterpretation.Bt709"/> takes the images whose CICP color description has the BT.709 primaries (1)
+    /// and transfer function (1, or 6, 14 and 15, which are the same function), and
+    /// <see cref="PnmColorInterpretation.Linear"/> the images labeled <see cref="Metadata.ColorTransferFunction.Linear"/>, or with
+    /// the CICP primaries 1 and transfer function 8. A portable bitmap (<see cref="PnmPixelLayout.Bitmap"/>) ignores the value.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PnmColorInterpretation"/>.</exception>
+    public PnmColorInterpretation ColorInterpretation
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The color interpretation is not valid.");
 
             field = value;
         }

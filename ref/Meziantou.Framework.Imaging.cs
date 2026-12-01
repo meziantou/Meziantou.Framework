@@ -1276,6 +1276,7 @@ namespace Meziantou.Framework.Imaging
         public Meziantou.Framework.Imaging.ImageResourceLimits Limits { get => throw null; init { } }
         public int MaxDegreeOfParallelism { get => throw null; init { } }
         public Meziantou.Framework.Imaging.OpenExrDecodingOptions OpenExrDecoding { get => throw null; init { } }
+        public Meziantou.Framework.Imaging.PnmDecodingOptions PnmDecoding { get => throw null; init { } }
     }
 
     public readonly struct ImageCorner : System.IEquatable<Meziantou.Framework.Imaging.ImageCorner>
@@ -2106,6 +2107,19 @@ namespace Meziantou.Framework.Imaging
     public delegate void PixelRowsAction<TPixel>(Meziantou.Framework.Imaging.PixelAccessor<TPixel> pixels) where TPixel : unmanaged;
 
     public delegate void PixelRowsAction<TPixel, TState>(Meziantou.Framework.Imaging.PixelAccessor<TPixel> pixels, TState state) where TPixel : unmanaged where TState : allows ref struct;
+
+    public enum PnmColorInterpretation
+    {
+        Srgb = 0,
+        Bt709 = 1,
+        Linear = 2,
+    }
+
+    public sealed class PnmDecodingOptions
+    {
+        public Meziantou.Framework.Imaging.PnmColorInterpretation ColorInterpretation { get => throw null; init { } }
+        public static Meziantou.Framework.Imaging.PnmDecodingOptions Default { get => throw null; }
+    }
 
     public readonly struct Point : System.IEquatable<Meziantou.Framework.Imaging.Point>
     {
@@ -4135,6 +4149,7 @@ namespace Meziantou.Framework.Imaging.Formats
     public sealed class PnmEncoder : Meziantou.Framework.Imaging.Formats.ImageEncoder
     {
         public Meziantou.Framework.Imaging.Rgba64? BackgroundColor { get => throw null; init { } }
+        public Meziantou.Framework.Imaging.PnmColorInterpretation ColorInterpretation { get => throw null; init { } }
         public Meziantou.Framework.Imaging.Formats.PnmEncoding Encoding { get => throw null; init { } }
         public override Meziantou.Framework.Imaging.ImageFormat Format { get => throw null; }
         public Meziantou.Framework.Imaging.Formats.PnmPixelLayout PixelLayout { get => throw null; init { } }

@@ -26,6 +26,12 @@ public sealed class PnmCodecTests
         Assert.Equal(PnmEncoding.Binary, encoder.Encoding);
         Assert.Equal(PnmPixelLayout.Auto, encoder.PixelLayout);
         Assert.Null(encoder.BackgroundColor);
+        Assert.Equal(PnmColorInterpretation.Srgb, encoder.ColorInterpretation);
+        Assert.Same(PnmDecodingOptions.Default, ImageConfiguration.Default.PnmDecoding);
+        Assert.Equal(PnmColorInterpretation.Srgb, PnmDecodingOptions.Default.ColorInterpretation);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PnmDecodingOptions { ColorInterpretation = (PnmColorInterpretation)3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { ColorInterpretation = (PnmColorInterpretation)3 });
+        Assert.Throws<ArgumentNullException>(() => new ImageConfiguration { PnmDecoding = null! });
         Assert.Equal(MetadataHandling.Strict, encoder.MetadataHandling);
         Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { Encoding = (PnmEncoding)5 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { PixelLayout = (PnmPixelLayout)5 });
@@ -793,6 +799,159 @@ public sealed class PnmCodecTests
         var actual = new Rgba64[wide.Width * wide.Height];
         decodedWide.Frames[0].CopyPixelDataTo(actual);
         Assert.Equal(expected, actual);
+    }
+
+    public static TheoryData<PnmColorInterpretation> ColorInterpretations => [.. Enum.GetValues<PnmColorInterpretation>()];
+
+    private static ImageConfiguration GetConfiguration(PnmColorInterpretation interpretation) => new() { PnmDecoding = new PnmDecodingOptions { ColorInterpretation = interpretation } };
+
+    private static void AssertDescription(PnmColorInterpretation expected, ImageMetadata metadata)
+    {
+        // PGM and PPM specifications: "adjusted by the ITU-R Recommendation BT.709 gamma transfer function", or the "linear"
+        // and sRGB variations; the primaries are those of BT.709 for all of them
+        Assert.Equal(expected == PnmColorInterpretation.Bt709 ? new CicpColorDescription(1, 1, 0, fullRange: true) : null, metadata.Cicp);
+        Assert.Equal(expected == PnmColorInterpretation.Linear ? ColorTransferFunction.Linear : ColorTransferFunction.Srgb, metadata.TransferFunction);
+        Assert.Null(metadata.IccProfile);
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void TheColorInterpretationLabelsTheSamplesAndNeverChangesThem(PnmColorInterpretation interpretation)
+    {
+        var configuration = GetConfiguration(interpretation);
+        (byte[] Data, Rgba32[] Pixels, bool IsBitmap)[] cases =
+        [
+            (Bytes("P2\n1 1\n255\n128\n", []), [new(128, 128, 128)], false),
+            (Bytes("P3\n1 1\n255\n128 127 126\n", []), [new(128, 127, 126)], false),
+            (Bytes("P5\n1 1\n255\n", [128]), [new(128, 128, 128)], false),
+            (Bytes("P6\n1 1\n255\n", [128, 127, 126]), [new(128, 127, 126)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL 255\nTUPLTYPE GRAYSCALE\nENDHDR\n", [128]), [new(128, 128, 128)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nTUPLTYPE GRAYSCALE_ALPHA\nENDHDR\n", [128, 64]), [new(128, 128, 128, 64)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n", [128, 127, 126]), [new(128, 127, 126)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [128, 127, 126, 64]), [new(128, 127, 126, 64)], false),
+            (Bytes("P1\n1 1\n0\n", []), [new(255, 255, 255)], true),
+            (Bytes("P4\n1 1\n", [0]), [new(255, 255, 255)], true),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE\nENDHDR\n", [1]), [new(255, 255, 255)], true),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [1, 0]), [new(255, 255, 255, 0)], true),
+        ];
+        foreach (var (data, pixels, isBitmap) in cases)
+        {
+            var expected = isBitmap ? PnmColorInterpretation.Srgb : interpretation;
+            foreach (var mode in Enum.GetValues<ImageIdentifyMode>())
+            {
+                AssertDescription(expected, Image.Identify(data, new ImageIdentifyOptions { Mode = mode, Configuration = configuration }).Metadata);
+            }
+
+            using (var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration }))
+            {
+                AssertDescription(expected, image.Metadata);
+                Assert.Equal(pixels, GetPixels(image.Frames[0]));
+            }
+
+            using (var collection = ImageCollection.Load(data, configuration))
+            {
+                AssertDescription(expected, collection[0].Metadata);
+                using var page = collection[0].Decode<Rgba32>();
+                AssertDescription(expected, page.Metadata);
+                Assert.Equal(pixels, GetPixels(page.Frames[0]));
+            }
+
+            using var reader = Image.OpenReader<Rgba32>(new MemoryStream(data), new ImageReaderOptions { Configuration = configuration });
+            AssertDescription(expected, reader.Info.Metadata);
+            using var frame = reader.ReadFrame();
+            Assert.NotNull(frame);
+            AssertDescription(expected, frame.Metadata);
+            Assert.Equal(pixels, GetPixels(frame.Frames[0]));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void TheEncoderOnlyWritesTheColorDescriptionItDeclares(PnmColorInterpretation interpretation)
+    {
+        (ColorTransferFunction TransferFunction, CicpColorDescription? Cicp, PnmColorInterpretation? Interpretation)[] descriptions =
+        [
+            (ColorTransferFunction.Srgb, null, PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(1, 13, 0, fullRange: true), PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(2, 2, 0, fullRange: true), PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(1, 1, 0, fullRange: true), PnmColorInterpretation.Bt709),
+
+            // The matrix and the range are those of the encoded source: the pixels are full-range RGB. Rec. ITU-T H.273
+            // table 3: the functions 6, 14 and 15 are "functionally the same" as 1
+            (ColorTransferFunction.Srgb, new(1, 1, 1, fullRange: false), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 6, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 14, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 15, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Linear, null, PnmColorInterpretation.Linear),
+            (ColorTransferFunction.Linear, new(1, 8, 0, fullRange: true), PnmColorInterpretation.Linear),
+            (ColorTransferFunction.Srgb, new(1, 8, 0, fullRange: true), PnmColorInterpretation.Linear),
+
+            // Other primaries and functions, and descriptions that contradict each other
+            (ColorTransferFunction.Srgb, new(9, 1, 0, fullRange: true), null),
+            (ColorTransferFunction.Srgb, new(9, 16, 0, fullRange: true), null),
+            (ColorTransferFunction.Srgb, new(12, 13, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(9, 8, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(1, 1, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(1, 13, 0, fullRange: true), null),
+        ];
+        var expected = Bytes("P6\n1 1\n255\n", [128, 127, 126]);
+        foreach (var (transferFunction, cicp, description) in descriptions)
+        {
+            using var image = Image.ImportPixelData<Rgb24>([new(128, 127, 126)], 1, 1);
+            image.Metadata.TransferFunction = transferFunction;
+            image.Metadata.Cicp = cicp;
+            if (description == interpretation)
+            {
+                Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+            }
+            else
+            {
+                var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+                Assert.StartsWith("Metadata: ", exception.Feature, StringComparison.Ordinal);
+            }
+
+            // The other policies write the same samples: nothing is converted
+            Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation, MetadataHandling = MetadataHandling.DiscardUnsupported }));
+            Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation, MetadataHandling = MetadataHandling.Strip }));
+        }
+
+        // The profile describes the samples, whatever the other labels say, and the format cannot store it
+        using var profiled = Image.ImportPixelData<Rgb24>([new(128, 127, 126)], 1, 1);
+        profiled.Metadata.IccProfile = IccProfile.Srgb;
+        profiled.Metadata.Cicp = new CicpColorDescription(1, 1, 0, fullRange: true);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(profiled, new PnmEncoder { ColorInterpretation = interpretation }));
+
+        // A portable bitmap is black and white whatever the interpretation
+        using var bitmap = Image.ImportPixelData<Gray8>([new(0), new(255)], 2, 1);
+        Assert.Equal(Bytes("P4\n2 1\n", [0x80]), Save(bitmap, new PnmEncoder { PixelLayout = PnmPixelLayout.Bitmap, ColorInterpretation = interpretation }));
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void AnInterpretationRoundTrips(PnmColorInterpretation interpretation)
+    {
+        var options = new ImageDecodeOptions { Configuration = GetConfiguration(interpretation) };
+        foreach (var data in (byte[][])[Bytes("P5\n2 1\n255\n", [0, 128]), Bytes("P6\n1 1\n255\n", [1, 2, 3]), Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [128, 127, 126, 64])])
+        {
+            using var image = Image.Load(data, options);
+            Assert.Equal(data, Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+            foreach (var other in Enum.GetValues<PnmColorInterpretation>())
+            {
+                if (other != interpretation)
+                {
+                    Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new PnmEncoder { ColorInterpretation = other }));
+                }
+            }
+
+            // A format that stores the description keeps it, and one that cannot rejects it instead of relabeling the samples
+            if (interpretation == PnmColorInterpretation.Bt709)
+            {
+                using var stream = new MemoryStream();
+                image.Save(stream, new PngEncoder());
+                Assert.Equal(image.Metadata.Cicp, Image.Identify(stream.ToArray()).Metadata.Cicp);
+                Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(new MemoryStream(), new BmpEncoder { AllowBitDepthReduction = true }));
+            }
+        }
     }
 
     private static byte[] Bytes(string header, byte[] raster) => [.. Encoding.ASCII.GetBytes(header), .. raster];

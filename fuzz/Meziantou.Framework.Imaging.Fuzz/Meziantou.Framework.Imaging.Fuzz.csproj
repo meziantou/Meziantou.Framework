@@ -1,6 +1,6 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <!--
-    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL. The other codecs
+    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL. The other codecs
     are fuzzed by Meziantou.Framework.Imaging.FuzzTests, over the golden corpus. See fuzz/README.md.
   -->
   <PropertyGroup>
@@ -28,6 +28,10 @@
     <EmbeddedResource Include="@(SeedDpx)" LogicalName="Seeds/dpx/%(Filename)%(Extension)" Link="Seeds\dpx\%(Filename)%(Extension)" />
     <SeedCineon Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\cin\*.cin;..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\cin\*.cin" />
     <EmbeddedResource Include="@(SeedCineon)" LogicalName="Seeds/cineon/%(Filename)%(Extension)" Link="Seeds\cineon\%(Filename)%(Extension)" />
+
+    <!-- The seeds of imaging-pnm: the Netpbm files of the golden corpus, valid, invalid and unsupported -->
+    <SeedPnm Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\pnm\*.p?m;..\..\tests\Meziantou.Framework.Imaging.Fixtures\invalid\pnm\*.p?m" />
+    <EmbeddedResource Include="@(SeedPnm)" LogicalName="Seeds/pnm/%(Filename)%(Extension)" Link="Seeds\pnm\%(Filename)%(Extension)" />
 
     <!-- The seeds of imaging-ktx2: the conformance files of the KTX 2.0 tests, written by KTX-Software, astcenc and basisu -->
     <SeedKtx2 Include="..\..\tests\Meziantou.Framework.Imaging.Ktx2.Tests\Files\*.ktx2" />

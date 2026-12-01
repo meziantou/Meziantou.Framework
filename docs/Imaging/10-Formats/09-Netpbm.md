@@ -65,6 +65,7 @@ public static void SavePlainNetpbm(string inputPath, string outputPath)
 | --- | --- | --- |
 | [Encoding](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.Encoding) | [Binary](cref:Meziantou.Framework.Imaging.Formats.PnmEncoding.Binary), or [Plain](cref:Meziantou.Framework.Imaging.Formats.PnmEncoding.Plain) (decimal samples, lines within 70 characters) | [Binary](cref:Meziantou.Framework.Imaging.Formats.PnmEncoding.Binary) |
 | [PixelLayout](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.PixelLayout) | [Auto](cref:Meziantou.Framework.Imaging.Formats.PnmPixelLayout.Auto) follows the pixel format; [Bitmap](cref:Meziantou.Framework.Imaging.Formats.PnmPixelLayout.Bitmap) writes a portable bitmap | [Auto](cref:Meziantou.Framework.Imaging.Formats.PnmPixelLayout.Auto) |
+| [ColorInterpretation](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.ColorInterpretation) | The color description that the image must have (see [What the samples measure](#what-the-samples-measure)) | [Srgb](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Srgb) |
 | [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.BackgroundColor) | The opaque color pixels that are not opaque are composited over when the output has no alpha; `null` rejects them | `null` |
 | [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) | What to do with metadata, which Netpbm cannot store | [Strict](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.Strict) |
 
@@ -95,6 +96,27 @@ public static void SaveScanAsBilevel(string inputPath, string tiffPath, string p
 
 The thresholding methods are described in [Binarization](../06-Processing/09-Binarization.md). A portable bitmap loads
 back as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), with one bit per component.
+
+## What the samples measure
+
+A Netpbm file does not store the color space of its samples. The PGM and PPM specifications define samples encoded with the
+BT.709 transfer function, but they name sRGB samples and linear-light samples as common variants. You choose the variant
+that the library assumes, with [PnmDecodingOptions.ColorInterpretation](cref:Meziantou.Framework.Imaging.PnmDecodingOptions.ColorInterpretation)
+(set on [ImageConfiguration.PnmDecoding](cref:Meziantou.Framework.Imaging.ImageConfiguration.PnmDecoding)) to read a file,
+and with [PnmEncoder.ColorInterpretation](cref:Meziantou.Framework.Imaging.Formats.PnmEncoder.ColorInterpretation) to write one:
+
+| Value | Reading | Writing accepts |
+| --- | --- | --- |
+| [Srgb](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Srgb) (default) | The image has no color description | Images without color description, or with an sRGB one |
+| [Bt709](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Bt709) | The image has the CICP color description of BT.709 | Images whose CICP color description has the BT.709 primaries and transfer function |
+| [Linear](cref:Meziantou.Framework.Imaging.PnmColorInterpretation.Linear) | The image is labeled as linear light | Images labeled as linear light, with the BT.709 primaries |
+
+The choice only changes the label of the image. The samples are never converted, and a portable bitmap has no label, since
+black and white are the same in every variant. When the image does not have the description that the encoder declares,
+[MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) applies: the save is rejected by default.
+
+sRGB is the default because other programs read the samples that way (ImageMagick and Apple ImageIO do). An image labeled
+BT.709 also cannot be saved as JPEG, for example, without discarding its label.
 
 ## Pitfalls
 

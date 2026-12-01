@@ -319,6 +319,17 @@ internal sealed class MetadataWritePlan
                 context.Unsupported($"sRGB transfer function ({ImageFormatNames.Get(format)} stores linear-light samples: sRGB-encoded samples would be read as linear light)");
             }
         }
+        else if (encoder is PnmEncoder { PixelLayout: not PnmPixelLayout.Bitmap, ColorInterpretation: not PnmColorInterpretation.Srgb } pnm)
+        {
+            // A Netpbm file does not say what its samples measure: they must be what the encoder was told
+            storedCicp = null;
+            if (!PnmFormat.IsDescribedAs(metadata, pnm.ColorInterpretation))
+            {
+                context.Unsupported(pnm.ColorInterpretation == PnmColorInterpretation.Bt709
+                    ? "color description, which is not the BT.709 one PnmEncoder.ColorInterpretation declares"
+                    : "color description, which is not the linear-light one PnmEncoder.ColorInterpretation declares");
+            }
+        }
         else
         {
             if (metadata.TransferFunction == ColorTransferFunction.Linear)

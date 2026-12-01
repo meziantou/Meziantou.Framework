@@ -63,6 +63,9 @@ public class AnsiTextProcessorTests
         Assert.Equal("Done\u001b[1;3", AnsiTextProcessor.RemoveAnsiSequences("Done\u001b[1;3"));
         Assert.False(AnsiTextProcessor.ContainsAnsiSequences("Done\u001b[1;3"));
 
+        // The sequences that follow an OSC sequence without terminator are removed
+        Assert.Equal("\u001b]8;;url red", AnsiTextProcessor.RemoveAnsiSequences("\u001b]8;;url \u001b[31mred\u001b[0m"));
+
         // An escape character that does not start a CSI or OSC sequence is kept
         Assert.Equal("a\u001bb", AnsiTextProcessor.RemoveAnsiSequences("a\u001bb"));
         #endregion
@@ -271,6 +274,8 @@ public class AnsiTextProcessorTests
     [InlineData("\u001b]8;;https://example.com")]
     [InlineData("\u001b]")]
     [InlineData("\u001b]0;no terminator here")]
+    [InlineData("\u001b]8;;url\u001b[31mred\u001b[0m")]
+    [InlineData("\u001b]0;title\u001b[31")]
     public void ContainsAnsiSequences_AgreesWithRemoveAnsiSequences(string input)
     {
         var removeChangedTheText = !string.Equals(AnsiTextProcessor.RemoveAnsiSequences(input), input, StringComparison.Ordinal);
@@ -299,6 +304,21 @@ public class AnsiTextProcessorTests
     {
         Assert.Equal(input, AnsiTextProcessor.RemoveAnsiSequences(input));
         Assert.False(AnsiTextProcessor.ContainsAnsiSequences(input));
+    }
+
+    [Theory]
+    [InlineData("\u001b]8;;url\u001b[31mred\u001b[0m", "\u001b]8;;urlred")]
+    [InlineData("\u001b]\u001b[31mred", "\u001b]red")]
+    [InlineData("\u001b]0;a\u001b]0;b\u001b[Kc", "\u001b]0;a\u001b]0;bc")]
+    [InlineData("\u001b]0;a\u0007b\u001b]0;c\u001b[1md\u001b[0m\u001b]0;e", "b\u001b]0;cd\u001b]0;e")]
+    [InlineData("\u001b]0;a\u001b[1mb\u001b[3", "\u001b]0;ab\u001b[3")]
+    public void IncompleteOscSequenceIsKeptAndLaterCsiSequencesAreRemoved(string input, string expected)
+    {
+        Assert.True(AnsiTextProcessor.ContainsAnsiSequences(input));
+        Assert.True(AnsiTextProcessor.ContainsAnsiSequences(input.AsSpan()));
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input));
+        Assert.Equal(expected, AnsiTextProcessor.RemoveAnsiSequences(input.AsSpan()));
+        Assert.Equal(expected, AnsiTextProcessor.ParseTextWithAnsiStyles(input).Text);
     }
 
     [Fact]

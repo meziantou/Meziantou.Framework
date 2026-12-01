@@ -162,7 +162,7 @@ env:
       { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
       { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
-      { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 6 },
+      { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
       { "project": "Meziantou.Framework.PublicApiGenerator.Fuzz",  "component": "public-api-generator",  "day": 5 },
       { "project": "Meziantou.Framework.RelativeDate.Fuzz",        "component": "relative-date",         "day": 3 },
       { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },

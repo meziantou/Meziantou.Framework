@@ -718,6 +718,37 @@ public sealed class BmpCodecTests
         Assert.Null(discarded.Metadata.IccProfile);
     }
 
+    [Theory]
+    [InlineData(108, new double[] { 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 0)] // the zero fields stb_image_write writes
+    [InlineData(108, new[] { 0.64, 0.33, 0.03, 0.30, 0.60, 0.10, 0.15, 0.06, 0.79 }, 2.2)]
+    [InlineData(124, new[] { 0.64, 0.33, 0.03, 0.30, 0.60, 0.10, 0.15, 0.06, 0.79 }, 1)]
+    [InlineData(108, new[] { 0.4124564, 0.2126729, 0.0193339, 0.3575761, 0.7151522, 0.1191920, 0.1804375, 0.0721750, 0.9503041 }, 1)]
+    [InlineData(124, new[] { 0.64, 0.33, 0.03, 0.64, 0.33, 0.03, 0.64, 0.33, 0.03 }, 2.2)]
+    public void TheEndpointsAndTheGammasOfACalibratedHeaderAreNotRead(int headerLength, double[] endpoints, double gamma)
+    {
+        // Chromium, WebKit, Windows (WIC, and GDI+ with color management), Apple ImageIO and ImageMagick give the stored colors
+        var data = Bmp(1, 1, 24, [[200, 64, 128, 0]], headerLength: headerLength);
+        for (var i = 0; i < 9; i++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(74 + (4 * i)), (int)Math.Round(endpoints[i] * (1 << 30), MidpointRounding.AwayFromZero));
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(110 + (4 * i)), (uint)Math.Round(gamma * 65536, MidpointRounding.AwayFromZero));
+        }
+
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(70))); // LCS_CALIBRATED_RGB
+        using var image = Image.Load<Rgba32>(data);
+        Assert.Equal([new Rgba32(128, 64, 200)], GetPixels(image.Frames[0]));
+        foreach (var metadata in new[] { image.Metadata, Image.Identify(data).Metadata, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).Metadata })
+        {
+            Assert.Null(metadata.IccProfile);
+            Assert.Null(metadata.Cicp);
+            Assert.Equal(ColorTransferFunction.Srgb, metadata.TransferFunction);
+        }
+    }
+
     [Fact]
     public void AGrayProfileCannotLabelTheRgbSamplesOfABmp()
     {

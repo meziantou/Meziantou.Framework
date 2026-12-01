@@ -17,6 +17,11 @@ namespace Meziantou.Framework.Toml;
 /// The output only uses TOML 1.0 syntax, so TOML 1.0 and TOML 1.1 readers accept it, unless
 /// <see cref="Utf8TomlWriterOptions.AllowHexEscapes"/> is set.
 /// </para>
+/// <para>
+/// When the destination is a <see cref="Stream"/>, the writer keeps what it writes in memory until it is flushed or disposed.
+/// <see cref="FlushAsync"/> and <see cref="DisposeAsync"/> only use the asynchronous methods of the stream. To limit the
+/// memory a large document uses, flush the writer regularly.
+/// </para>
 /// </remarks>
 public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 {
@@ -198,7 +203,9 @@ public sealed class Utf8TomlWriter : IDisposable, IAsyncDisposable
 
     private void FlushIfNeeded()
     {
-        if (_output.Length >= FlushThreshold)
+        // Writing to a stream here would be synchronous I/O, which the stream may not support: only Flush, FlushAsync, Dispose
+        // and DisposeAsync write to it
+        if (_stream is null && _output.Length >= FlushThreshold)
         {
             FlushCore();
         }

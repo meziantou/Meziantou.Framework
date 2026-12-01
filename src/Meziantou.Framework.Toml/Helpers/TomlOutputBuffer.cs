@@ -84,7 +84,13 @@ internal sealed class TomlOutputBuffer : IBufferWriter<byte>, IDisposable
 
     private void Grow(int sizeHint)
     {
-        var newSize = Math.Max(_length + sizeHint, (int)Math.Min(Array.MaxLength, (long)_buffer.Length * 2));
+        var requiredSize = (long)_length + sizeHint;
+        if (requiredSize > Array.MaxLength)
+        {
+            throw new InvalidOperationException("The pending bytes exceed the maximum length of an array.");
+        }
+
+        var newSize = Math.Max((int)requiredSize, (int)Math.Min(Array.MaxLength, (long)_buffer.Length * 2));
         var larger = ArrayPool<byte>.Shared.Rent(newSize);
         _buffer.AsSpan(0, _length).CopyTo(larger);
         ArrayPool<byte>.Shared.Return(_buffer);

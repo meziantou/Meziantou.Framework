@@ -65,6 +65,11 @@ public abstract class TomlValue : TomlNode, IEquatable<TomlValue>
     public static TomlValue Create(TimeOnly value) => new TomlValue<TimeOnly>(value);
 
     /// <summary>Creates a value of any type, which <see cref="TomlSerializer"/> writes with its converter, such as a <see cref="Guid"/> or an enum.</summary>
+    /// <remarks>
+    /// <see cref="TomlNode.WriteTo"/> and <see cref="TomlNode.ToTomlString"/> do not use converters: they write the values of the
+    /// built-in scalar types, and throw a <see cref="TomlException"/> for the other types, such as an enum with a
+    /// <see cref="Serialization.TomlConverterAttribute"/>.
+    /// </remarks>
     public static TomlValue Create<T>(T value)
         where T : notnull
     {

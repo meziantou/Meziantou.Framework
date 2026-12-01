@@ -679,6 +679,7 @@ public static partial class TomlFuzzTargets
                 using (var writer = new Utf8TomlWriter(stream, options))
                 {
                     document.WriteTo(writer);
+                    FuzzAssert.Equal(0L, stream.Length, "The writer writes to the stream before it is flushed");
                 }
 
                 FuzzAssert.True(stream.ToArray().AsSpan().SequenceEqual(written), "Writing to a stream and to an IBufferWriter give different bytes");
@@ -947,7 +948,7 @@ public static partial class TomlFuzzTargets
     /// <summary>
     /// Byte 0: the options of the writer. Then the UTF-8 bytes of a document. The table of a document writes TOML that reads
     /// back to the same table, with <see cref="TomlNode.ToTomlString"/> and with the serializer, and the nodes are linked to
-    /// their parents.
+    /// their parents. The bytes of the document are also the bits of values of the scalar types.
     /// </summary>
     private static void Nodes(ReadOnlySpan<byte> data)
     {
@@ -957,6 +958,8 @@ public static partial class TomlFuzzTargets
             NewLine = (flags & 1) != 0 ? TomlNewLineKind.CrLf : TomlNewLineKind.Lf,
             AllowHexEscapes = (flags & 2) != 0,
         };
+
+        CheckScalars(data);
 
         TomlTable table;
         try
@@ -969,6 +972,7 @@ public static partial class TomlFuzzTargets
         }
 
         CheckParents(table, table);
+        CheckInlineTable(table, options);
 
         var text = table.ToTomlString(options);
         CheckWrittenToml(text, options, "ToTomlString");
@@ -998,6 +1002,79 @@ public static partial class TomlFuzzTargets
         FuzzAssert.False(TomlNode.DeepEquals(table, clone), "DeepEquals is true for tables that do not have the same keys");
     }
 
+    // A root inline table writes the same document as a root table
+    private static void CheckInlineTable(TomlTable table, Utf8TomlWriterOptions options)
+    {
+        var inline = new TomlTable(inline: true);
+        foreach (var (key, value) in table)
+        {
+            inline.Add(key, value.DeepClone());
+        }
+
+        FuzzAssert.Equal(table.ToTomlString(options), inline.ToTomlString(options), "An inline table and a table write different documents");
+    }
+
+    // The values are written like the serializer writes them, and equality is an equivalence relation
+    private static void CheckScalars(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 16)
+            return;
+
+        var integer = BinaryPrimitives.ReadInt64LittleEndian(data);
+        var single = BitConverter.Int32BitsToSingle((int)integer);
+        var number = BitConverter.Int64BitsToDouble(integer);
+        var dec = new decimal((int)integer, (int)(integer >> 32), BinaryPrimitives.ReadInt32LittleEndian(data[8..]), data[12] > 127, (byte)(data[13] % 29));
+        TomlValue[] values =
+        [
+            TomlValue.Create(single),
+            TomlValue.Create((double)single),
+            TomlValue.Create(number),
+            TomlValue.Create(dec),
+            TomlValue.Create((double)dec),
+            TomlValue.Create((float)dec),
+            TomlValue.Create(dec + (dec < 0 ? 1e-28m : -1e-28m)),
+            TomlValue.Create(BitConverter.Int16BitsToHalf((short)integer)),
+            TomlValue.Create(new Guid(data[..16])),
+            TomlValue.Create(new TimeSpan((long)((ulong)integer % (ulong)TimeSpan.TicksPerDay))),
+            TomlValue.Create((Int128)integer),
+            TomlValue.Create((UInt128)((ulong)integer >> 1)),
+            TomlValue.Create((nint)(int)integer),
+            TomlValue.Create((DayOfWeek)(int)integer),
+            TomlValue.Create(new System.Numerics.Complex(number, single)),
+#if NET11_0_OR_GREATER
+            TomlValue.Create(BitConverter.Int16BitsToBFloat16((short)integer)),
+            TomlValue.Create(System.Numerics.Decimal128.Parse(dec.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)),
+            TomlValue.Create(new System.Numerics.Complex<System.Numerics.Decimal64>((System.Numerics.Decimal64)(int)integer, default)),
+#endif
+        ];
+
+        foreach (var a in values)
+        {
+            var table = new TomlTable { ["a"] = a.DeepClone() };
+            var text = table.ToTomlString();
+            var serialized = TomlSerializer.Serialize(table);
+            var reloaded = ParseTable(text, "ToTomlString");
+            FuzzAssert.True(TomlNode.DeepEquals(ParseTable(serialized, "TomlSerializer.Serialize"), reloaded), $"A node and the serializer write different values: {text} / {serialized}");
+            if (a.Value is float or double or decimal)
+            {
+                FuzzAssert.True(TomlNode.DeepEquals(table, reloaded), $"A float does not read back to an equal value: {text}");
+            }
+
+            foreach (var b in values)
+            {
+                FuzzAssert.Equal(a.Equals(b), b.Equals(a), "The equality is not symmetric");
+                if (!a.Equals(b))
+                    continue;
+
+                FuzzAssert.Equal(a.GetHashCode(), b.GetHashCode(), "Equal values have different hash codes");
+                foreach (var c in values)
+                {
+                    FuzzAssert.Equal(a.Equals(c), b.Equals(c), "The equality is not transitive");
+                }
+            }
+        }
+    }
+
     private static TomlTable ParseTable(string text, string source)
     {
         try
@@ -1014,6 +1091,17 @@ public static partial class TomlFuzzTargets
     {
         FuzzAssert.True(ReferenceEquals(root, node.Root), $"The root of {node.GetPath()} is not the root table");
         FuzzAssert.True(node.GetPath().StartsWith("$", StringComparison.Ordinal), $"The path of a node does not start with $: {node.GetPath()}");
+
+        // The last segment of the path is a TOML key
+        if (node.Parent is TomlTable parentTable)
+        {
+            var key = parentTable.First(pair => ReferenceEquals(pair.Value, node)).Key;
+            var segment = node.GetPath()[parentTable.GetPath().Length..];
+            var tomlKey = segment is ['.', .. var bareKey] ? bareKey : segment[1..^1];
+            var readBack = ParseTable(tomlKey + " = 1", "GetPath");
+            FuzzAssert.True(readBack.Count == 1 && readBack.ContainsKey(key), $"The path of a node does not read back to its key: {node.GetPath()}");
+        }
+
         switch (node)
         {
             case TomlTable table:

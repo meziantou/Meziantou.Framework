@@ -1,5 +1,8 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Toml.Helpers;
+using Meziantou.Framework.Toml.Serialization;
+using Meziantou.Framework.Toml.Serialization.Converters;
 using Meziantou.Framework.Toml.Serialization.Internal;
 
 namespace Meziantou.Framework.Toml.Nodes;
@@ -9,7 +12,7 @@ internal static class TomlNodeWriter
 {
     public static void Write(Utf8TomlWriter writer, TomlNode node)
     {
-        if (node is TomlTable { IsInline: false } table && writer.IsAtTableBody)
+        if (node is TomlTable table && writer.IsAtTableBody)
         {
             WriteTableBody(writer, table, []);
             return;
@@ -152,8 +155,103 @@ internal static class TomlNodeWriter
             case TimeOnly time:
                 writer.WriteDateTimeValue(time);
                 return;
+
+            // The same text as the converters of the serializer
+            case char c:
+                writer.WriteStringValue([c]);
+                return;
+            case Guid or Uri or Version:
+                writer.WriteStringValue(value.ToString()!);
+                return;
+            case TimeSpan timeSpan:
+                writer.WriteDateTimeValue(TomlTimeSpanConverter.ToTomlDateTime(timeSpan));
+                return;
+            case nint native:
+                writer.WriteIntegerValue(native);
+                return;
+            case nuint native:
+                WriteScalar(writer, (ulong)native);
+                return;
+            case Int128 integer:
+                writer.WriteIntegerValue(TomlInt128Converter.ToInt64(integer));
+                return;
+            case UInt128 integer:
+                writer.WriteIntegerValue(TomlUInt128Converter.ToInt64(integer));
+                return;
+            case Half half:
+                writer.WriteFloatValue((float)half);
+                return;
+            case Complex complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+#if NET11_0_OR_GREATER
+            case BFloat16 bfloat:
+                writer.WriteFloatValue((float)bfloat);
+                return;
+            case Decimal32 m:
+                WriteDecimalFloatingPoint(writer, m);
+                return;
+            case Decimal64 m:
+                WriteDecimalFloatingPoint(writer, m);
+                return;
+            case Decimal128 m:
+                WriteDecimalFloatingPoint(writer, m);
+                return;
+            case Complex<double> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<float> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<Half> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<BFloat16> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<Decimal32> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<Decimal64> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+            case Complex<Decimal128> complex:
+                WriteComplex(writer, complex.Real, complex.Imaginary);
+                return;
+#endif
+
+            // The serializer does not write an enum with a converter attribute as an integer
+            case Enum when !value.GetType().IsDefined(typeof(TomlConverterAttribute), inherit: true):
+                writer.WriteIntegerValue(TomlEnumConverter.ToInt64(value));
+                return;
         }
 
         throw new TomlException($"Unsupported TOML value `{value.GetType().FullName}`.");
     }
+
+    private static void WriteComplex<T>(Utf8TomlWriter writer, T real, T imaginary)
+        where T : notnull
+    {
+        writer.WriteStartInlineTable();
+        writer.WritePropertyName(nameof(Complex.Real));
+        WriteScalar(writer, real);
+        writer.WritePropertyName(nameof(Complex.Imaginary));
+        WriteScalar(writer, imaginary);
+        writer.WriteEndInlineTable();
+    }
+#if NET11_0_OR_GREATER
+
+    private static void WriteDecimalFloatingPoint<T>(Utf8TomlWriter writer, T value)
+        where T : struct, IDecimalFloatingPointIeee754<T>
+    {
+        if (TomlDecimalFloatingPointConverter<T>.TryGetNonFinite(value, out var nonFinite))
+        {
+            writer.WriteFloatValue(nonFinite);
+        }
+        else
+        {
+            WriteScalar(writer, new TomlFloatLiteral(TomlDecimalFloatingPointConverter<T>.GetText(value)));
+        }
+    }
+#endif
 }

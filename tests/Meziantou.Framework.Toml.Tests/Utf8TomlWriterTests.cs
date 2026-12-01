@@ -167,6 +167,83 @@ public sealed class Utf8TomlWriterTests
         Assert.Equal("a = 1\r\nb = 2\r\n", Encoding.UTF8.GetString(stream.ToArray()));
     }
 
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(10, true)]
+    [InlineData(65_000, false)]
+    [InlineData(70_000, false)]
+    [InlineData(70_000, true)]
+    [InlineData(200_000, false)]
+    public async Task Stream_Async_DoesNotUseSynchronousIO(int length, bool dispose)
+    {
+        using var stream = new AsyncOnlyStream();
+        var writer = new Utf8TomlWriter(stream);
+        writer.WritePropertyName("a");
+        writer.WriteStringValue(new string('x', length));
+        writer.WritePropertyName("b");
+        writer.WriteIntegerValue(1);
+        Assert.Equal(0, writer.BytesCommitted);
+
+        if (!dispose)
+        {
+            await writer.FlushAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, writer.BytesPending);
+            Assert.Equal(stream.Length, writer.BytesCommitted);
+        }
+
+        await writer.DisposeAsync();
+        Assert.Equal($"a = \"{new string('x', length)}\"\nb = 1\n", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void BufferWriter_ReceivesBlocksBeforeFlush()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8TomlWriter(buffer);
+        writer.WritePropertyName("a");
+        writer.WriteStringValue(new string('x', 70_000));
+
+        Assert.Equal(0, writer.BytesPending);
+        Assert.Equal(buffer.WrittenCount, writer.BytesCommitted);
+    }
+
+    private sealed class AsyncOnlyStream : MemoryStream
+    {
+        private bool _isAsync;
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (!_isAsync)
+            {
+                throw new NotSupportedException();
+            }
+
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (!_isAsync)
+            {
+                throw new NotSupportedException();
+            }
+
+            base.Write(buffer);
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _isAsync = true;
+            Write(buffer.Span);
+            _isAsync = false;
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private static string Write(Action<Utf8TomlWriter> write, Utf8TomlWriterOptions options = default)
     {
         var buffer = new ArrayBufferWriter<byte>();

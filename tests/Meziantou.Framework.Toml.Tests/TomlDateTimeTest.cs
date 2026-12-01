@@ -66,6 +66,47 @@ public class TomlDateTimeTest
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TomlValue_GetDateTime_OutOfRange_IsAFailedConversion(bool maxValue)
+    {
+        var instant = maxValue ? DateTimeOffset.MaxValue : DateTimeOffset.MinValue;
+        var offsetValue = Nodes.TomlValue.Create(new TomlDateTime(instant, 7, TomlDateTimeKind.OffsetDateTimeByNumber));
+        if (TomlFormatHelper.IsLocalDateTimeInRange(instant, TimeZoneInfo.Local))
+        {
+            Assert.True(offsetValue.TryGetValue<DateTime>(out var value));
+            Assert.Equal(instant.UtcDateTime, value.ToUniversalTime());
+        }
+        else
+        {
+            Assert.False(offsetValue.TryGetValue<DateTime>(out _));
+            Assert.Throws<InvalidOperationException>(() => offsetValue.GetValue<DateTime>());
+        }
+
+        var local = DateTime.SpecifyKind(maxValue ? DateTime.MaxValue : DateTime.MinValue, DateTimeKind.Local);
+        var localValue = Nodes.TomlValue.Create(local);
+        var utcValue = Nodes.TomlValue.Create(DateTime.SpecifyKind(local, DateTimeKind.Utc));
+        var representable = TomlFormatHelper.TryToTomlDateTime(local, TimeZoneInfo.Local, out _);
+        Assert.Equal(representable, localValue.TryGetValue<TomlDateTime>(out _));
+        Assert.True(localValue.Equals(Nodes.TomlValue.Create(local)));
+        Assert.Equal(localValue.GetHashCode(), Nodes.TomlValue.Create(local).GetHashCode());
+        Assert.Equal(localValue.Equals(utcValue), utcValue.Equals(localValue));
+    }
+
+    [Theory]
+    [InlineData(false, 14, false)]
+    [InlineData(false, -12, true)]
+    [InlineData(true, -12, false)]
+    [InlineData(true, 14, true)]
+    public void LocalDateTime_TryToTomlDateTime_InEveryTimeZone(bool maxValue, int offsetHours, bool expected)
+    {
+        var timeZone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(offsetHours), "test", "test");
+        var value = DateTime.SpecifyKind(maxValue ? DateTime.MaxValue : DateTime.MinValue, DateTimeKind.Local);
+
+        Assert.Equal(expected, TomlFormatHelper.TryToTomlDateTime(value, timeZone, out _));
+    }
+
     [Fact]
     public void LocalDateTime_OutOfRangeInUtc_ThrowsTomlException()
     {

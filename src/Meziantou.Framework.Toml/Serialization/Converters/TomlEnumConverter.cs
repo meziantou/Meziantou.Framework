@@ -78,7 +78,12 @@ internal sealed class TomlEnumConverter : TomlConverter
             throw new TomlException($"Expected an enum value but was '{type.FullName}'.");
         }
 
-        var underlying = Enum.GetUnderlyingType(type);
+        writer.WriteIntegerValue(ToInt64(value));
+    }
+
+    internal static long ToInt64(object value)
+    {
+        var underlying = Enum.GetUnderlyingType(value.GetType());
         try
         {
             if (underlying == typeof(ulong) || underlying == typeof(uint) || underlying == typeof(ushort) || underlying == typeof(byte) ||
@@ -90,12 +95,10 @@ internal sealed class TomlEnumConverter : TomlConverter
                     throw new TomlException($"TOML integers are limited to signed 64-bit. Value {raw} cannot be written.");
                 }
 
-                writer.WriteIntegerValue(unchecked((long)raw));
-                return;
+                return unchecked((long)raw);
             }
 
-            var signed = Convert.ToInt64(value, CultureInfo.InvariantCulture);
-            writer.WriteIntegerValue(signed);
+            return Convert.ToInt64(value, CultureInfo.InvariantCulture);
         }
         catch (Exception ex) when (ex is InvalidCastException or OverflowException or FormatException)
         {

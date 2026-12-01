@@ -249,6 +249,23 @@ public static class TomlFormatHelper
     internal static TomlDateTime ToTomlDateTime(DateTime value, TomlPropertyDisplayKind displayKind = TomlPropertyDisplayKind.Default)
         => ToTomlDateTime(value, displayKind, TimeZoneInfo.Local);
 
+    // False for a local value that the machine offset moves out of range
+    internal static bool TryToTomlDateTime(DateTime value, TimeZoneInfo localTimeZone, out TomlDateTime result)
+    {
+        if (value.Kind is DateTimeKind.Local)
+        {
+            var utcTicks = value.Ticks - localTimeZone.GetUtcOffset(value).Ticks;
+            if (utcTicks < DateTime.MinValue.Ticks || utcTicks > DateTime.MaxValue.Ticks)
+            {
+                result = default;
+                return false;
+            }
+        }
+
+        result = ToTomlDateTime(value, TomlPropertyDisplayKind.Default, localTimeZone);
+        return true;
+    }
+
     internal static TomlDateTime ToTomlDateTime(DateTime value, TomlPropertyDisplayKind displayKind, TimeZoneInfo localTimeZone)
     {
         var kind = displayKind == TomlPropertyDisplayKind.Default

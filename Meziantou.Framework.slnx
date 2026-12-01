@@ -838,6 +838,7 @@
     <Project Path="fuzz/Meziantou.Framework.Pdf.FuzzTests/Meziantou.Framework.Pdf.FuzzTests.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.PooledMemoryStream.Fuzz/Meziantou.Framework.PooledMemoryStream.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.ProcessWrapper.Fuzz/Meziantou.Framework.ProcessWrapper.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.PublicApiGenerator.Fuzz/Meziantou.Framework.PublicApiGenerator.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.RelativeDate.Fuzz/Meziantou.Framework.RelativeDate.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.RobotsTxt.Fuzz/Meziantou.Framework.RobotsTxt.Fuzz.csproj" />

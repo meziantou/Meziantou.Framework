@@ -115,4 +115,8 @@ The output is decoded as UTF-8. Use [WithOutputEncoding](cref:Meziantou.Framewor
 encoding, as in the last example above. The encoding only matters to the text targets: byte targets receive the bytes
 as the process wrote them.
 
-When a process writes a last line without a line break, the line targets still receive it when the stream closes.
+## Lines
+
+The line targets end a line at `\n`, `\r\n` or `\r`, as `TextReader.ReadLine` does. A line break at the end of the output
+does not start another line. When a process writes a last line without a line break, the line targets still receive it
+when the stream closes.

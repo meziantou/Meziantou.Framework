@@ -9,8 +9,8 @@ public sealed class BufferedProcessInstance : ProcessInstance
     private readonly ProcessOutputCollection _output;
     private Task<BufferedProcessResult>? _waitTask;
 
-    internal BufferedProcessInstance(IProcessHandle process, Task inputTask, Task outputTask, CancellationTokenRegistration cancellationRegistration, IDisposable? processLimiter, ProcessValidationMode validationMode, ProcessOutputCollection output, Func<bool> hasStandardErrorOutput, Activity? activity, string processFileName, IReadOnlyList<string> arguments, ProcessLogVerbosity logVerbosity, CancellationToken cancellationToken)
-        : base(process, inputTask, outputTask, cancellationRegistration, processLimiter, validationMode, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, cancellationToken)
+    internal BufferedProcessInstance(IProcessHandle process, ProcessInputPump? inputPump, Task outputTask, CancellationTokenRegistration cancellationRegistration, IDisposable? processLimiter, ProcessValidationMode validationMode, ProcessOutputCollection output, Func<bool> hasStandardErrorOutput, Activity? activity, string processFileName, IReadOnlyList<string> arguments, ProcessLogVerbosity logVerbosity, CancellationToken cancellationToken)
+        : base(process, inputPump, outputTask, cancellationRegistration, processLimiter, validationMode, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, cancellationToken)
     {
         _output = output;
     }

@@ -465,6 +465,34 @@ public class ProcessWrapperTests
         Assert.Equal("\u00e9", processResult.Output.StandardOutput.Single().Text);
     }
 
+    [Theory]
+    [InlineData("line", "line")]
+    [InlineData("line\n", "line")]
+    [InlineData("line\r", "line")]
+    [InlineData("line\r\n", "line")]
+    [InlineData("line\r\r", "line", "")]
+    [InlineData("line\n\r", "line", "")]
+    [InlineData("\r", "")]
+    [InlineData("a\rb", "a", "b")]
+    [InlineData("a\r\rb\r", "a", "", "b")]
+    [InlineData("")]
+    public async Task LineBasedOutputTargets_SplitLines(string output, params string[] expected)
+    {
+        var lines = new List<string>();
+        using var writer = new StringWriter { NewLine = "|" };
+        using var outputStream = CreateSingleByteReadStream(Encoding.UTF8.GetBytes(output));
+        using var fakeProcess = FakeProcess.Create(0, outputStream, Stream.Null);
+
+        var processResult = await ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(fakeProcess))
+            .WithOutputStream(OutputTarget.ToTextDelegate(lines.Add), writer)
+            .ExecuteBufferedAsync();
+
+        Assert.Equal(expected, lines);
+        Assert.Equal(string.Concat(expected.Select(line => line + "|")), writer.ToString());
+        Assert.Equal(expected, processResult.Output.StandardOutput.Select(line => line.Text));
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithOutputStream_StringBuilder_WhenMultiByteCharacterIsSplitAcrossReads_DecodesTheWholeCharacter()
     {
@@ -1425,6 +1453,184 @@ public class ProcessWrapperTests
         {
             File.Delete(filePath);
         }
+    }
+
+    [Fact]
+    public void InputSource_FromTextReader_DoesNotReadTheReaderUntilTheSourceIsRead()
+    {
+        using var reader = new ChunkedTextReader("first", "second");
+        var source = InputSource.FromTextReader(reader);
+        Assert.Equal(0, reader.ReadCount);
+
+        var buffer = new byte[100];
+        Assert.Equal("first", Encoding.UTF8.GetString(buffer, 0, source.Read(buffer)));
+        Assert.Equal(1, reader.ReadCount);
+
+        Assert.Equal(0, source.Read([]));
+        Assert.Equal(1, reader.ReadCount);
+
+        Assert.Equal("second", Encoding.UTF8.GetString(buffer, 0, source.Read(buffer)));
+        Assert.Equal(0, source.Read(buffer));
+        Assert.Equal(0, source.Read(buffer));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(100)]
+    public async Task InputSource_FromTextReader_EncodesAsTheWholeText(int bufferSize)
+    {
+        // The pairs are split across the reads of the reader, and the last high surrogate has no low surrogate
+        string[] chunks = ["a\u00e9", "\ud83d", "\ude00b", "\udc00", "\ud83d", "c", new string('\u20ac', 10_000), "\ud83d"];
+        var expected = Encoding.UTF8.GetBytes(string.Concat(chunks));
+
+        using var syncReader = new ChunkedTextReader(chunks);
+        using var asyncReader = new ChunkedTextReader(chunks);
+        var syncSource = InputSource.FromTextReader(syncReader);
+        var asyncSource = InputSource.FromTextReader(asyncReader);
+
+        var syncResult = new MemoryStream();
+        var asyncResult = new MemoryStream();
+        var buffer = new byte[bufferSize];
+        int read;
+        while ((read = syncSource.Read(buffer)) > 0)
+            syncResult.Write(buffer, 0, read);
+
+        while ((read = await asyncSource.ReadAsync(buffer, XunitCancellationToken)) > 0)
+            asyncResult.Write(buffer, 0, read);
+
+        Assert.Equal(expected, syncResult.ToArray());
+        Assert.Equal(expected, asyncResult.ToArray());
+    }
+
+    [Fact]
+    public async Task WithInputStream_ReadsTheSourceAsynchronously()
+    {
+        await using var stream = new RestrictedStream(new MemoryStream(Encoding.UTF8.GetBytes("content")), new RestrictedStreamOptions
+        {
+            AllowReading = true,
+            AllowSynchronousCalls = false,
+            AllowAsynchronousCalls = true,
+        });
+        using var process = FakeProcess.Create(0);
+
+        await ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(process))
+            .WithInputStream(stream)
+            .ExecuteAsync();
+
+        Assert.Equal("content", process.ReadInputAsText());
+    }
+
+    [Fact]
+    public async Task WithInputStream_DoesNotReadTheSourceOnTheThreadOfTheCaller()
+    {
+        using var started = new ManualResetEventSlim();
+        using var reader = new BlockingTextReader(started);
+        using var process = FakeProcess.Create(0);
+
+        // Deadlocks when the reader is read by ExecuteAsync itself
+        var execution = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(process))
+            .WithInputStream(InputSource.FromTextReader(reader))
+            .ExecuteAsync();
+        started.Set();
+
+        Assert.True((await execution).ExitCode.IsSuccess);
+    }
+
+    [Fact]
+    public async Task WithInputStream_SendsEachChunkBeforeTheEndOfTheSource()
+    {
+        var input = new System.IO.Pipelines.Pipe();
+        var receivedLine = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var command = OperatingSystem.IsWindows()
+            ? ProcessWrapper.Create("powershell.exe").WithArguments("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "[Console]::Out.WriteLine([Console]::In.ReadLine())")
+            : ProcessWrapper.Create("sh").WithArguments("-c", "read line; echo \"$line\"");
+
+        var execution = command
+            .WithInputStream(input.Reader.AsStream())
+            .WithOutputStream(OutputTarget.ToTextDelegate(line => receivedLine.TrySetResult(line)))
+            .ExecuteAsync();
+
+        await input.Writer.WriteAsync(Encoding.UTF8.GetBytes("hello\n"), XunitCancellationToken);
+
+        // The source is completed only once the process has answered. The budget only turns a deadlock into a failure.
+        Assert.Equal("hello", await receivedLine.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken));
+        await input.Writer.CompleteAsync();
+        await execution;
+    }
+
+    [Fact]
+    public async Task WithInputStream_ProcessPipe_WhenCanceledBeforeTheInputIsRead_BreaksThePipe()
+    {
+        using var cts = new CancellationTokenSource();
+        var pipe = new ProcessPipe(maxBufferSize: 16);
+        var factory = new FakeProcessFactory(_ =>
+        {
+            // The token is canceled after the initial check of ExecuteAsync, but before the copy of the input starts
+            cts.Cancel();
+            return FakeProcess.CreatePending(0);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await ProcessWrapper.Create("dummy")
+            .WithProcessFactory(factory)
+            .WithInputStream(pipe)
+            .ExecuteAsync(cts.Token));
+
+        await AssertPipeGetsBrokenAsync(pipe);
+    }
+
+    [Fact]
+    public async Task WithInputStream_ProcessPipe_WhenCanceledWhileWaitingForTheInput_BreaksThePipe()
+    {
+        using var cts = new CancellationTokenSource();
+        var pipe = new ProcessPipe(maxBufferSize: 16);
+        var execution = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new FakeProcessFactory(FakeProcess.CreatePending(0)))
+            .WithInputStream(pipe)
+            .ExecuteAsync(cts.Token);
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await execution);
+
+        await AssertPipeGetsBrokenAsync(pipe);
+    }
+
+    [Fact]
+    public async Task WithInputStream_WhenCanceled_DoesNotCloseTheInputBeforeTheProcessIsKilled()
+    {
+        // The process cannot tell a canceled input from a complete one, so it must be dead before its input is closed
+        using var cts = new CancellationTokenSource();
+        using var source = new PendingReadStream();
+        using var handle = new InputTrackingProcessHandle();
+        var execution = ProcessWrapper.Create("dummy")
+            .WithProcessFactory(new SingleProcessFactory(handle))
+            .WithInputStream(source)
+            .ExecuteAsync(cts.Token);
+
+        await source.ReadStarted.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await execution);
+
+        await handle.Input.Closed.Task.WaitAsync(TimeSpan.FromMinutes(2), XunitCancellationToken);
+        Assert.False(handle.WasInputClosedWhenKilled);
+    }
+
+    private static async Task AssertPipeGetsBrokenAsync(ProcessPipe pipe)
+    {
+        var target = OutputTarget.ToProcessPipe(pipe);
+        var write = Task.Run(() =>
+        {
+            // The pipe is closed after the execution completes, so the first writes can succeed
+            while (true)
+            {
+                target.Write(new byte[100]);
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<IOException>(() => write.WaitAsync(TimeSpan.FromMinutes(2)));
     }
 
     [Fact]
@@ -2567,6 +2773,122 @@ public class ProcessWrapperTests
             ArgumentNullException.ThrowIfNull(processWrapper);
             ArgumentNullException.ThrowIfNull(processStartInfo);
             Count++;
+        }
+    }
+
+    /// <summary>A reader that returns one chunk per read, even if the buffer can contain more characters.</summary>
+    private sealed class ChunkedTextReader(params string[] chunks) : TextReader
+    {
+        private int _index;
+        private int _position;
+
+        public int ReadCount { get; private set; }
+
+        public override int Read(char[] buffer, int index, int count)
+        {
+            ReadCount++;
+            if (_index == chunks.Length)
+                return 0;
+
+            var length = Math.Min(count, chunks[_index].Length - _position);
+            chunks[_index].CopyTo(_position, buffer, index, length);
+            _position += length;
+            if (_position == chunks[_index].Length)
+            {
+                _index++;
+                _position = 0;
+            }
+
+            return length;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+        {
+            var chars = new char[buffer.Length];
+            var count = Read(chars, 0, chars.Length);
+            chars.AsMemory(0, count).CopyTo(buffer);
+            return ValueTask.FromResult(count);
+        }
+
+        public override string ReadToEnd() => throw new NotSupportedException();
+
+        public override Task<string> ReadToEndAsync() => throw new NotSupportedException();
+    }
+
+    /// <summary>A reader that blocks in its asynchronous methods, as the reader of the console does.</summary>
+    private sealed class BlockingTextReader(ManualResetEventSlim canRead) : TextReader
+    {
+        public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+        {
+            canRead.Wait(CancellationToken.None);
+            return ValueTask.FromResult(0);
+        }
+    }
+
+    /// <summary>A stream whose reads complete only when they are canceled.</summary>
+    private sealed class PendingReadStream : MemoryStream
+    {
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ReadStarted.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
+    private sealed class CloseTrackingStream : MemoryStream
+    {
+        public TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed.TrySetResult();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class SingleProcessFactory(IProcessHandle handle) : IProcessFactory
+    {
+        public IProcessHandle Create(ProcessStartInfo startInfo) => handle;
+    }
+
+    /// <summary>A process that runs until it is killed.</summary>
+    private sealed class InputTrackingProcessHandle : IProcessHandle
+    {
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CloseTrackingStream Input { get; } = new();
+
+        public bool WasInputClosedWhenKilled { get; private set; }
+
+        public int Id => 1;
+
+        public bool HasExited => _exited.Task.IsCompleted;
+
+        public int ExitCode => -1;
+
+        public Stream InputStream => Input;
+
+        public Stream OutputStream => Stream.Null;
+
+        public Stream ErrorStream => Stream.Null;
+
+        public Microsoft.Win32.SafeHandles.SafeProcessHandle? SafeProcessHandle => null;
+
+        public bool Start() => true;
+
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => _exited.Task.WaitAsync(cancellationToken);
+
+        public void Kill(bool entireProcessTree = true)
+        {
+            WasInputClosedWhenKilled = Input.Closed.Task.IsCompleted;
+            _exited.TrySetResult();
+        }
+
+        public void Dispose()
+        {
         }
     }
 

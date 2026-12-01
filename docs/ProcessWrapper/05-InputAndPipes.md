@@ -56,8 +56,14 @@ await downstream;
 | A `TextReader`, encoded in UTF-8 | [InputSource.FromTextReader](cref:Meziantou.Framework.InputSource.FromTextReader), or the reader |
 | The output of another process | [InputSource.FromProcessPipe](cref:Meziantou.Framework.InputSource.FromProcessPipe), or a [ProcessPipe](cref:Meziantou.Framework.ProcessPipe) |
 
-To consume a source yourself, call [ReadAsync](cref:Meziantou.Framework.InputSource.ReadAsync): it reads streams, files and pipes
-without blocking a thread, where [Read](cref:Meziantou.Framework.InputSource.Read) blocks until data is available.
+The source is read while the process runs, in chunks, and each chunk is sent to the process as soon as it is read, so a
+source can be larger than the memory, or produce its data over time. Do not dispose a `Stream` or a `TextReader` before
+the process completes. Streams, text readers, files and pipes are read asynchronously: waiting for their data does not
+block a thread, unless the stream or the reader itself only reads synchronously. An exception thrown while reading the
+source is thrown when you await the process.
+
+To consume a source yourself, call [ReadAsync](cref:Meziantou.Framework.InputSource.ReadAsync): it reads streams, text readers, files and
+pipes without blocking a thread, where [Read](cref:Meziantou.Framework.InputSource.Read) blocks until data is available.
 
 The standard input is closed once the whole source is written, so a process that reads until the end of its input
 exits. Without [WithInputStream](cref:Meziantou.Framework.ProcessWrapper.WithInputStream), the standard input is not redirected.

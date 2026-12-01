@@ -487,7 +487,7 @@ public sealed class ProcessWrapper
     {
         ApplyProcessWrapperInterceptors();
         return StartProcess(_outputTargets, _errorTargets,
-            (processHandle, inputTask, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new ProcessInstance(processHandle, inputTask, outputTask, registration, limiter, _validationMode, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
+            (processHandle, inputPump, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new ProcessInstance(processHandle, inputPump, outputTask, registration, limiter, _validationMode, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
             cancellationToken);
     }
 
@@ -505,7 +505,7 @@ public sealed class ProcessWrapper
         var errorTargets = _errorTargets.Add(OutputTarget.ToProcessOutputCollection(output).ForOutputType(ProcessOutputType.StandardError));
 
         return StartProcess(outputTargets, errorTargets,
-            (processHandle, inputTask, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new BufferedProcessInstance(processHandle, inputTask, outputTask, registration, limiter, _validationMode, output, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
+            (processHandle, inputPump, outputTask, registration, limiter, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct) => new BufferedProcessInstance(processHandle, inputPump, outputTask, registration, limiter, _validationMode, output, hasStandardErrorOutput, activity, processFileName, arguments, logVerbosity, ct),
             cancellationToken);
     }
 
@@ -542,7 +542,7 @@ public sealed class ProcessWrapper
 #endif
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ProcessInstance will dispose it")]
-    private T StartProcess<T>(ImmutableArray<OutputTarget> outputTargets, ImmutableArray<OutputTarget> errorTargets, Func<IProcessHandle, Task, Task, CancellationTokenRegistration, IDisposable?, Func<bool>, Activity?, string, IReadOnlyList<string>, ProcessLogVerbosity, CancellationToken, T> factory, CancellationToken cancellationToken)
+    private T StartProcess<T>(ImmutableArray<OutputTarget> outputTargets, ImmutableArray<OutputTarget> errorTargets, Func<IProcessHandle, ProcessInputPump?, Task, CancellationTokenRegistration, IDisposable?, Func<bool>, Activity?, string, IReadOnlyList<string>, ProcessLogVerbosity, CancellationToken, T> factory, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -617,39 +617,7 @@ public sealed class ProcessWrapper
             errorStreamTask = PumpStreamAsync(processHandle.ErrorStream, GetStreamEncoding(processHandle, startInfo.StandardErrorEncoding, ProcessOutputType.StandardError), errorTargets, onDataRead: () => Interlocked.Exchange(ref hasStandardErrorOutput, 1));
         }
 
-        var inputStreamTask = Task.CompletedTask;
-        if (_inputSource is not null)
-        {
-            var inputSource = _inputSource;
-            var inputStream = processHandle.InputStream;
-            inputStreamTask = Task.Run(() =>
-            {
-                var buffer = new byte[4096];
-                try
-                {
-                    while (true)
-                    {
-                        var bytesRead = inputSource.Read(buffer);
-                        if (bytesRead <= 0)
-                        {
-                            break;
-                        }
-
-                        if (!TryWriteProcessInput(inputStream, buffer, bytesRead))
-                        {
-                            break;
-                        }
-                    }
-
-                    TryFlushProcessInput(inputStream);
-                }
-                finally
-                {
-                    inputSource.NotifyProcessCompleted();
-                    TryCloseProcessInput(inputStream);
-                }
-            }, cancellationToken);
-        }
+        var inputPump = _inputSource is null ? null : new ProcessInputPump(_inputSource, processHandle.InputStream);
 
         var registration = default(CancellationTokenRegistration);
         if (cancellationToken.CanBeCanceled && !processHandle.HasExited)
@@ -668,7 +636,7 @@ public sealed class ProcessWrapper
             Activity.Current = previousActivity;
         }
 
-        return factory(processHandle, inputStreamTask, Task.WhenAll(outputStreamTask, errorStreamTask), registration, processLimiter, () => Volatile.Read(ref hasStandardErrorOutput) != 0, activity, processFileName, arguments, _logVerbosity, cancellationToken);
+        return factory(processHandle, inputPump, Task.WhenAll(outputStreamTask, errorStreamTask), registration, processLimiter, () => Volatile.Read(ref hasStandardErrorOutput) != 0, activity, processFileName, arguments, _logVerbosity, cancellationToken);
     }
 
     private void ApplyProcessWrapperInterceptors()
@@ -766,54 +734,6 @@ public sealed class ProcessWrapper
         try
         {
             stream.Dispose();
-        }
-        catch (IOException)
-        {
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
-
-    // A process that stops reading its standard input closes the pipe, so the remaining writes fail.
-    // That is normal for commands such as head or grep -q, so treat it as the end of the input rather
-    // than an error, matching how ReadBufferAsync treats the same failure on the output side.
-    private static bool TryWriteProcessInput(Stream stream, byte[] buffer, int count)
-    {
-        try
-        {
-            stream.Write(buffer, 0, count);
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
-    }
-
-    private static void TryFlushProcessInput(Stream stream)
-    {
-        try
-        {
-            stream.Flush();
-        }
-        catch (IOException)
-        {
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-    }
-
-    private static void TryCloseProcessInput(Stream stream)
-    {
-        try
-        {
-            stream.Close();
         }
         catch (IOException)
         {

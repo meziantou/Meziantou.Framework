@@ -5,14 +5,21 @@ using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
-/// <summary>The Kodak Cineon encoder registration: one big-endian file of pixel-interleaved channels, packing 5.</summary>
+/// <summary>The Kodak Cineon encoder registration: one big-endian file of pixel-interleaved channels.</summary>
 internal sealed class CineonEncoderCodec : ImageEncoderCodec
 {
     /// <summary>The version the encoder writes in the generic section (field 1.7).</summary>
     public const string Version = "V4.5";
 
-    /// <summary>The packing the encoder writes (field 1.29): 32-bit cells, left-justified.</summary>
-    public const byte Packing = 5;
+    /// <summary>The packing the encoder writes (field 1.29) for 10-bit samples and for one channel: 32-bit cells, left-justified.</summary>
+    public const byte CellPacking = 5;
+
+    /// <summary>
+    /// The packing the encoder writes for three channels of 8 or 16 bits: no cells, since packing 5 would have at most one
+    /// pixel per cell. The bytes that complete a line to 32 bits are its end-of-line padding. The packing 0x85, which has
+    /// these bytes too, is rejected by Blender, which knows 0, 5 and 6 only.
+    /// </summary>
+    public const byte StreamPacking = 0;
 
     /// <summary>The largest printing density of the default quantities: 0.002 per 10-bit code value.</summary>
     public const float DefaultMaximumDensity = 2.048f;
@@ -260,6 +267,8 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
                 }
 
                 sourceChannels = CineonStructureParser.GetChannelOrder(designators);
+                if (sourceChannels is null && Options.Encoder.MetadataHandling == MetadataHandling.Strict)
+                    throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The channel designators {designators[0]}, {designators[1]} and {designators[2]} of the Cineon header are not red, green and blue, and the file stores these channels."), "Metadata: Cineon channel designators");
             }
 
             for (var c = 0; c < 8; c++)
@@ -309,12 +318,13 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
             WriteText(span, 452, 200, source?.Label);
             WriteText(span, 652, 28, value: null);
 
-            // The image data format: pixel interleave, packing 5, unsigned, no padding
+            // The image data format: pixel interleave, unsigned, the padding of the lines that have no cells
+            var isStream = _channels > 1 && _bits is (8 or 16);
             span[680] = 0;
-            span[681] = Packing;
+            span[681] = isStream ? StreamPacking : CellPacking;
             span[682] = 0;
             span[683] = source?.IsNegative == true ? (byte)1 : (byte)0;
-            WriteUInt32(span, 684, 0);
+            WriteUInt32(span, 684, isStream ? (uint)(_lineLength - ((long)_width * _channels * _bits / 8)) : 0);
             WriteUInt32(span, 688, 0);
             WriteText(span, 692, 20, value: null);
 

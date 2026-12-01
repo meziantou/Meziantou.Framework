@@ -13,9 +13,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// field of a cell in its most significant bits when the cell is left-justified, the last one in its least significant bits
 /// when it is right-justified. Without the high bit of the packing field, a pixel of several channels starts a new cell and
 /// a cell holds the fields of one pixel; with it (or for one channel), the fields of consecutive pixels share the cells.
-/// Every line starts on a new cell. 8 and 16-bit samples are a stream of bytes and of 16-bit words, whatever the cells, as
-/// ImageMagick and OpenImageIO read them (not one pixel per cell); the line still ends on a cell boundary, as ImageMagick
-/// writes it.
+/// Every line starts on a new cell. 8 and 16-bit samples are a stream of bytes and of 16-bit words, as ImageMagick and
+/// OpenImageIO read them, and the line ends on a cell boundary, unless the caller knows that they have the cells of the
+/// packing (one pixel per cell).
 /// </para>
 /// <para>
 /// Samples of up to 8 bits are scaled to 8-bit samples, deeper ones to 16-bit samples:
@@ -35,7 +35,7 @@ internal sealed class CineonRowReader
     private readonly int _fieldsPerCell;
     private readonly int[] _channelOrder;
 
-    public CineonRowReader(bool bigEndian, int channels, int bits, int width, byte packing, int[] channelOrder)
+    public CineonRowReader(bool bigEndian, int channels, int bits, int width, byte packing, bool usesPixelCells, int[] channelOrder)
     {
         _bigEndian = bigEndian;
         _channels = channels;
@@ -43,7 +43,8 @@ internal sealed class CineonRowReader
         _width = width;
         _channelOrder = channelOrder;
         var code = packing & 0x7F;
-        if (bits is 8 or 16)
+        var isStream = bits is 8 or 16 && !usesPixelCells;
+        if (isStream)
         {
             _cellBits = bits;
             _leftJustified = true;
@@ -52,13 +53,10 @@ internal sealed class CineonRowReader
         }
         else
         {
-            _cellBits = code switch
-            {
-                1 or 2 => 8,
-                3 or 4 => 16,
-                5 or 6 => 32,
-                _ => throw new ArgumentOutOfRangeException(nameof(packing), packing, "The Cineon packing has no cells."),
-            };
+            _cellBits = GetCellBits(packing);
+            if (_cellBits == 0)
+                throw new ArgumentOutOfRangeException(nameof(packing), packing, "The Cineon packing has no cells.");
+
             _leftJustified = (code & 1) == 1;
             _streamCells = channels == 1 || (packing & 0x80) != 0;
             _fieldsPerCell = _cellBits / bits;
@@ -68,22 +66,7 @@ internal sealed class CineonRowReader
             }
         }
 
-        var cellBytes = _cellBits / 8;
-        long cells = _streamCells
-            ? (((long)width * channels) + _fieldsPerCell - 1) / _fieldsPerCell
-            : (long)width * ((channels + _fieldsPerCell - 1) / _fieldsPerCell);
-        StoredLineLength = cells * cellBytes;
-        if (bits is 8 or 16)
-        {
-            // A stream of samples still ends its line on a cell boundary, as ImageMagick writes it
-            var lineCell = (code switch
-            {
-                3 or 4 => 16,
-                5 or 6 => 32,
-                _ => 8,
-            }) / 8;
-            StoredLineLength = (StoredLineLength + lineCell - 1) / lineCell * lineCell;
-        }
+        StoredLineLength = GetStoredLineLength(width, channels, bits, packing, usesPixelCells);
         SourcePixelFormat = PixelFormatWidening.GetWidenedFormat(DefaultPixelFormats.ForCineon(channels == 1, bits));
     }
 
@@ -103,15 +86,39 @@ internal sealed class CineonRowReader
         if (bits is 8 or 16)
             return code <= 6;
 
-        var cellBits = code switch
-        {
-            1 or 2 => 8,
-            3 or 4 => 16,
-            5 or 6 => 32,
-            _ => 0,
-        };
+        return GetCellBits(packing) >= bits;
+    }
 
-        return cellBits >= bits;
+    /// <summary>
+    /// Determines whether note 1 of the format packs 8 or 16-bit samples in cells that a stream of samples does not have:
+    /// several channels, cells larger than a sample, and at most one pixel per cell (the high bit of the packing is clear).
+    /// </summary>
+    public static bool HasPixelCells(int channels, int bits, byte packing)
+        => bits is 8 or 16 && channels > 1 && (packing & 0x80) == 0 && GetCellBits(packing) > bits;
+
+    /// <summary>Gets the number of bytes of a stored line, without its end-of-line padding.</summary>
+    /// <param name="width">The number of pixels of the line.</param>
+    /// <param name="channels">The number of channels.</param>
+    /// <param name="bits">The number of bits of a sample.</param>
+    /// <param name="packing">The packing field.</param>
+    /// <param name="usesPixelCells">Whether 8 and 16-bit samples have the cells of the packing (<see cref="HasPixelCells"/>), rather than being a stream.</param>
+    public static long GetStoredLineLength(int width, int channels, int bits, byte packing, bool usesPixelCells)
+    {
+        var cellBits = GetCellBits(packing);
+        var fields = (long)width * channels;
+        if (bits is 8 or 16 && !usesPixelCells)
+        {
+            // A stream of samples still ends its line on a cell boundary, as ImageMagick writes 8-bit samples
+            var lineCell = Math.Max(cellBits, 8) / 8;
+            return ((fields * bits / 8) + lineCell - 1) / lineCell * lineCell;
+        }
+
+        var fieldsPerCell = cellBits / bits;
+        if (channels == 1 || (packing & 0x80) != 0)
+            return (fields + fieldsPerCell - 1) / fieldsPerCell * (cellBits / 8);
+
+        fieldsPerCell = Math.Min(fieldsPerCell, channels);
+        return (long)width * ((channels + fieldsPerCell - 1) / fieldsPerCell) * (cellBits / 8);
     }
 
     /// <summary>Reads a stored line into a row of <see cref="SourcePixelFormat"/>.</summary>
@@ -171,7 +178,7 @@ internal sealed class CineonRowReader
     /// <summary>Gets the stored samples of a line, as stored (not scaled), in the order of the file.</summary>
     internal void ReadSamples(ReadOnlySpan<byte> stored, Span<uint> samples)
     {
-        if (_bits == 8)
+        if (_cellBits == 8 && _bits == 8)
         {
             for (var i = 0; i < samples.Length; i++)
             {
@@ -181,7 +188,7 @@ internal sealed class CineonRowReader
             return;
         }
 
-        if (_bits == 16)
+        if (_cellBits == 16 && _bits == 16)
         {
             for (var i = 0; i < samples.Length; i++)
             {
@@ -221,6 +228,15 @@ internal sealed class CineonRowReader
             }
         }
     }
+
+    /// <summary>Gets the number of bits of the cells of a packing, or 0 for bit fields and the user-defined packings.</summary>
+    private static int GetCellBits(byte packing) => (packing & 0x7F) switch
+    {
+        1 or 2 => 8,
+        3 or 4 => 16,
+        5 or 6 => 32,
+        _ => 0,
+    };
 
     private static uint Scale(uint value, uint max, uint outputMax) => max == outputMax ? value : (uint)(((value * (ulong)outputMax) + (max / 2)) / max);
 

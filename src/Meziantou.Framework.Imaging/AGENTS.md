@@ -1158,13 +1158,22 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     BT.709/BT.601 pairs of Tables 5A/5B map to `ColorTransferFunction.Linear` or a CICP description (linear BT.601 to
     both, as FFmpeg reads it: linear, bt470bg or smpte170m primaries); printing density is never converted (no
     log-to-linear helper exists).
-  - Cineon 8/16-bit samples are streams whatever the cell (ImageMagick and OpenImageIO), but lines end on a cell boundary
-    (ImageMagick writes it; OpenImageIO does not skip it).
+  - Cineon 8/16-bit samples are streams whatever the cell (ImageMagick, OpenImageIO and Blender read them so), but lines
+    end on a cell boundary (ImageMagick writes it for 8 bits only, and no tool reads it for 16 bits; OpenImageIO does not
+    skip it). Note 1 of the draft says one pixel per cell: `CineonStructureParser.UsesPixelCells` reads such a file when
+    the declared total size is exactly that of the cells and not of the stream. The total size of ImageMagick is
+    4 × width × height + 8,192 or + the data offset, whatever the depth: its files (designators 0, 0, 0) are always streams.
+  - Every tool ignores the Cineon designators but OpenImageIO, which names the channels with them. ImageMagick writes 0, 0,
+    0 (a bug) and Blender 0, 1, 2 for RGB, GraphicsMagick 1, 2, 3: only the sets of the universal metric that contradict
+    the order red, green, blue are rejected, and one channel is gray whatever its designator (as a DPX red element).
+  - The Cineon motion-picture section exists when its declared length says so (Blender writes 0). Inconsistent lengths only
+    mean that it is not read: the image data have their own offset.
   - Only the first DPX image element is decoded. The encoder writes one element at offset 8,192, 10/12 bits filled with
     method A, and ignores `DpxHeader`.
   - `CineonEncoderCodec` writes big-endian packing 5 (10-bit RGB one pixel per left-justified word, gray three per word
-    from the top; 8/16 bits as streams padded to a word, as ImageMagick) and copies `CineonHeader` (carried by
-    `MetadataWritePlan.CineonHeader`). ImageMagick reads gray 10-bit words from the bottom and converts Cineon from log
+    from the top) and 8/16 bits as streams padded to a word: packing 5 for gray, whose cells are full, and packing 0 with
+    the end-of-line padding for RGB (0x85 describes the same bytes, but Blender rejects it). It copies `CineonHeader`
+    (carried by `MetadataWritePlan.CineonHeader`), scaling the code values of the ranges with the samples. ImageMagick reads gray 10-bit words from the bottom and converts Cineon from log
     unless the colorspace is set (`sRGB`, `Gray` for one channel); FFmpeg has no Cineon decoder (its `.cin` is Delphine
     CIN). Encoders that store separate components share `ComponentRowReader`.
 - **KTX 2.0** (`Internals/Codecs/Ktx2`). Written from the KTX File Format Specification 2.0 (revision 4), the

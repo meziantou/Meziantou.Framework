@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><description>Header walk: reads the generic section (1,024 bytes) and, when the image data start after it, the motion-picture section (to byte 2,048).</description></item>
+/// <item><description>Header walk: reads the generic section (1,024 bytes) and, when the header declares it, the motion-picture section (to byte 2,048).</description></item>
 /// <item><description>Full scan: reads every line, charges the image to <see cref="ImageResourceLimits.MaxFrames"/>.</description></item>
 /// <item><description>Decode: the same walk; each line goes to the <see cref="RawRowDecoder"/>.</description></item>
 /// </list>
@@ -24,7 +24,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// An orientation code above 7, a number of channels outside 1 to 8, an empty image, a depth of 0, data that start inside
 /// the generic section, a cell smaller than a sample and truncation are <see cref="InvalidImageContentException"/>. Other
-/// numbers of channels, channels of different sizes or depths, depths above 16 bits, line or channel interleaving, signed
+/// numbers of channels, designators that are not red, green and blue, channels of different sizes or depths, depths above 16 bits, line or channel interleaving, signed
 /// samples and bit-field packing of depths other than 8 and 16 bits are <see cref="UnsupportedImageFeatureException"/>,
 /// reported by the header walk.
 /// </para>
@@ -39,6 +39,7 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
     private State _state;
     private int _headerLength;
     private long _dataOffset;
+    private bool _hasIndustrySection;
     private long _eolPadding;
     private int _width;
     private int _height;
@@ -97,7 +98,7 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
                         return ParseStatus.NeedMoreData(CineonFormat.GenericHeaderLength);
 
                     ReadGenericHeader(buffer[..CineonFormat.GenericHeaderLength]);
-                    if (_dataOffset >= CineonFormat.FullHeaderLength)
+                    if (_hasIndustrySection)
                     {
                         _state = State.IndustryHeader;
                         break;
@@ -235,6 +236,9 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
         if (channels is not (1 or 3))
             throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The Cineon image has {channels} channels: only gray (one channel) and RGB (three channels) images are decoded."), "Images of " + channels.ToString(CultureInfo.InvariantCulture) + " channels");
 
+        var channelOrder = GetChannelOrder(designators)
+            ?? throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The Cineon image has the channel designators {designators[0]}, {designators[1]} and {designators[2]}: only the red, green and blue of one metric are decoded, in any order."), "Channel designators");
+
         var interleave = header[680];
         var packing = header[681];
         if (channels > 1 && interleave != 0)
@@ -266,13 +270,15 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
         if (_dataOffset < CineonFormat.GenericHeaderLength || _dataOffset == uint.MaxValue)
             throw CineonFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"the image data start at offset {_dataOffset}, inside the generic section ({CineonFormat.GenericHeaderLength} bytes)."));
 
+        _hasIndustrySection = HasIndustrySection(fields, _dataOffset);
         var eolPadding = fields.U32(684);
         _eolPadding = eolPadding == uint.MaxValue ? 0 : eolPadding;
         _width = (int)width;
         _height = (int)height;
         _channels = channels;
         _bits = bits;
-        _reader = new CineonRowReader(bigEndian, channels, bits, _width, packing, GetChannelOrder(designators));
+        var usesPixelCells = UsesPixelCells(fields, designators, bits, packing);
+        _reader = new CineonRowReader(bigEndian, channels, bits, _width, packing, usesPixelCells, channelOrder);
         if (_reader.StoredLineLength > CheckedSizes.MaxBufferLength)
             throw CheckedSizes.CreateOverflowException(limits);
 
@@ -326,9 +332,17 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
 
     /// <summary>
     /// Gets the channel of the file that holds red, green and blue: the order of their designators when they are the
-    /// printing densities (1, 2, 3) or the CCIR XA/11 colors (4, 5, 6) of the universal metric, the order of the file otherwise.
+    /// printing densities (1, 2, 3) or the CCIR XA/11 colors (4, 5, 6) of the universal metric, the order of the file
+    /// otherwise, or <see langword="null"/> when the designators say that this order is not red, green and blue.
     /// </summary>
-    internal static int[] GetChannelOrder(ReadOnlySpan<ushort> designators)
+    /// <remarks>
+    /// The readers (ImageMagick, GraphicsMagick, Blender) ignore the designators and take three channels as red, green and
+    /// blue. The vendor-specific metrics, the reserved codes and undefined designators say nothing about the colors, so they
+    /// are read that way, and so are two sets that tools write for red, green and blue: black and white three times
+    /// (ImageMagick) and 0, 1, 2 (Blender). A single channel is gray whatever its designator, as a DPX element of one
+    /// component.
+    /// </remarks>
+    internal static int[]? GetChannelOrder(ReadOnlySpan<ushort> designators)
     {
         if (designators.Length != 3)
             return [0];
@@ -351,7 +365,63 @@ internal sealed class CineonStructureParser : ImageParser<ImageInfo>
                 return order;
         }
 
+        if (!designators.SequenceEqual((ReadOnlySpan<ushort>)[0, 0, 0]) && !designators.SequenceEqual((ReadOnlySpan<ushort>)[0, 1, 2]))
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                // 0 is black and white, 1 to 3 and 4 to 6 are red, green and blue
+                if (designators[c] <= 6 && (designators[c] == 0 || (designators[c] - 1) % 3 != c))
+                    return null;
+            }
+        }
+
         return [0, 1, 2];
+    }
+
+    /// <summary>
+    /// Determines whether the 8 or 16-bit samples of an image are packed as field 1.29 says (note 1), at most one pixel per
+    /// cell, rather than as a stream of samples.
+    /// </summary>
+    /// <remarks>
+    /// ImageMagick, Blender and this library write a stream whatever the packing, and ImageMagick, OpenImageIO and
+    /// Blender read one. The lines have cells only when the size of the image data that the header declares is the one of
+    /// the cells and not the one of a stream (they are the same for up to three 8-bit pixels per line). ImageMagick declares
+    /// an unrelated size, four bytes per pixel and a fixed offset, which can be the size of the cells: the designators it
+    /// writes, black and white for the three channels, tell its files.
+    /// </remarks>
+    private bool UsesPixelCells(CineonFields fields, ReadOnlySpan<ushort> designators, int bits, byte packing)
+    {
+        if (!CineonRowReader.HasPixelCells(designators.Length, bits, packing) || designators.SequenceEqual((ReadOnlySpan<ushort>)[0, 0, 0]))
+            return false;
+
+        var totalSize = fields.U32(20);
+        if (totalSize == uint.MaxValue)
+            return false;
+
+        var dataSize = (Int128)totalSize - _dataOffset;
+        return IsDataSize(CineonRowReader.GetStoredLineLength(_width, designators.Length, bits, packing, usesPixelCells: true))
+            && !IsDataSize(CineonRowReader.GetStoredLineLength(_width, designators.Length, bits, packing, usesPixelCells: false));
+
+        // The last line may have its end-of-line padding or not
+        bool IsDataSize(long lineLength)
+        {
+            var size = ((Int128)lineLength + _eolPadding) * _height;
+            return dataSize == size || dataSize == size - _eolPadding;
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the file has the motion-picture section: the header declares it (field 1.4), after the generic
+    /// section (field 1.3), and the image data leave room for it. Without it, the bytes after the generic section are the
+    /// user-defined section.
+    /// </summary>
+    private static bool HasIndustrySection(CineonFields fields, long dataOffset)
+    {
+        const uint IndustryHeaderLength = CineonFormat.FullHeaderLength - CineonFormat.GenericHeaderLength;
+        var industryLength = fields.U32(12);
+        return dataOffset >= CineonFormat.FullHeaderLength
+            && industryLength is >= IndustryHeaderLength and not uint.MaxValue
+            && fields.U32(8) is CineonFormat.GenericHeaderLength or 0 or uint.MaxValue;
     }
 
     private bool CompleteHeader(ReadOnlySpan<byte> header, ref int consumed)

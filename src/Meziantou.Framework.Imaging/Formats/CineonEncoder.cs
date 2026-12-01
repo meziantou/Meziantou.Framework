@@ -7,11 +7,12 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <remarks>
 /// <para>
 /// The file is big-endian (magic number <c>802A5FD7</c>), with the generic and motion-picture sections of the header
-/// (2,048 bytes) followed by the image data: the channels interleaved by pixel, unsigned, with packing 5 (32-bit cells,
-/// left-justified), the packing of the 10-bit film scans. A 10-bit RGB pixel is one 32-bit word (red in its 10 most
-/// significant bits, then green and blue, two bits of padding at the bottom); 10-bit gray samples share the words, three
-/// per word. 8 and 16-bit samples are written as a stream of bytes and of 16-bit words, every line ending on a 32-bit word,
-/// as ImageMagick writes and reads them.
+/// (2,048 bytes) followed by the image data: the channels interleaved by pixel, unsigned. 10-bit samples have packing 5
+/// (32-bit cells, left-justified), the packing of the film scans: an RGB pixel is one 32-bit word (red in its 10 most
+/// significant bits, then green and blue, two bits of padding at the bottom), and gray samples share the words, three per
+/// word. 8 and 16-bit samples are written as a stream of bytes and of 16-bit words, as ImageMagick, OpenImageIO and
+/// Blender read them, every line ending on a 32-bit word: packing 5 for one channel, and packing 0 (no cells) with the
+/// end-of-line padding for three.
 /// </para>
 /// <para>
 /// Gray pixel formats are written as one channel, the others as three; Cineon has no alpha channel, so a pixel that is not
@@ -26,9 +27,12 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// nothing. The fields of <see cref="Metadata.ImageMetadata.CineonHeader"/> that describe the film and its scan are copied
 /// to the header (the label, the file and source names and dates, the input device, the film edge code, format and frame,
 /// the offsets, the pitch, the gamma, the chromaticities, the image sense), and so are the channel designators and the
-/// minimum and maximum data values and quantities when the image has as many channels and the header as many bits
-/// (otherwise the designators of the printing densities of the universal metric, and the full range of the code values for
-/// the densities 0 to 2.048). The orientation is written as the orientation code. An ICC profile, a CICP description other
+/// minimum and maximum data values and quantities when the image has as many channels: undefined values stay undefined, and
+/// the data values of a header of another depth are scaled like the samples, so that they represent the same quantities.
+/// Otherwise the file has the designators of the printing densities of the universal metric, and the full range of the code
+/// values for the densities 0 to 2.048. A text that does not fit its field, or would be read as undefined, is rejected;
+/// designators that are not red, green and blue and data values that cannot be scaled follow
+/// <see cref="ImageEncoder.MetadataHandling"/> (rejected by default). The orientation is written as the orientation code. An ICC profile, a CICP description other
 /// than one equivalent to sRGB, a linear label, EXIF, XMP, a resolution and text entries follow
 /// <see cref="ImageEncoder.MetadataHandling"/> (rejected by default).
 /// </para>

@@ -88,10 +88,16 @@ internal static class GeoPackageReader
         if (bounds is { } box && primaryKey is not null && TableExists(connection, rtree))
         {
             // The R-tree stores 32-bit floats, rounded outward: the features whose bounds intersect the box are kept, maybe a few more
-            query.CommandText = select + $" WHERE {Quote(primaryKey)} IN (SELECT id FROM {Quote(rtree)} WHERE minx <= $east AND maxx >= $west AND miny <= $north AND maxy >= $south)";
-            query.Parameters.AddWithValue("$west", box.West);
+            // The R-tree is searched once per interval of longitudes: it does not use a condition with an OR
+            var searches = GetLongitudeIntervals(box).Select((interval, index) =>
+            {
+                var suffix = index.ToString(CultureInfo.InvariantCulture);
+                query.Parameters.AddWithValue("$west" + suffix, interval.West);
+                query.Parameters.AddWithValue("$east" + suffix, interval.East);
+                return $"SELECT id FROM {Quote(rtree)} WHERE minx <= $east{suffix} AND maxx >= $west{suffix} AND miny <= $north AND maxy >= $south";
+            });
+            query.CommandText = select + $" WHERE {Quote(primaryKey)} IN ({string.Join(" UNION ", searches)})";
             query.Parameters.AddWithValue("$south", box.South);
-            query.Parameters.AddWithValue("$east", box.East);
             query.Parameters.AddWithValue("$north", box.North);
         }
         else
@@ -105,6 +111,21 @@ internal static class GeoPackageReader
         }
 
         return new GeoPackageTable(table, query, [.. columns], bounds);
+    }
+
+    // A box that crosses the 180th meridian has an interval on each side, and one that ends on it also touches its other side
+    private static (double West, double East)[] GetLongitudeIntervals(GeoBounds bounds)
+    {
+        if (bounds.CrossesAntimeridian())
+            return [(bounds.West, 180), (-180, bounds.East)];
+
+        if (bounds.East == 180)
+            return [(bounds.West, bounds.East), (-180, -180)];
+
+        if (bounds.West == -180)
+            return [(bounds.West, bounds.East), (180, 180)];
+
+        return [(bounds.West, bounds.East)];
     }
 
     // SQLite stores a value as an integer, a real, a text or a blob: the declared type of the column gives its .NET type

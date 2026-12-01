@@ -98,7 +98,7 @@ public static class WellKnownText
                 break;
 
             case GeoLineString lineString:
-                WritePositions(builder, lineString.Positions, hasAltitude, hasMeasure);
+                WritePositions(builder, lineString.PositionArray, hasAltitude, hasMeasure);
                 break;
 
             case GeoPolygon polygon:
@@ -115,7 +115,7 @@ public static class WellKnownText
                 break;
 
             case GeoMultiLineString multiLineString:
-                WriteList(builder, multiLineString.LineStrings, lineString => WritePositions(builder, lineString.Positions, hasAltitude, hasMeasure));
+                WriteList(builder, multiLineString.LineStrings, lineString => WritePositions(builder, lineString.PositionArray, hasAltitude, hasMeasure));
                 break;
 
             case GeoMultiPolygon multiPolygon:
@@ -130,13 +130,11 @@ public static class WellKnownText
 
     private static void WritePolygon(StringBuilder builder, GeoPolygon polygon, bool hasAltitude, bool hasMeasure)
     {
-        WriteList(builder, polygon.Rings, ring => WritePositions(builder, ring, hasAltitude, hasMeasure));
+        WriteList(builder, polygon.RingArrays, ring => WritePositions(builder, ring, hasAltitude, hasMeasure));
     }
 
-    private static void WritePositions(StringBuilder builder, IReadOnlyList<GeoPosition> positions, bool hasAltitude, bool hasMeasure)
+    private static void WritePositions(StringBuilder builder, ReadOnlySpan<GeoPosition> span, bool hasAltitude, bool hasMeasure)
     {
-        // The positions of a geometry are an array: no delegate call for each position
-        var span = positions is GeoPosition[] array ? array.AsSpan() : [.. positions];
         if (span.IsEmpty)
         {
             builder.Append("EMPTY");

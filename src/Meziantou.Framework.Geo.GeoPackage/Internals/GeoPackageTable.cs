@@ -22,7 +22,7 @@ internal sealed class GeoPackageTable(string name, SqliteCommand command, (strin
         };
 
         // Bounds of NaN, from a position of NaN coordinates, do not intersect the box
-        if (bounds is { } box && (geometry?.GetBounds() is not { } geometryBounds || !(geometryBounds.West <= box.East && geometryBounds.East >= box.West && geometryBounds.South <= box.North && geometryBounds.North >= box.South)))
+        if (bounds is { } box && (geometry?.GetBounds() is not { } geometryBounds || !box.Intersects(geometryBounds)))
             return null;
 
         var id = reader.IsDBNull(1) ? null : Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture);

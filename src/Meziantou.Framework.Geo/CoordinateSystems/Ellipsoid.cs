@@ -7,21 +7,21 @@ public sealed class Ellipsoid
     /// <param name="name">The name of the ellipsoid.</param>
     /// <param name="semiMajorAxis">The radius at the equator, in meters.</param>
     /// <param name="inverseFlattening">The inverse of the flattening, <c>a / (a - b)</c>, or 0 for a sphere.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="semiMajorAxis"/> is not a positive number, or <paramref name="inverseFlattening"/> is not 0 or a number greater than 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="semiMajorAxis"/> is not a positive number, or <paramref name="inverseFlattening"/> is not 0 or a number greater than 1, or is so close to 1 that the eccentricity rounds to 1.</exception>
     public Ellipsoid(string name, double semiMajorAxis, double inverseFlattening)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (!double.IsFinite(semiMajorAxis) || semiMajorAxis <= 0)
             throw new ArgumentOutOfRangeException(nameof(semiMajorAxis), semiMajorAxis, "The semi-major axis must be a positive number.");
 
-        if (!double.IsFinite(inverseFlattening) || (inverseFlattening is not 0 && inverseFlattening <= 1))
+        if (!IsValidInverseFlattening(inverseFlattening))
             throw new ArgumentOutOfRangeException(nameof(inverseFlattening), inverseFlattening, "The inverse flattening must be 0 (a sphere) or a number greater than 1.");
 
         Name = name;
         SemiMajorAxis = semiMajorAxis;
         InverseFlattening = inverseFlattening;
-        Flattening = inverseFlattening is 0 ? 0 : 1 / inverseFlattening;
-        EccentricitySquared = Flattening * (2 - Flattening);
+        Flattening = GetFlattening(inverseFlattening);
+        EccentricitySquared = GetEccentricitySquared(inverseFlattening);
         Eccentricity = Math.Sqrt(EccentricitySquared);
     }
 
@@ -70,6 +70,18 @@ public sealed class Ellipsoid
     /// <inheritdoc />
     public override string ToString() => Name;
 
+    /// <summary>Gets a value that indicates whether a number is the inverse flattening of an ellipsoid. The formulas need an eccentricity less than 1: an ellipsoid as flat as a disk has no isometric latitudes.</summary>
+    internal static bool IsValidInverseFlattening(double inverseFlattening) =>
+        inverseFlattening is 0 || (double.IsFinite(inverseFlattening) && inverseFlattening > 1 && Math.Sqrt(GetEccentricitySquared(inverseFlattening)) < 1);
+
+    private static double GetFlattening(double inverseFlattening) => inverseFlattening is 0 ? 0 : 1 / inverseFlattening;
+
+    private static double GetEccentricitySquared(double inverseFlattening)
+    {
+        var flattening = GetFlattening(inverseFlattening);
+        return flattening * (2 - flattening);
+    }
+
     /// <summary>The isometric latitude ψ, whose hyperbolic sine is the tangent of the conformal latitude.</summary>
     internal double GetIsometricLatitude(double phi) => Math.Asinh(Math.Tan(phi)) - (Eccentricity * Math.Atanh(Eccentricity * Math.Sin(phi)));
 
@@ -80,7 +92,10 @@ public sealed class Ellipsoid
         if (Eccentricity is 0)
             return phi;
 
-        // Converges by a factor of about e² per iteration
+        if (EccentricitySquared > 0.25)
+            return GetLatitudeFromIsometricNewton(psi);
+
+        // Converges by a factor of about e² per iteration: too slowly for a very flattened ellipsoid
         for (var i = 0; i < 30; i++)
         {
             var next = Math.Atan(Math.Sinh(psi + (Eccentricity * Math.Atanh(Eccentricity * Math.Sin(phi)))));
@@ -91,6 +106,33 @@ public sealed class Ellipsoid
         }
 
         return phi;
+    }
+
+    /// <summary>
+    /// The latitude of an isometric latitude, with Newton's method on the isometric latitude u of the sphere, whose
+    /// hyperbolic tangent is the sine of the latitude: ψ = u - e atanh(e tanh u). For a positive ψ, the function is
+    /// increasing and convex, so the iterations decrease to the solution from any value that is greater.
+    /// </summary>
+    private double GetLatitudeFromIsometricNewton(double psi)
+    {
+        var target = Math.Abs(psi);
+        if (!double.IsFinite(target))
+            return Math.Atan(Math.Sinh(psi));
+
+        var u = target + (Eccentricity * Math.Atanh(Eccentricity));
+        for (var i = 0; i < 200; i++)
+        {
+            var sinPhi = Math.Tanh(u);
+            var value = u - (Eccentricity * Math.Atanh(Eccentricity * sinPhi)) - target;
+            var derivative = (1 - EccentricitySquared) / (1 - (EccentricitySquared * sinPhi * sinPhi));
+            var next = Math.Max(0, u - (value / derivative));
+            if (next >= u)
+                break;
+
+            u = next;
+        }
+
+        return Math.CopySign(Math.Atan(Math.Sinh(u)), psi);
     }
 
     internal (double X, double Y, double Z) ToGeocentric(double lambda, double phi, double height)

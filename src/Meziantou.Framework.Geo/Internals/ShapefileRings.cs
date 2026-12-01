@@ -38,47 +38,61 @@ internal static class ShapefileRings
 
     /// <summary>
     /// Gets the orientation of a ring: negative when it is clockwise, positive when it is counterclockwise, 0 when it is
-    /// flat. It is twice the signed area, adding the terms of the edges in one order then in the other: reversing the ring
+    /// flat. It is twice the signed area, with coordinates relative to the corner of the bounds of the ring so that the
+    /// ones of a small ring do not cancel out, adding the terms of the edges in one order then in the other: reversing the ring
     /// negates each term exactly and swaps the two sums, so it negates the result exactly, and the reader and the writer
     /// agree on the orientation of a ring whatever the magnitude of its coordinates. The signed area alone does not, as the
     /// rounding of its sum depends on the order of its terms.
     /// </summary>
     public static double GetOrientation(IReadOnlyList<GeoPosition> ring)
     {
+        var (originX, originY) = GetOrigin(ring);
         var forward = 0.0;
         for (var i = 0; i < ring.Count; i++)
         {
-            forward += GetTerm(ring, i);
+            forward += GetTerm(ring, i, originX, originY);
         }
 
         var backward = 0.0;
         for (var i = ring.Count - 1; i >= 0; i--)
         {
-            backward += GetTerm(ring, i);
+            backward += GetTerm(ring, i, originX, originY);
         }
 
         return forward + backward;
-
-        static double GetTerm(IReadOnlyList<GeoPosition> ring, int index)
-        {
-            var a = ring[index];
-            var b = ring[(index + 1) % ring.Count];
-            return (a.Longitude * b.Latitude) - (b.Longitude * a.Latitude);
-        }
     }
 
     /// <summary>Gets the signed area of a ring in square degrees: negative when the ring is clockwise.</summary>
     public static double GetSignedArea(IReadOnlyList<GeoPosition> ring)
     {
+        var (originX, originY) = GetOrigin(ring);
         var area = 0.0;
         for (var i = 0; i < ring.Count; i++)
         {
-            var a = ring[i];
-            var b = ring[(i + 1) % ring.Count];
-            area += (a.Longitude * b.Latitude) - (b.Longitude * a.Latitude);
+            area += GetTerm(ring, i, originX, originY);
         }
 
         return area / 2;
+    }
+
+    // The corner of the bounds does not depend on the direction or on the first position of the ring
+    private static (double X, double Y) GetOrigin(IReadOnlyList<GeoPosition> ring)
+    {
+        var (x, y) = (double.PositiveInfinity, double.PositiveInfinity);
+        for (var i = 0; i < ring.Count; i++)
+        {
+            x = Math.Min(x, ring[i].Longitude);
+            y = Math.Min(y, ring[i].Latitude);
+        }
+
+        return (x, y);
+    }
+
+    private static double GetTerm(IReadOnlyList<GeoPosition> ring, int index, double originX, double originY)
+    {
+        var a = ring[index];
+        var b = ring[(index + 1) % ring.Count];
+        return ((a.Longitude - originX) * (b.Latitude - originY)) - ((b.Longitude - originX) * (a.Latitude - originY));
     }
 
     private static List<List<GeoPosition[]>> AssembleByOrientation(RingInfo[] infos)

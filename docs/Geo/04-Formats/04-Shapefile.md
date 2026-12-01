@@ -116,5 +116,9 @@ Shapefile.WriteZip(features, zip, "cities");
 - The fields are the properties of the features. Their names are cut to 10 characters and made unique, as GDAL does.
   The text values are cut to 254 bytes, before a UTF-8 sequence that does not fit whole. A field whose values have different types is written as text.
 - The identifiers are not written: shapefiles have none.
+- The positions are converted to WGS 84 when the
+  [CoordinateReferenceSystem](cref:Meziantou.Framework.Geo.GeoFeatureCollection.CoordinateReferenceSystem) of the features
+  is another one, such as the one of a projected shapefile that was read. The overload that writes to streams does not
+  write a `.prj` file, and writes the coordinates as they are.
 - The overload that writes to streams does not write the `.cpg` file: write `UTF-8` to it yourself, so other programs
   read the attributes with the right encoding.

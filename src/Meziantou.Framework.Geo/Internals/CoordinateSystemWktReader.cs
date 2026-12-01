@@ -42,7 +42,7 @@ internal static class CoordinateSystemWktReader
         var spheroid = datum.GetChild("SPHEROID") ?? datum.GetChild("ELLIPSOID") ?? throw new FormatException($"The datum of '{name}' has no SPHEROID.");
         var semiMajorAxis = spheroid.GetNumber(1) ?? throw new FormatException($"The SPHEROID of '{name}' has no semi-major axis.");
         var inverseFlattening = spheroid.GetNumber(2) ?? throw new FormatException($"The SPHEROID of '{name}' has no inverse flattening.");
-        if (semiMajorAxis <= 0 || (inverseFlattening is not 0 && inverseFlattening <= 1))
+        if (semiMajorAxis <= 0 || !Ellipsoid.IsValidInverseFlattening(inverseFlattening))
             throw new FormatException($"The SPHEROID of '{name}' is not valid: the semi-major axis must be positive, and the inverse flattening 0 or greater than 1.");
 
         var ellipsoid = new Ellipsoid(spheroid.GetString(0) ?? "Unknown", semiMajorAxis, inverseFlattening);

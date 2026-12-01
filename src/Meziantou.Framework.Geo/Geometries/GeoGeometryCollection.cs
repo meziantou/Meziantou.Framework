@@ -11,9 +11,9 @@ public sealed class GeoGeometryCollection : GeoGeometry
     }
 
     /// <summary>Gets the geometries.</summary>
-    public IReadOnlyList<GeoGeometry> Geometries => GeometryArray;
+    public IReadOnlyList<GeoGeometry> Geometries => field ??= Array.AsReadOnly(GeometryArray);
 
-    /// <summary>Gets the array that <see cref="Geometries"/> returns, so that the operations read it without interface calls.</summary>
+    /// <summary>Gets the array that <see cref="Geometries"/> wraps, so that the operations read it without interface calls.</summary>
     internal GeoGeometry[] GeometryArray { get; }
 
     /// <inheritdoc />

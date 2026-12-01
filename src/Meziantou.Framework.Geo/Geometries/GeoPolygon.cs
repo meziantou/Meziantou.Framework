@@ -14,19 +14,17 @@ public sealed class GeoPolygon : GeoGeometry
     {
         ArgumentNullException.ThrowIfNull(rings);
         RingArrays = [.. rings.Select(ring => ToArray(ring, nameof(rings)))];
-        Rings = [.. RingArrays];
     }
 
     private GeoPolygon(GeoPosition[][] rings)
     {
         RingArrays = rings;
-        Rings = [.. rings];
     }
 
     /// <summary>Gets the rings: the exterior ring first, then the holes.</summary>
-    public IReadOnlyList<IReadOnlyList<GeoPosition>> Rings { get; }
+    public IReadOnlyList<IReadOnlyList<GeoPosition>> Rings => field ??= Array.AsReadOnly(Array.ConvertAll(RingArrays, ring => (IReadOnlyList<GeoPosition>)Array.AsReadOnly(ring)));
 
-    /// <summary>Gets the arrays that <see cref="Rings"/> returns, so that the operations read them without interface calls.</summary>
+    /// <summary>Gets the arrays that <see cref="Rings"/> wraps, so that the operations read them without interface calls.</summary>
     internal GeoPosition[][] RingArrays { get; }
 
     /// <summary>Creates a polygon that keeps arrays the caller no longer uses, instead of copies of them.</summary>
@@ -127,23 +125,31 @@ public sealed class GeoPolygon : GeoGeometry
     /// <summary>The signed area of a ring in square degrees (shoelace formula) and its centroid, or a zero area and the mean of its positions when it is flat.</summary>
     internal static (double Area, GeoPosition Centroid) GetAreaAndCentroid(IReadOnlyList<GeoPosition> ring)
     {
+        // The coordinates are relative to the first position: the products of the coordinates of a small ring far from the
+        // origin are nearly equal, and their differences would mostly be rounding errors
+        var origin = ring[0];
         var area = 0.0;
+        var magnitude = 0.0;
         var cx = 0.0;
         var cy = 0.0;
         for (var i = 0; i < ring.Count; i++)
         {
             var a = ring[i];
             var b = ring[(i + 1) % ring.Count];
-            var cross = (a.Longitude * b.Latitude) - (b.Longitude * a.Latitude);
+            var (ax, ay) = (a.Longitude - origin.Longitude, a.Latitude - origin.Latitude);
+            var (bx, by) = (b.Longitude - origin.Longitude, b.Latitude - origin.Latitude);
+            var cross = (ax * by) - (bx * ay);
             area += cross;
-            cx += (a.Longitude + b.Longitude) * cross;
-            cy += (a.Latitude + b.Latitude) * cross;
+            magnitude += Math.Abs(ax * by) + Math.Abs(bx * ay);
+            cx += (ax + bx) * cross;
+            cy += (ay + by) * cross;
         }
 
+        // The ring is flat when its area is not larger than the rounding errors of its terms
         area /= 2;
-        if (Math.Abs(area) < 1e-12)
+        if (Math.Abs(area) <= magnitude * 1e-14)
             return (0, new GeoPosition(ring.Average(position => position.Longitude), ring.Average(position => position.Latitude)));
 
-        return (area, new GeoPosition(cx / (6 * area), cy / (6 * area)));
+        return (area, new GeoPosition(origin.Longitude + (cx / (6 * area)), origin.Latitude + (cy / (6 * area))));
     }
 }

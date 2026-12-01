@@ -20,7 +20,7 @@ public readonly record struct GeoBounds(double West, double South, double East, 
     /// <remarks>It is a method, not a property, so that <see cref="ToString()"/> shows the four sides only.</remarks>
     public bool CrossesAntimeridian() => West > East;
 
-    /// <summary>Gets a value that indicates whether a position is in the box, edges included. The altitude is ignored.</summary>
+    /// <summary>Gets a value that indicates whether a position is in the box, edges included. The altitude is ignored, and the longitudes 180 and -180 are the same meridian.</summary>
     /// <param name="position">The position.</param>
     /// <returns><see langword="true"/> when the position is in the box; otherwise, <see langword="false"/>.</returns>
     public bool Contains(GeoPosition position)
@@ -31,16 +31,19 @@ public readonly record struct GeoBounds(double West, double South, double East, 
         if (CrossesAntimeridian())
             return position.Longitude >= West || position.Longitude <= East;
 
-        return position.Longitude >= West && position.Longitude <= East;
+        return (position.Longitude >= West && position.Longitude <= East) || (Math.Abs(position.Longitude) == 180 && TouchesAntimeridian());
     }
 
-    /// <summary>Gets a value that indicates whether this box and another one have a part in common, edges included.</summary>
+    /// <summary>Gets a value that indicates whether this box and another one have a part in common, edges included. The longitudes 180 and -180 are the same meridian.</summary>
     /// <param name="other">The other box.</param>
     /// <returns><see langword="true"/> when the boxes intersect; otherwise, <see langword="false"/>.</returns>
     public bool Intersects(GeoBounds other)
     {
         if (!(other.South <= North && other.North >= South))
             return false;
+
+        if (TouchesAntimeridian() && other.TouchesAntimeridian())
+            return true;
 
         foreach (var (west, east) in GetLongitudeIntervals())
         {
@@ -93,6 +96,14 @@ public readonly record struct GeoBounds(double West, double South, double East, 
 
         return new GeoBounds(west, south, east, north);
     }
+
+    /// <summary>
+    /// Gets a value that indicates whether the box contains the 180th meridian, whose longitude is both 180 and -180. The
+    /// boxes that go past these longitudes, such as the ones of projected coordinates, are not on the globe.
+    /// </summary>
+    private bool TouchesAntimeridian() => CrossesAntimeridian()
+        ? West <= 180 && East >= -180
+        : West >= -180 && East <= 180 && (West == -180 || East == 180);
 
     private double GetWidth() => CrossesAntimeridian() ? East - West + 360 : East - West;
 

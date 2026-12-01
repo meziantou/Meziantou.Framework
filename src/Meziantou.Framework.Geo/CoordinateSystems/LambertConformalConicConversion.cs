@@ -46,15 +46,15 @@ public sealed class LambertConformalConicConversion : CoordinateConversion
         if (r is 0)
             return (lambda, sign * Math.PI / 2);
 
-        // r = a k0 F exp(-n ψ)
-        var psi = -Math.Log(r / constants.Scale) / constants.N;
+        // r = a k0 F exp(-n ψ), where r and F are negative when the parallels are in the southern hemisphere
+        var psi = -Math.Log(r / Math.Abs(constants.Scale)) / constants.N;
         return (lambda, ellipsoid.GetLatitudeFromIsometric(psi));
     }
 
     private static double GetRadius(Constants constants, Ellipsoid ellipsoid, double phi)
     {
         if (Math.Abs(Math.Abs(phi) - (Math.PI / 2)) < 1e-12)
-            return phi * constants.N > 0 ? 0 : double.PositiveInfinity;
+            return phi * constants.N > 0 ? 0 : Math.CopySign(double.PositiveInfinity, constants.N);
 
         return constants.Scale * Math.Exp(-constants.N * ellipsoid.GetIsometricLatitude(phi));
     }

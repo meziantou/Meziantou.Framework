@@ -70,6 +70,8 @@ public static partial class GeoFuzzTargets
         }
 
         AssertSimplifiedLine(line, tolerance);
+        AssertUnordered(line);
+        AssertGeodesicBounds(line);
 
         var validFirst = first.MakeValid();
         var validSecond = second.MakeValid();
@@ -111,6 +113,13 @@ public static partial class GeoFuzzTargets
         if (projection.Invert(x, y) is { } inverted)
         {
             FuzzAssert.True(double.IsFinite(inverted.Longitude) && Math.Abs(inverted.Longitude) <= 180 && double.IsFinite(inverted.Latitude) && Math.Abs(inverted.Latitude) <= 90, "Invert returns a position outside of the globe");
+
+            // The position is the one of the point; the edges of the map have a margin
+            if (projection is EquirectangularProjection or MercatorProjection or EqualEarthProjection)
+            {
+                var (reprojectedX, reprojectedY) = projection.Project(inverted);
+                FuzzAssert.True(Math.Abs(reprojectedX - x) <= 1e-5 && Math.Abs(reprojectedY - y) <= 1e-5, $"The position {Describe(inverted)} of the point ({Format(x)}, {Format(y)}) projects to ({Format(reprojectedX)}, {Format(reprojectedY)})");
+            }
         }
 
         // The same bytes, as a position on the globe
@@ -197,11 +206,32 @@ public static partial class GeoFuzzTargets
         FuzzAssert.True(boundaries.All(boundary => boundary.Positions[0] == boundary.Positions[^1]), "A boundary line is not closed");
     }
 
+    private static void AssertUnordered(GeoLineString line)
+    {
+        var label = new GeoMultiPoint(line.Positions).LabelPosition;
+        FuzzAssert.Equal(label, new GeoMultiPoint(line.Positions.Reverse()).LabelPosition, "The label of points depends on their order");
+        FuzzAssert.False(line.Positions is Array, "The positions of a line can be modified");
+    }
+
+    private static void AssertGeodesicBounds(GeoLineString line)
+    {
+        // Latitudes past the poles are not on the globe
+        if (line.Positions.Any(position => Math.Abs(position.Latitude) > 90 || Math.Abs(position.Longitude) > 180))
+            return;
+
+        var points = new GeoMultiPoint(line.Positions);
+        FuzzAssert.True(points.GetBounds(GeoEdgeType.Geodesic) is { } bounds && line.Positions.All(position => Math.Abs(position.Latitude) is 90 || bounds.Contains(position)), "The geodesic bounds do not contain the points");
+    }
+
     private static void AssertClip(GeoGeometry geometry, GeoBounds box, bool checkPositions)
     {
         var clipped = geometry.Clip(box);
         if (clipped is null)
+        {
+            // A line with a position in the box has at least this position in common with it
+            FuzzAssert.False(geometry is GeoLineString or GeoMultiLineString && geometry.GetPositions().Any(box.Contains), "Clip drops a position of a line that is in the box");
             return;
+        }
 
         Exercise(clipped);
         FuzzAssert.False(clipped.IsEmpty, "Clip returns an empty geometry instead of null");

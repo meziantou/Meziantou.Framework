@@ -123,7 +123,8 @@ public static class EncodedPolyline
             if (chunk is < 0 or > 63)
                 throw new FormatException($"The character '{c}' at position {index.ToString(CultureInfo.InvariantCulture)} is not valid in an encoded polyline.");
 
-            if (shift > 60)
+            // 64 bits are 12 chunks of 5 bits and one of 4 bits
+            if (shift > 60 || (shift == 60 && (chunk & 0x1F) > 0xF))
                 throw new FormatException($"The value at position {start.ToString(CultureInfo.InvariantCulture)} of the encoded polyline is too large.");
 
             bits |= (ulong)(chunk & 0x1F) << shift;

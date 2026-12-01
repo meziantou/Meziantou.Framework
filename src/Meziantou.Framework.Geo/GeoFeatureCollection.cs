@@ -31,7 +31,7 @@ public sealed class GeoFeatureCollection : Collection<GeoFeature>
     /// Gets or sets the coordinate reference system of the positions, such as the one of the <c>.prj</c> file of a shapefile,
     /// or <see langword="null"/> when it is not known: the positions are then expected to be longitudes and latitudes of WGS 84.
     /// </summary>
-    /// <remarks>The writers do not use it: convert the positions with <see cref="GeoGeometry.Transform(CoordinateReferenceSystem, CoordinateReferenceSystem)"/> before writing them.</remarks>
+    /// <remarks>Only the writer of shapefiles uses it, to write longitudes and latitudes of WGS 84 with its <c>.prj</c> file. For the other writers, convert the positions with <see cref="GeoGeometry.Transform(CoordinateReferenceSystem, CoordinateReferenceSystem)"/> before writing them.</remarks>
     public CoordinateReferenceSystem? CoordinateReferenceSystem { get; set; }
 
     /// <summary>Gets the smallest box that contains the geometries of the features.</summary>

@@ -132,9 +132,12 @@ using (var stream = File.Create("mont-blanc.gpx"))
 - The time of a position is the `time` of its point, in UTC. A waypoint whose position has no time gets its `time`
   property.
 - The writer writes the properties, the columns of [PositionData](cref:Meziantou.Framework.Geo.GeoFeature.PositionData) and the
-  metadata the reader reads. The sensors are written as a `TrackPointExtension` of version 2 and a `power` element. The
+  metadata the reader reads. The sensors are written as a `TrackPointExtension` of version 2 and a Garmin
+  `PowerInWatts` element, a whole number. The
   data of a position wins over the property of the same name. The values the schemas do not allow, such as a negative
   heart rate, the other properties, the identifiers and the measures are dropped.
+- The latitudes must be from -90 to 90 and the longitudes from -180 to 180: another position throws an
+  `ArgumentException`. The longitude 180 is written as -180, as the schema of GPX excludes it.
 - GPX has no polygons: writing a polygon, a collection or a feature without a geometry throws an `ArgumentException`.
 - [GpxWriterOptions](cref:Meziantou.Framework.Geo.GpxWriterOptions) sets the
   [Creator](cref:Meziantou.Framework.Geo.GpxWriterOptions.Creator) of the file and whether it is

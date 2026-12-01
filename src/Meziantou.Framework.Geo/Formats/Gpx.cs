@@ -49,9 +49,9 @@ namespace Meziantou.Framework.Geo;
 /// waypoint whose position has no time is written in UTC when it is a <see cref="DateTimeOffset"/>, a
 /// <see cref="DateTime"/> or a text that is a date, and the <c>number</c> when it is a non-negative integer. The
 /// data of a position wins over the property of a waypoint. The sensors are written as a <c>TrackPointExtension</c> of
-/// version 2 and a <c>power</c> element, and <see cref="GeoFeatureCollection.Properties"/> as the metadata. The values that
+/// version 2 and a Garmin <c>PowerInWatts</c> element (a whole number), and <see cref="GeoFeatureCollection.Properties"/> as the metadata. The values that
 /// the schemas do not allow, such as a negative heart rate, the measures, the other properties and columns, and the
-/// identifiers are not written.
+/// identifiers are not written. The longitude 180 is written as -180, the same meridian, as the schema excludes it.
 /// </para>
 /// </remarks>
 public static class Gpx
@@ -63,6 +63,7 @@ public static class Gpx
     private const string TrackPointExtension2Namespace = "http://www.garmin.com/xmlschemas/TrackPointExtension/v2";
     private const string TrackPointExtensionPrefix = "gpxtpx";
     private const string PowerExtensionNamespace = "http://www.garmin.com/xmlschemas/PowerExtension/v1";
+    private const string PowerExtensionPrefix = "gpxpx";
     private const string Gpx11Namespace = "http://www.topografix.com/GPX/1/1";
 
     // The elements of a TrackPointExtension, in the order of the schema
@@ -108,7 +109,7 @@ public static class Gpx
     /// <param name="features">The features: points and lines.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
     /// <returns>The GPX text.</returns>
-    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, or a position is not finite.</exception>
+    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, or a longitude is not from -180 to 180.</exception>
     public static string Format(GeoFeatureCollection features, GpxWriterOptions? options = null)
     {
         using var stream = new MemoryStream();
@@ -120,12 +121,13 @@ public static class Gpx
     /// <param name="features">The features: points and lines.</param>
     /// <param name="stream">The stream to write to. It is left open.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, or a position is not finite.</exception>
+    /// <exception cref="ArgumentException">A feature has no geometry, or a polygon or a geometry collection, a position is not finite, a latitude is not from -90 to 90, or a longitude is not from -180 to 180.</exception>
     public static void Write(GeoFeatureCollection features, Stream stream, GpxWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(stream);
         GeoValidation.EnsureFinite(features, nameof(features));
+        EnsureInRange(features, nameof(features));
         options ??= new GpxWriterOptions();
 
         // Sort the features before writing anything, so an invalid feature leaves the stream untouched
@@ -185,6 +187,11 @@ public static class Gpx
             writer.WriteAttributeString("xmlns", TrackPointExtensionPrefix, ns: null, TrackPointExtension2Namespace);
         }
 
+        if (features.Any(HasPower))
+        {
+            writer.WriteAttributeString("xmlns", PowerExtensionPrefix, ns: null, PowerExtensionNamespace);
+        }
+
         WriteMetadata(writer, features);
         foreach (var (position, feature, index) in waypoints)
         {
@@ -224,6 +231,18 @@ public static class Gpx
 
         writer.WriteEndElement();
         writer.WriteEndDocument();
+    }
+
+    private static void EnsureInRange(GeoFeatureCollection features, string paramName)
+    {
+        foreach (var feature in features)
+        {
+            foreach (var position in feature.Geometry?.GetPositions() ?? [])
+            {
+                if (Math.Abs(position.Latitude) > 90 || Math.Abs(position.Longitude) > 180)
+                    throw new ArgumentException($"GPX cannot hold the position {position}: its latitude must be from -90 to 90 and its longitude from -180 to 180.", paramName);
+            }
+        }
     }
 
     private static GeoFeatureCollection ReadDocument(XmlReader reader)
@@ -795,13 +814,18 @@ public static class Gpx
 
     private static void WriteExtensions(XmlWriter writer, GeoPositionData data, int index)
     {
-        var power = data.GetNumber(GeoPositionData.Power, index) is >= 0 and var value ? FormatFinite(value) : null;
+        var power = FormatPower(data, index);
         var hasSensors = HasSensors(data, index);
         if (power is null && !hasSensors)
             return;
 
         writer.WriteStartElement("extensions", Gpx11Namespace);
-        WriteElement(writer, "power", power);
+        if (power is not null)
+        {
+            // The schema does not allow elements of the namespace of GPX in the extensions
+            writer.WriteElementString(PowerExtensionPrefix, "PowerInWatts", PowerExtensionNamespace, power);
+        }
+
         if (hasSensors)
         {
             writer.WriteStartElement(TrackPointExtensionPrefix, "TrackPointExtension", TrackPointExtension2Namespace);
@@ -817,6 +841,23 @@ public static class Gpx
         }
 
         writer.WriteEndElement();
+    }
+
+    // An unsigned short in the schema of the extension
+    private static string? FormatPower(GeoPositionData data, int index) => FormatInteger(data.GetNumber(GeoPositionData.Power, index), 0, ushort.MaxValue);
+
+    private static bool HasPower(GeoFeature feature)
+    {
+        if (feature.PositionData is not { } data)
+            return false;
+
+        for (var i = 0; i < data.Count; i++)
+        {
+            if (FormatPower(data, i) is not null)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool HasSensors(GeoFeature feature)
@@ -864,16 +905,42 @@ public static class Gpx
 
     private static string? FormatDegrees(double? value, bool isMaximumIncluded) => value >= 0 && (value < 360 || (isMaximumIncluded && value <= 360)) ? FormatFinite(value) : null;
 
-    private static string? FormatFinite(double? value) => value is { } number && double.IsFinite(number) ? number.ToString("R", CultureInfo.InvariantCulture) : null;
+    private static string? FormatFinite(double? value) => value is { } number && double.IsFinite(number) ? FormatDecimal(number) : null;
+
+    /// <summary>Formats a number as an <c>xsd:decimal</c>, which has no exponent, with the digits that read back as the same number.</summary>
+    private static string FormatDecimal(double value)
+    {
+        var text = value.ToString("R", CultureInfo.InvariantCulture);
+        var exponentIndex = text.IndexOf('E', StringComparison.Ordinal);
+        if (exponentIndex < 0)
+            return text;
+
+        var exponent = int.Parse(text.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var sign = text[0] is '-' ? "-" : "";
+        var mantissa = text.AsSpan(sign.Length, exponentIndex - sign.Length);
+        var pointIndex = mantissa.IndexOf('.');
+        var digits = pointIndex < 0 ? mantissa.ToString() : string.Concat(mantissa[..pointIndex], mantissa[(pointIndex + 1)..]);
+
+        // The number of digits before the decimal point
+        var integerDigits = (pointIndex < 0 ? mantissa.Length : pointIndex) + exponent;
+        if (integerDigits <= 0)
+            return sign + "0." + new string('0', -integerDigits) + digits;
+
+        if (integerDigits >= digits.Length)
+            return sign + digits + new string('0', integerDigits - digits.Length);
+
+        return sign + digits[..integerDigits] + "." + digits[integerDigits..];
+    }
 
     // The attributes and the ele and time elements, which come first in the schema
     private static void WriteCoordinates(XmlWriter writer, GeoPosition position)
     {
-        writer.WriteAttributeString("lat", position.Latitude.ToString("R", CultureInfo.InvariantCulture));
-        writer.WriteAttributeString("lon", position.Longitude.ToString("R", CultureInfo.InvariantCulture));
+        // The longitudes of the schema are less than 180: -180 is the same meridian
+        writer.WriteAttributeString("lat", FormatDecimal(position.Latitude));
+        writer.WriteAttributeString("lon", FormatDecimal(position.Longitude == 180 ? -180 : position.Longitude));
         if (position.Altitude is { } altitude)
         {
-            writer.WriteElementString("ele", Gpx11Namespace, altitude.ToString("R", CultureInfo.InvariantCulture));
+            writer.WriteElementString("ele", Gpx11Namespace, FormatDecimal(altitude));
         }
 
         if (position.Time is { } time)

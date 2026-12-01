@@ -58,7 +58,10 @@ using (var stream = File.OpenRead("trip.kmz"))
   Earth, as lines. A `LinearRing` alone is a line, as Google Earth draws it. The altitudes are kept as they are
   written, whatever their `altitudeMode`.
 - The `when` elements of a `gx:Track` are the [Time](cref:Meziantou.Framework.Geo.GeoPosition.Time) of its positions,
-  in order. A `when` that has no time of day, such as a date alone, gives no time.
+  in order. A `when` that has no time of day, such as a date alone, gives no time. An empty `gx:coord` is a missing
+  position: the line does not have it, and the following positions keep their times.
+- A `gx:coord` always has an altitude. When all the altitudes of a `gx:Track` clamped to the ground are 0, its positions
+  have none.
 - The styles, the time spans and time stamps of the placemarks, the 3D models, the overlays and the network links are
   ignored: nothing is downloaded.
 - A KMZ file is read from its `doc.kml` entry, or else its first `.kml` entry. The other files are ignored.
@@ -73,6 +76,7 @@ using (var stream = File.OpenRead("trip.kmz"))
 - The identifier is written when it is a valid XML identifier: a number, such as the `id` of a GeoJSON feature, is
   not.
 - A geometry with altitudes gets the `absolute` altitude mode; otherwise, Google Earth draws it on the ground.
-- A line whose positions all have a time is a `gx:Track`, and a multi-line of such lines a `gx:MultiTrack`. The times
+- A line whose positions all have a time is a `gx:Track`, and a multi-line of such lines a `gx:MultiTrack`. The
+  positions of a track that have no altitude get 0. The times
   of the other positions, and the measures, are not written.
 - The folders are not written back: the `folder` property is an `ExtendedData` item like the others.

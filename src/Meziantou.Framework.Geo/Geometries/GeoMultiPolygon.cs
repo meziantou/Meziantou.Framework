@@ -11,9 +11,9 @@ public sealed class GeoMultiPolygon : GeoGeometry
     }
 
     /// <summary>Gets the polygons.</summary>
-    public IReadOnlyList<GeoPolygon> Polygons => PolygonArray;
+    public IReadOnlyList<GeoPolygon> Polygons => field ??= Array.AsReadOnly(PolygonArray);
 
-    /// <summary>Gets the array that <see cref="Polygons"/> returns, so that the operations read it without interface calls.</summary>
+    /// <summary>Gets the array that <see cref="Polygons"/> wraps, so that the operations read it without interface calls.</summary>
     internal GeoPolygon[] PolygonArray { get; }
 
     /// <inheritdoc />

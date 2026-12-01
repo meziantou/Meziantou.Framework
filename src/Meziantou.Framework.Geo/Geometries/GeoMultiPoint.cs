@@ -11,9 +11,9 @@ public sealed class GeoMultiPoint : GeoGeometry
     }
 
     /// <summary>Gets the positions of the points.</summary>
-    public IReadOnlyList<GeoPosition> Positions => PositionArray;
+    public IReadOnlyList<GeoPosition> Positions => field ??= Array.AsReadOnly(PositionArray);
 
-    /// <summary>Gets the array that <see cref="Positions"/> returns, so that the operations read it without interface calls.</summary>
+    /// <summary>Gets the array that <see cref="Positions"/> wraps, so that the operations read it without interface calls.</summary>
     internal GeoPosition[] PositionArray { get; }
 
     /// <inheritdoc />

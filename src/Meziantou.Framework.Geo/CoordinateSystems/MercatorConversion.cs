@@ -40,7 +40,14 @@ public sealed class MercatorConversion : CoordinateConversion
         return (((easting - FalseEasting) / radius) + (CentralMeridian * Math.PI / 180), phi);
     }
 
-    private double GetIsometricLatitude(Ellipsoid ellipsoid, double phi) => IsSpherical ? Math.Asinh(Math.Tan(phi)) : ellipsoid.GetIsometricLatitude(phi);
+    private double GetIsometricLatitude(Ellipsoid ellipsoid, double phi)
+    {
+        // The tangent of π/2 is finite, as π/2 is rounded
+        if (Math.Abs(phi) >= Math.PI / 2)
+            return Math.CopySign(double.PositiveInfinity, phi);
+
+        return IsSpherical ? Math.Asinh(Math.Tan(phi)) : ellipsoid.GetIsometricLatitude(phi);
+    }
 
     // a k0, with k0 = cos φ1 / √(1 - e² sin² φ1) for the 2SP
     private double GetRadius(Ellipsoid ellipsoid)

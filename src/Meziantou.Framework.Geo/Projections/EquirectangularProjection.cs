@@ -7,5 +7,11 @@ public sealed class EquirectangularProjection : GeoProjection
     protected override (double X, double Y) ProjectRadians(double lambda, double phi) => (lambda, phi);
 
     /// <inheritdoc />
-    protected override (double Lambda, double Phi)? InvertRadians(double x, double y) => (x, y);
+    protected override (double Lambda, double Phi)? InvertRadians(double x, double y)
+    {
+        if (Math.Abs(x) > Math.PI + 1e-9)
+            return null;
+
+        return (Math.Clamp(x, -Math.PI, Math.PI), y);
+    }
 }

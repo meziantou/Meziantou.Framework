@@ -13,6 +13,18 @@ public sealed class FrameMetadata
     public FrameDuration Duration { get; set; }
 
     /// <summary>
+    /// Gets or sets whether an application that displays the animation is expected to wait for the user (a key press, a click)
+    /// before it displays the next frame. Defaults to <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// This is the user input flag of the Graphic Control Extension of GIF (section 23 of the GIF89a specification): the next
+    /// frame is displayed when the user acts or when <see cref="Duration"/> has elapsed, whichever comes first, and only when
+    /// the user acts if <see cref="Duration"/> is zero. Web browsers ignore it and only use the duration. The GIF decoder
+    /// reads it and <see cref="Formats.GifEncoder"/> writes it back; the other formats have no such flag, and their encoders ignore it.
+    /// </remarks>
+    public bool WaitsForUserInput { get; set; }
+
+    /// <summary>
     /// Gets or sets the cursor hotspot of the frame: the pixel that designates the pointer position, in stored-pixel
     /// coordinates from the top-left corner. Defaults to <see langword="null"/> (the frame is not a cursor image).
     /// </summary>
@@ -52,7 +64,7 @@ public sealed class FrameMetadata
 
     /// <summary>Creates an independent copy of these settings.</summary>
     /// <returns>A new instance with the same values.</returns>
-    public FrameMetadata Clone() => new() { Duration = Duration, _hotspot = _hotspot };
+    public FrameMetadata Clone() => new() { Duration = Duration, WaitsForUserInput = WaitsForUserInput, _hotspot = _hotspot };
 
     /// <summary>
     /// Sets the hotspot without validating it against the frame: the caller guarantees that it is inside the storage the frame

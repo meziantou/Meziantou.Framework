@@ -4,11 +4,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>The fields of a Graphic Control Extension.</summary>
 /// <param name="DisposalMethod">The raw disposal method (0-7; 4-7 are undefined).</param>
+/// <param name="WaitsForUserInput">Whether the next image is displayed on user input, or after the delay when there is one.</param>
 /// <param name="HasTransparency">Whether <paramref name="TransparentIndex"/> is transparent.</param>
 /// <param name="DelayHundredths">The raw delay field, in hundredths of a second.</param>
 /// <param name="TransparentIndex">The transparent color index.</param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct GifGraphicControl(int DisposalMethod, bool HasTransparency, ushort DelayHundredths, byte TransparentIndex)
+internal readonly record struct GifGraphicControl(int DisposalMethod, bool WaitsForUserInput, bool HasTransparency, ushort DelayHundredths, byte TransparentIndex)
 {
     public const int DisposeNotSpecified = 0;
     public const int DisposeDoNotDispose = 1;

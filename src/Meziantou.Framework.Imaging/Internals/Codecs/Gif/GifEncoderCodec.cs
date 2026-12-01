@@ -292,6 +292,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         private int _row;
         private bool _headerWritten;
         private ushort _delay;
+        private bool _userInput;
         private int _transparentIndex;
         private int _colorTableEntries;
         private bool _lossy;
@@ -299,12 +300,14 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         // The image being written: the frame of the operation, or (OptimizeFrames) the previous frame, from the canvases
         private Rectangle _image;
         private ushort _imageDelay;
+        private bool _imageUserInput;
         private int _imageDisposal;
         private bool _keepUnchanged;
         private bool _keptUnchanged;
         private bool _imageTransparent;
         private AnimationFramePlan _plan;
         private ushort _pendingDelay;
+        private bool _pendingUserInput;
         private bool _pendingTransparent;
         private bool _frameTransparent;
         private bool _hasPending;
@@ -402,6 +405,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
                 throw new InvalidOperationException("A still GIF has a single frame.");
 
             _delay = AnimationTiming.ToGifDelay(frame.Metadata.Duration, _encoder.DurationRounding);
+            _userInput = frame.Metadata.WaitsForUserInput;
             _frame = frame;
             _row = 0;
             _step = _headerWritten ? GetFirstFrameStep() : Step.Header;
@@ -416,7 +420,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
             if (_hasPending)
             {
                 // The last frame, written from the canvases; its disposal is that of a full-canvas frame
-                StartCanvasImage(_delta!.LastRegion, _pendingDelay, DisposeRestoreBackground, _pendingTransparent);
+                StartCanvasImage(_delta!.LastRegion, _pendingDelay, _pendingUserInput, DisposeRestoreBackground, _pendingTransparent);
                 return;
             }
 
@@ -472,7 +476,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
                         return false;
                     }
 
-                    StartCanvasImage(_plan.PreviousRegion, _pendingDelay, _plan.PreviousDisposal switch
+                    StartCanvasImage(_plan.PreviousRegion, _pendingDelay, _pendingUserInput, _plan.PreviousDisposal switch
                     {
                         AnimationDisposal.None => DisposeNone,
                         AnimationDisposal.ClearToTransparent => DisposeRestoreBackground,
@@ -550,6 +554,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
                         return false;
 
                     _pendingDelay = _delay;
+                    _pendingUserInput = _userInput;
                     _pendingTransparent = _frameTransparent;
                     _hasPending = true;
                     _frame = null;
@@ -653,6 +658,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
             {
                 _image = new Rectangle(0, 0, _width, _height);
                 _imageDelay = _delay;
+                _imageUserInput = _userInput;
                 _imageDisposal = _animated ? DisposeRestoreBackground : 0;
                 _imageTransparent = false;
                 _keepUnchanged = false;
@@ -668,10 +674,11 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         }
 
         /// <summary>Starts the image of the previous frame, written from the canvases, and its passes.</summary>
-        private void StartCanvasImage(Rectangle region, ushort delay, int disposal, bool transparent)
+        private void StartCanvasImage(Rectangle region, ushort delay, bool userInput, int disposal, bool transparent)
         {
             _image = region;
             _imageDelay = delay;
+            _imageUserInput = userInput;
             _imageDisposal = disposal;
             _imageTransparent = transparent;
             _keepUnchanged = true;
@@ -836,16 +843,16 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         private void WriteImageHeader(ImageOutputBuffer output)
         {
             var hasTransparency = _transparentIndex >= 0;
-            if (_animated || hasTransparency || _imageDelay != 0)
+            if (_animated || hasTransparency || _imageDelay != 0 || _imageUserInput)
             {
                 // Graphic Control Extension: the disposal of the frame (2 for full-canvas animation frames: cleared to
-                // transparent before the next frame; not specified for a still image); the transparent flag and index; the
-                // delay in hundredths
+                // transparent before the next frame; not specified for a still image); the user input flag; the transparent
+                // flag and index; the delay in hundredths
                 Span<byte> control = stackalloc byte[8];
                 control[0] = ExtensionIntroducer;
                 control[1] = GraphicControlLabel;
                 control[2] = 4;
-                control[3] = (byte)((_imageDisposal << 2) | (hasTransparency ? 1 : 0));
+                control[3] = (byte)((_imageDisposal << 2) | (_imageUserInput ? 2 : 0) | (hasTransparency ? 1 : 0));
                 BinaryPrimitives.WriteUInt16LittleEndian(control[4..], _imageDelay);
                 control[6] = hasTransparency ? (byte)_transparentIndex : (byte)0;
                 control[7] = 0;

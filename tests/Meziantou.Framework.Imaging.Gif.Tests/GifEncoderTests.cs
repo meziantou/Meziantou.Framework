@@ -583,6 +583,69 @@ public sealed class GifEncoderTests
         Assert.Equal(0, EncodedFieldInspector.Inspect("gif", stream.ToArray()).LoopValue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheUserInputFlagIsWrittenInTheGraphicControlExtension(bool optimizeFrames)
+    {
+        using var image = CreateAnimation(PixelFormat.Rgb24, 4, 3, frameCount: 4, colorsPerFrame: 3, seed: 5);
+        var plain = Encode(image, new GifEncoder { OptimizeFrames = optimizeFrames });
+        image.Frames[0].Metadata.WaitsForUserInput = true;
+        image.Frames[3].Metadata.WaitsForUserInput = true;
+        bool[] expected = [true, false, false, true];
+        foreach (var handling in Enum.GetValues<MetadataHandling>())
+        {
+            // The flag is the timing of the frame, like its duration: it is not optional metadata
+            var gif = Encode(image, new GifEncoder { OptimizeFrames = optimizeFrames, MetadataHandling = handling });
+            Assert.Equal(expected, GetPackedFields(gif).Select(packed => (packed & 0b10) != 0));
+            using var decoded = Image.Load(gif);
+            Assert.Equal(expected, decoded.Frames.Select(frame => frame.Metadata.WaitsForUserInput));
+            Assert.Equal(image.Frames.Select(frame => frame.Metadata.Duration), decoded.Frames.Select(frame => frame.Metadata.Duration));
+        }
+
+        // Without the flag, the file is the one of an image that never had it
+        image.Frames[0].Metadata.WaitsForUserInput = false;
+        image.Frames[3].Metadata.WaitsForUserInput = false;
+        Assert.Equal(plain, Encode(image, new GifEncoder { OptimizeFrames = optimizeFrames }));
+        Assert.All(GetPackedFields(plain), packed => Assert.Equal(0, packed & 0b10));
+
+        static List<byte> GetPackedFields(byte[] gif)
+        {
+            var result = new List<byte>();
+            byte[] introducer = [0x21, 0xF9, 4];
+            for (var i = gif.AsSpan().IndexOf(introducer); i >= 0;)
+            {
+                result.Add(gif[i + 3]);
+                var next = gif.AsSpan(i + 8).IndexOf(introducer);
+                i = next < 0 ? -1 : i + 8 + next;
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void AStillImageKeepsTheUserInputFlagAndTheOtherFormatsIgnoreIt()
+    {
+        using var image = new Image<Rgb24>(1, 1, new Rgb24(255, 0, 0));
+        Assert.DoesNotContain("GCE", ReferenceGif.Parse(Encode(image, new GifEncoder())).Blocks);
+        image.Frames[0].Metadata.WaitsForUserInput = true;
+        using (var decoded = Image.Load(Encode(image, new GifEncoder())))
+        {
+            Assert.True(decoded.Frames[0].Metadata.WaitsForUserInput);
+        }
+
+        // Web browsers show the frames of a GIF file at their durations whatever the flag: the same animation in another
+        // format is the one that is displayed
+        using var animation = CreateAnimation(PixelFormat.Rgb24, 2, 2, frameCount: 2, colorsPerFrame: 2, seed: 5);
+        animation.Frames[0].Metadata.WaitsForUserInput = true;
+        using var stream = new MemoryStream();
+        animation.Save(stream, new WebPEncoder());
+        using var webp = Image.Load(stream.ToArray());
+        Assert.Equal([false, false], webp.Frames.Select(frame => frame.Metadata.WaitsForUserInput));
+        Assert.Equal(animation.Frames.Select(frame => frame.Metadata.Duration), webp.Frames.Select(frame => frame.Metadata.Duration));
+    }
+
     [Fact]
     public void CommentsAnIccProfileAndAnXmpPacketAreTheOnlyMetadataAndFollowThePolicy()
     {

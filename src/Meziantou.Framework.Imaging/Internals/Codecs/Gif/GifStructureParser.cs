@@ -407,7 +407,7 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
                 if (data.Length != 4)
                     throw Invalid("The GIF Graphic Control Extension must have a 4-byte block.");
 
-                _pendingControl = new GifGraphicControl((data[0] >> 2) & 0x07, (data[0] & 0x01) != 0, BinaryPrimitives.ReadUInt16LittleEndian(data[1..]), data[3]);
+                _pendingControl = new GifGraphicControl((data[0] >> 2) & 0x07, (data[0] & 0x02) != 0, (data[0] & 0x01) != 0, BinaryPrimitives.ReadUInt16LittleEndian(data[1..]), data[3]);
                 break;
 
             case BlockKind.Comment:

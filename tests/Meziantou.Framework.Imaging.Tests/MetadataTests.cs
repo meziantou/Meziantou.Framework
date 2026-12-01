@@ -412,6 +412,13 @@ public sealed class MetadataTests
         frameClone.Duration = FrameDuration.Zero;
         Assert.Equal(new FrameDuration(1, 3), frame.Duration);
 
+        Assert.False(frame.WaitsForUserInput);
+        frame.WaitsForUserInput = true;
+        var inputClone = frame.Clone();
+        Assert.True(inputClone.WaitsForUserInput);
+        inputClone.WaitsForUserInput = false;
+        Assert.True(frame.WaitsForUserInput);
+
         Assert.Null(frame.Hotspot); // a frame is not a cursor image by default
         frame.Hotspot = new Point(3, 4);
         var cursorClone = frame.Clone();

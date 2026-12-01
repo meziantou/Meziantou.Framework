@@ -1098,10 +1098,17 @@ internal static class TdsResponseSerializer
         var offset = 0;
         while (offset < payload.Length)
         {
-            // End each chunk on a TDS packet boundary so no chunk is ever continued in the next packet.
+            // End each chunk on a TDS packet boundary so no chunk is ever continued in the next packet. When the length
+            // of the chunk is the end of a packet, the chunk is a single byte: SqlClient copies the characters of a
+            // chunk without reading the packet header in front of them, but it does read the header for a single byte.
             var positionInPacket = (int)(writer.BaseStream.Position % payloadSizePerPacket);
             var remainingInPacket = payloadSizePerPacket - positionInPacket - sizeof(int);
-            var count = remainingInPacket > 0 ? remainingInPacket : remainingInPacket + payloadSizePerPacket;
+            var count = remainingInPacket switch
+            {
+                > 0 => remainingInPacket,
+                0 => 1,
+                < 0 => remainingInPacket + payloadSizePerPacket,
+            };
             count = Math.Min(count, payload.Length - offset);
 
             writer.Write(count);

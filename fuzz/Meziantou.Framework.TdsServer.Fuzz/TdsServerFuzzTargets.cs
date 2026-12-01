@@ -1325,6 +1325,10 @@ public static partial class TdsServerFuzzTargets
 
         yield return Seed("all-columns", [4, 2, 7, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 3, .. filler, 7, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 3, .. filler]);
         yield return Seed("long-text", [0, 0, 1, 10, 0x8A, 2, 1, 0x85, 0, 0, 0, 0, 0, 0, 0, (byte)'a', (byte)'b', (byte)'c', (byte)'d', (byte)'e', 1, 0x10, 0, 0, 0, 0, 0, 0, 0, (byte)'x']);
+
+        // Four binary columns of 405 bytes in total, so that the length of the first chunk of the text is the end of a 512-byte packet
+        byte[] padding = [.. Enumerable.Repeat<byte[]>([1, 127, 0, 0, 0, 0, 0, 0, 0, .. filler[..127]], 3).SelectMany(value => value), 1, 24, 0, 0, 0, 0, 0, 0, 0, .. filler[..24]];
+        yield return Seed("long-text-chunk-length-ends-packet", [0, 0, 4, 11, 11, 11, 11, 10, 1, .. padding, 1, 0x85, 0, 0, 0, 0, 0, 0, 0, (byte)'a', (byte)'b', (byte)'c', (byte)'d', (byte)'e']);
         yield return Seed("long-binary", [6, 0, 0, 11, 1, 1, 0x83, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
         yield return Seed("decimal-overflow", [3, 0, 0, 7, 2, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 28]);
         yield return Seed("decimal-scales", [3, 0, 0, 0x87, 3, 1, 0x39, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0]);

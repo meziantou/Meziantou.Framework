@@ -11,6 +11,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Xml;
 using Meziantou.Framework.Tds.Handler;
 using Meziantou.Framework.Tds.Hosting;
+using Meziantou.Framework.Tds.Protocol;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
@@ -511,6 +512,191 @@ public sealed class TdsServerProtocolTests
         var rows = await ReadResultSetAsync(resultSet, (reader, _) => (reader.IsDBNull(0) ? null : reader.GetString(0)) + "|" + reader.GetString(1));
 
         Assert.Equal(["abc|" + longValue, "|def"], rows);
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(1000)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [InlineData(8000)]
+    public void ResponseSerializer_PartiallyLengthPrefixedChunks_AreReadableBySqlClient(int packetSize)
+    {
+        // SqlClient copies the characters of a chunk from its buffer without reading the header of the packets: a chunk
+        // must not span two packets, nor start a packet, unless it is a single byte. The size of the first column moves
+        // the chunks of the second one to every position of a packet.
+        var payloadSizePerPacket = packetSize - 8;
+        var expected = CreateLongText(5000);
+        for (var paddingLength = 0; paddingLength < Math.Min(payloadSizePerPacket, 8000); paddingLength++)
+        {
+            var result = CreatePaddedLongTextResult(paddingLength, expected);
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket).AsSpan();
+
+            var position = LongTextOffset + paddingLength;
+            Assert.Equal(expected.Length * 2, (int)BinaryPrimitives.ReadInt64LittleEndian(response[position..]));
+            position += sizeof(long);
+
+            var actual = new List<byte>();
+            while (BinaryPrimitives.ReadInt32LittleEndian(response[position..]) is var chunkLength and not 0)
+            {
+                position += sizeof(int);
+                var positionInPacket = position % payloadSizePerPacket;
+                Assert.True(positionInPacket + chunkLength <= payloadSizePerPacket, $"The padding {paddingLength} makes a chunk span two packets");
+                Assert.True(positionInPacket != 0 || chunkLength == 1, $"The padding {paddingLength} makes a chunk of {chunkLength} bytes start a packet");
+                actual.AddRange(response.Slice(position, chunkLength));
+                position += chunkLength;
+            }
+
+            Assert.Equal(expected, Encoding.Unicode.GetString([.. actual]));
+        }
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(1000)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The command text is the length of the padding.")]
+    public async Task SqlClient_ResultSet_LongValue_FirstChunkNearTheEndOfAPacket(int packetSize)
+    {
+        var expected = CreateLongText(12_000);
+        var options = new TdsServerOptions { PacketSize = packetSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(CreatePaddedLongTextResult(int.Parse(context.CommandText!, CultureInfo.InvariantCulture), expected)));
+
+        await server.StartAsync();
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+
+        // With this padding, the length of the first chunk is the end of the first packet
+        var alignedPaddingLength = packetSize - 8 - LongTextOffset - sizeof(long) - sizeof(int);
+        for (var paddingLength = alignedPaddingLength - 14; paddingLength <= alignedPaddingLength + 14; paddingLength++)
+        {
+            foreach (var behavior in (CommandBehavior[])[CommandBehavior.Default, CommandBehavior.SequentialAccess])
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = paddingLength.ToString(CultureInfo.InvariantCulture);
+
+                using (var reader = command.ExecuteReader(behavior))
+                {
+                    Assert.True(reader.Read());
+                    Assert.Equal(expected, reader.GetString(1));
+                }
+
+                await using (var reader = await command.ExecuteReaderAsync(behavior))
+                {
+                    Assert.True(await reader.ReadAsync());
+                    Assert.Equal(expected, reader.GetString(1));
+                }
+
+                // The text reader reads the value by pieces
+                await using (var reader = await command.ExecuteReaderAsync(behavior))
+                {
+                    Assert.True(await reader.ReadAsync());
+                    using var textReader = reader.GetTextReader(1);
+                    Assert.Equal(expected, await textReader.ReadToEndAsync());
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(512)]
+    [InlineData(513)]
+    [InlineData(1000)]
+    [InlineData(2048)]
+    [InlineData(4096)]
+    [InlineData(8000)]
+    [InlineData(32767)]
+    [InlineData(65535)]
+    public async Task SqlClient_ResultSet_LongValues_AnyPacketSize(int packetSize)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32));
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.NVarChar));
+        resultSet.Columns.Add(new TdsColumn("Bin", TdsColumnType.Binary));
+        for (var i = 0; i < 300; i++)
+        {
+            resultSet.Rows.Add([i, CreateLongText(i * 37), new byte[i * 30]]);
+        }
+
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+
+        var options = new TdsServerOptions { PacketSize = packetSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+
+        await server.StartAsync();
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+
+        using (var reader = command.ExecuteReader())
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                Assert.True(reader.Read());
+                AssertRow(reader, i);
+            }
+
+            Assert.False(reader.Read());
+        }
+
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                Assert.True(await reader.ReadAsync());
+                AssertRow(reader, i);
+            }
+
+            Assert.False(await reader.ReadAsync());
+        }
+
+        static void AssertRow(SqlDataReader reader, int i)
+        {
+            Assert.Equal(i, reader.GetInt32(0));
+            Assert.Equal(CreateLongText(i * 37), reader.GetString(1));
+            Assert.HasCount(i * 30, (byte[])reader.GetValue(2));
+        }
+    }
+
+    /// <summary>The position of the second column in the result of <see cref="CreatePaddedLongTextResult"/> when the padding is empty.</summary>
+    private const int LongTextOffset = 3 /* COLMETADATA token and column count */ + 16 /* "Pad" */ + 23 /* "Long" */ + 1 /* ROW token */ + 2 /* length of "Pad" */;
+
+    private static TdsQueryResult CreatePaddedLongTextResult(int paddingLength, string text)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Pad", TdsColumnType.Binary));
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.NVarChar));
+        resultSet.Rows.Add([new byte[paddingLength], text]);
+
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+        return result;
+    }
+
+    private static string CreateLongText(int length)
+    {
+        return string.Create(length, state: 0, (span, _) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                span[i] = (char)('a' + (i % 26));
+            }
+        });
     }
 
     [Fact]

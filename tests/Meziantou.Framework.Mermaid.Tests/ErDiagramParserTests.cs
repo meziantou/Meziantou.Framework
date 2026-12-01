@@ -140,6 +140,30 @@ public sealed class ErDiagramParserTests
         Assert.Equal((SceneColor)"#ffffff", result.Find("one")!.Style?.Fill);
     }
 
+    [Theory]
+    [InlineData("PK,", "`PK,`")]
+    [InlineData("pk,FK", "`pk,FK`")]
+    [InlineData("UK.id", "`UK.id`")]
+    [InlineData("FK-id", "`FK-id`")]
+    [InlineData("PK\u00E9", "`PK\u00E9`")]
+    [InlineData("a\u2003b", "`a\u2003b`")]
+    [InlineData("PKey", "PKey")]
+    [InlineData("pk_id", "pk_id")]
+    [InlineData("FK1", "FK1")]
+    public void WriteAttributeWord(string word, string expected)
+    {
+        var diagram = new ErDiagram();
+        var entity = diagram.AddEntity("A");
+        entity.AddAttribute("int", "id");
+        entity.AddAttribute(word, word);
+
+        var text = MermaidWriter.Write(diagram);
+        Assert.Contains($"        {expected} {expected}\n", text, StringComparison.Ordinal);
+
+        var attributes = ((ErEntity)((ErDiagram)MermaidDocument.Parse(text).Content).Find("A")!).Attributes;
+        Assert.Equal([("int", "id", ErAttributeKeys.None), (word, word, ErAttributeKeys.None)], attributes.Select(attribute => (attribute.Type, attribute.Name, attribute.Keys)));
+    }
+
     [Fact]
     public void WriteRejectsWhatMermaidCannotExpress()
     {

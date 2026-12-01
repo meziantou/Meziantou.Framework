@@ -3245,6 +3245,18 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(isValid ? "NotAllowedError" : "TypeError", Run(document, $"go(navigator.credentials.get(request('{protocol}', {data})))"));
     }
 
+    [Theory]
+    [InlineData("""{ "respo\uD800nse_mode": 1, "response_mode": "dc_api.jwt" }""", true)]
+    [InlineData("""{ "response_mode": "\uD800" }""", false)]
+    [InlineData("""{ "respo\uD800ode": "d" }""", false)]
+    public void DigitalCredential_LoneSurrogatesInTheData(string data, bool isValid)
+    {
+        var payload = System.Buffers.Text.Base64Url.EncodeToString(Encoding.UTF8.GetBytes(data));
+        Assert.Equal(isValid, DigitalCredentialRequestValidation.IsValid("openid4vp-v1-unsigned", data));
+        Assert.Equal(isValid, DigitalCredentialRequestValidation.IsValid("openid4vp-v1-signed", $$"""{ "request": "eyJ9.{{payload}}.AA" }"""));
+        Assert.Equal(isValid, DigitalCredentialRequestValidation.IsValid("openid4vp-v1-multisigned", $$"""{ "payload": "{{payload}}" }"""));
+    }
+
     [Fact]
     public void DigitalCredential_Create_IsAnIssuance()
     {

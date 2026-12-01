@@ -380,6 +380,16 @@ public sealed class ReportingTests : IDisposable
     }
 
     [Fact]
+    public void Endpoints_ReportToHeader_LoneSurrogates()
+    {
+        // JSON.parse() accepts the escapes of lone surrogates, in the names of the members and in the strings
+        var endpoints = ReportingEndpoint.Process(
+            [new("Report-To", """{ "en\uD800points": 1, "group": "g", "endpoints": [{ "u\uDC00rl": 1, "url": "/r" }] }, { "group": "\uD800", "endpoints": [{ "url": "/\uD800" }] }""")],
+            Url("https://example.com/page"))!;
+        Assert.Equal(["g https://example.com/r", "\uFFFD https://example.com/%EF%BF%BD"], endpoints.Select(endpoint => endpoint.Name + " " + endpoint.Url.Serialize()));
+    }
+
+    [Fact]
     public void ReportTo_ObserverReceivesTheCspViolationReport()
     {
         var document = Load("""

@@ -716,6 +716,16 @@ public sealed class MediaSourceTests : IDisposable
         Assert.Equal([[1, 2]], ClearKey.ParseResponse([0xEF, 0xBB, 0xBF, .. "{\"kids\":[\"AQI\"],\"x\":\""u8, 0xFF, .. "\"}"u8])!.ReleasedKeyIds);
     }
 
+    [Fact]
+    public void EncryptedMedia_ClearKeyJson_LoneSurrogates()
+    {
+        Assert.Equal([[1, 2]], ClearKey.ExtractKeyIds("keyids", """{"ki\uD800ds":[],"kids":["AQI"]}"""u8));
+        Assert.Null(ClearKey.ExtractKeyIds("keyids", """{"kids":["\uD800"]}"""u8));
+        Assert.Equal([[1, 2]], ClearKey.ParseResponse("""{"k\uD800eys":[],"kids":["AQI"]}"""u8)!.ReleasedKeyIds);
+        Assert.Null(ClearKey.ParseResponse("""{"keys":[{"kty":"\uD800","kid":"AQI","k":"AAAAAAAAAAAAAAAAAAAAAA"}]}"""u8));
+        Assert.Null(ClearKey.ParseResponse("""{"keys":[],"type":"\uD800"}"""u8));
+    }
+
     private sealed class BackendWithoutMediaSource : MediaBackend
     {
         public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => MediaTypeSupport.Probably;

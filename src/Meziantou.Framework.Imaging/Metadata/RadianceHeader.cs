@@ -63,7 +63,7 @@ public sealed class RadianceHeader : IEquatable<RadianceHeader>
 
     /// <summary>
     /// Gets the CIE (x, y) chromaticities of the red, green and blue primaries and of the white point of the <c>PRIMARIES</c>
-    /// variable, or <see langword="null"/> without it (the standard primaries of Radiance).
+    /// variable, or <see langword="null"/> without it (the pixels are then labeled with the primaries of BT.709).
     /// </summary>
     public IReadOnlyList<double>? Primaries { get; }
 

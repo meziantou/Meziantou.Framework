@@ -1042,7 +1042,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   layout; FLOAT and UINT channels are rejected with the header (32-bit components need a 64-bit block decoder path), and
   LJ2K too (irreversible colors and OpenJPH's type 4 NLT table, not bit-exact).
   `MetadataWritePlan` treats OpenEXR as linear light only (`FormatCapabilities.LinearOnly`): an sRGB label is metadata
-  the format cannot store.
+  the format cannot store. Chromaticities without a CICP code point are labeled with a profile of `LinearColorProfile`,
+  gray for a luminance image (RGB when color pixels are requested): its description holds the values, and the encoder
+  stores them again (`MetadataWritePlan.Chromaticities`) when the profile is, byte for byte, the one they give. An encoder
+  that gets gray floating-point pixels as color ones gets the RGB profile of the same chromaticities.
 - **Radiance HDR** (`Internals/Codecs/Radiance`). Written from the Radiance file format documentation ("Picture File
   Format") and "Real Pixels" (Graphics Gems II). The structure parser reads the header lines (every byte charged to
   `MaxMetadataBytes` as it arrives, so a line without line feed reaches the limit), the resolution string and the
@@ -1054,7 +1057,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`RadianceFormat.FromColor`, a scaling by a power of two), so a decoded image encodes back to the same bytes (the
   SharpFuzz target checks it). Header variables are metadata: one that cannot be read is skipped, never an error.
   XYZE is identified and rejected by a load, since converting XYZ to RGB would be an implicit color conversion.
-  `MetadataWritePlan` treats it as linear light only, like OpenEXR.
+  `MetadataWritePlan` treats it as linear light only, like OpenEXR, with the same profiles of `LinearColorProfile`. A file
+  without `PRIMARIES` is labeled linear sRGB, not with the standard primaries of the format, which only its own tools use:
+  FFmpeg and OpenImageIO write sRGB primaries without the variable, and OpenImageIO, ImageMagick and Apple ImageIO read
+  them so. Explicit standard primaries (`ra_xyze -r` writes them) are a profile.
 - **PSD** (`Internals/Codecs/Psd`). Written from the Adobe Photoshop File Formats Specification. Only the composite image (the image data section, written with "Maximize Compatibility") is decoded; the layer
   section is skipped, and a version info resource (1057) without real merged data is `UnsupportedImageFeatureException`
   (`No composite image`) from a load. `PsdStructureParser` walks the header, the color mode data (the color table of an

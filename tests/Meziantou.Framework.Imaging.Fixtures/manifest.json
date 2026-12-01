@@ -65174,7 +65174,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65206,7 +65206,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65273,7 +65273,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildFfmpeg)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check, encoder)",
+          "ffmpeg 9.1 (cross-check, encoder)",
           ".NET 11.0"
         ],
         "commands": [
@@ -65297,7 +65297,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65364,7 +65364,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildFfmpeg)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check, encoder)",
+          "ffmpeg 9.1 (cross-check, encoder)",
           ".NET 11.0"
         ],
         "commands": [
@@ -65388,7 +65388,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65455,7 +65455,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65487,7 +65487,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65554,7 +65554,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65587,7 +65587,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65654,7 +65654,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65693,7 +65693,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65760,7 +65760,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65794,7 +65794,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65861,7 +65861,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65893,7 +65893,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -65960,7 +65960,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -65992,7 +65992,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66059,7 +66059,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66092,7 +66092,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66159,7 +66159,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66191,7 +66191,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66258,7 +66258,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildEncodings)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66290,7 +66290,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66357,7 +66357,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66389,7 +66389,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66456,7 +66456,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66488,7 +66488,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66555,7 +66555,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66587,7 +66587,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66654,7 +66654,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66686,7 +66686,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66753,7 +66753,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66785,7 +66785,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66852,7 +66852,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66884,7 +66884,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -66951,7 +66951,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -66983,7 +66983,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67050,7 +67050,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67082,7 +67082,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67149,7 +67149,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67181,7 +67181,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67248,7 +67248,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildOrientations)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67280,7 +67280,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67347,7 +67347,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67380,7 +67380,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67452,7 +67452,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67485,7 +67485,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67537,6 +67537,111 @@
       }
     },
     {
+      "id": "hdr/primaries-dci-p3",
+      "kind": "valid",
+      "format": "hdr",
+      "input": {
+        "path": "hdr/primaries-dci-p3.hdr",
+        "sha256": "817f87341ac0098f55128061442e7bc333a66038536438c006112e260294a76b",
+        "role": "encoded"
+      },
+      "provenance": {
+        "origin": "generated",
+        "license": "CC0-1.0",
+        "author": "Meziantou.Framework.Imaging contributors",
+        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
+        "tools": [
+          "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
+          "ffmpeg 9.1 (cross-check)",
+          ".NET 11.0"
+        ],
+        "parameters": {
+          "width": 9,
+          "height": 8
+        }
+      },
+      "features": [
+        "hdr.encoding=new-rle",
+        "hdr.primaries",
+        "hdr.scanOrder=-Y+X"
+      ],
+      "reference": {
+        "method": "hand-computed",
+        "description": "The PRIMARIES 0.680 0.320 0.265 0.690 0.150 0.060 0.314 0.351. A pixel of mantissas m and exponent e is (m + 0.5) × 2^(e - 136), 0 for the exponent 0 (\"Real Pixels\", the reference routines of Radiance), with an alpha of 1, in the standard orientation.",
+        "crossChecks": [
+          {
+            "decoder": "ReferenceRadiance (test harness: an independent reader of the Radiance file format documentation)",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "The reader gives back the RGBE pattern the file was assembled from, byte for byte."
+          },
+          {
+            "decoder": "Radiance 6.1a+5b2a2154 (pvalue, the reference implementation)",
+            "command": "pvalue -h -H -df {input}",
+            "result": "exact",
+            "maxAbsoluteError": 0,
+            "meanAbsoluteError": 0.0,
+            "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
+          },
+          {
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
+            "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
+            "result": "differs",
+            "excludedFromTolerance": true,
+            "notes": "FFmpeg reads a mantissa m as the bottom of its interval, m × 2^(e - 136), where Radiance reads its middle: every sample is the reference minus half a unit of its exponent (0 for the exponent 0), bit for bit."
+          }
+        ]
+      },
+      "expected": {
+        "width": 9,
+        "height": 8,
+        "pixelFormat": "RgbaFloat",
+        "colorModel": "Rgb",
+        "bitsPerComponent": 32,
+        "orientation": 1,
+        "iccProfile": "none",
+        "cicp": {
+          "colorPrimaries": 11,
+          "transferCharacteristics": 8,
+          "matrixCoefficients": 0,
+          "fullRange": true
+        },
+        "animation": null,
+        "resolution": null,
+        "profiles": {
+          "icc": null,
+          "exif": null,
+          "xmp": null
+        },
+        "text": [],
+        "frameCount": 1,
+        "frames": [
+          {
+            "duration": "0/1",
+            "buffers": [
+              {
+                "path": "hdr/primaries-dci-p3.frame-0.rgbaf32le.raw",
+                "sha256": "6b6122279c74814beb905d8dcd9ce8018e86370d1655caefb5c4e8c9d036e084",
+                "layout": "rgbaf32le",
+                "width": 9,
+                "height": 8,
+                "rowBytes": 144,
+                "byteLength": 1152,
+                "alpha": "straight",
+                "rowOrder": "top-down",
+                "compression": "none"
+              }
+            ]
+          }
+        ],
+        "poster": null
+      },
+      "comparison": {
+        "mode": "exact"
+      }
+    },
+    {
       "id": "hdr/primaries-display-p3",
       "kind": "valid",
       "format": "hdr",
@@ -67552,7 +67657,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67585,7 +67690,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,
@@ -67642,106 +67747,6 @@
       }
     },
     {
-      "id": "hdr/primaries-standard",
-      "kind": "valid",
-      "format": "hdr",
-      "input": {
-        "path": "hdr/primaries-standard.hdr",
-        "sha256": "6f7d3fa5f8d7e7fc762458b2e37d2c92b971cd39f8568aedd91fb52522c3d34f",
-        "role": "encoded"
-      },
-      "provenance": {
-        "origin": "generated",
-        "license": "CC0-1.0",
-        "author": "Meziantou.Framework.Imaging contributors",
-        "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
-        "tools": [
-          "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
-          ".NET 11.0"
-        ],
-        "parameters": {
-          "width": 9,
-          "height": 8
-        }
-      },
-      "features": [
-        "hdr.encoding=new-rle",
-        "hdr.primaries",
-        "hdr.scanOrder=-Y+X"
-      ],
-      "reference": {
-        "method": "hand-computed",
-        "description": "The PRIMARIES 0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333. A pixel of mantissas m and exponent e is (m + 0.5) × 2^(e - 136), 0 for the exponent 0 (\"Real Pixels\", the reference routines of Radiance), with an alpha of 1, in the standard orientation.",
-        "crossChecks": [
-          {
-            "decoder": "ReferenceRadiance (test harness: an independent reader of the Radiance file format documentation)",
-            "result": "exact",
-            "maxAbsoluteError": 0,
-            "meanAbsoluteError": 0.0,
-            "notes": "The reader gives back the RGBE pattern the file was assembled from, byte for byte."
-          },
-          {
-            "decoder": "Radiance 6.1a+5b2a2154 (pvalue, the reference implementation)",
-            "command": "pvalue -h -H -df {input}",
-            "result": "exact",
-            "maxAbsoluteError": 0,
-            "meanAbsoluteError": 0.0,
-            "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
-          },
-          {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
-            "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
-            "result": "differs",
-            "excludedFromTolerance": true,
-            "notes": "FFmpeg reads a mantissa m as the bottom of its interval, m × 2^(e - 136), where Radiance reads its middle: every sample is the reference minus half a unit of its exponent (0 for the exponent 0), bit for bit."
-          }
-        ]
-      },
-      "expected": {
-        "width": 9,
-        "height": 8,
-        "pixelFormat": "RgbaFloat",
-        "colorModel": "Rgb",
-        "bitsPerComponent": 32,
-        "orientation": 1,
-        "iccProfile": "none",
-        "transferFunction": "linear",
-        "animation": null,
-        "resolution": null,
-        "profiles": {
-          "icc": null,
-          "exif": null,
-          "xmp": null
-        },
-        "text": [],
-        "frameCount": 1,
-        "frames": [
-          {
-            "duration": "0/1",
-            "buffers": [
-              {
-                "path": "hdr/primaries-standard.frame-0.rgbaf32le.raw",
-                "sha256": "6b6122279c74814beb905d8dcd9ce8018e86370d1655caefb5c4e8c9d036e084",
-                "layout": "rgbaf32le",
-                "width": 9,
-                "height": 8,
-                "rowBytes": 144,
-                "byteLength": 1152,
-                "alpha": "straight",
-                "rowOrder": "top-down",
-                "compression": "none"
-              }
-            ]
-          }
-        ],
-        "poster": null
-      },
-      "comparison": {
-        "mode": "exact"
-      }
-    },
-    {
       "id": "hdr/signature-rgbe",
       "kind": "valid",
       "format": "hdr",
@@ -67757,7 +67762,7 @@
         "generator": "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs (BuildHeaders)",
         "tools": [
           "Radiance 6.1a+5b2a2154 (pvalue, cross-check)",
-          "ffmpeg 9.0.2 (cross-check)",
+          "ffmpeg 9.1 (cross-check)",
           ".NET 11.0"
         ],
         "parameters": {
@@ -67789,7 +67794,7 @@
             "notes": "pvalue gives the colors in the order of the scanlines of the file; reordered to the standard orientation, they are the reference, bit for bit."
           },
           {
-            "decoder": "ffmpeg 9.0.2 (libavcodec hdr decoder)",
+            "decoder": "ffmpeg 9.1 (libavcodec hdr decoder)",
             "command": "ffmpeg -hide_banner -nostdin -loglevel error -y -noautorotate -i {input} -fps_mode passthrough -sws_flags bilinear+accurate_rnd+full_chroma_int+bitexact -f rawvideo -pix_fmt gbrpf32le -",
             "result": "differs",
             "excludedFromTolerance": true,

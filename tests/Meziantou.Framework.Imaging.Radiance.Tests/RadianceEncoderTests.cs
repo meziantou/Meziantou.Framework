@@ -191,6 +191,51 @@ public sealed class RadianceEncoderTests
         Assert.Equal(image.Metadata.Cicp, decoded.Metadata.Cicp);
     }
 
+    [Theory]
+    [InlineData("0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333", " 0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3330 0.3330")]
+    [InlineData("0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3333 0.3333", " 0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3333 0.3333")]
+    [InlineData("0.7347 0.2653 0 1 1e-5 -0.077 0.32168 0.33767", " 0.7347 0.2653 0.0000 1.0000 1E-05 -0.0770 0.32168 0.33767")]
+    public void TheProfileOfExplicitPrimariesIsWrittenAsThem(string primaries, string expected)
+    {
+        var builder = RadianceFileBuilder.Create(1, 1, [128, 64, 32, 128], RadianceScanlineEncoding.Flat);
+        builder.HeaderLines.Add("PRIMARIES=" + primaries);
+        using var image = Image.Load(builder.Build());
+        Assert.NotNull(image.Metadata.IccProfile);
+        var data = Save(image, new RadianceEncoder());
+        Assert.Equal(expected, ReferenceRadiance.Read(data).GetVariable("PRIMARIES"));
+        using var decoded = Image.Load(data);
+        Assert.Equal(image.Metadata.IccProfile.Data, decoded.Metadata.IccProfile?.Data);
+
+        // OpenEXR describes the same color space the same way
+        using var exr = Image.Load(Save(image, new OpenExrEncoder()));
+        Assert.Equal(image.Metadata.IccProfile.Data, exr.Metadata.IccProfile?.Data);
+        Assert.Equal(expected, ReferenceRadiance.Read(Save(exr, new RadianceEncoder())).GetVariable("PRIMARIES"));
+
+        // A format without color profile cannot store it, and another profile cannot be stored
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new DdsEncoder { TextureFormat = DdsTextureFormat.R32G32B32A32Float }));
+        image.Metadata.IccProfile = IccProfile.Srgb;
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new RadianceEncoder()));
+    }
+
+    [Fact]
+    public void TheProfileOfAGrayOpenExrImageIsWrittenAsPrimaries()
+    {
+        using var gray = new Image<GrayFloat>(1, 1);
+        gray.Frames[0][0, 0] = new GrayFloat(0.5f);
+        gray.Metadata.Cicp = new CicpColorDescription(9, 8, 0, fullRange: true);
+        var exr = Save(gray, new OpenExrEncoder());
+        float[] chromaticities = [0.670f, 0.330f, 0.210f, 0.710f, 0.140f, 0.080f, 0.333f, 0.333f];
+        var position = exr.AsSpan().IndexOf(BitConverter.GetBytes(0.708f));
+        for (var i = 0; i < chromaticities.Length; i++)
+        {
+            BitConverter.TryWriteBytes(exr.AsSpan(position + (4 * i)), chromaticities[i]);
+        }
+
+        using var image = Image.Load(exr);
+        Assert.Equal(PixelFormat.GrayFloat, image.PixelFormat);
+        Assert.Equal(" 0.6700 0.3300 0.2100 0.7100 0.1400 0.0800 0.3330 0.3330", ReferenceRadiance.Read(Save(image, new RadianceEncoder())).GetVariable("PRIMARIES"));
+    }
+
     [Fact]
     public void TheRadianceHeaderIsIgnored()
     {

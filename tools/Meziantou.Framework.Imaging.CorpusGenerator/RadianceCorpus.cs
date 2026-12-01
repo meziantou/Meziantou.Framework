@@ -47,7 +47,7 @@ internal static class RadianceCorpus
     public const string ScriptPath = "tools/Meziantou.Framework.Imaging.CorpusGenerator/RadianceCorpus.cs";
 
     // The FFmpeg version of the committed fixtures: another version may write other RGBE bytes
-    private const string PinnedFfmpeg = "9.0.2";
+    private const string PinnedFfmpeg = "9.1";
 
     // The Radiance version of the tools of the pinned meziantou/prebuilt release
     private const string PinnedRadiance = "6.1a+5b2a2154";
@@ -253,9 +253,9 @@ internal static class RadianceCorpus
 
         foreach (var (name, primaries, cicp) in new[]
         {
-            ("primaries-standard", "0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333", (int?)null),
-            ("primaries-bt709", "0.6400 0.3300 0.3000 0.6000 0.1500 0.0600 0.3127 0.3290", null),
+            ("primaries-bt709", "0.6400 0.3300 0.3000 0.6000 0.1500 0.0600 0.3127 0.3290", (int?)null),
             ("primaries-bt2020", "0.708 0.292 0.170 0.797 0.131 0.046 0.3127 0.3290", 9),
+            ("primaries-dci-p3", "0.680 0.320 0.265 0.690 0.150 0.060 0.314 0.351", 11),
             ("primaries-display-p3", "0.680 0.320 0.265 0.690 0.150 0.060 0.3127 0.3290", 12),
         })
         {

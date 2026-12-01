@@ -70,15 +70,19 @@ pixels is always flat.
 
 ## Pitfalls
 
-- Radiance HDR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with an
-  ICC profile follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default. A CICP description with linear transfer
+- Radiance HDR samples are linear light. An image labeled sRGB, which is the label of integer pixel formats, or with
+  another ICC profile than the one the library makes for the primaries of a file follows [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects it by default. A CICP description with linear transfer
   characteristics and BT.709, BT.2020, DCI-P3 or Display P3 primaries is written as `PRIMARIES`.
 - Negative colors, infinities and samples that are not numbers cannot be stored, and are rejected before anything is
   written: clamp the colors first. A resampling filter such as Lanczos can make small negative colors.
 - XYZE files (CIE XYZ samples) are rejected by a load with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): converting them to RGB is
   a color conversion, which the library never makes implicitly. Convert them with `ra_xyze -r` first.
-- The standard primaries of Radiance are read as those of BT.709 (sRGB), as other readers do: they differ by 0.01 in
-  the x of green and by their white point. Other primaries label the image with a CICP description or an ICC profile.
+- A file without `PRIMARIES` is read with the primaries of BT.709 (sRGB), as other readers do. The format defines
+  standard primaries for such a file, which differ from them by 0.01 in the x of green and by their white point, but most
+  writers store sRGB primaries. Other explicit primaries, the standard ones included, label the image with a CICP
+  description or an ICC profile, which the Radiance HDR and OpenEXR encoders store as the values of the source file.
+  Convert the image with [ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile) before saving
+  it to a format that stores neither.
 - The encoder writes no exposure: [RadianceHeader](cref:Meziantou.Framework.Imaging.Metadata.RadianceHeader) is ignored when saving, so the pixels written are
   the values of the image.
 - A truncated file is rejected: there is no lenient decoding for Radiance HDR.

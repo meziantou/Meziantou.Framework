@@ -1,5 +1,6 @@
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -8,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// load must agree (the same size, the same rejections), a sequential reader must give the pixels of the load, and the
 /// decoded pixels, which are always colors RGBE can store, must encode without error to a file that the decoder reads
 /// back and the encoder writes again byte for byte (a decoded mantissa is the middle of its interval, which the encoder
-/// truncates back into it).
+/// truncates back into it). The color description of the file (linear sRGB, a CICP description or the profile of its
+/// primaries) must be stored by a strict save, of Radiance HDR and of OpenEXR, and read back as the same description.
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
@@ -57,19 +59,35 @@ public static partial class ImagingFuzzTargets
 
             foreach (var compression in Enum.GetValues<RadianceCompression>())
             {
-                // A picture with other primaries is labeled with an ICC profile, which the format cannot store: the round trip is
-                // about the pixels
-                var encoder = new RadianceEncoder { Compression = compression, MetadataHandling = MetadataHandling.Strip };
+                var encoder = new RadianceEncoder { Compression = compression };
                 var first = Save(image, encoder);
                 using var decoded = Image.Load<RgbaFloat>(first);
                 FuzzAssert.Equal(image.Size, decoded.Size, "The size of the encoded image");
+                CheckColorDescription(image.Metadata, decoded.Metadata);
                 var second = Save(decoded, encoder);
                 FuzzAssert.True(first.AsSpan().SequenceEqual(second), "A decoded image does not encode to the same bytes again");
             }
+
+            using var pixel = new Image<RgbaFloat>(1, 1);
+            pixel.Metadata.TransferFunction = image.Metadata.TransferFunction;
+            pixel.Metadata.Cicp = image.Metadata.Cicp;
+            pixel.Metadata.IccProfile = image.Metadata.IccProfile;
+            using var exr = Image.Load(Save(pixel, new OpenExrEncoder()));
+            CheckColorDescription(image.Metadata, exr.Metadata);
         }
         finally
         {
             image?.Dispose();
+        }
+
+        static void CheckColorDescription(ImageMetadata expected, ImageMetadata actual)
+        {
+            FuzzAssert.Equal(expected.Cicp, actual.Cicp, "The CICP description");
+            FuzzAssert.True(Equals(expected.IccProfile?.Data, actual.IccProfile?.Data), "The ICC profile differs");
+            if (expected.IccProfile is null)
+            {
+                FuzzAssert.Equal(expected.TransferFunction, actual.TransferFunction, "The transfer function");
+            }
         }
     }
 
@@ -124,5 +142,12 @@ public static partial class ImagingFuzzTargets
             stream.CopyTo(buffer);
             yield return new FuzzSeed(name["Seeds/radiance/".Length..^".hdr".Length], buffer.ToArray());
         }
+
+        // The standard primaries, the line "ra_xyze -r" writes for them, and primaries whose values are not short decimals
+        yield return new FuzzSeed("primaries-standard", CreatePrimaries("0.640 0.330 0.290 0.600 0.150 0.060 0.333 0.333"));
+        yield return new FuzzSeed("primaries-ra-xyze", CreatePrimaries("0.6400 0.3300 0.2900 0.6000 0.1500 0.0600 0.3333 0.3333"));
+        yield return new FuzzSeed("primaries-ap0", CreatePrimaries("7.347e-1 .2653 0 1 0.0001 -0.077 0.321681234567 0.33767"));
+
+        static byte[] CreatePrimaries(string primaries) => [.. Encoding.ASCII.GetBytes($"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nPRIMARIES={primaries}\n\n-Y 1 +X 1\n"), 128, 64, 32, 129];
     }
 }

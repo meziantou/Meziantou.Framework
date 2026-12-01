@@ -42,7 +42,7 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
 
     /// <summary>Initializes a new instance of the <see cref="RelativeDate"/> struct with the specified date and time provider.</summary>
     /// <param name="dateTime">The date and time. Must have <see cref="DateTimeKind.Local"/> or <see cref="DateTimeKind.Utc"/>.</param>
-    /// <param name="timeProvider">The time provider to use for calculating the relative time. If <see langword="null"/>, <see cref="TimeProvider.System"/> is used. A <see cref="DateTimeKind.Local"/> <paramref name="dateTime"/> is interpreted in this provider's <see cref="TimeProvider.LocalTimeZone"/>.</param>
+    /// <param name="timeProvider">The time provider to use for calculating the relative time. If <see langword="null"/>, <see cref="TimeProvider.System"/> is used. A <see cref="DateTimeKind.Local"/> <paramref name="dateTime"/> is interpreted in this provider's <see cref="TimeProvider.LocalTimeZone"/>. A time skipped by a forward transition is read with the UTC offset in effect just before it.</param>
     /// <exception cref="ArgumentException"><paramref name="dateTime"/> has <see cref="DateTimeKind.Unspecified"/>.</exception>
     public RelativeDate(DateTime dateTime, TimeProvider? timeProvider)
     {
@@ -57,11 +57,29 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
             // ConvertTimeToUtc rejects a Local kind unless the zone is TimeZoneInfo.Local
             var unspecified = DateTime.SpecifyKind(dateTime, DateTimeKind.Unspecified);
 
-            // ConvertTimeToUtc throws on a time skipped by a forward DST transition, where DateTime.ToUniversalTime returns the standard-time reading
+            // ConvertTimeToUtc throws on a time skipped by a forward transition
             if (timeZone.IsInvalidTime(unspecified))
-                return DateTime.SpecifyKind(unspecified - timeZone.BaseUtcOffset, DateTimeKind.Utc);
+                return DateTime.SpecifyKind(unspecified - GetUtcOffsetBeforeGap(unspecified, timeZone), DateTimeKind.Utc);
+
+            // A local DateTime remembers which occurrence of a repeated time it is, but only ToUniversalTime reads it, and only for the system time zone
+            if (timeZone.Equals(TimeZoneInfo.Local))
+                return dateTime.ToUniversalTime();
 
             return TimeZoneInfo.ConvertTimeToUtc(unspecified, timeZone);
+        }
+
+        // The zone's base offset is the current one, and GetUtcOffset can return it for a skipped time of the past.
+        // The offset of the last valid time before the gap is the one that applied at that date.
+        static TimeSpan GetUtcOffsetBeforeGap(DateTime skippedTime, TimeZoneInfo timeZone)
+        {
+            var time = skippedTime;
+            do
+            {
+                time = time.AddMinutes(-30);
+            }
+            while (timeZone.IsInvalidTime(time));
+
+            return timeZone.GetUtcOffset(time);
         }
     }
 

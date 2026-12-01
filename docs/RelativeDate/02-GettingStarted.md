@@ -62,6 +62,9 @@ Assert.Throws<ArgumentException>(() => _ = RelativeDate.Get(unspecified, timePro
 - A `DateTimeOffset` is an instant, whatever its offset.
 - A `DateTime` must have the `Utc` or the `Local` kind. A local `DateTime` is read in the local time zone of the time
   provider (`TimeZoneInfo.Local` with the system time provider).
+  - A local time that a clock change repeats keeps its occurrence when the time zone is the system one: the value
+    `ToLocalTime` returns gives the instant it was made from. In another time zone, it is read in standard time.
+  - A local time that a clock change skips is read with the UTC offset in effect just before the change.
 - A `DateTime` with the `Unspecified` kind throws an `ArgumentException`. Dates read from a database or parsed from
   text often have this kind: call `DateTime.SpecifyKind` with the kind they really have before you pass them.
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Enumeration;
+using Meziantou.Framework.Globbing;
 
 namespace Meziantou.Framework.DependencyScanning.Internals;
 
@@ -19,6 +20,12 @@ internal sealed class ScannerFileEnumerator<T> : FileSystemEnumerator<FileToScan
     private readonly ScannerOptions _options;
     private readonly FileSystemEntryPredicate _shouldScan;
     private readonly FileSystemEntryPredicate _shouldRecurse;
+    private readonly Action<string, GitIgnoreDirectory?>? _onSubdirectory;
+
+    // The rules of the parent of each directory that is waiting to be enumerated, when the git-ignored files are excluded
+    private readonly Dictionary<string, GitIgnoreDirectory?>? _pendingDirectories;
+    private string? _currentDirectory;
+    private GitIgnoreDirectory? _currentRules;
     private string? _realRootDirectory;
 
     [SuppressMessage("Usage", "MA0099:Use Explicit enum value instead of 0", Justification = "FileAttributes doesn't have a named value for 0")]
@@ -34,12 +41,30 @@ internal sealed class ScannerFileEnumerator<T> : FileSystemEnumerator<FileToScan
     }
 
     public ScannerFileEnumerator(string directory, ScannerOptions options)
+        : this(directory, options, options.ExcludeGitIgnoredFiles ? GitIgnoreRules.GetRootDirectory(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory))) : null)
+    {
+    }
+
+    private ScannerFileEnumerator(string directory, ScannerOptions options, GitIgnoreDirectory? rules)
         : base(directory, GetEnumerationOptions(options))
     {
         _rootDirectory = Path.GetFullPath(directory);
         _options = options;
         _shouldScan = options.ShouldScanFilePredicate ?? TruePredicate;
         _shouldRecurse = options.ShouldRecursePredicate ?? TruePredicate;
+        if (options.ExcludeGitIgnoredFiles)
+        {
+            _pendingDirectories = new Dictionary<string, GitIgnoreDirectory?>(StringComparer.Ordinal);
+            _currentRules = rules;
+        }
+    }
+
+    /// <summary>Enumerates one directory of a scan, giving the subdirectories to recurse into to <paramref name="onSubdirectory"/> instead of enumerating them.</summary>
+    public ScannerFileEnumerator(string directory, string rootDirectory, ScannerOptions options, GitIgnoreDirectory? rules, Action<string, GitIgnoreDirectory?> onSubdirectory)
+        : this(directory, options, rules)
+    {
+        _rootDirectory = rootDirectory;
+        _onSubdirectory = onSubdirectory;
     }
 
     protected override FileToScan<T> TransformEntry(ref FileSystemEntry entry)
@@ -56,17 +81,23 @@ internal sealed class ScannerFileEnumerator<T> : FileSystemEnumerator<FileToScan
         if (!_shouldScan(ref entry))
             return false;
 
+        // When the directories are enumerated separately, the root of the entry is not the root of the scan
+        var rootDirectory = _onSubdirectory is null ? entry.RootDirectory : _rootDirectory;
         var scanners = new T();
         for (var i = 0; i < _options.EnabledScanners.Length; i++)
         {
             bool shouldScan;
             try
             {
-                shouldScan = _options.EnabledScanners[i].ShouldScanFile(new CandidateFileContext(entry.RootDirectory, entry.Directory, entry.FileName));
+                shouldScan = _options.EnabledScanners[i].ShouldScanFile(new CandidateFileContext(rootDirectory, entry.Directory, entry.FileName));
             }
             catch (Exception ex)
             {
-                _options.OnFileScanFailed?.Invoke(entry.ToFullPath(), ex);
+                if (!IsGitIgnored(ref entry, PathItemType.File))
+                {
+                    _options.OnFileScanFailed?.Invoke(entry.ToFullPath(), ex);
+                }
+
                 return false;
             }
 
@@ -77,6 +108,10 @@ internal sealed class ScannerFileEnumerator<T> : FileSystemEnumerator<FileToScan
         }
 
         if (scanners.IsEmpty)
+            return false;
+
+        // Most files have no scanner, so the rules are evaluated last
+        if (IsGitIgnored(ref entry, PathItemType.File))
             return false;
 
         if (IsReparsePoint(ref entry) && !IsLinkTargetInRootDirectory(entry.ToFullPath()))
@@ -91,7 +126,56 @@ internal sealed class ScannerFileEnumerator<T> : FileSystemEnumerator<FileToScan
         if (IsReparsePoint(ref entry))
             return false;
 
-        return _shouldRecurse(ref entry);
+        if (!_shouldRecurse(ref entry))
+            return false;
+
+        if (IsGitIgnored(ref entry, PathItemType.Directory))
+            return false;
+
+        if (_onSubdirectory is null && _pendingDirectories is null)
+            return true;
+
+        var path = entry.ToFullPath();
+        var rules = _currentRules;
+        if (_onSubdirectory is null)
+        {
+            _pendingDirectories![path] = rules;
+            return true;
+        }
+
+        // A name that Windows normalizes, such as one that ends with a dot, can only be enumerated from its parent
+        if (OperatingSystem.IsWindows() && !string.Equals(Path.GetFullPath(path), path, StringComparison.Ordinal))
+        {
+            _pendingDirectories?[path] = rules;
+            return true;
+        }
+
+        _onSubdirectory(path, rules);
+        return false;
+    }
+
+    private bool IsGitIgnored(ref FileSystemEntry entry, PathItemType itemType)
+    {
+        if (_pendingDirectories is null)
+            return false;
+
+        // git never lists its own directory, or the file that replaces it in a worktree
+        if (entry.FileName is ".git")
+            return true;
+
+        // The entries of a directory are enumerated together
+        if (_currentDirectory is null || !entry.Directory.SequenceEqual(_currentDirectory))
+        {
+            _currentDirectory = entry.Directory.ToString();
+
+            // The first directory is not pending: its rules are known
+            if (_pendingDirectories.Remove(_currentDirectory, out var parentRules))
+            {
+                _currentRules = GitIgnoreRules.GetSubdirectory(_currentDirectory, parentRules);
+            }
+        }
+
+        return _currentRules?.IsIgnored(entry.FileName, itemType) is true;
     }
 
     private static bool IsReparsePoint(ref FileSystemEntry entry) => entry.Attributes.HasFlag(FileAttributes.ReparsePoint);

@@ -41,6 +41,7 @@ public static class GlobbingFuzzTargets
     [
         new("glob-parse-match", ParseAndMatch) { Seeds = GetParseAndMatchSeeds, Dictionary = Tokens },
         new("glob-gitignore", GitIgnore) { Seeds = GetGitIgnoreSeeds, Dictionary = Tokens },
+        new("glob-gitignore-directory", GitIgnoreDirectories) { Seeds = GetGitIgnoreDirectorySeeds, Dictionary = Tokens },
         new("glob-collection", Collection) { Seeds = GetCollectionSeeds, Dictionary = Tokens },
     ];
 
@@ -323,6 +324,57 @@ public static class GlobbingFuzzTargets
         }
     }
 
+    // Walking the directories of a path and evaluating the whole path must agree. The input is the .gitignore file of the
+    // root, a 0 byte, the .gitignore file of the "src" directory, a 0 byte, then the paths.
+    private static void GitIgnoreDirectories(ReadOnlySpan<byte> data)
+    {
+        var rootContent = FuzzInput.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
+        var nestedContent = FuzzInput.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
+        var paths = ReadPaths(data);
+        if (FuzzText.Decode(rootContent).Split('\n').Concat(FuzzText.Decode(nestedContent).Split('\n')).Any(line => CountWildcards(line) > MaxWildcards))
+            return;
+
+        var rootDirectory = Directory.CreateTempSubdirectory("mfw-globbing-fuzz-");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(rootDirectory.FullName, ".gitignore"), rootContent);
+            rootDirectory.CreateSubdirectory("src");
+            File.WriteAllBytes(Path.Combine(rootDirectory.FullName, "src", ".gitignore"), nestedContent);
+
+            var matcher = new GitIgnoreMatcher(rootDirectory.FullName);
+            foreach (var path in paths)
+            {
+                var isDirectory = path.EndsWith('/', StringComparison.Ordinal);
+                var itemPath = isDirectory ? path[..^1] : path;
+                if (!IsSimpleRelativePath(itemPath))
+                    continue;
+
+                var itemType = isDirectory ? PathItemType.Directory : PathItemType.File;
+                var segments = itemPath.Split('/');
+                var directory = matcher.GetDirectory([]);
+                var isIgnored = false;
+                for (var i = 0; i < segments.Length - 1 && !isIgnored; i++)
+                {
+                    isIgnored = directory.IsIgnored(segments[i], PathItemType.Directory);
+                    directory = directory.GetSubdirectory(segments[i]);
+                }
+
+                if (!isIgnored)
+                {
+                    isIgnored = directory.IsIgnored(segments[^1], itemType);
+                    var fromPath = matcher.GetDirectory(string.Join('/', segments[..^1]));
+                    FuzzAssert.Equal(isIgnored, fromPath.IsIgnored(segments[^1], itemType), $"The directory of {FuzzAssert.Format(path)} and the directory reached from the root disagree");
+                }
+
+                FuzzAssert.Equal(matcher.IsIgnored(itemPath.AsSpan(), itemType), isIgnored, $"Walking the directories changes whether {FuzzAssert.Format(path)} is ignored");
+            }
+        }
+        finally
+        {
+            rootDirectory.Delete(recursive: true);
+        }
+    }
+
     private static void CheckGitIgnoreLoaders(GlobCollection globs, string content, ReadOnlySpan<byte> contentBytes)
     {
         AssertSameGlobs(globs, GlobCollection.LoadGitIgnoreAsync(new StringReader(content)).GetAwaiter().GetResult(), "Loading the content from a TextReader");
@@ -531,6 +583,15 @@ public static class GlobbingFuzzTargets
         {
             var text = new StringBuilder().AppendJoin('\n', cases.Skip(start).Take(3)).Append('\0').AppendJoin('\n', files.Skip(start % files.Length).Take(MaxPaths)).ToString();
             yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"collection-msbuild-{start:D3}"), [msbuildFlags, (byte)(start % 8)], text);
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetGitIgnoreDirectorySeeds()
+    {
+        foreach (var (root, nested) in ((string, string)[])[("", ""), ("*.log\nlogs/\n/bin\n", "!important.log\n/local.txt\n*.tmp\n"), ("src/*\n!src/App/\n", "App/bin/\n"), ("/src/\n", "!*\n"), ("**/generated\n!/docs/**\n", "!generated/\n[Dd]ebug/\n")])
+        {
+            var text = root + '\0' + nested + '\0' + "a.log\nsrc/important.log\nsrc/local.txt\nsrc/App/bin/a.dll\nsrc/App/local.txt\nlogs/\nsrc/generated/Debug/\ndocs/generated";
+            yield return FuzzSeed.FromText(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"gitignore-directory-{root.Length:D2}-{nested.Length:D2}"), text);
         }
     }
 

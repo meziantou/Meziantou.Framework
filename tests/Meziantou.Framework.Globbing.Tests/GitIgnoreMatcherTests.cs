@@ -115,6 +115,62 @@ public sealed class GitIgnoreMatcherTests
     }
 
     [Fact]
+    public void DocumentationExample_GetDirectory()
+    {
+        #region GitIgnoreDirectory_Usage
+        using var rootDirectory = TemporaryDirectory.Create();
+        rootDirectory.CreateTextFile(".gitignore", "*.log\nbin/\n");
+        rootDirectory.CreateTextFile("src/.gitignore", "!important.log\n");
+
+        var root = new GitIgnoreMatcher(rootDirectory.FullPath).GetDirectory("");
+        Assert.True(root.IsIgnored("bin", PathItemType.Directory));
+        Assert.False(root.IsIgnored("src", PathItemType.Directory));
+        Assert.True(root.IsIgnored("important.log", PathItemType.File));
+
+        // The rules of a subdirectory are the ones of its parent, and the ones of its .gitignore file
+        var src = root.GetSubdirectory("src");
+        Assert.True(src.IsIgnored("trace.log", PathItemType.File));
+        Assert.False(src.IsIgnored("important.log", PathItemType.File));
+        #endregion
+    }
+
+    [Fact]
+    public void GetDirectory_WalkFollowsGitPrecedence()
+    {
+        using var rootDirectory = TemporaryDirectory.Create();
+        var globalExcludesFile = CreateTree(rootDirectory);
+        var matcher = new GitIgnoreMatcher(rootDirectory.FullPath, new GitIgnoreMatcherOptions { GlobalExcludesFile = globalExcludesFile });
+
+        var files = new List<string>();
+        Walk(matcher.GetDirectory([]), rootDirectory.FullPath, "");
+        Assert.Equal(ExpectedFiles, files.Order(StringComparer.Ordinal));
+
+        // The directories above are considered as not ignored, and a trailing separator is ignored
+        Assert.False(matcher.GetDirectory("build").IsIgnored("out.dll", PathItemType.File));
+        Assert.True(matcher.GetDirectory("src/App/").IsIgnored("bin", PathItemType.Directory));
+        Assert.True(matcher.GetDirectory(Path.Combine("src", "App")).IsIgnored("bin", PathItemType.Directory));
+
+        void Walk(GitIgnoreDirectory directory, string path, string relativePath)
+        {
+            foreach (var file in Directory.GetFiles(path).Select(file => Path.GetFileName(file)))
+            {
+                if (!directory.IsIgnored(file, PathItemType.File))
+                {
+                    files.Add(relativePath + file);
+                }
+            }
+
+            foreach (var name in Directory.GetDirectories(path).Select(subdirectory => Path.GetFileName(subdirectory)))
+            {
+                if (name is not ".git" && !directory.IsIgnored(name, PathItemType.Directory))
+                {
+                    Walk(directory.GetSubdirectory(name), Path.Combine(path, name), relativePath + name + "/");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Options_DisableTheRepositoryExcludeFile()
     {
         using var rootDirectory = TemporaryDirectory.Create();

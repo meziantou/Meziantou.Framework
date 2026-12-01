@@ -315,6 +315,29 @@ public sealed class FunctionalTests
         Assert.True(dependency.GetProperty("isUpdatable").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListExcludeGitIgnoredFiles(bool exclude)
+    {
+        await using var tempDir = TemporaryDirectory.Create();
+        Directory.CreateDirectory(tempDir.GetFullPath(".git"));
+        await File.WriteAllTextAsync(tempDir.CreateEmptyFile(".gitignore"), "generated/\n", XunitCancellationToken);
+        foreach (var name in (string[])["src", "generated"])
+        {
+            await File.WriteAllTextAsync(tempDir.CreateEmptyFile(name + "/package.json"), $$"""{ "dependencies": { "{{name}}": "1.0.0" } }""", XunitCancellationToken);
+        }
+
+        var console = new ConsoleHelper(_testOutputHelper);
+        string[] args = ["list", "--directory", tempDir.FullPath, "--format", "json"];
+        var result = await Program.MainImpl(exclude ? [.. args, "--exclude-git-ignored-files"] : args, console.ConfigureConsole);
+        Assert.Equal(0, result);
+
+        using var json = JsonDocument.Parse(console.Output);
+        var names = json.RootElement.EnumerateArray().Select(dependency => dependency.GetProperty("name").GetString()).ToArray();
+        Assert.Equal(exclude ? ["src"] : ["generated", "src"], names);
+    }
+
     [Fact]
     public async Task DefaultGlobScansDotDirectories()
     {

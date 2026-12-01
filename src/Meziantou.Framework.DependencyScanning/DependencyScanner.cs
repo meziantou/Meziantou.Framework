@@ -68,7 +68,7 @@ public abstract class DependencyScanner
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>A collection of all discovered dependencies.</returns>
     /// <exception cref="DirectoryNotFoundException">The directory does not exist. The exception is reported through the returned task.</exception>
-    /// <exception cref="NotSupportedException"><see cref="ScannerOptions.FileSystem"/> is a custom file system, and a file or directory predicate is set. The exception is reported through the returned task.</exception>
+    /// <exception cref="NotSupportedException"><see cref="ScannerOptions.FileSystem"/> is a custom file system, and a file or directory predicate, or <see cref="ScannerOptions.ExcludeGitIgnoredFiles"/>, is set. The exception is reported through the returned task.</exception>
     public static async Task<IReadOnlyCollection<Dependency>> ScanDirectoryAsync(string path, ScannerOptions? options, CancellationToken cancellationToken = default)
     {
         // Scanners only ever produce, and the collection is enumerated once at the end. A ConcurrentBag
@@ -96,7 +96,7 @@ public abstract class DependencyScanner
     /// <param name="onDependencyFound">The callback invoked when a dependency is found. It can be invoked concurrently.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <exception cref="DirectoryNotFoundException">The directory does not exist. The exception is reported through the returned task.</exception>
-    /// <exception cref="NotSupportedException"><see cref="ScannerOptions.FileSystem"/> is a custom file system, and a file or directory predicate is set. The exception is reported through the returned task.</exception>
+    /// <exception cref="NotSupportedException"><see cref="ScannerOptions.FileSystem"/> is a custom file system, and a file or directory predicate, or <see cref="ScannerOptions.ExcludeGitIgnoredFiles"/>, is set. The exception is reported through the returned task.</exception>
     public static async Task ScanDirectoryAsync(string path, ScannerOptions? options, DependencyFound onDependencyFound, CancellationToken cancellationToken = default)
     {
         options ??= ScannerOptions.Default;
@@ -109,6 +109,11 @@ public abstract class DependencyScanner
         {
             // The predicates take a FileSystemEntry, which only an enumeration of the physical disk can create
             throw new NotSupportedException($"{nameof(ScannerOptions.ShouldScanFilePredicate)} and {nameof(ScannerOptions.ShouldRecursePredicate)} are not supported with a custom file system. Filter the files in {nameof(IFileSystem)}.{nameof(IFileSystem.GetFiles)}, or scan a list of files with {nameof(ScanFilesAsync)}.");
+        }
+        else if (options.ExcludeGitIgnoredFiles)
+        {
+            // The rules are read from the physical disk
+            throw new NotSupportedException($"{nameof(ScannerOptions.ExcludeGitIgnoredFiles)} is not supported with a custom file system. Filter the files in {nameof(IFileSystem)}.{nameof(IFileSystem.GetFiles)}, or scan a list of files with {nameof(ScanFilesAsync)}.");
         }
 
         var scanners = options.EnabledScanners;
@@ -361,10 +366,13 @@ public abstract class DependencyScanner
     private static async Task ScanDirectoryParallelAsync<T>(string path, ScannerOptions options, int degreeOfParallelism, DependencyFound onDependencyFound, CancellationToken cancellationToken)
         where T : struct, IEnabledScannersArray
     {
+        var enumerationTaskCount = DirectoryWalker<T>.GetTaskCount(options, degreeOfParallelism);
+        using var directoryWalker = enumerationTaskCount is 1 ? null : new DirectoryWalker<T>(path, options, enumerationTaskCount);
         var filesToScanChannel = Channel.CreateBounded<FileToScan<T>>(new BoundedChannelOptions(10000)
         {
-            AllowSynchronousContinuations = true,
-            SingleWriter = true,
+            // A reader must not scan files on the stack of the task that enumerates them, which would stop the enumeration
+            AllowSynchronousContinuations = false,
+            SingleWriter = enumerationTaskCount is 1,
             SingleReader = false,
             FullMode = BoundedChannelFullMode.Wait,
         });
@@ -376,9 +384,14 @@ public abstract class DependencyScanner
         var linkedCancellationToken = linkedCancellationTokenSource.Token;
         Exception? firstException = null;
 
-        var tasks = new Task[degreeOfParallelism + 1];
-        tasks[0] = Task.Run(() => RunAndCaptureFirstExceptionAsync(EnumerateFilesAsync), CancellationToken.None);
-        for (var i = 1; i < tasks.Length; i++)
+        var remainingEnumerationTaskCount = enumerationTaskCount;
+        var tasks = new Task[degreeOfParallelism + enumerationTaskCount];
+        for (var i = 0; i < enumerationTaskCount; i++)
+        {
+            tasks[i] = Task.Run(() => RunAndCaptureFirstExceptionAsync(EnumerateFilesAsync), CancellationToken.None);
+        }
+
+        for (var i = enumerationTaskCount; i < tasks.Length; i++)
         {
             tasks[i] = Task.Run(() => RunAndCaptureFirstExceptionAsync(ScanFilesFromChannelAsync), CancellationToken.None);
         }
@@ -408,6 +421,12 @@ public abstract class DependencyScanner
         {
             try
             {
+                if (directoryWalker is not null)
+                {
+                    await directoryWalker.WalkAsync(file => filesToScanChannel.Writer.WriteAsync(file, linkedCancellationToken), linkedCancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
                 foreach (var file in EnumerateFilesToScan<T>(path, options))
                 {
                     linkedCancellationToken.ThrowIfCancellationRequested();
@@ -416,7 +435,11 @@ public abstract class DependencyScanner
             }
             finally
             {
-                filesToScanChannel.Writer.Complete();
+                // An enumeration task that fails cancels the other ones, so the last one to end always completes the channel
+                if (Interlocked.Decrement(ref remainingEnumerationTaskCount) is 0)
+                {
+                    filesToScanChannel.Writer.Complete();
+                }
             }
         }
 

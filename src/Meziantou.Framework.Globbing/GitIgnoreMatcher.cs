@@ -165,6 +165,15 @@ public sealed class GitIgnoreMatcher
             yield return enumerator.Current;
     }
 
+    /// <summary>Gets the rules that apply to the entries of a directory of the working tree, to walk it.</summary>
+    /// <param name="path">The path of the directory relative to <see cref="RootDirectory"/>, or an empty path for the root directory.</param>
+    /// <returns>The rules of the directory. The directory and its parent directories are considered as not ignored.</returns>
+    public GitIgnoreDirectory GetDirectory(ReadOnlySpan<char> path)
+    {
+        path = path.TrimEnd(DirectorySeparators.AsSpan());
+        return new GitIgnoreDirectory(this, path.ToString(), GetPatterns(path));
+    }
+
     // The patterns that apply to the entries of the directory, from the lowest precedence to the highest
     private GlobCollection[] GetPatterns(ReadOnlySpan<char> relativeDirectory)
     {
@@ -181,7 +190,7 @@ public sealed class GitIgnoreMatcher
         return patterns;
     }
 
-    private GlobCollection[] AddGitIgnoreFile(GlobCollection[] patterns, ReadOnlySpan<char> relativeDirectory)
+    internal GlobCollection[] AddGitIgnoreFile(GlobCollection[] patterns, ReadOnlySpan<char> relativeDirectory)
     {
         var gitIgnore = GetGitIgnoreFile(relativeDirectory);
         return gitIgnore is null ? patterns : [.. patterns, gitIgnore];
@@ -203,7 +212,7 @@ public sealed class GitIgnoreMatcher
     }
 
     // The pattern with the highest precedence that matches the path decides
-    private static bool IsExcluded(GlobCollection[] patterns, ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType itemType)
+    internal static bool IsExcluded(GlobCollection[] patterns, ReadOnlySpan<char> directory, ReadOnlySpan<char> filename, PathItemType itemType)
     {
         for (var i = patterns.Length - 1; i >= 0; i--)
         {

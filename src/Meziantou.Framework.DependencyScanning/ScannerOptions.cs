@@ -93,6 +93,29 @@ public sealed class ScannerOptions
     /// </remarks>
     public FileSystemEntryPredicate? ShouldScanFilePredicate { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a directory scan excludes the files and the directories that git ignores. Default is <see langword="false"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// The rules come from the <c>.gitignore</c> files and from the <c>info/exclude</c> file of the repository. The global
+    /// excludes file (<c>core.excludesFile</c>) is not read. A directory that contains a <c>.git</c> entry, such as a
+    /// submodule, is another working tree with its own rules. Files that are not in a working tree are not excluded, and
+    /// the content of the <c>.git</c> directories is never scanned.
+    /// </para>
+    /// <para>
+    /// Only the rules are evaluated: a file that git tracks is excluded when a rule ignores it. The rules are always
+    /// case-sensitive, while git ignores the case when <c>core.ignoreCase</c> is set, as it is by default on Windows and
+    /// macOS. The directory that is
+    /// scanned is never excluded itself. The generated files that git usually ignores, such as
+    /// <c>obj/project.assets.json</c>, are not scanned.
+    /// </para>
+    /// <para>
+    /// The option does not apply to the scan of a file or of a list of files. It is only supported with the default
+    /// <see cref="FileSystem"/>: a directory scan with a custom file system throws a <see cref="NotSupportedException"/>
+    /// when it is set.
+    /// </para>
+    /// </remarks>
+    public bool ExcludeGitIgnoredFiles { get; set; }
+
     /// <summary>Gets or sets the callback invoked when a file cannot be scanned. Default is <see langword="null"/>: the file is silently skipped.</summary>
     /// <remarks>
     /// A file that cannot be opened or read, or that a scanner fails to scan, is skipped and the scan continues with
@@ -121,7 +144,7 @@ public sealed class ScannerOptions
     /// <summary>Gets or sets the file system implementation to use for file access.</summary>
     /// <remarks>
     /// With a custom file system, a directory scan lists the files with <see cref="IFileSystem.GetFiles"/> using the
-    /// <c>*</c> pattern, and does not support <see cref="ShouldScanFilePredicate"/> and <see cref="ShouldRecursePredicate"/>.
+    /// <c>*</c> pattern, and does not support <see cref="ShouldScanFilePredicate"/>, <see cref="ShouldRecursePredicate"/> and <see cref="ExcludeGitIgnoredFiles"/>.
     /// </remarks>
     public IFileSystem FileSystem { get; set; } = Internals.FileSystem.Instance;
 

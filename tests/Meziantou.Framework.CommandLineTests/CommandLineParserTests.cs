@@ -190,6 +190,50 @@ public class CommandLineParserTests
         Assert.False(helpRequested);
     }
 
+    [Theory]
+    [InlineData("  input.txt")]
+    [InlineData("\tinput.txt")]
+    [InlineData(" \t input.txt ")]
+    [InlineData("\t")]
+    [InlineData(" \r\n ")]
+    [InlineData("\u00A0")]
+    public void GetArgument_Positional_PreservesWhitespace(string value)
+    {
+        var parser = new CommandLineParser();
+        parser.Parse(["first", value, "last"]);
+
+        Assert.Equal("first", parser.GetArgument(0));
+        Assert.Equal(value, parser.GetArgument(1));
+        Assert.Equal("last", parser.GetArgument(2));
+        Assert.False(parser.HelpRequested);
+    }
+
+    [Theory]
+    [InlineData("  /name= value ", "name= value ", " value ")]
+    [InlineData("\t-name:value", "name:value", "value")]
+    [InlineData(" /name", "name", "")]
+    public void GetArgument_Named_IgnoresLeadingWhitespace(string argument, string expectedPositionalValue, string expectedValue)
+    {
+        var parser = new CommandLineParser();
+        parser.Parse([argument]);
+
+        Assert.Equal(expectedValue, parser.GetArgument("name"));
+        Assert.Equal(expectedPositionalValue, parser.GetArgument(0));
+    }
+
+    [Theory]
+    [InlineData("  -?")]
+    [InlineData(" /help")]
+    [InlineData("\t--HELP")]
+    public void HelpRequested_IgnoresLeadingWhitespace(string argument)
+    {
+        var parser = new CommandLineParser();
+        parser.Parse([argument]);
+
+        Assert.True(parser.HelpRequested);
+        Assert.Null(parser.GetArgument(0));
+    }
+
     [Fact]
     public void Current_ShouldNotIncludeTheExecutablePath()
     {

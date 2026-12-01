@@ -988,7 +988,10 @@ public sealed class PdfFilterTests
 
         Assert.HasCount(620 * 7016, page);
         Assert.False(page.AsSpan().ContainsAnyExcept((byte)0xFF));
-        Assert.True(allocated < 1024, $"{allocated} bytes allocated");
+
+        // The measurement sometimes also counts the unused part of the thread's allocation context (up to about 8 KB).
+        // A copy of the page is more than 4 MB
+        Assert.True(allocated < 64 * 1024, $"{allocated} bytes allocated");
         Assert.Throws<InvalidPdfContentException>(() => decoder.GetPage());
     }
 

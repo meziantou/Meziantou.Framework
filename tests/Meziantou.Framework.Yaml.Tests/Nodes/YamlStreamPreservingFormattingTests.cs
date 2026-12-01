@@ -300,6 +300,133 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.Equal("base: &b {x: 1}\ncopy: {x: 2}\nother: *b\n", result);
     }
 
+    [Fact]
+    public void AddedAnchorBeforeAnAlias_ExpandsTheAlias()
+    {
+        var stream = Load("first: &x one\nalias: *x   # comment\nother: *x\nend:  1\n");
+        Root(stream).Insert(1, new(new YamlValue("inserted"), new YamlValue("two") { Anchor = "x" }));
+        AssertPreserved("first: &x one\ninserted: &x two\nalias: one   # comment\nother: one\nend:  1\n", stream);
+    }
+
+    [Fact]
+    public void AddedAnchorAfterAnAlias_KeepsTheAlias()
+    {
+        var stream = Load("first: &x one\nalias:   *x\nend: 1\n");
+        Root(stream).Insert(2, new(new YamlValue("inserted"), new YamlValue("two") { Anchor = "x" }));
+        AssertPreserved("first: &x one\nalias:   *x\ninserted: &x two\nend: 1\n", stream);
+    }
+
+    [Fact]
+    public void AddedAnchorInANestedCollection_ExpandsTheAlias()
+    {
+        var stream = Load("first: &x {a:  1}\nalias:   *x\n");
+        Root(stream).Insert(1, new(new YamlValue("inserted"), new YamlSequence { new YamlMapping { { new YamlValue("k"), new YamlValue("two") { Anchor = "x" } } } }));
+        AssertPreserved("first: &x {a:  1}\ninserted:\n  - k: &x two\nalias:   {a: 1}\n", stream);
+    }
+
+    [Fact]
+    public void AddedAnchorInAKey_ExpandsTheAlias()
+    {
+        var stream = Load("first: &x one\nalias:   *x\n");
+        Root(stream).Insert(1, new(new YamlValue("inserted") { Anchor = "x" }, new YamlValue("two")));
+        AssertPreserved("first: &x one\n&x inserted: two\nalias:   one\n", stream);
+    }
+
+    [Fact]
+    public void ChangedAnchorOfAnotherNode_ExpandsTheAlias()
+    {
+        var stream = Load("first: &x one\nsecond:   two\nalias:   *x\n");
+        Root(stream)["second"]!.Anchor = "x";
+        AssertPreserved("first: &x one\nsecond:   &x two\nalias:   one\n", stream);
+    }
+
+    [Fact]
+    public void ReplacedValueWithTheSameAnchor_ExpandsTheAlias()
+    {
+        var stream = Load("first: &x one\nsecond:   two\nalias:   *x\n");
+        Root(stream)["second"] = new YamlValue("new") { Anchor = "x" };
+        AssertPreserved("first: &x one\nsecond:   &x new\nalias:   one\n", stream);
+    }
+
+    [Fact]
+    public void RemovedRedefinition_ExpandsTheAliasOfTheRemovedNode()
+    {
+        var stream = Load("first: &x one\nsecond: &x two\nalias:   *x\n");
+        Root(stream).Remove("second");
+        AssertPreserved("first: &x one\nalias:   two\n", stream);
+    }
+
+    [Fact]
+    public void MovedAnchoredNode_ExpandsTheAliasBeforeIt()
+    {
+        var stream = Load("first: &x one\nalias:   *x\nend: 1\n");
+        var root = Root(stream);
+        var first = root["first"];
+        root.Remove("first");
+        root.Add(new YamlValue("moved"), first);
+        AssertPreserved("alias:   one\nend: 1\nmoved: &x one\n", stream);
+    }
+
+    [Fact]
+    public void AnchoredNodeMovedBeforeItsAlias_KeepsTheAlias()
+    {
+        var stream = Load("a:   0\nfirst: &x one\nalias:   *x\n");
+        var root = Root(stream);
+        var first = root["first"];
+        root.Remove("first");
+        root.Insert(0, new(new YamlValue("moved"), first));
+        AssertPreserved("moved: &x one\na:   0\nalias:   *x\n", stream);
+    }
+
+    [Fact]
+    public void ExpandedAliasWithANestedAnchor_ExpandsTheAliasesOfThisAnchor()
+    {
+        var stream = Load("base: &b {k: &n 1}\ncopy: *b\nalias:   *n\n");
+        ((YamlMapping)Root(stream)["copy"]!)["added"] = new YamlValue("2");
+        AssertPreserved("base: &b {k: &n 1}\ncopy: {k: &n 1, added: 2}\nalias:   1\n", stream);
+    }
+
+    [Fact]
+    public void AnchorOfAnotherDocument_DoesNotChangeTheAlias()
+    {
+        var stream = Load("first: &x one\n---\nfirst: &x two\nalias:   *x\n");
+        Root(stream).Add(new YamlValue("added"), new YamlValue("three") { Anchor = "x" });
+        AssertPreserved("first: &x one\nadded: &x three\n---\nfirst: &x two\nalias:   *x\n", stream);
+    }
+
+    [Fact]
+    public void AddedAnchorInACollectionThatIsWrittenAgain_ExpandsTheAlias()
+    {
+        var stream = Load("flow: {a: &x one,   b: *x}\nalias:   *x\n");
+        ((YamlMapping)Root(stream)["flow"]!).Add(new YamlValue("c"), new YamlValue("two") { Anchor = "x" });
+        AssertPreserved("flow: {a: &x one, b: one, c: &x two}\nalias:   one\n", stream);
+    }
+
+    [Fact]
+    public void RemovedEntryWhoseAliasIsOnTheNextLine_RemovesTheAlias()
+    {
+        var stream = Load("first: &x one\nremoved:\n  *x\nend:   1\n");
+        Root(stream).Remove("removed");
+        AssertPreserved("first: &x one\nend:   1\n", stream);
+    }
+
+    [Fact]
+    public void DeepCommentAfterAReplacedEmptyValue_IsNotPartOfTheBlockScalar()
+    {
+        var stream = Load("key:    # Comment\n        # deep\n");
+        Root(stream)["key"] = new YamlMapping { { new YamlValue("last"), new YamlValue("new\n\n") { Style = Meziantou.Framework.Yaml.ScalarStyle.Literal } } };
+        AssertPreserved("key:    # Comment\n  last: |+\n    new\n\n# deep\n", stream);
+    }
+
+    private static void AssertPreserved(string expected, YamlStream stream)
+    {
+        var text = stream.ToStringPreservingFormatting().ReplaceLineEndings("\n");
+        Assert.Equal(expected, text);
+
+        // WriteTo writes the copies of the aliases, so the aliases of the text are compared by their values
+        AssertSameData(stream, ToYaml(Load(text)));
+    }
+
     [Theory]
     [MemberData(nameof(Utf8YamlReaderTests.ValidYamlTestSuiteCases), MemberType = typeof(Utf8YamlReaderTests))]
     public void YamlTestSuite_Unchanged_IsTheSourceText(string id)

@@ -1,6 +1,6 @@
 using Meziantou.Framework.Yaml.Events;
 using Meziantou.Framework.Yaml.Schemas;
-using Meziantou.Framework.Yaml.Serialization;
+using Meziantou.Framework.Yaml.Serialization.Converters;
 
 namespace Meziantou.Framework.Yaml.Nodes;
 
@@ -52,22 +52,8 @@ public class YamlValue : YamlNode
             return value.ToString() ?? string.Empty;
         }
 
-        switch (value)
-        {
-            case double d:
-                return YamlScalar.FormatFloatingPoint(d);
-            case float f:
-                return YamlScalar.FormatFloatingPoint(f);
-            case Half h:
-                return YamlScalar.FormatFloatingPoint(h);
-        }
-
-        if (value is IFormattable formattable)
-        {
-            return formattable.ToString(format: null, CultureInfo.InvariantCulture) ?? string.Empty;
-        }
-
-        return value.ToString() ?? string.Empty;
+        // The round-trip formats of the serializer: the default format of a date or a time loses a part of the value
+        return YamlDictionaryConverterHelper.FormatNonStringKey(value);
     }
 
     /// <summary>Gets or sets the scalar event represented by this YAML value, including source location marks.</summary>

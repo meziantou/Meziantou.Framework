@@ -2444,8 +2444,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
     internal bool ReadsAsBooleanOrNumber(ReadOnlySpan<char> value)
     {
         // A boolean, a number, a schema value such as a timestamp, and a .NET spelling such as "NaN" or "Infinity" start
-        // with a digit, a sign, '.', '_', which the number parsers ignore ("_2" is 2), or one of these letters, after
-        // optional whitespace: the parsers are not run for the other texts, such as most names and sentences.
+        // with a digit, a sign, '.', or one of these letters, after optional whitespace: the parsers are not run for the
+        // other texts, such as most names and sentences.
         if (value.Length > 0 && value[0] < 0x80 && !char.IsWhiteSpace(value[0]) && !NonStringScalarStarts.Contains(value[0]))
         {
             return false;
@@ -2474,9 +2474,8 @@ public sealed class YamlWriter : YamlReaderWriterBase
         }
 
         // A boolean or a number has no inner space, such as the one of an address: only the values of the schema, such as
-        // a timestamp of the extended schema, can have one. The number parsers remove the underscores first, which can leave
-        // a space at the end of the text ("1 _" is 1), and .NET ignores the NUL characters at the end, after the white space.
-        if (hasNoSurroundingWhiteSpace && value.Contains(' ') && !value.Contains('_') && value[^1] is not '\0')
+        // a timestamp of the extended schema, can have one. .NET ignores the NUL characters at the end, after the white space.
+        if (hasNoSurroundingWhiteSpace && value.Contains(' ') && value[^1] is not '\0')
             return YamlScalar.ResolvesToNonString(value, Options.Schema);
 
         // Without white space before it, a text that does not start with a letter is not a boolean, and is a number or a value
@@ -2549,7 +2548,7 @@ public sealed class YamlWriter : YamlReaderWriterBase
         return false;
     }
 
-    private static readonly SearchValues<char> NonStringScalarStarts = SearchValues.Create("0123456789+-._~<tTfFyYnNoOiI");
+    private static readonly SearchValues<char> NonStringScalarStarts = SearchValues.Create("0123456789+-.~<tTfFyYnNoOiI");
 
     // The length of "Infinity", the longest word that reads as a value other than a string: the keywords of the schemas,
     // such as "false", are shorter

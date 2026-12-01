@@ -100,22 +100,11 @@ public static class YamlScalar
             return false;
         }
 
-        ReadOnlySpan<char> cleaned = value;
-        if (ContainsChar(value, '_'))
+        var cleaned = value;
+        if (!TryRemoveSeparators(ref cleaned))
         {
-            var buffer = new char[value.Length];
-            var written = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                var c = value[i];
-                if (c != '_')
-                {
-                    buffer[written++] = c;
-                }
-            }
-
-            var underscoreRemoved = new string(buffer, 0, written);
-            cleaned = underscoreRemoved.AsSpan();
+            result = default;
+            return false;
         }
 
         if (cleaned.Length > 0 && cleaned[0] == '+')
@@ -157,27 +146,10 @@ public static class YamlScalar
             return false;
         }
 
-        if (!IsNumberLike(value))
+        if (!IsNumberLike(value) || !TryRemoveSeparators(ref value))
         {
             result = default;
             return false;
-        }
-
-        if (ContainsChar(value, '_'))
-        {
-            var buffer = new char[value.Length];
-            var written = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                var c = value[i];
-                if (c != '_')
-                {
-                    buffer[written++] = c;
-                }
-            }
-
-            var underscoreRemoved = new string(buffer, 0, written);
-            return decimal.TryParse(underscoreRemoved, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
         }
 
         return decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
@@ -195,22 +167,11 @@ public static class YamlScalar
             return false;
         }
 
-        ReadOnlySpan<char> cleaned = value;
-        if (ContainsChar(value, '_'))
+        var cleaned = value;
+        if (!TryRemoveSeparators(ref cleaned))
         {
-            var buffer = new char[value.Length];
-            var written = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                var c = value[i];
-                if (c != '_')
-                {
-                    buffer[written++] = c;
-                }
-            }
-
-            var underscoreRemoved = new string(buffer, 0, written);
-            cleaned = underscoreRemoved.AsSpan();
+            result = default;
+            return false;
         }
 
         var sign = 1;
@@ -280,54 +241,7 @@ public static class YamlScalar
     /// <summary>
     /// Parses a YAML floating-point scalar into <see cref="double"/>, including <c>.inf</c> and <c>.nan</c>.
     /// </summary>
-    public static bool TryParseDouble(ReadOnlySpan<char> value, out double result)
-    {
-        value = Trim(value);
-
-        if (value is ".inf" or ".Inf" or ".INF" or "+.inf" or "+.Inf" or "+.INF")
-        {
-            result = double.PositiveInfinity;
-            return true;
-        }
-
-        if (value is "-.inf" or "-.Inf" or "-.INF")
-        {
-            result = double.NegativeInfinity;
-            return true;
-        }
-
-        if (value is ".nan" or ".NaN" or ".NAN")
-        {
-            result = double.NaN;
-            return true;
-        }
-
-        // .NET also parses its own spellings, such as "NaN" or "-Infinity", which are strings in YAML.
-        if (!IsNumberLike(value))
-        {
-            result = default;
-            return false;
-        }
-
-        if (ContainsChar(value, '_'))
-        {
-            var buffer = new char[value.Length];
-            var written = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                var c = value[i];
-                if (c != '_')
-                {
-                    buffer[written++] = c;
-                }
-            }
-
-            var underscoreRemovedDouble = new string(buffer, 0, written);
-            return double.TryParse(underscoreRemovedDouble, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-        }
-
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-    }
+    public static bool TryParseDouble(ReadOnlySpan<char> value, out double result) => TryParseIeee754(value, out result);
 
     /// <summary>
     /// Parses a YAML scalar as a <see cref="CultureInfo"/> from its culture name (for example <c language="yaml">fr-FR</c>).
@@ -354,7 +268,6 @@ public static class YamlScalar
         }
     }
 
-#if NET11_0_OR_GREATER
     /// <summary>
     /// Parses a YAML floating-point scalar into an IEEE 754 floating-point type, including <c>.inf</c> and <c>.nan</c>.
     /// </summary>
@@ -385,31 +298,14 @@ public static class YamlScalar
         }
 
         // .NET also parses its own spellings, such as "NaN" or "-Infinity", which are strings in YAML.
-        if (!IsNumberLike(value))
+        if (!IsNumberLike(value) || !TryRemoveSeparators(ref value))
         {
             result = default;
             return false;
         }
 
-        if (ContainsChar(value, '_'))
-        {
-            var buffer = new char[value.Length];
-            var written = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                var c = value[i];
-                if (c != '_')
-                {
-                    buffer[written++] = c;
-                }
-            }
-
-            return T.TryParse(buffer.AsSpan(0, written), NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-        }
-
         return T.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
     }
-#endif
 
     // The scalars that GetScalarChars reads without allocating: the numbers and the keywords are short
     private const int ScalarCharsLength = 64;
@@ -480,8 +376,8 @@ public static class YamlScalar
         var first = utf8[0];
         var c = first is (byte)'+' or (byte)'-' && utf8.Length > 1 ? utf8[1] : first;
 
-        // The integer parsers remove the underscores first: "_12" and "+_1" are integers
-        if (char.IsAsciiDigit((char)c) || c is (byte)'.' or (byte)'_' || first == '_')
+        // A number cannot start with an underscore: "_12" and "+_1" are strings
+        if (char.IsAsciiDigit((char)c) || c == '.')
         {
             if (TryParseInt64Fast(reader, out var integer))
             {
@@ -684,7 +580,7 @@ public static class YamlScalar
     /// <param name="result">The parsed integer value.</param>
     public static bool TryParseInt32(YamlReader reader, out int result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal) &&
@@ -715,7 +611,7 @@ public static class YamlScalar
     /// <param name="result">The parsed unsigned integer value.</param>
     public static bool TryParseUInt32(YamlReader reader, out uint result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal) &&
@@ -746,7 +642,7 @@ public static class YamlScalar
     /// <param name="result">The parsed unsigned integer value.</param>
     public static bool TryParseUInt64(YamlReader reader, out ulong result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal) &&
@@ -775,7 +671,7 @@ public static class YamlScalar
     /// <param name="result">The parsed integer value.</param>
     public static bool TryParseInt64(YamlReader reader, out long result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal) &&
@@ -801,7 +697,7 @@ public static class YamlScalar
     /// <param name="result">The parsed integer value.</param>
     public static bool TryParseInt128(YamlReader reader, out Int128 result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaInteger(reader, out var value) && value >= Int128.MinValue && value <= Int128.MaxValue)
             {
@@ -838,7 +734,7 @@ public static class YamlScalar
     /// <param name="result">The parsed unsigned integer value.</param>
     public static bool TryParseUInt128(YamlReader reader, out UInt128 result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaInteger(reader, out var value) && value.Sign >= 0 && value <= UInt128.MaxValue)
             {
@@ -867,7 +763,7 @@ public static class YamlScalar
     /// <param name="result">The parsed integer value.</param>
     public static bool TryParseBigInteger(YamlReader reader, out System.Numerics.BigInteger result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
             return TryResolveSchemaInteger(reader, out result);
 
         if (TryParseInt64Fast(reader, out var fast))
@@ -912,10 +808,8 @@ public static class YamlScalar
         isNegative = false;
         magnitude = UInt128.Zero;
         value = Trim(value);
-        if (ContainsChar(value, '_'))
-        {
-            value = value.ToString().Replace("_", "", StringComparison.Ordinal).AsSpan();
-        }
+        if (!TryRemoveSeparators(ref value))
+            return false;
 
         if (value.Length > 0 && value[0] is '+' or '-')
         {
@@ -1003,7 +897,7 @@ public static class YamlScalar
     /// <param name="result">The parsed floating-point value.</param>
     public static bool TryParseDouble(YamlReader reader, out double result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 (string.Equals(defaultTag, JsonSchema.FloatShortTag, StringComparison.Ordinal) ||
@@ -1030,7 +924,7 @@ public static class YamlScalar
     /// <param name="result">The parsed decimal value.</param>
     public static bool TryParseDecimal(YamlReader reader, out decimal result)
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
             if (TryResolveSchemaScalar(reader, out var defaultTag, out var value) &&
                 (string.Equals(defaultTag, JsonSchema.FloatShortTag, StringComparison.Ordinal) ||
@@ -1062,7 +956,6 @@ public static class YamlScalar
         return TryParseDecimal(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out result);
     }
 
-#if NET11_0_OR_GREATER
     /// <summary>
     /// Parses the current scalar token as an IEEE 754 floating-point value while honoring scalar style and <see cref="YamlSerializerOptions.UseSchema"/>.
     /// </summary>
@@ -1072,24 +965,132 @@ public static class YamlScalar
     public static bool TryParseIeee754<T>(YamlReader reader, out T result)
         where T : struct, IFloatingPointIeee754<T>
     {
-        if (reader.Options.UseSchema)
+        if (AppliesSchema(reader))
         {
-            // The schema resolves scalars to double or decimal, which cannot represent every value of the
-            // wider IEEE 754 types. Only the resolved tag is used, the text is parsed by the target type.
-            if (TryResolveSchemaScalar(reader, out var defaultTag, out _) &&
-                (string.Equals(defaultTag, JsonSchema.FloatShortTag, StringComparison.Ordinal) ||
-                 string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal)))
+            if (!TryResolveSchemaScalar(reader, out var defaultTag, out var value) ||
+                (!string.Equals(defaultTag, JsonSchema.FloatShortTag, StringComparison.Ordinal) &&
+                 !string.Equals(defaultTag, JsonSchema.IntShortTag, StringComparison.Ordinal)))
             {
-                return TryParseIeee754(reader.ScalarValue.AsSpan(), out result);
+                result = default;
+                return false;
             }
 
-            result = default;
-            return false;
+            // An integer can be written in a base that the parser of the target type does not read: its value is converted
+            if (value is int or long or ulong or System.Numerics.BigInteger)
+                return TryConvertInteger((IFormattable)value, out result);
+
+            // The schema resolves the other numbers to a double, which cannot represent every value of the target type and
+            // would be rounded twice: the text is parsed by the target type.
+            return TryParseIeee754(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out result);
         }
 
-        return TryParseIeee754(reader.ScalarValue.AsSpan(), out result);
+        if (TryGetSimpleNumber(reader, out var utf8) && T.TryParse(utf8, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+            return true;
+
+        return TryParseIeee754(GetScalarChars(reader, stackalloc char[ScalarCharsLength]), out result);
     }
-#endif
+
+    // The decimal digits are parsed by the target type, which rounds the integer once, whatever its magnitude
+    private static bool TryConvertInteger<T>(IFormattable value, out T result)
+        where T : struct, IFloatingPointIeee754<T>
+        => T.TryParse(value.ToString(format: null, CultureInfo.InvariantCulture), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out result);
+
+    /// <summary>
+    /// Parses the current scalar token as an enum value: the name of a member, whatever its case, or a number in the range
+    /// of the underlying type. When <see cref="YamlSerializerOptions.UseSchema"/> is set, a number with an explicit scalar
+    /// tag other than <c>!!int</c>, such as <c>!!str</c>, is rejected.
+    /// </summary>
+    /// <typeparam name="TEnum">The enum type to parse.</typeparam>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    /// <param name="result">The parsed enum value.</param>
+    public static bool TryParseEnum<TEnum>(YamlReader reader, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        var text = reader.ScalarValue ?? string.Empty;
+
+        // Enum.TryParse also reads the decimal numbers, which the schema may not resolve to the same integer
+        var isSchemaNumber = reader.Options.UseSchema && StartsLikeEnumNumber(text);
+        if (isSchemaNumber)
+        {
+            if (TryParseEnumNumber(reader, out result))
+                return true;
+
+            if (HasStringTag(reader) || HasCoreScalarTag(reader))
+                return false;
+        }
+
+        // The names of two members can differ by their case only
+        if (Enum.TryParse(text, ignoreCase: false, out result) || Enum.TryParse(text, ignoreCase: true, out result))
+            return true;
+
+        return !isSchemaNumber && TryParseEnumNumber(reader, out result);
+
+        static bool StartsLikeEnumNumber(ReadOnlySpan<char> text)
+        {
+            text = text.TrimStart();
+            return text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] is '+' or '-');
+        }
+    }
+
+    private static bool TryParseEnumNumber<TEnum>(YamlReader reader, out TEnum result)
+        where TEnum : struct, Enum
+    {
+        result = default;
+        if (!TryParseInt128(reader, out var value))
+            return false;
+
+        // Enum.ToObject truncates the values that the underlying type cannot hold
+        (Int128 Min, Int128 Max) range = Type.GetTypeCode(typeof(TEnum)) switch
+        {
+            TypeCode.SByte => (sbyte.MinValue, sbyte.MaxValue),
+            TypeCode.Byte => (byte.MinValue, byte.MaxValue),
+            TypeCode.Int16 => (short.MinValue, short.MaxValue),
+            TypeCode.UInt16 => (ushort.MinValue, ushort.MaxValue),
+            TypeCode.Int32 => (int.MinValue, int.MaxValue),
+            TypeCode.UInt32 => (uint.MinValue, uint.MaxValue),
+            TypeCode.Int64 => (long.MinValue, long.MaxValue),
+            TypeCode.UInt64 => (ulong.MinValue, ulong.MaxValue),
+            _ => (Int128.MaxValue, Int128.MinValue),
+        };
+
+        if (value < range.Min || value > range.Max)
+            return false;
+
+        result = value < Int128.Zero
+            ? (TEnum)Enum.ToObject(typeof(TEnum), (long)value)
+            : (TEnum)Enum.ToObject(typeof(TEnum), (ulong)value);
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether the current scalar token is a number, or a string that contains one: a quoted scalar, or a scalar
+    /// tagged as a string, is read from its text even if <see cref="YamlSerializerOptions.UseSchema"/> is set.
+    /// </summary>
+    /// <param name="reader">The reader positioned on a scalar token.</param>
+    public static bool IsNumberOrNumberInString(YamlReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+
+        var readsNumbersFromStrings = reader.ReadsNumbersFromStrings;
+        reader.ReadsNumbersFromStrings = true;
+        try
+        {
+            return TryParseBigInteger(reader, out _) || TryParseDouble(reader, out _);
+        }
+        finally
+        {
+            reader.ReadsNumbersFromStrings = readsNumbersFromStrings;
+        }
+    }
+
+    // Whether the current scalar is resolved by the schema to be read as a number
+    private static bool AppliesSchema(YamlReader reader)
+        => reader.Options.UseSchema && !(reader.ReadsNumbersFromStrings && IsString(reader));
+
+    private static bool IsString(YamlReader reader)
+        => reader.Tag is null ? !IsPlainStyle(reader.ScalarStyle) : HasStringTag(reader);
 
     /// <summary>Resolves the current scalar token to the CLR value implied by the scalar style, tag, and schema options.</summary>
     /// <param name="reader">The reader positioned on a scalar token.</param>
@@ -1455,13 +1456,15 @@ public static class YamlScalar
                 result = (double)decimalValue;
                 return true;
             case System.Numerics.BigInteger bigInteger:
-                result = (double)bigInteger;
-                return true;
+                return TryConvertInteger(bigInteger, out result);
             default:
                 result = default;
                 return false;
         }
     }
+
+    // 2^96, the first integer beyond the range of decimal
+    private const double DecimalRangeEnd = 79228162514264337593543950336d;
 
     private static bool TryConvertToDecimal(object? value, out decimal result)
     {
@@ -1476,17 +1479,16 @@ public static class YamlScalar
             case ulong ulongValue:
                 result = ulongValue;
                 return true;
-            case float floatValue when !float.IsNaN(floatValue) && !float.IsInfinity(floatValue):
+            case float floatValue when Math.Abs((double)floatValue) < DecimalRangeEnd:
                 result = (decimal)floatValue;
                 return true;
-            case double doubleValue when !double.IsNaN(doubleValue) && !double.IsInfinity(doubleValue):
+            case double doubleValue when Math.Abs(doubleValue) < DecimalRangeEnd:
                 result = (decimal)doubleValue;
                 return true;
             case decimal decimalValue:
                 result = decimalValue;
                 return true;
-            case System.Numerics.BigInteger bigInteger:
-                // Like a double beyond the range of decimal, a big integer beyond it throws an OverflowException
+            case System.Numerics.BigInteger bigInteger when bigInteger >= (System.Numerics.BigInteger)decimal.MinValue && bigInteger <= (System.Numerics.BigInteger)decimal.MaxValue:
                 result = (decimal)bigInteger;
                 return true;
             default:
@@ -1514,17 +1516,32 @@ public static class YamlScalar
         return value.Length > 0 && (char.IsAsciiDigit(value[0]) || value[0] == '.');
     }
 
-    private static bool ContainsChar(ReadOnlySpan<char> value, char c)
+    // The characters of a number before its last separator, and the ones after it
+    private static readonly SearchValues<char> SeparatedDigits = SearchValues.Create("0123456789._");
+    private static readonly SearchValues<char> SeparatedNumberCharacters = SearchValues.Create("0123456789._eE+-");
+
+    /// <summary>Removes the underscores of a number. Returns <see langword="false"/> when one of them is not a digit separator.</summary>
+    /// <remarks>
+    /// The separators are the ones of YAML 1.1 (https://yaml.org/type/int.html and https://yaml.org/type/float.html), which
+    /// the extended schema resolves: any number of underscores after the first digit, or after a base prefix such as in
+    /// "0x_0A_74_AE". An underscore before the digits ("_1", "-_1"), in a base prefix ("0_x1") or in an exponent ("1e_2")
+    /// is not a separator.
+    /// </remarks>
+    private static bool TryRemoveSeparators(ref ReadOnlySpan<char> value)
     {
-        for (var i = 0; i < value.Length; i++)
+        var last = value.LastIndexOf('_');
+        if (last < 0)
+            return true;
+
+        var start = value[0] is '+' or '-' ? 1 : 0;
+        if (value[start..] is not ['0', 'x' or 'o' or 'b', ..])
         {
-            if (value[i] == c)
-            {
-                return true;
-            }
+            if (last <= start || value[start] == '_' || value[start..last].ContainsAnyExcept(SeparatedDigits) || value[last..].ContainsAnyExcept(SeparatedNumberCharacters))
+                return false;
         }
 
-        return false;
+        value = value.ToString().Replace("_", "", StringComparison.Ordinal).AsSpan();
+        return true;
     }
 
     private static bool TryApplySignedMagnitude(ulong magnitude, int sign, out long result)
@@ -1566,10 +1583,8 @@ public static class YamlScalar
     {
         result = default;
         value = Trim(value);
-        if (ContainsChar(value, '_'))
-        {
-            value = value.ToString().Replace("_", "", StringComparison.Ordinal).AsSpan();
-        }
+        if (!TryRemoveSeparators(ref value))
+            return false;
 
         var negative = false;
         if (value.Length > 0 && value[0] is '+' or '-')

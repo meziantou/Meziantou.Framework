@@ -116,13 +116,10 @@ internal static class YamlSourceEditor
         return node.Snapshot ??= CaptureCurrent(node);
     }
 
-    // The nodes of the stream being written, to know whether the node of an anchor is still there: collected the first
-    // time an alias needs them, as most streams have no alias
+    // The last node written with each anchor of the document being written, in the order of the written text: the node that
+    // an alias at the current position refers to
     [ThreadStatic]
-    private static HashSet<YamlNode>? s_liveNodes;
-
-    [ThreadStatic]
-    private static YamlStream? s_liveNodesStream;
+    private static Dictionary<string, YamlNode>? s_anchors;
 
     // The %TAG directives of the document being written, which the text declares: a node written again uses them
     [ThreadStatic]
@@ -137,6 +134,43 @@ internal static class YamlSourceEditor
         if (!s_needsTagDirective && node.Tag is { } tag && YamlModelText.NeedsNewTagDirective(tag, s_documentTags))
         {
             s_needsTagDirective = true;
+        }
+    }
+
+    // A node is written at the current position: the aliases that follow with its anchor refer to it
+    private static void SetAnchor(YamlNode node)
+    {
+        if (node.Anchor is { Length: > 0 } anchor)
+        {
+            (s_anchors ??= new Dictionary<string, YamlNode>(StringComparer.Ordinal))[anchor] = node;
+        }
+    }
+
+    private static void SetAnchors(YamlNode node)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        SetAnchor(node);
+        switch (node)
+        {
+            case YamlMapping mapping:
+                for (var i = 0; i < mapping.Count; i++)
+                {
+                    SetAnchors(mapping.GetKey(i));
+                    if (mapping.GetValue(i) is { } value)
+                    {
+                        SetAnchors(value);
+                    }
+                }
+
+                break;
+
+            case YamlSequence sequence:
+                for (var i = 0; i < sequence.Count; i++)
+                {
+                    SetAnchors(sequence[i]);
+                }
+
+                break;
         }
     }
 
@@ -170,52 +204,6 @@ internal static class YamlSourceEditor
         }
     }
 
-    private static bool IsLive(YamlNode node) => s_liveNodesStream is { } stream && (s_liveNodes ??= CollectNodes(stream)).Contains(node);
-
-    private static HashSet<YamlNode> CollectNodes(YamlStream stream)
-    {
-        var nodes = new HashSet<YamlNode>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<YamlNode>();
-        foreach (var document in stream)
-        {
-            if (document.Contents is not null)
-            {
-                pending.Push(document.Contents);
-            }
-        }
-
-        while (pending.TryPop(out var node))
-        {
-            if (!nodes.Add(node))
-                continue;
-
-            switch (node)
-            {
-                case YamlMapping mapping:
-                    foreach (var entry in mapping)
-                    {
-                        pending.Push(entry.Key);
-                        if (entry.Value is not null)
-                        {
-                            pending.Push(entry.Value);
-                        }
-                    }
-
-                    break;
-
-                case YamlSequence sequence:
-                    foreach (var item in sequence)
-                    {
-                        pending.Push(item);
-                    }
-
-                    break;
-            }
-        }
-
-        return nodes;
-    }
-
     public static string Render(YamlStream stream)
     {
         var source = stream.SourceText;
@@ -223,8 +211,6 @@ internal static class YamlSourceEditor
             return EmitStream(stream);
 
         var edits = new List<Edit>();
-        s_liveNodes = null;
-        s_liveNodesStream = stream;
         try
         {
             foreach (var document in stream)
@@ -233,14 +219,14 @@ internal static class YamlSourceEditor
                 // written by writing the stream again. The tags are checked on the nodes that the edits visit or write.
                 s_documentTags = document.DocumentStart.Tags ?? [];
                 s_needsTagDirective = false;
+                s_anchors = null;
                 if (!AddDocumentEdits(document, source, edits) || s_needsTagDirective)
                     return EmitStream(stream);
             }
         }
         finally
         {
-            s_liveNodes = null;
-            s_liveNodesStream = null;
+            s_anchors = null;
             s_documentTags = null;
         }
 
@@ -301,7 +287,7 @@ internal static class YamlSourceEditor
             if (text.Contains('\n', StringComparison.Ordinal) || edit.BlockEnd is not BlockEnd.None)
             {
                 var limit = i + 1 < edits.Count ? edits[i + 1].Start : source.Length;
-                position = AppendLinesAfterEdit(builder, source, position, limit, edit.Start - LineStart(source, edit.Start), edit.BlockEnd, addsLineBreak);
+                position = AppendLinesAfterEdit(builder, source, position, limit, Indentation(source, edit.Start).Length, edit.BlockEnd, addsLineBreak);
             }
         }
 
@@ -310,7 +296,8 @@ internal static class YamlSourceEditor
 
         // Appends the lines of spaces and the comments that follow an edit, and returns the start of the first other line.
         // A line of spaces keeps only its line break, and a comment is moved left to the column of the next line with
-        // content, or of the edited node when no such line follows: no block scalar of the edit is that far left.
+        // content, or to the indentation of the edited line when no such line follows: no block scalar of the edit is that far
+        // left.
         static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column, BlockEnd blockEnd, bool isAtLineStart)
         {
             var lines = new List<(int Start, int Content, int End)>();
@@ -484,8 +471,10 @@ internal static class YamlSourceEditor
             CheckTags(node);
 
             // A copy of an anchored node: its text is the alias, which stays as long as neither the copy nor the anchored
-            // node changed. Otherwise the copy is written in the flow style, which is valid where the alias was.
-            if (IsChanged(node) || node.AliasTarget is not YamlNode target || IsChanged(target) || target.Anchor is null || !IsLive(target))
+            // node changed, and as the alias still refers to that node, which can be removed, moved after the alias, or
+            // followed by another node with the same anchor. Otherwise the copy is written in the flow style, which is valid
+            // where the alias was.
+            if (IsChanged(node) || node.AliasTarget is not { Anchor: { Length: > 0 } anchor } target || IsChanged(target) || s_anchors?.GetValueOrDefault(anchor) != target)
             {
                 edits.Add(new Edit(aliasStart.Index, node.AliasEnd!.Value.Index, Emit(node, ColumnOf(source, aliasStart), inFlow: true)));
             }
@@ -493,6 +482,7 @@ internal static class YamlSourceEditor
             return;
         }
 
+        SetAnchor(node);
         switch (node)
         {
             case YamlValue value:
@@ -967,6 +957,11 @@ internal static class YamlSourceEditor
     private static int ValueEnd(YamlNode[] keys, YamlNode?[] values, int index)
     {
         var keyEnd = EndOf(keys[index]).Index;
+
+        // The location of the copy of an anchored node is the one of that node: the entry ends with the alias
+        if (values[index]?.AliasEnd is { } aliasEnd)
+            return Math.Max(aliasEnd.Index, keyEnd);
+
         return SnapshotOf(values[index]) is { } value ? Math.Max(value.End.Index, keyEnd) : keyEnd;
     }
 
@@ -1110,7 +1105,16 @@ internal static class YamlSourceEditor
     private static string EmitEntry(YamlNode key, YamlNode? value, int column)
     {
         var mapping = new YamlMapping { { key.DeepCloneElement(), value?.DeepCloneElement() } };
-        return Emit(mapping, column, inFlow: false);
+        var text = Emit(mapping, column, inFlow: false);
+
+        // The aliases refer to the nodes of the model, and not to their copies
+        SetAnchors(key);
+        if (value is not null)
+        {
+            SetAnchors(value);
+        }
+
+        return text;
     }
 
     // Writes a node with the emitter, with the lines after the first one indented to the column of the node
@@ -1121,6 +1125,8 @@ internal static class YamlSourceEditor
         CheckTags(node);
         if (s_needsTagDirective)
             return string.Empty;
+
+        SetAnchors(node);
 
         var element = node.DeepCloneElement();
         element.ClearAliasSource();

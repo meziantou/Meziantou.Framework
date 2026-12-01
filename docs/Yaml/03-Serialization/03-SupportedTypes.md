@@ -26,8 +26,9 @@ described in [Objects](#objects).
 
 A few details of the scalar types:
 
-- Enums are written with the name of the member and read ignoring the case, or from their numeric value. To change the
-  name of a member, see [Enum values](04-MembersAndNames.md#enum-values).
+- Enums are written with the name of the member and read ignoring the case, or from their numeric value,
+  which must be in the range of the underlying type. To change the name of a member, see
+  [Enum values](04-MembersAndNames.md#enum-values).
 - `double`, `float` and `Half` are always written so that they are read back as floating-point numbers: a whole number
   keeps a fraction (`3.0`), and the special values are `.inf`, `-.inf` and `.nan`. `decimal` keeps the exact text of its
   value.

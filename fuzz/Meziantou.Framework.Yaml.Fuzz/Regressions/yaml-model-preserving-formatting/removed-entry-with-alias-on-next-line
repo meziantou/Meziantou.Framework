@@ -1,0 +1,6 @@
+&a: keyPair: {Key: a, Value: 1}
+: &ad: "Quoted 	"
+block:	|
+  v valuValuee
+foo:
+  *a:

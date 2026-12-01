@@ -272,6 +272,32 @@ public sealed class YamlCollectionConverterTests
     }
 
     [Theory]
+    [InlineData("Error")]
+    [InlineData("FirstWins")]
+    [InlineData("LastWins")]
+    public void KeyValuePair_HonorsTheOptionsOfTheContext(string handling)
+    {
+        YamlSerializerContext context = handling switch
+        {
+            "Error" => DuplicateErrorPairYamlContext.Default,
+            "FirstWins" => FirstWinsPairYamlContext.Default,
+            _ => LastWinsPairYamlContext.Default,
+        };
+
+        const string Duplicate = "Key: alpha\nKey: beta\nValue: 1\n";
+        if (handling is "Error")
+        {
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<KeyValuePair<string, int>>(Duplicate, context));
+            Assert.Equal(new("a", 0), YamlSerializer.Deserialize<KeyValuePair<string, int>>("Key: a\nTypo: 1\n", context));
+        }
+        else
+        {
+            Assert.Equal(new(handling is "FirstWins" ? "alpha" : "beta", 1), YamlSerializer.Deserialize<KeyValuePair<string, int>>(Duplicate, context));
+            Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<KeyValuePair<string, int>>("Key: a\nTypo: 1\n", context));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void YamlNodeMember_NullAssignsNull(bool useSourceGeneration)
@@ -374,6 +400,52 @@ public sealed class YamlCollectionConverterTests
         Assert.Equal("two", roundTrip.FrozenNumberDictionary![2]);
         Assert.Equal(1, root["key"]);
         Assert.Equal(2, root["other"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeyValuePair_HonorsTheDuplicateAndUnmappedKeyPolicies(bool useSourceGeneration)
+    {
+        const string Duplicate = "Key: alpha\nValue: 1\nValue: 2\nKey: beta\n";
+        const string Unknown = "Key: alpha\nValue: 1\nTypo: 2\n";
+        static YamlSerializerOptions FirstWins(YamlSerializerOptions options) => options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.FirstWins };
+        static YamlSerializerOptions LastWins(YamlSerializerOptions options) => options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins };
+        static YamlSerializerOptions CaseInsensitive(YamlSerializerOptions options) => options with { PropertyNameCaseInsensitive = true };
+        static YamlSerializerOptions Strict(YamlSerializerOptions options) => options with { UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow };
+
+        Assert.Throws<YamlException>(() => Deserialize<KeyValuePair<string, int>>(Duplicate, useSourceGeneration));
+        Assert.Throws<YamlException>(() => Deserialize<CollectionConverterModel>("Pairs: [{Key: 1, Key: 2}]\n", useSourceGeneration));
+        Assert.Throws<YamlException>(() => Deserialize<KeyValuePair<string, int>>("Key: a\nextra: 1\nextra: 2\n", useSourceGeneration));
+        Assert.Equal(new("alpha", 1), Deserialize<KeyValuePair<string, int>>(Duplicate, useSourceGeneration, FirstWins));
+        Assert.Equal(new("alpha", 1), Deserialize<KeyValuePair<string, int>>("Key: alpha\nValue: 1\nValue: [not a number]\n", useSourceGeneration, FirstWins));
+        Assert.Equal(new("beta", 2), Deserialize<KeyValuePair<string, int>>(Duplicate, useSourceGeneration, LastWins));
+
+        Assert.Throws<YamlException>(() => Deserialize<KeyValuePair<string, int>>("Key: a\nkey: b\n", useSourceGeneration, CaseInsensitive));
+        Assert.Equal(new("a", 0), Deserialize<KeyValuePair<string, int>>("Key: a\nkey: b\n", useSourceGeneration));
+
+        Assert.Equal(new("alpha", 1), Deserialize<KeyValuePair<string, int>>(Unknown, useSourceGeneration));
+        var exception = Assert.Throws<YamlException>(() => Deserialize<KeyValuePair<string, int>>(Unknown, useSourceGeneration, Strict));
+        Assert.Contains("Typo", exception.Message);
+        Assert.Equal(new("alpha", 1), Deserialize<KeyValuePair<string, int>>("Key: alpha\nValue: 1\n", useSourceGeneration, Strict));
+
+        // A nested pair, whose keys are not the ones of its parent
+        Assert.Equal([new(1, "a"), new(1, "a")], Deserialize<CollectionConverterModel>("Pairs: [{Key: 1, Value: a}, {Key: 1, Value: a}]\n", useSourceGeneration)!.Pairs!);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Complex_HonorsTheDuplicateKeyPolicyAndSkipsTheUnknownKeys(bool useSourceGeneration)
+    {
+        const string Duplicate = "{Real: 1, Imaginary: 2, Real: 3}";
+        const string Unknown = "{Real: 1, Imaginary: 2, Magnitude: 3}";
+
+        Assert.Throws<YamlException>(() => Deserialize<System.Numerics.Complex>(Duplicate, useSourceGeneration));
+        Assert.Equal(new(1, 2), Deserialize<System.Numerics.Complex>(Duplicate, useSourceGeneration, static options => options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.FirstWins }));
+        Assert.Equal(new(3, 2), Deserialize<System.Numerics.Complex>(Duplicate, useSourceGeneration, static options => options with { DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins }));
+        Assert.Equal(new(1, 2), Deserialize<System.Numerics.Complex>(Unknown, useSourceGeneration));
+        Assert.Equal(new(1, 2), Deserialize<System.Numerics.Complex>(Unknown, useSourceGeneration, static options => options with { UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow }));
     }
 
     [Theory]
@@ -1094,4 +1166,22 @@ internal sealed class MappingKeyConverter : YamlConverter<OptionsKey>
         writer.WriteScalar(value.Value);
         writer.WriteEndMapping();
     }
+}
+
+[YamlSourceGenerationOptions(DuplicateKeyHandling = YamlDuplicateKeyHandling.Error, UnmappedMemberHandling = YamlUnmappedMemberHandling.Skip)]
+[YamlSerializable(typeof(KeyValuePair<string, int>))]
+internal sealed partial class DuplicateErrorPairYamlContext : YamlSerializerContext
+{
+}
+
+[YamlSourceGenerationOptions(DuplicateKeyHandling = YamlDuplicateKeyHandling.FirstWins, UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow)]
+[YamlSerializable(typeof(KeyValuePair<string, int>))]
+internal sealed partial class FirstWinsPairYamlContext : YamlSerializerContext
+{
+}
+
+[YamlSourceGenerationOptions(DuplicateKeyHandling = YamlDuplicateKeyHandling.LastWins, UnmappedMemberHandling = YamlUnmappedMemberHandling.Disallow)]
+[YamlSerializable(typeof(KeyValuePair<string, int>))]
+internal sealed partial class LastWinsPairYamlContext : YamlSerializerContext
+{
 }

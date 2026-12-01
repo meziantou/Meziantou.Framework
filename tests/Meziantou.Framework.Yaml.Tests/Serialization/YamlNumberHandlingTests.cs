@@ -45,6 +45,69 @@ public sealed class YamlNumberHandlingTests
         Assert.Null(copy.OptionalNull);
     }
 
+    [Theory]
+    [InlineData(false, YamlSchemaKind.Core)]
+    [InlineData(true, YamlSchemaKind.Core)]
+    [InlineData(false, YamlSchemaKind.Json)]
+    [InlineData(true, YamlSchemaKind.Json)]
+    [InlineData(false, YamlSchemaKind.Extended)]
+    [InlineData(true, YamlSchemaKind.Extended)]
+    public void AllowReadingFromString_WithTheSchema_ReadsNumbersWrittenAsStrings(bool useSourceGeneration, YamlSchemaKind schema)
+    {
+        var options = new YamlSerializerOptions { UseSchema = true, Schema = schema };
+        var value = new StringNumbersModel
+        {
+            Integer = 123,
+            Long = long.MinValue,
+            Unsigned = ulong.MaxValue,
+            Double = 1.5e-7,
+            Single = 0.25f,
+            Half = (Half)(-2.5),
+            Decimal = 79228162514264337593543950335m,
+            Wide = Int128.MinValue,
+            WideUnsigned = UInt128.MaxValue,
+            Big = BigInteger.Pow(2, 200),
+            Optional = -1,
+        };
+
+        var yaml = useSourceGeneration ? YamlSerializer.Serialize(value, new NumberHandlingContext(options)) : YamlSerializer.Serialize(value, options);
+        Assert.Contains("\"Integer\": \"123\"\n", schema is YamlSchemaKind.Json ? yaml : yaml.Replace("Integer:", "\"Integer\":", StringComparison.Ordinal));
+
+        var copy = Read(yaml);
+        Assert.Equal(value.Integer, copy.Integer);
+        Assert.Equal(value.Long, copy.Long);
+        Assert.Equal(value.Unsigned, copy.Unsigned);
+        Assert.Equal(value.Double, copy.Double);
+        Assert.Equal(value.Single, copy.Single);
+        Assert.Equal(value.Half, copy.Half);
+        Assert.Equal(value.Decimal, copy.Decimal);
+        Assert.Equal(value.Wide, copy.Wide);
+        Assert.Equal(value.WideUnsigned, copy.WideUnsigned);
+        Assert.Equal(value.Big, copy.Big);
+        Assert.Equal(value.Optional, copy.Optional);
+
+        Assert.Equal(5, Read("\"Integer\": !!str 5\n").Integer);
+        Assert.Equal(5, Read("\"Integer\": ! 5\n").Integer);
+        Assert.Equal(5, Read("\"Integer\": !!int '5'\n").Integer);
+        Assert.Equal(5, Read("\"Integer\": 5\n").Integer);
+        Assert.Throws<YamlException>(() => Read("\"Integer\": \"abc\"\n"));
+        Assert.Throws<YamlException>(() => Read("\"Integer\": \"2147483648\"\n"));
+
+        // The schema still resolves the plain scalars, and the members without the attribute
+        Assert.Throws<YamlException>(() => Read("\"Integer\": !!float 5\n"));
+        Assert.Throws<YamlException>(() => Read("\"Integer\": !!bool '5'\n"));
+        Assert.Throws<YamlException>(() => Read("\"Strict\": \"5\"\n"));
+        Assert.Throws<YamlException>(() => Read("\"WriteOnly\": \"5\"\n"));
+        if (schema is not YamlSchemaKind.Extended)
+        {
+            Assert.Throws<YamlException>(() => Read("\"Integer\": 0b101\n"));
+        }
+
+        StringNumbersModel Read(string yaml) => useSourceGeneration
+            ? YamlSerializer.Deserialize<StringNumbersModel>(yaml, new NumberHandlingContext(options))!
+            : YamlSerializer.Deserialize<StringNumbersModel>(yaml, options)!;
+    }
+
     [Fact]
     public void WriteAsString_EmitsQuotedNumber()
     {
@@ -223,6 +286,49 @@ internal sealed class WriteAsStringModel
     public int Value { get; set; }
 }
 
+internal sealed class StringNumbersModel
+{
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public int Integer { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public long Long { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public ulong Unsigned { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public double Double { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public float Single { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public Half Half { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public decimal Decimal { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public Int128 Wide { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public UInt128 WideUnsigned { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public BigInteger Big { get; set; }
+
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString | YamlNumberHandling.AllowReadingFromString)]
+    public int? Optional { get; set; }
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingDefault)]
+    public int Strict { get; set; }
+
+    [YamlIgnore(Condition = YamlIgnoreCondition.WhenWritingDefault)]
+    [YamlNumberHandling(YamlNumberHandling.WriteAsString)]
+    public int WriteOnly { get; set; }
+}
+
 internal sealed class NamedFloatModel
 {
     [YamlNumberHandling(YamlNumberHandling.AllowNamedFloatingPointLiterals)]
@@ -282,6 +388,7 @@ internal sealed class WideNumbersModel
 }
 
 [YamlSerializable(typeof(WriteAsStringModel))]
+[YamlSerializable(typeof(StringNumbersModel))]
 [YamlSerializable(typeof(WideNumbersModel))]
 #if NET11_0_OR_GREATER
 [YamlSerializable(typeof(NamedIeee754Model))]

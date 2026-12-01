@@ -227,15 +227,23 @@ public class YamlSerializerErrorHandlingTests
     [InlineData(true, "1e40")]
     [InlineData(false, "123456789012345678901234567890123456789")]
     [InlineData(true, "123456789012345678901234567890123456789")]
-    public void DecimalMemberOverflow_IsReportedAtTheMemberKey(bool useSourceGeneration, string value)
+    public void DecimalMemberOverflow_IsReportedAtTheValue(bool useSourceGeneration, string value)
     {
         var options = new YamlSerializerOptions { UseSchema = true };
 
         var exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingDecimalHolder>("x: 1\nValue: " + value + "\n", useSourceGeneration, options));
-        AssertReportedAtKey<OverflowException>(exception, line: 1, startColumn: 0, endColumn: 5);
+        AssertReportedAtValue(exception);
 
         exception = Assert.Throws<YamlException>(() => Deserialize<ErrorHandlingDecimalRecord>("x: 1\nValue: " + value + "\n", useSourceGeneration, options));
-        AssertReportedAtKey<OverflowException>(exception, line: 1, startColumn: 0, endColumn: 5);
+        AssertReportedAtValue(exception);
+
+        void AssertReportedAtValue(YamlException exception)
+        {
+            Assert.Contains("Invalid decimal scalar '" + value + "'", exception.Message);
+            Assert.Equal(1, exception.Start.Line);
+            Assert.Equal(7, exception.Start.Column);
+            Assert.Null(exception.InnerException);
+        }
     }
 
     [Theory]

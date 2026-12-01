@@ -6,8 +6,8 @@ namespace Meziantou.Framework.Yaml.Serialization.Converters;
 /// </summary>
 /// <remarks>
 /// The parts are read and written by the converter of their type, so they can be <c>.nan</c> or <c>.inf</c>. A missing entry
-/// is zero and an unknown entry, such as the <c>Magnitude</c> written by older versions, is skipped. The source generator
-/// emits the same shape.
+/// is zero and an unknown entry, such as the <c>Magnitude</c> written by older versions, is skipped. The duplicate entries
+/// follow <see cref="YamlSerializerOptions.DuplicateKeyHandling"/>. The source generator emits the same shape.
 /// </remarks>
 internal abstract class YamlComplexConverterBase<TComplex, TPart> : YamlConverter<TComplex>
     where TComplex : struct
@@ -45,6 +45,7 @@ internal abstract class YamlComplexConverterBase<TComplex, TPart> : YamlConverte
         var imaginaryName = reader.ConvertName(nameof(System.Numerics.Complex.Imaginary));
         var real = default(TPart);
         var imaginary = default(TPart);
+        var entries = new YamlPairEntries(reader);
         reader.Read();
         while (reader.TokenType != YamlTokenType.EndMapping)
         {
@@ -55,6 +56,9 @@ internal abstract class YamlComplexConverterBase<TComplex, TPart> : YamlConverte
 
             var name = reader.ScalarValue ?? string.Empty;
             reader.Read();
+            if (entries.SkipDuplicate(name))
+                continue;
+
             if (string.Equals(name, realName, comparison))
             {
                 real = (TPart)partConverter.Read(reader, typeof(TPart))!;
@@ -69,6 +73,7 @@ internal abstract class YamlComplexConverterBase<TComplex, TPart> : YamlConverte
             }
         }
 
+        entries.Complete();
         reader.Read();
         var result = Create(real, imaginary);
         if (anchor is not null)

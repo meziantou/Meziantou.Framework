@@ -44,10 +44,14 @@ public class ExtendedSchema : CoreSchema
     protected override void PrepareScalarRules()
     {
         AddScalarRule<object>("!!null", @"null|Null|NULL|\~|", m => null, null);
+
+        // https://yaml.org/type/int.html: the underscores of a number are ignored, wherever they are after its first digit or
+        // its base prefix. Unlike in its patterns, a prefix needs a digit: "0x_" has no value.
         AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?(0|[1-9][0-9_]*))", m => SchemaScalarDecoder.DecodeInteger(m.Value), null);
-        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0b([01_]+)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0b", m.Groups[2].Value), null);
-        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0o?([0-7_]+)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0o", m.Groups[2].Value), null);
-        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0x([0-9a-fA-F_]+)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0x", m.Groups[2].Value), null);
+        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0b(_*[01][01_]*)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0b", m.Groups[2].Value), null);
+        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0o(_*[0-7][0-7_]*)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0o", m.Groups[2].Value), null);
+        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)(0[0-7_]+)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0o", m.Groups[2].Value), null);
+        AddScalarRule(new Type[] { typeof(ulong), typeof(long), typeof(int) }, "!!int", @"([-+]?)0x(_*[0-9a-fA-F][0-9a-fA-F_]*)", m => SchemaScalarDecoder.DecodeInteger(m.Groups[1].Value, "0x", m.Groups[2].Value), null);
         // http://yaml.org/type/float.html is wrong  => [0-9.] should be [0-9_]
         AddScalarRule("!!float", @"[-+]?(0|[1-9][0-9_]*)\.[0-9_]*([eE][-+]?[0-9]+)?",
             m => Convert.ToDouble(m.Value.Replace("_", "", StringComparison.Ordinal), CultureInfo.InvariantCulture), null);

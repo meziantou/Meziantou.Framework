@@ -16,8 +16,8 @@ number, null or a string. YAML 1.2 defines three schemas, and the library adds o
 ## Apply a schema when reading
 
 By default, the built-in converters use a fast and permissive reader, whatever the schema: it accepts the core
-spellings of null, booleans, `.inf` and `.nan`, and also binary integers and digit separators. Set `UseSchema = true`
-to apply the rules of the selected schema instead:
+spellings of null, booleans, `.inf` and `.nan`, and also binary integers and [digit separators](#digit-separators). Set
+`UseSchema = true` to apply the rules of the selected schema instead:
 
 <!-- ref:../../../tests/Meziantou.Framework.Yaml.Tests/SchemaTests.cs;region=YamlSchemaKind_Extended;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -32,7 +32,25 @@ With `Schema = YamlSchemaKind.Json` and `UseSchema = true`, a plain scalar that 
 number throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException): `name: text` is rejected, while `"name": "text"` is accepted.
 
 An explicit `!!null`, `!!bool`, `!!int` or `!!float` tag is honored when reading into `object`, and a scalar that does
-not match its tag throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException).
+not match its tag throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException). With `UseSchema = true`, the
+numeric types and the numeric values of the enums honor it too: `!!str 2` is a string, which is not read as a number
+unless the member [allows it](06-ReadingBehavior.md#numbers-in-strings).
+
+## Digit separators
+
+The permissive reader and the extended schema ignore the underscores of a number where
+[YAML 1.1](https://yaml.org/type/int.html) does: after its first digit (`1_000`, `1__0`, `1_`), or after its base
+prefix (`0x_0A_74_AE`). An underscore elsewhere makes the text a string, which a numeric type rejects:
+
+| Text | Read as |
+| --- | --- |
+| `1_000`, `0x_FF`, `1_000.5` | a number |
+| `_1`, `-_1` (before the first digit) | a string |
+| `0_x10` (in the base prefix) | a string |
+| `1e_2` (in the exponent) | a string |
+| `0x_` (no digit) | a string |
+
+The core and JSON schemas, which follow YAML 1.2, have no digit separators.
 
 ## Write JSON-compatible YAML
 

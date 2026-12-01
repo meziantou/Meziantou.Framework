@@ -423,6 +423,188 @@ public sealed class YamlScalarTests
         Assert.Equal(1000, YamlSerializer.Deserialize<object>("1_000", extended));
     }
 
+    // https://yaml.org/type/int.html: an underscore is ignored after the first digit or the base prefix
+    [Theory]
+    [InlineData("1_000", 1000)]
+    [InlineData("1__0", 10)]
+    [InlineData("1_", 1)]
+    [InlineData("-1_0", -10)]
+    [InlineData("+1_0", 10)]
+    [InlineData("0_", 0)]
+    [InlineData("0x_0A_74_AE", 685230)]
+    [InlineData("-0x_1", -1)]
+    [InlineData("0o_1_7", 15)]
+    [InlineData("0b_1010_0111_0100_1010_1110", 685230)]
+    [InlineData("0x1_", 1)]
+    [InlineData("_1", null)]
+    [InlineData("-_1", null)]
+    [InlineData("+_1", null)]
+    [InlineData("_-1", null)]
+    [InlineData("_", null)]
+    [InlineData("-_", null)]
+    [InlineData("0_x10", null)]
+    [InlineData("_0x10", null)]
+    [InlineData("0_b1", null)]
+    [InlineData("0x_", null)]
+    [InlineData("0o_", null)]
+    [InlineData("0b__", null)]
+    [InlineData("0x_+1", null)]
+    [InlineData("1 _", null)]
+    [InlineData("1_ ", 1)]
+    [InlineData("1_\0", null)]
+    public void TryParseInteger_DigitSeparators(string text, int? expected)
+    {
+        Assert.Equal(expected, YamlScalar.TryParseInt64(text, out var int64) ? (int)int64 : null);
+        Assert.Equal(expected, YamlScalar.TryParseInt32(text, out var int32) ? int32 : null);
+        Assert.Equal(expected, YamlScalar.TryParseBigInteger(text, out System.Numerics.BigInteger bigInteger) ? (int)bigInteger : null);
+        Assert.Equal(expected is < 0 ? null : expected, YamlScalar.TryParseUInt64(text, out var uint64) ? (int)uint64 : null);
+
+        var yaml = "\"" + text.Replace("\0", "\\0", StringComparison.Ordinal) + "\"";
+        Assert.Equal(expected, TryDeserialize<int>(yaml));
+        Assert.Equal(expected, (int?)TryDeserialize<Int128>(yaml));
+        Assert.Equal(expected is < 0 ? null : expected, (int?)TryDeserialize<UInt128>(yaml));
+    }
+
+    [Theory]
+    [InlineData("1_000.5", 1000.5)]
+    [InlineData("1.5_0", 1.5)]
+    [InlineData("1._5", 1.5)]
+    [InlineData("1_.5", 1.5)]
+    [InlineData("1.5_", 1.5)]
+    [InlineData("._5", 0.5)]
+    [InlineData("-1_0.5", -10.5)]
+    [InlineData("685.230_15e+03", 685230.15)]
+    [InlineData("1_e2", 100.0)]
+    [InlineData("1e_2", null)]
+    [InlineData("1e2_", null)]
+    [InlineData("1_0e1_0", null)]
+    [InlineData("1e+_2", null)]
+    [InlineData("_1.5", null)]
+    [InlineData("-_1.5", null)]
+    [InlineData("_.5", null)]
+    [InlineData("._", null)]
+    [InlineData("1.5_\0", null)]
+    public void TryParseFloatingPoint_DigitSeparators(string text, double? expected)
+    {
+        decimal? expectedDecimal = expected is null ? null : decimal.Parse(text.Replace("_", "", StringComparison.Ordinal), NumberStyles.Float, CultureInfo.InvariantCulture);
+        Assert.Equal(expected, YamlScalar.TryParseDouble(text, out var number) ? number : null);
+        Assert.Equal(expectedDecimal, YamlScalar.TryParseDecimal(text, out var decimalNumber) ? decimalNumber : null);
+        Assert.Equal((float?)expected, YamlScalar.TryParseIeee754<float>(text, out var single) ? single : null);
+
+        var yaml = "\"" + text.Replace("\0", "\\0", StringComparison.Ordinal) + "\"";
+        Assert.Equal(expected, TryDeserialize<double>(yaml));
+        Assert.Equal(expectedDecimal, TryDeserialize<decimal>(yaml));
+        Assert.Equal((float?)expected, TryDeserialize<float>(yaml));
+        Assert.Equal((Half?)expected, TryDeserialize<Half>(yaml));
+    }
+
+    // A text just above or below the middle of two values must not be rounded to this middle first, as a double
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Deserialize_SingleAndHalf_AreRoundedOnce(bool useSourceGeneration, bool useSchema)
+    {
+        const string SingleText = "1.000000059604644775390626";
+        const string HalfText = "1.00048828125000000000001";
+        var expectedSingle = float.Parse(SingleText, CultureInfo.InvariantCulture);
+        var expectedHalf = Half.Parse(HalfText, CultureInfo.InvariantCulture);
+        var options = new YamlSerializerOptions { UseSchema = useSchema };
+        Assert.Equal(0x3f800001u, BitConverter.SingleToUInt32Bits(expectedSingle));
+        Assert.Equal((ushort)0x3c01, BitConverter.HalfToUInt16Bits(expectedHalf));
+
+        Assert.Equal(expectedSingle, Read<float>(SingleText));
+        Assert.Equal(expectedSingle, Read<float?>(SingleText));
+        Assert.Equal(expectedHalf, Read<Half>(HalfText));
+        Assert.Equal(expectedHalf, Read<Half?>(HalfText));
+
+        var holder = Read<RoundedNumbersHolder>($"Single: {SingleText}\nOptionalSingle: {SingleText}\nSingles: [{SingleText}]\nSingleKeys: {{{SingleText}: 1}}\nHalf: {HalfText}\nOptionalHalf: {HalfText}\nHalves: [{HalfText}]\nHalfKeys: {{{HalfText}: 1}}\n")!;
+        Assert.Equal(expectedSingle, holder.Single);
+        Assert.Equal(expectedSingle, holder.OptionalSingle);
+        Assert.Equal([expectedSingle], holder.Singles!);
+        Assert.Equal(expectedSingle, Assert.Single(holder.SingleKeys!).Key);
+        Assert.Equal(expectedHalf, holder.Half);
+        Assert.Equal(expectedHalf, holder.OptionalHalf);
+        Assert.Equal([expectedHalf], holder.Halves!);
+        Assert.Equal(expectedHalf, Assert.Single(holder.HalfKeys!).Key);
+
+        Assert.Equal(float.PositiveInfinity, Read<float>(".inf"));
+        Assert.Equal(float.NegativeInfinity, Read<float>("-.inf"));
+        Assert.True(float.IsNaN(Read<float>(".nan")));
+        Assert.Equal(float.PositiveInfinity, Read<float>("1e400"));
+        Assert.Equal(Half.PositiveInfinity, Read<Half>(".INF"));
+        Assert.Throws<YamlException>(() => Read<float>("NaN"));
+        Assert.Throws<YamlException>(() => Read<Half>("Infinity"));
+
+        T? Read<T>(string yaml) => useSourceGeneration
+            ? YamlSerializer.Deserialize<T>(yaml, new ScalarYamlContext(options))
+            : YamlSerializer.Deserialize<T>(yaml, options);
+    }
+
+    [Fact]
+    public void Deserialize_SchemaIntegers_AreReadAsFloatingPointNumbers()
+    {
+        var core = new YamlSerializerOptions { UseSchema = true };
+        var extended = new YamlSerializerOptions { UseSchema = true, Schema = YamlSchemaKind.Extended };
+
+        Assert.Equal(16f, YamlSerializer.Deserialize<float>("0x10", core));
+        Assert.Equal((Half)16, YamlSerializer.Deserialize<Half>("0x10", core));
+        Assert.Equal(8f, YamlSerializer.Deserialize<float>("0o10", core));
+        Assert.Equal(15f, YamlSerializer.Deserialize<float>("017", extended));
+        Assert.Equal(17f, YamlSerializer.Deserialize<float>("017", core));
+        Assert.Equal(1000f, YamlSerializer.Deserialize<float>("1_000", extended));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<float>("1_000", core));
+        Assert.Throws<YamlException>(() => YamlSerializer.Deserialize<float>("'1'", core));
+
+        // 2^64 + 2^40 + 1 is just above the middle of two float values, and 2^64 + 2^11 + 1 of two double values
+        Assert.Equal(float.BitIncrement(18446744073709551616f), YamlSerializer.Deserialize<float>("0x10000010000000001", core));
+        Assert.Equal(double.BitIncrement(18446744073709551616d), YamlSerializer.Deserialize<double>("0x10000000000000801", core));
+        Assert.Equal(double.BitIncrement(18446744073709551616d), YamlSerializer.Deserialize<double>("18446744073709553665", core));
+    }
+
+#if NET11_0_OR_GREATER
+    [Theory]
+    [InlineData("0x10", "16")]
+    [InlineData("0o10", "8")]
+    [InlineData("-123", "-123")]
+    [InlineData("0xFFFFFFFFFFFFFFFF", "18446744073709551615")]
+    [InlineData("0x10000000000000000000000001", "1267650600228229401496703205377")]
+    [InlineData("0.1000000000000000000000000000000001", "0.1000000000000000000000000000000001")]
+    public void Deserialize_SchemaIntegers_AreReadAsDecimal128(string yaml, string expected)
+    {
+        var options = new YamlSerializerOptions { UseSchema = true };
+
+        Assert.Equal(System.Numerics.Decimal128.Parse(expected, CultureInfo.InvariantCulture), YamlSerializer.Deserialize<System.Numerics.Decimal128>(yaml, options));
+        Assert.Equal(System.Numerics.Decimal32.Parse(expected, CultureInfo.InvariantCulture), YamlSerializer.Deserialize<System.Numerics.Decimal32>(yaml, options));
+        Assert.Equal(System.Numerics.Decimal64.Parse(expected, CultureInfo.InvariantCulture), YamlSerializer.Deserialize<System.Numerics.Decimal64>(yaml, options));
+        Assert.Equal(System.Numerics.BFloat16.Parse(expected, CultureInfo.InvariantCulture), YamlSerializer.Deserialize<System.Numerics.BFloat16>(yaml, options));
+    }
+#endif
+
+    [Theory]
+    [InlineData("1e28", true)]
+    [InlineData("1e29", false)]
+    [InlineData("-1e29", false)]
+    [InlineData("1e400", false)]
+    [InlineData(".inf", false)]
+    [InlineData(".nan", false)]
+    [InlineData("79228162514264337593543950335", true)]
+    [InlineData("-79228162514264337593543950335", true)]
+    [InlineData("79228162514264337593543950336", false)]
+    [InlineData("-79228162514264337593543950336", false)]
+    [InlineData("79228162514264337593543950335.5", false)]
+    [InlineData("0xFFFFFFFFFFFFFFFFFFFFFFFF", true)]
+    [InlineData("0x1000000000000000000000000", false)]
+    public void TryDeserialize_Schema_DecimalOutOfRange_ReturnsFalse(string yaml, bool expected)
+    {
+        foreach (var schema in (YamlSchemaKind[])[YamlSchemaKind.Core, YamlSchemaKind.Extended])
+        {
+            var options = new YamlSerializerOptions { UseSchema = true, Schema = schema };
+            Assert.Equal(expected, YamlSerializer.TryDeserialize<decimal>(yaml, out _, options));
+        }
+    }
+
     [Theory]
     [InlineData("0X1F")]
     [InlineData("0O7")]
@@ -562,12 +744,12 @@ public sealed class YamlScalarTests
     [InlineData("_2")]
     [InlineData("_1_000")]
     [InlineData("_0x10")]
-    public void Serialize_StringThatStartsWithAnUnderscoreAndReadsAsANumber_IsQuoted(string value)
+    public void Serialize_StringThatStartsWithAnUnderscore_IsPlain(string value)
     {
-        // Without the schema, the number parsers ignore the underscores: a plain "_2" is read as 2
+        // A number cannot start with an underscore
         var yaml = YamlSerializer.Serialize(new List<object> { value });
 
-        Assert.Equal("- \"" + value + "\"\n", yaml);
+        Assert.Equal("- " + value + "\n", yaml);
         Assert.Equal(value, Assert.Single(YamlSerializer.Deserialize<List<object>>(yaml)!));
     }
 
@@ -631,8 +813,11 @@ public sealed class YamlScalarTests
     [InlineData("893 tango street", false)]
     [InlineData("12 34", false)]
     [InlineData("1.5 kg", false)]
-    [InlineData("1 _", true)]
-    [InlineData("007  __", true)]
+    [InlineData("1 _", false)]
+    [InlineData("1_", true)]
+    [InlineData("1__0", true)]
+    [InlineData("1e_2", false)]
+    [InlineData("007  __", false)]
     [InlineData("43532", true)]
     [InlineData("-1.5e3", true)]
     [InlineData("+12", true)]
@@ -808,6 +993,25 @@ public sealed class YamlScalarTests
         public object? Value { get; set; }
     }
 
+    internal sealed class RoundedNumbersHolder
+    {
+        public float Single { get; set; }
+
+        public float? OptionalSingle { get; set; }
+
+        public List<float>? Singles { get; set; }
+
+        public Dictionary<float, int>? SingleKeys { get; set; }
+
+        public Half Half { get; set; }
+
+        public Half? OptionalHalf { get; set; }
+
+        public List<Half>? Halves { get; set; }
+
+        public Dictionary<Half, int>? HalfKeys { get; set; }
+    }
+
     private sealed class NegativeZeroHolder
     {
         public double Double { get; set; }
@@ -822,6 +1026,19 @@ public sealed class YamlScalarTests
 
 #pragma warning disable MA0048 // File name must match type name
 [YamlSerializable(typeof(YamlScalarTests.ScalarHolder))]
+[YamlSerializable(typeof(YamlScalarTests.RoundedNumbersHolder))]
+[YamlSerializable(typeof(float))]
+[YamlSerializable(typeof(float?))]
+[YamlSerializable(typeof(Half))]
+[YamlSerializable(typeof(Half?))]
 internal sealed partial class ScalarYamlContext : YamlSerializerContext
 {
+    public ScalarYamlContext()
+    {
+    }
+
+    public ScalarYamlContext(YamlSerializerOptions options)
+        : base(options)
+    {
+    }
 }

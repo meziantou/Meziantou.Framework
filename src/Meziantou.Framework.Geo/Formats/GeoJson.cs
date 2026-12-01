@@ -500,16 +500,16 @@ public static class GeoJson
                     WritePosition(writer, point.Position);
                     break;
                 case GeoMultiPoint multiPoint:
-                    WritePositions(writer, multiPoint.Positions);
+                    WritePositions(writer, multiPoint.PositionArray);
                     break;
                 case GeoLineString lineString:
-                    WritePositions(writer, lineString.Positions);
+                    WritePositions(writer, lineString.PositionArray);
                     break;
                 case GeoMultiLineString multiLineString:
                     writer.WriteStartArray();
                     foreach (var line in multiLineString.LineStrings)
                     {
-                        WritePositions(writer, line.Positions);
+                        WritePositions(writer, line.PositionArray);
                     }
 
                     writer.WriteEndArray();
@@ -535,7 +535,7 @@ public static class GeoJson
     private static void WritePolygon(Utf8JsonWriter writer, GeoPolygon polygon)
     {
         writer.WriteStartArray();
-        foreach (var ring in polygon.Rings)
+        foreach (var ring in polygon.RingArrays)
         {
             WritePositions(writer, ring);
         }
@@ -543,12 +543,11 @@ public static class GeoJson
         writer.WriteEndArray();
     }
 
-    private static void WritePositions(Utf8JsonWriter writer, IReadOnlyList<GeoPosition> positions)
+    private static void WritePositions(Utf8JsonWriter writer, GeoPosition[] positions)
     {
         writer.WriteStartArray();
 
-        // The positions of a geometry are an array: no enumerator
-        foreach (ref readonly var position in positions is GeoPosition[] array ? array.AsSpan() : [.. positions])
+        foreach (ref readonly var position in positions.AsSpan())
         {
             WritePosition(writer, position);
         }

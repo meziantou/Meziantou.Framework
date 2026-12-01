@@ -212,7 +212,7 @@ internal static class GeoBuffer
 
         private void AddPiece(GeoPosition[] ring)
         {
-            if (GetDoubledArea(ring) < 0)
+            if (GeoOperations.GetDoubledGridArea(ring) < 0)
             {
                 Array.Reverse(ring);
             }
@@ -240,18 +240,5 @@ internal static class GeoBuffer
 
         /// <summary>Gets a value indicating whether two positions are the same place: an edge along a pole has no length.</summary>
         private static bool SameLocation(GeoPosition a, GeoPosition b) => a.Latitude == b.Latitude && (a.Longitude == b.Longitude || Math.Abs(a.Latitude) == 90);
-
-        private static double GetDoubledArea(GeoPosition[] ring)
-        {
-            var area = 0.0;
-            for (var i = 0; i < ring.Length; i++)
-            {
-                var a = ring[i];
-                var b = ring[(i + 1) % ring.Length];
-                area += (a.Longitude * b.Latitude) - (b.Longitude * a.Latitude);
-            }
-
-            return area;
-        }
     }
 }

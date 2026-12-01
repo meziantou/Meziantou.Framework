@@ -58,10 +58,25 @@ internal sealed class BaseLayersSource
             .Where(item => GeoBoxes.Intersects(bounds, item.Bounds))
             .AsParallel()
             .AsOrdered()
-            .Select(item => item.Geometry.Clip(bounds))
+            .Select(item => KeepLines(item.Geometry, item.Geometry.Clip(bounds)))
             .OfType<GeoGeometry>()
             .Select(geometry => new GeoFeature(geometry)),
     ];
+
+    /// <summary>Removes the points of the part of a line that is in a box, which are where the line only touches the box.</summary>
+    private static GeoGeometry? KeepLines(GeoGeometry source, GeoGeometry? clipped)
+    {
+        if (source is not (GeoLineString or GeoMultiLineString) || clipped is null or GeoLineString or GeoMultiLineString)
+            return clipped;
+
+        GeoLineString[] lines = [.. clipped.GetSimpleGeometries().OfType<GeoLineString>()];
+        return lines.Length switch
+        {
+            0 => null,
+            1 when source is GeoLineString => lines[0],
+            _ => new GeoMultiLineString(lines),
+        };
+    }
 
     private static List<TiledPolygon> Tile(GeoFeatureCollection features) =>
     [

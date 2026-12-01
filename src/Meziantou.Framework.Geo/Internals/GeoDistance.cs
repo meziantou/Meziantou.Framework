@@ -10,8 +10,14 @@ namespace Meziantou.Framework.Geo.Internals;
 /// </remarks>
 internal static class GeoDistance
 {
-    /// <summary>The largest ratio between a distance on the ellipsoid and the distance on the sphere, with a margin for the nearest position of an edge that the first pass estimates.</summary>
+    /// <summary>The largest ratio between a distance on the ellipsoid and the distance on the sphere, with a margin.</summary>
     private const double CandidateRatio = 1.02;
+
+    /// <summary>The number of times an edge is cut in two to find whether it can be near a position.</summary>
+    private const int MaxBisections = 12;
+
+    /// <summary>The longest piece of an edge, in degrees, on which the distance to a position is supposed to decrease then increase.</summary>
+    private const double MaxPieceDegrees = 10;
 
     private const double DegreesToRadians = Math.PI / 180;
 
@@ -30,10 +36,12 @@ internal static class GeoDistance
         AddCandidates(a, b, candidates, ref best);
         AddCandidates(b, a, candidates, ref best);
 
+        // Only the pairs that cannot be the nearest are skipped, so that another part of a geometry never hides the nearest one
+        var limit = (best * CandidateRatio) + 1e-3;
         var result = double.PositiveInfinity;
         foreach (var candidate in candidates)
         {
-            if (candidate.Estimate > (best * CandidateRatio) + 1e-3)
+            if (candidate.LowerBound > limit || (candidate.Segment is { } edge && !CanBeNearer(candidate.Vertex, edge, limit, 0, 1, MaxBisections)))
                 continue;
 
             var target = candidate.Segment is { } segment ? Refine(candidate.Vertex, segment, candidate.T) : candidate.Target;
@@ -54,7 +62,7 @@ internal static class GeoDistance
                     continue;
 
                 var estimate = vertex.GetDistance(point);
-                Add(new Candidate(vertex, point, Segment: null, T: 0, estimate), candidates, ref best);
+                Add(new Candidate(vertex, point, Segment: null, T: 0, estimate, estimate), candidates, ref best);
             }
 
             foreach (var segment in to.Segments)
@@ -62,20 +70,50 @@ internal static class GeoDistance
                 if (LatitudeGap(vertex.Latitude, segment.MinLatitude, segment.MaxLatitude) > best * CandidateRatio)
                     continue;
 
+                var lowerBound = GetLowerBound(vertex, segment, 0, 1, out _);
+                if (lowerBound > best * CandidateRatio)
+                    continue;
+
                 var t = EstimateNearest(vertex, segment);
                 var estimate = vertex.GetDistance(segment.At(t));
-                Add(new Candidate(vertex, default, segment, t, estimate), candidates, ref best);
+                Add(new Candidate(vertex, default, segment, t, estimate, lowerBound), candidates, ref best);
             }
         }
 
         static void Add(Candidate candidate, List<Candidate> candidates, ref double best)
         {
-            if (candidate.Estimate > best * CandidateRatio)
+            if (candidate.LowerBound > best * CandidateRatio)
                 return;
 
             best = Math.Min(best, candidate.Estimate);
             candidates.Add(candidate);
         }
+    }
+
+    /// <summary>
+    /// Gets a distance, on the sphere, that is not more than the distance between a position and any position of a piece of
+    /// an edge: the distance to the middle of the piece, less the length of half of the piece.
+    /// </summary>
+    private static double GetLowerBound(GeoPosition vertex, Segment segment, double start, double end, out double middleDistance)
+    {
+        middleDistance = vertex.GetDistance(segment.At((start + end) / 2));
+        var half = (end - start) / 2;
+        var dx = (segment.End.Longitude - segment.Start.Longitude) * segment.MaxScale;
+        var dy = segment.End.Latitude - segment.Start.Latitude;
+        return middleDistance - (Math.Sqrt((dx * dx) + (dy * dy)) * half * DegreesToRadians * GeoPosition.EarthRadius);
+    }
+
+    /// <summary>Gets a value indicating whether a piece of an edge may have a position within a distance, on the sphere, of a position: <see langword="false"/> only when it has none.</summary>
+    private static bool CanBeNearer(GeoPosition vertex, Segment segment, double limit, double start, double end, int bisections)
+    {
+        if (GetLowerBound(vertex, segment, start, end, out var middleDistance) > limit)
+            return false;
+
+        if (bisections == 0 || middleDistance <= limit)
+            return true;
+
+        var middle = (start + end) / 2;
+        return CanBeNearer(vertex, segment, limit, start, middle, bisections - 1) || CanBeNearer(vertex, segment, limit, middle, end, bisections - 1);
     }
 
     /// <summary>A distance, on the sphere, that is not more than the distance between a position and any position between two latitudes.</summary>
@@ -100,12 +138,13 @@ internal static class GeoDistance
     }
 
     /// <summary>
-    /// Finds the nearest position of an edge: a golden-section search on the distance on the sphere over the whole edge, then
+    /// Finds the nearest position of an edge: a golden-section search on the distance on the sphere, over the whole edge or around its nearest part when it is long, then
     /// on the distance on the ellipsoid around the position it finds. The estimate and the ends are kept when they are nearer.
     /// </summary>
     private static GeoPosition Refine(GeoPosition vertex, Segment segment, double estimate)
     {
-        var spherical = Minimize(t => vertex.GetDistance(segment.At(t)), 0, 1);
+        var (low, high) = FindNearestPiece(vertex, segment);
+        var spherical = Minimize(t => vertex.GetDistance(segment.At(t)), low, high);
         var t = Minimize(t => Geodesic.GetDistance(vertex, segment.At(t)), Math.Max(0, spherical - 0.1), Math.Min(1, spherical + 0.1));
         var best = t;
         var bestDistance = Geodesic.GetDistance(vertex, segment.At(t));
@@ -120,6 +159,29 @@ internal static class GeoDistance
         }
 
         return segment.At(best);
+    }
+
+    /// <summary>Finds the part of an edge around its nearest position, on the sphere: a long edge can have several positions that are nearer than the ones around them.</summary>
+    private static (double Low, double High) FindNearestPiece(GeoPosition vertex, Segment segment)
+    {
+        var length = Math.Max(segment.MaxLongitude - segment.MinLongitude, segment.MaxLatitude - segment.MinLatitude);
+        var count = (int)Math.Min(Math.Ceiling(length / MaxPieceDegrees), 100);
+        if (count <= 2)
+            return (0, 1);
+
+        var best = 0;
+        var bestDistance = double.PositiveInfinity;
+        for (var i = 0; i <= count; i++)
+        {
+            var distance = vertex.GetDistance(segment.At((double)i / count));
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+
+        return (Math.Max(0, best - 1) / (double)count, Math.Min(count, best + 1) / (double)count);
     }
 
     /// <summary>Finds the minimum of a function that decreases then increases, with a golden-section search.</summary>
@@ -208,7 +270,7 @@ internal static class GeoDistance
     }
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Candidate(GeoPosition Vertex, GeoPosition Target, Segment? Segment, double T, double Estimate);
+    private readonly record struct Candidate(GeoPosition Vertex, GeoPosition Target, Segment? Segment, double T, double Estimate, double LowerBound);
 
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct Segment(GeoPosition Start, GeoPosition End)
@@ -220,6 +282,19 @@ internal static class GeoDistance
         public double MinLatitude => Math.Min(Start.Latitude, End.Latitude);
 
         public double MaxLatitude => Math.Max(Start.Latitude, End.Latitude);
+
+        /// <summary>Gets the largest scale of the longitudes along the edge.</summary>
+        public double MaxScale
+        {
+            get
+            {
+                var (min, max) = (MinLatitude, MaxLatitude);
+                if (min < -90 || max > 90 || (min <= 0 && max >= 0))
+                    return 1;
+
+                return Math.Cos(Math.Min(Math.Abs(min), Math.Abs(max)) * DegreesToRadians);
+            }
+        }
 
         public GeoPosition At(double t) => new(Start.Longitude + ((End.Longitude - Start.Longitude) * t), Start.Latitude + ((End.Latitude - Start.Latitude) * t));
     }

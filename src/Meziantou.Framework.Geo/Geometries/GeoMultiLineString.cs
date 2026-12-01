@@ -11,9 +11,9 @@ public sealed class GeoMultiLineString : GeoGeometry
     }
 
     /// <summary>Gets the lines.</summary>
-    public IReadOnlyList<GeoLineString> LineStrings => LineStringArray;
+    public IReadOnlyList<GeoLineString> LineStrings => field ??= Array.AsReadOnly(LineStringArray);
 
-    /// <summary>Gets the array that <see cref="LineStrings"/> returns, so that the operations read it without interface calls.</summary>
+    /// <summary>Gets the array that <see cref="LineStrings"/> wraps, so that the operations read it without interface calls.</summary>
     internal GeoLineString[] LineStringArray { get; }
 
     /// <inheritdoc />

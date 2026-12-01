@@ -27,8 +27,10 @@ namespace Meziantou.Framework.Geo;
 /// <see cref="GeoMultiLineString"/> or <see cref="GeoMultiPolygon"/> when its items are all points, all lines or all
 /// polygons; otherwise, a <see cref="GeoGeometryCollection"/>), and <c>gx:Track</c> and <c>gx:MultiTrack</c> (lines
 /// through their <c>gx:coord</c> positions, the <c>when</c> elements becoming the <see cref="GeoPosition.Time"/> of the
-/// positions; a <c>when</c> without a time of day, such as a date alone, gives no time). The altitudes are kept as they
-/// are written, whatever the <c>altitudeMode</c>. The styles, the time primitives of the placemarks, the <c>Model</c> geometries, the overlays and the network links
+/// positions; a <c>when</c> without a time of day, such as a date alone, gives no time. An empty <c>gx:coord</c> is a
+/// missing value: it gives no position, and its <c>when</c> is ignored). The altitudes are kept as they
+/// are written, whatever the <c>altitudeMode</c>, except in a <c>gx:Track</c> clamped to the ground whose altitudes are
+/// all 0: its positions have no altitude, as a <c>gx:coord</c> must have one. The styles, the time primitives of the placemarks, the <c>Model</c> geometries, the overlays and the network links
 /// are ignored, and nothing is downloaded. The elements are matched by their local name, so KML 2.0, 2.1 and 2.2 and
 /// the Google extensions are read. A document type definition is rejected and no external entity is resolved.
 /// </para>
@@ -40,7 +42,8 @@ namespace Meziantou.Framework.Geo;
 /// as <c>Data</c> items with their text, independent of the culture (the <see langword="null"/> values are skipped).
 /// The multi-geometries and the collections become <c>MultiGeometry</c> elements, the rings of the polygons are closed,
 /// and a geometry with altitudes gets the <c>absolute</c> altitude mode. A <see cref="GeoLineString"/> whose positions
-/// all have a time is a <c>gx:Track</c>, and a <see cref="GeoMultiLineString"/> of such lines a <c>gx:MultiTrack</c>;
+/// all have a time is a <c>gx:Track</c>, and a <see cref="GeoMultiLineString"/> of such lines a <c>gx:MultiTrack</c>,
+/// the altitude 0 being written for the positions that have none;
 /// the times of the other positions and the measures are not written.
 /// </para>
 /// </remarks>
@@ -400,10 +403,13 @@ public static class Kml
     }
 
     // A gx:coord is "longitude latitude altitude", separated by spaces. The n-th when element is the time of the n-th gx:coord.
+    // An empty gx:coord is a position that is missing.
     private static List<GeoPosition> ReadTrack(XElement track)
     {
-        var positions = new List<GeoPosition>();
+        // A position that is missing is null, so that the positions after it keep their times
+        var positions = new List<GeoPosition?>();
         var times = new List<DateTimeOffset?>();
+        var isClampedToGround = true;
         foreach (var child in track.Elements())
         {
             switch (child.Name.LocalName)
@@ -412,8 +418,18 @@ public static class Kml
                     times.Add(ParseTime(child.Value));
                     break;
 
+                case "altitudeMode":
+                    isClampedToGround = child.Value.AsSpan().Trim() is "clampToGround";
+                    break;
+
                 case "coord":
                     var values = child.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    if (values.Length is 0)
+                    {
+                        positions.Add(null);
+                        break;
+                    }
+
                     if (values.Length is < 2 or > 3)
                         throw new FormatException($"'{child.Value}' is not a KML track position.");
 
@@ -422,12 +438,22 @@ public static class Kml
             }
         }
 
-        for (var i = 0; i < positions.Count && i < times.Count; i++)
+        // A gx:coord must have an altitude: on the ground, 0 everywhere stands for no altitude
+        var ignoreAltitudes = isClampedToGround && positions.All(position => position is not { Altitude: not null and not 0 });
+        var result = new List<GeoPosition>(positions.Count);
+        for (var i = 0; i < positions.Count; i++)
         {
-            positions[i] = positions[i] with { Time = times[i] };
+            if (positions[i] is not { } position)
+                continue;
+
+            result.Add(position with
+            {
+                Altitude = ignoreAltitudes ? null : position.Altitude,
+                Time = i < times.Count ? times[i] : null,
+            });
         }
 
-        return positions;
+        return result;
     }
 
     // A when is an XML Schema dateTime, or a date, a year and month or a year, which are not a time
@@ -695,9 +721,8 @@ public static class Kml
 
         foreach (var position in lineString.Positions)
         {
-            var text = position.Altitude is { } altitude
-                ? string.Create(CultureInfo.InvariantCulture, $"{position.Longitude} {position.Latitude} {altitude}")
-                : string.Create(CultureInfo.InvariantCulture, $"{position.Longitude} {position.Latitude}");
+            // Unlike in coordinates, the altitude is not optional
+            var text = string.Create(CultureInfo.InvariantCulture, $"{position.Longitude} {position.Latitude} {position.Altitude ?? 0}");
             writer.WriteElementString("gx", "coord", GxNamespace, text);
         }
 

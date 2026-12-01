@@ -45,17 +45,17 @@ internal static class GeoOperations
         switch (geometry)
         {
             case GeoPoint point:
-                return bounds.Contains(point.Position) ? point : null;
+                return IsInside(bounds, point.Position) ? point : null;
 
             case GeoMultiPoint multiPoint:
-                var positions = multiPoint.Positions.Where(bounds.Contains).ToArray();
+                var positions = multiPoint.PositionArray.Where(position => IsInside(bounds, position)).ToArray();
                 return positions.Length == 0 ? null : new GeoMultiPoint(positions);
 
             case GeoLineString lineString:
-                return ToLineGeometry(ClipLine(lineString.Positions, bounds), asMultiLineString: false);
+                return ClipLines([lineString], bounds, asMultiLineString: false);
 
             case GeoMultiLineString multiLineString:
-                return ToLineGeometry(multiLineString.LineStrings.SelectMany(lineString => ClipLine(lineString.Positions, bounds)).ToList(), asMultiLineString: true);
+                return ClipLines(multiLineString.LineStringArray, bounds, asMultiLineString: true);
 
             case GeoPolygon or GeoMultiPolygon:
                 var rectangle = new[] { new GeoPosition(bounds.West, bounds.South), new GeoPosition(bounds.East, bounds.South), new GeoPosition(bounds.East, bounds.North), new GeoPosition(bounds.West, bounds.North) };
@@ -293,22 +293,51 @@ internal static class GeoOperations
         return result;
     }
 
-    /// <summary>Cuts a line to a box with the Liang–Barsky algorithm: the pieces that are inside the box, in order.</summary>
-    private static List<GeoPosition[]> ClipLine(IReadOnlyList<GeoPosition> positions, GeoBounds bounds)
+    /// <summary>Cuts lines to a box: the pieces that are inside the box, and the positions where the lines only touch it.</summary>
+    private static GeoGeometry? ClipLines(GeoLineString[] lines, GeoBounds bounds, bool asMultiLineString)
     {
         var pieces = new List<GeoPosition[]>();
-        var current = new List<GeoPosition>();
-        if (positions.Count == 1)
+        var contacts = new List<GeoPosition>();
+        foreach (var line in lines)
         {
-            if (bounds.Contains(positions[0]))
+            ClipLine(line.PositionArray, bounds, pieces, contacts);
+        }
+
+        var lineGeometry = ToLineGeometry(pieces, asMultiLineString);
+        if (contacts.Count == 0)
+            return lineGeometry;
+
+        // A contact that is a vertex of a piece, such as the first position of a closed line, is already in the result
+        var seen = new HashSet<(double Longitude, double Latitude)>(pieces.SelectMany(piece => piece).Select(position => (position.Longitude, position.Latitude)));
+        var points = contacts.Where(position => seen.Add((position.Longitude, position.Latitude))).ToArray();
+        GeoGeometry? pointGeometry = points.Length switch
+        {
+            0 => null,
+            1 => new GeoPoint(points[0]),
+            _ => new GeoMultiPoint(points),
+        };
+
+        if (pointGeometry is null)
+            return lineGeometry;
+
+        return lineGeometry is null ? pointGeometry : new GeoGeometryCollection([lineGeometry, pointGeometry]);
+    }
+
+    /// <summary>Cuts a line to a box with the Liang–Barsky algorithm: the pieces that are inside the box, in order, and the positions where the line only touches it.</summary>
+    private static void ClipLine(GeoPosition[] positions, GeoBounds bounds, List<GeoPosition[]> pieces, List<GeoPosition> contacts)
+    {
+        var current = new List<GeoPosition>();
+        if (positions.Length == 1)
+        {
+            if (IsInside(bounds, positions[0]))
             {
                 pieces.Add([positions[0]]);
             }
 
-            return pieces;
+            return;
         }
 
-        for (var i = 0; i + 1 < positions.Count; i++)
+        for (var i = 0; i + 1 < positions.Length; i++)
         {
             var a = positions[i];
             var b = positions[i + 1];
@@ -318,27 +347,20 @@ internal static class GeoOperations
                 continue;
             }
 
-            var start = t0 == 0 ? a : Interpolate(a, b, t0);
-            var end = t1 == 1 ? b : Interpolate(a, b, t1);
-
-            // A segment that only touches the box, or a repeated position
-            if (IsSameLocation(start, end))
-            {
-                if (t1 < 1)
-                {
-                    Flush();
-                }
-
-                continue;
-            }
-
+            var start = GetPosition(a, b, t0);
+            var end = GetPosition(a, b, t1);
             if (current.Count == 0 || !IsSameLocation(current[^1], start))
             {
                 Flush();
                 current.Add(start);
             }
 
-            current.Add(end);
+            // Otherwise, the segment only touches the box, or repeats a position
+            if (!IsSameLocation(start, end))
+            {
+                current.Add(end);
+            }
+
             if (t1 < 1)
             {
                 Flush();
@@ -346,7 +368,6 @@ internal static class GeoOperations
         }
 
         Flush();
-        return pieces;
 
         void Flush()
         {
@@ -354,9 +375,21 @@ internal static class GeoOperations
             {
                 pieces.Add([.. current]);
             }
+            else if (current.Count == 1)
+            {
+                contacts.Add(current[0]);
+            }
 
             current.Clear();
         }
+
+        // The ends are exact, so that a piece starts where the previous one ends
+        static GeoPosition GetPosition(GeoPosition a, GeoPosition b, double t) => t switch
+        {
+            0 => a,
+            1 => b,
+            _ => Interpolate(a, b, t),
+        };
     }
 
     private static bool TryClipSegment(GeoPosition a, GeoPosition b, GeoBounds bounds, out double t0, out double t1)
@@ -446,7 +479,7 @@ internal static class GeoOperations
             for (var i = 0; i < polygon.Rings.Count; i++)
             {
                 var ring = polygon.Rings[i];
-                var isCounterClockwise = GetDoubledArea(ring) > 0;
+                var isCounterClockwise = GetDoubledGridArea(ring) > 0;
                 yield return isCounterClockwise == (i == 0) ? ring : [.. ring.Reverse()];
             }
         }
@@ -580,17 +613,24 @@ internal static class GeoOperations
         return area;
     }
 
-    private static double GetDoubledArea(IReadOnlyList<GeoPosition> ring)
+    /// <summary>Gets twice the signed area of a ring moved to the grid of the combiner, exactly: the rounding errors of an area in degrees can change the sign of the one of a small ring.</summary>
+    internal static Int128 GetDoubledGridArea(IReadOnlyList<GeoPosition> ring)
     {
-        var area = 0.0;
+        Int128 area = 0;
+        if (ring.Count == 0)
+            return area;
+
+        var (x, y) = ToGrid(ring[^1]);
         for (var i = 0; i < ring.Count; i++)
         {
-            var a = ring[i];
-            var b = ring[(i + 1) % ring.Count];
-            area += (a.Longitude * b.Latitude) - (b.Longitude * a.Latitude);
+            var (nextX, nextY) = ToGrid(ring[i]);
+            area += ((Int128)x * nextY) - ((Int128)nextX * y);
+            (x, y) = (nextX, nextY);
         }
 
         return area;
+
+        static (long X, long Y) ToGrid(GeoPosition position) => (PolygonCombiner.ToGrid(position.Longitude), PolygonCombiner.ToGrid(position.Latitude));
     }
 
     private static GeoPosition[] RemoveDuplicates(IReadOnlyList<GeoPosition> positions)
@@ -611,6 +651,9 @@ internal static class GeoOperations
     private static bool IsSameLocation(GeoPosition a, GeoPosition b) => a.Longitude.Equals(b.Longitude) && a.Latitude.Equals(b.Latitude) && a.Altitude.Equals(b.Altitude);
 
     private static bool IsClosed(IReadOnlyList<GeoPosition> ring) => ring.Count > 1 && ring[0].Longitude == ring[^1].Longitude && ring[0].Latitude == ring[^1].Latitude;
+
+    // On the longitudes as they are, as for the lines and the polygons: unlike GeoBounds.Contains, 180 and -180 are two sides of the map
+    private static bool IsInside(GeoBounds bounds, GeoPosition position) => position.Longitude >= bounds.West && position.Longitude <= bounds.East && position.Latitude >= bounds.South && position.Latitude <= bounds.North;
 
     private static bool Contains(GeoBounds outer, GeoBounds inner) => inner.West >= outer.West && inner.East <= outer.East && inner.South >= outer.South && inner.North <= outer.North;
 

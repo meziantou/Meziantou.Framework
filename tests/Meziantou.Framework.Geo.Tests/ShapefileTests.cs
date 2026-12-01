@@ -1233,4 +1233,69 @@ public sealed class ShapefileTests
         Assert.Equal("Paris", names[0]);
         #endregion
     }
+
+    [Fact]
+    public void RoundTrip_SmallHole()
+    {
+        GeoPosition[] exterior = [new(170.00999, 80.00999), new(170.01001, 80.00999), new(170.01001, 80.01001), new(170.00999, 80.01001)];
+        GeoPosition[] hole = [new(170.01, 80.01), new(170.010001, 80.01), new(170.010001, 80.010001), new(170.01, 80.010001)];
+        foreach (var rings in new GeoPosition[][][] { [exterior, hole], [[.. exterior.Reverse()], hole], [exterior, [.. hole.Reverse()]] })
+        {
+            using var shp = new MemoryStream();
+            using var shx = new MemoryStream();
+            using var dbf = new MemoryStream();
+            Shapefile.Write([new GeoFeature(new GeoPolygon(rings))], shp, shx, dbf);
+            shp.Position = dbf.Position = 0;
+            var polygon = Assert.IsType<GeoPolygon>(Shapefile.Read(shp, dbf)[0].Geometry);
+            Assert.HasCount(2, polygon.Rings);
+            Assert.Equal(new GeoBounds(170.01, 80.01, 170.010001, 80.010001), GeoBounds.FromPositions(polygon.Rings[1]));
+        }
+    }
+
+    [Fact]
+    public void Write_ProjectedFeatures()
+    {
+        var position = new GeoPosition(1_000_000, 2_000_000, 5) { Measure = 6 };
+        var expected = CoordinateReferenceSystem.WebMercator.ToWgs84(position);
+        var features = new GeoFeatureCollection { CoordinateReferenceSystem = CoordinateReferenceSystem.WebMercator };
+        features.Add(new GeoFeature(new GeoPoint(position), new Dictionary<string, object?> { ["name"] = "A" }));
+        features.Add(new GeoFeature(geometry: null));
+
+        using var zip = new MemoryStream();
+        Shapefile.WriteZip(features, zip, "roads");
+        zip.Position = 0;
+        AssertWgs84(Shapefile.ReadZip(zip));
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "roads.shp");
+            Shapefile.Write(features, path);
+            AssertWgs84(Shapefile.Read(path));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+
+        // Without a .prj file, the coordinates are written as they are
+        using var shp = new MemoryStream();
+        using var shx = new MemoryStream();
+        using var dbf = new MemoryStream();
+        Shapefile.Write(features, shp, shx, dbf);
+        shp.Position = dbf.Position = 0;
+        Assert.Equal(position, Assert.IsType<GeoPoint>(Shapefile.Read(shp, dbf)[0].Geometry).Position);
+
+        // The features that are written do not change
+        Assert.Equal(position, Assert.IsType<GeoPoint>(features[0].Geometry).Position);
+
+        void AssertWgs84(GeoFeatureCollection result)
+        {
+            Assert.True(result.CoordinateReferenceSystem!.IsGeographic);
+            Assert.HasCount(2, result);
+            Assert.Equal(expected, Assert.IsType<GeoPoint>(result[0].Geometry).Position);
+            Assert.Equal("A", result[0].Properties["name"]);
+            Assert.Null(result[1].Geometry);
+        }
+    }
 }

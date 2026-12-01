@@ -124,7 +124,9 @@ public abstract class GeoGeometry
     /// <param name="bounds">The box.</param>
     /// <returns>
     /// The part of the geometry that is inside the box, or <see langword="null"/> when nothing is. The geometry itself when
-    /// it is entirely inside. A line that leaves the box and comes back becomes a <see cref="GeoMultiLineString"/>. The
+    /// it is entirely inside. A line that leaves the box and comes back becomes a <see cref="GeoMultiLineString"/>. Where a
+    /// line only touches the box, the result has a point: a <see cref="GeoPoint"/> or a <see cref="GeoMultiPoint"/>, in a
+    /// <see cref="GeoGeometryCollection"/> with the parts of the line when there are some. The
     /// polygons are cut as by <see cref="Intersection"/>. Where a line crosses the side of the box, the new position gets
     /// the altitude, the measure and the time interpolated between the positions around it, when both have one.
     /// </returns>
@@ -295,7 +297,7 @@ public abstract class GeoGeometry
             return AntimeridianOperations.GetMean(linePositions);
 
         if (points.Count > 0)
-            return AntimeridianOperations.GetMean(points);
+            return AntimeridianOperations.GetUnorderedMean(points);
 
         return null;
     }

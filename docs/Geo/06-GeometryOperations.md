@@ -56,7 +56,9 @@ Assert.HasCount(2, pieces.LineStrings);
 
 It returns `null` when nothing is inside the box, and the geometry itself when all of it is. The points outside the box
 are dropped, the lines are cut where they cross its edges, and the polygons are cut as by
-[Intersection](cref:Meziantou.Framework.Geo.GeoGeometry.Intersection). A box whose west side is east of its east side
+[Intersection](cref:Meziantou.Framework.Geo.GeoGeometry.Intersection). Where a line only touches the box, the result has
+a point, in a [GeoGeometryCollection](cref:Meziantou.Framework.Geo.GeoGeometryCollection) when other parts of the line
+are inside the box. A box whose west side is east of its east side
 crosses the 180th meridian: the result has the part of the geometry on each side.
 
 ## Split along the 180th meridian

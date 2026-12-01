@@ -295,7 +295,7 @@ public sealed class KmlTests
 
         var kml = Kml.Format(features);
         Assert.Contains("""<gx:Track xmlns:gx="http://www.google.com/kml/ext/2.2"><altitudeMode>absolute</altitudeMode><when>2024-05-01T10:00:00+02:00</when><when>2024-05-01T10:00:30.5+02:00</when><gx:coord>1 2 3</gx:coord><gx:coord>4 5 6</gx:coord></gx:Track>""", kml);
-        Assert.Contains("""<gx:MultiTrack xmlns:gx="http://www.google.com/kml/ext/2.2"><gx:Track><when>2024-05-01T10:00:00+02:00</when><gx:coord>1 2</gx:coord></gx:Track><gx:Track><when>2024-05-01T11:00:00+02:00</when><gx:coord>3 4</gx:coord></gx:Track></gx:MultiTrack>""", kml);
+        Assert.Contains("""<gx:MultiTrack xmlns:gx="http://www.google.com/kml/ext/2.2"><gx:Track><when>2024-05-01T10:00:00+02:00</when><gx:coord>1 2 0</gx:coord></gx:Track><gx:Track><when>2024-05-01T11:00:00+02:00</when><gx:coord>3 4 0</gx:coord></gx:Track></gx:MultiTrack>""", kml);
         Assert.Contains("<LineString><coordinates>1,2 3,4</coordinates></LineString>", kml);
 
         var copy = Kml.Parse(kml);
@@ -535,5 +535,40 @@ public sealed class KmlTests
         // one as several bytes, past the bytes read so far
         var document = "<?xml version=\"1.0"u8.ToArray().Concat(Enumerable.Repeat((byte)0xFF, 141)).Concat("\" encoding=\"UTF-8\"?>\n<a>"u8.ToArray()).Concat(Enumerable.Repeat((byte)'a', 80)).ToArray();
         Assert.Throws<FormatException>(() => Kml.Read(new MemoryStream(document)));
+    }
+
+    [Fact]
+    public void Read_SparseTrack()
+    {
+        var features = Kml.Parse("""
+            <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+              <Placemark><gx:Track>
+                <when>2020-01-01T00:00:00Z</when><when>2020-01-01T00:00:01Z</when><when/><when>2020-01-01T00:00:03Z</when>
+                <gx:coord/><gx:coord>1 2 3</gx:coord><gx:coord>4 5 6</gx:coord><gx:coord> </gx:coord><gx:coord>7 8 9</gx:coord>
+              </gx:Track></Placemark>
+              <Placemark><gx:Track><when>2020-01-01T00:00:00Z</when><gx:coord></gx:coord></gx:Track></Placemark>
+            </kml>
+            """);
+        var time = new DateTimeOffset(2020, 1, 1, 0, 0, 1, TimeSpan.Zero);
+        Assert.Equal([new GeoPosition(1, 2, 3) { Time = time }, new GeoPosition(4, 5, 6), new GeoPosition(7, 8, 9)], Assert.IsType<GeoLineString>(features[0].Geometry).Positions);
+        Assert.Empty(Assert.IsType<GeoLineString>(features[1].Geometry).Positions);
+        Assert.Throws<FormatException>(() => Kml.Parse("<kml><Placemark><Track><coord>1</coord></Track></Placemark></kml>"));
+    }
+
+    [Fact]
+    public void RoundTrip_TrackWithoutAltitude()
+    {
+        var time = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var flat = new GeoLineString([new GeoPosition(1, 2) { Time = time }, new GeoPosition(3, 4) { Time = time }]);
+        var text = Kml.Format([new GeoFeature(flat)]);
+        Assert.Contains("<gx:coord>1 2 0</gx:coord>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("altitudeMode", text, StringComparison.Ordinal);
+        Assert.Equal(flat.Positions, Assert.IsType<GeoLineString>(Kml.Parse(text)[0].Geometry).Positions);
+
+        // An altitude of 0 is kept, and the missing ones are 0 when another position has one
+        var ground = new GeoLineString([new GeoPosition(1, 2, 0) { Time = time }]);
+        Assert.Equal(ground.Positions, Assert.IsType<GeoLineString>(Kml.Parse(Kml.Format([new GeoFeature(ground)]))[0].Geometry).Positions);
+        var mixed = new GeoLineString([new GeoPosition(1, 2) { Time = time }, new GeoPosition(3, 4, 5) { Time = time }]);
+        Assert.Equal([0, 5], Assert.IsType<GeoLineString>(Kml.Parse(Kml.Format([new GeoFeature(mixed)]))[0].Geometry).Positions.Select(position => position.Altitude!.Value));
     }
 }

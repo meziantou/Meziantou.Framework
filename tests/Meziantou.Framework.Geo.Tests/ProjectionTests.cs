@@ -508,6 +508,113 @@ public sealed class ProjectionTests
         return (dx, dy, Math.Sqrt((dx * dx) + (dy * dy)));
     }
 
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(-4, 0)]
+    [InlineData(0, 4)]
+    [InlineData(0, -4)]
+    public void Invert_OutsideOfTheMap_Cylindrical(double x, double y)
+    {
+        Assert.Null(new EquirectangularProjection().Invert(x, y));
+        Assert.Null(new MercatorProjection().Invert(x, y));
+    }
+
+    [Fact]
+    public void Invert_OutsideOfTheMap_EqualEarth()
+    {
+        var projection = new EqualEarthProjection();
+        var max = projection.Project(0, 90).Y;
+        for (var y = -20.0; y <= 20; y += 0.05)
+        {
+            var position = projection.Invert(0, y);
+            Assert.Equal(Math.Abs(y) <= max, position is not null);
+            if (position is not null)
+            {
+                Assert.Equal(y, projection.Project(position.Value).Y, 1e-9);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(180)]
+    [InlineData(-180)]
+    public void Invert_EdgeOfTheMap(double longitude)
+    {
+        foreach (var projection in new GeoProjection[] { new EquirectangularProjection(), new MercatorProjection(), new EqualEarthProjection() })
+        {
+            foreach (var latitude in new[] { -projection.MaxLatitude, 0, projection.MaxLatitude })
+            {
+                var (x, y) = projection.Project(longitude, latitude);
+                var position = projection.Invert(x, y)!.Value;
+                Assert.Equal(longitude, position.Longitude, 1e-6);
+                Assert.Equal(latitude, position.Latitude, 1e-5);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(1.001)]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(0)]
+    [InlineData(298.257223563)]
+    public void Mercator_RoundTrip_FlattenedEllipsoid(double inverseFlattening)
+    {
+        var ellipsoid = new Ellipsoid("Test", 6_378_137, inverseFlattening);
+        var conversion = new MercatorConversion();
+        for (var latitude = -89; latitude <= 89; latitude++)
+        {
+            var (easting, northing) = conversion.Project(0.5, latitude * Math.PI / 180, ellipsoid);
+            var (lambda, phi) = conversion.Unproject(easting, northing, ellipsoid);
+            Assert.Equal(0.5, lambda, 1e-12);
+            Assert.Equal(latitude * Math.PI / 180, phi, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Ellipsoid_TooFlat()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Ellipsoid("Disk", 1, Math.BitIncrement(1.0)));
+        Assert.Throws<FormatException>(() => CoordinateReferenceSystem.ParseWkt("GEOGCS[\"A\",DATUM[\"B\",SPHEROID[\"C\",6378137,1.0000000000000002]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Mercator_Poles(bool isSpherical)
+    {
+        var conversion = new MercatorConversion { IsSpherical = isSpherical };
+        foreach (var ellipsoid in new[] { Ellipsoid.Wgs84, new Ellipsoid("Flattened", 6_378_137, 1.1) })
+        {
+            foreach (var sign in new[] { -1, 1 })
+            {
+                var (easting, northing) = conversion.Project(1, sign * Math.PI / 2, ellipsoid);
+                Assert.Equal(sign * double.PositiveInfinity, northing);
+                Assert.Equal((1.0, sign * Math.PI / 2), conversion.Unproject(easting, northing, ellipsoid));
+            }
+        }
+    }
+
+    [Fact]
+    public void LambertConformalConic_SouthernHemisphere()
+    {
+        var conversion = new LambertConformalConicConversion { LatitudeOfOrigin = -30, StandardParallel1 = -25, StandardParallel2 = -35, CentralMeridian = 145 };
+        var mirror = new LambertConformalConicConversion { LatitudeOfOrigin = 30, StandardParallel1 = 25, StandardParallel2 = 35, CentralMeridian = 145 };
+        foreach (var (longitude, latitude) in new[] { (147.0, -33.0), (145, -30), (100, -80), (190, 20) })
+        {
+            var (lambda, phi) = (longitude * Math.PI / 180, latitude * Math.PI / 180);
+            var (easting, northing) = conversion.Project(lambda, phi, Ellipsoid.Wgs84);
+            var inverse = conversion.Unproject(easting, northing, Ellipsoid.Wgs84);
+            Assert.Equal(lambda, inverse.Lambda, 1e-12);
+            Assert.Equal(phi, inverse.Phi, 1e-12);
+
+            var mirrored = mirror.Project(lambda, -phi, Ellipsoid.Wgs84);
+            Assert.Equal(mirrored.Easting, easting, 1e-6);
+            Assert.Equal(-mirrored.Northing, northing, 1e-6);
+        }
+    }
+
     private sealed class CustomProjection : GeoProjection
     {
         protected override (double X, double Y) ProjectRadians(double lambda, double phi) => (2 * lambda, phi);

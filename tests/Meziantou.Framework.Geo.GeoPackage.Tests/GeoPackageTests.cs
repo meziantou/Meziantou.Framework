@@ -72,6 +72,67 @@ public sealed class GeoPackageTests
         Assert.Equal("islands", Assert.Single(regions).Properties["name"]);
     }
 
+    [Theory]
+    [InlineData(120, -120)]
+    [InlineData(-120, 120)]
+    [InlineData(2, 1)]
+    [InlineData(139, 180)]
+    public void Read_Bounds_Antimeridian(double west, double east)
+    {
+        var bounds = new GeoBounds(west, -80, east, 80);
+        var expected = GeoPackage.Read(GetPath("places.gpkg"), "cities").Where(city => city.Geometry?.GetBounds() is { } cityBounds && bounds.Intersects(cityBounds)).Select(city => city.Id);
+        var actual = GeoPackage.Read(GetPath("places.gpkg"), "cities", new GeoPackageReaderOptions { Bounds = bounds }).Select(city => city.Id);
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Read_Bounds_Antimeridian_WithAndWithoutIndex(bool indexed)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Execute(connection, """
+            CREATE TABLE gpkg_contents (table_name TEXT NOT NULL PRIMARY KEY, data_type TEXT NOT NULL);
+            CREATE TABLE gpkg_geometry_columns (table_name TEXT NOT NULL, column_name TEXT NOT NULL);
+            CREATE TABLE points (fid INTEGER PRIMARY KEY, geom BLOB);
+            INSERT INTO gpkg_contents VALUES ('points', 'features');
+            INSERT INTO gpkg_geometry_columns VALUES ('points', 'geom');
+            """);
+        double[] longitudes = [-180, -175, -165, 0, 165, 175, 180];
+        foreach (var longitude in longitudes)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO points (geom) VALUES ($geom)";
+            command.Parameters.AddWithValue("$geom", CreatePoint(longitude, 0));
+            command.ExecuteNonQuery();
+        }
+
+        if (indexed)
+        {
+            Execute(connection, "CREATE VIRTUAL TABLE rtree_points_geom USING rtree(id, minx, maxx, miny, maxy);");
+            for (var i = 0; i < longitudes.Length; i++)
+            {
+                Execute(connection, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"INSERT INTO rtree_points_geom VALUES ({i + 1}, {longitudes[i]}, {longitudes[i]}, 0, 0)"));
+            }
+        }
+
+        await AssertLongitudes(new GeoBounds(170, -1, -170, 1), [-180, -175, 175, 180]);
+        await AssertLongitudes(new GeoBounds(170, -1, 180, 1), [-180, 175, 180]);
+        await AssertLongitudes(new GeoBounds(-180, -1, -170, 1), [-180, -175, 180]);
+        await AssertLongitudes(new GeoBounds(-170, -1, 170, 1), [-165, 0, 165]);
+        await AssertLongitudes(new GeoBounds(170, 1, -170, 2), []);
+
+        async Task AssertLongitudes(GeoBounds bounds, double[] expected)
+        {
+            var options = new GeoPackageReaderOptions { Bounds = bounds };
+            Assert.Equal(expected, GeoPackage.Read(connection, options: options).Select(feature => Assert.IsType<GeoPoint>(feature.Geometry).Position.Longitude));
+            var streamed = await GeoPackage.ReadFeaturesAsync(connection, options: options, cancellationToken: TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(expected, streamed.Select(feature => Assert.IsType<GeoPoint>(feature.Geometry).Position.Longitude));
+        }
+    }
+
     [Fact]
     public void Read_Invalid()
     {

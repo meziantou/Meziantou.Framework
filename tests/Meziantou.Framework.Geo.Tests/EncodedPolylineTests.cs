@@ -107,4 +107,21 @@ public sealed class EncodedPolylineTests
         Assert.Equal(6e9, Assert.Single(EncodedPolyline.Decode(part)).Latitude);
         Assert.Throws<FormatException>(() => EncodedPolyline.Decode(part + part));
     }
+
+    [Theory]
+    [InlineData("____________O?")]
+    [InlineData("____________N?")]
+    [InlineData("?____________O")]
+    [InlineData("~~~~~~~~~~~~N?")]
+    public void Decode_ValueLargerThan64Bits(string encoded)
+    {
+        Assert.Throws<FormatException>(() => EncodedPolyline.Decode(encoded));
+    }
+
+    [Fact]
+    public void Decode_OverlongZero()
+    {
+        // 13 chunks whose bits fit in 64 bits
+        Assert.Equal([new GeoPosition(0, 0)], EncodedPolyline.Decode("____________??"));
+    }
 }

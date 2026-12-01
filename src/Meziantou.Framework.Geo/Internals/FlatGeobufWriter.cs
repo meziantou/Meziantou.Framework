@@ -183,19 +183,19 @@ internal static class FlatGeobufWriter
                 break;
 
             case GeoMultiPoint multiPoint:
-                AddPositions(table, multiPoint.Positions, dimensions);
+                AddPositions(table, multiPoint.PositionArray, dimensions);
                 break;
 
             case GeoLineString lineString:
-                AddPositions(table, lineString.Positions, dimensions);
+                AddPositions(table, lineString.PositionArray, dimensions);
                 break;
 
             case GeoMultiLineString multiLineString:
-                AddParts(table, multiLineString.LineStrings.Select(lineString => lineString.Positions).ToList(), dimensions);
+                AddParts(table, Array.ConvertAll(multiLineString.LineStringArray, lineString => lineString.PositionArray), dimensions);
                 break;
 
             case GeoPolygon polygon:
-                AddParts(table, polygon.Rings, dimensions);
+                AddParts(table, polygon.RingArrays, dimensions);
                 break;
 
             case GeoMultiPolygon multiPolygon:
@@ -215,45 +215,34 @@ internal static class FlatGeobufWriter
         return table;
     }
 
-    private static void AddParts(FlatBufferTableBuilder table, IReadOnlyList<IReadOnlyList<GeoPosition>> parts, FlatGeobufDimensions dimensions)
+    private static void AddParts(FlatBufferTableBuilder table, GeoPosition[][] parts, FlatGeobufDimensions dimensions)
     {
         // The positions of the parts, one after the other, copied in an array of their total length
         var count = 0;
-        for (var i = 0; i < parts.Count; i++)
+        for (var i = 0; i < parts.Length; i++)
         {
-            count += parts[i].Count;
+            count += parts[i].Length;
         }
 
         var positions = new GeoPosition[count];
         var offset = 0;
-        for (var i = 0; i < parts.Count; i++)
+        for (var i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
-            if (part is GeoPosition[] array)
-            {
-                array.CopyTo(positions, offset);
-            }
-            else
-            {
-                for (var j = 0; j < part.Count; j++)
-                {
-                    positions[offset + j] = part[j];
-                }
-            }
-
-            offset += part.Count;
+            part.CopyTo(positions, offset);
+            offset += part.Length;
         }
 
         AddPositions(table, positions, dimensions);
 
         // One part needs no ends
-        if (parts.Count > 1)
+        if (parts.Length > 1)
         {
-            var ends = new uint[parts.Count];
+            var ends = new uint[parts.Length];
             var end = 0u;
-            for (var i = 0; i < parts.Count; i++)
+            for (var i = 0; i < parts.Length; i++)
             {
-                end += (uint)parts[i].Count;
+                end += (uint)parts[i].Length;
                 ends[i] = end;
             }
 
@@ -261,10 +250,10 @@ internal static class FlatGeobufWriter
         }
     }
 
-    private static void AddPositions(FlatBufferTableBuilder table, IReadOnlyList<GeoPosition> positions, FlatGeobufDimensions dimensions)
+    private static void AddPositions(FlatBufferTableBuilder table, GeoPosition[] positions, FlatGeobufDimensions dimensions)
     {
-        var xy = new double[positions.Count * 2];
-        for (var i = 0; i < positions.Count; i++)
+        var xy = new double[positions.Length * 2];
+        for (var i = 0; i < positions.Length; i++)
         {
             xy[2 * i] = positions[i].Longitude;
             xy[(2 * i) + 1] = positions[i].Latitude;

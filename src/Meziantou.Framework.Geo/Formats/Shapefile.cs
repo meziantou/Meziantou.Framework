@@ -48,7 +48,9 @@ namespace Meziantou.Framework.Geo;
 /// </para>
 /// <para>
 /// The writer writes the <c>.shp</c>, <c>.shx</c>, <c>.dbf</c>, <c>.cpg</c> (UTF-8) and <c>.prj</c> (WGS 84 longitudes and
-/// latitudes) files. A shapefile has one shape type: Point for <see cref="GeoPoint"/> features, MultiPoint when a feature
+/// latitudes) files. When the features have another <see cref="GeoFeatureCollection.CoordinateReferenceSystem"/>, their
+/// positions are converted to WGS 84. The overload that writes to streams has no <c>.prj</c> file to declare a coordinate
+/// reference system, and writes the coordinates as they are. A shapefile has one shape type: Point for <see cref="GeoPoint"/> features, MultiPoint when a feature
 /// is a <see cref="GeoMultiPoint"/>, PolyLine for lines and Polygon for polygons, with Z (PointZ, MultiPointZ, PolyLineZ,
 /// PolygonZ) when a position has an altitude, the positions without altitude getting 0. The M values are written when a
 /// position has a measure, in the Z shapes or in the M shapes (PointM, MultiPointM, PolyLineM, PolygonM) when no position
@@ -206,7 +208,7 @@ public static class Shapefile
         return ReadZipFeaturesCoreAsync(zip, layerName, options, cancellationToken);
     }
 
-    /// <summary>Writes features as a shapefile: the <c>.shp</c>, <c>.shx</c>, <c>.dbf</c>, <c>.cpg</c> and <c>.prj</c> files, replacing the existing ones.</summary>
+    /// <summary>Writes features as a shapefile: the <c>.shp</c>, <c>.shx</c>, <c>.dbf</c>, <c>.cpg</c> and <c>.prj</c> files, replacing the existing ones. The positions are converted to WGS 84 from the coordinate reference system of the features.</summary>
     /// <param name="features">The features.</param>
     /// <param name="shpPath">The path of the <c>.shp</c> file. The other files get the same name, with their extension.</param>
     /// <exception cref="ArgumentException">A position is not finite, the features mix points, lines and polygons, or have a <see cref="GeoGeometryCollection"/>, or the files would be too large.</exception>
@@ -214,7 +216,7 @@ public static class Shapefile
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentException.ThrowIfNullOrEmpty(shpPath);
-        var (shapes, attributes) = Prepare(features);
+        var (shapes, attributes) = Prepare(ToWgs84(features));
         var basePath = shpPath.EndsWith(".shp", StringComparison.OrdinalIgnoreCase) ? shpPath[..^4] : shpPath;
         using (var shp = File.Create(basePath + ".shp"))
         {
@@ -235,7 +237,7 @@ public static class Shapefile
         File.WriteAllText(basePath + ".prj", Wgs84Projection, Encoding.ASCII);
     }
 
-    /// <summary>Writes features as the <c>.shp</c>, <c>.shx</c> and <c>.dbf</c> files of a shapefile. The text of the <c>.dbf</c> file is encoded in UTF-8: write <c>UTF-8</c> in a <c>.cpg</c> file next to them.</summary>
+    /// <summary>Writes features as the <c>.shp</c>, <c>.shx</c> and <c>.dbf</c> files of a shapefile. The text of the <c>.dbf</c> file is encoded in UTF-8: write <c>UTF-8</c> in a <c>.cpg</c> file next to them. The coordinates are written as they are: the <c>.prj</c> file, if any, must declare the coordinate reference system of the features.</summary>
     /// <param name="features">The features.</param>
     /// <param name="shp">The stream to write the <c>.shp</c> file to. It is left open.</param>
     /// <param name="shx">The stream to write the <c>.shx</c> file to. It is left open.</param>
@@ -253,7 +255,7 @@ public static class Shapefile
         attributes.Write(dbf);
     }
 
-    /// <summary>Writes features as a shapefile in a <c>.zip</c> archive: the <c>.shp</c>, <c>.shx</c>, <c>.dbf</c>, <c>.cpg</c> and <c>.prj</c> files.</summary>
+    /// <summary>Writes features as a shapefile in a <c>.zip</c> archive: the <c>.shp</c>, <c>.shx</c>, <c>.dbf</c>, <c>.cpg</c> and <c>.prj</c> files. The positions are converted to WGS 84 from the coordinate reference system of the features.</summary>
     /// <param name="features">The features.</param>
     /// <param name="zip">The stream to write the archive to. It is left open.</param>
     /// <param name="name">The name of the files in the archive, without extension, such as <c>roads</c>.</param>
@@ -263,13 +265,28 @@ public static class Shapefile
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(zip);
         ArgumentException.ThrowIfNullOrEmpty(name);
-        var (shapes, attributes) = Prepare(features);
+        var (shapes, attributes) = Prepare(ToWgs84(features));
         using var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true);
         WriteEntry(archive, name + ".shp", shapes.WriteShp);
         WriteEntry(archive, name + ".shx", shapes.WriteShx);
         WriteEntry(archive, name + ".dbf", attributes.Write);
         WriteEntry(archive, name + ".cpg", stream => stream.Write("UTF-8"u8));
         WriteEntry(archive, name + ".prj", stream => stream.Write(Encoding.ASCII.GetBytes(Wgs84Projection)));
+    }
+
+    // The .prj file declares WGS 84
+    private static GeoFeatureCollection ToWgs84(GeoFeatureCollection features)
+    {
+        if (features.CoordinateReferenceSystem is not { } crs || ReferenceEquals(crs, CoordinateReferenceSystem.Wgs84))
+            return features;
+
+        var result = new GeoFeatureCollection();
+        foreach (var feature in features)
+        {
+            result.Add(new GeoFeature(feature.Geometry?.Transform(crs, CoordinateReferenceSystem.Wgs84), feature.Properties, feature.Id));
+        }
+
+        return result;
     }
 
     private static (ShapefileShapeWriter Shapes, DbaseWriter Attributes) Prepare(GeoFeatureCollection features)

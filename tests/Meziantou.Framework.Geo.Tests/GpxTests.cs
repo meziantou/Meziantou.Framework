@@ -383,8 +383,8 @@ public sealed class GpxTests
     {
         // Every element the reader keeps, in the order of the schemas, as the writer writes it
         const string PointData = "<magvar>1.5</magvar><geoidheight>-2.5</geoidheight><name>N</name><cmt>C</cmt><desc>D</desc><src>S</src><link href=\"L\"><text>T</text><type>t</type></link><sym>Y</sym><type>P</type><fix>3d</fix><sat>8</sat><hdop>1</hdop><vdop>2</vdop><pdop>3</pdop><ageofdgpsdata>4</ageofdgpsdata><dgpsid>5</dgpsid>"
-            + "<extensions><power>250.5</power><gpxtpx:TrackPointExtension><gpxtpx:atemp>-1.5</gpxtpx:atemp><gpxtpx:wtemp>12</gpxtpx:wtemp><gpxtpx:depth>3</gpxtpx:depth><gpxtpx:hr>120</gpxtpx:hr><gpxtpx:cad>80</gpxtpx:cad><gpxtpx:speed>2.5</gpxtpx:speed><gpxtpx:course>90</gpxtpx:course><gpxtpx:bearing>360</gpxtpx:bearing></gpxtpx:TrackPointExtension></extensions>";
-        const string Document = "<?xml version=\"1.0\" encoding=\"utf-8\"?><gpx version=\"1.1\" creator=\"Meziantou.Framework.Geo\" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
+            + "<extensions><gpxpx:PowerInWatts>250</gpxpx:PowerInWatts><gpxtpx:TrackPointExtension><gpxtpx:atemp>-1.5</gpxtpx:atemp><gpxtpx:wtemp>12</gpxtpx:wtemp><gpxtpx:depth>3</gpxtpx:depth><gpxtpx:hr>120</gpxtpx:hr><gpxtpx:cad>80</gpxtpx:cad><gpxtpx:speed>2.5</gpxtpx:speed><gpxtpx:course>90</gpxtpx:course><gpxtpx:bearing>360</gpxtpx:bearing></gpxtpx:TrackPointExtension></extensions>";
+        const string Document = "<?xml version=\"1.0\" encoding=\"utf-8\"?><gpx version=\"1.1\" creator=\"Meziantou.Framework.Geo\" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\" xmlns:gpxpx=\"http://www.garmin.com/xmlschemas/PowerExtension/v1\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
             + "<metadata><name>N</name><desc>D</desc><author><name>A</name><email id=\"a.b\" domain=\"example.com\" /><link href=\"AL\" /></author><copyright author=\"C\"><year>2024</year><license>CL</license></copyright><link href=\"L\"><text>T</text><type>t</type></link><time>2024-01-02T03:04:05Z</time><keywords>a, b</keywords></metadata>"
             + "<wpt lat=\"1\" lon=\"2\">" + PointData + "</wpt>"
             + "<rte><link href=\"R\" /><number>1</number><rtept lat=\"1\" lon=\"2\">" + PointData + "</rtept><rtept lat=\"3\" lon=\"4\" /></rte>"
@@ -549,5 +549,72 @@ public sealed class GpxTests
         Assert.Equal(101, ride.PositionData.GetNumber(GeoPositionData.HeartRate, index: 1));
         Assert.Null(ride.PositionData.GetNumber(GeoPositionData.Power, index: 1));
         #endregion
+    }
+
+    [Theory]
+    [InlineData(1e-7, "0.0000001")]
+    [InlineData(-1.5e-7, "-0.00000015")]
+    [InlineData(1.25e-300, null)]
+    [InlineData(1e16, "10000000000000000")]
+    [InlineData(1.25e+25, "12500000000000000000000000")]
+    [InlineData(-1.7976931348623157E+308, null)]
+    [InlineData(5E-324, null)]
+    [InlineData(1.5, "1.5")]
+    public void Format_DecimalsHaveNoExponent(double value, string? expected)
+    {
+        var feature = new GeoFeature(new GeoPoint(new GeoPosition(0, 0, value)), new Dictionary<string, object?> { ["hdop"] = value });
+        var text = Gpx.Format([feature]);
+        var elevation = text.Split("<ele>")[1].Split("</ele>")[0];
+        Assert.DoesNotContain("E", elevation, StringComparison.Ordinal);
+        Assert.Contains($"<hdop>{elevation}</hdop>", text, StringComparison.Ordinal);
+        Assert.Equal(value, double.Parse(elevation, System.Globalization.CultureInfo.InvariantCulture));
+        if (expected is not null)
+        {
+            Assert.Equal(expected, elevation);
+        }
+
+        Assert.Contains("lat=\"0.0000001\" lon=\"-0.0000001\"", Gpx.Format([new GeoFeature(new GeoPoint(new GeoPosition(-1e-7, 1e-7)))]), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 91)]
+    [InlineData(0, -90.1)]
+    [InlineData(180.1, 0)]
+    [InlineData(-181, 0)]
+    public void Format_PositionOutOfRange(double longitude, double latitude)
+    {
+        var position = new GeoPosition(longitude, latitude);
+        using var stream = new MemoryStream();
+        foreach (var geometry in new GeoGeometry[] { new GeoPoint(position), new GeoMultiPoint([position]), new GeoLineString([new(0, 0), position]), new GeoMultiLineString([new([new(0, 0), position])]) })
+        {
+            Assert.Throws<ArgumentException>(() => Gpx.Write([new GeoFeature(geometry)], stream));
+        }
+
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void Format_Longitude180()
+    {
+        // The longitudes of the schema are less than 180
+        var text = Gpx.Format([new GeoFeature(new GeoPoint(new GeoPosition(180, 90)))]);
+        Assert.Contains("lat=\"90\" lon=\"-180\"", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Format_Power()
+    {
+        var features = new GeoFeatureCollection();
+        foreach (var value in new[] { 200.4, 65535, 65536, -1, double.NaN })
+        {
+            features.Add(new GeoFeature(new GeoPoint(new GeoPosition(0, 0))) { PositionData = new GeoPositionData([new(GeoPositionData.Power, [value])]) });
+        }
+
+        var text = Gpx.Format(features);
+        var document = System.Xml.Linq.XDocument.Parse(text);
+        var extensions = document.Descendants().Where(element => element.Name.LocalName is "extensions").SelectMany(element => element.Elements()).ToList();
+        Assert.Equal(["200", "65535"], extensions.Select(element => element.Value));
+        Assert.All(extensions, element => Assert.Equal("http://www.garmin.com/xmlschemas/PowerExtension/v1", element.Name.NamespaceName));
+        Assert.Equal(200, Gpx.Parse(text)[0].PositionData!.GetNumber(GeoPositionData.Power, 0));
     }
 }

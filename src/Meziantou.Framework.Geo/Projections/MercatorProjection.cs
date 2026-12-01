@@ -17,5 +17,12 @@ public sealed class MercatorProjection : GeoProjection
     protected override (double X, double Y) ProjectRadians(double lambda, double phi) => (lambda, Math.Log(Math.Tan((Math.PI / 4) + (phi / 2))));
 
     /// <inheritdoc />
-    protected override (double Lambda, double Phi)? InvertRadians(double x, double y) => (x, (2 * Math.Atan(Math.Exp(y))) - (Math.PI / 2));
+    protected override (double Lambda, double Phi)? InvertRadians(double x, double y)
+    {
+        // The map is a square
+        if (Math.Abs(x) > Math.PI + 1e-9 || Math.Abs(y) > Math.PI + 1e-9)
+            return null;
+
+        return (Math.Clamp(x, -Math.PI, Math.PI), (2 * Math.Atan(Math.Exp(y))) - (Math.PI / 2));
+    }
 }

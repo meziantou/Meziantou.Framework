@@ -111,6 +111,42 @@ internal static class AntimeridianOperations
         return new GeoPosition(NormalizeLongitude(longitudes / positions.Count), latitudes / positions.Count);
     }
 
+    /// <summary>
+    /// Gets the mean of points, which are not in a meaningful order: their longitudes are taken on the shortest arc that
+    /// contains them all, so that points on both sides of the 180th meridian do not average to the other side of the world.
+    /// </summary>
+    public static GeoPosition GetUnorderedMean(List<GeoPosition> positions)
+    {
+        // Sorted, so that the rounding of the sums does not depend on the order of the points either
+        var points = positions
+            .Select(position => (Longitude: NormalizeLongitude(position.Longitude), position.Latitude))
+            .Order()
+            .ToArray();
+
+        // The shortest arc is the complement of the largest gap. The gap around the 180th meridian wins ties, as in LongitudeRange.
+        var bestGap = points[0].Longitude + 360 - points[^1].Longitude;
+        var start = 0;
+        for (var i = 1; i < points.Length; i++)
+        {
+            var gap = points[i].Longitude - points[i - 1].Longitude;
+            if (gap > bestGap)
+            {
+                bestGap = gap;
+                start = i;
+            }
+        }
+
+        var longitudes = 0.0;
+        var latitudes = 0.0;
+        for (var i = 0; i < points.Length; i++)
+        {
+            longitudes += points[i].Longitude + (i < start ? 360 : 0);
+            latitudes += points[i].Latitude;
+        }
+
+        return new GeoPosition(NormalizeLongitude(longitudes / points.Length), latitudes / points.Length);
+    }
+
     public static double NormalizeLongitude(double longitude)
     {
         if (longitude is >= -180 and <= 180)

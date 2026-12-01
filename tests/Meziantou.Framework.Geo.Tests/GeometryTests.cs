@@ -409,7 +409,7 @@ public sealed class GeometryTests
         Assert.Throws<ArgumentException>("bounds", () => square.Clip(new GeoBounds(double.NaN, 0, 10, 10)));
 
         // A line that only touches the box at a corner, and one that goes along an edge
-        Assert.Null(new GeoLineString([new(0, 10), new(5, 5), new(0, 0)]).Clip(bounds));
+        Assert.Equal(new GeoPosition(5, 5), Assert.IsType<GeoPoint>(new GeoLineString([new(0, 10), new(5, 5), new(0, 0)]).Clip(bounds)).Position);
         Assert.Equal([new GeoPosition(5, -5), new(5, 5)], Assert.IsType<GeoLineString>(new GeoLineString([new(5, -10), new(5, 10)]).Clip(bounds)).Positions);
     }
 
@@ -1104,6 +1104,254 @@ public sealed class GeometryTests
         }
 
         return area / 2;
+    }
+
+    [Fact]
+    public void LabelPosition_SmallPolygon()
+    {
+        var polygon = new GeoPolygon([[new(2.35, 48.86), new(2.35001, 48.86), new(2.35001, 48.86001), new(2.35, 48.86001), new(2.35, 48.86)]]);
+        var label = polygon.LabelPosition!.Value;
+        Assert.Equal(2.350005, label.Longitude, 1e-9);
+        Assert.Equal(48.860005, label.Latitude, 1e-9);
+
+        // A flat ring that is not along an axis
+        label = new GeoPolygon([[new(2.1, 48.1), new(2.4, 48.4), new(2.7, 48.7)]]).LabelPosition!.Value;
+        Assert.Equal(2.4, label.Longitude, 1e-9);
+        Assert.Equal(48.4, label.Latitude, 1e-9);
+    }
+
+    [Fact]
+    public void LabelPosition_MultiPoint_DoesNotDependOnTheOrder()
+    {
+        GeoPosition[] positions = [new(170, 0.1), new(-170, 0.2), new(0, 0.3), new(133.3, 0.7)];
+        var labels = new HashSet<GeoPosition>();
+        foreach (var a in Enumerable.Range(0, 4))
+        {
+            foreach (var b in Enumerable.Range(0, 4).Where(i => i != a))
+            {
+                foreach (var c in Enumerable.Range(0, 4).Where(i => i != a && i != b))
+                {
+                    labels.Add(new GeoMultiPoint([positions[a], positions[b], positions[c], positions[6 - a - b - c]]).LabelPosition!.Value);
+                }
+            }
+        }
+
+        Assert.Single(labels);
+        Assert.Equal(180, Math.Abs(new GeoMultiPoint([new(179, 0), new(-179, 0)]).LabelPosition!.Value.Longitude), 1e-9);
+        Assert.Equal(new GeoPosition(0, 0), new GeoMultiPoint([new(-100, 0), new(0, 0), new(100, 0)]).LabelPosition);
+        Assert.Equal(new GeoPosition(170, 5), new GeoMultiPoint([new(-190, 5)]).LabelPosition);
+        Assert.Equal(new GeoMultiPoint([new(170, 0), new(-170, 0), new(0, 0)]).LabelPosition, new GeoMultiPoint([new(170, 0), new(0, 0), new(-170, 0)]).LabelPosition);
+    }
+
+    [Fact]
+    public void Bounds_SameMeridian180()
+    {
+        var east = new GeoBounds(170, -10, 180, 10);
+        var west = new GeoBounds(-180, -1, -175, 1);
+        var crossing = new GeoBounds(175, -10, -175, 10);
+        Assert.True(east.Contains(new GeoPosition(-180, 0)));
+        Assert.True(west.Contains(new GeoPosition(180, 0)));
+        Assert.False(east.Contains(new GeoPosition(-180, 11)));
+        Assert.False(new GeoBounds(-10, -10, 10, 10).Contains(new GeoPosition(180, 0)));
+        Assert.True(east.Intersects(west));
+        Assert.True(west.Intersects(east));
+        Assert.True(crossing.Contains(new GeoPosition(-180, 0)));
+        Assert.True(crossing.Intersects(east));
+        Assert.False(east.Intersects(new GeoBounds(-180, 11, -175, 12)));
+        Assert.False(east.Intersects(new GeoBounds(-179, -1, -175, 1)));
+
+        // Projected coordinates are not on the globe
+        Assert.False(new GeoBounds(0, 0, 500_000, 500_000).Contains(new GeoPosition(-180, 0)));
+
+        // Clip works on a map, where 180 and -180 are two sides
+        var points = new GeoMultiPoint([new(180, 0), new(-180, 0), new(0, 0)]);
+        Assert.Equal([new GeoPosition(180, 0), new GeoPosition(-180, 0)], Assert.IsType<GeoMultiPoint>(points.Clip(crossing)).Positions);
+    }
+
+    [Fact]
+    public void Union_SmallPolygon()
+    {
+        var polygon = new GeoPolygon([[new(170.01, 80.01), new(170.010001, 80.01), new(170.010001, 80.010001), new(170.01, 80.010001)]]);
+        var bounds = new GeoBounds(170.01, 80.01, 170.010001, 80.010001);
+        var empty = new GeoPolygon([]);
+        Assert.Equal(bounds, polygon.Union(empty)!.GetBounds());
+        Assert.Equal(bounds, polygon.Intersection(polygon)!.GetBounds());
+        Assert.Equal(bounds, new GeoPolygon([polygon.Rings[0].Reverse()]).Union(empty)!.GetBounds());
+        Assert.Equal(bounds, polygon.Buffer(0.0001)!.GetBounds());
+        Assert.Equal(bounds, polygon.Buffer(0) is { } buffer ? buffer.GetBounds() : null);
+
+        // The pieces of the buffer of a small line are oriented the same way
+        foreach (var direction in new[] { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1) })
+        {
+            var start = new GeoPosition(170.01, 80.01);
+            var end = new GeoPosition(170.01 + (direction.Item1 * 1e-6), 80.01 + (direction.Item2 * 1e-6));
+            var lineBuffer = new GeoLineString([start, end]).Buffer(0.1)!;
+            Assert.True(GeoPolygonContains(lineBuffer, new GeoPosition((start.Longitude + end.Longitude) / 2, (start.Latitude + end.Latitude) / 2 + 1e-8)));
+        }
+
+        static bool GeoPolygonContains(GeoGeometry geometry, GeoPosition position) => geometry.GetSimpleGeometries().Any(simple => ((GeoPolygon)simple).Contains(position));
+    }
+
+    [Fact]
+    public void Clip_LineThatTouchesTheBox()
+    {
+        var bounds = new GeoBounds(0, 0, 1, 1);
+        Assert.Equal(new GeoPosition(0, 0), Assert.IsType<GeoPoint>(new GeoLineString([new(-1, 1), new(1, -1)]).Clip(bounds)).Position);
+
+        // An end and a middle vertex on the edge of the box
+        Assert.Equal(new GeoPosition(1, 0.5), Assert.IsType<GeoPoint>(new GeoLineString([new(2, 0.3), new(1, 0.5)]).Clip(bounds)).Position);
+        Assert.Equal(new GeoPosition(0, 0.3), Assert.IsType<GeoPoint>(new GeoLineString([new(-0.7, 0.1), new(0, 0.3), new(-0.7, 0.9)]).Clip(bounds)).Position);
+        Assert.Equal([new GeoPosition(0, 0.3), new GeoPosition(0, 0.6)], Assert.IsType<GeoMultiPoint>(new GeoLineString([new(-1, 0), new(0, 0.3), new(-1, 0.5), new(0, 0.6), new(-1, 0.5), new(0, 0.3)]).Clip(bounds)).Positions);
+
+        // With a part that is inside the box
+        var mixed = Assert.IsType<GeoGeometryCollection>(new GeoMultiLineString([new([new(-1, 1), new(1, -1)]), new([new(0.5, 0.5), new(2, 0.5)])]).Clip(bounds));
+        Assert.Equal([new GeoPosition(0.5, 0.5), new GeoPosition(1, 0.5)], Assert.Single(Assert.IsType<GeoMultiLineString>(mixed.Geometries[0]).LineStrings).Positions);
+        Assert.Equal(new GeoPosition(0, 0), Assert.IsType<GeoPoint>(mixed.Geometries[1]).Position);
+
+        // A contact next to a part of the line is not another point
+        var line = Assert.IsType<GeoLineString>(new GeoLineString([new(-0.7, 0.1), new(0, 0.3), new(0.5, 0.5), new(0.5, 0.5), new(1, 0.3), new(1.7, 0.1)]).Clip(bounds));
+        Assert.Equal([new GeoPosition(0, 0.3), new GeoPosition(0.5, 0.5), new GeoPosition(1, 0.3)], line.Positions);
+        Assert.IsType<GeoLineString>(new GeoLineString([new(0, 0.3), new(0.5, 0.5), new(0.5, 2), new(-1, 2), new(-1, 0.3), new(0, 0.3)]).Clip(bounds));
+        Assert.Null(new GeoLineString([new(-1, 0.9), new(0.9, -1)]).Clip(bounds));
+    }
+
+    [Fact]
+    public void Contains_Geodesic_PoleVertex()
+    {
+        // A wedge, with each direction and each first vertex, and repeated poles
+        GeoPosition[] wedge = [new(0, 90), new(-45, 70), new(45, 70)];
+        GeoPosition[] repeatedPole = [new(45, 90), new(0, 90), new(-45, 90), new(-45, 70), new(45, 70), new(45, 90)];
+        foreach (var ring in GetVariants(wedge).Concat(GetVariants(repeatedPole)))
+        {
+            AssertContains(ring, [new(0, 85), new(-44, 80), new(44, 89.9)], [new(0, 60), new(46, 85), new(180, 85), new(0, -85)]);
+            AssertContains([.. ring.Select(position => position with { Latitude = -position.Latitude })], [new(0, -85), new(-44, -80)], [new(0, -60), new(46, -85), new(180, -85), new(0, 85)]);
+            AssertContains([.. ring.Select(position => position with { Longitude = position.Longitude + 170 })], [new(170, 85), new(-146, 89)], [new(170, 60), new(0, 85)]);
+        }
+
+        // More and exactly half of the way around the pole
+        foreach (var ring in GetVariants([new(0, 90), new(-120, 70), new(0, 70), new(120, 70)]))
+        {
+            AssertContains(ring, [new(0, 85), new(-119, 80), new(119, 80)], [new(180, 85), new(0, 60), new(121, 80), new(0, -85)]);
+            AssertContains([.. ring.Select(position => position with { Latitude = -position.Latitude })], [new(0, -85), new(-119, -80)], [new(180, -85), new(0, -60), new(0, 85)]);
+        }
+
+        foreach (var ring in GetVariants([new(0, 90), new(0, 60), new(90, 60), new(180, 60)]))
+        {
+            AssertContains(ring, [new(90, 85), new(1, 70)], [new(-90, 85), new(90, 30), new(90, -85)]);
+        }
+
+        // From a pole to the other one, and a ring around a pole closed through it
+        foreach (var ring in GetVariants([new(0, 90), new(0, 0), new(0, -90), new(90, 0)]))
+        {
+            AssertContains(ring, [new(45, 0), new(45, 85), new(45, -85)], [new(-45, 0), new(180, 85), new(135, 0)]);
+        }
+
+        foreach (var ring in GetVariants([new(-180, -90), new(-180, -70), new(-90, -70), new(0, -70), new(90, -70), new(180, -70), new(180, -90)]))
+        {
+            AssertContains(ring, [new(45, -85), new(-170, -80)], [new(45, -60), new(45, 85)]);
+        }
+
+        static IEnumerable<GeoPosition[]> GetVariants(GeoPosition[] ring)
+        {
+            for (var i = 0; i < ring.Length; i++)
+            {
+                GeoPosition[] rotated = [.. ring[i..], .. ring[..i]];
+                yield return rotated;
+                yield return [.. rotated.Reverse()];
+                yield return [.. rotated, rotated[0]];
+            }
+        }
+
+        static void AssertContains(GeoPosition[] ring, GeoPosition[] inside, GeoPosition[] outside)
+        {
+            var polygon = new GeoPolygon([ring]);
+            Assert.DoesNotContain(inside, position => !polygon.Contains(position, GeoEdgeType.Geodesic));
+            Assert.DoesNotContain(outside, position => polygon.Contains(position, GeoEdgeType.Geodesic));
+        }
+    }
+
+    [Fact]
+    public void GetBounds_Geodesic_Poles()
+    {
+        Assert.Equal(new GeoBounds(42, 90, 42, 90), new GeoPoint(new(42, 90)).GetBounds(GeoEdgeType.Geodesic));
+        Assert.Equal(new GeoBounds(10, -90, 20, 90), new GeoLineString([new(10, 90), new(20, -90)]).GetBounds(GeoEdgeType.Geodesic));
+        Assert.Equal(new GeoBounds(5, -90, 5, 10), new GeoMultiPoint([new(42, -90), new(5, 10)]).GetBounds(GeoEdgeType.Geodesic));
+        Assert.Equal(new GeoBounds(42, 90, 42, 90), new GeoFeatureCollection { new(new GeoPoint(new(42, 90))) }.GetBounds(GeoEdgeType.Geodesic));
+        Assert.Null(new GeoMultiPoint([]).GetBounds(GeoEdgeType.Geodesic));
+    }
+
+    [Fact]
+    public void Distance_PartsDoNotHideTheNearestOne()
+    {
+        var point = new GeoPoint(new(-176.25903413130857, 62.15808061750516));
+        var line = new GeoLineString([new(154.97922701061668, 63.828125593172444), new(176.78764290026746, 46.44646121954847)]);
+        var other = new GeoLineString([new(-176.25903413130857, 50.142658285153104)]);
+        var expected = point.Distance(line)!.Value;
+        Assert.Equal(1_270_202, expected, 1.0);
+        Assert.Equal(expected, point.Distance(new GeoMultiLineString([line, other])));
+        Assert.Equal(expected, point.Distance(new GeoMultiLineString([other, line])));
+        Assert.Equal(expected, new GeoMultiLineString([other, line]).Distance(point));
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Distance_Collection_IsTheSmallestOfItsParts()
+    {
+        var random = new Random(42);
+        for (var i = 0; i < 300; i++)
+        {
+            var point = new GeoPoint(NextPosition());
+            GeoLineString[] lines = [.. Enumerable.Range(0, 5).Select(_ => new GeoLineString([NextPosition(), NextPosition()]))];
+            Assert.Equal(lines.Min(line => point.Distance(line)), point.Distance(new GeoMultiLineString(lines)));
+        }
+
+        GeoPosition NextPosition() => new((random.NextDouble() * 360) - 180, (random.NextDouble() * 170) - 85);
+    }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Reproducible test data")]
+    public void Distance_LongEdge_FindsTheNearestPosition()
+    {
+        var random = new Random(42);
+        for (var i = 0; i < 300; i++)
+        {
+            var start = new GeoPosition((random.NextDouble() * 360) - 180, (random.NextDouble() * 170) - 85);
+            var end = new GeoPosition((random.NextDouble() * 360) - 180, (random.NextDouble() * 170) - 85);
+            var point = new GeoPosition((random.NextDouble() * 360) - 180, (random.NextDouble() * 170) - 85);
+            var sampled = Enumerable.Range(0, 1001).Min(j => point.GetDistance(new GeoPosition(start.Longitude + ((end.Longitude - start.Longitude) * j / 1000), start.Latitude + ((end.Latitude - start.Latitude) * j / 1000))));
+            var distance = new GeoPoint(point).Distance(new GeoLineString([start, end]))!.Value;
+
+            // The samples are measured on a sphere
+            Assert.True(distance <= (sampled * 1.0062) + 1, $"{start} {end} {point}: {distance} > {sampled}");
+        }
+    }
+
+    [Fact]
+    public void Collections_AreReadOnly()
+    {
+        var polygon = new GeoPolygon([[new(0, 0), new(10, 0), new(10, 10)]]);
+        var line = new GeoLineString([new(0, 0), new(1, 1)]);
+        object[] collections =
+        [
+            polygon.Rings,
+            polygon.Rings[0],
+            line.Positions,
+            new GeoMultiPoint([new(0, 0)]).Positions,
+            new GeoMultiLineString([line]).LineStrings,
+            new GeoMultiPolygon([polygon]).Polygons,
+            new GeoGeometryCollection([line]).Geometries,
+            new GeoMultiLineString([line]).GetSimpleGeometries(),
+            line.GetPositions(),
+            ((GeoPolygon)polygon.Union(polygon)!).Rings[0],
+        ];
+        foreach (var collection in collections)
+        {
+            Assert.IsNotAssignableTo<Array>(collection);
+            Assert.True(collection is not System.Collections.IList { IsReadOnly: false });
+        }
+
+        Assert.Equal([new GeoPosition(0, 0), new GeoPosition(1, 1)], line.Positions);
+        Assert.HasCount(3, polygon.Rings[0]);
     }
 
     private static double GetArea(GeoGeometry geometry) => geometry.GetSimpleGeometries()

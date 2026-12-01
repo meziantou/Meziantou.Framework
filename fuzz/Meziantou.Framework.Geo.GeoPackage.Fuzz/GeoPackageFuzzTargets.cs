@@ -83,6 +83,13 @@ public static class GeoPackageFuzzTargets
     private static void GeometryTarget(ReadOnlySpan<byte> data)
     {
         var box = ReadBox(ref data);
+
+        // An odd number of columns in the box turns it inside out: it then crosses the 180th meridian
+        if (((int)(box.East - box.West) & 1) is 1)
+        {
+            box = box with { West = box.East, East = box.West };
+        }
+
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         using (var command = connection.CreateCommand())
@@ -115,7 +122,7 @@ public static class GeoPackageFuzzTargets
         Exercise(features);
 
         var bounded = GeoPackage.Read(connection, options: new GeoPackageReaderOptions { Bounds = box });
-        var intersects = feature.Geometry?.GetBounds() is { } bounds && Intersects(box, bounds);
+        var intersects = feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds);
         FuzzAssert.Equal(intersects ? 1 : 0, bounded.Count, "A read with a box does not return the feature exactly when its bounds intersect the box");
         var (streamed, error) = ReadAll(() => GeoPackage.ReadFeaturesAsync(connection));
         FuzzAssert.True(error is null, $"GeoPackage.ReadFeaturesAsync fails where GeoPackage.Read succeeds: {error?.Message}");

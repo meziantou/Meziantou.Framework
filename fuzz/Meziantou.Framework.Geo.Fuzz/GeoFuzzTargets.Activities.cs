@@ -70,11 +70,14 @@ public static partial class GeoFuzzTargets
         }
 
         var gpx = AssertStable(features, collection => Gpx.Format(collection), Gpx.Parse, "GPX");
-        var positions = Gpx.Parse(gpx).SelectMany(feature => feature.Geometry!.GetPositions());
+        var positions = Gpx.Parse(gpx).SelectMany(feature => feature.Geometry!.GetPositions()).Select(NormalizeLongitude);
 
         // GPX writes the waypoints first
-        var expected = features.Where(feature => feature.Geometry is GeoPoint).Concat(features.Where(feature => feature.Geometry is not GeoPoint)).SelectMany(feature => feature.Geometry!.GetPositions());
+        var expected = features.Where(feature => feature.Geometry is GeoPoint).Concat(features.Where(feature => feature.Geometry is not GeoPoint)).SelectMany(feature => feature.Geometry!.GetPositions()).Select(NormalizeLongitude);
         FuzzAssert.Equal(Describe(expected), Describe(positions), "The GPX does not have the positions of the activities");
+
+        // GPX writes the longitude 180 as -180
+        static GeoPosition NormalizeLongitude(GeoPosition position) => position.Longitude is 180 ? position with { Longitude = -180 } : position;
     }
 
     /// <summary>

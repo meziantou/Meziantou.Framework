@@ -47,14 +47,16 @@ public sealed class EqualEarthProjection : GeoProjection
                 break;
         }
 
+        // The parametric latitude of the poles is ±π/3. Past it, the sine of the parametric latitude can be the one of a
+        // position of the map again.
         var sinPhi = Math.Sin(l) / M;
-        if (Math.Abs(sinPhi) > 1 + 1e-12)
+        if (!(Math.Abs(l) <= (Math.PI / 3) + 1e-9))
             return null;
 
         var lambda = M * x * (A1 + (3 * A2 * l2) + (l6 * ((7 * A3) + (9 * A4 * l2)))) / Math.Cos(l);
         if (Math.Abs(lambda) > Math.PI + 1e-9)
             return null;
 
-        return (lambda, Math.Asin(Math.Clamp(sinPhi, -1, 1)));
+        return (Math.Clamp(lambda, -Math.PI, Math.PI), Math.Asin(Math.Clamp(sinPhi, -1, 1)));
     }
 }

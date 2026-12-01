@@ -16,9 +16,9 @@ public sealed class GeoLineString : GeoGeometry
     }
 
     /// <summary>Gets the positions, in order.</summary>
-    public IReadOnlyList<GeoPosition> Positions => PositionArray;
+    public IReadOnlyList<GeoPosition> Positions => field ??= Array.AsReadOnly(PositionArray);
 
-    /// <summary>Gets the array that <see cref="Positions"/> returns, so that the operations read it without interface calls.</summary>
+    /// <summary>Gets the array that <see cref="Positions"/> wraps, so that the operations read it without interface calls.</summary>
     internal GeoPosition[] PositionArray { get; }
 
     /// <summary>Creates a line that keeps an array the caller no longer uses, instead of a copy of it.</summary>

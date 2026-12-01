@@ -1155,8 +1155,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     1-bit MSB-first, against the standard). No tool reads run-length encoding: it is rejected, not implemented.
   - Samples load as stored, scaled with `(v × 65535 + max / 2) / max` (OpenImageIO uses bit replication, which differs by
     one at most: the generator recovers its codes with a shift). The transfer is a label: only linear (2) and the
-    BT.709/BT.601 pairs of Tables 5A/5B map to `ColorTransferFunction.Linear` or a CICP description; printing density is
-    never converted (no log-to-linear helper exists).
+    BT.709/BT.601 pairs of Tables 5A/5B map to `ColorTransferFunction.Linear` or a CICP description (linear BT.601 to
+    both, as FFmpeg reads it: linear, bt470bg or smpte170m primaries); printing density is never converted (no
+    log-to-linear helper exists).
   - Cineon 8/16-bit samples are streams whatever the cell (ImageMagick and OpenImageIO), but lines end on a cell boundary
     (ImageMagick writes it; OpenImageIO does not skip it).
   - Only the first DPX image element is decoded. The encoder writes one element at offset 8,192, 10/12 bits filled with

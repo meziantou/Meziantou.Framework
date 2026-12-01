@@ -191,6 +191,9 @@ public sealed class DpxDecoderTests
 
     [Theory]
     [InlineData(2, 6, true, false)]
+    [InlineData(2, 5, true, false)]
+    [InlineData(2, 0, true, false)]
+    [InlineData(2, 255, true, false)]
     [InlineData(6, 6, false, true)]
     [InlineData(5, 5, false, true)]
     [InlineData(1, 1, false, false)]

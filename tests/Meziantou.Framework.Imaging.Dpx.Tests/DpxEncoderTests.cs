@@ -153,6 +153,8 @@ public sealed class DpxEncoderTests
     [Theory]
     [InlineData(ColorTransferFunction.Srgb, null, 0, 6)]
     [InlineData(ColorTransferFunction.Linear, null, 2, 6)]
+    [InlineData(ColorTransferFunction.Linear, "5/8", 2, 7)]
+    [InlineData(ColorTransferFunction.Linear, "6/8", 2, 8)]
     [InlineData(ColorTransferFunction.Srgb, "1/1", 6, 6)]
     [InlineData(ColorTransferFunction.Srgb, "5/6", 7, 7)]
     [InlineData(ColorTransferFunction.Srgb, "6/6", 8, 8)]
@@ -182,6 +184,49 @@ public sealed class DpxEncoderTests
         Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new DpxEncoder()));
         var data = Save(image, new DpxEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
         Assert.Equal(0, data[801]);
+    }
+
+    [Theory]
+    [InlineData(9, 0, true)]
+    [InlineData(12, 0, true)]
+    [InlineData(5, 6, true)]
+    [InlineData(5, 0, false)]
+    public void LinearPrimariesWithoutCodesAreMetadataTheFormatCannotStore(byte primaries, byte matrix, bool fullRange)
+    {
+        using var image = CreatePattern(2, 1);
+        image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        image.Metadata.Cicp = new CicpColorDescription(primaries, 8, matrix, fullRange);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new DpxEncoder()));
+        var data = Save(image, new DpxEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
+        Assert.Equal(2, data[801]);
+        Assert.Equal(6, data[802]);
+    }
+
+    [Theory]
+    [InlineData(5, 7)]
+    [InlineData(6, 8)]
+    public void ALinearDescriptionWithoutTheLinearLabelIsWrittenAsLinear(byte primaries, int colorimetricCode)
+    {
+        using var image = CreatePattern(2, 1);
+        image.Metadata.Cicp = new CicpColorDescription(primaries, 8, 0, fullRange: true);
+        var data = Save(image, new DpxEncoder());
+        Assert.Equal(2, data[801]);
+        Assert.Equal(colorimetricCode, data[802]);
+    }
+
+    [Theory]
+    [InlineData(7, 5)]
+    [InlineData(8, 6)]
+    public void LinearBt601FloatsKeepTheirPrimariesWhenSavedAgain(byte colorimetricCode, byte primaries)
+    {
+        using var image = new Image<RgbaFloat>(1, 1, new RgbaFloat(0.25f, 0.5f, 0.75f, 1f));
+        image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+        var data = Save(image, new DpxEncoder());
+        data[802] = colorimetricCode;
+        using var decoded = Image.Load(data);
+        Assert.Equal(ColorTransferFunction.Linear, decoded.Metadata.TransferFunction);
+        Assert.Equal(new CicpColorDescription(primaries, 8, 0, fullRange: true), decoded.Metadata.Cicp);
+        Assert.Equal(data, Save(decoded, new DpxEncoder()));
     }
 
     [Fact]

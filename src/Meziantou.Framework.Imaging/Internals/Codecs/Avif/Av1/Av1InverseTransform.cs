@@ -66,6 +66,10 @@ internal static partial class Av1InverseTransform
         {
             TransformVector(dequant, residual, txSz, txType, bitDepth, rows, columns, inRange, destination: [], destinationStride: 0, flipUD: false);
         }
+        else if (Av1Simd.IsSupported && txSz is Av1Constants.Tx4x4)
+        {
+            TransformLosslessVector(dequant, residual, bitDepth);
+        }
         else
         {
             TransformScalar(dequant, residual, txSz, txType, lossless, bitDepth);

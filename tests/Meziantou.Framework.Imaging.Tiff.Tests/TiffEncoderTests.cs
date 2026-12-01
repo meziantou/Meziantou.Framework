@@ -2092,7 +2092,7 @@ public sealed class TiffEncoderTests
         while (directory != 0)
         {
             directories++;
-            Assert.True(directory % alignment == 0, $"The directory at {directory} is not aligned: {description}");
+            Assert.Equal(0UL, directory % alignment, $"The directory at {directory} is not aligned: {description}");
             var count = Read(directory, bigTiff ? 8 : 2);
             entryCounts.Add(count);
             var entry = directory + (bigTiff ? 8UL : 2UL);
@@ -2107,7 +2107,7 @@ public sealed class TiffEncoderTests
                 if (length > (ulong)offsetSize)
                 {
                     value = Read(value, offsetSize);
-                    Assert.True(value % alignment == 0, $"The values of the tag {tag} at {value} are not aligned: {description}");
+                    Assert.Equal(0UL, value % alignment, $"The values of the tag {tag} at {value} are not aligned: {description}");
                     Assert.True(value + length <= (ulong)file.Length);
                 }
 

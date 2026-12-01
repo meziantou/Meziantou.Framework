@@ -43,6 +43,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed partial class TextLayoutEngine
 {
     private const int SoftHyphen = 0x00AD;
+    private const int ZeroWidthJoiner = 0x200D;
 
     // The line breaks that are paragraph separators of the bidirectional algorithm (class B, rule P1): a line feed, a
     // carriage return, a next line and a paragraph separator.
@@ -808,7 +809,6 @@ internal sealed partial class TextLayoutEngine
     {
         const int TextSelector = 0xFE0E;
         const int EmojiSelector = 0xFE0F;
-        const int ZeroWidthJoiner = 0x200D;
         if (Rune.DecodeFromUtf16(cluster, out var first, out var consumed) != System.Buffers.OperationStatus.Done || !UnicodeEmoji.IsEmoji(first))
             return EmojiPresentation.None;
 
@@ -1012,7 +1012,6 @@ internal sealed partial class TextLayoutEngine
     /// </remarks>
     private void FillBuffer(Item item, string? suffix)
     {
-        const int ZeroWidthJoiner = 0x200D;
         const int ZeroWidthNonJoiner = 0x200C;
         _buffer.Clear();
         var text = _text.AsSpan(item.Start, item.End - item.Start);
@@ -2201,10 +2200,18 @@ internal sealed partial class TextLayoutEngine
     /// <param name="item">The item, which becomes the part before the position.</param>
     /// <param name="second">The part after the position, which has no glyph yet.</param>
     /// <param name="position">The position, inside the item.</param>
-    private static void CutGlyphs(Paragraph paragraph, Item item, Item second, int position)
+    private void CutGlyphs(Paragraph paragraph, Item item, Item second, int position)
     {
         if (item.Shaping == 0)
             return;
+
+        // The glyph of a control character after a zero width joiner is there because of the joiner (FillBuffer): the part
+        // after the position, shaped alone, does not have it.
+        if (_text[position - 1] == ZeroWidthJoiner && IsControl(_text[position]))
+        {
+            item.Shaping = 0;
+            return;
+        }
 
         // The glyphs of a right-to-left item are in display order: the part after the position comes first.
         var glyphs = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Glyphs).Slice(item.GlyphStart, item.GlyphCount);

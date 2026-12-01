@@ -1069,6 +1069,31 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void ALineCutBeforeAControlCharacterAfterAJoinerKeepsNoGlyphOfIt()
+    {
+        // The control character has a glyph because of the joiner before it: the line that starts at it, shaped alone, has
+        // none, and no place of the text to click on (fuzz regression).
+        const char Joiner = (char)0x200D;
+        const char Bell = (char)0x07;
+        const char VowelSign = (char)0x0D3E;
+        var text = $"@{VowelSign}{VowelSign}{Joiner}{Bell}";
+        var font = Font.Load(FontType1Writer.Sample().WritePfb());
+        TextSpan[] spans = [new TextSpan(0, text.Length, new TextStyle(font, 16))];
+        for (var width = 8; width < 80; width++)
+        {
+            foreach (var strategy in (TextLineBreakStrategy[])[TextLineBreakStrategy.Greedy, TextLineBreakStrategy.Optimal])
+            {
+                var options = new TextLayoutOptions { MaxWidth = width, OverflowWrap = TextOverflowWrap.Anywhere, LineBreakStrategy = strategy };
+                var kept = TextLayoutEngine.Create(text, spans, options, 1, options.MaxWidth, options.MaxHeight);
+                var shaped = TextLayoutEngine.Create(text, spans, options, 1, options.MaxWidth, options.MaxHeight, reusesShapedGlyphs: false);
+                Assert.Equal(shaped.Lines, kept.Lines);
+                Assert.Equal(shaped.Glyphs, kept.Glyphs);
+                Assert.Equal(shaped.HitBoxes, kept.HitBoxes);
+            }
+        }
+    }
+
+    [Fact]
     public void OptimalLineBreakingDoesNotLeaveAMarkThatMeasuresNothingAloneOnTheLastLine()
     {
         // The paragraph shapes the Batak panongonan with the ideograph before it, which fills the line exactly: a break

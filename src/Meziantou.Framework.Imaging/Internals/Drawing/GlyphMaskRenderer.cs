@@ -120,6 +120,7 @@ internal sealed class GlyphMaskRenderer : IDisposable
 
         // The contours of the glyph, the ones that turn the other way reversed, then the stroke of the bold
         _edges.Reset();
+        _fill.Reset();
         _glyphSink.Begin(_fill, placement);
         SendOutline(source, scratch);
         _fill.End();

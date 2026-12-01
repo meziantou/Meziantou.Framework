@@ -1016,6 +1016,7 @@ internal sealed partial class DrawingSession : IDisposable
     {
         var edges = BeginCall();
         var sink = _fillSink ??= new FillSink(edges);
+        sink.Reset();
         sink.Tolerance = _curveTolerance;
         return sink;
     }

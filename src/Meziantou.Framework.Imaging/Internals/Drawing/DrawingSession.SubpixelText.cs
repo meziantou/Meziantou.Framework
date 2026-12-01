@@ -98,6 +98,7 @@ internal sealed partial class DrawingSession
         var edges = _subpixelEdges!;
         edges.Reset();
         var fill = _subpixelFillSink ??= new FillSink(edges);
+        fill.Reset();
         var scale = _subpixelScaleSink ??= new HorizontalScaleSink();
         scale.Configure(fill, SubpixelsPerPixel);
 

@@ -1755,6 +1755,49 @@ public sealed class DrawingTextTests
     }
 
     [Fact]
+    public void AFillAfterAnInterruptedOneDoesNotCloseItsContour()
+    {
+        // The polygon has more edges than the limit has room for: the call fails in the middle of its contour, and nothing
+        // of it is left in the shape that is drawn next (fuzz regression).
+        var points = new PointD[200];
+        for (var i = 0; i < points.Length; i++)
+        {
+            points[i] = new PointD((i % 2 == 0 ? 2 : 44) + 0.25, 1 + (i * 0.1));
+        }
+
+        DrawingAction draw = canvas => canvas.FillEllipse(White, new PointD(28.25, 12.5), 7.75, 6.25);
+        using var expected = new Image<Rgb24>(48, 24, new Rgb24(0, 0, 0));
+        long session = 0;
+        expected.Draw(
+            canvas =>
+            {
+                session = expected.Owner.Scope.LiveBytes;
+                draw(canvas);
+            },
+            Ct);
+
+        using var tight = new Image<Rgb24>(48, 24, new Rgb24(0, 0, 0), new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = session + 8192 } });
+        var thrown = false;
+        tight.Draw(
+            canvas =>
+            {
+                try
+                {
+                    canvas.FillPolygon(White, points);
+                }
+                catch (ImageResourceLimitException)
+                {
+                    thrown = true;
+                }
+
+                draw(canvas);
+            },
+            Ct);
+        Assert.True(thrown);
+        Assert.Equal(DrawingTestSupport.ReadSamples(expected.Frames[0]), DrawingTestSupport.ReadSamples(tight.Frames[0]));
+    }
+
+    [Fact]
     public void GlyphMasksChargeTheCacheOfTheScopeToTheImage()
     {
         var font = Font.Load(FixtureRoot.GetDirectory() / "fonts" / "noto-sans" / "NotoSans-Regular.subset.ttf");

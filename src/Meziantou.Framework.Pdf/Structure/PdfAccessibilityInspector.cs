@@ -116,7 +116,13 @@ public static class PdfAccessibilityInspector
             }
 
             // The structure reads the marked content in the order the content draws it
-            var positions = structureOrder.Select(mcid => contentOrder.IndexOf(mcid)).Where(position => position >= 0).ToList();
+            var contentPositions = new Dictionary<int, int>();
+            for (var i = 0; i < contentOrder.Count; i++)
+            {
+                contentPositions.TryAdd(contentOrder[i], i);
+            }
+
+            var positions = structureOrder.Select(mcid => contentPositions.GetValueOrDefault(mcid, -1)).Where(position => position >= 0).ToList();
             for (var i = 1; i < positions.Count; i++)
             {
                 if (positions[i] < positions[i - 1])

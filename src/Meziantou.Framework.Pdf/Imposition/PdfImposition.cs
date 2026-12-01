@@ -19,7 +19,10 @@ public static class PdfImposition
     /// <returns>The new document: <see cref="PdfNUpOptions.Columns"/> times <see cref="PdfNUpOptions.Rows"/> pages per sheet, the last sheet with the pages left.</returns>
     /// <exception cref="ArgumentException">The margins and the spacing leave no room for the cells.</exception>
     /// <exception cref="InvalidPdfContentException">A content stream of a page cannot be decoded.</exception>
-    /// <remarks>The pages are copied as forms (<see cref="PdfDocument.CreateFormFromPage(PdfPage)"/>): their annotations, links and form fields are not part of the sheets.</remarks>
+    /// <remarks>
+    /// The pages are copied as forms (<see cref="PdfDocument.CreateFormFromPage(PdfPage)"/>): their annotations, links and form
+    /// fields are not part of the sheets. The layers of the pages keep their state (<see cref="PdfDocument.OptionalContent"/>).
+    /// </remarks>
     public static PdfDocument CreateNUp(PdfDocument source, PdfNUpOptions options)
     {
         ArgumentNullException.ThrowIfNull(source);

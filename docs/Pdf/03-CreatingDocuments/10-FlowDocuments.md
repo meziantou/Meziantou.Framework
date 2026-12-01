@@ -54,7 +54,8 @@ var document = flow.Build();
 - [PdfParagraphStyle](cref:Meziantou.Framework.Pdf.PdfParagraphStyle) sets the alignment (left, center, right, justified), the spaces before and after, the indentation and
   the text style of a paragraph; [PdfTextStyle](cref:Meziantou.Framework.Pdf.PdfTextStyle) the font, size and color of a run.
 - The text is broken at the break opportunities of the Unicode line breaking algorithm, and a word longer than the
-  line between its characters. A line feed breaks the line.
+  line between its characters. A line feed, or another mandatory break (carriage return, form feed, U+2028...), breaks
+  the line. A soft hyphen (U+00AD) is drawn only when the line ends there, as a hyphen.
 - A paragraph whose first strong character is right to left (Hebrew, Arabic) is aligned to the right, and an
   embedded font shapes its text.
 - A table row moves to the next page or column, with the rows its cells span, when it does not fit the rest of the

@@ -139,7 +139,17 @@ internal sealed partial class PdfFileWriter
                 : LinearizedPart.Other;
         }
 
+        // A page object is in the part of its page, even when it is used as something else (a page without a type)
         var pageHeads = pages.Select(graph.Get).ToList();
+        if (pageHeads.Contains(root))
+            throw new InvalidOperationException("The catalog of a linearized file is not a page");
+
+        for (var i = 0; i < pageHeads.Count; i++)
+        {
+            pageHeads[i].Part = i == 0 ? LinearizedPart.FirstPage : LinearizedPart.Page;
+            pageHeads[i].PageIndex = i;
+        }
+
         var documentPart = new List<LinearizedObject> { root };
         documentPart.AddRange(all.Where(o => o.Part == LinearizedPart.Document && o != root));
         var firstPagePart = new List<LinearizedObject> { pageHeads[0] };
@@ -192,11 +202,15 @@ internal sealed partial class PdfFileWriter
             numbers.Add(o.Entry, o.Number);
         }
 
-        // The objects, serialized once in the order of the file: the hint stream goes between the two blocks
+        // The objects, serialized in the order of the file: the hint stream goes between the two blocks, and the tables
+        // before them need their offsets. The bytes of a large document are not kept: the objects are serialized a second
+        // time to the output, at the same offsets
         var references = new RenumberingReferenceWriter(numbers, objects);
-        var body = new PdfByteWriter(64 * 1024);
+        var bodySink = new BoundedSegmentedOutputSink(_options.MaxLinearizedBufferLength);
+        var body = new PdfByteWriter(bodySink);
         var output = _output;
         _output = body;
+        body.BeginHash();
         try
         {
             foreach (var o in documentPart.Concat(firstPagePart).Concat(main))
@@ -214,7 +228,8 @@ internal sealed partial class PdfFileWriter
 
         var documentEnd = firstPagePart[0].Start;
         var firstPageEnd = main.Count > 0 ? main[0].Start : body.Position;
-        var id = ComputeId(XxHash128.Hash(body.WrittenSpan), isUpdate: false);
+        var id = ComputeId(body.EndHash(), isUpdate: false);
+        body.Flush();
 
         // The fixed-width parts before the objects: the numbers that depend on the layout are padded
         var version = GetVersion(useObjectStreams: false);
@@ -302,10 +317,33 @@ internal sealed partial class PdfFileWriter
         _output.Write(header);
         _output.Write(linearization);
         _output.Write(firstSection);
-        _output.Write(body.WrittenSpan[..(int)documentEnd]);
-        _output.Write(hint.WrittenSpan);
-        _output.Write(body.WrittenSpan[(int)documentEnd..]);
+        if (bodySink.Segments is { } segments)
+        {
+            segments.CopyTo(_output, 0, documentEnd);
+            _output.Write(hint.WrittenSpan);
+            segments.CopyTo(_output, documentEnd, segments.Length - documentEnd);
+        }
+        else
+        {
+            WriteLinearizedObjects(documentPart, references);
+            _output.Write(hint.WrittenSpan);
+            WriteLinearizedObjects(firstPagePart.Concat(main), references);
+        }
+
         _output.Write(mainSection.WrittenSpan);
+    }
+
+    /// <summary>Writes objects whose offsets and lengths are known, from their first serialization.</summary>
+    private void WriteLinearizedObjects(IEnumerable<LinearizedObject> objects, ReferenceWriter references)
+    {
+        foreach (var o in objects)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var start = _output.Position;
+            WriteIndirectObject(o.Number, 0, o.Value, references);
+            if (_output.Position - start != o.Length)
+                throw new InvalidOperationException("An object of the document changed while it was saved");
+        }
     }
 
     /// <summary>

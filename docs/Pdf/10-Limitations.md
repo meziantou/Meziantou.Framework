@@ -42,8 +42,8 @@ description: What the library does not do, so that you can plan around it.
 - A file larger than 2 GB is read with [OpenSeekable](cref:Meziantou.Framework.Pdf.PdfDocument.OpenSeekable): `Open(path)`, `Open(stream)` and `OpenAsync` read the
   file into one array, which cannot be larger than 2 GB. One stream cannot be larger than 2 GB.
 - A file larger than 2 GB is written by [Save](cref:Meziantou.Framework.Pdf.PdfDocument.Save), [SaveAsync](cref:Meziantou.Framework.Pdf.PdfDocument.SaveAsync), [SaveIncremental](cref:Meziantou.Framework.Pdf.PdfDocument.SaveIncremental) and
-  [SaveIncrementalAsync](cref:Meziantou.Framework.Pdf.PdfDocument.SaveIncrementalAsync). [ToByteArray](cref:Meziantou.Framework.Pdf.PdfDocument.ToByteArray), a linearized file and the signatures are built in one array, so
-  they are limited to 2 GB. The offsets of a cross-reference table have 10 digits: a file whose objects are after
+  [SaveIncrementalAsync](cref:Meziantou.Framework.Pdf.PdfDocument.SaveIncrementalAsync). [ToByteArray](cref:Meziantou.Framework.Pdf.PdfDocument.ToByteArray) and the signatures are built in one array, so
+  they are limited to 2 GB. A linearized file is limited to 4 GB by the offsets of its hint tables. The offsets of a cross-reference table have 10 digits: a file whose objects are after
   9,999,999,999 bytes needs a cross-reference stream ([UseObjectStreams](cref:Meziantou.Framework.Pdf.PdfSaveOptions.UseObjectStreams)), and cannot be updated incrementally if
   it has a table.
 
@@ -57,7 +57,7 @@ description: What the library does not do, so that you can plan around it.
 - The verification of a signature does not decide whether the signer is trusted: the application builds the certificate
   chain.
 - The writer encrypts the embedded files with the method of the other streams.
-- A linearized file cannot be encrypted, has no object streams, and is built in memory before it is written. It has no
+- A linearized file cannot be encrypted, has no object streams, and its objects are serialized twice above 64 MB. It has no
   thumbnail hint table: the thumbnails of the pages, if any, are counted with the objects of their pages.
 
 ## Converting to PDF/A

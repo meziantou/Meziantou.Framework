@@ -1406,4 +1406,59 @@ public sealed class PdfContentBuilderTests
     }
     #endregion
 #pragma warning restore xUnit1013
+
+    [Fact]
+    public void ALatticeMeshNeedsTwoRows()
+    {
+        Assert.Throws<ArgumentException>(() => PdfShading.LatticeMesh(PdfDeviceColorSpace.Gray, int.MaxValue, []));
+        Assert.Throws<ArgumentException>(() => PdfShading.LatticeMesh(PdfDeviceColorSpace.Gray, 1 << 30, []));
+    }
+
+    [Fact]
+    public void AShadingDoesNotChangeWithTheArrayOfItsDomain()
+    {
+        var domain = new double[] { 0, 1, 0, 1 };
+        var shading = PdfShading.FunctionBased(PdfDeviceColorSpace.Gray, PdfFunction.PostScript("{ pop pop 0 }", [0, 1, 0, 1], [0, 1]), domain);
+        domain[1] = 0.25;
+        var document = new PdfDocument();
+
+        var dictionary = Assert.IsType<PdfDictionary>(shading.GetReference(document).Resolve());
+
+        Assert.Equal([0, 1, 0, 1], dictionary.Get<PdfArray>(PdfName.Create("Domain"))!.Select(item => ((PdfNumber)item).DoubleValue));
+    }
+
+    [Theory]
+    [InlineData(0.8, 0.2)]
+    [InlineData(double.NaN, 1)]
+    [InlineData(0, double.PositiveInfinity)]
+    public void TheDomainsOfFunctionsAreInOrder(double start, double end)
+    {
+        Assert.Throws<ArgumentException>(() => PdfFunction.Gradient((start, PdfColor.Black), (end, PdfColor.White)));
+        Assert.Throws<ArgumentException>(() => PdfFunction.Gradient((0, PdfColor.Black), (start, PdfColor.White), (end, PdfColor.Black)));
+        Assert.Throws<ArgumentException>(() => PdfFunction.Stitching([PdfFunction.Exponential([0], [1])], [], default, start, end));
+        Assert.Equal(1, PdfFunction.Gradient((0.2, PdfColor.Black), (0.8, PdfColor.White)).InputCount);
+    }
+
+    [Fact]
+    public void ABlankLineOfATableIsContinued()
+    {
+        var table = new PdfTable(new PdfTableColumn(PdfTableColumnWidth.Fixed(100)), new PdfTableColumn(PdfTableColumnWidth.Fixed(100))) { CellPadding = 0 };
+        table.AddRow("\n\nHello\n", "");
+        var document = new PdfDocument();
+        PdfTableDrawResult? result = null;
+        var texts = new List<string>();
+        do
+        {
+            Assert.HasCountLessThan(10, texts);
+            var page = document.Pages.Add(PdfSize.A4);
+            var builder = page.CreateContentBuilder();
+            result = builder.DrawTable(table, new PdfRectangle(0, 0, 200, 12), result);
+            builder.Complete();
+            texts.Add(page.ExtractText());
+        }
+        while (!result.IsComplete);
+
+        Assert.Equal(["", "", "Hello"], texts.Take(3));
+        Assert.All(texts.Skip(3), text => Assert.Equal("", text));
+    }
 }

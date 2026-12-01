@@ -16,12 +16,8 @@ namespace Meziantou.Framework.Pdf.Conformance;
 internal static partial class ConformanceWriter
 {
     private static readonly string[] AllowedActions = ["GoTo", "GoToR", "GoToE", "Thread", "URI", "Named", "SubmitForm"];
-    private static readonly string[] ForbiddenAnnotations = ["3D", "Sound", "Screen", "Movie", "RichMedia"];
     private static readonly PdfName XfaName = PdfName.Create("XFA");
     private static readonly PdfName NeedsRenderingName = PdfName.Create("NeedsRendering");
-    private static readonly PdfName AlternatesName = PdfName.Create("Alternates");
-    private static readonly PdfName OpiName = PdfName.Create("OPI");
-    private static readonly PdfName RefName = PdfName.Create("Ref");
     private static readonly PdfName PSName = PdfName.Create("PS");
     private static readonly PdfName DefaultName = PdfName.Create("Default");
     private static readonly PdfName ConfigsName = PdfName.Create("Configs");
@@ -62,7 +58,7 @@ internal static partial class ConformanceWriter
         RemoveForbiddenActions(document, Change);
         RemoveDynamicForms(document, Change);
         GenerateFieldAppearances(document, Change);
-        FixAnnotations(document, Change, violations);
+        FixAnnotations(document, conformance, Change, violations);
         FixEmbeddedFiles(document, part, Change);
         ReencodeLzwStreams(document, Change, violations);
         FixInlineImages(document, Change, violations);
@@ -241,10 +237,11 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>
-    /// Removes the annotations PDF/A-2 does not allow (3D, Sound, Screen, Movie, RichMedia), keeps the normal appearance
-    /// only, and generates the appearance of the annotations that have none (ISO 19005-2, 6.3).
+    /// Removes the annotations PDF/A-2 does not allow (3D, Sound, Screen, Movie, RichMedia and the types of no
+    /// specification), keeps the normal appearance only, and generates the appearance of the annotations that have none
+    /// (ISO 19005-2, 6.3).
     /// </summary>
-    private static void FixAnnotations(PdfDocument document, Action<string> change, List<string> violations)
+    private static void FixAnnotations(PdfDocument document, PdfAConformance conformance, Action<string> change, List<string> violations)
     {
         var pageNumber = 0;
         foreach (var page in document.Pages)
@@ -254,7 +251,7 @@ internal static partial class ConformanceWriter
             {
                 var dictionary = annotation.Dictionary;
                 var subtype = annotation.Subtype;
-                if (ForbiddenAnnotations.Contains(subtype, StringComparer.Ordinal))
+                if (!IsAllowedAnnotation(subtype, conformance))
                 {
                     page.Annotations.Remove(annotation);
                     change($"Removed the {subtype} annotations");
@@ -433,15 +430,7 @@ internal static partial class ConformanceWriter
                 continue;
             }
 
-            if (value is not PdfStream stream)
-                continue;
-
-            if (stream.Dictionary.ContainsKey(PdfNames.F))
-            {
-                violations.Add("A stream has its data in an external file (F): PDF/A does not allow it");
-            }
-
-            if (!PdfFilterPipeline.GetFilterNames(stream.Dictionary).Any(name => name.Value is "LZWDecode" or "LZW"))
+            if (value is not PdfStream stream || !PdfFilterPipeline.GetFilterNames(stream.Dictionary).Any(name => name.Value is "LZWDecode" or "LZW"))
                 continue;
 
             try
@@ -553,9 +542,7 @@ internal static partial class ConformanceWriter
     /// <summary>Rewrites a content whose inline images need a fix; returns <see langword="null"/> when none does.</summary>
     private static byte[]? RewriteInlineImages(byte[] data, PdfDecodeLimits limits, Action<string> change, List<string> violations)
     {
-        // Only the content that has inline images with these entries is read
-        var span = data.AsSpan();
-        if (span.IndexOf("ID"u8) < 0 || (span.IndexOf("LZW"u8) < 0 && span.IndexOf("/I"u8) < 0))
+        if (!MayHaveForbiddenInlineImages(data))
             return null;
 
         var reader = new ContentStreamReader(data);
@@ -590,17 +577,10 @@ internal static partial class ConformanceWriter
     /// <summary>Fixes an inline image; returns <see langword="null"/> values when it is kept as it is.</summary>
     private static (PdfDictionary? Dictionary, byte[]? Data) FixInlineImage(PdfDictionary inline, ReadOnlyMemory<byte> data, PdfDecodeLimits limits, Action<string> change, List<string> violations)
     {
+        var (lzw, interpolate) = GetForbiddenInlineImageEntries(inline);
         var filterKey = inline.ContainsKey(PdfName.Create("Filter")) ? PdfName.Create("Filter") : PdfName.Create("F");
         var parametersKey = inline.ContainsKey(PdfName.Create("DecodeParms")) ? PdfName.Create("DecodeParms") : PdfName.Create("DP");
         var interpolateKey = inline.ContainsKey(PdfNames.Interpolate) ? PdfNames.Interpolate : PdfName.Create("I");
-        var filters = inline[filterKey] switch
-        {
-            PdfName name => [name],
-            PdfArray array => array.OfType<PdfName>().ToList(),
-            _ => new List<PdfName>(),
-        };
-        var lzw = filters.Exists(name => name.Value is "LZW" or "LZWDecode");
-        var interpolate = inline[interpolateKey] is PdfBoolean { Value: true };
         if (!lzw && !interpolate)
             return (null, null);
 
@@ -641,6 +621,26 @@ internal static partial class ConformanceWriter
 
         change("Decoded the LZWDecode inline images");
         return (dictionary, Encoding.ASCII.GetBytes(Convert.ToHexString(decoded) + ">"));
+    }
+
+    /// <summary>Gets a value indicating whether a content may have inline images that PDF/A does not allow: the others are not read.</summary>
+    private static bool MayHaveForbiddenInlineImages(ReadOnlySpan<byte> data)
+    {
+        return data.IndexOf("ID"u8) >= 0 && (data.IndexOf("LZW"u8) >= 0 || data.IndexOf("/I"u8) >= 0);
+    }
+
+    /// <summary>Gets a value indicating whether an inline image is encoded with <c>LZWDecode</c>, and whether it is interpolated.</summary>
+    private static (bool Lzw, bool Interpolate) GetForbiddenInlineImageEntries(PdfDictionary inline)
+    {
+        var lzw = (inline[PdfNames.Filter] ?? inline[PdfNames.F]) switch
+        {
+            PdfName name => IsLzw(name),
+            PdfArray array => array.Any(IsLzw),
+            _ => false,
+        };
+        return (lzw, (inline[PdfNames.Interpolate] ?? inline[PdfName.Create("I")]) is PdfBoolean { Value: true });
+
+        static bool IsLzw(PdfObject filter) => filter is PdfName { Value: "LZW" or "LZWDecode" };
     }
 
     /// <summary>Gets the content streams other than those of the pages: of the forms and tiling patterns of their resources, of the glyphs of the Type 3 fonts, and of the annotation appearances.</summary>
@@ -708,42 +708,41 @@ internal static partial class ConformanceWriter
     /// </summary>
     private static void FixResources(PdfDocument document, Action<string> change)
     {
+        // The forms and the images the document has, wherever they are: the annotation appearances are forms
+        var streams = new List<PdfStream>();
+        _ = GetReachableObjects(document, streams);
+        foreach (var stream in streams)
+        {
+            var dictionary = stream.Dictionary;
+            var entries = GetForbiddenXObjectEntries(dictionary).ToList();
+            foreach (var entry in entries)
+            {
+                dictionary.Remove(entry);
+            }
+
+            var isImage = dictionary.GetName(PdfNames.Subtype)?.Value == "Image";
+            if (entries.Count > 0)
+            {
+                change(isImage ? "Removed the alternate images and the OPI entries of the images" : "Removed the Ref, PS and OPI entries of the forms");
+            }
+
+            if (isImage && dictionary.Get<PdfBoolean>(PdfNames.Interpolate)?.Value is true)
+            {
+                dictionary[PdfNames.Interpolate] = PdfBoolean.False;
+                change("Turned off the interpolation of the images");
+            }
+        }
+
         ForEachResources(document, resources =>
         {
             if (resources.GetResolved(PdfNames.XObject) is PdfDictionary xobjects)
             {
                 foreach (var (name, value) in xobjects.ToList())
                 {
-                    if (Resolve(value) is not PdfStream stream)
-                        continue;
-
-                    var dictionary = stream.Dictionary;
-                    switch (dictionary.GetName(PdfNames.Subtype)?.Value)
+                    if (Resolve(value) is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype)?.Value == "PS")
                     {
-                        case "PS":
-                            xobjects.Remove(name);
-                            change("Removed the PostScript XObjects");
-                            break;
-                        case "Form":
-                            if (dictionary.Remove(RefName) | dictionary.Remove(PSName) | dictionary.Remove(OpiName))
-                            {
-                                change("Removed the Ref, PS and OPI entries of the forms");
-                            }
-
-                            break;
-                        case "Image":
-                            if (dictionary.Remove(AlternatesName) | dictionary.Remove(OpiName))
-                            {
-                                change("Removed the alternate images and the OPI entries of the images");
-                            }
-
-                            if (dictionary.Get<PdfBoolean>(PdfNames.Interpolate)?.Value is true)
-                            {
-                                dictionary[PdfNames.Interpolate] = PdfBoolean.False;
-                                change("Turned off the interpolation of the images");
-                            }
-
-                            break;
+                        xobjects.Remove(name);
+                        change("Removed the PostScript XObjects");
                     }
                 }
             }
@@ -771,37 +770,26 @@ internal static partial class ConformanceWriter
         });
     }
 
-    /// <summary>Fixes the configurations of the optional content (ISO 19005-2, 6.9): each one has a name, and none has the AS entry.</summary>
+    /// <summary>Fixes the configurations of the optional content (ISO 19005-2, 6.9): each one has a name of its own and every group in its order, and none has the AS entry.</summary>
     private static void FixOptionalContent(PdfDocument document, Action<string> change)
     {
-        if (document.Catalog.Get<PdfDictionary>(OCPropertiesName) is not { } properties)
-            return;
-
-        var configurations = new List<PdfDictionary>();
-        if (properties.Get<PdfDictionary>(PdfNames.D) is { } defaultConfiguration)
+        foreach (var configuration in GetOptionalContentConfigurations(document))
         {
-            configurations.Add(defaultConfiguration);
-        }
-
-        if (properties.Get<PdfArray>(ConfigsName) is { } configs)
-        {
-            configurations.AddRange(configs.Select(PdfReference.ResolveIfReference).OfType<PdfDictionary>());
-        }
-
-        var index = 0;
-        foreach (var configuration in configurations)
-        {
-            index++;
             if (configuration.Remove(ASName))
             {
                 change("Removed the automatic states of the optional content (AS)");
             }
 
-            if (configuration.GetText(PdfNames.Name) is null)
+            foreach (var group in GetGroupsMissingFromOrder(document, configuration))
             {
-                configuration[PdfNames.Name] = PdfString.FromText(index == 1 ? "Default" : "Configuration " + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                change("Named the configurations of the optional content");
+                configuration.Get<PdfArray>(OrderName)?.Add(group);
+                change("Added the missing groups to the order of the optional content");
             }
+        }
+
+        if (NameOptionalContentConfigurations(document))
+        {
+            change("Named the configurations of the optional content");
         }
     }
 

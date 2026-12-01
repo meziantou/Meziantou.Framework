@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Pdf.Content;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
@@ -19,6 +20,7 @@ public static class PdfSeparations
     private static readonly PdfName ImageMaskName = PdfName.Create("ImageMask");
     private static readonly PdfName IMName = PdfName.Create("IM");
     private static readonly PdfName PatternTypeName = PdfName.Create("PatternType");
+    private static readonly PdfName PaintTypeName = PdfName.Create("PaintType");
     private static readonly PdfName AppearanceName = PdfName.Create("AP");
 
     /// <summary>Lists the colorants and the color spaces a page uses: its content, its forms, images, shadings and patterns, and the appearances of its annotations.</summary>
@@ -26,7 +28,9 @@ public static class PdfSeparations
     /// <returns>The colorants.</returns>
     /// <remarks>
     /// Gray paints black; RGB and the other color spaces that are not separated (Lab, calibrated RGB, ICC-based RGB) paint
-    /// the four process colorants, into which they are converted. The content that cannot be read is skipped.
+    /// the four process colorants, into which they are converted. A color counts when it paints something: the colors set
+    /// and not used are not listed, and the initial color, black, is. The content that cannot be read is skipped, and
+    /// <see cref="PdfColorantUsage.IsTruncated"/> tells when a page is too long or too deep to be read as a whole.
     /// </remarks>
     public static PdfColorantUsage GetColorants(PdfPage page)
     {
@@ -44,21 +48,38 @@ public static class PdfSeparations
         return [.. scanner.SpotColors.Select(item => (item.Key, item.Value))];
     }
 
+    /// <summary>A current color: its color space, its components when they are numbers, and its pattern.</summary>
+    private sealed record PaintColor(PdfObject Space, double[] Components, PdfObject? Pattern);
+
+    /// <summary>The parameters of the graphics state that choose the colorants a painting operator paints.</summary>
+    private sealed record GraphicsState(PaintColor Fill, PaintColor Stroke, int TextRenderingMode)
+    {
+        /// <summary>The initial graphics state: black in DeviceGray (8.4.1).</summary>
+        public static GraphicsState Initial { get; } = new(new PaintColor(PdfNames.DeviceGray, [0], Pattern: null), new PaintColor(PdfNames.DeviceGray, [0], Pattern: null), TextRenderingMode: 0);
+    }
+
+    /// <summary>A form, and what it inherits from the content that paints it: the objects by their identifier, the device colors by the process colorants they paint.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct FormUse(int Form, int Resources, int FillSpace, int FillPattern, int FillMask, int StrokeSpace, int StrokePattern, int StrokeMask, int TextRenderingMode);
+
     private sealed class Scanner
     {
         private readonly HashSet<string> _process = new(StringComparer.Ordinal);
         private readonly SortedSet<string> _families = new(StringComparer.Ordinal);
-        private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<FormUse> _visited = [];
+        private readonly Dictionary<PdfObject, int> _ids = new(ReferenceEqualityComparer.Instance);
         private int _operations;
 
         public SortedDictionary<string, RgbColor> SpotColors { get; } = new(StringComparer.Ordinal);
 
         public bool UsesOverprint { get; private set; }
 
+        private bool IsTruncated { get; set; }
+
         public PdfColorantUsage ToUsage()
         {
             var process = RenderColorSpace.ProcessColorants.Where(_process.Contains).ToArray();
-            return new PdfColorantUsage(process, [.. SpotColors.Keys], [.. _families], UsesOverprint);
+            return new PdfColorantUsage(process, [.. SpotColors.Keys], [.. _families], UsesOverprint, IsTruncated);
         }
 
         public void ScanPage(PdfPage page)
@@ -66,7 +87,7 @@ public static class PdfSeparations
             using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
             try
             {
-                ScanContent(page.GetContentData(), page.Resources, cache, depth: 0);
+                ScanContent(page.GetContentData(), page.Resources, GraphicsState.Initial, cache, depth: 0);
             }
             catch (PdfException)
             {
@@ -81,14 +102,14 @@ public static class PdfSeparations
                         switch (appearances.GetResolved(PdfNames.N))
                         {
                             case PdfStream stream:
-                                ScanForm(stream, resources: null, cache, depth: 1);
+                                ScanForm(stream, resources: null, GraphicsState.Initial, cache, depth: 1);
                                 break;
                             case PdfDictionary states:
                                 foreach (var (key, _) in states)
                                 {
                                     if (states.GetResolved(key) is PdfStream state)
                                     {
-                                        ScanForm(state, resources: null, cache, depth: 1);
+                                        ScanForm(state, resources: null, GraphicsState.Initial, cache, depth: 1);
                                     }
                                 }
 
@@ -102,79 +123,144 @@ public static class PdfSeparations
             }
         }
 
-        private void ScanForm(PdfStream form, PdfDictionary? resources, RenderCache cache, int depth)
+        private void ScanForm(PdfStream form, PdfDictionary? resources, GraphicsState state, RenderCache cache, int depth)
         {
-            if (depth > MaxDepth || !_visited.Add(form))
+            if (depth > MaxDepth)
+            {
+                IsTruncated = true;
                 return;
+            }
 
-            ScanContent(form.GetDecodedData(), form.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources, cache, depth);
+            // A form inherits the colors of the content that paints it: it is read once for the colors that paint the same colorants
+            resources = form.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary ?? resources;
+            var use = new FormUse(GetId(form), GetId(resources), GetId(state.Fill.Space), GetId(state.Fill.Pattern), GetProcessMask(state.Fill), GetId(state.Stroke.Space), GetId(state.Stroke.Pattern), GetProcessMask(state.Stroke), state.TextRenderingMode);
+            if (_visited.Add(use))
+            {
+                ScanContent(form.GetDecodedData(), resources, state, cache, depth);
+            }
         }
 
-        private void ScanContent(ReadOnlyMemory<byte> content, PdfDictionary? resources, RenderCache cache, int depth)
+        private int GetId(PdfObject? value)
+        {
+            if (value is null)
+                return 0;
+
+            if (GetDeviceFamily(value) is { } family)
+                return -family.Length - (family == "DeviceGray" ? 1 : 0);
+
+            if (!_ids.TryGetValue(value, out var id))
+            {
+                id = _ids.Count + 1;
+                _ids[value] = id;
+            }
+
+            return id;
+        }
+
+        private void ScanContent(ReadOnlyMemory<byte> content, PdfDictionary? resources, GraphicsState state, RenderCache cache, int depth)
         {
             var reader = new ContentStreamReader(content);
             var operands = new List<PdfObject>();
-            PdfObject? fillSpace = null;
-            PdfObject? strokeSpace = null;
-            while (reader.TryRead(operands, out var name) && _operations++ < MaxOperations)
+            var savedStates = new Stack<GraphicsState>();
+            var hasPath = false;
+            while (reader.TryRead(operands, out var name))
             {
+                if (_operations >= MaxOperations)
+                {
+                    IsTruncated = true;
+                    return;
+                }
+
+                _operations++;
                 try
                 {
                     switch (name)
                     {
-                        // The device colors set by their operators paint the colorants of their nonzero components
-                        case "g" or "G":
-                            AddDeviceColor("DeviceGray", operands);
+                        case "q":
+                            savedStates.Push(state);
                             break;
-                        case "rg" or "RG":
-                            AddDeviceColor("DeviceRGB", operands);
-                            break;
-                        case "k" or "K":
-                            AddDeviceColor("DeviceCMYK", operands);
-                            break;
-                        case "cs" or "CS" when operands is [PdfName colorSpace, ..]:
-                            var space = ResolveResource(resources, PdfNames.ColorSpace, colorSpace) ?? colorSpace;
-                            if (name == "cs")
+                        case "Q":
+                            if (savedStates.TryPop(out var savedState))
                             {
-                                fillSpace = space;
-                            }
-                            else
-                            {
-                                strokeSpace = space;
-                            }
-
-                            if (space is PdfName { Value: "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "G" or "RGB" or "CMYK" })
-                            {
-                                _families.Add(((PdfName)space).Value switch { "G" => "DeviceGray", "RGB" => "DeviceRGB", "CMYK" => "DeviceCMYK", var value => value });
-                            }
-                            else
-                            {
-                                AddColorSpace(space, resources, cache);
+                                state = savedState;
                             }
 
                             break;
-                        case "sc" or "scn" or "SC" or "SCN" when (name is "sc" or "scn" ? fillSpace : strokeSpace) is PdfName { Value: "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "G" or "RGB" or "CMYK" } device:
-                            AddDeviceColor(device.Value switch { "G" => "DeviceGray", "RGB" => "DeviceRGB", "CMYK" => "DeviceCMYK", var value => value }, operands);
+
+                        // The operators of the device colors select their color space too (8.6.8)
+                        case "g":
+                            state = state with { Fill = new PaintColor(PdfNames.DeviceGray, ReadNumbers(operands), Pattern: null) };
                             break;
-                        case "scn" or "SCN" when operands is [.., PdfName patternName] && ResolveResource(resources, PdfNames.Pattern, patternName) is { } pattern:
-                            ScanPattern(pattern, resources, cache, depth);
+                        case "G":
+                            state = state with { Stroke = new PaintColor(PdfNames.DeviceGray, ReadNumbers(operands), Pattern: null) };
                             break;
+                        case "rg":
+                            state = state with { Fill = new PaintColor(PdfNames.DeviceRGB, ReadNumbers(operands), Pattern: null) };
+                            break;
+                        case "RG":
+                            state = state with { Stroke = new PaintColor(PdfNames.DeviceRGB, ReadNumbers(operands), Pattern: null) };
+                            break;
+                        case "k":
+                            state = state with { Fill = new PaintColor(PdfNames.DeviceCMYK, ReadNumbers(operands), Pattern: null) };
+                            break;
+                        case "K":
+                            state = state with { Stroke = new PaintColor(PdfNames.DeviceCMYK, ReadNumbers(operands), Pattern: null) };
+                            break;
+                        case "cs" when operands is [PdfName fillSpace, ..]:
+                            state = state with { Fill = CreateInitialColor(ResolveColorSpace(fillSpace, resources)) };
+                            break;
+                        case "CS" when operands is [PdfName strokeSpace, ..]:
+                            state = state with { Stroke = CreateInitialColor(ResolveColorSpace(strokeSpace, resources)) };
+                            break;
+                        case "sc" or "scn":
+                            state = state with { Fill = SetColor(state.Fill, operands, resources) };
+                            break;
+                        case "SC" or "SCN":
+                            state = state with { Stroke = SetColor(state.Stroke, operands, resources) };
+                            break;
+                        case "Tr" when operands is [PdfNumber mode, ..]:
+                            state = state with { TextRenderingMode = mode.DoubleValue is >= 0 and <= 7 ? (int)mode.DoubleValue : 0 };
+                            break;
+
+                        case "l" or "c" or "v" or "y" or "h" or "re":
+                            hasPath = true;
+                            break;
+                        case "n":
+                            hasPath = false;
+                            break;
+                        case "f" or "F" or "f*":
+                            Paint(hasPath, stroke: false);
+                            hasPath = false;
+                            break;
+                        case "S" or "s":
+                            Paint(fill: false, hasPath || name == "s");
+                            hasPath = false;
+                            break;
+                        case "B" or "B*" or "b" or "b*":
+                            Paint(hasPath, hasPath);
+                            hasPath = false;
+                            break;
+                        case "Tj" or "TJ" or "'" or "\"" when operands is [.., var text] && HasText(text):
+                            Paint(state.TextRenderingMode is 0 or 2 or 4 or 6, state.TextRenderingMode is 1 or 2 or 5 or 6);
+                            break;
+
                         case "sh" when operands is [PdfName shadingName, ..] && ResolveResource(resources, PdfNames.Shading, shadingName) is { } shading:
                             ScanShading(shading, resources, cache);
                             break;
-                        case "gs" when operands is [PdfName stateName, ..] && ResolveResource(resources, PdfNames.ExtGState, stateName) is PdfDictionary state:
-                            UsesOverprint |= state.GetBoolean(PdfName.Create("OP")) || state.GetBoolean(PdfName.Create("op"));
+                        case "gs" when operands is [PdfName stateName, ..] && ResolveResource(resources, PdfNames.ExtGState, stateName) is PdfDictionary parameters:
+                            UsesOverprint |= parameters.GetBoolean(PdfName.Create("OP")) || parameters.GetBoolean(PdfName.Create("op"));
                             break;
                         case "Do" when operands is [.., PdfName xobjectName] && ResolveResource(resources, PdfNames.XObject, xobjectName) is PdfStream xobject:
-                            ScanXObject(xobject, resources, cache, depth);
+                            ScanXObject(xobject, resources, state, cache, depth);
                             break;
                         case "BI" when operands is [PdfDictionary image, ..]:
-                            if (!image.GetBoolean(IMName) && !image.GetBoolean(ImageMaskName) && (image[CsName] ?? image[PdfNames.ColorSpace]) is { } inlineColorSpace)
+                            if (image.GetBoolean(IMName) || image.GetBoolean(ImageMaskName))
                             {
-                                var expanded = inlineColorSpace is PdfName { Value: "G" or "RGB" or "CMYK" or "I" } abbreviation
-                                    ? PdfName.Create(abbreviation.Value switch { "G" => "DeviceGray", "RGB" => "DeviceRGB", "CMYK" => "DeviceCMYK", _ => "Indexed" })
-                                    : inlineColorSpace is PdfName inlineName ? ResolveResource(resources, PdfNames.ColorSpace, inlineName) ?? inlineName : inlineColorSpace;
-                                AddColorSpace(expanded, resources, cache);
+                                Paint(fill: true, stroke: false);
+                            }
+                            else if ((image[CsName] ?? image[PdfNames.ColorSpace]) is { } inlineColorSpace)
+                            {
+                                AddColorSpace(inlineColorSpace, resources, cache);
                             }
 
                             break;
@@ -185,61 +271,193 @@ public static class PdfSeparations
                     // A damaged object: the next operators are still read
                 }
             }
+
+            void Paint(bool fill, bool stroke)
+            {
+                if (fill)
+                {
+                    AddColor(state.Fill, resources, cache, depth);
+                }
+
+                if (stroke)
+                {
+                    AddColor(state.Stroke, resources, cache, depth);
+                }
+            }
+        }
+
+        private static bool HasText(PdfObject operand) => operand switch
+        {
+            PdfString text => text.Span.Length > 0,
+            PdfArray array => array.Any(item => item is PdfString { Span.Length: > 0 }),
+            _ => false,
+        };
+
+        private static double[] ReadNumbers(List<PdfObject> operands)
+        {
+            var result = new List<double>(Math.Min(operands.Count, 4));
+            foreach (var operand in operands)
+            {
+                if (operand is not PdfName && result.Count < 4)
+                {
+                    result.Add(operand is PdfNumber number && double.IsFinite(number.DoubleValue) ? number.DoubleValue : 0);
+                }
+            }
+
+            return [.. result];
+        }
+
+        private static PdfObject ResolveColorSpace(PdfObject colorSpace, PdfDictionary? resources)
+        {
+            colorSpace = PdfReference.ResolveIfReference(colorSpace);
+            return colorSpace is PdfName name && ResolveResource(resources, PdfNames.ColorSpace, name) is { } resource ? resource : colorSpace;
+        }
+
+        /// <summary>The initial color of a color space: black in the device color spaces (8.6.4).</summary>
+        private static PaintColor CreateInitialColor(PdfObject space) => new(space, GetDeviceFamily(space) switch
+        {
+            "DeviceGray" => [0],
+            "DeviceRGB" => [0, 0, 0],
+            "DeviceCMYK" => [0, 0, 0, 1],
+            _ => [],
+        }, Pattern: null);
+
+        private static PaintColor SetColor(PaintColor current, List<PdfObject> operands, PdfDictionary? resources)
+        {
+            var pattern = operands is [.., PdfName patternName] ? ResolveResource(resources, PdfNames.Pattern, patternName) : null;
+            return current with { Components = ReadNumbers(operands), Pattern = pattern };
+        }
+
+        /// <summary>Gets the name of a device color space, or <see langword="null"/> for another color space.</summary>
+        private static string? GetDeviceFamily(PdfObject? space)
+        {
+            var name = space switch
+            {
+                PdfName value => value.Value,
+                PdfArray { Count: 1 } array => (array.GetResolved(0) as PdfName)?.Value,
+                _ => null,
+            };
+            return name switch
+            {
+                "DeviceGray" or "G" => "DeviceGray",
+                "DeviceRGB" or "RGB" => "DeviceRGB",
+                "DeviceCMYK" or "CMYK" => "DeviceCMYK",
+                _ => null,
+            };
+        }
+
+        /// <summary>Records a color that paints something.</summary>
+        private void AddColor(PaintColor color, PdfDictionary? resources, RenderCache cache, int depth)
+        {
+            if (color.Pattern is { } pattern)
+            {
+                _families.Add("Pattern");
+
+                // An uncolored tiling pattern is a stencil, painted with the color given with the pattern (8.7.3.3)
+                if (pattern is PdfStream cell && cell.Dictionary.GetInteger(PatternTypeName) == 1 && cell.Dictionary.GetInteger(PaintTypeName) == 2)
+                {
+                    if (color.Space is PdfArray { Count: >= 2 } space && space.GetResolved(0) is PdfName { Value: "Pattern" })
+                    {
+                        AddColor(new PaintColor(ResolveColorSpace(space[1], resources), color.Components, Pattern: null), resources, cache, depth);
+                    }
+
+                    return;
+                }
+
+                ScanPattern(pattern, resources, cache, depth);
+                return;
+            }
+
+            if (GetDeviceFamily(color.Space) is { } device)
+            {
+                AddDeviceColor(device, color.Components);
+            }
+            else if (color.Space is not PdfName { Value: "Pattern" } && !(color.Space is PdfArray { Count: > 0 } array && array.GetResolved(0) is PdfName { Value: "Pattern" }))
+            {
+                AddColorSpace(color.Space, resources, cache);
+            }
         }
 
         /// <summary>Records a device color: the process colorants of its nonzero components (gray is black, RGB is separated into the process colorants).</summary>
-        private void AddDeviceColor(string family, List<PdfObject> operands)
+        private void AddDeviceColor(string family, ReadOnlySpan<double> values)
         {
             _families.Add(family);
-            Span<double> values = stackalloc double[4];
-            var count = Math.Min(operands.Count, 4);
-            for (var i = 0; i < count; i++)
-            {
-                values[i] = operands[i] is PdfNumber number && double.IsFinite(number.DoubleValue) ? number.DoubleValue : 0;
-            }
+            AddProcessColorants(GetProcessMask(family, values));
+        }
 
+        private void AddProcessColorants(int mask)
+        {
+            for (var i = 0; i < RenderColorSpace.ProcessColorants.Length; i++)
+            {
+                if ((mask & (1 << i)) != 0)
+                {
+                    _process.Add(RenderColorSpace.ProcessColorants[i]);
+                }
+            }
+        }
+
+        /// <summary>Gets the process colorants a device color paints: a bit per colorant, in the order of <see cref="RenderColorSpace.ProcessColorants"/>.</summary>
+        private static int GetProcessMask(PaintColor color)
+        {
+            if (GetDeviceFamily(color.Space) is { } family)
+                return GetProcessMask(family, color.Components);
+
+            // The color of an uncolored pattern
+            return color.Space is PdfArray { Count: >= 2 } space && color.Pattern is not null && GetDeviceFamily(space.GetResolved(1)) is { } baseFamily ? GetProcessMask(baseFamily, color.Components) : 0;
+        }
+
+        private static int GetProcessMask(string family, ReadOnlySpan<double> values)
+        {
+            var mask = 0;
             switch (family)
             {
-                case "DeviceGray" when count >= 1 && values[0] < 1:
-                    _process.Add("Black");
+                case "DeviceGray" when values.Length >= 1 && values[0] < 1:
+                    mask = 1 << Array.IndexOf(RenderColorSpace.ProcessColorants, "Black");
                     break;
-                case "DeviceRGB" when count >= 3:
-                    foreach (var colorant in RenderColorSpace.ProcessColorants)
+                case "DeviceRGB" when values.Length >= 3:
+                    for (var i = 0; i < RenderColorSpace.ProcessColorants.Length; i++)
                     {
-                        if (RenderColorSpace.TryGetProcessTint(new RgbColor(values[0], values[1], values[2]), colorant, out var tint) && tint > 0)
+                        if (RenderColorSpace.TryGetProcessTint(new RgbColor(values[0], values[1], values[2]), RenderColorSpace.ProcessColorants[i], out var tint) && tint > 0)
                         {
-                            _process.Add(colorant);
+                            mask |= 1 << i;
                         }
                     }
 
                     break;
-                case "DeviceCMYK" when count >= 4:
+                case "DeviceCMYK" when values.Length >= 4:
                     for (var i = 0; i < 4; i++)
                     {
                         if (values[i] > 0)
                         {
-                            _process.Add(RenderColorSpace.ProcessColorants[i]);
+                            mask |= 1 << i;
                         }
                     }
 
                     break;
             }
+
+            return mask;
         }
 
-        private void ScanXObject(PdfStream xobject, PdfDictionary? resources, RenderCache cache, int depth)
+        private void ScanXObject(PdfStream xobject, PdfDictionary? resources, GraphicsState state, RenderCache cache, int depth)
         {
             var dictionary = xobject.Dictionary;
             switch (dictionary.GetName(PdfNames.Subtype)?.Value)
             {
                 case "Image":
-                    if (!dictionary.GetBoolean(ImageMaskName) && dictionary.GetResolved(PdfNames.ColorSpace) is { } colorSpace)
+                    if (dictionary.GetBoolean(ImageMaskName))
+                    {
+                        // A stencil, painted with the current color (8.9.6.2)
+                        AddColor(state.Fill, resources, cache, depth);
+                    }
+                    else if (dictionary.GetResolved(PdfNames.ColorSpace) is { } colorSpace)
                     {
                         AddColorSpace(colorSpace, resources, cache);
                     }
 
                     break;
                 case "Form":
-                    ScanForm(xobject, resources, cache, depth + 1);
+                    ScanForm(xobject, resources, state, cache, depth + 1);
                     break;
             }
         }
@@ -253,7 +471,7 @@ public static class PdfSeparations
             }
             else if (pattern is PdfStream cell)
             {
-                ScanForm(cell, resources, cache, depth + 1);
+                ScanForm(cell, resources, GraphicsState.Initial, cache, depth + 1);
             }
         }
 
@@ -270,9 +488,12 @@ public static class PdfSeparations
         private void AddColorSpace(PdfObject colorSpace, PdfDictionary? resources, RenderCache cache, int depth = 0)
         {
             if (depth > MaxDepth)
+            {
+                IsTruncated = true;
                 return;
+            }
 
-            colorSpace = PdfReference.ResolveIfReference(colorSpace);
+            colorSpace = ResolveColorSpace(colorSpace, resources);
             var family = colorSpace switch
             {
                 PdfName name => name.Value,
@@ -304,10 +525,7 @@ public static class PdfSeparations
                     }
 
                     break;
-                case "Indexed" when array2 is { Count: >= 2 }:
-                    AddColorSpace(array2.GetResolved(1) ?? PdfNull.Instance, resources, cache, depth + 1);
-                    break;
-                case "Pattern" when array2 is { Count: >= 2 }:
+                case "Indexed" or "Pattern" when array2 is { Count: >= 2 }:
                     AddColorSpace(array2.GetResolved(1) ?? PdfNull.Instance, resources, cache, depth + 1);
                     break;
                 case "Separation" when array2 is { Count: >= 4 } && array2.GetResolved(1) is PdfName colorant:

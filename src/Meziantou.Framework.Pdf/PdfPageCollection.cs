@@ -105,7 +105,9 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
     /// is copied with the objects it uses, renumbered: the objects shared by several imported pages of a document, such
     /// as the fonts, are copied once. The document must stay open until the copy is saved. The destinations of the links
     /// go to the copies of their pages: a destination to a page that is not imported yet goes to it when it is, and has
-    /// no page (null) otherwise; a named destination is replaced by the destination it names.
+    /// no page (null) otherwise; a named destination is replaced by the destination it names. When the page has optional
+    /// content, the groups of its document and their configurations are added to those of this document
+    /// (<see cref="PdfDocument.OptionalContent"/>).
     /// </para>
     /// </remarks>
     public PdfPage Insert(int index, PdfPage page)
@@ -402,6 +404,7 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
 
             return (PdfDictionary)importer.Copy(resolved);
         });
+        importer.ImportOptionalContent();
         return page;
     }
 

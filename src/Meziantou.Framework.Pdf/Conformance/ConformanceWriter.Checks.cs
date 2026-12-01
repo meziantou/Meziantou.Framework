@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Metadata;
@@ -37,6 +38,12 @@ internal static partial class ConformanceWriter
     private static readonly PdfName DefaultRgbName = PdfName.Create("DefaultRGB");
     private static readonly PdfName DefaultCmykName = PdfName.Create("DefaultCMYK");
     private static readonly PdfName InlineImageMaskName = PdfName.Create("IM");
+    private static readonly PdfName OCGsName = PdfName.Create("OCGs");
+    private static readonly PdfName OrderName = PdfName.Create("Order");
+    private static readonly PdfName Subtype2Name = PdfName.Create("Subtype2");
+    private static readonly PdfName[] ExternalDataNames = [PdfNames.F, PdfName.Create("FFilter"), PdfName.Create("FDecodeParms")];
+    private static readonly PdfName[] ForbiddenImageEntries = [PdfName.Create("Alternates"), PdfName.Create("OPI")];
+    private static readonly PdfName[] ForbiddenFormEntries = [PdfName.Create("Ref"), PdfName.Create("PS"), PdfName.Create("OPI")];
 
     /// <summary>
     /// Checks the output intents the document already has (ISO 19005-2, 6.2.3; ISO 19005-4, 6.2.3): they share one
@@ -292,7 +299,8 @@ internal static partial class ConformanceWriter
     /// Checks the annotations (ISO 19005-1, 6.5.3; ISO 19005-2, 6.3.3; ISO 19005-4, 6.3.3): an appearance for every
     /// annotation from PDF/A-2 (except the popups, the links, the projections of PDF/A-4 and the annotations without
     /// size), only the normal appearance, a stream (a dictionary of states for the buttons), and, for PDF/A-1, colors
-    /// only with an RGB output intent.
+    /// only with an RGB output intent. The annotations are of the types the part allows (ISO 19005-1, 6.5.2;
+    /// ISO 19005-2, 6.3.1; ISO 19005-4, 6.3.1).
     /// </summary>
     private static void CheckAnnotations(PdfDocument document, int part, string outputColorSpace, List<string> errors)
     {
@@ -305,6 +313,12 @@ internal static partial class ConformanceWriter
             {
                 var dictionary = annotation.Dictionary;
                 var subtype = annotation.Subtype;
+                if (!IsAllowedAnnotation(subtype, document.PdfAConformance))
+                {
+                    errors.Add($"PDF/A-{part} does not allow the {subtype} annotations (ISO 19005-{part}, {(part == 1 ? "6.5.2" : "6.3.1")})");
+                    continue;
+                }
+
                 if (part == 1 && outputColorSpace != "RGB " && (dictionary.ContainsKey(PdfNames.C) || dictionary.ContainsKey(InteriorColorName)))
                 {
                     errors.Add($"PDF/A-1 allows the colors of the annotations (C and IC) only with an RGB output intent (ISO 19005-1, 6.5.3): the {subtype} annotation of page {pageNumber} has one");
@@ -341,6 +355,20 @@ internal static partial class ConformanceWriter
         }
     }
 
+    /// <summary>Gets a value indicating whether a conformance level allows the annotations of a type.</summary>
+    private static bool IsAllowedAnnotation(string? subtype, PdfAConformance conformance)
+    {
+        var part = PdfALevel.GetPart(conformance);
+        return subtype switch
+        {
+            "Text" or "Link" or "FreeText" or "Line" or "Square" or "Circle" or "Highlight" or "Underline" or "Squiggly" or "StrikeOut" or "Stamp" or "Ink" or "Popup" or "Widget" or "PrinterMark" or "TrapNet" => true,
+            "Polygon" or "PolyLine" or "Caret" or "FileAttachment" or "Watermark" or "Redact" => part > 1,
+            "Projection" => part == 4,
+            "3D" or "RichMedia" => conformance == PdfAConformance.PdfA4E,
+            _ => false,
+        };
+    }
+
     private static bool HasNoSize(PdfDictionary annotation)
     {
         return annotation.GetResolved(PdfNames.Rect) is PdfArray { Count: 4 } rectangle
@@ -348,13 +376,271 @@ internal static partial class ConformanceWriter
             && rectangle.GetNumber(1) == rectangle.GetNumber(3);
     }
 
-    /// <summary>Checks the interactive form (ISO 19005-1, 6.9; ISO 19005-2, 6.4.1; ISO 19005-4, 6.4.1): the viewer does not generate the appearances of the fields.</summary>
+    /// <summary>
+    /// Checks the interactive form (ISO 19005-1, 6.9; ISO 19005-2, 6.4.1 and 6.4.2; ISO 19005-4, 6.4.1 and 6.4.2): the
+    /// viewer does not generate the appearances of the fields, and the form is not a dynamic form.
+    /// </summary>
     private static void CheckInteractiveForm(PdfDocument document, int part, List<string> errors)
     {
         if (document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)?.Get<PdfBoolean>(NeedAppearancesName)?.Value is true)
         {
             errors.Add($"PDF/A-{part} does not allow the NeedAppearances flag of the interactive form: the fields need appearances");
         }
+
+        if (part > 1 && document.Catalog.Get<PdfDictionary>(PdfNames.AcroForm)?.ContainsKey(XfaName) is true)
+        {
+            errors.Add($"PDF/A-{part} does not allow the XFA forms (XFA, ISO 19005-{part}, 6.4.2)");
+        }
+
+        if (part > 1 && document.Catalog.ContainsKey(NeedsRenderingName))
+        {
+            errors.Add($"PDF/A-{part} does not allow the NeedsRendering entry of the catalog (ISO 19005-{part}, 6.4.2)");
+        }
+    }
+
+    /// <summary>
+    /// Checks the streams of the document (ISO 19005-1, 6.1.7, 6.1.10 and 6.2.4 to 6.2.7; ISO 19005-2, 6.1.7 and 6.2.9;
+    /// ISO 19005-4, 6.1.6 and 6.2.8): their data is in the file and is not encoded with <c>LZWDecode</c>, nor with
+    /// <c>JPXDecode</c> in PDF/A-1, and the XObjects have none of the entries PDF/A does not allow.
+    /// </summary>
+    private static void CheckStreams(PdfDocument document, int part, List<string> errors)
+    {
+        var streams = new List<PdfStream>();
+        _ = GetReachableObjects(document, streams);
+        foreach (var stream in streams)
+        {
+            var dictionary = stream.Dictionary;
+            var what = dictionary.GetName(PdfNames.Subtype)?.Value switch
+            {
+                "Image" => "an image",
+                "Form" => "a form",
+                _ => "a stream",
+            };
+            foreach (var filter in stream.Filters)
+            {
+                if (filter == PdfNames.LZWDecode || filter == PdfNames.LZW)
+                {
+                    errors.Add($"PDF/A-{part} does not allow the LZWDecode filter ({what})");
+                }
+                else if (part == 1 && filter == PdfNames.JPXDecode)
+                {
+                    errors.Add($"PDF/A-1 is based on PDF 1.4, which does not have the {filter.Value} filter ({what})");
+                }
+            }
+
+            foreach (var key in ExternalDataNames)
+            {
+                if (dictionary.ContainsKey(key))
+                {
+                    errors.Add($"PDF/A-{part} does not allow the {key.Value} entry of the streams: their data is in the file ({what})");
+                }
+            }
+
+            foreach (var key in GetForbiddenXObjectEntries(dictionary))
+            {
+                errors.Add($"PDF/A-{part} does not allow the {key.Value} entry of {what}");
+            }
+
+            switch (dictionary.GetName(PdfNames.Subtype)?.Value)
+            {
+                case "PS" when dictionary.GetName(PdfNames.Type) is null || dictionary.IsType(PdfNames.XObject):
+                    errors.Add($"PDF/A-{part} does not allow the PostScript XObjects");
+                    break;
+                case "Image" when dictionary.Get<PdfBoolean>(PdfNames.Interpolate)?.Value is true:
+                    errors.Add($"PDF/A-{part} does not allow the interpolation of images (Interpolate)");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Gets the entries of a form or of an image that no part of PDF/A allows.</summary>
+    private static IEnumerable<PdfName> GetForbiddenXObjectEntries(PdfDictionary dictionary)
+    {
+        switch (dictionary.GetName(PdfNames.Subtype)?.Value)
+        {
+            case "Image":
+                return ForbiddenImageEntries.Where(dictionary.ContainsKey);
+            case "Form":
+                var keys = ForbiddenFormEntries.Where(dictionary.ContainsKey);
+                return dictionary.GetName(Subtype2Name) == PSName ? keys.Append(Subtype2Name) : keys;
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>Checks the inline images of the content streams: they are not encoded with <c>LZWDecode</c>, nor interpolated.</summary>
+    private static void CheckInlineImages(PdfDocument document, int part, List<string> errors)
+    {
+        foreach (var page in document.Pages)
+        {
+            CheckContent(page.GetContentData);
+        }
+
+        foreach (var stream in GetContentStreams(document))
+        {
+            CheckContent(stream.GetDecodedData);
+        }
+
+        void CheckContent(Func<byte[]> getData)
+        {
+            byte[] data;
+            try
+            {
+                data = getData();
+            }
+            catch (PdfException)
+            {
+                return;
+            }
+
+            if (!MayHaveForbiddenInlineImages(data))
+                return;
+
+            var reader = new ContentStreamReader(data);
+            while (reader.TryRead(out var name))
+            {
+                if (name != "BI" || reader.Operands is not [{ Object: PdfDictionary inline }, ..])
+                    continue;
+
+                var (lzw, interpolate) = GetForbiddenInlineImageEntries(inline);
+                if (lzw)
+                {
+                    errors.Add($"PDF/A-{part} does not allow the LZWDecode filter (an inline image)");
+                }
+
+                if (interpolate)
+                {
+                    errors.Add($"PDF/A-{part} does not allow the interpolation of images (Interpolate)");
+                }
+            }
+        }
+    }
+
+    /// <summary>Checks that the graphics states have no transfer functions (ISO 19005-1, 6.2.8; ISO 19005-2 and ISO 19005-4, 6.2.5).</summary>
+    private static void CheckTransferFunctions(PdfDocument document, int part, List<string> errors)
+    {
+        ForEachResources(document, resources =>
+        {
+            foreach (var (_, value) in resources.Get<PdfDictionary>(PdfNames.ExtGState) ?? [])
+            {
+                if (Resolve(value) is PdfDictionary state && (state.ContainsKey(TRName) || (state.GetResolved(TR2Name) is { } transfer && transfer is not PdfName { Value: "Default" })))
+                {
+                    errors.Add($"PDF/A-{part} does not allow transfer functions (TR and TR2 of a graphics state)");
+                }
+            }
+        });
+    }
+
+    /// <summary>
+    /// Checks the configurations of the optional content (ISO 19005-2, 6.9; ISO 19005-4, 6.10; ISO 14289-1, 7.10): no
+    /// automatic states and, for PDF/A, every group in the order of a configuration that has one. The save names them.
+    /// </summary>
+    private static void CheckOptionalContent(PdfDocument document, int part, List<string> errors)
+    {
+        // PDF/A-1 does not allow optional content at all
+        if (part == 1)
+            return;
+
+        var level = part > 0 ? "PDF/A-" + part.ToString(CultureInfo.InvariantCulture) : "PDF/UA";
+        foreach (var configuration in GetOptionalContentConfigurations(document))
+        {
+            if (configuration.ContainsKey(ASName))
+            {
+                errors.Add($"{level} does not allow the automatic states of the optional content (the AS entry of a configuration)");
+            }
+
+            if (part > 0 && GetGroupsMissingFromOrder(document, configuration).Count > 0)
+            {
+                errors.Add($"{level} needs every optional content group in the Order entry of the configurations that have one");
+            }
+        }
+    }
+
+    /// <summary>Gets the configurations of the optional content, the default one first.</summary>
+    private static List<PdfDictionary> GetOptionalContentConfigurations(PdfDocument document)
+    {
+        var result = new List<PdfDictionary>();
+        if (document.Catalog.Get<PdfDictionary>(OCPropertiesName) is not { } properties)
+            return result;
+
+        if (properties.Get<PdfDictionary>(PdfNames.D) is { } defaultConfiguration)
+        {
+            result.Add(defaultConfiguration);
+        }
+
+        foreach (var item in properties.Get<PdfArray>(ConfigsName) ?? [])
+        {
+            if (PdfReference.ResolveIfReference(item) is PdfDictionary configuration && !result.Contains(configuration, ReferenceEqualityComparer.Instance))
+            {
+                result.Add(configuration);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the groups of the document that the order of a configuration does not have, when it has one.</summary>
+    private static List<PdfReference> GetGroupsMissingFromOrder(PdfDocument document, PdfDictionary configuration)
+    {
+        if (configuration.Get<PdfArray>(OrderName) is not { } order || document.Catalog.Get<PdfDictionary>(OCPropertiesName)?.Get<PdfArray>(OCGsName) is not { } groups)
+            return [];
+
+        // The order has the groups, and nested arrays of groups
+        var listed = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PdfArray>();
+        pending.Push(order);
+        while (pending.TryPop(out var array))
+        {
+            foreach (var item in array)
+            {
+                var value = PdfReference.ResolveIfReference(item);
+                if (value is (PdfArray or PdfDictionary) && listed.Add(value) && value is PdfArray nested)
+                {
+                    pending.Push(nested);
+                }
+            }
+        }
+
+        return [.. groups.OfType<PdfReference>().Where(group => PdfReference.ResolveIfReference(group) is PdfDictionary dictionary && !listed.Contains(dictionary))];
+    }
+
+    /// <summary>Gives each configuration of the optional content a name of its own, when it has none or the name of another one.</summary>
+    /// <returns><see langword="true"/> when a name changed.</returns>
+    private static bool NameOptionalContentConfigurations(PdfDocument document)
+    {
+        var changed = false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var unnamed = new List<(PdfDictionary Configuration, string Name)>();
+        var index = 0;
+
+        // The names of the document first, so that they are not given to the configurations without one
+        foreach (var configuration in GetOptionalContentConfigurations(document))
+        {
+            index++;
+            var name = configuration.GetText(PdfNames.Name);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                unnamed.Add((configuration, index == 1 ? "Default" : "Configuration " + index.ToString(CultureInfo.InvariantCulture)));
+            }
+            else if (!names.Add(name))
+            {
+                unnamed.Add((configuration, name));
+            }
+        }
+
+        foreach (var (configuration, name) in unnamed)
+        {
+            var uniqueName = name;
+            for (var i = 2; !names.Add(uniqueName); i++)
+            {
+                uniqueName = name + " (" + i.ToString(CultureInfo.InvariantCulture) + ")";
+            }
+
+            configuration[PdfNames.Name] = PdfString.FromText(uniqueName);
+            changed = true;
+        }
+
+        return changed;
     }
 
     /// <summary>
@@ -515,11 +801,14 @@ internal static partial class ConformanceWriter
     /// color space replaces them; DeviceGray goes with any output intent. The content streams of the pages, forms,
     /// patterns, Type 3 glyphs and annotation appearances are read for the operators that select a color space.
     /// </summary>
-    private static void CheckDeviceColorSpaces(PdfDocument document, int part, string outputColorSpace, List<string> errors)
+    internal static void CheckDeviceColorSpaces(PdfDocument document, int part, string outputColorSpace, List<string> errors)
     {
         var clause = part == 1 ? "6.2.3.3" : "6.2.4.3";
         var reported = new HashSet<string>(StringComparer.Ordinal);
-        var visitedStreams = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
+
+        // The resources a content uses give the default color spaces: a form without resources is read with those of each
+        // content that paints it
+        var visitedStreams = new HashSet<(PdfStream Stream, PdfDictionary? Resources)>();
 
         void Use(string family, ColorScope scope)
         {
@@ -620,7 +909,7 @@ internal static partial class ConformanceWriter
 
         void ReadContent(PdfStream stream, ColorScope scope, int depth)
         {
-            if (depth > MaxDepth || !visitedStreams.Add(stream))
+            if (depth > MaxDepth || !visitedStreams.Add((stream, scope.Resources)))
                 return;
 
             byte[] data;
@@ -753,12 +1042,8 @@ internal static partial class ConformanceWriter
 
         public static ColorScope Root(PdfDictionary? resources, string where) => new(resources, HasDefault(resources, DefaultRgbName), HasDefault(resources, DefaultCmykName), where);
 
-        /// <summary>The scope of a form, a pattern or a glyph: its resources, or the current ones when it has none.</summary>
-        public ColorScope Enter(PdfDictionary? resources, string? where)
-        {
-            var current = resources ?? Resources;
-            return new(current, HasDefaultRgb || HasDefault(current, DefaultRgbName), HasDefaultCmyk || HasDefault(current, DefaultCmykName), where ?? Where);
-        }
+        /// <summary>The scope of a form, a pattern or a glyph: its resources and their default color spaces, or the current ones when it has none.</summary>
+        public ColorScope Enter(PdfDictionary? resources, string? where) => Root(resources ?? Resources, where ?? Where);
 
         private static bool HasDefault(PdfDictionary? resources, PdfName name) => resources?.Get<PdfDictionary>(PdfNames.ColorSpace)?.ContainsKey(name) is true;
     }

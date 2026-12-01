@@ -155,10 +155,9 @@ internal static class PdfTableRenderer
             var count = contentHeight < 0 ? 0 : PdfContentBuilder.GetFittingLineCount(cell.Lines.Count, cell.Font, cell.FontSize, table.LineHeight, contentHeight);
             counts[i] = count;
             pendingTexts[i] = count < cell.Lines.Count ? cell.Text[cell.Lines[count].Start..] : "";
-            for (var line = 0; line < count; line++)
-            {
-                progress |= cell.Lines[line].Text.Length > 0;
-            }
+
+            // A blank line is progress too, except the one of a cell without text left
+            progress |= count > 0 && pendingTexts[i].Length < cell.Text.Length;
         }
 
         if (!progress)

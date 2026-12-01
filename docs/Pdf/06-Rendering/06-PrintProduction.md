@@ -48,6 +48,12 @@ var colorants = PdfSeparations.GetColorants(page);
 [PdfColorantUsage](cref:Meziantou.Framework.Pdf.PdfColorantUsage) has the [process colorants](cref:Meziantou.Framework.Pdf.PdfColorantUsage.ProcessColorants) (those the CMYK, gray and RGB colors ink), the
 [spot colorants](cref:Meziantou.Framework.Pdf.PdfColorantUsage.SpotColorants), the families of the color spaces, and whether a graphics state overprints.
 
+- A color counts when it paints something: the colors set and not used are not listed, and a page that paints with the
+  initial color uses the black plate. A form inherits the colors of the content that paints it.
+- A page of more than a million operators, or whose forms are nested too deeply, is not read as a whole:
+  [IsTruncated](cref:Meziantou.Framework.Pdf.PdfColorantUsage.IsTruncated) is then `true`, and the page may paint other colorants. The print production
+  report has an issue for it.
+
 ## Report the print production of a document
 
 [PdfPrintProductionReport](cref:Meziantou.Framework.Pdf.PdfPrintProductionReport) gathers what a printer checks before printing a document:
@@ -62,7 +68,7 @@ var report = PdfPrintProductionReport.Create(document);
   of components of its profile.
 - For each page ([PdfPageProductionInfo](cref:Meziantou.Framework.Pdf.PdfPageProductionInfo)): the media box and the crop box, the bleed, trim and art boxes the page
   declares, its colorants, and its issues: no trim box nor art box, a box that extends outside the box that should
-  contain it, a trim box and an art box together.
+  contain it, a trim box and an art box together, a content that is not read as a whole.
 - The trapping state of the document information, and the spot colorants of all the pages.
 
 The report does not change the document.

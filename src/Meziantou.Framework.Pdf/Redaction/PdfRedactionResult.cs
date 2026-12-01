@@ -23,6 +23,12 @@ public sealed class PdfRedactionResult
     /// <summary>Gets the number of painted paths that cross an area: they are kept, clipped so that nothing of them is painted in the areas.</summary>
     public int ClippedPathCount { get; internal set; }
 
+    /// <summary>
+    /// Gets the number of painted shadings (the gradients of the <c>sh</c> operator) that lie inside an area, which are
+    /// removed, or cross an area, which are clipped so that they paint nothing in the areas.
+    /// </summary>
+    public int RedactedShadingCount { get; internal set; }
+
     /// <summary>Gets the number of images whose pixels in the areas are erased: each one is replaced by a copy without them, or removed when no pixel is left.</summary>
     public int RedactedImageCount { get; internal set; }
 
@@ -30,7 +36,7 @@ public sealed class PdfRedactionResult
     public int RemovedAnnotationCount { get; internal set; }
 
     /// <summary>Gets a value indicating whether anything was removed from the page.</summary>
-    public bool HasChanges => RemovedGlyphCount > 0 || RemovedPathCount > 0 || ClippedPathCount > 0 || RedactedImageCount > 0 || RemovedAnnotationCount > 0;
+    public bool HasChanges => RemovedGlyphCount > 0 || RemovedPathCount > 0 || ClippedPathCount > 0 || RedactedShadingCount > 0 || RedactedImageCount > 0 || RemovedAnnotationCount > 0;
 
     /// <summary>
     /// Finds the resources that still hold content removed from the page: the forms, the images and the content streams the

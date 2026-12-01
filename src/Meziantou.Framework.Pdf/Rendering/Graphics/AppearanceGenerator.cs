@@ -915,7 +915,7 @@ internal static class AppearanceGenerator
         {
             var dashes = style.Get<PdfArray>(PdfNames.D) is { Count: > 0 } array ? array : PdfArray.FromNumbers(3);
             content.Append('[');
-            foreach (var item in dashes.Take(16))
+            foreach (var item in dashes)
             {
                 if (PdfReference.ResolveIfReference(item) is PdfNumber dash && double.IsFinite(dash.DoubleValue))
                 {

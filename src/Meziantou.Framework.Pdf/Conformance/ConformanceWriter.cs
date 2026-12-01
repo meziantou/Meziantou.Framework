@@ -55,6 +55,9 @@ internal static partial class ConformanceWriter
             CheckActions(document, part, errors);
             CheckAnnotations(document, part, outputColorSpace, errors);
             CheckInteractiveForm(document, part, errors);
+            CheckStreams(document, part, errors);
+            CheckInlineImages(document, part, errors);
+            CheckTransferFunctions(document, part, errors);
             CheckDeviceColorSpaces(document, part, outputColorSpace, errors);
             if (part is 1 or 2 or 3)
             {
@@ -90,6 +93,7 @@ internal static partial class ConformanceWriter
             CheckPdfUA2(document, errors);
         }
 
+        CheckOptionalContent(document, part, errors);
         CheckEmbeddedFiles(document, errors);
         if (part == 1)
         {
@@ -136,6 +140,8 @@ internal static partial class ConformanceWriter
             SetAnnotationFlags(document);
         }
 
+        // Every configuration of the optional content has a name (ISO 19005-2, 6.9; ISO 14289-1, 7.10)
+        NameOptionalContentConfigurations(document);
         if (pdfUA != PdfUAConformance.None)
         {
             if (document.Catalog.GetResolved(ViewerPreferencesName) is not PdfDictionary preferences)
@@ -208,9 +214,8 @@ internal static partial class ConformanceWriter
 
     /// <summary>
     /// Checks what PDF/A-1 (ISO 19005-1, based on PDF 1.4) forbids in the resources of the pages, of the forms and of
-    /// the annotation appearances: transparency (6.4), the LZW filter (6.1.10) and the filters of later versions,
-    /// optional content (6.1.13), interpolated and 16-bit images (6.2.4), transfer functions (6.2.8), ICC profiles of
-    /// version 4 (6.2.3), and the annotations it does not allow (6.5).
+    /// the annotation appearances: transparency (6.4), optional content (6.1.13), 16-bit images and ICC profiles of
+    /// version 4 (6.2.3).
     /// </summary>
     private static void CheckPdfA1(PdfDocument document, List<string> errors)
     {
@@ -220,21 +225,6 @@ internal static partial class ConformanceWriter
         }
 
         var visitedColorSpaces = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        void CheckStream(PdfStream stream, string what)
-        {
-            foreach (var filter in stream.Filters)
-            {
-                if (filter == PdfNames.LZWDecode || filter == PdfNames.LZW)
-                {
-                    errors.Add($"PDF/A-1 does not allow the LZWDecode filter ({what})");
-                }
-                else if (filter == PdfNames.JPXDecode || filter == PdfNames.JBIG2Decode)
-                {
-                    errors.Add($"PDF/A-1 is based on PDF 1.4, which does not have the {filter.Value} filter ({what})");
-                }
-            }
-        }
-
         void CheckColorSpace(PdfObject? value, int depth)
         {
             if (value is null || depth > 8 || PdfReference.ResolveIfReference(value) is not PdfArray { Count: > 1 } array || !visitedColorSpaces.Add(array))
@@ -270,25 +260,9 @@ internal static partial class ConformanceWriter
         foreach (var page in document.Pages)
         {
             CheckGroup(page.Dictionary, "a page");
-            foreach (var content in page.Dictionary.GetResolved(PdfNames.Contents) switch
-            {
-                PdfStream stream => [stream],
-                PdfArray array => array.Select(PdfReference.ResolveIfReference).OfType<PdfStream>().ToArray(),
-                _ => [],
-            })
-            {
-                CheckStream(content, "a content stream");
-            }
-
             foreach (var annotation in page.Annotations)
             {
-                var dictionary = annotation.Dictionary;
-                if (annotation.Subtype is "FileAttachment" or "Sound" or "Movie")
-                {
-                    errors.Add($"PDF/A-1 does not allow the {annotation.Subtype} annotations (ISO 19005-1, 6.5.2)");
-                }
-
-                if (dictionary.Get<PdfNumber>(StrokeAlphaName) is { } alpha && alpha.DoubleValue != 1)
+                if (annotation.Dictionary.Get<PdfNumber>(StrokeAlphaName) is { } alpha && alpha.DoubleValue != 1)
                 {
                     errors.Add("PDF/A-1 does not allow transparency: an annotation has a constant alpha other than 1 (CA)");
                 }
@@ -328,10 +302,6 @@ internal static partial class ConformanceWriter
                         errors.Add($"PDF/A-1 does not allow transparency: a graphics state has the blend mode {blendMode}");
                     }
 
-                    if (state.ContainsKey(TRName) || (state.GetResolved(TR2Name) is { } transfer && transfer is not PdfName { Value: "Default" }))
-                    {
-                        errors.Add("PDF/A-1 does not allow transfer functions (TR and TR2 of a graphics state)");
-                    }
                 }
             }
 
@@ -357,15 +327,9 @@ internal static partial class ConformanceWriter
                         continue;
                     }
 
-                    CheckStream(xobject, "an image");
                     if (dictionary.ContainsKey(PdfNames.SMask))
                     {
                         errors.Add("PDF/A-1 does not allow transparency: an image has a soft mask (SMask), such as an alpha channel");
-                    }
-
-                    if (dictionary.Get<PdfBoolean>(PdfNames.Interpolate)?.Value is true)
-                    {
-                        errors.Add("PDF/A-1 does not allow the interpolation of images (Interpolate)");
                     }
 
                     if (dictionary.GetInteger(PdfNames.BitsPerComponent, 8) > 8)
@@ -574,7 +538,9 @@ internal static partial class ConformanceWriter
     }
 
     /// <summary>Gets the dictionaries the catalog leads to, those of the streams included, with the reference to them when they are indirect objects.</summary>
-    private static List<(PdfDictionary Dictionary, PdfReference? Reference)> GetReachableObjects(PdfDocument document)
+    /// <param name="document">The document.</param>
+    /// <param name="streams">The list the streams are added to, or <see langword="null"/>.</param>
+    private static List<(PdfDictionary Dictionary, PdfReference? Reference)> GetReachableObjects(PdfDocument document, List<PdfStream>? streams = null)
     {
         var result = new List<(PdfDictionary Dictionary, PdfReference? Reference)>();
         var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
@@ -610,6 +576,7 @@ internal static partial class ConformanceWriter
 
                     break;
                 case PdfStream stream:
+                    streams?.Add(stream);
                     stack.Push((stream.Dictionary, null));
                     break;
                 case PdfDictionary dictionary:

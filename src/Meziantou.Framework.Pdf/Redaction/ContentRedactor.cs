@@ -186,6 +186,9 @@ internal sealed class ContentRedactor : IDisposable
         public double LineWidth { get; set; } = 1;
 
         public double MiterLimit { get; set; } = 10;
+
+        // A rectangle that contains the current clipping region, in default user space, or null when it is not known
+        public PdfRectangle? Clip { get; set; }
     }
 
     [StructLayout(LayoutKind.Auto)]
@@ -208,6 +211,9 @@ internal sealed class ContentRedactor : IDisposable
         public double Top { get; private set; } = double.NegativeInfinity;
 
         public bool HasPoints => Left <= Right;
+
+        /// <summary>Gets or sets a value indicating whether the points of an operator cannot be read: readers may paint others.</summary>
+        public bool HasUnknownPoints { get; set; }
 
         public void AddPoint((double X, double Y) point)
         {
@@ -391,6 +397,9 @@ internal sealed class ContentRedactor : IDisposable
                 case "TJ" when operands.Count >= 1 && operands[^1] is PdfArray:
                     ShowText(name, operands);
                     return;
+                case "sh" when !_isClippedOut:
+                    PaintShading(operands);
+                    return;
                 case "BMC" or "BDC":
                     _markedContent.Add(_ops.Count);
                     break;
@@ -477,6 +486,7 @@ internal sealed class ContentRedactor : IDisposable
                     _current = new Subpath { StartX = Number(operands, 0), StartY = Number(operands, 1) };
                     _subpaths.Add(_current);
                     _current.Ops.Add(op);
+                    _current.HasUnknownPoints = !valid || operands.Count != 2;
                     if (valid && operands.Count >= 2)
                     {
                         _currentX = Number(operands, 0);
@@ -489,6 +499,7 @@ internal sealed class ContentRedactor : IDisposable
                     var rectangle = new Subpath { StartX = Number(operands, 0), StartY = Number(operands, 1) };
                     _subpaths.Add(rectangle);
                     rectangle.Ops.Add(op);
+                    rectangle.HasUnknownPoints = !valid || operands.Count != 4;
                     if (valid && operands.Count >= 4)
                     {
                         var (x, y, width, height) = (Number(operands, 0), Number(operands, 1), Number(operands, 2), Number(operands, 3));
@@ -521,6 +532,7 @@ internal sealed class ContentRedactor : IDisposable
                 return;
             }
 
+            _current.HasUnknownPoints |= !valid || operands.Count != name switch { "l" => 2, "c" => 6, _ => 4 };
             if (!valid)
                 return;
 
@@ -564,6 +576,11 @@ internal sealed class ContentRedactor : IDisposable
 
         private void PaintPath(string paint)
         {
+            if (_pendingClip is not null)
+            {
+                IntersectClip();
+            }
+
             if (_isClippedOut)
             {
                 FlushUnpaintedPath();
@@ -655,6 +672,58 @@ internal sealed class ContentRedactor : IDisposable
             }
 
             ClearPath();
+        }
+
+        /// <summary>
+        /// Intersects the clipping region with the bounds of the path. A path whose points are not all known leaves it as it
+        /// is: it must contain what the content paints.
+        /// </summary>
+        private void IntersectClip()
+        {
+            if (_subpaths.Count == 0 || _subpaths.Exists(subpath => subpath.HasUnknownPoints || !subpath.HasPoints))
+                return;
+
+            var left = _subpaths.Min(subpath => subpath.Left);
+            var bottom = _subpaths.Min(subpath => subpath.Bottom);
+            var right = _subpaths.Max(subpath => subpath.Right);
+            var top = _subpaths.Max(subpath => subpath.Top);
+            if (!double.IsFinite(left) || !double.IsFinite(bottom) || !double.IsFinite(right) || !double.IsFinite(top))
+                return;
+
+            // The device pixels the path touches may be painted, so the bounds are a point larger
+            (left, bottom, right, top) = (left - 1, bottom - 1, right + 1, top + 1);
+            if (_state.Clip is { } clip)
+            {
+                (left, bottom) = (Math.Max(left, clip.Left), Math.Max(bottom, clip.Bottom));
+                (right, top) = (Math.Max(left, Math.Min(right, clip.Right)), Math.Max(bottom, Math.Min(top, clip.Top)));
+            }
+
+            _state.Clip = new PdfRectangle(left, bottom, right, top);
+        }
+
+        /// <summary>
+        /// Paints a shading (<c>sh</c>, ISO 32000-2, 8.7.4.2), which fills the clipping region: the areas are clipped out of
+        /// it, unless the region does not touch them.
+        /// </summary>
+        private void PaintShading(List<PdfObject> operands)
+        {
+            if (_state.Clip is { } clip && !_owner.IntersectsAny(clip))
+            {
+                Emit("sh", operands);
+                return;
+            }
+
+            _owner._result.RedactedShadingCount++;
+            MarkRemoval();
+
+            // Without an inverse, the areas cannot be clipped out: the matrix is degenerate, and the shading paints nothing
+            if ((_state.Clip is { } region && _owner.IsInsideOneArea(region)) || !_state.Ctm.TryInvert(out _))
+                return;
+
+            Emit("q");
+            EmitExclusionClip();
+            Emit("sh", operands);
+            Emit("Q");
         }
 
         /// <summary>

@@ -322,6 +322,7 @@ public sealed partial class PdfDocument
         }
 
         dictionary[PdfNames.Resources] = resources;
+        importer?.ImportOptionalContent();
         return new PdfForm(this, stream, box, resources);
     }
 

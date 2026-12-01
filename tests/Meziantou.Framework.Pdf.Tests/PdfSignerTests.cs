@@ -1083,4 +1083,95 @@ public sealed class PdfSignerTests
     }
     #endregion
 #pragma warning restore xUnit1013
+
+    [Fact]
+    public void TheContentOfAPageIsNeverPartOfAnAnnotation()
+    {
+        using var certificate = CreateCertificate("rsa");
+
+        // A link of the first page goes to the second page
+        var document = CreateTwoPages();
+        document.Pages[0].Annotations.AddLink(new PdfRectangle(0, 0, 10, 10), PdfDestination.Fit(document.Pages[1]));
+        var certified = PdfSigner.Sign(document, new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var changed = PdfDocument.Open(certified);
+        GetContent(changed).SetData("1 0 0 rg 0 0 50 50 re f"u8);
+        AssertIsForbidden(SaveIncremental(changed));
+
+        // A new annotation uses the content of the page as its appearance, and changes it
+        changed = PdfDocument.Open(certified);
+        var annotation = changed.Pages[0].Annotations.AddLink(new PdfRectangle(20, 20, 30, 30), new Uri("https://example.com/"));
+        annotation.Dictionary[PdfName.Create("AP")] = new PdfDictionary { [PdfNames.N] = changed.Pages[1].Dictionary[PdfNames.Contents]! };
+        GetContent(changed).SetData("1 0 0 rg 0 0 50 50 re f"u8);
+        AssertIsForbidden(SaveIncremental(changed));
+
+        // The same for an object that is not part of a page
+        changed = PdfDocument.Open(certified);
+        annotation = changed.Pages[0].Annotations.AddLink(new PdfRectangle(20, 20, 30, 30), new Uri("https://example.com/"));
+        annotation.Dictionary[PdfName.Create("Other")] = changed.Catalog[PdfName.Create("Custom")]!;
+        changed.Catalog.Get<PdfDictionary>(PdfName.Create("Custom"))![PdfName.Create("Value")] = PdfInteger.Get(2);
+        AssertIsForbidden(SaveIncremental(changed));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("<< /Type /XRef /Length 0 >>\nstream\n\nendstream")]
+    [InlineData("<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\nstream\n\nendstream")]
+    public void AnObjectReplacedByAnotherKindOfObjectIsReported(string replacement)
+    {
+        using var certificate = CreateCertificate("rsa");
+        var certified = PdfSigner.Sign(CreateTwoPages(), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var document = PdfDocument.Open(certified);
+        var content = (PdfReference)document.Pages[1].Dictionary[PdfNames.Contents]!;
+        var root = (PdfReference)document.Trailer[PdfNames.Root]!;
+
+        var changed = HandWrittenPdf.AppendUpdate(certified, [(content.ObjectNumber, replacement)], $"<< /Size 1000 /Root {root.ObjectNumber} 0 R /Prev {{prev}} >>");
+
+        AssertIsForbidden(changed);
+        Assert.Contains(content.ObjectNumber, PdfSignatureVerifier.Verify(changed).Single().Modifications.Select(modification => modification.ObjectNumber));
+    }
+
+    [Fact]
+    public void TheObjectsOfAChangedObjectStreamAreCompared()
+    {
+        using var certificate = CreateCertificate("rsa");
+        var original = new HandWrittenPdf { UseXrefStream = true }
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Custom 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "(original)")
+            .Add(5, "(same)")
+            .Compress(4, 5);
+        var certified = PdfSigner.Sign(PdfDocument.Open(original.ToArray()), new PdfSignatureOptions(certificate) { Certification = PdfCertificationLevel.FormFillingAndAnnotations });
+        var document = PdfDocument.Open(certified);
+        var root = (PdfReference)document.Trailer[PdfNames.Root]!;
+        var entry = document.Objects.GetEntry(4)!;
+        Assert.True(entry.ContainerNumber > 0);
+
+        // The update only has the object stream: the entries of its objects do not change
+        const string Data = "4 0 5 11 (replaced) (same)";
+        var changed = HandWrittenPdf.AppendUpdate(certified, [(entry.ContainerNumber, HandWrittenPdf.Stream(Data, " /Type /ObjStm /N 2 /First 9"))], $"<< /Size 1000 /Root {root.ObjectNumber} 0 R /Prev {{prev}} >>");
+        Assert.Equal("replaced", ((PdfString)PdfDocument.Open(changed).Objects.GetReferences().Single(reference => reference.ObjectNumber == 4).Resolve()).ToText());
+
+        AssertIsForbidden(changed);
+        Assert.Equal([4], PdfSignatureVerifier.Verify(changed).Single().Modifications.Select(modification => modification.ObjectNumber));
+    }
+
+    private static PdfDocument CreateTwoPages() => PdfDocument.Open(new HandWrittenPdf()
+        .Add(1, "<< /Type /Catalog /Pages 2 0 R /Custom 6 0 R >>")
+        .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+        .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+        .Add(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 5 0 R >>")
+        .Add(5, HandWrittenPdf.Stream("0 0 10 10 re f"))
+        .Add(6, "<< /Value 1 >>")
+        .ToArray());
+
+    private static PdfStream GetContent(PdfDocument document) => document.Pages[1].Dictionary.Get<PdfStream>(PdfNames.Contents)!;
+
+    private static void AssertIsForbidden(byte[] file)
+    {
+        var signature = PdfSignatureVerifier.Verify(file).Single();
+        Assert.True(signature.IsDocumentIntact);
+        Assert.Contains(PdfModificationKind.Other, signature.Modifications.Select(modification => modification.Kind));
+        Assert.False(signature.AreModificationsPermitted);
+    }
 }

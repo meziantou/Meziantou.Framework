@@ -258,7 +258,11 @@ internal sealed partial class ContentRenderer
         var minimum = scale > 0 ? 1 / scale : 1;
         var penWidth = Math.Max(width, minimum);
         var dashes = _state.DashArray;
-        var hasDashes = dashes.Length > 0 && dashes.Sum() * scale > 1.0 / 1024 && dashes.All(value => value <= 16_777_216 && double.IsFinite(value));
+
+        // The pen measures the dashes in the units of the path, and uses a pattern of an odd number of lengths twice. A pattern
+        // too short for the pen or for the device is drawn as a solid line
+        var dashLength = dashes.Sum() * (dashes.Length % 2 == 0 ? 1 : 2);
+        var hasDashes = dashes.Length > 0 && dashLength >= 1.0 / 1024 && dashLength * scale > 1.0 / 1024 && dashes.All(value => value <= 16_777_216 && double.IsFinite(value));
         var cap = _state.LineCap;
         var join = _state.LineJoin;
         var miterLimit = _state.MiterLimit;

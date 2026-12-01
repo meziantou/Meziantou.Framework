@@ -946,4 +946,40 @@ public sealed class PdfWriterTests
         var index = text.IndexOf("/ID [", StringComparison.Ordinal);
         return text[..index] + text[text.IndexOf(']', index, StringComparison.Ordinal)..];
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    [InlineData(100_000)]
+    public async Task ALinearizedFileIsTheSameWhateverTheMemory(int maxLength)
+    {
+        var document = new PdfDocument();
+        for (var i = 0; i < 5; i++)
+        {
+            var page = document.Pages.Add(PdfSize.A4);
+            page.CreateContentBuilder().DrawText("Page " + i.ToString(System.Globalization.CultureInfo.InvariantCulture), PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 12, 72, 700);
+            var stream = new PdfStream();
+
+            // Data that does not compress to less than the limits
+            var data = System.Security.Cryptography.RandomNumberGenerator.GetBytes(200_000);
+            stream.SetData(data);
+            page.Dictionary[PdfName.Create("PieceInfo")] = new PdfDictionary { [PdfName.Create("Data")] = document.Objects.Add(stream) };
+        }
+
+        var expected = document.ToByteArray(new PdfSaveOptions { Linearize = true });
+        var options = new PdfSaveOptions { Linearize = true, MaxLinearizedBufferLength = maxLength };
+        Assert.Equal(expected, document.ToByteArray(options));
+
+        using var stream2 = new MemoryStream();
+        document.Save(stream2, options);
+        Assert.Equal(expected, stream2.ToArray());
+
+        // A document read from a stream, whose data is copied from the stream
+        using var input = new MemoryStream(expected);
+        var read = PdfDocument.Open(input);
+        var expectedCopy = PdfDocument.Open(expected).ToByteArray(new PdfSaveOptions { Linearize = true });
+        using var output = new MemoryStream();
+        await read.SaveAsync(output, options, TestContext.Current.CancellationToken);
+        Assert.Equal(expectedCopy, output.ToArray());
+    }
 }

@@ -1,3 +1,4 @@
+using Meziantou.Framework.Pdf.Layout;
 using System.Globalization;
 using Meziantou.Framework.Pdf.Objects;
 
@@ -488,4 +489,41 @@ public sealed class PdfFlowDocumentTests
         MarginBottom = 30,
         Font = font ?? PdfFont.GetStandardFont(PdfStandardFont.Helvetica),
     };
+
+    [Theory]
+    [InlineData("hyph\u00ADen\u00ADation", "hyphenation")]
+    [InlineData("a\u2028b", "a\nb")]
+    [InlineData("a\fb", "a\nb")]
+    [InlineData("a\u0085b", "a\nb")]
+    [InlineData("a\vb", "a\nb")]
+    [InlineData("a\r\nb", "a\nb")]
+    [InlineData("a\rb\nc", "a\nb\nc")]
+    [InlineData("a \u2029", "a")]
+    [InlineData("\u00AD", "")]
+    public void TheBreakCharactersAreNotShown(string text, string expected)
+    {
+        var document = new PdfFlowDocument(SmallPages).Paragraph(text).Build();
+
+        Assert.Equal(expected, document.Pages[0].ExtractText());
+    }
+
+    [Fact]
+    public void ASoftHyphenAtTheEndOfALineIsShown()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        FlowRun[] runs = [new FlowRun("hyph\u00ADen\u00AD", null, null), new FlowRun("ation", null, null)];
+        for (var width = 1d; width < font.GetTextWidth("hyphenation", 12) + 20; width++)
+        {
+            var lines = FlowText.Break(runs, _ => (font, 12, PdfColor.Black), width, 1.2).Select(line => string.Concat(line.Fragments.Select(fragment => fragment.Text))).ToList();
+
+            Assert.DoesNotContain('\u00AD', string.Concat(lines));
+            Assert.Equal("hyphenation", string.Concat(lines).Replace("-", "", StringComparison.Ordinal));
+            Assert.All(lines, line => Assert.True(line.Length == 1 || font.GetTextWidth(line, 12) <= width, line));
+            Assert.DoesNotContain("", lines);
+            if (width > 12)
+            {
+                Assert.Equal(PdfTextWrapper.Wrap("hyph\u00ADen\u00ADation", font, 12, width).Select(line => line.Text).Where(line => line.Length > 0), lines);
+            }
+        }
+    }
 }

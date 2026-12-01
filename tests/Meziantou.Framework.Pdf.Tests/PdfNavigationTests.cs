@@ -1634,4 +1634,131 @@ public sealed class PdfNavigationTests
         document.Pages[0].Dictionary[PdfNames.Annots] = new PdfArray(document.Objects.Add(link));
         return document.ToByteArray();
     }
+
+    [Fact]
+    public void TheDashesOfABorderAreAllRead()
+    {
+        var document = new PdfDocument();
+        var annotation = document.Pages.Add(PdfSize.A4).Annotations.AddNote(new PdfPoint(0, 0), "Note");
+        double[] pattern = [.. Enumerable.Range(1, 18)];
+
+        annotation.Border.DashPattern = pattern;
+
+        Assert.Equal(pattern, annotation.Border.DashPattern);
+    }
+
+    [Fact]
+    public void PrintPageRangesCanEndAtTheLargestIndex()
+    {
+        var preferences = new PdfDocument().ViewerPreferences;
+
+        preferences.PrintPageRanges = [(0, 0), (int.MaxValue, int.MaxValue)];
+
+        Assert.Equal([(0, 0), (int.MaxValue, int.MaxValue)], preferences.PrintPageRanges);
+    }
+
+    [Fact]
+    public void AFieldIsAddedToAPortfolioAfterItsFields()
+    {
+        var portfolio = new PdfDocument().CreatePortfolio();
+        portfolio.AddField("first", "First").Order = int.MaxValue;
+        portfolio.AddField("second", "Second").Order = null;
+        portfolio.AddField("third", "Third").Order = 10;
+        portfolio.AddField("fourth", "Fourth");
+
+        Assert.Equal(["third", "fourth"], portfolio.Fields.Skip(2).Select(field => field.Key));
+
+        // A field that is replaced goes to the end
+        portfolio.AddField("first", "First again");
+        Assert.Equal(["second", "third", "fourth", "first"], portfolio.Fields.Select(field => field.Key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOutlineItemsTooDeepToBeReadAreSaved(bool incremental)
+    {
+        // A branch of 100 levels: the last item has a sibling, and the first one is open
+        const int Depth = 100;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, "<< /Type /Outlines /First 5 0 R /Last 5 0 R /Count 101 >>");
+        for (var i = 0; i < Depth; i++)
+        {
+            var kids = i == Depth - 1 ? "" : i == Depth - 2 ? $"/First {6 + i} 0 R /Last {7 + i} 0 R /Count 2" : $"/First {6 + i} 0 R /Last {6 + i} 0 R /Count {Depth - i}";
+            file.Add(5 + i, $"<< /Title (Item {i}) /Parent {4 + i} 0 R {kids}{(i == Depth - 1 ? $" /Next {5 + Depth} 0 R" : "")} /Dest [3 0 R /Fit] >>");
+        }
+
+        file.Add(5 + Depth, $"<< /Title (Last) /Parent {3 + Depth} 0 R /Prev {4 + Depth} 0 R /Dest [3 0 R /Fit] >>");
+        var document = PdfDocument.Open(file.ToArray());
+        Assert.HasCount(1, document.Outlines);
+        document.Outlines[0].Title = "Changed";
+        document.Outlines.Add("Added");
+        using var stream = new MemoryStream();
+        if (incremental)
+        {
+            document.SaveIncremental(stream);
+        }
+        else
+        {
+            document.Save(stream);
+        }
+
+        var read = PdfDocument.Open(stream.ToArray());
+        var node = read.Catalog.Get<PdfDictionary>(PdfNames.Outlines)!;
+        Assert.Equal(102, node.GetInteger(PdfNames.Count));
+        for (var i = 0; i < Depth; i++)
+        {
+            node = node.Get<PdfDictionary>(PdfNames.First)!;
+            Assert.Equal(i == 0 ? "Changed" : $"Item {i}", node.GetText(PdfNames.Title));
+        }
+
+        Assert.Equal("Last", node.Get<PdfDictionary>(PdfNames.Next)!.GetText(PdfNames.Title));
+        Assert.Equal("Last", node.Get<PdfDictionary>(PdfNames.Parent)!.Get<PdfDictionary>(PdfNames.Last)!.GetText(PdfNames.Title));
+        Assert.Equal("Added", read.Outlines[1].Title);
+    }
+
+    [Fact]
+    public void TheOutlineItemsOverTheLimitAreSaved()
+    {
+        const int Items = 100_010;
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Add(4, $"<< /Type /Outlines /First 5 0 R /Last {4 + Items} 0 R /Count {Items} >>");
+        for (var i = 0; i < Items; i++)
+        {
+            file.Add(5 + i, $"<< /Title (Item) /Parent 4 0 R{(i > 0 ? $" /Prev {4 + i} 0 R" : "")}{(i < Items - 1 ? $" /Next {6 + i} 0 R" : "")} /Dest [3 0 R /Fit] >>");
+        }
+
+        var document = PdfDocument.Open(file.ToArray());
+        Assert.HasCount(100_000, document.Outlines);
+        document.Outlines.RemoveAt(99_999);
+
+        // A page that is removed is removed from the items that were not read too
+        document.Pages.Add(new PdfSize(10, 10));
+        document.Pages.RemoveAt(0);
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        var root = read.Catalog.Get<PdfDictionary>(PdfNames.Outlines)!;
+        Assert.Equal(Items - 1, root.GetInteger(PdfNames.Count));
+        var count = 0;
+        PdfDictionary? last = null;
+        for (var item = root.Get<PdfDictionary>(PdfNames.First); item is not null; item = item.Get<PdfDictionary>(PdfNames.Next))
+        {
+            Assert.Null(item[PdfNames.Dest]);
+            Assert.Same(last, item.Get<PdfDictionary>(PdfNames.Prev));
+            last = item;
+            count++;
+        }
+
+        Assert.Equal(Items - 1, count);
+        Assert.Same(last, root.Get<PdfDictionary>(PdfNames.Last));
+
+        document.Outlines.Clear();
+        Assert.Null(PdfDocument.Open(document.ToByteArray()).Catalog[PdfNames.Outlines]);
+    }
 }

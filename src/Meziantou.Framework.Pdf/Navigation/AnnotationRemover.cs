@@ -14,10 +14,28 @@ internal static class AnnotationRemover
     /// <summary>Removes annotations, and the pop-up annotations whose parent is removed.</summary>
     public static void Remove(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations)
     {
-        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } array)
-            return;
+        var removed = RemoveFromPage(page, annotations, removeFields: true);
+        RemoveObjectReferences(page.Document, removed);
+    }
 
+    /// <summary>Removes the widgets of the pages of a document. The caller removes their fields.</summary>
+    public static void RemoveWidgets(PdfDocument document, IEnumerable<KeyValuePair<PdfPage, List<(PdfObject Item, PdfDictionary Dictionary)>>> widgets)
+    {
         var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        foreach (var (page, list) in widgets)
+        {
+            removed.UnionWith(RemoveFromPage(page, list, removeFields: false));
+        }
+
+        RemoveObjectReferences(document, removed);
+    }
+
+    private static HashSet<PdfDictionary> RemoveFromPage(PdfPage page, IEnumerable<(PdfObject Item, PdfDictionary Dictionary)> annotations, bool removeFields)
+    {
+        var removed = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } array)
+            return removed;
+
         var list = new List<(PdfObject Item, PdfDictionary Dictionary)>();
         foreach (var annotation in annotations)
         {
@@ -28,7 +46,7 @@ internal static class AnnotationRemover
         }
 
         if (list.Count == 0)
-            return;
+            return removed;
 
         // The pop-up annotation of a removed annotation shows its text (12.5.6.14)
         for (var i = 0; i < array.Count; i++)
@@ -43,7 +61,7 @@ internal static class AnnotationRemover
 
         foreach (var (item, annotation) in list)
         {
-            if (annotation.GetName(PdfNames.Subtype) == PdfFormField.WidgetName)
+            if (removeFields && annotation.GetName(PdfNames.Subtype) == PdfFormField.WidgetName)
             {
                 PdfInteractiveForm.RemoveWidget(page.Document, item, annotation);
             }
@@ -73,7 +91,12 @@ internal static class AnnotationRemover
             }
         }
 
-        if (page.Document.Catalog.GetResolved(PdfNames.StructTreeRoot) is PdfDictionary root)
+        return removed;
+    }
+
+    private static void RemoveObjectReferences(PdfDocument document, HashSet<PdfDictionary> removed)
+    {
+        if (removed.Count > 0 && document.Catalog.GetResolved(PdfNames.StructTreeRoot) is PdfDictionary root)
         {
             RemoveObjectReferences(root, removed);
         }

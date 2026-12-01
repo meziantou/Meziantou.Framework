@@ -97,6 +97,31 @@ internal sealed class SegmentedOutputSink : PdfOutputSink
         }
     }
 
+    /// <summary>Copies a range of the bytes to a writer.</summary>
+    public void CopyTo(PdfByteWriter writer, long start, long length)
+    {
+        long position = 0;
+        var end = start + length;
+        foreach (var segment in _segments)
+        {
+            var from = Math.Max(start, position);
+            var to = Math.Min(end, position + segment.Length);
+            if (from < to)
+            {
+                if (segment.Input is { } input)
+                {
+                    writer.Write(input, segment.Offset + (from - position), to - from);
+                }
+                else
+                {
+                    writer.Write(segment.Data.Slice((int)(from - position), (int)(to - from)));
+                }
+            }
+
+            position += segment.Length;
+        }
+    }
+
     private void Add(ReadOnlyMemory<byte> data)
     {
         if (data.Length == 0)

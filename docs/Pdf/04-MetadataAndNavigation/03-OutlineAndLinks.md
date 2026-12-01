@@ -43,6 +43,8 @@ A coordinate or a zoom left `null` keeps the current one of the reader. PDF/UA-2
 the structure element they show: see [WithStructureElement](cref:Meziantou.Framework.Pdf.PdfDestination.WithStructureElement) in
 [Tagged PDF and PDF/UA](../08-AccessibilityAndArchiving/02-TaggedPdfAndPdfUA.md#pdfua-2).
 
+The outline of a file is read up to 100,000 items, on 65 levels. The save keeps the other items as they are in the file.
+
 ## Style the outline
 
 <!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_OutlineStyles;format=md-fenced-code-block;dedent=true -->

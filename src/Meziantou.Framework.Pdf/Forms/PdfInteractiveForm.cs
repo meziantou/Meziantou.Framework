@@ -177,7 +177,8 @@ public sealed partial class PdfInteractiveForm
     /// <remarks>
     /// The text fields and the choice fields whose widgets have no appearance, or all of them when
     /// <see cref="NeedAppearances"/> is set, get the appearances of their values first. The hidden widgets are not drawn.
-    /// The <c>/AcroForm</c> dictionary is removed when no field is kept.
+    /// The fields kept keep their ancestors, without the other fields these contain. The <c>/AcroForm</c> dictionary is
+    /// removed when no field is kept.
     /// </remarks>
     public void Flatten()
     {
@@ -187,6 +188,7 @@ public sealed partial class PdfInteractiveForm
         var needAppearances = NeedAppearances;
         var kept = new List<PdfFormField>();
         var builders = new Dictionary<PdfPage, PdfContentBuilder>();
+        var widgets = new Dictionary<PdfPage, List<(PdfObject Item, PdfDictionary Dictionary)>>();
         foreach (var field in GetFields())
         {
             if (field is PdfSignatureField { IsSigned: true })
@@ -217,7 +219,13 @@ public sealed partial class PdfInteractiveForm
                     AppearanceDrawer.Draw(Document, builder, widget, appearance);
                 }
 
-                RemoveAnnotation(page, widget, reference);
+                if (!widgets.TryGetValue(page, out var pageWidgets))
+                {
+                    pageWidgets = [];
+                    widgets[page] = pageWidgets;
+                }
+
+                pageWidgets.Add(((PdfObject?)reference ?? widget, widget));
             }
         }
 
@@ -226,31 +234,60 @@ public sealed partial class PdfInteractiveForm
             builder.Complete();
         }
 
+        AnnotationRemover.RemoveWidgets(Document, widgets);
         if (kept.Count == 0)
         {
             Document.Catalog.Remove(AcroFormName);
             return;
         }
 
-        // The fields kept, by the field at the top of their hierarchy
-        var tops = new List<PdfObject>();
+        // The fields kept and their ancestors: the other fields are removed from them, from the form and from the order of
+        // the calculations
+        var keptDictionaries = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var ancestors = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
         foreach (var field in kept)
         {
-            var top = field;
-            while (top.Parent is not null)
+            keptDictionaries.Add(field.Dictionary);
+            for (var ancestor = field.Parent; ancestor is not null && ancestors.Add(ancestor.Dictionary); ancestor = ancestor.Parent)
             {
-                top = top.Parent;
-            }
-
-            PdfObject item = top.Reference is not null ? top.Reference : top.Dictionary;
-            if (!tops.Contains(item))
-            {
-                tops.Add(item);
+                keptDictionaries.Add(ancestor.Dictionary);
             }
         }
 
-        dictionary[FieldsName] = new PdfArray(tops);
+        foreach (var ancestor in ancestors)
+        {
+            if (ancestor.Get<PdfArray>(PdfNames.Kids) is { } kids)
+            {
+                RemoveItems(kids, kid => !keptDictionaries.Contains(kid) && !PdfFormField.IsWidgetOnly(kid));
+            }
+        }
+
+        if (dictionary.Get<PdfArray>(FieldsName) is { } fields)
+        {
+            RemoveItems(fields, field => !keptDictionaries.Contains(field));
+        }
+
+        if (dictionary.Get<PdfArray>(CalculationOrderName) is { } order)
+        {
+            RemoveItems(order, field => !keptDictionaries.Contains(field));
+            if (order.Count == 0)
+            {
+                dictionary.Remove(CalculationOrderName);
+            }
+        }
+
         dictionary.Remove(NeedAppearancesName);
+
+        static void RemoveItems(PdfArray array, Func<PdfDictionary, bool> predicate)
+        {
+            for (var i = array.Count - 1; i >= 0; i--)
+            {
+                if (array.GetResolved(i) is not PdfDictionary item || predicate(item))
+                {
+                    array.RemoveAt(i);
+                }
+            }
+        }
     }
 
     internal PdfFormField CreateField(PdfDictionary dictionary, PdfReference? reference, PdfFormField? parent) => PdfFormField.Create(this, dictionary, reference, parent);
@@ -341,17 +378,4 @@ public sealed partial class PdfInteractiveForm
         }
     }
 
-    private static void RemoveAnnotation(PdfPage page, PdfDictionary widget, PdfReference? reference)
-    {
-        if (page.Dictionary.Get<PdfArray>(PdfNames.Annots) is not { } annotations)
-            return;
-
-        for (var i = annotations.Count - 1; i >= 0; i--)
-        {
-            if ((reference is not null && reference.Equals(annotations[i])) || ReferenceEquals(PdfReference.ResolveIfReference(annotations[i]), widget))
-            {
-                annotations.RemoveAt(i);
-            }
-        }
-    }
 }

@@ -100,7 +100,10 @@ internal static class PdfPageReferenceRemover
         if (document.LoadedOutlines is { } outlines)
         {
             RemoveFromOutline(outlines, page);
-            return;
+
+            // The items that were not read are written back as they are in the file
+            if (!outlines.IsTruncated)
+                return;
         }
 
         if (document.Catalog.Get<PdfDictionary>(PdfNames.Outlines) is not { } root)

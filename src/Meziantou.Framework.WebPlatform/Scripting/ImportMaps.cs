@@ -125,7 +125,7 @@ internal static class ModuleSpecifierResolution
     /// </summary>
     public static ImportMap Parse(string input, UrlRecord baseUrl)
     {
-        using var document = JsonDocument.Parse(input);
+        using var document = JsonDocument.Parse(Html.SpeculationRuleSet.ReplaceLoneSurrogates(input));
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
             throw new TypeErrorException("The import map must be a JSON object");

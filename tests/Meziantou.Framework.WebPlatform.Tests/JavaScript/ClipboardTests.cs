@@ -60,6 +60,14 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
+    public void WebCustomFormatMap_LoneSurrogates()
+    {
+        var item = new SystemClipboardItem([new SystemClipboardRepresentation(SystemClipboard.WebCustomFormatMapName, """{ "text/a": "A", "\uD800": "B", "text/c": "\uD800" }"""u8.ToArray())]);
+        var formats = ClipboardFormats.GetWebCustomFormats(item);
+        Assert.Equal(["text/a=A", "text/c=\uFFFD", "\uFFFD=B"], formats.Select(entry => entry.Key + "=" + entry.Value).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ReadText_WithoutText_IsRejectedWithNotFoundError()
     {
         var document = Load("""

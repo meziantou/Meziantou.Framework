@@ -65,11 +65,10 @@ internal sealed class ReportingEndpoint(string name, UrlRecord url)
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse("[" + value + "]");
+            document = JsonDocument.Parse("[" + Html.SpeculationRuleSet.ReplaceLoneSurrogates(value) + "]");
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        catch (JsonException)
         {
-            // (ArgumentException: a header value of a lone surrogate, which no bytes give, is not JSON)
             return null;
         }
 

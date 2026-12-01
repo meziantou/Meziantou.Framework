@@ -55,6 +55,14 @@ public sealed class ModuleScriptTests : IDisposable
     }
 
     [Fact]
+    public void ImportMap_LoneSurrogates()
+    {
+        var baseUrl = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse("https://example.com/", baseUrl: null)!;
+        var map = Meziantou.Framework.WebPlatform.Scripting.ModuleSpecifierResolution.Parse("""{ "im\uD800ports": 1, "imports": { "a": "/a.js", "\uD800": "/b.js", "c": "/\uD800.js" } }""", baseUrl);
+        Assert.Equal([("a", "https://example.com/a.js"), ("c", "https://example.com/%EF%BF%BD.js"), ("\uFFFD", "https://example.com/b.js")], map.Imports.Select(entry => (entry.Key, entry.Value!)).OrderBy(entry => entry.Key, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void SvgModuleScripts_AreDeferredAndUseTheImportMap()
     {
         AddScript("https://example.com/vendor/lib.js", "export default 'mapped';");

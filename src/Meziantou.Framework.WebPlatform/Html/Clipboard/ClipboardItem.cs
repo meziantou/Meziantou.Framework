@@ -416,7 +416,7 @@ internal static class ClipboardFormats
 
         try
         {
-            using var document = JsonDocument.Parse(map.Data);
+            using var document = JsonDocument.Parse(SpeculationRuleSet.ReplaceLoneSurrogates(Encoding.UTF8.GetString(map.Data.Span)));
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 return result;
 

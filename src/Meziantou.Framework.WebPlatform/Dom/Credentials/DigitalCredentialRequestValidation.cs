@@ -13,7 +13,7 @@ internal static class DigitalCredentialRequestValidation
 
     public static bool IsValid(string protocol, string json)
     {
-        if (TryParse(System.Text.Encoding.UTF8.GetBytes(json)) is not { } document)
+        if (TryParse(json) is not { } document)
             return false;
 
         using (document)
@@ -32,7 +32,7 @@ internal static class DigitalCredentialRequestValidation
     /// <summary>The payload of a JWS is the base64url encoding of a JSON object.</summary>
     private static bool IsValidPayload(string payload)
     {
-        if (!Base64Url.IsValid(payload) || TryParse(Base64Url.DecodeFromChars(payload)) is not { } document)
+        if (!Base64Url.IsValid(payload) || TryParse(System.Text.Encoding.UTF8.GetString(Base64Url.DecodeFromChars(payload))) is not { } document)
             return false;
 
         using (document)
@@ -43,27 +43,14 @@ internal static class DigitalCredentialRequestValidation
 
     private static bool HasEncryptedResponseMode(JsonElement request) => GetString(request, "response_mode") == "dc_api.jwt";
 
-    private static string? GetString(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
-            return null;
+    private static string? GetString(JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-        try
-        {
-            return value.GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            // A string with a lone surrogate or invalid UTF-8 bytes
-            return null;
-        }
-    }
-
-    private static JsonDocument? TryParse(ReadOnlyMemory<byte> json)
+    // JSON.parse() accepts the lone surrogates, which System.Text.Json cannot read, in the names of the members too
+    private static JsonDocument? TryParse(string json)
     {
         try
         {
-            return JsonDocument.Parse(json, Options);
+            return JsonDocument.Parse(Html.SpeculationRuleSet.ReplaceLoneSurrogates(json), Options);
         }
         catch (JsonException)
         {

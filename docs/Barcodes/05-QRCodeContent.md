@@ -76,12 +76,12 @@ Assert.StartsWith("BCD\n002\n1\nSCT\n", sepa);
 | Method | Gives | Notes |
 | --- | --- | --- |
 | [Wifi](cref:Meziantou.Framework.Barcodes.QRCodePayload.Wifi) | `WIFI:` | [WifiAuthentication.None](cref:Meziantou.Framework.Barcodes.WifiAuthentication.None), [WEP](cref:Meziantou.Framework.Barcodes.WifiAuthentication.WEP) or [WPA](cref:Meziantou.Framework.Barcodes.WifiAuthentication.WPA); `hidden` for a network that does not broadcast its name |
-| [VCard](cref:Meziantou.Framework.Barcodes.QRCodePayload.VCard) | A vCard 3.0 | Lines end with CRLF on every platform |
+| [VCard](cref:Meziantou.Framework.Barcodes.QRCodePayload.VCard) | A vCard 3.0 | Lines end with CRLF on every platform; the URL is written as a URI, without text escapes |
 | [MeCard](cref:Meziantou.Framework.Barcodes.QRCodePayload.MeCard) | `MECARD:` | A compact contact format |
 | [Email](cref:Meziantou.Framework.Barcodes.QRCodePayload.Email) | `mailto:` | The subject and the body are escaped |
 | [Phone](cref:Meziantou.Framework.Barcodes.QRCodePayload.Phone) | `tel:` | |
 | [Sms](cref:Meziantou.Framework.Barcodes.QRCodePayload.Sms) | `smsto:` | |
-| [Geolocation](cref:Meziantou.Framework.Barcodes.QRCodePayload.Geolocation) | `geo:` | Latitude and longitude in decimal degrees |
+| [Geolocation](cref:Meziantou.Framework.Barcodes.QRCodePayload.Geolocation) | `geo:` | Latitude (-90 to 90) and longitude (-180 to 180) in decimal degrees |
 | [CalendarEvent](cref:Meziantou.Framework.Barcodes.QRCodePayload.CalendarEvent) | A `VEVENT` | The start and the end are in UTC |
 | [OneTimePassword](cref:Meziantou.Framework.Barcodes.QRCodePayload.OneTimePassword) | `otpauth://` | The setup of an authenticator app: TOTP or HOTP, the secret in base 32, the algorithm ([SHA1](cref:Meziantou.Framework.Barcodes.OneTimePasswordAlgorithm.SHA1) by default), the digits (6) and the period (30 seconds). A HOTP URI requires a counter |
 | [Bitcoin](cref:Meziantou.Framework.Barcodes.QRCodePayload.Bitcoin) | `bitcoin:` | A payment request of BIP 21 |
@@ -89,6 +89,11 @@ Assert.StartsWith("BCD\n002\n1\nSCT\n", sepa);
 
 - The values are escaped for their format: a `;` or a line feed in a name cannot change the fields of a vCard, and a
   `?` in an email address cannot add parameters to the `mailto:` link.
+- In a vCard or an event, every line ending of a text (CRLF, CR or LF) becomes one escaped new line. The URL of a vCard
+  keeps its `;` and `,`, and its control characters and backslashes are percent-encoded.
+- [Geolocation](cref:Meziantou.Framework.Barcodes.QRCodePayload.Geolocation) follows RFC 5870: the coordinates are
+  decimal numbers without an exponent, with at most 28 decimal places. A coordinate that is out of range, NaN or infinite
+  throws an `ArgumentOutOfRangeException`.
 - [SepaPayment](cref:Meziantou.Framework.Barcodes.QRCodePayload.SepaPayment) follows the limits of the format (EPC069-12):
   - The amount is from 0.01 to 999,999,999.99, in whole cents. An amount such as `0.015m` throws an
     `ArgumentOutOfRangeException` instead of being rounded; `10.000m` is accepted.

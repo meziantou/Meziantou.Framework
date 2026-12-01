@@ -186,6 +186,41 @@ public class QRCodePayloadTests
         Assert.DoesNotContain("\r\nURL:", payload);
     }
 
+    [Theory]
+    [InlineData("First\rSecond", "First\\nSecond")]
+    [InlineData("First\nSecond", "First\\nSecond")]
+    [InlineData("First\r\nSecond", "First\\nSecond")]
+    [InlineData("First\r\rSecond", "First\\n\\nSecond")]
+    [InlineData("First\r\r\nSecond", "First\\n\\nSecond")]
+    [InlineData("First\n\rSecond", "First\\n\\nSecond")]
+    [InlineData("First\r", "First\\n")]
+    [InlineData("\rFirst", "\\nFirst")]
+    public void VCardAndCalendarEvent_EveryLineEndingIsAnEscapedNewLine(string text, string expected)
+    {
+        var card = QRCodePayload.VCard("Doe", address: text);
+        Assert.Equal("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;;;;\r\nFN:Doe\r\nADR:;;" + expected + ";;;;\r\nEND:VCARD", card);
+
+        var start = new DateTime(2025, 1, 1, 9, 0, 0, DateTimeKind.Utc);
+        var calendarEvent = QRCodePayload.CalendarEvent(text, start, start.AddHours(1), location: text, description: text);
+        Assert.Equal("BEGIN:VEVENT\r\nSUMMARY:" + expected + "\r\nDTSTART:20250101T090000Z\r\nDTEND:20250101T100000Z\r\nLOCATION:" + expected + "\r\nDESCRIPTION:" + expected + "\r\nEND:VEVENT", calendarEvent);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/path;param=1,2", "https://example.com/path;param=1,2")]
+    [InlineData("https://example.com/?q=a%20b&c=d#e", "https://example.com/?q=a%20b&c=d#e")]
+    [InlineData("https://example.com/\u00e9", "https://example.com/\u00e9")]
+    [InlineData(@"https://example.com/a\b", "https://example.com/a%5Cb")]
+    [InlineData("https://example.com\r\nTEL:+19999999999", "https://example.com%0D%0ATEL:+19999999999")]
+    [InlineData("https://example.com\rTEL:+19999999999", "https://example.com%0DTEL:+19999999999")]
+    [InlineData("https://example.com\nTEL:+19999999999", "https://example.com%0ATEL:+19999999999")]
+    [InlineData("https://example.com/\t\u0085", "https://example.com/%09%C2%85")]
+    public void VCard_UrlIsAUriValue(string url, string expected)
+    {
+        var payload = QRCodePayload.VCard("Doe", url: url);
+
+        Assert.Equal("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;;;;\r\nFN:Doe\r\nURL:" + expected + "\r\nEND:VCARD", payload);
+    }
+
     [Fact]
     public void VCard_UsesCarriageReturnLineFeedRegardlessOfPlatform()
     {
@@ -370,6 +405,47 @@ public class QRCodePayloadTests
         var payload = QRCodePayload.Geolocation(-33.8688, 151.2093);
 
         Assert.Equal("geo:-33.8688,151.2093", payload);
+    }
+
+    [Theory]
+    [InlineData(0.0000001, 0, "geo:0.0000001,0")]
+    [InlineData(-0.00001, 0.00001234, "geo:-0.00001,0.00001234")]
+    [InlineData(-0.0, 0.0, "geo:0,0")]
+    [InlineData(90, 180, "geo:90,180")]
+    [InlineData(-90, -180, "geo:-90,-180")]
+    [InlineData(0.1, 100, "geo:0.1,100")]
+    [InlineData(48.856600000000007, 151.20930000000001, "geo:48.85660000000001,151.2093")]
+    [InlineData(89.99999999999999, -179.99999999999997, "geo:89.99999999999999,-179.99999999999997")]
+    [InlineData(1e-28, -1e-28, "geo:0.0000000000000000000000000001,-0.0000000000000000000000000001")]
+    [InlineData(double.Epsilon, -double.Epsilon, "geo:0,0")]
+    public void Geolocation_WritesDecimalNumbers(double latitude, double longitude, string expected)
+    {
+        Assert.Equal(expected, QRCodePayload.Geolocation(latitude, longitude));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.MaxValue)]
+    [InlineData(90.00000000000001)]
+    [InlineData(-90.00000000000001)]
+    public void Geolocation_ThrowsWhenLatitudeIsOutOfRange(double latitude)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(latitude), () => QRCodePayload.Geolocation(latitude, 0));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.MinValue)]
+    [InlineData(180.00000000000003)]
+    [InlineData(-180.00000000000003)]
+    [InlineData(181)]
+    public void Geolocation_ThrowsWhenLongitudeIsOutOfRange(double longitude)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(longitude), () => QRCodePayload.Geolocation(0, longitude));
     }
 
     [Fact]

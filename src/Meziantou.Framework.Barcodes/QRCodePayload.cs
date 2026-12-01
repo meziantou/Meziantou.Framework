@@ -86,7 +86,12 @@ public static class QRCodePayload
         AppendVCardProperty(sb, "EMAIL:", email);
         AppendVCardProperty(sb, "ORG:", organization);
         AppendVCardProperty(sb, "TITLE:", title);
-        AppendVCardProperty(sb, "URL:", url);
+        if (url is not null)
+        {
+            sb.Append("URL:");
+            AppendVCardUri(sb, url);
+            sb.Append(CrLf);
+        }
 
         if (address is not null)
         {
@@ -208,12 +213,44 @@ public static class QRCodePayload
     /// <summary>
     /// Creates a geolocation payload.
     /// </summary>
-    /// <param name="latitude">The latitude in decimal degrees.</param>
-    /// <param name="longitude">The longitude in decimal degrees.</param>
-    /// <returns>A string formatted as a geo URI.</returns>
+    /// <param name="latitude">The latitude in decimal degrees (WGS-84), from -90 to 90.</param>
+    /// <param name="longitude">The longitude in decimal degrees (WGS-84), from -180 to 180.</param>
+    /// <returns>A string formatted as a geo URI (RFC 5870).</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="latitude"/> is not between -90 and 90, or <paramref name="longitude"/> is not between -180 and 180. NaN and infinite values are out of range.</exception>
     public static string Geolocation(double latitude, double longitude)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"geo:{latitude},{longitude}");
+        // The negated patterns also reject NaN
+        if (latitude is not (>= -90 and <= 90))
+        {
+            throw new ArgumentOutOfRangeException(nameof(latitude), latitude, "The latitude must be between -90 and 90.");
+        }
+
+        if (longitude is not (>= -180 and <= 180))
+        {
+            throw new ArgumentOutOfRangeException(nameof(longitude), longitude, "The longitude must be between -180 and 180.");
+        }
+
+        return "geo:" + FormatCoordinate(latitude) + "," + FormatCoordinate(longitude);
+    }
+
+    /// <summary>
+    /// Formats a coordinate as RFC 5870 requires: digits and an optional decimal point, without an exponent.
+    /// </summary>
+    /// <remarks>
+    /// The shortest text that round-trips goes through <see cref="decimal"/>, as a direct conversion keeps only 15
+    /// significant digits. A decimal has at most 28 decimal places, far below any meaningful distance, so the
+    /// coordinate stays short even for the smallest values of <see cref="double"/>.
+    /// </remarks>
+    private static string FormatCoordinate(double value)
+    {
+        var number = decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (number == 0m)
+        {
+            // Negative zero, or a value too small for a decimal
+            return "0";
+        }
+
+        return number.ToString("0.############################", CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -276,8 +313,9 @@ public static class QRCodePayload
             return;
         }
 
-        foreach (var c in value)
+        for (var i = 0; i < value.Length; i++)
         {
+            var c = value[i];
             switch (c)
             {
                 case '\\':
@@ -289,14 +327,38 @@ public static class QRCodePayload
                 case ',':
                     sb.Append("\\,");
                     break;
-                case '\r':
+                case '\r' when i + 1 < value.Length && value[i + 1] == '\n':
+                    // The line feed of the CRLF writes the new line
                     break;
-                case '\n':
+                case '\r' or '\n':
                     sb.Append("\\n");
                     break;
                 default:
                     sb.Append(c);
                     break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Appends a vCard 3.0 URI value (RFC 2426 section 3.6.8).
+    /// </summary>
+    /// <remarks>
+    /// A URI value does not use the escapes of a text value: a <c>;</c> or a <c>,</c> is part of the URI. The control
+    /// characters, which would inject properties into the card, and the backslash, which some readers drop as an
+    /// escape, are not valid in a URI, so they are percent-encoded.
+    /// </remarks>
+    private static void AppendVCardUri(StringBuilder sb, string value)
+    {
+        foreach (var c in value)
+        {
+            if (c == '\\' || char.IsControl(c))
+            {
+                sb.Append(Uri.EscapeDataString(c.ToString()));
+            }
+            else
+            {
+                sb.Append(c);
             }
         }
     }

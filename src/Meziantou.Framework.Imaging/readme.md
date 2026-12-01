@@ -2040,7 +2040,8 @@ black.
   translucent colors are compared premultiplied by their alpha and get entries of their own, and an opaque pixel always
   gets an opaque entry, so opaque areas never become translucent.
 - **Shared palettes.** `PaletteBuilder` computes one `ImagePalette` from several frames or images (the frames of an
-  animation, a set of icons), which `QuantizeOptions.Palette` then applies to each of them. A palette can also be listed
+  animation, a set of icons), which `QuantizeOptions.Palette` then applies to each of them. A builder whose `Add` failed
+  or was canceled after some pixels were counted can only be disposed. A palette can also be listed
   color by color. A gray pixel format uses the gray entries of a fixed palette only, and a format without alpha the
   opaque ones.
 - **Dithering.** `QuantizeOptions.Dithering` selects error diffusion (`FloydSteinberg`, `Atkinson`, `Burkes`,
@@ -4380,7 +4381,7 @@ content light level, the mastering display color volume and text entries.
   range of the display, as the integers of SMPTE ST 2086) describe high dynamic range samples as they were mastered;
   nothing computes them from the pixels. `Metadata.PixelAspectRatio` is the relative width and height of a pixel:
   nothing resamples the pixels to make them square, and an operation that swaps the axes of the image (a quarter turn,
-  `AutoOrient()` for the orientations that transpose) swaps its terms. AVIF and HEIC store the three of them; PNG stores the
+  `AutoOrient()` for the orientations that transpose) swaps its terms, and those of `Metadata.Resolution`. AVIF and HEIC store the three of them; PNG stores the
   light levels (`cLLI`, in whole cd/m2 once read) and the mastering display (`mDCV`, only with the `cICP` chunk it
   completes); for the other encoders they are metadata the format cannot store (a ratio of square pixels excepted).
 - **Orientation is reported, never applied by decoders.** `Metadata.Orientation` reports the EXIF orientation;

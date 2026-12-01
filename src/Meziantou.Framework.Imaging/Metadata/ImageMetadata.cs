@@ -36,7 +36,10 @@ public sealed class ImageMetadata
         }
     } = ExifOrientation.TopLeft;
 
-    /// <summary>Gets or sets the physical resolution, or <see langword="null"/> if unspecified.</summary>
+    /// <summary>
+    /// Gets or sets the physical resolution, or <see langword="null"/> if unspecified. An operation that swaps the axes of the
+    /// image (a quarter turn, an orientation that transposes) swaps its terms.
+    /// </summary>
     public ImageResolution? Resolution { get; set; }
 
     /// <summary>Gets or sets the ICC color profile, or <see langword="null"/> if the pixels are untagged (assumed sRGB or sGray).</summary>

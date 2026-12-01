@@ -86,6 +86,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-jxl-layers-load", JpegXlLayersLoadTarget) { Seeds = GetJpegXlLayersLoadSeeds, Dictionary = JpegXlLayerTokens },
         new("imaging-jxl-optimized-animation", JpegXlOptimizedAnimationTarget) { Seeds = GetJpegXlOptimizedAnimationSeeds, Dictionary = Tokens },
         new("imaging-threshold", ThresholdTarget) { Seeds = GetThresholdSeeds, Dictionary = Tokens },
+        new("imaging-numeric-range", NumericRangeTarget) { Seeds = GetNumericRangeSeeds, Dictionary = Tokens },
         new("imaging-css-color", CssColorTarget) { Seeds = GetCssColorSeeds, Dictionary = CssColorTokens },
         new("imaging-exif-edit", ExifEditTarget) { Seeds = GetExifEditSeeds, Dictionary = ExifEditTokens },
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },

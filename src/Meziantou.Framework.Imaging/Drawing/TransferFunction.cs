@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging.Drawing;
 
 /// <summary>A function that gives a new value to a component of each pixel: a <c>feFuncR</c>, <c>feFuncG</c>, <c>feFuncB</c> or <c>feFuncA</c> element of SVG.</summary>
@@ -119,7 +121,7 @@ public sealed class TransferFunction
                 return values[n];
 
             var k = (int)Math.Floor(value * n);
-            return values[k] + ((value - ((double)k / n)) * n * (values[k + 1] - values[k]));
+            return StableMath.Lerp(values[k], values[k + 1], (value - ((double)k / n)) * n);
         }
     }
 

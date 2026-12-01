@@ -1,3 +1,5 @@
+using Meziantou.Framework.Imaging.Internals;
+
 namespace Meziantou.Framework.Imaging;
 
 /// <summary>
@@ -19,7 +21,7 @@ public static class ColorDifference
         var deltaL = reference.L - sample.L;
         var deltaA = reference.A - sample.A;
         var deltaB = reference.B - sample.B;
-        return Math.Sqrt((deltaL * deltaL) + (deltaA * deltaA) + (deltaB * deltaB));
+        return StableMath.Length(deltaL, deltaA, deltaB);
     }
 
     /// <summary>
@@ -54,7 +56,34 @@ public static class ColorDifference
         var hueScale = 1 + (k2 * referenceChroma);
         var lightnessTerm = deltaL / lightnessWeight;
         var chromaTerm = deltaC / chromaScale;
-        return Math.Sqrt((lightnessTerm * lightnessTerm) + (chromaTerm * chromaTerm) + (deltaHSquared / (hueScale * hueScale)));
+        var result = Math.Sqrt((lightnessTerm * lightnessTerm) + (chromaTerm * chromaTerm) + (deltaHSquared / (hueScale * hueScale)));
+        return result is > 1e-140 and <= double.MaxValue ? result : ScaledDeltaE94(reference, sample, lightnessTerm, k1, k2);
+    }
+
+    /// <summary>
+    /// The equations of <see cref="DeltaE94"/> for colors whose squares overflow or underflow: the coordinates of the a-b
+    /// plane are brought near 1 by a power of two, and only the terms, which the weights divide, are brought back.
+    /// </summary>
+    private static double ScaledDeltaE94(CieLab reference, CieLab sample, double lightnessTerm, double k1, double k2)
+    {
+        var largest = Math.Max(Math.Max(Math.Abs(reference.A), Math.Abs(reference.B)), Math.Max(Math.Abs(sample.A), Math.Abs(sample.B)));
+        if (!double.IsFinite(largest))
+            return double.NaN;
+
+        // The coordinates are halved once more, so that the differences of the largest ones stay in range
+        var exponent = largest == 0 ? 0 : Math.ILogB(largest) + 1;
+        var referenceA = Math.ScaleB(reference.A, -exponent);
+        var referenceB = Math.ScaleB(reference.B, -exponent);
+        var sampleA = Math.ScaleB(sample.A, -exponent);
+        var sampleB = Math.ScaleB(sample.B, -exponent);
+        var referenceChroma = StableMath.Length(referenceA, referenceB);
+        var deltaA = referenceA - sampleA;
+        var deltaB = referenceB - sampleB;
+        var deltaC = referenceChroma - StableMath.Length(sampleA, sampleB);
+        var deltaH = Math.Sqrt(Math.Max(0, (deltaA * deltaA) + (deltaB * deltaB) - (deltaC * deltaC)));
+        var chromaTerm = Math.ScaleB(deltaC / (1 + Math.ScaleB(k1 * referenceChroma, exponent)), exponent);
+        var hueTerm = Math.ScaleB(deltaH / (1 + Math.ScaleB(k2 * referenceChroma, exponent)), exponent);
+        return StableMath.Length(lightnessTerm, chromaTerm, hueTerm);
     }
 
     /// <summary>
@@ -78,23 +107,32 @@ public static class ColorDifference
         ValidateWeight(hueWeight, nameof(hueWeight));
 
         // Equations 2 to 7: the a axis is stretched near the neutral axis, which gives new chromas and hues
-        var chroma1 = Math.Sqrt((reference.A * reference.A) + (reference.B * reference.B));
-        var chroma2 = Math.Sqrt((sample.A * sample.A) + (sample.B * sample.B));
-        var meanChroma7 = Math.Pow((chroma1 + chroma2) / 2, 7);
-        var g = 0.5 * (1 - Math.Sqrt(meanChroma7 / (meanChroma7 + Pow25To7)));
-        var a1 = (1 + g) * reference.A;
-        var a2 = (1 + g) * sample.A;
-        var c1 = Math.Sqrt((a1 * a1) + (reference.B * reference.B));
-        var c2 = Math.Sqrt((a2 * a2) + (sample.B * sample.B));
-        var h1 = Hue(reference.B, a1);
-        var h2 = Hue(sample.B, a2);
+        var (referenceA, referenceB, sampleA, sampleB) = (reference.A, reference.B, sample.A, sample.B);
+        if (Math.Max(Math.Max(Math.Abs(referenceA), Math.Abs(referenceB)), Math.Max(Math.Abs(sampleA), Math.Abs(sampleB))) is > 1e300 and <= double.MaxValue)
+        {
+            // The chroma and hue terms are ratios that no longer change with the scale of the a-b plane: a smaller one
+            // keeps the sums in range
+            const double Scale = 1.0 / (1L << 32);
+            (referenceA, referenceB, sampleA, sampleB) = (referenceA * Scale, referenceB * Scale, sampleA * Scale, sampleB * Scale);
+        }
+
+        var chroma1 = StableMath.Length(referenceA, referenceB);
+        var chroma2 = StableMath.Length(sampleA, sampleB);
+        var g = 0.5 * (1 - Math.Sqrt(ChromaRatio((chroma1 + chroma2) / 2)));
+        var a1 = (1 + g) * referenceA;
+        var a2 = (1 + g) * sampleA;
+        var c1 = StableMath.Length(a1, referenceB);
+        var c2 = StableMath.Length(a2, sampleB);
+        var h1 = Hue(referenceB, a1);
+        var h2 = Hue(sampleB, a2);
 
         // Equations 8 to 11: the differences of lightness, chroma and hue
         var deltaL = sample.L - reference.L;
         var deltaC = c2 - c1;
         var chromaProduct = c1 * c2;
+        var isNeutral = c1 == 0 || c2 == 0;
         double deltaHueAngle;
-        if (chromaProduct == 0)
+        if (isNeutral)
         {
             deltaHueAngle = 0;
         }
@@ -111,13 +149,14 @@ public static class ColorDifference
             }
         }
 
-        var deltaH = 2 * Math.Sqrt(chromaProduct) * Math.Sin(deltaHueAngle * DegreesToRadians / 2);
+        var chromaRoot = double.IsNormal(chromaProduct) ? Math.Sqrt(chromaProduct) : Math.Sqrt(c1) * Math.Sqrt(c2);
+        var deltaH = 2 * chromaRoot * Math.Sin(deltaHueAngle * DegreesToRadians / 2);
 
         // Equations 12 to 22: the weighting functions, from the means
-        var meanL = (reference.L + sample.L) / 2;
+        var meanL = double.IsFinite(reference.L + sample.L) ? (reference.L + sample.L) / 2 : (reference.L / 2) + (sample.L / 2);
         var meanC = (c1 + c2) / 2;
         double meanH;
-        if (chromaProduct == 0)
+        if (isNeutral)
         {
             meanH = h1 + h2;
         }
@@ -141,10 +180,10 @@ public static class ColorDifference
             - (0.20 * Math.Cos(((4 * meanH) - 63) * DegreesToRadians));
         var hueOffset = (meanH - 275) / 25;
         var deltaTheta = 30 * Math.Exp(-(hueOffset * hueOffset));
-        var meanC7 = Math.Pow(meanC, 7);
-        var rotationChroma = 2 * Math.Sqrt(meanC7 / (meanC7 + Pow25To7));
+        var rotationChroma = 2 * Math.Sqrt(ChromaRatio(meanC));
         var lightnessOffset = (meanL - 50) * (meanL - 50);
-        var lightnessScale = 1 + (0.015 * lightnessOffset / Math.Sqrt(20 + lightnessOffset));
+        // The ratio tends to the distance from 50, whose square overflows
+        var lightnessScale = 1 + (double.IsFinite(lightnessOffset) ? 0.015 * lightnessOffset / Math.Sqrt(20 + lightnessOffset) : 0.015 * Math.Abs(meanL - 50));
         var chromaScale = 1 + (0.045 * meanC);
         var hueScale = 1 + (0.015 * meanC * t);
         var rotation = -Math.Sin(2 * deltaTheta * DegreesToRadians) * rotationChroma;
@@ -153,6 +192,13 @@ public static class ColorDifference
         var chromaTerm = deltaC / (chromaWeight * chromaScale);
         var hueTerm = deltaH / (hueWeight * hueScale);
         return Math.Sqrt((lightnessTerm * lightnessTerm) + (chromaTerm * chromaTerm) + (hueTerm * hueTerm) + (rotation * chromaTerm * hueTerm));
+
+        // c^7 / (c^7 + 25^7), whose limit is 1
+        static double ChromaRatio(double chroma)
+        {
+            var chroma7 = Math.Pow(chroma, 7);
+            return double.IsPositiveInfinity(chroma7) && double.IsFinite(chroma) ? 1 : chroma7 / (chroma7 + Pow25To7);
+        }
 
         // Equation 4: the hue in degrees in [0, 360), 0 for a neutral color
         static double Hue(double b, double a)
@@ -174,7 +220,7 @@ public static class ColorDifference
         var deltaL = reference.L - sample.L;
         var deltaA = reference.A - sample.A;
         var deltaB = reference.B - sample.B;
-        return Math.Sqrt((deltaL * deltaL) + (deltaA * deltaA) + (deltaB * deltaB));
+        return StableMath.Length(deltaL, deltaA, deltaB);
     }
 
     private static void ValidateWeight(double value, string paramName)

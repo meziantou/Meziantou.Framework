@@ -32,10 +32,12 @@ public abstract partial class Image
         Owner.EnsureCanModify(operation);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // A transposition swaps the axes of the pixels too: the ratio is computed before the transaction and published after it
+        // A transposition swaps the axes of the pixels too: the ratio and the resolution are computed before the transaction and published after it
         var pixelAspectRatio = transform.Transpose ? _metadata.PixelAspectRatio?.Transpose() : _metadata.PixelAspectRatio;
+        var resolution = transform.Transpose ? _metadata.Resolution?.Transpose() : _metadata.Resolution;
         ReplaceGeometry(transform.GetOutputSize(region.Size), normalizeOrientation, operation, new TransformFiller(region, transform), cancellationToken);
         _metadata.PixelAspectRatio = pixelAspectRatio;
+        _metadata.Resolution = resolution;
     }
 
     /// <summary>

@@ -137,7 +137,7 @@ internal static class ColorValueMath
     /// <summary>Converts rectangular coordinates to a chroma and a hue in degrees, in [0, 360) (CSS Color 4, <c>Lab_to_LCH</c>).</summary>
     public static (double Chroma, double Hue) ToPolar(double a, double b)
     {
-        var chroma = Math.Sqrt((a * a) + (b * b));
+        var chroma = StableMath.Length(a, b);
         var hue = Math.Atan2(b, a) * 180 / Math.PI;
         if (hue < 0)
         {
@@ -151,7 +151,8 @@ internal static class ColorValueMath
     /// <summary>Converts a chroma and a hue in degrees to rectangular coordinates (CSS Color 4, <c>LCH_to_Lab</c>).</summary>
     public static (double A, double B) FromPolar(double chroma, double hue)
     {
-        var radians = hue * Math.PI / 180;
+        // The full turns are removed first: a large angle in radians has lost the fraction of a turn it holds
+        var radians = hue % 360 * Math.PI / 180;
         return (chroma * Math.Cos(radians), chroma * Math.Sin(radians));
     }
 

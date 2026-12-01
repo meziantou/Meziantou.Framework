@@ -744,4 +744,100 @@ public sealed class ToneAdjustmentTests
 
         return builder.ToString();
     }
+
+    [Fact]
+    public void LevelsAndTablesWhoseRangeOverflowsAreInterpolated()
+    {
+        var input = ToneCurve.CreateLevels(-1e308, 1e308);
+        Assert.Equal(0.5, input.Evaluate(0));
+        Assert.Equal(0.75, input.Evaluate(5e307), 1e-15);
+        Assert.Equal(0, input.Evaluate(-1e308));
+        Assert.Equal(1, input.Evaluate(1e308));
+        Assert.Equal(1, input.Evaluate(double.PositiveInfinity));
+        Assert.Equal(0, input.Evaluate(double.NegativeInfinity));
+
+        var output = ToneCurve.CreateLevels(0, 1, outputBlack: -1e308, outputWhite: 1e308);
+        Assert.Equal(0, output.Evaluate(0.5));
+        Assert.Equal(-1e308, output.Evaluate(0));
+        Assert.Equal(1e308, output.Evaluate(1));
+
+        var table = ToneCurve.CreateFromTable(-1e308, 1e308, -1e308);
+        Assert.Equal(-1e308, table.Evaluate(0));
+        Assert.Equal(0, table.Evaluate(0.25));
+        Assert.Equal(1e308, table.Evaluate(0.5));
+        Assert.Equal(0, table.Evaluate(0.75));
+        Assert.Equal(-1e308, table.Evaluate(1));
+    }
+
+    [Theory]
+    [InlineData(1e-200, 1)]
+    [InlineData(1e-300, 1)]
+    [InlineData(1e200, 1)]
+    [InlineData(1.5e308, 1)]
+    [InlineData(1, 1.5e308)]
+    [InlineData(1e-200, 1e200)]
+    [InlineData(1e-160, 1e-200)]
+    public void CurvesDoNotDependOnTheScaleOfTheirPoints(double scaleX, double scaleY)
+    {
+        // The curve of the same points at scale 1 is compared with SciPy by the other tests
+        foreach (var points in new[] { SCurve, WaveCurve, [new PointD(-1, -1), new PointD(1, 1)] })
+        {
+            var reference = ToneCurve.CreateFromPoints(points);
+            var scaled = ToneCurve.CreateFromPoints([.. points.Select(point => new PointD(point.X * scaleX, point.Y * scaleY))]);
+            for (var i = -32; i <= 64; i++)
+            {
+                var x = i / 32.0;
+                Assert.Equal(reference.Evaluate(x), scaled.Evaluate(x * scaleX) / scaleY, 1e-12);
+            }
+        }
+    }
+
+    [Fact]
+    public void PointsThatAreVeryCloseGiveACurve()
+    {
+        var line = ToneCurve.CreateFromPoints(new PointD(0, 0), new PointD(1e-200, 1));
+        Assert.Equal(0.5, line.Evaluate(5e-201), 1e-14);
+        Assert.Equal(0.25, line.Evaluate(2.5e-201), 1e-14);
+
+        // A step between two ramps: the curve goes through its points and never overshoots them
+        var step = ToneCurve.CreateFromPoints(new PointD(0, 0), new PointD(0.5, 0.25), new PointD(Math.BitIncrement(0.5), 0.75), new PointD(1, 1));
+        var tiny = ToneCurve.CreateFromPoints(new PointD(-1, 0), new PointD(0, 0.25), new PointD(double.Epsilon, 0.75), new PointD(1, 1));
+        Assert.Equal((0.25, 0.75), (step.Evaluate(0.5), step.Evaluate(Math.BitIncrement(0.5))));
+        Assert.Equal((0.25, 0.75), (tiny.Evaluate(0), tiny.Evaluate(double.Epsilon)));
+        var previousStep = 0.0;
+        var previousTiny = 0.0;
+        for (var i = 0; i <= 1000; i++)
+        {
+            var stepValue = step.Evaluate(i / 1000.0);
+            var tinyValue = tiny.Evaluate((i / 500.0) - 1);
+            Assert.True(stepValue >= previousStep - 1e-12 && stepValue <= 1, $"{i}: {previousStep} then {stepValue}");
+            Assert.True(tinyValue >= previousTiny - 1e-12 && tinyValue <= 1, $"{i}: {previousTiny} then {tinyValue}");
+            previousStep = stepValue;
+            previousTiny = tinyValue;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, LutInterpolation.Trilinear)]
+    [InlineData(true, LutInterpolation.Trilinear)]
+    [InlineData(true, LutInterpolation.Tetrahedral)]
+    public void CubeLutWhoseDomainOverflowsIsInterpolated(bool threeDimensional, LutInterpolation interpolation)
+    {
+        // 0 is the middle of the domain, and so is every sample of an image compared with bounds of 1e308
+        var lut = CubeLut.Parse(threeDimensional
+            ? "LUT_3D_SIZE 2\nDOMAIN_MIN -1e308 -1e308 -1e308\nDOMAIN_MAX 1e308 1e308 1e308\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+            : "LUT_1D_SIZE 2\nDOMAIN_MIN -1e308 -1e308 -1e308\nDOMAIN_MAX 1e308 1e308 1e308\n0 0 0\n1 1 1\n");
+        using var rgb = new Image<Rgb24>(9, 1, new Rgb24(0, 0, 0));
+        rgb.ApplyLut(lut, interpolation, TestContext.Current.CancellationToken);
+        using var rgba = new Image<Rgba64>(9, 1, new Rgba64(0, 0, ushort.MaxValue, ushort.MaxValue));
+        rgba.ApplyLut(lut, interpolation, TestContext.Current.CancellationToken);
+        using var floats = new Image<RgbaFloat>(9, 1, new RgbaFloat(0, 1, 0.25f, 1));
+        floats.ApplyLut(lut, interpolation, TestContext.Current.CancellationToken);
+        for (var x = 0; x < 9; x++)
+        {
+            Assert.Equal(new Rgb24(128, 128, 128), rgb.Frames[0][x, 0]);
+            Assert.Equal(new Rgba64(32768, 32768, 32768, ushort.MaxValue), rgba.Frames[0][x, 0]);
+            Assert.Equal(new RgbaFloat(0.5f, 0.5f, 0.5f, 1), floats.Frames[0][x, 0]);
+        }
+    }
 }

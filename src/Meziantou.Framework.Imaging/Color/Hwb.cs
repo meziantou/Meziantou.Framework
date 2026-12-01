@@ -114,7 +114,8 @@ public readonly struct Hwb : IEquatable<Hwb>
     {
         if (W + B >= 1)
         {
-            var gray = W / (W + B);
+            // Halving first keeps the sum of finite values finite
+            var gray = double.IsFinite(W + B) ? W / (W + B) : (W / 2) / ((W / 2) + (B / 2));
             return (gray, gray, gray);
         }
 

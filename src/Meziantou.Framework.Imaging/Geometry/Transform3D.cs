@@ -229,7 +229,7 @@ public readonly struct Transform3D : IEquatable<Transform3D>
         var z = axisZ / length;
 
         // The matrix of CSS Transforms Level 2, from the sine and the cosine of half the angle
-        DeterministicAngle.SinCos(degrees / 360, out var halfSin, out var halfCos);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(degrees) / 2, out var halfSin, out var halfCos);
         var sc = halfSin * halfCos;
         var sq = halfSin * halfSin;
         return new(
@@ -360,7 +360,7 @@ public readonly struct Transform3D : IEquatable<Transform3D>
         if (!double.IsFinite(degrees))
             throw new ArgumentException("The value must be a finite number.", paramName);
 
-        DeterministicAngle.SinCos(degrees / 180, out sin, out cos);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(degrees), out sin, out cos);
 
         // Adding zero turns a negative zero into zero: a quarter turn has no sign left in its coefficients
         sin += 0.0;

@@ -103,6 +103,9 @@ internal sealed class CubeLutLookup(CubeLut lut, LutInterpolation interpolation)
         var last = (double)(size - 1);
         var min = lut.DomainMin;
         var range = lut.DomainMax;
+        if (!double.IsFinite(range[0] - min[0]) || !double.IsFinite(range[1] - min[1]) || !double.IsFinite(range[2] - min[2]))
+            return 0;
+
         var values = lut.Values;
         var lanes = Vector<double>.Count;
         var pixels = samples.Length / 4 / lanes * lanes;
@@ -233,7 +236,7 @@ internal sealed class CubeLutLookup(CubeLut lut, LutInterpolation interpolation)
     /// <summary>Clamps a value to the domain and locates it on the lattice: the index of the lower point (at most <paramref name="last"/> - 1) and the fraction of the way to the next one.</summary>
     private static double Locate(double value, double min, double max, int last, out int index)
     {
-        var position = Math.Clamp((value - min) / (max - min), 0, 1) * last;
+        var position = Math.Clamp(StableMath.GetFraction(value, min, max), 0, 1) * last;
         index = Math.Min((int)position, last - 1);
         return position - index;
     }

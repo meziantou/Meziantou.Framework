@@ -122,7 +122,7 @@ public readonly struct AffineTransform : IEquatable<AffineTransform>
     public static AffineTransform CreateRotation(double degrees, PointD center)
     {
         EnsureFinite(degrees, nameof(degrees));
-        DeterministicAngle.SinCos(degrees / 180, out var sin, out var cos);
+        DeterministicAngle.SinCos(StableMath.ToHalfTurns(degrees), out var sin, out var cos);
 
         // Adding zero turns a negative zero into zero: a quarter turn has no sign left in its coefficients
         sin += 0.0;
@@ -170,8 +170,9 @@ public readonly struct AffineTransform : IEquatable<AffineTransform>
     /// <returns><see langword="false"/> when the transformation flattens the plane to a line or a point: nothing undoes it.</returns>
     public bool TryInvert(out AffineTransform inverse)
     {
+        // The product of finite coefficients can overflow or underflow, or lose its precision: the rows are then scaled
         var determinant = Determinant;
-        if (determinant != 0)
+        if (double.IsNormal(determinant))
         {
             var m11 = M22 / determinant;
             var m12 = -M12 / determinant;
@@ -186,8 +187,43 @@ public readonly struct AffineTransform : IEquatable<AffineTransform>
             }
         }
 
+        return TryInvertScaled(out inverse);
+    }
+
+    /// <summary>
+    /// Inverts the matrix whose rows are brought near 1 by powers of two, which are then applied to the columns of the
+    /// inverse.
+    /// </summary>
+    private bool TryInvertScaled(out AffineTransform inverse)
+    {
         inverse = default;
-        return false;
+        var exponent1 = GetExponent(M11, M12);
+        var exponent2 = GetExponent(M21, M22);
+        var scaled11 = Math.ScaleB(M11, exponent1);
+        var scaled12 = Math.ScaleB(M12, exponent1);
+        var scaled21 = Math.ScaleB(M21, exponent2);
+        var scaled22 = Math.ScaleB(M22, exponent2);
+        var determinant = (scaled11 * scaled22) - (scaled12 * scaled21);
+        if (determinant == 0)
+            return false;
+
+        var m11 = Math.ScaleB(scaled22 / determinant, exponent1);
+        var m12 = Math.ScaleB(-scaled12 / determinant, exponent2);
+        var m21 = Math.ScaleB(-scaled21 / determinant, exponent1);
+        var m22 = Math.ScaleB(scaled11 / determinant, exponent2);
+        var offsetX = -((OffsetX * m11) + (OffsetY * m21));
+        var offsetY = -((OffsetX * m12) + (OffsetY * m22));
+        if (!double.IsFinite(m11) || !double.IsFinite(m12) || !double.IsFinite(m21) || !double.IsFinite(m22) || !double.IsFinite(offsetX) || !double.IsFinite(offsetY))
+            return false;
+
+        inverse = new AffineTransform(m11 + 0.0, m12 + 0.0, m21 + 0.0, m22 + 0.0, offsetX + 0.0, offsetY + 0.0);
+        return true;
+
+        static int GetExponent(double a, double b)
+        {
+            var largest = Math.Max(Math.Abs(a), Math.Abs(b));
+            return largest > 0 ? -Math.ILogB(largest) : 0;
+        }
     }
 
     /// <summary>Transforms a point.</summary>

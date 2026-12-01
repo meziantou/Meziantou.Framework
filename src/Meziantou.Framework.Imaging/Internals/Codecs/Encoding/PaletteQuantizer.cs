@@ -233,6 +233,9 @@ internal sealed class PaletteQuantizer : IDisposable
     /// <summary>Gets a value indicating whether the palette holds every color of the frame exactly.</summary>
     public bool IsExact => _isExact;
 
+    /// <summary>Gets the number of pixels given to the histogram, transparent ones included.</summary>
+    public long PixelCount => _pixelCount;
+
     /// <summary>Gets a value indicating whether the quantizer accepts translucent colors.</summary>
     public bool IsTranslucent => _translucent;
 
@@ -419,9 +422,9 @@ internal sealed class PaletteQuantizer : IDisposable
             {
                 var bucket = GetBucket(key);
                 counts[bucket] += run;
-                sums[3 * bucket] += ((key >> 16) & 0xFF) * run;
-                sums[(3 * bucket) + 1] += ((key >> 8) & 0xFF) * run;
-                sums[(3 * bucket) + 2] += (key & 0xFF) * run;
+                sums[3 * bucket] += (long)((key >> 16) & 0xFF) * run;
+                sums[(3 * bucket) + 1] += (long)((key >> 8) & 0xFF) * run;
+                sums[(3 * bucket) + 2] += (long)(key & 0xFF) * run;
             }
         }
     }

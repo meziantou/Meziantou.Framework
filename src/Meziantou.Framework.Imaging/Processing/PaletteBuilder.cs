@@ -22,7 +22,8 @@ namespace Meziantou.Framework.Imaging;
 /// <para>
 /// The result is the same for the same pixels on every platform, whatever the order in which the frames are added. The
 /// histogram (about 2.6 MiB) is charged to the resource limits of the configuration given at creation. A builder supports one
-/// operation at a time and builds one palette.
+/// operation at a time and builds one palette. When <see cref="Add(Image, CancellationToken)"/> fails or is canceled after some
+/// pixels were counted, the builder can only be disposed: they would be part of the palette.
 /// </para>
 /// </remarks>
 /// <example>
@@ -81,6 +82,7 @@ public sealed class PaletteBuilder : IDisposable
     private PaletteQuantizer? _quantizer;
     private bool _hasPixels;
     private bool _built;
+    private bool _failed;
 
     /// <summary>Initializes a new instance of the <see cref="PaletteBuilder"/> class.</summary>
     /// <param name="configuration">The configuration whose resource limits the histogram is charged to, or <see langword="null"/> for the default configuration.</param>
@@ -97,19 +99,29 @@ public sealed class PaletteBuilder : IDisposable
     /// <param name="cancellationToken">The token checked between rows.</param>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
     /// <exception cref="UnsupportedImageFeatureException">A floating-point sample is outside [0, 1] or is not a number.</exception>
-    /// <exception cref="InvalidOperationException">The palette was already built, the builder would count more than 2^31 - 1 pixels, or a pixel lease is active.</exception>
+    /// <exception cref="InvalidOperationException">The palette was already built, a previous call failed after some pixels were counted, the builder would count more than 2^31 - 1 pixels, or a pixel lease is active.</exception>
     /// <exception cref="ObjectDisposedException">The builder or the image is disposed.</exception>
     public void Add(Image image, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        foreach (var frame in image.Frames)
+        var quantizer = GetQuantizer();
+        var pixelCount = quantizer.PixelCount;
+        try
         {
-            Add(frame, cancellationToken);
-        }
+            foreach (var frame in image.Frames)
+            {
+                Add(frame, cancellationToken);
+            }
 
-        if (image.PosterFrame is { } poster)
+            if (image.PosterFrame is { } poster)
+            {
+                Add(poster, cancellationToken);
+            }
+        }
+        catch
         {
-            Add(poster, cancellationToken);
+            _failed |= quantizer.PixelCount != pixelCount;
+            throw;
         }
     }
 
@@ -118,7 +130,7 @@ public sealed class PaletteBuilder : IDisposable
     /// <param name="cancellationToken">The token checked between rows.</param>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is <see langword="null"/>.</exception>
     /// <exception cref="UnsupportedImageFeatureException">A floating-point sample is outside [0, 1] or is not a number.</exception>
-    /// <exception cref="InvalidOperationException">The palette was already built, the builder would count more than 2^31 - 1 pixels, or a pixel lease is active.</exception>
+    /// <exception cref="InvalidOperationException">The palette was already built, a previous call failed after some pixels were counted, the builder would count more than 2^31 - 1 pixels, or a pixel lease is active.</exception>
     /// <exception cref="ObjectDisposedException">The builder is disposed, or the frame is no longer attached to a live image.</exception>
     public void Add(ImageFrame frame, CancellationToken cancellationToken = default)
     {
@@ -128,7 +140,18 @@ public sealed class PaletteBuilder : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         using var rows = new FrameQuantization(_scope, storage.Width);
         using var lease = storage.AcquireLease();
-        rows.AddRows(quantizer, lease, frame.PixelFormat, cancellationToken);
+        var pixelCount = quantizer.PixelCount;
+        try
+        {
+            rows.AddRows(quantizer, lease, frame.PixelFormat, cancellationToken);
+        }
+        catch
+        {
+            // The rows counted before the failure cannot be taken back
+            _failed |= quantizer.PixelCount != pixelCount;
+            throw;
+        }
+
         _hasPixels = true;
     }
 
@@ -136,7 +159,7 @@ public sealed class PaletteBuilder : IDisposable
     /// <param name="maxColors">The largest number of colors, including the transparent entry. Defaults to 256.</param>
     /// <returns>The palette: opaque colors first, then translucent colors, then the transparent entry.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxColors"/> is not between 2 and 256.</exception>
-    /// <exception cref="InvalidOperationException">No pixel was added, or the palette was already built.</exception>
+    /// <exception cref="InvalidOperationException">No pixel was added, the palette was already built, or a call to <see cref="Add(ImageFrame, CancellationToken)"/> failed after some pixels were counted.</exception>
     /// <exception cref="ObjectDisposedException">The builder is disposed.</exception>
     public ImagePalette Build(int maxColors = ImagePalette.MaxCount)
     {
@@ -163,6 +186,9 @@ public sealed class PaletteBuilder : IDisposable
         ObjectDisposedException.ThrowIf(_quantizer is null, this);
         if (_built)
             throw new InvalidOperationException("The palette was already built: a palette builder builds one palette.");
+
+        if (_failed)
+            throw new InvalidOperationException("A previous call failed after some pixels were counted: the palette builder cannot be used anymore.");
 
         return _quantizer;
     }

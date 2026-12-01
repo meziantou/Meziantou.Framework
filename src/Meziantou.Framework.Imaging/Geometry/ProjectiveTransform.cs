@@ -279,15 +279,58 @@ public readonly partial struct ProjectiveTransform : IEquatable<ProjectiveTransf
     public bool TryTransform(PointD point, out PointD result)
     {
         var w = TransformW(point.X, point.Y);
-        if (w > 0)
+        if (double.IsNormal(w))
         {
-            result = new PointD(TransformX(point.X, point.Y) / w, TransformY(point.X, point.Y) / w);
-            if (double.IsFinite(result.X) && double.IsFinite(result.Y))
-                return true;
+            if (w > 0)
+            {
+                result = new PointD(TransformX(point.X, point.Y) / w, TransformY(point.X, point.Y) / w);
+                if (double.IsFinite(result.X) && double.IsFinite(result.Y))
+                    return true;
+
+                return TryTransformScaled(point, out result);
+            }
+
+            result = default;
+            return false;
         }
 
+        // The sums of finite values can overflow or underflow
+        return TryTransformScaled(point, out result);
+    }
+
+    /// <summary>Transforms a point by the same transformation, whose coefficients and homogeneous coordinates are brought near 1 by powers of two.</summary>
+    private bool TryTransformScaled(PointD point, out PointD result)
+    {
         result = default;
-        return false;
+        var largest = 0.0;
+        foreach (var value in (ReadOnlySpan<double>)[M11, M12, M13, M21, M22, M23, M31, M32, M33])
+        {
+            largest = Math.Max(largest, Math.Abs(value));
+        }
+
+        var largestCoordinate = Math.Max(Math.Max(Math.Abs(point.X), Math.Abs(point.Y)), 1);
+        if (largest == 0 || !double.IsFinite(largestCoordinate))
+            return false;
+
+        var exponent = -Math.ILogB(largest);
+        var scaled = new ProjectiveTransform(
+            Math.ScaleB(M11, exponent), Math.ScaleB(M12, exponent), Math.ScaleB(M13, exponent),
+            Math.ScaleB(M21, exponent), Math.ScaleB(M22, exponent), Math.ScaleB(M23, exponent),
+            Math.ScaleB(M31, exponent), Math.ScaleB(M32, exponent), Math.ScaleB(M33, exponent));
+        var pointExponent = -Math.ILogB(largestCoordinate);
+        var x = Math.ScaleB(point.X, pointExponent);
+        var y = Math.ScaleB(point.Y, pointExponent);
+        var one = Math.ScaleB(1, pointExponent);
+        var w = (scaled.M13 * x) + (scaled.M23 * y) + (scaled.M33 * one);
+        if (!(w > 0))
+            return false;
+
+        var transformed = new PointD(((scaled.M11 * x) + (scaled.M21 * y) + (scaled.M31 * one)) / w, ((scaled.M12 * x) + (scaled.M22 * y) + (scaled.M32 * one)) / w);
+        if (!double.IsFinite(transformed.X) || !double.IsFinite(transformed.Y))
+            return false;
+
+        result = transformed;
+        return true;
     }
 
     /// <inheritdoc />

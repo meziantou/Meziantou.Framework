@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Ntp;
@@ -18,6 +19,18 @@ internal struct NtpPacket
 
     /// <summary>The stratum value that marks a Kiss-o'-Death packet (RFC 5905 section 7.4).</summary>
     public const byte KissOfDeathStratum = 0;
+
+    /// <summary>The largest stratum of a synchronized server: 16 means unsynchronized, and the values above are reserved (RFC 5905 section 7.3).</summary>
+    public const byte MaxSynchronizedStratum = 15;
+
+    /// <summary>The Kiss-o'-Death code of a server whose rate limit the client exceeds.</summary>
+    public const string RateKissCode = "RATE";
+
+    /// <summary>The Kiss-o'-Death code of a server that denies access to the client.</summary>
+    public const string DenyKissCode = "DENY";
+
+    /// <summary>The Kiss-o'-Death code of a server whose local policy denies access to the client.</summary>
+    public const string RestrictKissCode = "RSTR";
 
     public NtpLeapIndicator LeapIndicator { get; set; }
     public NtpVersion Version { get; set; }
@@ -87,6 +100,12 @@ internal struct NtpPacket
         NtpTimestamp.Encode(ReceiveTimestamp, buffer[ReceiveTimestampOffset..]);
         NtpTimestamp.Encode(TransmitTimestamp, buffer[TransmitTimestampOffset..]);
     }
+
+    /// <summary>
+    /// Indicates whether a Kiss-o'-Death code requires the client to stop querying the server, or to slow down. RFC 5905
+    /// section 7.4 gives no protocol significance to the others: such a packet is discarded, as any invalid reply.
+    /// </summary>
+    public static bool IsRefusalKissCode([NotNullWhen(true)] string? kissCode) => kissCode is RateKissCode or DenyKissCode or RestrictKissCode;
 
     /// <summary>
     /// Formats the reference identifier as the four ASCII characters NTP uses for stratum 0 and 1

@@ -597,6 +597,43 @@ public sealed class NtpServerTests : IAsyncLifetime
         Assert.Equal(1, kissOfDeathReplies);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Server_TheClientReportsTheRateLimit(bool validateResponse)
+    {
+        using var server = new NtpServer(new NtpServerOptions
+        {
+            Port = 0,
+            BindAddress = IPAddress.Loopback,
+            MaxRequestsPerSecond = 1,
+        });
+        await server.StartAsync(XunitCancellationToken);
+
+        var client = CreateClient(server, options =>
+        {
+            options.ValidateResponse = validateResponse;
+            options.RetryCount = 2;
+        });
+
+        // Several queries, as the window of the limit can end between two of them
+        string? kissCode = null;
+        for (var i = 0; i < 100 && kissCode is null; i++)
+        {
+            try
+            {
+                var response = await client.QueryAsync(XunitCancellationToken);
+                kissCode = response.KissCode;
+            }
+            catch (NtpKissOfDeathException ex) when (validateResponse)
+            {
+                kissCode = ex.KissCode;
+            }
+        }
+
+        Assert.Equal("RATE", kissCode);
+    }
+
     [Fact]
     public async Task Server_RateLimitingDisabled_AnswersEverything()
     {

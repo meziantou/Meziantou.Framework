@@ -44,18 +44,10 @@
     }
   },
   "webcodecs/audio-decoder.https.any.js": {
-    "total": 34,
-    "failures": {
-      "Test that AudioDecoder.configure() doesn't support config: flac requires a description": "PRECONDITION_FAILED",
-      "Test that AudioDecoder.configure() doesn't support config: vorbis requires a description": "PRECONDITION_FAILED"
-    }
+    "total": 34
   },
   "webcodecs/audio-decoder.https.any.js#dedicatedworker": {
-    "total": 34,
-    "failures": {
-      "Test that AudioDecoder.configure() doesn't support config: flac requires a description": "PRECONDITION_FAILED",
-      "Test that AudioDecoder.configure() doesn't support config: vorbis requires a description": "PRECONDITION_FAILED"
-    }
+    "total": 34
   },
   "webcodecs/audio-encoder-aac-description.html": {
     "total": 3,
@@ -109,20 +101,7 @@
     }
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js#dedicatedworker?flac": {
-    "harness": "ERROR",
-    "total": 10,
-    "failures": {
-      "AudioDecoder decodeQueueSize test": "NOTRUN",
-      "Test configure()": "NOTRUN",
-      "Test decoding": "NOTRUN",
-      "Test decoding a with a negative timestamp": "NOTRUN",
-      "Test decoding a with a positive timestamp": "NOTRUN",
-      "Test decoding after flush": "NOTRUN",
-      "Test isConfigSupported()": "NOTRUN",
-      "Test reset during flush": "NOTRUN",
-      "Test that AudioDecoder.isConfigSupported() returns a parsed configuration": "NOTRUN",
-      "Verify closed AudioDecoder operations": "NOTRUN"
-    }
+    "total": 10
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js#dedicatedworker?mp3": {
     "harness": "ERROR",
@@ -181,20 +160,7 @@
     "total": 10
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js#dedicatedworker?vorbis": {
-    "harness": "ERROR",
-    "total": 10,
-    "failures": {
-      "AudioDecoder decodeQueueSize test": "NOTRUN",
-      "Test configure()": "NOTRUN",
-      "Test decoding": "NOTRUN",
-      "Test decoding a with a negative timestamp": "NOTRUN",
-      "Test decoding a with a positive timestamp": "NOTRUN",
-      "Test decoding after flush": "NOTRUN",
-      "Test isConfigSupported()": "NOTRUN",
-      "Test reset during flush": "NOTRUN",
-      "Test that AudioDecoder.isConfigSupported() returns a parsed configuration": "NOTRUN",
-      "Verify closed AudioDecoder operations": "NOTRUN"
-    }
+    "total": 10
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js?adts_aac": {
     "harness": "ERROR",
@@ -213,20 +179,7 @@
     }
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js?flac": {
-    "harness": "ERROR",
-    "total": 10,
-    "failures": {
-      "AudioDecoder decodeQueueSize test": "NOTRUN",
-      "Test configure()": "NOTRUN",
-      "Test decoding": "NOTRUN",
-      "Test decoding a with a negative timestamp": "NOTRUN",
-      "Test decoding a with a positive timestamp": "NOTRUN",
-      "Test decoding after flush": "NOTRUN",
-      "Test isConfigSupported()": "NOTRUN",
-      "Test reset during flush": "NOTRUN",
-      "Test that AudioDecoder.isConfigSupported() returns a parsed configuration": "NOTRUN",
-      "Verify closed AudioDecoder operations": "NOTRUN"
-    }
+    "total": 10
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js?mp3": {
     "harness": "ERROR",
@@ -285,20 +238,7 @@
     "total": 10
   },
   "webcodecs/audioDecoder-codec-specific.https.any.js?vorbis": {
-    "harness": "ERROR",
-    "total": 10,
-    "failures": {
-      "AudioDecoder decodeQueueSize test": "NOTRUN",
-      "Test configure()": "NOTRUN",
-      "Test decoding": "NOTRUN",
-      "Test decoding a with a negative timestamp": "NOTRUN",
-      "Test decoding a with a positive timestamp": "NOTRUN",
-      "Test decoding after flush": "NOTRUN",
-      "Test isConfigSupported()": "NOTRUN",
-      "Test reset during flush": "NOTRUN",
-      "Test that AudioDecoder.isConfigSupported() returns a parsed configuration": "NOTRUN",
-      "Verify closed AudioDecoder operations": "NOTRUN"
-    }
+    "total": 10
   },
   "webcodecs/audioDecoder-pcm-output.https.any.js#dedicatedworker?pcm-f32": {
     "total": 1
@@ -339,12 +279,7 @@
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?flac": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
-      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
-    }
+    "total": 2
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?mp3": {
     "harness": "ERROR",
@@ -387,12 +322,7 @@
     "total": 2
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js#dedicatedworker?vorbis": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
-      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
-    }
+    "total": 2
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?adts_aac": {
     "harness": "ERROR",
@@ -403,12 +333,7 @@
     }
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?flac": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
-      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
-    }
+    "total": 2
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?mp3": {
     "harness": "ERROR",
@@ -451,12 +376,7 @@
     "total": 2
   },
   "webcodecs/audioDecoder-reconfigure.https.any.js?vorbis": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the audio decoded with the previous configuration": "NOTRUN",
-      "Test reset() while configure() waits for the previous decoder discards its audio": "NOTRUN"
-    }
+    "total": 2
   },
   "webcodecs/chunk-serialization.any.js": {
     "total": 3
@@ -1697,11 +1617,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?av1": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?h264_annexb": {
     "total": 2,
@@ -1718,24 +1634,13 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?h265_annexb": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?h265_hevc": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?vp8": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "FAIL"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js#dedicatedworker?vp9": {
     "total": 2,
@@ -1745,11 +1650,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?av1": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?h264_annexb": {
     "total": 2,
@@ -1766,24 +1667,13 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?h265_annexb": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?h265_hevc": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() with orientation": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?vp8": {
-    "total": 2,
-    "failures": {
-      "Decode frames with orientation metadata": "FAIL"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-codec-specific-orientation.https.any.js?vp9": {
     "total": 2,
@@ -1793,32 +1683,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?av1": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h264_annexb": {
     "total": 23,
@@ -1877,66 +1742,13 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h265_annexb": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?h265_hevc": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?vp8": {
-    "total": 23,
-    "failures": {
-      "VideoDecoder decodeQueueSize test": "FAIL"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js#dedicatedworker?vp9": {
     "total": 23,
@@ -1967,32 +1779,7 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?av1": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h264_annexb": {
     "total": 23,
@@ -2051,66 +1838,13 @@
     }
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h265_annexb": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?h265_hevc": {
-    "total": 23,
-    "failures": {
-      "Close while decoding corrupt frame": "PRECONDITION_FAILED",
-      "Decode a key frame": "PRECONDITION_FAILED",
-      "Decode a key frame marked as delta fails": "PRECONDITION_FAILED",
-      "Decode a non key frame first fails": "PRECONDITION_FAILED",
-      "Decode corrupt frame": "PRECONDITION_FAILED",
-      "Decode empty frame": "PRECONDITION_FAILED",
-      "Test closed VideoDecoder operations": "PRECONDITION_FAILED",
-      "Test configure()": "PRECONDITION_FAILED",
-      "Test configure, reset, configure does not stall": "PRECONDITION_FAILED",
-      "Test decoding a corrupt frame after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test decoding a with negative timestamp": "PRECONDITION_FAILED",
-      "Test decoding after flush": "PRECONDITION_FAILED",
-      "Test decoding chunks with duplicate timestamps preserves durations": "PRECONDITION_FAILED",
-      "Test invalid configs": "PRECONDITION_FAILED",
-      "Test isConfigSupported()": "PRECONDITION_FAILED",
-      "Test isConfigSupported() with 1080p crop": "PRECONDITION_FAILED",
-      "Test low-latency decoding": "PRECONDITION_FAILED",
-      "Test new flush after reset in a flush callback": "PRECONDITION_FAILED",
-      "Test reset during flush": "PRECONDITION_FAILED",
-      "Test that isConfigSupported() returns a parsed configuration": "PRECONDITION_FAILED",
-      "Test unconfigured VideoDecoder operations": "PRECONDITION_FAILED",
-      "Verify reset() suppresses outputs": "PRECONDITION_FAILED",
-      "VideoDecoder decodeQueueSize test": "PRECONDITION_FAILED"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?vp8": {
-    "total": 23,
-    "failures": {
-      "VideoDecoder decodeQueueSize test": "FAIL"
-    }
+    "total": 23
   },
   "webcodecs/videoDecoder-codec-specific.https.any.js?vp9": {
     "total": 23,
@@ -2177,11 +1911,7 @@
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?av1": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h264_annexb": {
     "total": 2,
@@ -2198,25 +1928,13 @@
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_annexb": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?h265_hevc": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp8": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "FAIL",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "FAIL"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js#dedicatedworker?vp9": {
     "total": 2,
@@ -2226,11 +1944,7 @@
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?av1": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h264_annexb": {
     "total": 2,
@@ -2247,25 +1961,13 @@
     }
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h265_annexb": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?h265_hevc": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "PRECONDITION_FAILED",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "PRECONDITION_FAILED"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?vp8": {
-    "total": 2,
-    "failures": {
-      "Test configure() between decode() calls outputs the frames decoded with the previous configuration": "FAIL",
-      "Test reset() while configure() waits for the previous decoder discards its frames": "FAIL"
-    }
+    "total": 2
   },
   "webcodecs/videoDecoder-reconfigure.https.any.js?vp9": {
     "total": 2,

@@ -69,6 +69,8 @@
     <!-- The rendering backend of Meziantou.Framework.WebPlatform draws with the faces the layout measured the text with -->
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Imaging" />
     <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Imaging.Tests" />
+    <!-- The web-platform-tests of WebCodecs decode AV1 and H.265 with the decoders of AVIF and HEIC -->
+    <InternalsVisibleTo Include="Meziantou.Framework.WebPlatform.Wpt" />
     <!-- The tests of Meziantou.Framework.Pdf encode their CCITT and JBIG2 data with the encoders of TIFF and JPEG 2000 -->
     <InternalsVisibleTo Include="Meziantou.Framework.Pdf.Tests" />
   </ItemGroup>

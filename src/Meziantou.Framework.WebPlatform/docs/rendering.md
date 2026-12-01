@@ -256,6 +256,11 @@ The services of a backend (`Rendering/RenderingBackend.cs`):
   `convertToBlob()`); the library encodes the PNG files itself (`Rendering/PngEncoder.cs`), so a type the backend does not
   encode is serialized as PNG. The Imaging backend composites the JPEG images over opaque black and encodes a WebP image
   of quality 1 losslessly, as Chrome.
+- `EncodeHdrImage(width, height, halves, mimeType, quality, colorSpace)` → the bytes of a high dynamic range JPEG or WebP
+  file of a bitmap that has components above 1, or null (the bitmap is then encoded by `EncodeImage`).
+- `RenderingImage.GetHdrRendition()` → the high dynamic range rendition of a decoded image (sRGB half floats, 1 is the white of
+  the standard dynamic range), or null: the other members of the image give its standard dynamic range pixels. The
+  bitmap of an `ImageBitmap` keeps both (`BitmapPixels.HdrRendition`), which are cropped and resized together.
 
 ### Imaging backend
 
@@ -342,7 +347,11 @@ sample is published with Native AOT on CI), and the same document gives the same
   Display P3, or a CMYK image) is decoded a second time, the first time a bitmap of a wider gamut or of half floats draws
   or reads it (a Display P3 or `float16` canvas, `createImageBitmap()`): to sRGB half floats without clipping, or to
   Display P3 with 16 bits per component for a CMYK image, whose profile has lookup tables. The other wide-gamut
-  descriptions (the ICC profiles with lookup tables, the `cICP` descriptions of other primaries) stay clipped to sRGB. The EXIF orientation given by the core library is
+  descriptions (the ICC profiles with lookup tables, the `cICP` descriptions of other primaries) stay clipped to sRGB. A still
+  image that has PQ or HLG samples (a CICP description, or the `cicp` tag of its ICC profile, which then replaces the profile)
+  or a gain map (JPEG, AVIF) also has a high dynamic range rendition (`HdrImages`), decoded the first time a bitmap of half
+  floats draws it or `createImageBitmap()` reads it: sRGB half floats without clipping, where 1 is 203 cd/m² (the white of the
+  base image for a gain map; the HLG samples are rendered for a display of 1000 cd/m²). The EXIF orientation given by the core library is
   applied (the orientation of the codestream of a JPEG XL image, whose EXIF metadata is ignored), and the loop count is
   read by the core library (`ImageMetadata.GetAnimationRepetitionCount`; the number of plays of an AVIF sequence or of a
   JPEG XL animation). An invalid animated PNG is
@@ -351,7 +360,9 @@ sample is published with Native AOT on CI), and the same document gives the same
   are transparent); the incomplete images of the other formats are not decoded (a limitation of
   Meziantou.Framework.Imaging).
 - **Image encoding** (`ImagingImageEncoder`): JPEG (quality 0.92 by default, 4:2:0, over opaque black) and WebP (quality
-  0.8 by default, lossless at 1); the PNG screenshots are encoded by the core library.
+  0.8 by default, lossless at 1); the PNG screenshots are encoded by the core library. The high dynamic range images are a JPEG
+  image clipped to the standard dynamic range with the gain map of the highlights (4:4:4, one gain per component), and a
+  WebP image of PQ samples whose ICC profile has a `cicp` tag.
 - **Options** (`ImagingRenderingBackendOptions`): `AntiAlias` (true). It does not apply to the glyphs of Ahem.
 - **Tests**: `tests/Meziantou.Framework.WebPlatform.Imaging.Tests` tests the surfaces, the drawing of the display list items
   and the codecs on small bitmaps, and compares screenshots of simple documents (Ahem text, colored boxes, borders,
@@ -483,7 +494,9 @@ operations (see [Paint worklet images](#paint-worklet-images)).
 - **Serialization**: `toDataURL()`, `toBlob()` and `OffscreenCanvas.convertToBlob()` serialize the bitmap in its color
   space as PNG (encoded by the library, with 16-bit integer samples for float16 bitmaps, and a `cICP` chunk for a Display P3
   bitmap), JPEG or WebP (encoded by the backend, with their quality, and the ICC profile of Display P3 for a Display P3
-  bitmap); another type is PNG.
+  bitmap); another type is PNG. A float16 bitmap whose tone mapping is `extended` and that has a visible component above 1 is
+  serialized in high dynamic range: PQ samples of 16 bits with the `cICP` and `cLLI` chunks for PNG (`HdrPixels`: white at 203
+  cd/m², BT.2020 primaries, or the Display P3 ones for a Display P3 bitmap), or `RenderingBackend.EncodeHdrImage` for JPEG and WebP.
 - **OffscreenCanvas**: its 2D or `bitmaprenderer` context, `transferToImageBitmap()`, `convertToBlob()`, its transfer to a
   worker (a canvas with a context cannot be transferred), and `canvas.transferControlToOffscreen()`: the canvas element
   becomes its placeholder (its `getContext()` and the setters of its `width` and `height` throw an `InvalidStateError`). The
@@ -509,7 +522,7 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   known (an SVG filter) or too large, the image is the filtered layer. The pixels cannot be read while a layer is
   open (`InvalidStateError`), the page paints the bitmap without the open layers, and a paint callback ends its open layers.
   The filter of a layer is a CSS filter: the `CanvasFilter` objects are ignored.
-- Not implemented: `CanvasFilter` objects, the HDR settings (`toneMapping`), HDR gradient colors and intermediate layers and effects,
+- Not implemented: `CanvasFilter` objects, the presentation of the `toneMapping` (the pages are painted in sRGB), HDR gradient colors and intermediate layers and effects,
   the text clusters of `TextMetrics`, HTML-in-canvas (`drawElementImage()`), WebGL and WebGPU.
 
 ## Display list

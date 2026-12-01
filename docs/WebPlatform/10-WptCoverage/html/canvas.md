@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,154 | 3,182 | 0 | 99% |
+| [Stable](#stable-tests) | 3,155 | 3,182 | 0 | 99% |
 | [Tentative](#tentative-tests) | 208 | 303 | 0 | 69% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,942** | **4,095** | **0** | **96%** |
+| **All** | **3,943** | **4,095** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 23
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 108
+- **NOT IMPLEMENTED**: 107
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
@@ -661,7 +661,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html) | Fail | 224 / 240 | TEST BUG | the SVG images filled with `color(display-p3 1 0 0)` and `color(display-p3 0.7333 0 0)` expect the color clipped to the gamut of the canvas (as the browsers do), while the library CSS gamut maps the CSS colors (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced at constant lightness), so `color(display-p3 1 0 0)` is painted (255,52,40) on an sRGB canvas instead of (255,0,0) |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html) | Pass | 8 / 8 |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html) | Pass | 104 / 104 |  |  |
-| [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Fail | 18 / 36 | NOT IMPLEMENTED | 18 of 36 subtests (`extended` tone mapping): the images are encoded in the standard dynamic range, not in a HDR format |
+| [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Pass | 36 / 36 |  |  |
 | [`element/manual/wide-gamut-canvas/imagebitmap-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html) | Pass | 4 / 4 |  |  |
 | [`element/path-objects/2d.path.arc.angle.1.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.1.html) | Pass | 1 / 1 |  |  |
 | [`element/path-objects/2d.path.arc.angle.2.html`](https://wpt.fyi/results/html/canvas/element/path-objects/2d.path.arc.angle.2.html) | Pass | 1 / 1 |  |  |

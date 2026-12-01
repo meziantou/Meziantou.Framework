@@ -214,7 +214,7 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
             return Task.FromException<Blob>(new DomException("The OffscreenCanvas has no pixels", "IndexSizeError"));
 
         // 4-6. The serialization, resolved in a task (a bitmap that cannot be serialized rejects with an EncodingError)
-        var file = CanvasContexts.Serialize(pixels, options?.Type ?? "image/png", options?.Quality, GetBackend());
+        var file = CanvasContexts.Serialize(pixels, options?.Type ?? "image/png", options?.Quality, GetBackend(), CanvasContexts.GetToneMapping(RenderingContext));
         var completion = new TaskCompletionSource<Blob>();
         void Complete()
         {

@@ -39,6 +39,10 @@ internal sealed class ImagingRenderingImage : RenderingImage
     private Dom.ImageDataPixelFormat? _wideGamutPixelFormat;
     private readonly Dom.ImageDataPixelFormat _pixelFormat;
 
+    // The high dynamic range rendition of a decoded image, and how it is decoded the first time
+    private Func<RenderingImage?>? _hdrSource;
+    private RenderingImage? _hdr;
+
     /// <summary>Creates an image of sRGB pixels.</summary>
     /// <param name="width">The width in pixels (at least 1).</param>
     /// <param name="height">The height in pixels (at least 1).</param>
@@ -98,6 +102,41 @@ internal sealed class ImagingRenderingImage : RenderingImage
             _wideGamutSource = source;
             _wideGamutColorSpace = colorSpace;
             _wideGamutPixelFormat = pixelFormat;
+        }
+    }
+
+    /// <summary>Sets how the high dynamic range rendition of the image is decoded, the first time a bitmap of half floats draws the image.</summary>
+    public void SetHdrSource(Func<RenderingImage?> source)
+    {
+        lock (_lock)
+        {
+            _hdrSource = source;
+        }
+    }
+
+    /// <inheritdoc/>
+    internal override void SetHdrRendition(RenderingImage image)
+    {
+        lock (_lock)
+        {
+            _hdrSource = null;
+            _hdr?.Dispose();
+            _hdr = image;
+        }
+    }
+
+    /// <inheritdoc/>
+    internal override RenderingImage? GetHdrRendition()
+    {
+        lock (_lock)
+        {
+            if (_hdrSource is { } source)
+            {
+                _hdrSource = null;
+                _hdr = source();
+            }
+
+            return _hdr;
         }
     }
 
@@ -236,6 +275,9 @@ internal sealed class ImagingRenderingImage : RenderingImage
     /// <summary>Returns the frame of the pixels of the image in a color space (converted the first time).</summary>
     public ImageFrame GetFrame(RenderingColorSpace colorSpace, bool preserveRange = true)
     {
+        if (preserveRange && GetHdrRendition() is ImagingRenderingImage hdr)
+            return hdr.GetFrame(colorSpace, preserveRange);
+
         if ((preserveRange || colorSpace != RenderingColorSpace.Srgb) && GetWideGamut() is { } wideGamut)
             return wideGamut.GetFrame(colorSpace, preserveRange);
 
@@ -388,6 +430,9 @@ internal sealed class ImagingRenderingImage : RenderingImage
                 _wideGamut?.Dispose();
                 _wideGamut = null;
                 _wideGamutSource = null;
+                _hdr?.Dispose();
+                _hdr = null;
+                _hdrSource = null;
                 if (_premultipliedImages is not null)
                 {
                     foreach (var image in _premultipliedImages.Values)

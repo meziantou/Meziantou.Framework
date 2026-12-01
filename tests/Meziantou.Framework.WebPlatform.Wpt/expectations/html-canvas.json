@@ -3705,27 +3705,7 @@
     "total": 104
   },
   "html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html": {
-    "total": 36,
-    "failures": {
-      "convertToBlob HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
-      "convertToBlob HTMLImageElement image/png toneMapping=extended": "FAIL",
-      "convertToBlob HTMLImageElement image/webp toneMapping=extended": "FAIL",
-      "convertToBlob createImageBitmap image/jpeg toneMapping=extended": "FAIL",
-      "convertToBlob createImageBitmap image/png toneMapping=extended": "FAIL",
-      "convertToBlob createImageBitmap image/webp toneMapping=extended": "FAIL",
-      "toBlob HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
-      "toBlob HTMLImageElement image/png toneMapping=extended": "FAIL",
-      "toBlob HTMLImageElement image/webp toneMapping=extended": "FAIL",
-      "toBlob createImageBitmap image/jpeg toneMapping=extended": "FAIL",
-      "toBlob createImageBitmap image/png toneMapping=extended": "FAIL",
-      "toBlob createImageBitmap image/webp toneMapping=extended": "FAIL",
-      "toDataURL HTMLImageElement image/jpeg toneMapping=extended": "FAIL",
-      "toDataURL HTMLImageElement image/png toneMapping=extended": "FAIL",
-      "toDataURL HTMLImageElement image/webp toneMapping=extended": "FAIL",
-      "toDataURL createImageBitmap image/jpeg toneMapping=extended": "FAIL",
-      "toDataURL createImageBitmap image/png toneMapping=extended": "FAIL",
-      "toDataURL createImageBitmap image/webp toneMapping=extended": "FAIL"
-    }
+    "total": 36
   },
   "html/canvas/element/manual/wide-gamut-canvas/imagebitmap-hdr.html": {
     "total": 4

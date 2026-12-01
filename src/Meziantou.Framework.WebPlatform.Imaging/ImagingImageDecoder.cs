@@ -82,6 +82,9 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     // The CMYK images decoded to Display P3: the gamut of the printing inks is wider than the one of sRGB (cyan)
     private static readonly ImageDecodeOptions DisplayP3CmykDecodeOptions = new() { Configuration = Configuration, Conversion = Conversion, CmykConversion = new CmykConversionOptions { DestinationProfile = IccProfile.DisplayP3, Transform = CmykConversion.Transform } };
 
+    // The gain maps are applied with all the headroom of their high dynamic range rendition
+    private static readonly ImageDecodeOptions GainMapDecodeOptions = new() { Configuration = Configuration };
+
     // The conversion that tells whether a profile has colors outside of the gamut of sRGB
     private static readonly IccColorTransformOptions UnboundedConversion = new() { ClipFloatingPointSamples = false };
 
@@ -121,6 +124,9 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
     private readonly ContentLightLevel? _contentLightLevel;
     private readonly MasteringDisplayColorVolume? _masteringDisplay;
 
+    // Whether the image has a gain map that gives its high dynamic range rendition (searched the first time a frame is decoded)
+    private bool? _hasGainMap;
+
     // The reader of the frames and the index of the next frame it reads: it holds the last composited frame of an animation
     private ImageReader<Rgba32>? _reader;
     private int _nextFrame;
@@ -139,7 +145,18 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
         _isCmyk = info.ColorModel is ImageColorModel.Cmyk or ImageColorModel.Ycck;
         _hasWideSamples = info.BitsPerComponent > 8;
         _colorProfile = info.Metadata.IccProfile;
-        _cicp = _colorProfile is null && info.Metadata.Cicp is { } cicp && !IsSrgb(cicp) ? cicp : null;
+
+        // The high dynamic range colors of a profile are described by its cicp tag (e.g. the WebP images of the canvases)
+        if (_colorProfile is { ColorSpace: IccProfileColorSpace.Rgb, Cicp: { } profileCicp } && !_isGrayscale && !_isCmyk && HdrImages.IsSupported(profileCicp))
+        {
+            _cicp = profileCicp;
+            _colorProfile = null;
+        }
+        else
+        {
+            _cicp = _colorProfile is null && info.Metadata.Cicp is { } cicp && !IsSrgb(cicp) ? cicp : null;
+        }
+
         _contentLightLevel = info.Metadata.ContentLightLevel;
         _masteringDisplay = info.Metadata.MasteringDisplay;
     }
@@ -268,7 +285,102 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
             image.SetWideGamutSource(() => DecodeWideGamutImage(data, width, height, isCmyk, transform, orientation), Dom.ImageDataPixelFormat.RgbaFloat16, isCmyk ? RenderingColorSpace.DisplayP3 : RenderingColorSpace.Srgb);
         }
 
+        // The high dynamic range colors are decoded again, without compressing them, when a bitmap of half floats draws the image
+        if (image is not null && convertToSrgb && _frameCount == 1)
+        {
+            var (data, width, height, cicp) = (_data, _width, _height, _cicp);
+            if (HasGainMap())
+            {
+                image.SetHdrSource(() => DecodeHdrImage(data, width, height, cicp: null, orientation));
+            }
+            else if (HdrImages.IsSupported(cicp))
+            {
+                image.SetHdrSource(() => DecodeHdrImage(data, width, height, cicp, orientation));
+            }
+        }
+
         return image;
+    }
+
+    /// <summary>Returns whether the image has a gain map that turns its standard dynamic range colors into high dynamic range ones.</summary>
+    private bool HasGainMap()
+    {
+        return _hasGainMap ??= Find();
+
+        bool Find()
+        {
+            // The images of the Multi-Picture Format index of a JPEG image, or the derived items of an AVIF image: most images
+            // have none, so that their data is not copied
+            if (!(_format switch
+            {
+                ImageFormat.Jpeg => _data.Span.IndexOf("MPF\0"u8) >= 0,
+                ImageFormat.Avif => _data.Span.IndexOf("tmap"u8) >= 0,
+                _ => false,
+            }))
+            {
+                return false;
+            }
+
+            try
+            {
+                return AuxiliaryImageCollection.Load(_data.Span, Configuration).GainMapImage?.GainMapMetadata is { } metadata && metadata.AlternateHdrHeadroom > metadata.BaseHdrHeadroom;
+            }
+            catch (Exception ex) when (IsDecodingError(ex))
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Decodes the high dynamic range rendition of a still image (PQ or HLG samples, or the gain map of a JPEG or AVIF image)
+    /// to sRGB half floats where 1 is the white of the standard dynamic range, or returns null when it cannot be decoded
+    /// at once (it is incomplete, corrupted or needs too much memory): its colors are then the ones of the standard dynamic
+    /// range.
+    /// </summary>
+    /// <param name="data">The encoded image.</param>
+    /// <param name="width">The width of the encoded image.</param>
+    /// <param name="height">The height of the encoded image.</param>
+    /// <param name="cicp">The color description of the PQ or HLG samples, or null for an image with a gain map.</param>
+    /// <param name="orientation">The EXIF orientation that is applied.</param>
+    private static ImagingRenderingImage? DecodeHdrImage(ReadOnlyMemory<byte> data, int width, int height, CicpColorDescription? cicp, ExifOrientation orientation)
+    {
+        Image? image = null;
+        try
+        {
+            RgbaHalf[]? halves;
+            if (cicp is null)
+            {
+                var images = AuxiliaryImageCollection.Load(data.Span, Configuration);
+                using var decoded = images.DecodeHdr(images.GainMapImage?.GainMapMetadata?.AlternateHdrHeadroom ?? 0, GainMapDecodeOptions);
+                halves = decoded.Width == width && decoded.Height == height ? HdrImages.ConvertToExtendedSrgb(decoded) : null;
+            }
+            else
+            {
+                using var decoded = Image.Load<Rgba64>(data.Span, DecodeOptions);
+                var pixels = new Rgba64[checked(decoded.Width * decoded.Height)];
+                decoded.Frames[0].CopyPixelDataTo(pixels, 0);
+                halves = decoded.Width == width && decoded.Height == height ? HdrImages.ConvertToExtendedSrgb(pixels, cicp) : null;
+            }
+
+            if (halves is null)
+                return null;
+
+            image = Image.ImportPixelBytes<RgbaHalf>(unsafe(MemoryMarshal.AsBytes(halves.AsSpan())), width, height, width * 8, Configuration);
+            image.Metadata.Orientation = (Meziantou.Framework.Imaging.Metadata.ExifOrientation)orientation;
+            image.AutoOrient();
+            var result = new ImagingRenderingImage(image, RenderingColorSpace.Srgb);
+            image = null;
+            return result;
+        }
+        catch (Exception ex) when (IsDecodingError(ex))
+        {
+            return null;
+        }
+        finally
+        {
+            image?.Dispose();
+        }
     }
 
     private ImagingRenderingImage? DecodeFrameCore(int index, ExifOrientation orientation, bool convertToSrgb)

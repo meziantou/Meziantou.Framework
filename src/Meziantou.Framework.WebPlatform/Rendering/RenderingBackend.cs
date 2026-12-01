@@ -96,6 +96,19 @@ public abstract class RenderingBackend
     /// <param name="colorSpace">The color space of the pixels: the file is tagged with its color profile when it is not sRGB.</param>
     /// <returns>The bytes of the file, or null when the backend does not support the type (the image is then encoded as PNG).</returns>
     internal virtual byte[]? EncodeImage(int width, int height, ReadOnlySpan<byte> pixels, string mimeType, double? quality, RenderingColorSpace colorSpace = RenderingColorSpace.Srgb) => null;
+
+    /// <summary>
+    /// Encodes half-float pixels that have colors brighter than the white (1) as a high dynamic range image file of a type
+    /// other than PNG: the bitmap of a canvas whose tone mapping is <see cref="CanvasToneMappingMode.Extended"/>.
+    /// </summary>
+    /// <param name="width">The width in pixels (at least 1).</param>
+    /// <param name="height">The height in pixels (at least 1).</param>
+    /// <param name="pixels">The pixels (4 half floats per pixel: RGBA, not premultiplied, in <paramref name="colorSpace"/>).</param>
+    /// <param name="mimeType">The MIME type of the image file (lowercase).</param>
+    /// <param name="quality">The quality from 0 to 1 of a lossy format, or null for the default quality of the backend.</param>
+    /// <param name="colorSpace">The color space of the pixels.</param>
+    /// <returns>The bytes of the file, or null when the backend has no high dynamic range encoder for the type (the colors are then clipped).</returns>
+    internal virtual byte[]? EncodeHdrImage(int width, int height, ReadOnlySpan<byte> pixels, string mimeType, double? quality, RenderingColorSpace colorSpace) => null;
 }
 
 /// <summary>The properties of a <see cref="RenderingSurface"/>.</summary>
@@ -221,6 +234,16 @@ internal abstract class RenderingImage : IDisposable
 
         CanvasRenderingContext2DBase.ConvertColorSpace(destination[..length], PredefinedColorSpace.Srgb, PredefinedColorSpace.DisplayP3);
     }
+
+    /// <summary>
+    /// Returns the high dynamic range rendition of the image, as sRGB half floats where 1 is the white of the standard
+    /// dynamic range, or null when the image has none (or it cannot be decoded). The other members give the rendition of the
+    /// standard dynamic range. The rendition belongs to the image.
+    /// </summary>
+    internal virtual RenderingImage? GetHdrRendition() => null;
+
+    /// <summary>Gives the image its high dynamic range rendition, which it then owns: it is drawn on the bitmaps of half floats.</summary>
+    internal virtual void SetHdrRendition(RenderingImage image) => image.Dispose();
 
     /// <summary>Copies the sRGB pixels in the requested component format.</summary>
     public virtual void ReadPixels(Span<byte> destination, ImageDataPixelFormat pixelFormat)

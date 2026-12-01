@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,254 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,256 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,762 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,952 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,124** | **65,315** | **321** | **94%** |
+| **All** | **61,126** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 146
 - **TEST BUG**: 1,131
-- **NOT IMPLEMENTED**: 2,677
+- **NOT IMPLEMENTED**: 2,675
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
@@ -239,7 +239,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html-aam`](html-aam.md) | 24 | 27 | 0 | 89% |
 | [`html-media-capture`](html-media-capture.md) | 2 | 2 | 0 | 100% |
 | [`html/browsers`](html/browsers.md) | 720 | 765 | 0 | 94% |
-| [`html/canvas`](html/canvas.md) | 3,154 | 3,182 | 0 | 99% |
+| [`html/canvas`](html/canvas.md) | 3,155 | 3,182 | 0 | 99% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 69 | 75 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
 | [`html/dom`](html/dom.md) | 214 | 218 | 0 | 98% |
@@ -387,7 +387,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
 | [`webaudio`](webaudio.md) | 288 | 299 | 0 | 96% |
 | [`webauthn`](webauthn.md) | 47 | 54 | 0 | 87% |
-| [`webcodecs`](webcodecs.md) | 55 | 93 | 0 | 59% |
+| [`webcodecs`](webcodecs.md) | 56 | 93 | 0 | 60% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
 | [`webgl`](webgl.md) | 0 | 25 | 0 | 0% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,254** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,256** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 

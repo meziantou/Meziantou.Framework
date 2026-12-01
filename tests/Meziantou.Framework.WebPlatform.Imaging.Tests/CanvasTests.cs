@@ -168,6 +168,105 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal(CanvasColorType.Unorm8, target.GetContextAttributes().ColorType);
     }
 
+    private static double[] ReadLinearPixel(CanvasRenderingContext2DBase context, int x)
+    {
+        var output = context.GetImageData(x, 0, 1, 1, new ImageDataSettings { ColorSpace = PredefinedColorSpace.SrgbLinear, PixelFormat = ImageDataPixelFormat.RgbaFloat16 });
+        return [.. unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(output.Data.Span)).ToArray().Select(value => (double)value)];
+    }
+
+    [Theory]
+    [InlineData("image/png", PredefinedColorSpace.Srgb)]
+    [InlineData("image/jpeg", PredefinedColorSpace.Srgb)]
+    [InlineData("image/webp", PredefinedColorSpace.Srgb)]
+    [InlineData("image/png", PredefinedColorSpace.DisplayP3)]
+    [InlineData("image/jpeg", PredefinedColorSpace.DisplayP3)]
+    [InlineData("image/webp", PredefinedColorSpace.DisplayP3)]
+    public async Task ToneMapping_ExtendedIsEncodedInHighDynamicRange(string type, PredefinedColorSpace colorSpace)
+    {
+        var (browsingContext, canvas, context) = Create(32, 1, new CanvasRenderingContext2DSettings { ColorSpace = colorSpace, ColorType = CanvasColorType.Float16, ToneMapping = new CanvasToneMapping { Mode = CanvasToneMappingMode.Extended } });
+        context.FillStyle = "color(srgb-linear 16 16 16)";
+        context.FillRect(0, 0, 16, 1);
+        context.FillStyle = "color(srgb-linear 4 0.25 0.5)";
+        context.FillRect(16, 0, 16, 1);
+
+        var file = Convert.FromBase64String(canvas.ToDataUrl(type, 1)[$"data:{type};base64,".Length..]);
+        Assert.True(file.AsSpan().IndexOf(type switch { "image/png" => (ReadOnlySpan<byte>)[(byte)'c', (byte)'I', (byte)'C', (byte)'P', colorSpace == PredefinedColorSpace.Srgb ? (byte)9 : (byte)12, 16, 0, 1], "image/jpeg" => "MPF\0"u8, _ => "ICCP"u8 }) > 0);
+        var bitmapTask = canvas.OwnerDocument!.DefaultView!.CreateImageBitmap(new Blob([file]));
+        browsingContext.EventLoop.RunUntilIdle();
+        var bitmap = await bitmapTask;
+
+        // A half-float canvas draws the high dynamic range colors, also the ones of a part of the bitmap
+        var (_, _, target) = Create(32, 1, new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.SrgbLinear, ColorType = CanvasColorType.Float16 });
+        target.DrawImage(bitmap, 0, 0);
+        var tolerance = type == "image/png" ? 0.01 : 0.04;
+        var white = ReadLinearPixel(target, 4);
+        Assert.All(white[..3], value => Assert.InRange(value, 16 * (1 - tolerance), 16 * (1 + tolerance)));
+        var color = ReadLinearPixel(target, 28);
+        Assert.InRange(color[0], 4 * (1 - tolerance), 4 * (1 + tolerance));
+        Assert.InRange(color[1], 0.25 - tolerance, 0.25 + tolerance);
+        Assert.InRange(color[2], 0.5 - tolerance, 0.5 + tolerance);
+        var cropped = ImageBitmapFactory.Format(bitmap.Bitmap!, (16, 0, 16, 1), new ImageBitmapOptions())!;
+        Assert.NotNull(cropped.HdrRendition);
+        Assert.Equal((16, 1), (cropped.HdrRendition.Width, cropped.HdrRendition.Height));
+
+        // An 8-bit canvas draws the colors of the standard dynamic range
+        var (_, _, narrow) = Create(32, 1);
+        narrow.DrawImage(bitmap, 0, 0);
+        var pixel = GetPixel(narrow, 4, 0);
+        Assert.All(pixel, value => Assert.InRange(value, 250, 255));
+    }
+
+    [Fact]
+    public void ToneMapping_OnlyTheHighlightsOfAnExtendedFloat16CanvasAreEncodedInHighDynamicRange()
+    {
+        var extended = new CanvasToneMapping { Mode = CanvasToneMappingMode.Extended };
+        CanvasRenderingContext2DSettings[] settings =
+        [
+            new() { ColorType = CanvasColorType.Float16 },
+            new() { ToneMapping = extended },
+            new() { ColorType = CanvasColorType.Float16, ToneMapping = extended },
+        ];
+        for (var i = 0; i < settings.Length; i++)
+        {
+            foreach (var type in (string[])["image/png", "image/jpeg", "image/webp"])
+            {
+                var (_, canvas, context) = Create(1, 1, settings[i]);
+                Assert.Equal(settings[i].ToneMapping.Mode, context.GetContextAttributes().ToneMapping.Mode);
+                context.FillStyle = i == 2 ? "white" : "color(srgb-linear 16 16 16)";
+                context.FillRect(0, 0, 1, 1);
+                var file = Convert.FromBase64String(canvas.ToDataUrl(type)[$"data:{type};base64,".Length..]);
+                Assert.True(file.AsSpan().IndexOf(type switch { "image/png" => "cICP"u8, "image/jpeg" => "MPF\0"u8, _ => "ICCP"u8 }) < 0);
+            }
+        }
+    }
+
+    [Fact]
+    public void ToneMapping_ExtendedWithoutImageEncoderIsAPngImage()
+    {
+        // The library encodes the PNG images itself: the colors outside of sRGB are kept too, in BT.2020
+        var halves = new[] { (Half)2, (Half)(-0.1), (Half)0.5, (Half)0.25 };
+        var bitmap = new BitmapPixels(1, 1, unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(halves.AsSpan())).ToArray(), pixelFormat: ImageDataPixelFormat.RgbaFloat16);
+        var file = CanvasContexts.Serialize(bitmap, "image/webp", quality: null, backend: null, CanvasToneMappingMode.Extended);
+        Assert.NotNull(file);
+        Assert.Equal("image/png", file.Value.MimeType);
+
+        using var image = Image.Load<Rgba64>(file.Value.Data);
+        Assert.Equal((9, 16), (image.Metadata.Cicp!.ColorPrimaries, image.Metadata.Cicp.TransferCharacteristics));
+        Assert.Equal(16384, image.Frames[0][0, 0].A);
+
+        // The light levels: the red component of the color in BT.2020, 2 being 4.95 whites of 203 cd/m²
+        Assert.InRange(image.Metadata.ContentLightLevel!.MaxContentLightLevel, 630, 645);
+        Assert.Equal(image.Metadata.ContentLightLevel.MaxContentLightLevel, image.Metadata.ContentLightLevel.MaxPictureAverageLightLevel);
+        using var decoded = new ImagingRenderingBackend().DecodeImage(file.Value.Data, mimeType: null, applyOrientation: true);
+        var pixels = new byte[8];
+        decoded!.GetHdrRendition()!.ReadPixels(pixels, ImageDataPixelFormat.RgbaFloat16);
+        var actual = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(pixels.AsSpan()));
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.InRange((double)actual[i], (double)halves[i] - 0.005, (double)halves[i] + 0.005);
+        }
+    }
+
     [Fact]
     public async Task Float16_PngImageBitmapRoundTripPreservesAGrayscaleRamp()
     {

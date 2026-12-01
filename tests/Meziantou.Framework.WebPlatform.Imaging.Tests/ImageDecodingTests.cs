@@ -956,6 +956,81 @@ public sealed class ImageDecodingTests : IDisposable
         AssertPixel(new Rgba32(255, 0, 0, 255), pixels, 4, 1, 1, tolerance: 1);
     }
 
+    [Theory]
+    [InlineData(16, 1)]
+    [InlineData(16, 9)]
+    [InlineData(16, 12)]
+    [InlineData(18, 9)]
+    public void HdrRendition_OfACicpColorDescription(byte transfer, byte primaries)
+    {
+        // A gray of 203 cd/m² is the white of the standard dynamic range: the sample of PQ, and the one of HLG on a display of 1000 cd/m²
+        var white = transfer == 16 ? 0.58068 : 0.75;
+        var sample = (ushort)Math.Round(white * 65535, MidpointRounding.AwayFromZero);
+        using var image = new Image<Rgba64>(4, 2, new Rgba64(sample, sample, sample, 65535));
+        image.Metadata.Cicp = new ImagingMetadata.CicpColorDescription(primaries, transfer, 0, fullRange: true);
+        var data = Encode(image, new ImagingFormats.PngEncoder());
+        using var decoded = _backend.CreateImageDecoder(data, mimeType: null)!.DecodeFrame(0, WebPlatform.Rendering.ExifOrientation.RightTop, convertToSrgb: true);
+        Assert.NotNull(decoded);
+        Assert.Equal(ImageDataPixelFormat.RgbaUnorm8, decoded.PixelFormat);
+        var hdr = decoded.GetHdrRendition();
+        Assert.NotNull(hdr);
+        Assert.Same(hdr, decoded.GetHdrRendition());
+        Assert.Equal((2, 4), (hdr.Width, hdr.Height));
+        Assert.Equal((ImageDataPixelFormat.RgbaFloat16, RenderingColorSpace.Srgb), (hdr.PixelFormat, hdr.ColorSpace));
+        var pixels = new byte[4 * 2 * 8];
+        hdr.ReadPixels(pixels, ImageDataPixelFormat.RgbaFloat16, RenderingColorSpace.Srgb);
+        var samples = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(pixels.AsSpan()));
+        Assert.All(samples.ToArray(), value => Assert.InRange((double)value, 0.995, 1.005));
+
+        // The encoded values have no high dynamic range rendition
+        using var encoded = _backend.CreateImageDecoder(data, mimeType: null)!.DecodeFrame(0, WebPlatform.Rendering.ExifOrientation.TopLeft, convertToSrgb: false);
+        Assert.Null(encoded!.GetHdrRendition());
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(12)]
+    public void HdrRendition_OfTheProfileOfTheCanvases(byte primaries)
+    {
+        // A reader that does not read its cicp tag clips the colors brighter than the white
+        var profile = HdrImages.GetPqProfile(primaries);
+        Assert.Equal((primaries, 16), (profile.Cicp!.ColorPrimaries, profile.Cicp.TransferCharacteristics));
+        var transform = IccColorTransform.Create(profile, ImagingMetadata.IccProfile.Srgb);
+        ushort[] colors = [38055, 38055, 38055, 60000, 60000, 60000, 0, 0, 0];
+        transform.Convert(colors, colors);
+        Assert.All(colors[..3], value => Assert.InRange(value, 65000, 65535));
+        Assert.All(colors[3..6], value => Assert.InRange(value, 65400, 65535));
+        Assert.All(colors[6..], value => Assert.InRange(value, 0, 10));
+
+        // The 8-bit sRGB pixels of an image that has this profile are tone mapped
+        using var image = new Image<Rgba32>(2, 2, new Rgba32(148, 148, 148, 255));
+        image.Metadata.IccProfile = profile;
+        var data = Encode(image, new ImagingFormats.WebPEncoder { Compression = ImagingFormats.WebPCompression.Lossless });
+        using var decoded = _backend.DecodeImage(data, mimeType: null, applyOrientation: true);
+        var pixels = new byte[2 * 2 * 8];
+        decoded!.GetHdrRendition()!.ReadPixels(pixels, ImageDataPixelFormat.RgbaFloat16);
+        Assert.InRange((double)unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(pixels.AsSpan()))[0], 0.98, 1.02);
+    }
+
+    [Fact]
+    public void HdrRendition_OfAnImageOfTheStandardDynamicRangeIsNull()
+    {
+        using var image = CreateGradient(4, 4);
+        foreach (var data in (byte[][])[Encode(image, new ImagingFormats.PngEncoder()), Encode(image, new ImagingFormats.JpegEncoder())])
+        {
+            using var decoded = _backend.DecodeImage(data, mimeType: null, applyOrientation: true);
+            Assert.Null(decoded!.GetHdrRendition());
+        }
+
+        // A truncated image has its standard dynamic range pixels only
+        using var hdr = new Image<Rgba64>(64, 64, new Rgba64(60000, 60000, 60000, 65535));
+        hdr.Metadata.Cicp = new ImagingMetadata.CicpColorDescription(9, 16, 0, fullRange: true);
+        var png = Encode(hdr, new ImagingFormats.PngEncoder());
+        var idat = png.AsSpan().IndexOf("IDAT"u8);
+        using var truncated = _backend.DecodeImage(png.AsMemory(0, idat + 12), mimeType: null, applyOrientation: true);
+        Assert.Null(truncated?.GetHdrRendition());
+    }
+
     [Fact]
     public void ColorProfile_OfSrgbChangesNoPixel()
     {

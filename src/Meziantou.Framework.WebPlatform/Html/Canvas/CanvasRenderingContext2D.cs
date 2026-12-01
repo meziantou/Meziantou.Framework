@@ -102,16 +102,36 @@ internal static class CanvasContexts
     /// <param name="type">The requested MIME type (compared ASCII case-insensitively).</param>
     /// <param name="quality">The quality of the lossy formats from 0 to 1, else (or null) the default quality.</param>
     /// <param name="backend">The rendering backend that encodes the lossy formats, or null.</param>
-    public static (byte[] Data, string MimeType)? Serialize(BitmapPixels pixels, string? type, double? quality, RenderingBackend? backend)
+    /// <param name="toneMapping">
+    /// The tone mapping of the bitmap: the colors of an <see cref="CanvasToneMappingMode.Extended"/> bitmap that are brighter
+    /// than the white are kept, in a high dynamic range image, instead of being clipped.
+    /// </param>
+    public static (byte[] Data, string MimeType)? Serialize(BitmapPixels pixels, string? type, double? quality, RenderingBackend? backend, CanvasToneMappingMode toneMapping = CanvasToneMappingMode.Standard)
     {
         if (pixels.Width == 0 || pixels.Height == 0)
             return null;
 
         var mimeType = InfraAscii.ToAsciiLowercase(type ?? "image/png");
+        var isHdr = toneMapping == CanvasToneMappingMode.Extended && pixels.PixelFormat == ImageDataPixelFormat.RgbaFloat16 && HdrPixels.HasHighlights(pixels.PixelBytes);
         if (mimeType is "image/jpeg" or "image/webp" && backend is not null)
         {
+            if (isHdr && backend.EncodeHdrImage(pixels.Width, pixels.Height, pixels.PixelBytes, mimeType, quality is >= 0 and <= 1 ? quality : null, pixels.ColorSpace) is { } encodedHdr)
+                return (encodedHdr, mimeType);
+
             if (backend.EncodeImage(pixels.Width, pixels.Height, pixels.Rgba, mimeType, quality is >= 0 and <= 1 ? quality : null, pixels.ColorSpace) is { } encoded)
                 return (encoded, mimeType);
+        }
+
+        if (isHdr)
+        {
+            var samples = HdrPixels.ToPq(pixels.PixelBytes, pixels.ColorSpace, out var maxContentLightLevel, out var maxFrameAverageLightLevel);
+            var rgba = new byte[samples.Length * 2];
+            for (var i = 0; i < samples.Length; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(rgba.AsSpan(i * 2), samples[i]);
+            }
+
+            return (PngEncoder.EncodePq(pixels.Width, pixels.Height, rgba, HdrPixels.GetColorPrimaries(pixels.ColorSpace), maxContentLightLevel, maxFrameAverageLightLevel), "image/png");
         }
 
         if (pixels.PixelFormat == ImageDataPixelFormat.RgbaFloat16)
@@ -130,6 +150,9 @@ internal static class CanvasContexts
 
         return (PngEncoder.Encode(pixels.Width, pixels.Height, pixels.Rgba, colorSpace: pixels.ColorSpace), "image/png");
     }
+
+    /// <summary>Returns how the colors of the bitmap of a context that are brighter than the white are serialized.</summary>
+    public static CanvasToneMappingMode GetToneMapping(object? context) => context is CanvasRenderingContext2DBase context2D ? context2D.Settings.ToneMapping.Mode : CanvasToneMappingMode.Standard;
 
     /// <summary>Returns a <c>data:</c> URL of an image file (https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-todataurl).</summary>
     public static string ToDataUrl((byte[] Data, string MimeType)? file) => file is var (data, mimeType) ? string.Create(CultureInfo.InvariantCulture, $"data:{mimeType};base64,{Convert.ToBase64String(data)}") : "data:,";

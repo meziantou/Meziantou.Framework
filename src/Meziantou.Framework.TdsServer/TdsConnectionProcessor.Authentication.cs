@@ -57,9 +57,9 @@ internal sealed partial class TdsConnectionProcessor
         }
     }
 
-    private byte[] CreateLoginSuccessResponse(TdsAuthenticationResult authenticationResult)
+    private byte[] CreateLoginSuccessResponse(TdsAuthenticationResult authenticationResult, int packetSize)
     {
-        var loginSuccess = TdsResponseSerializer.CreateLoginSuccess(authenticationResult, _options.ProgramName, _options.ServerVersion);
+        var loginSuccess = TdsResponseSerializer.CreateLoginSuccess(authenticationResult, _options.ProgramName, _options.ServerVersion, packetSize);
         if (authenticationResult.SspiToken.IsEmpty)
         {
             return loginSuccess;

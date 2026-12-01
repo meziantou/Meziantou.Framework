@@ -33,6 +33,8 @@ public static partial class TdsServerFuzzTargets
 
     private static readonly int[] PacketSizes = [512, 513, 1000, 4096, 8000, 32768, ushort.MaxValue];
 
+    private static readonly uint[] ClientPacketSizes = [0, 4096, 8000, 1, 512, 32767, uint.MaxValue];
+
     private static readonly string[] SqlTokens =
     [
         "SELECT ", " FROM ", " WHERE ", " AND ", " OR ", " NOT ", " IN ", " IS NULL", " IS NOT NULL", " LIKE ", " BETWEEN ", " EXISTS ", " AS ", " ON ", " JOIN ", " INNER JOIN ", " LEFT JOIN ", " RIGHT JOIN ", " FULL JOIN ", " CROSS APPLY ",
@@ -132,13 +134,14 @@ public static partial class TdsServerFuzzTargets
         }
 
         CheckLogs(logger);
-        _ = CheckResponses(output.ToArray(), options.PacketSize);
+        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
     }
 
     /// <summary>
     /// The harness logs in, then the input is a sequence of messages the harness frames correctly: a byte for the type
     /// and the packet split, two bytes for the length, then the payload. So mutations reach the request parsers instead
-    /// of breaking the framing. The first byte selects the packet size and the version of the server.
+    /// of breaking the framing. The first byte selects the packet sizes of the server and of the client, and the version of
+    /// the server.
     /// </summary>
     private static void Messages(ReadOnlySpan<byte> data)
     {
@@ -151,7 +154,8 @@ public static partial class TdsServerFuzzTargets
         };
         var input = new List<byte>();
         TdsWire.WriteMessage(input, TdsWire.PreLogin, TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
-        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master"));
+        var clientPacketSize = FuzzInput.Pick(ClientPacketSizes, (byte)(optionsByte / PacketSizes.Length));
+        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master", packetSize: clientPacketSize));
 
         var expectedResponses = new List<byte>();
         while (!data.IsEmpty)
@@ -186,11 +190,13 @@ public static partial class TdsServerFuzzTargets
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
         RunConnection(options, logger, [.. input], output);
         CheckLogs(logger);
-        var responses = CheckResponses(output.ToArray(), options.PacketSize);
+        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
         FuzzAssert.Equal(TdsWire.PreLogin, responses[0].Type, "The first response must answer PRELOGIN");
         FuzzAssert.False(IsError(responses[1].Payload), "The login must succeed");
-        var loginAck = TdsWire.ReadTabularResult(responses[1].Payload).LoginAck;
+        var loginResponse = TdsWire.ReadTabularResult(responses[1].Payload);
+        CheckNegotiatedPacketSize(loginResponse.PacketSize, options.PacketSize, clientPacketSize);
+        var loginAck = loginResponse.LoginAck;
         FuzzAssert.True(loginAck is not null, "The login response must contain a LOGINACK token");
         FuzzAssert.Equal(options.ProgramName, loginAck.Value.ProgramName, "The LOGINACK token must contain the program name");
         FuzzAssert.Equal(options.ServerVersion, loginAck.Value.Version, "The LOGINACK token must contain the server version");
@@ -320,11 +326,37 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(value is null || (value.Length > 0 && value.Length <= ushort.MaxValue), $"Invalid login field length: {FuzzAssert.Format(value)}");
         }
 
+        FuzzAssert.Equal(BinaryPrimitives.ReadUInt32LittleEndian(data[8..]), login.PacketSize, "The packet size must be the one of the payload");
+        foreach (var serverPacketSize in PacketSizes)
+        {
+            // TLS and MARS only lower the limit
+            var packetSize = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: false, usesMars: false);
+            var packetSizeOverTls = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: true, usesMars: false);
+            var packetSizeOverTlsWithMars = TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: true, usesMars: true);
+            CheckNegotiatedPacketSize(packetSize, serverPacketSize, login.PacketSize);
+            FuzzAssert.Equal(packetSize, TdsPacketSize.Negotiate(serverPacketSize, login.PacketSize, usesTls: false, usesMars: true), "MARS does not change the packet size without TLS");
+            FuzzAssert.Equal(Math.Min(packetSize, 16383), packetSizeOverTls, "A packet must fit in a TLS record");
+            FuzzAssert.Equal(Math.Min(packetSize, 16368), packetSizeOverTlsWithMars, "A packet and its SMP header must fit in a TLS record");
+        }
+
         FuzzAssert.True(login.Sspi.Length <= data.Length, "The SSPI blob is longer than the payload");
         if (login.AuthenticationToken is { } token)
         {
             FuzzAssert.True(Convert.FromBase64String(token).AsSpan().SequenceEqual(login.Sspi), "The authentication token must be the SSPI blob");
         }
+    }
+
+    /// <summary>Checks the packet size of a connection without TLS.</summary>
+    private static void CheckNegotiatedPacketSize(int? packetSize, int serverPacketSize, uint clientPacketSize)
+    {
+        // A client accepts the sizes from 512 to 32767 only
+        var expected = Math.Min(serverPacketSize, 32767);
+        if (clientPacketSize is not 0 && clientPacketSize < expected)
+        {
+            expected = Math.Max((int)clientPacketSize, 512);
+        }
+
+        FuzzAssert.Equal(expected, packetSize, "The packet size must be the smaller of those of the server and of the client");
     }
 
     private static void PreLogin(ReadOnlySpan<byte> data)
@@ -1117,7 +1149,11 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    /// <summary>Splits the server output into messages, checking the framing of every packet and the DONE token that ends a tabular result.</summary>
+    /// <summary>
+    /// Splits the server output into messages, checking the framing of every packet and the DONE token that ends a tabular
+    /// result. The packets have at most <paramref name="packetSize"/> bytes, until a message announces another size, which
+    /// applies to the messages that follow it.
+    /// </summary>
     private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true)
     {
         var messages = new List<(byte Type, byte[] Payload)>();
@@ -1149,7 +1185,7 @@ public static partial class TdsServerFuzzTargets
                 {
                     // RPC responses end with DONEPROC, the others with DONE.
                     FuzzAssert.True(message.Length >= 13 && message[^13] is 0xFD or 0xFE, "A tabular result must end with a DONE or DONEPROC token");
-                    _ = TdsWire.ReadTabularResult(message, checkChunks ? packetSize - 8 : null);
+                    packetSize = TdsWire.ReadTabularResult(message, checkChunks ? packetSize - 8 : null).PacketSize ?? packetSize;
                 }
 
                 messages.Add((type, message));
@@ -1272,6 +1308,11 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-split-attention", CreateMessagesInput(1, (0x85, CreateExecuteSqlPayload())));
         yield return Seed("rpc-by-name", CreateMessagesInput(2, (0x01, TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(4, 1)), TdsWire.Parameter("@name", TdsWire.NVarChar("Alice"), status: 1)))));
         yield return Seed("all-types", CreateMessagesInput(6, (0x01, CreateAllTypesPayload())));
+        for (var i = 0; i < PacketSizes.Length * ClientPacketSizes.Length; i++)
+        {
+            yield return Seed($"packet-size-{i}", CreateMessagesInput((byte)i, (0x00, TdsWire.SqlBatchPayload(new string('x', 9000)))));
+        }
+
         yield return Seed("long-text", CreateMessagesInput(0, (0x00, TdsWire.SqlBatchPayload(new string('x', 300) + "\u00E9\U0001F600"))));
         yield return Seed("mixed", CreateMessagesInput(3, (0x02, []), (0x03, [0x01]), (0x40, TdsWire.SqlBatchPayload("SELECT 2")), (0x01, TdsWire.RpcPayload(13))));
         yield return Seed("transaction", CreateMessagesInput(3, (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x02, 0x02, 0x74, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x09, 0x00, 0x02, 0x73, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x08, 0x00, 0x02, 0x73, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x07, 0x00, 0x00, 0x01, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x00, 0x00])));
@@ -1333,6 +1374,11 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("short", new byte[93]);
         yield return Seed("fields", TdsWire.Login7Payload("sa", "Password123!", "Microsoft SqlClient Data Provider", "master"));
         yield return Seed("unicode", TdsWire.Login7Payload("us\u00E9r", "p\u00E2ss\U0001F511", "app", "d\u00E9"));
+        foreach (var packetSize in ClientPacketSizes)
+        {
+            yield return Seed($"packet-size-{packetSize}", TdsWire.Login7Payload("sa", "Password123!", "app", "master", packetSize: packetSize));
+        }
+
         yield return Seed("sspi", TdsWire.Login7Payload(null, null, "app", null, [0x4E, 0x54, 0x4C, 0x4D, 0x53, 0x53, 0x50, 0x00, 0x01, 0x00, 0x00, 0x00]));
     }
 

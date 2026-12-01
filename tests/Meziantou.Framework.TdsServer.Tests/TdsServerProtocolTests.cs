@@ -575,6 +575,8 @@ public sealed class TdsServerProtocolTests
         await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
         await connection.OpenAsync();
 
+        Assert.Equal(packetSize, connection.PacketSize);
+
         // With this padding, the length of the first chunk is the end of the first packet
         var alignedPaddingLength = packetSize - 8 - LongTextOffset - sizeof(long) - sizeof(int);
         for (var paddingLength = alignedPaddingLength - 14; paddingLength <= alignedPaddingLength + 14; paddingLength++)
@@ -610,10 +612,14 @@ public sealed class TdsServerProtocolTests
     [Theory]
     [InlineData(512)]
     [InlineData(513)]
+    [InlineData(520)]
     [InlineData(1000)]
+    [InlineData(1023)]
     [InlineData(2048)]
     [InlineData(4096)]
+    [InlineData(4097)]
     [InlineData(8000)]
+    [InlineData(16384)]
     [InlineData(32767)]
     [InlineData(65535)]
     public async Task SqlClient_ResultSet_LongValues_AnyPacketSize(int packetSize)
@@ -639,8 +645,10 @@ public sealed class TdsServerProtocolTests
             (context, cancellationToken) => ValueTask.FromResult(result));
 
         await server.StartAsync();
-        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)) + $";Packet Size={Math.Min(packetSize, MaxSqlClientPacketSize).ToString(CultureInfo.InvariantCulture)}");
         await connection.OpenAsync();
+        Assert.Equal(Math.Min(packetSize, 32767), connection.PacketSize);
+
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT 1";
 
@@ -672,6 +680,164 @@ public sealed class TdsServerProtocolTests
             Assert.Equal(CreateLongText(i * 37), reader.GetString(1));
             Assert.HasCount(i * 30, (byte[])reader.GetValue(2));
         }
+    }
+
+    [Theory]
+    [InlineData(4096, 8000u, 4096)] // the default of the server and of SqlClient
+    [InlineData(4096, 0u, 4096)]
+    [InlineData(512, 4096u, 512)]
+    [InlineData(8000, 512u, 512)]
+    [InlineData(8000, 1u, 512)]
+    [InlineData(8000, 511u, 512)]
+    [InlineData(8000, 4096u, 4096)]
+    [InlineData(8000, 0u, 8000)]
+    [InlineData(1023, 8000u, 1023)]
+    [InlineData(65535, 0u, 32767)]
+    [InlineData(65535, 32768u, 32767)]
+    [InlineData(65535, uint.MaxValue, 32767)]
+    [InlineData(32767, 32766u, 32766)]
+    public async Task RawClient_Login_AnnouncesThePacketSizeOfTheResponses(int serverPacketSize, uint clientPacketSize, int expectedPacketSize)
+    {
+        var result = new TdsQueryResult();
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Long", TdsColumnType.Binary));
+        resultSet.Rows.Add([new byte[100_000]]);
+        result.ResultSets.Add(resultSet);
+
+        var options = new TdsServerOptions { PacketSize = serverPacketSize };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: clientPacketSize));
+        var (_, loginResponse) = await client.ReadMessageAsync();
+        Assert.Equal([expectedPacketSize.ToString(CultureInfo.InvariantCulture)], GetAnnouncedPacketSizes(loginResponse));
+
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT 1"));
+        Assert.HasCount(expectedPacketSize - 8, await client.ReadPacketAsync());
+        Assert.HasCount(expectedPacketSize - 8, await client.ReadPacketAsync());
+    }
+
+    [Fact]
+    public async Task RawClient_Login_PacketsOfTheLoginResponse_AreLimitedTo4096Bytes()
+    {
+        var options = new TdsServerOptions { PacketSize = 32767 };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Fail(new string('a', 4000))),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: 32767));
+        Assert.HasCount(4096 - 8, await client.ReadPacketAsync());
+    }
+
+    [Theory]
+    [InlineData(4096, "Optional", false, null, 4096)]
+    [InlineData(4096, "Optional", false, 512, 512)]
+    [InlineData(16000, "Optional", false, null, 8000)] // SqlClient asks for 8000 by default
+    [InlineData(65535, "Optional", false, 32768, 32767)]
+    [InlineData(65535, "Optional", true, 32768, 32767)]
+    [InlineData(65535, "LoginOnly", false, 32768, 32767)]
+    [InlineData(65535, "LoginOnly", true, 32768, 32767)]
+    [InlineData(65535, "True", false, 32768, 16383)]
+    [InlineData(65535, "True", true, 32768, 16368)]
+    [InlineData(512, "True", false, null, 512)]
+    [InlineData(512, "True", true, null, 512)]
+    [InlineData(513, "LoginOnly", true, null, 513)]
+    public async Task SqlClient_PacketSize_IsNegotiated(int serverPacketSize, string encryption, bool mars, int? clientPacketSize, int expectedPacketSize)
+    {
+        using var tlsCertificateFiles = CreateTlsCertificateFiles();
+        var options = new TdsServerOptions { PacketSize = serverPacketSize };
+        if (encryption is not "Optional")
+        {
+            options.TlsPfxPath = tlsCertificateFiles.PfxPath;
+            options.TlsPfxPassword = tlsCertificateFiles.PfxPassword;
+        }
+
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) =>
+            {
+                var value = Assert.Single(context.Parameters, parameter => parameter.Name == "@value").AsString()!;
+                var resultSet = new TdsResultSet();
+                resultSet.Columns.Add(new TdsColumn("Value", TdsColumnType.NVarChar));
+                resultSet.Rows.Add([value]);
+                resultSet.Rows.Add(["end"]);
+
+                var result = new TdsQueryResult();
+                result.ResultSets.Add(resultSet);
+                return ValueTask.FromResult(result);
+            });
+
+        await server.StartAsync();
+        var connectionString = CreateConnectionString(Assert.Single(server.Ports), encrypt: encryption is "True" ? "True" : "Optional", connectTimeout: 30);
+        if (mars)
+        {
+            connectionString += ";MultipleActiveResultSets=True";
+        }
+
+        if (clientPacketSize is not null)
+        {
+            connectionString += $";Packet Size={clientPacketSize.Value.ToString(CultureInfo.InvariantCulture)}";
+        }
+
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        Assert.Equal(expectedPacketSize, connection.PacketSize);
+
+        // The request and the response both span many packets
+        var expected = CreateLongText(100_000);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT @value";
+        command.Parameters.Add("@value", System.Data.SqlDbType.NVarChar, -1).Value = expected;
+        using (var reader = command.ExecuteReader())
+        {
+            Assert.True(reader.Read());
+            Assert.Equal(expected, reader.GetString(0));
+            Assert.True(reader.Read());
+            Assert.Equal("end", reader.GetString(0));
+        }
+
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(expected, reader.GetString(0));
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal("end", reader.GetString(0));
+        }
+    }
+
+    /// <summary>The largest value <c>Packet Size</c> accepts in the connection string.</summary>
+    private const int MaxSqlClientPacketSize = 32768;
+
+    /// <summary>Returns the packet sizes that the ENVCHANGE tokens of a login response announce.</summary>
+    private static List<string> GetAnnouncedPacketSizes(ReadOnlySpan<byte> loginResponse)
+    {
+        var result = new List<string>();
+
+        // Every token has a length, except DONE, which is the last one
+        while (loginResponse[0] is not 0xFD)
+        {
+            var body = loginResponse.Slice(3, BinaryPrimitives.ReadUInt16LittleEndian(loginResponse[1..]));
+            if (loginResponse[0] is 0xE3 && body[0] is 4)
+            {
+                result.Add(Encoding.Unicode.GetString(body.Slice(2, body[1] * 2)));
+                Assert.Equal("4096", Encoding.Unicode.GetString(body[(3 + (body[1] * 2))..]));
+            }
+
+            loginResponse = loginResponse[(3 + body.Length)..];
+        }
+
+        return result;
     }
 
     /// <summary>The position of the second column in the result of <see cref="CreatePaddedLongTextResult"/> when the padding is empty.</summary>
@@ -4786,6 +4952,8 @@ public sealed class TdsServerProtocolTests
     }
 
     [Theory]
+    [InlineData(512, false)]
+    [InlineData(512, true)]
     [InlineData(4096, false)]
     [InlineData(4096, true)]
     [InlineData(8000, false)]

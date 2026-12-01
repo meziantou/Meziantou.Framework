@@ -55,7 +55,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(remoteEndPoint);
 
-        var writer = new TdsPacketWriter(output, _options.PacketSize);
+        var loginPacketSize = TdsPacketSize.GetSizeBeforeLogin(_options.PacketSize);
+        var writer = new TdsPacketWriter(output, loginPacketSize);
         SslStream? sslStream = null;
         var usingTls = false;
         TdsPreLoginNegotiationResult? negotiationResult;
@@ -87,7 +88,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 usingTls = true;
                 input = sslStream;
                 output = sslStream;
-                writer = new TdsPacketWriter(output, _options.PacketSize);
+                writer = new TdsPacketWriter(output, loginPacketSize);
             }
 
             var preLoginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
@@ -141,11 +142,11 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             if (negotiationResult.Value.UpgradeToTls)
             {
-                sslStream = await UpgradeToTlsAsync(transportInput, transportOutput, serverCertificate!, _options.PacketSize, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
+                sslStream = await UpgradeToTlsAsync(transportInput, transportOutput, serverCertificate!, loginPacketSize, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
                 usingTls = true;
                 input = sslStream;
                 output = sslStream;
-                writer = new TdsPacketWriter(output, _options.PacketSize);
+                writer = new TdsPacketWriter(output, loginPacketSize);
             }
 
             var loginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
@@ -209,17 +210,21 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 usingTls = false;
                 input = transportInput;
                 output = transportOutput;
-                writer = new TdsPacketWriter(output, _options.PacketSize);
+                writer = new TdsPacketWriter(output, loginPacketSize);
             }
 
-            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult), cancellationToken).ConfigureAwait(false);
+            // The packet size that the login response announces applies to the messages that follow it
+            var usesMars = TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload);
+            var packetSize = TdsPacketSize.Negotiate(_options.PacketSize, login.PacketSize, usingTls, usesMars);
+            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize), cancellationToken).ConfigureAwait(false);
 
-            if (TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload))
+            if (usesMars)
             {
-                await ProcessMarsSessionsAsync(input, output, remoteEndPoint, authenticationResult, _transactions, cancellationToken).ConfigureAwait(false);
+                await ProcessMarsSessionsAsync(input, output, packetSize, remoteEndPoint, authenticationResult, _transactions, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
+            writer = new TdsPacketWriter(output, packetSize);
             await ProcessRequestsAsync(input, writer, remoteEndPoint, authenticationResult, _transactions, cancellationToken).ConfigureAwait(false);
         }
         catch (AuthenticationException ex)

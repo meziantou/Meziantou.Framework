@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Imaging.Formats;
+using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Adapters;
 using Meziantou.Framework.Imaging.TestHarness.Color;
@@ -4337,6 +4338,148 @@ public sealed class TiffCodecTests
             using var some = Image.Load(data, WithWorkers(workers, high + (256 << 10)));
             Assert.Equal(GetBytes(expected), GetBytes(some));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheEntriesOfADirectoryAreChargedToTheLiveAllocationLimit(bool bigTiff)
+    {
+        // 9 entries of the builder and 2,000 private ones: 24 bytes each (tag, type, count, value) are retained, while their
+        // 12 bytes (20 in a BigTIFF) are read from the file
+        var page = new TiffPageSpec { Width = 1, Height = 1, Samples = [7] };
+        for (var i = 0; i < 2000; i++)
+        {
+            page.ExtraFields.Add(TiffFieldSpec.Short((ushort)(40000 + i), 1));
+        }
+
+        var data = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).Build();
+        AssertIdentifyLimit(data, (2009 * 24) + GetBufferSize(2009 * (bigTiff ? 20 : 12)), ImageIdentifyMode.Header);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheTablesOfTheStripsAndTilesAreChargedToTheLiveAllocationLimit(bool tiled, bool bigTiff)
+    {
+        // 4,096 strips or tiles: 8 bytes each for the offsets and for the byte counts, retained while the 4 bytes (8 in a
+        // BigTIFF) of each byte count are read from the file. Their blocks are not read
+        var page = CreateManyBlocks(tiled);
+        var entries = (tiled ? 10 : 9) * 24;
+        var data = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).Build();
+        var limit = entries + (2 * 4096 * 8) + GetBufferSize(4096 * (bigTiff ? 8 : 4));
+        AssertIdentifyLimit(data, limit, ImageIdentifyMode.Header);
+
+        // An identification of every page retains the first page and the one it resolves, however many there are
+        var pages = new TiffFileBuilder { BigTiff = bigTiff }.AddPage(page).AddPage(page).AddPage(page).AddPage(page).Build();
+        AssertIdentifyLimit(pages, limit, ImageIdentifyMode.Header);
+        AssertIdentifyLimit(pages, limit + entries + (2 * 4096 * 8), ImageIdentifyMode.FullScan);
+    }
+
+    [Fact]
+    public void TheLeadingByteCountsOfALenientPageAreChargedToTheLiveAllocationLimit()
+    {
+        // 4,096 strips with 5,000 byte counts: the ones that are used are retained, after the 10 entries and the offsets
+        var page = new TiffPageSpec { Width = 1, Height = 4096, RowsPerStrip = 1, OmitByteCounts = true, EncodedBlocks = [.. Enumerable.Repeat<byte[]>([0], 4096)], Samples = [] };
+        page.ExtraFields.Add(new TiffFieldSpec(279, 4, [.. Enumerable.Repeat(1UL, 5000)]));
+        var data = new TiffFileBuilder().AddPage(page).Build();
+        AssertIdentifyLimit(data, (9 * 24) + (2 * 4096 * 8) + GetBufferSize(4096 * 4), ImageIdentifyMode.Header, DecodingStrictness.Lenient);
+    }
+
+    [Fact]
+    public void TheTablesOfTheCollectionsAndTheLevelsAreReleased()
+    {
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits() };
+        var data = new TiffFileBuilder().AddPage(CreateManyBlocks(tiled: false)).AddPage(CreateManyBlocks(tiled: true)).Build();
+        using (var audit = new PoolAudit())
+        {
+            // A collection describes its pages until it is disposed
+            using (var collection = ImageCollection.Load(data, configuration))
+            {
+                Assert.Equal(2, collection.Count);
+                Assert.Equal(GetBufferSize(data.Length) + ((9 + 10) * 24) + (2 * 2 * 4096 * 8), audit.LiveBytes);
+            }
+
+            audit.AssertClean("a disposed collection");
+
+            // The limit bounds the tables of every page: without room for the second page, the first one is released. The
+            // file stays in the stream, so nothing else is charged
+            var limit = ((9 + 10) * 24) + (2 * 2 * 4096 * 8) + GetBufferSize(4096 * 4);
+            using (var stream = new MemoryStream(data, writable: false))
+            {
+                using var collection = ImageCollection.Load(stream, WithLimit(limit));
+                Assert.Equal(2, collection.Count);
+            }
+
+            audit.AssertClean("a collection at the limit");
+            using (var stream = new MemoryStream(data, writable: false))
+            {
+                Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => ImageCollection.Load(stream, WithLimit(limit - 1))).Kind);
+            }
+
+            audit.AssertClean("a collection above the limit");
+
+            // A chain that comes back to its first directory, and a directory that overlaps another one
+            Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(new TiffFileBuilder { CycleToFirstDirectory = true }.AddPage(CreateManyBlocks(tiled: false)).Build()));
+            audit.AssertClean("a cyclic chain");
+        }
+
+        // The levels that are not decoded, the ones that are not usable, and the level that is decoded
+        var page = new TiffPageSpec { Width = 64, Height = 64, RowsPerStrip = 1, Samples = new byte[64 * 64] };
+        foreach (var (size, samplesPerPixel, type) in new[] { (32, 1, 1), (16, 1, 1), (32, 3, 1), (16, 1, 4) })
+        {
+            var level = new TiffPageSpec { Width = size, Height = size, SamplesPerPixel = samplesPerPixel, Photometric = samplesPerPixel == 1 ? 1 : 2, RowsPerStrip = 1, Samples = new byte[size * size * samplesPerPixel] };
+            level.ExtraFields.Add(TiffFieldSpec.Long(254, (uint)type));
+            page.SubPages.Add(level);
+        }
+
+        var pyramid = new TiffFileBuilder().AddPage(page).Build();
+        using (var audit = new PoolAudit())
+        {
+            foreach (var target in new[] { 64, 32, 10 })
+            {
+                using (var image = Image.Load(pyramid, new ImageDecodeOptions { TargetSize = new Size(target, target) }))
+                {
+                    Assert.Equal(Math.Max(target, 16), image.Width);
+                }
+
+                audit.AssertClean("a level of a pyramid");
+            }
+
+            Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(pyramid, new ImageDecodeOptions { ScaleDenominator = 8 }));
+            audit.AssertClean("a scale without level");
+        }
+
+        static ImageConfiguration WithLimit(long limit) => new() { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+    }
+
+    /// <summary>A page of 4,096 strips of one row, or tiles of 16x16 pixels, that all have the same byte.</summary>
+    private static TiffPageSpec CreateManyBlocks(bool tiled) => new()
+    {
+        Width = tiled ? 64 * 16 : 1,
+        Height = tiled ? 64 * 16 : 4096,
+        RowsPerStrip = 1,
+        TileWidth = tiled ? 16 : null,
+        TileLength = tiled ? 16 : null,
+        EncodedBlocks = [.. Enumerable.Repeat<byte[]>([0], 4096)],
+        Samples = [],
+    };
+
+    /// <summary>The size charged for a buffer rented from the pool.</summary>
+    private static long GetBufferSize(int length) => new AllocationScope(new ImageResourceLimits()).GetChargedSize(length);
+
+    /// <summary>Asserts that the limit is enough to identify a file, and that one byte less is not.</summary>
+    private static void AssertIdentifyLimit(byte[] data, long limit, ImageIdentifyMode mode, DecodingStrictness strictness = DecodingStrictness.Strict)
+    {
+        using var audit = new PoolAudit();
+        ImageIdentifyOptions Options(long bytes) => new() { Mode = mode, Configuration = new ImageConfiguration { DecodingStrictness = strictness, Limits = new ImageResourceLimits { MaxLiveAllocationBytes = bytes } } };
+        _ = Image.Identify(data, Options(limit));
+        audit.AssertClean("an identification at the limit");
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, Options(limit - 1)));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        audit.AssertClean("an identification above the limit");
     }
 
     private static ImageDecodeOptions WithWorkers(int workers, long maxLiveAllocationBytes = long.MaxValue) => new()

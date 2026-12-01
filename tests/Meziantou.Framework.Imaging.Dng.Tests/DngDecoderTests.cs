@@ -2,6 +2,7 @@ using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.TestHarness.Dng;
+using Meziantou.Framework.Imaging.Tests.Conformance.Hardening;
 
 namespace Meziantou.Framework.Imaging.Tests;
 
@@ -385,6 +386,42 @@ public sealed class DngDecoderTests
     {
         var data = DngScenes.Get("bayer-rggb").Build();
         Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 4096 } } }));
+    }
+
+    [Fact]
+    public void TheDirectoriesAreReleasedWithWhatRetainsThem()
+    {
+        var data = DngScenes.Get("bayer-rggb").Build();
+        using var audit = new PoolAudit();
+        using (var raw = DngRawImage.Load(data))
+        {
+            Assert.True(audit.LiveBytes > 0);
+        }
+
+        audit.AssertClean("a raw image");
+        Image.Load(data).Dispose();
+        _ = Image.Identify(data);
+        audit.AssertClean("a rendered image");
+
+        // A failure of each rental releases the directories too
+        var failures = 0;
+        for (var failing = 1; ; failing++)
+        {
+            audit.FailureInjector = attempt => attempt == failing ? new InvalidOperationException("Simulated allocation failure") : null;
+            try
+            {
+                DngRawImage.Load(data).Dispose();
+                break;
+            }
+            catch (InvalidOperationException)
+            {
+                failures++;
+            }
+
+            audit.AssertClean(string.Create(CultureInfo.InvariantCulture, $"a raw image whose rental {failing} fails"));
+        }
+
+        Assert.True(failures > 0);
     }
 
     [Fact]

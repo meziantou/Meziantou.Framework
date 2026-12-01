@@ -19,7 +19,7 @@ internal static class DngDecoder
     public static ImageInfo Identify(RandomAccessSource source, TiffHeader header, TiffDirectory ifd0, ImageIdentifyMode mode, ImageCodecContext context)
         => Translate(() =>
         {
-            var document = DngDocument.Read(source, header, ifd0, context);
+            using var document = DngDocument.Read(source, header, ifd0, context);
             using var raw = DngRawDescriptor.Resolve(document.RawImage, context);
             _ = DngColorProfile.Read(document.Ifd0, raw.Planes).GetCameraToOutput();
             var metadata = ReadMetadata(document, context);
@@ -48,7 +48,7 @@ internal static class DngDecoder
     public static Image Decode(RandomAccessSource source, TiffHeader header, TiffDirectory ifd0, ImageDecodeRequest request, ImageCodecContext context)
         => Translate(() =>
         {
-            var document = DngDocument.Read(source, header, ifd0, context);
+            using var document = DngDocument.Read(source, header, ifd0, context);
             if (request.DngDirectoryIndex is { } index)
                 return DecodeDirectory(source, document, index, request, context);
 

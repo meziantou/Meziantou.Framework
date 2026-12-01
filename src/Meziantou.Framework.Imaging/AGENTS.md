@@ -963,9 +963,12 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   power-of-two reduction of the page (floor or ceil per dimension) with the same pixel format, color model and alpha, and
   decodes the chosen one with the metadata of the page (`TiffPageDecoder.Decode(..., metadata)`). Directories that fail to
   read or resolve are skipped. Collection entries still go through `ForFullResolution`. The test builder writes SubIFDs from
-  `TiffPageSpec.SubPages`; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
+  `TiffPageSpec.SubPages`; the directories of the levels that are not decoded are released before the decoding; the fuzz oracle checks `CheckTiffTargetSize` on the pyramid seeds.
 - **TIFF** (`Internals/Codecs/Tiff`). `TiffPage` resolves and validates a directory without reading a pixel, so every
-  rejection also comes from `Identify`, except the ones of the compressed data. `TiffBlockReader` turns a strip or a
+  rejection also comes from `Identify`, except the ones of the compressed data. The entries of a `TiffDirectory` and the
+  tables of the blocks of its page (`ReadTable`) are charged to the scope until the directory is disposed: whoever reads a
+  directory disposes it when nothing retains it or its page anymore (the collection reader when it is disposed, a
+  `DngDocument` with all of its directories, a `DngRawImage` with its document). `TiffBlockReader` turns a strip or a
   tile into rows of samples (fill order, compression, predictor, YCbCr data units) and `TiffRowExpander` turns the rows
   into pixels (packed samples, palette, inks). The decompressed size of a block is always known first: a decompressor
   fills a buffer of that size, it never grows one, and it never repairs data. LZW, PackBits and the CCITT compressions

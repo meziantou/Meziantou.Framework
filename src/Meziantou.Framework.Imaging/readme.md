@@ -567,7 +567,10 @@ public static byte[] RoundTripRawPixels(ReadOnlySpan<byte> rgba, int width, int 
 capacity, to the allocation scope of its owner (an image, or a reader and the images it returns) and bounded by
 `ImageResourceLimits.MaxLiveAllocationBytes`. Images returned by a reader stay charged to the reader's scope until they are
 disposed, even after the reader is disposed. The copy of the data an `ImageCollection` or an `AuxiliaryImageCollection`
-keeps, and the buffers that read it from a stream, are charged to the collection. Scopes are safety bounds per owner, not process-wide memory or CPU caps.
+keeps, and the buffers that read it from a stream, are charged to the collection. The directories of a TIFF or DNG file
+and the tables of their strips or tiles are charged for as long as they are kept (24 bytes per entry, 16 bytes per strip
+or tile): until the end of a load or an identification, and until an `ImageCollection` is disposed for every page of its
+document, which one scope bounds. Scopes are safety bounds per owner, not process-wide memory or CPU caps.
 
 ### Thread safety
 

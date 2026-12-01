@@ -39,12 +39,13 @@ internal sealed class TiffCodec : ImageCodec
     /// <summary>Gets <see cref="ImageFormat.Dng"/> when the prefix holds a first image file directory with a <c>DNGVersion</c> tag.</summary>
     public override ImageFormat GetDetectedFormat(ReadOnlySpan<byte> prefix) => DngDocument.IsDngPrefix(prefix) ? ImageFormat.Dng : ImageFormat.Tiff;
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The first directory is disposed at the end, the others after each page.")]
     public override ImageInfo IdentifyRandomAccess(RandomAccessSource source, ImageIdentifyMode mode, ImageCodecContext context)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(context);
         var header = TiffHeader.Read(source);
-        var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
+        using var ifd0 = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         if (DngDocument.IsDng(ifd0))
             return DngDecoder.Identify(source, header, ifd0, mode, context);
 
@@ -52,6 +53,8 @@ internal sealed class TiffCodec : ImageCodec
         var count = 0;
         foreach (var directory in TiffDirectoryChain.Enumerate(source, header, context.Limits, ifd0))
         {
+            // Only the first page is retained
+            using var released = count == 0 ? null : directory;
             var page = TiffPage.Resolve(directory, count, context);
             first ??= page;
             count++;
@@ -84,7 +87,7 @@ internal sealed class TiffCodec : ImageCodec
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var header = TiffHeader.Read(source);
-        var directory = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
+        using var directory = TiffDirectory.Read(source, header, header.FirstDirectoryOffset);
         if (DngDocument.IsDng(directory))
             return DngDecoder.Decode(source, header, directory, request, context);
 

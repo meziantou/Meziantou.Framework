@@ -133,15 +133,16 @@ public sealed class CineonEncoderTests
         Assert.Equal(5, written.Packing);
         Assert.Equal(CreateHeader(bigEndian: true, packing: 5, label: "Scan"), written);
 
-        // The channel values describe 10-bit code values: another depth gets the defaults
+        // The channel values describe 10-bit code values: those of another depth are scaled like the samples
         using var deep = image.CloneAs<Rgb48>();
         deep.Metadata.CineonHeader = header;
-        var defaults = Image.Identify(Save(deep, new CineonEncoder())).Metadata.CineonHeader!;
-        Assert.Equal([0f, 0f, 0f], defaults.MinimumDataValues);
-        Assert.Equal([65535f, 65535f, 65535f], defaults.MaximumDataValues);
-        Assert.Equal([2.048f, 2.048f, 2.048f], defaults.MaximumQuantities);
-        Assert.Equal([(ushort)4, (ushort)5, (ushort)6], defaults.ChannelDesignators);
-        Assert.Equal("Scan", defaults.Label);
+        var scaled = Image.Identify(Save(deep, new CineonEncoder())).Metadata.CineonHeader!;
+        Assert.Equal([6085.8504f, 6085.8504f, 6085.8504f], scaled.MinimumDataValues);
+        Assert.Equal([43882.1848f, 43882.1848f, 43882.1848f], scaled.MaximumDataValues);
+        Assert.Equal([0.1f, 0.2f, 0.3f], scaled.MinimumQuantities);
+        Assert.Equal([1.5f, 1.6f, 1.7f], scaled.MaximumQuantities);
+        Assert.Equal([(ushort)4, (ushort)5, (ushort)6], scaled.ChannelDesignators);
+        Assert.Equal("Scan", scaled.Label);
 
         // A text that does not fit its field is rejected
         image.Metadata.CineonHeader = CreateHeader(bigEndian: true, packing: 5, label: new string('x', 201));
@@ -171,6 +172,107 @@ public sealed class CineonEncoderTests
         using var image = CreatePattern(2, 1);
         image.Metadata.CineonHeader = new CineonHeader { InputDeviceModel = new string('\u00FF', length) };
         Assert.Equal("Metadata: Cineon header text", Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new CineonEncoder())).Feature);
+    }
+
+    [Theory]
+    [InlineData(208)]
+    [InlineData(212)]
+    [InlineData(216)]
+    [InlineData(220)]
+    public void UndefinedChannelRangesStayUndefined(int offset)
+    {
+        using var image = CreatePattern(3, 1);
+        var data = Save(image, new CineonEncoder { BitDepth = 8 });
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset), 0x7F800000);
+        using var decoded = Image.Load(data);
+
+        // The other fields are those of the default calibration, and the undefined one stays undefined, at any depth
+        foreach (var (bits, max) in new[] { (8, 255f), (10, 1023f), (16, 65535f) })
+        {
+            var written = Save(decoded, new CineonEncoder { BitDepth = bits });
+            float[] expected = [0, 0, max, 2.048f];
+            for (var i = 0; i < 4; i++)
+            {
+                var field = 208 + (i * 4);
+                Assert.Equal(field == offset ? float.PositiveInfinity : expected[i], BinaryPrimitives.ReadSingleBigEndian(written.AsSpan(field)));
+                Assert.Equal(expected[i], BinaryPrimitives.ReadSingleBigEndian(written.AsSpan(field + 28)));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(8, 10, 16f, 235f, 64.1882353f, 942.764706f)]
+    [InlineData(8, 16, 16f, 235f, 4112f, 60395f)]
+    [InlineData(10, 16, 0f, 1023f, 0f, 65535f)]
+    [InlineData(10, 8, 341f, 682f, 85f, 170f)]
+    [InlineData(16, 8, 257f, 65278f, 1f, 254f)]
+    [InlineData(8, 10, -1f, 256f, -4.01176471f, 1027.01176f)]
+    public void ChannelRangesKeepTheirMeaningAtAnotherDepth(int sourceBits, int bits, float minimum, float maximum, float expectedMinimum, float expectedMaximum)
+    {
+        // The code value of a sample becomes code x (2^n' - 1) / (2^n - 1), and so do the code values of the range
+        using var pattern = CreatePattern(3, 1);
+        using var image = sourceBits == 16 || bits == 16 ? (Image)pattern.CloneAs<Rgb48>() : pattern.CloneAs<Rgb24>();
+        image.Metadata.CineonHeader = new CineonHeader
+        {
+            BitsPerSample = sourceBits,
+            ChannelDesignators = [4, 5, 6],
+            MinimumDataValues = [minimum, minimum, minimum],
+            MinimumQuantities = [0.1f, 0.2f, 0.3f],
+            MaximumDataValues = [maximum, maximum, null],
+            MaximumQuantities = [1.8f, null, 1.9f],
+        };
+        var header = Image.Identify(Save(image, new CineonEncoder { BitDepth = bits, AllowBitDepthReduction = true })).Metadata.CineonHeader!;
+        Assert.Equal(bits, header.BitsPerSample);
+        Assert.Equal([(ushort)4, (ushort)5, (ushort)6], header.ChannelDesignators);
+        Assert.Equal([expectedMinimum, expectedMinimum, expectedMinimum], header.MinimumDataValues);
+        Assert.Equal([0.1f, 0.2f, 0.3f], header.MinimumQuantities);
+        Assert.Equal([expectedMaximum, expectedMaximum, null], header.MaximumDataValues);
+        Assert.Equal([1.8f, null, 1.9f], header.MaximumQuantities);
+    }
+
+    [Theory]
+    [InlineData(0, 16f)]
+    [InlineData(8, float.NaN)]
+    [InlineData(8, float.NegativeInfinity)]
+    [InlineData(8, 3e38f)]
+    [InlineData(16, 1e-45f)]
+    public void ChannelRangesThatCannotBeScaledAreMetadataTheFormatCannotStore(int sourceBits, float minimum)
+    {
+        using var image = CreatePattern(3, 1);
+        image.Metadata.CineonHeader = new CineonHeader
+        {
+            BitsPerSample = sourceBits,
+            ChannelDesignators = [1, 2, 3],
+            MinimumDataValues = [null, minimum, 0],
+            MinimumQuantities = [0.1f, 0.2f, 0.3f],
+            MaximumDataValues = [null, null, null],
+            MaximumQuantities = [1.8f, 1.8f, 1.8f],
+        };
+        Assert.Equal("Metadata: Cineon channel range", Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new CineonEncoder())).Feature);
+
+        var header = Image.Identify(Save(image, new CineonEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported })).Metadata.CineonHeader!;
+        Assert.Equal([null, null, 0f], header.MinimumDataValues);
+        Assert.Equal([0.1f, null, 0.3f], header.MinimumQuantities);
+        Assert.Equal([1.8f, null, 1.8f], header.MaximumQuantities);
+
+        var stripped = Image.Identify(Save(image, new CineonEncoder { MetadataHandling = MetadataHandling.Strip })).Metadata.CineonHeader!;
+        Assert.Equal([0f, 0f, 0f], stripped.MinimumDataValues);
+        Assert.Equal([2.048f, 2.048f, 2.048f], stripped.MaximumQuantities);
+    }
+
+    [Fact]
+    public void RangesOfAnotherNumberOfChannelsDoNotApply()
+    {
+        using var pattern = CreatePattern(3, 1);
+        using var image = pattern.CloneAs<Gray8>();
+        image.Metadata.CineonHeader = CreateHeader(bigEndian: true, packing: 5, label: "Scan");
+        var header = Image.Identify(Save(image, new CineonEncoder())).Metadata.CineonHeader!;
+        Assert.Equal([(ushort)0], header.ChannelDesignators);
+        Assert.Equal([0f], header.MinimumDataValues);
+        Assert.Equal([0f], header.MinimumQuantities);
+        Assert.Equal([1023f], header.MaximumDataValues);
+        Assert.Equal([2.048f], header.MaximumQuantities);
+        Assert.Equal("Scan", header.Label);
     }
 
     [Fact]

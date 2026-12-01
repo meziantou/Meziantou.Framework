@@ -247,7 +247,6 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
             span[193] = (byte)_channels;
             span[194] = 0;
             span[195] = 0;
-            var sameDepth = source is not null && source.BitsPerSample == _bits;
 
             // The samples are written red, green, blue: the channel c takes the designator and the ranges of the channel of
             // the source file that held that color (the order the decoder placed them in)
@@ -281,10 +280,25 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
                 span[offset + 3] = 0;
                 WriteUInt32(span, offset + 4, (uint)_width);
                 WriteUInt32(span, offset + 8, (uint)_height);
-                WriteReal(span, offset + 12, Get(source?.MinimumDataValues, from, sameDepth) ?? 0);
-                WriteReal(span, offset + 16, Get(source?.MinimumQuantities, from, sameDepth) ?? 0);
-                WriteReal(span, offset + 20, Get(source?.MaximumDataValues, from, sameDepth) ?? (1 << _bits) - 1);
-                WriteReal(span, offset + 24, Get(source?.MaximumQuantities, from, sameDepth) ?? DefaultMaximumDensity);
+                if (TryGetCodeValue(source, source?.MinimumDataValues, from, 0, out var minimum) && TryGetCodeValue(source, source?.MaximumDataValues, from, (1 << _bits) - 1, out var maximum))
+                {
+                    WriteReal(span, offset + 12, minimum);
+                    WriteReal(span, offset + 16, Get(source?.MinimumQuantities, from, 0));
+                    WriteReal(span, offset + 20, maximum);
+                    WriteReal(span, offset + 24, Get(source?.MaximumQuantities, from, DefaultMaximumDensity));
+                }
+                else if (Options.Encoder.MetadataHandling == MetadataHandling.Strict)
+                {
+                    throw CineonFormat.Unsupported(string.Create(CultureInfo.InvariantCulture, $"The range of the channel {from + 1} of the Cineon header, for {source!.BitsPerSample}-bit samples, cannot be converted to the {_bits}-bit samples of the file."), "Metadata: Cineon channel range");
+                }
+                else
+                {
+                    // The range is unknown: default values would give another meaning to the samples
+                    WriteReal(span, offset + 12, value: null);
+                    WriteReal(span, offset + 16, value: null);
+                    WriteReal(span, offset + 20, value: null);
+                    WriteReal(span, offset + 24, value: null);
+                }
             }
 
             for (var i = 0; i < 8; i++)
@@ -342,9 +356,28 @@ internal sealed class CineonEncoderCodec : ImageEncoderCodec
             return header;
         }
 
-        /// <summary>Gets a value of a channel of the source header, when it describes code values of the same depth.</summary>
-        private float? Get(IReadOnlyList<float?>? values, int channel, bool sameDepth)
-            => sameDepth && values is not null && values.Count == _channels ? values[channel] : null;
+        /// <summary>Gets a value of a channel of the source header (undefined when the source leaves it undefined), or the default one when the source does not describe the channels of the image.</summary>
+        private float? Get(IReadOnlyList<float?>? values, int channel, float defaultValue)
+            => values is not null && values.Count == _channels ? values[channel] : defaultValue;
+
+        /// <summary>
+        /// Gets a code value of a channel of the source header, scaled like the samples when they have another depth: the
+        /// quantity it represents is that of the source.
+        /// </summary>
+        /// <returns><see langword="false"/> when the scaled code value is unknown (the header has no depth) or a single-precision number does not hold it.</returns>
+        private bool TryGetCodeValue(CineonHeader? source, IReadOnlyList<float?>? values, int channel, float defaultValue, out float? result)
+        {
+            result = Get(values, channel, defaultValue);
+            if (source is null || values is null || values.Count != _channels || source.BitsPerSample == _bits || result is not { } value || value == 0)
+                return true;
+
+            if (source.BitsPerSample is < 1 or > 32)
+                return false;
+
+            var scaled = (float)((double)value * ((1L << _bits) - 1) / ((1L << source.BitsPerSample) - 1));
+            result = scaled;
+            return float.IsFinite(scaled) && scaled != 0;
+        }
 
         private static void WriteUInt32(Span<byte> header, int offset, uint value) => BinaryPrimitives.WriteUInt32BigEndian(header[offset..], value);
 

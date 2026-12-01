@@ -101,7 +101,7 @@ internal sealed class GifDecoder : GifDecodeObserver, IPartialFrameRenderer
         if (colorTable.IsEmpty)
             throw Invalid("The GIF image has neither a local nor a global color table.");
 
-        sink.BeginFrame(control?.Duration ?? FrameDuration.Zero);
+        sink.BeginFrame(control?.Duration ?? FrameDuration.Zero, hotspot: null, control?.WaitsForUserInput ?? false);
         _framesStarted++;
         var isFirstFrame = _framesStarted == 1;
         var isLastFrame = sink.IsFrameLimitReached; // the frame count is otherwise unknown until the trailer

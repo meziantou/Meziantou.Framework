@@ -111,9 +111,10 @@ internal abstract class DecodedFrameSink : IDisposable
     /// <summary>Starts the next displayed frame (zeroed: transparent black or black).</summary>
     /// <param name="duration">The exact frame duration.</param>
     /// <param name="hotspot">The cursor hotspot of the frame, already validated by the decoder to be inside the canvas, or <see langword="null"/>.</param>
+    /// <param name="waitsForUserInput">Whether the next frame is displayed on user input (<see cref="FrameMetadata.WaitsForUserInput"/>).</param>
     /// <exception cref="ImageResourceLimitException">A frame, pixel or allocation limit is exceeded.</exception>
     /// <exception cref="InvalidOperationException">The frame limit is already reached, or the hotspot is outside the canvas (decoder bug).</exception>
-    public void BeginFrame(FrameDuration duration, Point? hotspot = null)
+    public void BeginFrame(FrameDuration duration, Point? hotspot = null, bool waitsForUserInput = false)
     {
         if (IsFrameLimitReached)
             throw new InvalidOperationException("The requested frame limit is already reached.");
@@ -127,7 +128,7 @@ internal abstract class DecodedFrameSink : IDisposable
             Context.Tracker.ChargeFrame(Canvas);
         }
 
-        OnBeginFrame(duration, hotspot);
+        OnBeginFrame(duration, hotspot, waitsForUserInput);
         FrameCount++;
     }
 
@@ -281,7 +282,7 @@ internal abstract class DecodedFrameSink : IDisposable
         return result;
     }
 
-    private protected abstract void OnBeginFrame(FrameDuration duration, Point? hotspot);
+    private protected abstract void OnBeginFrame(FrameDuration duration, Point? hotspot, bool waitsForUserInput);
 
     private protected abstract void OnBeginPoster();
 

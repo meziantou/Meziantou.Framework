@@ -168,7 +168,8 @@ store a page exactly or reject it with an [UnsupportedImageFeatureException](cre
 - EXIF blocks and text entries are not written: they follow [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
 - Floating-point pages are written as 32-bit floats with `PixelLayout = Auto` and any compression but [Jpeg](cref:Meziantou.Framework.Imaging.Formats.TiffCompression.Jpeg). A
   floating-point page without an ICC profile is read as linear light, so the image must be labeled
-  [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear) (the label of a new floating-point image) or have an ICC profile. See
+  [ColorTransferFunction.Linear](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Linear) (the label of a new floating-point image), be described by a linear CICP description of BT.709 primaries, or have an ICC
+  profile. See
   [Pixel formats](../04-Concepts/05-PixelFormats.md).
 - CMYK pages without alpha load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with `Image.Load<Cmyk32>`, and CMYK images are written
   as separated pages (`PhotometricInterpretation` 5, `InkSet` 1) with `PixelLayout = Auto` and a lossless compression.

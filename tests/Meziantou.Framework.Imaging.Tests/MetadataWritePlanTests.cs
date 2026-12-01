@@ -11,8 +11,8 @@ public sealed class MetadataWritePlanTests
 {
     private static readonly Size Canvas = new(4, 3);
 
-    // Only AVIF stores a content light level, a mastering display color volume and the shape of the pixels
-    private static readonly ImageFormat[] FormatsWithoutHighDynamicRangeFields = [.. Enum.GetValues<ImageFormat>().Where(format => format is not (ImageFormat.Unknown or ImageFormat.Custom or ImageFormat.Avif or ImageFormat.Heic or ImageFormat.Png or ImageFormat.Dpx))];
+    // The other formats store a content light level, a mastering display color volume or the shape of the pixels
+    private static readonly ImageFormat[] FormatsWithoutHighDynamicRangeFields = [.. Enum.GetValues<ImageFormat>().Where(format => format is not (ImageFormat.Unknown or ImageFormat.Custom or ImageFormat.Avif or ImageFormat.Heic or ImageFormat.Png or ImageFormat.Gif or ImageFormat.Dpx))];
 
     [Fact]
     public void ValidIccProfilePassesValidation()
@@ -362,6 +362,175 @@ public sealed class MetadataWritePlanTests
         Assert.Null(MetadataWritePlan.Create(new ImageMetadata(), format, MetadataHandling.DiscardUnsupported, Canvas).Cicp);
     }
 
+    public static TheoryData<byte, ColorTransferFunction> WideLinearDescriptions => new()
+    {
+        { 9, ColorTransferFunction.Linear },
+        { 9, ColorTransferFunction.Srgb },
+        { 12, ColorTransferFunction.Linear },
+        { 12, ColorTransferFunction.Srgb },
+        { 11, ColorTransferFunction.Linear },
+        { 4, ColorTransferFunction.Linear },
+    };
+
+    [Theory]
+    [MemberData(nameof(WideLinearDescriptions))]
+    public void LinearSamplesOfOtherPrimariesAreStoredOrRejected(byte primaries, ColorTransferFunction label)
+    {
+        // Linear BT.2020 or P3 is not the linear sRGB of the label (ITU-T H.273: the transfer characteristics 8 are linear, the
+        // primaries are another code point): a format that has no field for the primaries would relabel the samples
+        var cicp = new CicpColorDescription(primaries, 8, 0, fullRange: true);
+        var metadata = new ImageMetadata { Cicp = cicp, TransferFunction = label };
+        foreach (var format in Enum.GetValues<ImageFormat>().Where(format => format is not (ImageFormat.Unknown or ImageFormat.Custom)))
+        {
+            foreach (var pixelFormat in new[] { PixelFormat.Rgb24, PixelFormat.RgbaFloat })
+            {
+                var stored = format switch
+                {
+                    ImageFormat.Avif or ImageFormat.Heic or ImageFormat.Png => true,
+                    ImageFormat.OpenExr or ImageFormat.Radiance or ImageFormat.JpegXl => primaries is 9 or 11 or 12,
+                    ImageFormat.Ktx2 => primaries is 9 or 12,
+                    _ => false,
+                };
+                if (stored)
+                {
+                    Assert.Same(cicp, MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, pixelFormat).Cicp);
+                }
+                else
+                {
+                    var exception = Assert.Throws<UnsupportedImageFeatureException>(() => MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, pixelFormat));
+                    Assert.StartsWith("Metadata: ", exception.Feature, StringComparison.Ordinal);
+                    Assert.Null(MetadataWritePlan.Create(metadata, format, MetadataHandling.DiscardUnsupported, Canvas, pixelFormat).Cicp);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 8, ColorTransferFunction.Srgb)]
+    [InlineData(1, 8, ColorTransferFunction.Linear)]
+    [InlineData(2, 8, ColorTransferFunction.Srgb)]
+    [InlineData(2, 2, ColorTransferFunction.Linear)]
+    [InlineData(1, 2, ColorTransferFunction.Linear)]
+    public void ALinearBt709DescriptionIsTheLinearLabel(byte primaries, byte transfer, ColorTransferFunction label)
+    {
+        // The matrix coefficients and the range describe the encoded source: they never matter
+        foreach (var (matrix, fullRange) in new[] { ((byte)0, true), ((byte)1, false) })
+        {
+            var metadata = new ImageMetadata { Cicp = new CicpColorDescription(primaries, transfer, matrix, fullRange), TransferFunction = label };
+            foreach (var (format, pixelFormat) in new[]
+            {
+                (ImageFormat.Qoi, PixelFormat.Rgb24), (ImageFormat.JpegXl, PixelFormat.Rgb24), (ImageFormat.Dpx, PixelFormat.Rgb24), (ImageFormat.Ktx2, PixelFormat.Rgb24),
+                (ImageFormat.Dng, PixelFormat.Rgb24), (ImageFormat.Dng, PixelFormat.RgbaFloat), (ImageFormat.Tiff, PixelFormat.RgbaFloat), (ImageFormat.Tiff, PixelFormat.GrayHalf),
+                (ImageFormat.Psd, PixelFormat.RgbaFloat), (ImageFormat.OpenExr, PixelFormat.RgbaHalf), (ImageFormat.Radiance, PixelFormat.RgbaFloat),
+            })
+            {
+                Assert.Equal(ColorTransferFunction.Linear, MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, pixelFormat).TransferFunction);
+            }
+
+            // Their samples are read as sRGB
+            foreach (var format in new[] { ImageFormat.Tiff, ImageFormat.Psd, ImageFormat.Jpeg, ImageFormat.Bmp, ImageFormat.WebP, ImageFormat.Tga, ImageFormat.Pnm, ImageFormat.Jpeg2000 })
+            {
+                Assert.Throws<UnsupportedImageFeatureException>(() => MetadataWritePlan.Create(metadata, format, MetadataHandling.Strict, Canvas, PixelFormat.Rgb24));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageFormat.Png)]
+    [InlineData(ImageFormat.Avif)]
+    [InlineData(ImageFormat.Heic)]
+    public void TheLinearLabelIsRedundantWithAStoredLinearDescription(ImageFormat format)
+    {
+        foreach (var primaries in new byte[] { 1, 2, 9, 12 })
+        {
+            var cicp = new CicpColorDescription(primaries, 8, 0, fullRange: true);
+            var plan = MetadataWritePlan.Create(new ImageMetadata { Cicp = cicp, TransferFunction = ColorTransferFunction.Linear }, format, MetadataHandling.Strict, Canvas);
+            Assert.Same(cicp, plan.Cicp);
+            Assert.Equal(ColorTransferFunction.Srgb, plan.TransferFunction);
+        }
+
+        // Nothing else says that the samples are linear: no description, one without transfer function or with another one,
+        // and an ICC profile, which describes the colors in the place of the description
+        const string Feature = "linear transfer function (linear-light samples would be read as sRGB)";
+        AssertUnsupported(new ImageMetadata { TransferFunction = ColorTransferFunction.Linear }, format, Feature);
+        foreach (var transfer in new byte[] { 1, 2, 13, 16, 18 })
+        {
+            AssertUnsupported(new ImageMetadata { Cicp = new CicpColorDescription(1, transfer, 0, fullRange: true), TransferFunction = ColorTransferFunction.Linear }, format, Feature);
+        }
+
+        AssertUnsupported(new ImageMetadata { Cicp = new CicpColorDescription(9, 8, 0, fullRange: true), IccProfile = IccProfile.Srgb, TransferFunction = ColorTransferFunction.Linear }, format, Feature);
+    }
+
+    [Fact]
+    public void FloatingPointTiffStoresLinearBt709Only()
+    {
+        // sRGB, or unspecified, like an image without description: TIFF would relabel the samples as linear light
+        foreach (var transfer in new byte[] { 13, 2 })
+        {
+            AssertUnsupported(new ImageMetadata { Cicp = new CicpColorDescription(1, transfer, 0, fullRange: true) }, ImageFormat.Tiff, "sRGB transfer function (floating-point TIFF samples without an ICC profile are read as linear light)", PixelFormat.RgbaFloat);
+        }
+
+        foreach (var (primaries, transfer) in new (byte, byte)[] { (9, 8), (12, 8), (1, 1), (9, 16), (1, 18), (12, 13) })
+        {
+            AssertUnsupported(new ImageMetadata { Cicp = new CicpColorDescription(primaries, transfer, 0, fullRange: true) }, ImageFormat.Tiff, "CICP color description (the samples would be read as linear sRGB)", PixelFormat.RgbaFloat);
+        }
+
+        AssertUnsupported(new ImageMetadata { Cicp = new CicpColorDescription(1, 13, 0, fullRange: true), TransferFunction = ColorTransferFunction.Linear }, ImageFormat.Tiff, "CICP color description (the samples would be read as linear sRGB)", PixelFormat.RgbaFloat);
+
+        // A written profile describes the samples in the place of the description
+        var profiled = new ImageMetadata { Cicp = new CicpColorDescription(9, 16, 0, fullRange: true), IccProfile = IccProfile.Srgb };
+        Assert.Same(profiled.IccProfile, MetadataWritePlan.Create(profiled, ImageFormat.Tiff, MetadataHandling.Strict, Canvas, PixelFormat.RgbaFloat).IccProfile);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(12)]
+    public void LinearDescriptionsRoundTripThroughTheFormatsThatStoreThem(byte primaries)
+    {
+        var cicp = new CicpColorDescription(primaries, 8, 0, fullRange: true);
+        foreach (var encoder in new ImageEncoder[] { new PngEncoder(), new AvifEncoder(), new HeicEncoder(), new JpegXlEncoder() })
+        {
+            using var image = new Image<Rgba32>(16, 16, new Rgba32(100, 50, 20));
+            image.Metadata.TransferFunction = ColorTransferFunction.Linear;
+            image.Metadata.Cicp = cicp;
+            using var stream = new MemoryStream();
+            image.Save(stream, encoder);
+            using var decoded = Image.Load(stream.ToArray());
+            if (encoder is JpegXlEncoder && primaries == 1)
+            {
+                Assert.Equal(ColorTransferFunction.Linear, decoded.Metadata.TransferFunction);
+                Assert.Null(decoded.Metadata.Cicp);
+            }
+            else
+            {
+                Assert.Equal((primaries, (byte)8), (decoded.Metadata.Cicp!.ColorPrimaries, decoded.Metadata.Cicp.TransferCharacteristics));
+            }
+        }
+
+        foreach (var encoder in new ImageEncoder[] { new TiffEncoder(), new DpxEncoder(), new OpenExrEncoder(), new RadianceEncoder() })
+        {
+            foreach (var label in Enum.GetValues<ColorTransferFunction>())
+            {
+                using var image = new Image<RgbaFloat>(2, 2, new RgbaFloat(0.5f, 0.3f, 0.2f, 1));
+                image.Metadata.TransferFunction = label;
+                image.Metadata.Cicp = cicp;
+                using var stream = new MemoryStream();
+                if (primaries != 1 && encoder is (TiffEncoder or DpxEncoder))
+                {
+                    Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, encoder));
+                    Assert.Equal(0, stream.Length);
+                    continue;
+                }
+
+                image.Save(stream, encoder);
+                using var decoded = Image.Load(stream.ToArray());
+                Assert.Equal(primaries == 1 ? ColorTransferFunction.Linear : ColorTransferFunction.Srgb, decoded.Metadata.TransferFunction);
+                Assert.Equal(primaries == 1 ? null : cicp, decoded.Metadata.Cicp);
+            }
+        }
+    }
+
     [Fact]
     public void PngStoresLightLevelsAndTheMasteringDisplayOfAColorDescription()
     {
@@ -374,7 +543,6 @@ public sealed class MetadataWritePlanTests
 
         Assert.Same(lightLevel, MetadataWritePlan.Create(new ImageMetadata { ContentLightLevel = lightLevel }, ImageFormat.Png, MetadataHandling.Strict, Canvas).ContentLightLevel);
         AssertUnsupported(new ImageMetadata { MasteringDisplay = display }, ImageFormat.Png, "mastering display color volume");
-        AssertUnsupported(new ImageMetadata { PixelAspectRatio = new PixelAspectRatio(2, 1) }, ImageFormat.Png, "pixel aspect ratio");
     }
 
     [Theory]

@@ -3,8 +3,9 @@ using System.Text.Json.Serialization;
 namespace Meziantou.Framework.Imaging.TestHarness.Fixtures;
 
 /// <summary>
-/// The expected pixel aspect ratio of an AVIF input (<c>ImageMetadata.PixelAspectRatio</c>): the terms of its
-/// <c>pasp</c> box (ISO/IEC 14496-12, section 12.1.4), as they are stored.
+/// The expected pixel aspect ratio of an input (<c>ImageMetadata.PixelAspectRatio</c>): the terms of the <c>pasp</c> box of
+/// an AVIF file (ISO/IEC 14496-12, section 12.1.4) and of the field of a DPX file, as they are stored; the Y and the X
+/// densities of the <c>pHYs</c> chunk without unit of a PNG file; the ratio of the byte of a GIF file, in lowest terms.
 /// </summary>
 public sealed class PixelAspectRatioExpectation
 {

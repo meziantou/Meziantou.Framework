@@ -8,7 +8,8 @@ namespace Meziantou.Framework.Imaging.Metadata;
 /// field), JPEG XL (its color encoding) and TIFF pages of floating-point samples (linear light unless an ICC profile
 /// describes them) store the label; saving <see cref="Linear"/> pixels to another format, or <see cref="Srgb"/>
 /// floating-point pixels to TIFF without an ICC profile, follows <see cref="Formats.ImageEncoder.MetadataHandling"/>, so
-/// they are never silently relabeled.
+/// they are never silently relabeled. <see cref="Linear"/> says the same as a CICP description of BT.709 primaries and
+/// linear transfer characteristics, and is redundant with a linear CICP description that the format stores.
 /// </remarks>
 public enum ColorTransferFunction
 {

@@ -1189,6 +1189,12 @@ public sealed class PngEncoderTests
         { "Title", "null\0char", null, null },
         { "Title", "lone \ud800 surrogate", null, null },
         { "Title", "value", "fr_FR", null },
+        { "Title", "value", "en--US", null },
+        { "Title", "value", "-en", null },
+        { "Title", "value", "en-", null },
+        { "Title", "value", "abcdefghi", null },
+        { "Title", "value", "en-abcdefghi", null },
+        { "Title", "value", "e", null },
         { "Title", "value", "fr", "bad\0translation" },
     };
 
@@ -1207,6 +1213,121 @@ public sealed class PngEncoderTests
 
         var png = Encode(image, new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
         Assert.Equal(["Kept: kept"], EncodedFieldInspector.Inspect("png", png).Text.Select(entry => entry.ToString()));
+    }
+
+    public static TheoryData<uint, uint, uint, uint> PixelAspectRatioDensities => new()
+    {
+        // X and Y densities, then the width and the height of a pixel, which are inversely proportional to them
+        { 1000, 2000, 2000, 1000 },
+        { 2, 1, 1, 2 },
+        { 1, 1, 1, 1 },
+        { 72, 72, 72, 72 },
+        { int.MaxValue, 1, 1, int.MaxValue },
+    };
+
+    [Theory]
+    [MemberData(nameof(PixelAspectRatioDensities))]
+    public void DensitiesWithoutUnitAreThePixelAspectRatio(uint x, uint y, uint horizontal, uint vertical)
+    {
+        var phys = CreatePhys(x, y, unit: 0);
+        var data = new SyntheticImages.PngBuilder().Header(2, 2).Chunk("pHYs", phys).ImageData(2, 2).End().ToArray();
+        var expected = new PixelAspectRatio(horizontal, vertical);
+        foreach (var mode in Enum.GetValues<ImageIdentifyMode>())
+        {
+            var metadata = Image.Identify(data, new ImageIdentifyOptions { Mode = mode }).Metadata;
+            Assert.Equal(expected, metadata.PixelAspectRatio);
+            Assert.Null(metadata.Resolution);
+        }
+
+        using var image = Image.Load(data);
+        Assert.Equal(expected, image.Metadata.PixelAspectRatio);
+        Assert.Null(image.Metadata.Resolution);
+        Assert.Equal(phys, ReferencePng.Parse(Encode(image, new PngEncoder())).GetChunks("pHYs").Single().Data.ToArray());
+        Assert.DoesNotContain("pHYs", ReferencePng.Parse(Encode(image, new PngEncoder { MetadataHandling = MetadataHandling.Strip })).ChunkTypes);
+    }
+
+    [Theory]
+    [InlineData(0u, 1u, 0)]
+    [InlineData(1u, 0u, 0)]
+    [InlineData(0u, 0u, 0)]
+    [InlineData(2u, 1u, 2)]
+    public void DensitiesThatGiveNoRatioAreIgnored(uint x, uint y, byte unit)
+    {
+        var data = new SyntheticImages.PngBuilder().Header(2, 2).Chunk("pHYs", CreatePhys(x, y, unit)).ImageData(2, 2).End().ToArray();
+        var metadata = Image.Identify(data).Metadata;
+        Assert.Null(metadata.PixelAspectRatio);
+        Assert.Null(metadata.Resolution);
+    }
+
+    [Fact]
+    public void TheResolutionAndThePixelAspectRatioShareTheChunk()
+    {
+        using var image = CreateRandom<Rgb24>(3, 2, seed: 4);
+
+        // A resolution says the ratio by itself: 1000 x 2000 pixels per meter are pixels twice as wide as they are high
+        image.Metadata.Resolution = new ImageResolution(1000 * 0.0254, 2000 * 0.0254);
+        Assert.Equal(CreatePhys(1000, 2000, 1), GetPhys(new PngEncoder()));
+        image.Metadata.PixelAspectRatio = new PixelAspectRatio(6, 3);
+        Assert.Equal(CreatePhys(1000, 2000, 1), GetPhys(new PngEncoder()));
+
+        // Another ratio has no place to be written
+        foreach (var (horizontal, vertical) in new (uint, uint)[] { (1, 2), (1, 1), (2001, 1000) })
+        {
+            image.Metadata.PixelAspectRatio = new PixelAspectRatio(horizontal, vertical);
+            using var stream = new TestOutputStream();
+            Assert.StartsWith("Metadata: pixel aspect ratio", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new PngEncoder())).Feature, StringComparison.Ordinal);
+            Assert.Equal(0, stream.BytesWritten);
+            Assert.Equal(CreatePhys(1000, 2000, 1), GetPhys(new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported }));
+        }
+
+        // The terms that exceed the 31 bits of the fields are written in lowest terms, when they fit
+        image.Metadata.Resolution = null;
+        image.Metadata.PixelAspectRatio = new PixelAspectRatio(0x8000_0000, 0x4000_0000);
+        Assert.Equal(CreatePhys(1, 2, 0), GetPhys(new PngEncoder()));
+        image.Metadata.PixelAspectRatio = new PixelAspectRatio(uint.MaxValue, 1);
+        Assert.StartsWith("Metadata: pixel aspect ratio", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(new TestOutputStream(), new PngEncoder())).Feature, StringComparison.Ordinal);
+        Assert.DoesNotContain("pHYs", ReferencePng.Parse(Encode(image, new PngEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported })).ChunkTypes);
+
+        byte[] GetPhys(PngEncoder encoder) => ReferencePng.Parse(Encode(image, encoder)).GetChunks("pHYs").Single().Data.ToArray();
+    }
+
+    private static byte[] CreatePhys(uint x, uint y, byte unit)
+    {
+        var data = new byte[9];
+        BinaryPrimitives.WriteUInt32BigEndian(data, x);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), y);
+        data[8] = unit;
+        return data;
+    }
+
+    [Fact]
+    public void EmptyLanguageTagsAndTranslatedKeywordsRoundTrip()
+    {
+        // PNG 3, section 11.3.3.4: the language is unspecified if the tag is empty
+        using var image = CreateRandom<Rgb24>(3, 2, seed: 4);
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "", ""));
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "en", ""));
+        image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "hello", "", "Titre"));
+        using var decoded = Image.Load(Encode(image, new PngEncoder()));
+        Assert.Equal(image.Metadata.TextEntries, decoded.Metadata.TextEntries);
+        Assert.Equal([null, "en", null], decoded.Metadata.TextEntries.Select(entry => entry.LanguageTag));
+        Assert.Equal([null, null, "Titre"], decoded.Metadata.TextEntries.Select(entry => entry.TranslatedKeyword));
+    }
+
+    [Fact]
+    public void TheLanguageTagAndTheTranslatedKeywordOfAnXmpChunkAreNotPartOfThePacket()
+    {
+        // The XMP specification (part 3, the table of the iTXt chunk) gives these fields 0 bytes: "Not used for XMP metadata".
+        // The packet of a file that has them is read, and written as the specification says
+        var packet = "<x:xmpmeta xmlns:x='adobe:ns:meta/'/>"u8.ToArray();
+        var data = new SyntheticImages.PngBuilder().Header(2, 2)
+            .Chunk("iTXt", [.. "XML:com.adobe.xmp"u8, 0, 0, 0, .. "en"u8, 0, .. "label"u8, 0, .. packet])
+            .ImageData(2, 2).End().ToArray();
+        using var image = Image.Load(data);
+        Assert.Equal(packet, image.Metadata.XmpProfile?.Data.ToArray());
+        Assert.Empty(image.Metadata.TextEntries);
+        byte[] expected = [.. "XML:com.adobe.xmp"u8, 0, 0, 0, 0, 0, .. packet];
+        Assert.Equal(expected, ReferencePng.Parse(Encode(image, new PngEncoder())).GetChunks("iTXt").Single().Data.ToArray());
     }
 
     [Fact]

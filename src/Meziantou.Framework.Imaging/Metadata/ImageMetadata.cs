@@ -53,9 +53,10 @@ public sealed class ImageMetadata
     /// This is a label: setting it does not convert the pixels. <see cref="ImageProcessingExtensions.ConvertColorProfile"/>
     /// converts <see cref="ColorTransferFunction.Linear"/> samples as linear light and resets the label. Linear-light
     /// resizing (<see cref="ResizeWorkingSpace.LinearSrgb"/>) and convolution (<see cref="ConvolutionWorkingSpace.LinearSrgb"/>) filter
-    /// <see cref="ColorTransferFunction.Linear"/> samples directly, as they already are linear light. Only QOI and JPEG XL
-    /// store <see cref="ColorTransferFunction.Linear"/>; other encoders treat it as metadata they cannot store
-    /// (<see cref="Formats.ImageEncoder.MetadataHandling"/>).
+    /// <see cref="ColorTransferFunction.Linear"/> samples directly, as they already are linear light. The encoders of the
+    /// formats that have no field for <see cref="ColorTransferFunction.Linear"/>, and whose samples are not linear light, treat
+    /// it as metadata they cannot store (<see cref="Formats.ImageEncoder.MetadataHandling"/>), unless they store a
+    /// <see cref="Cicp"/> that has linear transfer characteristics.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="ColorTransferFunction"/>.</exception>
     public ColorTransferFunction TransferFunction
@@ -81,8 +82,8 @@ public sealed class ImageMetadata
     /// description (and removes it), and linear-light resizing and convolution decode the samples with the function of
     /// its transfer characteristics. AVIF and HEIC files declare a description, and so do the JPEG XL
     /// files whose enumerated color encoding has code points. The AVIF and HEIC encoders store any description and the JPEG XL
-    /// encoder the ones the format can enumerate; the other encoders treat a description that is not equivalent to sRGB as
-    /// metadata they cannot store
+    /// encoder the ones the format can enumerate; the other encoders treat a description that is equivalent neither to sRGB
+    /// nor to the linear sRGB samples their format stores as metadata they cannot store
     /// (<see cref="Formats.ImageEncoder.MetadataHandling"/>).
     /// </remarks>
     public CicpColorDescription? Cicp { get; set; }
@@ -108,8 +109,9 @@ public sealed class ImageMetadata
     /// <summary>Gets or sets the aspect ratio of the pixels, or <see langword="null"/> when none is declared (the pixels are square).</summary>
     /// <remarks>
     /// This is a label: no operation resamples the pixels to make them square. The operations that swap the axes of the
-    /// image swap its terms. Only AVIF stores it; the other encoders treat a ratio that is not square as metadata they
-    /// cannot store (<see cref="Formats.ImageEncoder.MetadataHandling"/>).
+    /// image swap its terms. AVIF, HEIC and DPX store it, PNG when there is no <see cref="Resolution"/> (whose densities give
+    /// the ratio otherwise), and GIF in multiples of 1/64; the other encoders treat a ratio that is not square as metadata
+    /// they cannot store (<see cref="Formats.ImageEncoder.MetadataHandling"/>).
     /// </remarks>
     public PixelAspectRatio? PixelAspectRatio { get; set; }
 

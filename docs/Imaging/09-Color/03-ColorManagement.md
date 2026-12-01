@@ -17,6 +17,9 @@ loads and saves an image, and it converts colors only when you ask for it.
   the primaries and the transfer characteristics stay a label, so the samples of an HDR image are returned as they are
   stored.
 - `Metadata.TransferFunction` is [Linear](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.TransferFunction) for the linear-light samples of QOI and JPEG XL files, [Srgb](cref:Meziantou.Framework.Imaging.Metadata.ColorTransferFunction.Srgb) otherwise.
+  The label is the one of linear sRGB samples, and says the same as a linear CICP description of BT.709 primaries. Linear
+  samples of other primaries, such as BT.2020, need their description: saving them to a format that cannot store it
+  throws by default.
 - [Metadata.ContentLightLevel](cref:Meziantou.Framework.Imaging.Metadata.ContentLightLevel) and `Metadata.MasteringDisplay` describe how HDR samples were mastered.
 
 Only [ConvertColorProfile](cref:Meziantou.Framework.Imaging.ImageProcessingExtensions.ConvertColorProfile), [IccColorTransform](cref:Meziantou.Framework.Imaging.IccColorTransform), a load with [CmykConversionOptions](cref:Meziantou.Framework.Imaging.CmykConversionOptions) or [CieLabConversionOptions](cref:Meziantou.Framework.Imaging.CieLabConversionOptions) and a conversion with

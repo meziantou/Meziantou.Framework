@@ -69,7 +69,7 @@ public sealed class FixtureExpectation
     public MasteringDisplayExpectation? MasteringDisplay { get; init; }
 
     /// <summary>
-    /// Gets the expected pixel aspect ratio of an AVIF input (<c>ImageMetadata.PixelAspectRatio</c>), or
+    /// Gets the expected pixel aspect ratio of an AVIF, DPX, PNG or GIF input (<c>ImageMetadata.PixelAspectRatio</c>), or
     /// <see langword="null"/> when the input declares none (and for every other format).
     /// </summary>
     [JsonPropertyName("pixelAspectRatio")]

@@ -11,6 +11,9 @@ internal sealed class ParsedMetadata
 {
     public Obj? Resolution { get; set; }
 
+    /// <summary>Gets or sets the width and the height of a pixel, relative to each other.</summary>
+    public (long Horizontal, long Vertical)? PixelAspectRatio { get; set; }
+
     public byte[]? Icc { get; set; }
 
     public byte[]? Exif { get; set; }
@@ -242,6 +245,10 @@ internal static partial class CommonCorpus
                 var unit = body[8];
                 if (unit == 1 && x != 0 && y != 0)
                     result.Resolution = Resolution(x * 0.0254, y * 0.0254, "meter", x, y);
+
+                // The densities are pixels per unit: a pixel is wider when there are fewer of them along the X axis
+                if (unit == 0 && x != 0 && y != 0)
+                    result.PixelAspectRatio = (y, x);
             }
             else if (kind == "iCCP")
             {
@@ -438,6 +445,16 @@ internal static partial class CommonCorpus
         var packed = data[10];
         var offset = 13 + ((packed & 0x80) != 0 ? 3 * (2 << (packed & 7)) : 0);
         var result = new ParsedMetadata();
+
+        // GIF89a section 18: the width of a pixel divided by its height is (value + 15) / 64, in lowest terms here
+        if (data[12] != 0)
+        {
+            long numerator = data[12] + 15, denominator = 64;
+            for (; numerator % 2 == 0 && denominator > 1; numerator /= 2)
+                denominator /= 2;
+            result.PixelAspectRatio = (numerator, denominator);
+        }
+
         while (data[offset] != 0x3B)
         {
             if (data[offset] == 0x21)
@@ -493,22 +510,24 @@ internal static partial class CommonCorpus
             var other => throw new InvalidOperationException("Unexpected ICC color space " + other),
         };
         Py.Assert(label == iccLabel, $"icc {label} {iccLabel}");
-        return new Obj
+        var expected = new Obj();
+        if (parsed.PixelAspectRatio is { } ratio)
+            expected["pixelAspectRatio"] = new Obj { ["horizontalSpacing"] = ratio.Horizontal, ["verticalSpacing"] = ratio.Vertical };
+
+        expected["resolution"] = parsed.Resolution;
+        expected["profiles"] = new Obj
         {
-            ["resolution"] = parsed.Resolution,
-            ["profiles"] = new Obj
-            {
-                ["icc"] = parsed.Icc is not null ? ProfileRecord(parsed.Icc) : null,
-                ["exif"] = parsed.Exif is not null ? ProfileRecord(parsed.Exif) : null,
-                ["xmp"] = parsed.Xmp is not null ? ProfileRecord(parsed.Xmp) : null,
-            },
-            ["text"] = parsed.Text.Select(t => (object?)new Obj
-            {
-                ["keyword"] = t.Keyword,
-                ["value"] = t.Value,
-                ["languageTag"] = t.LanguageTag,
-                ["translatedKeyword"] = t.TranslatedKeyword,
-            }).ToList(),
+            ["icc"] = parsed.Icc is not null ? ProfileRecord(parsed.Icc) : null,
+            ["exif"] = parsed.Exif is not null ? ProfileRecord(parsed.Exif) : null,
+            ["xmp"] = parsed.Xmp is not null ? ProfileRecord(parsed.Xmp) : null,
         };
+        expected["text"] = parsed.Text.Select(t => (object?)new Obj
+        {
+            ["keyword"] = t.Keyword,
+            ["value"] = t.Value,
+            ["languageTag"] = t.LanguageTag,
+            ["translatedKeyword"] = t.TranslatedKeyword,
+        }).ToList();
+        return expected;
     }
 }

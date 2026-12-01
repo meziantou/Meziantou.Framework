@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </description></item>
 /// <item><description>
 /// <c>ReadFrameInto</c>: the caller's destination, whose pixel storage is reused (it stays charged to its own scope); its
-/// duration and hotspot are set when the frame is bound and its metadata when the frame ends. On failure it may be partially updated
+/// frame settings are set when the frame is bound and its metadata when the frame ends. On failure it may be partially updated
 /// but stays structurally valid. At the clean end of input it is never touched.
 /// </description></item>
 /// <item><description>A poster met while a displayed frame is requested is decoded into a scratch image and discarded.</description></item>
@@ -33,9 +33,10 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
     private bool _discard;
     private FrameDuration _duration;
     private Point? _hotspot;
+    private bool _waitsForUserInput;
 
     // The frame that a rendering interrupted before any of its rows was written: begun again after the rendering
-    private (FrameDuration Duration, Point? Hotspot)? _resumedFrame;
+    private (FrameDuration Duration, Point? Hotspot, bool WaitsForUserInput)? _resumedFrame;
     private Image? _ownedImage;
     private Image? _destination;
     private ImageFrame? _target;
@@ -72,10 +73,10 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
             if (_bound || _isPoster)
                 throw new InvalidOperationException("A rendering cannot start once the rows of the frame are written.");
 
-            _resumedFrame = (_duration, _hotspot);
+            _resumedFrame = (_duration, _hotspot, _waitsForUserInput);
         }
 
-        OpenImage(isPoster: false, duration, hotspot: null);
+        OpenImage(isPoster: false, duration, hotspot: null, waitsForUserInput: false);
     }
 
     public override void EndRefinement(int downsampling, int passCount)
@@ -92,16 +93,16 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
         _bound = false;
         image.CopyImageStateFrom(_metadata.Clone(), animation: null);
         _session.OnRefinement(downsampling, passCount);
-        if (_resumedFrame is var (frameDuration, frameHotspot))
+        if (_resumedFrame is var (frameDuration, frameHotspot, frameWaitsForUserInput))
         {
             _resumedFrame = null;
-            OpenImage(isPoster: false, frameDuration, frameHotspot);
+            OpenImage(isPoster: false, frameDuration, frameHotspot, frameWaitsForUserInput);
         }
     }
 
-    private protected override void OnBeginFrame(FrameDuration duration, Point? hotspot) => OpenImage(isPoster: false, duration, hotspot);
+    private protected override void OnBeginFrame(FrameDuration duration, Point? hotspot, bool waitsForUserInput) => OpenImage(isPoster: false, duration, hotspot, waitsForUserInput);
 
-    private protected override void OnBeginPoster() => OpenImage(isPoster: true, FrameDuration.Zero, hotspot: null);
+    private protected override void OnBeginPoster() => OpenImage(isPoster: true, FrameDuration.Zero, hotspot: null, waitsForUserInput: false);
 
     private protected override ImageFrame GetCurrentFrame()
     {
@@ -149,7 +150,7 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
         base.Dispose(disposing);
     }
 
-    private void OpenImage(bool isPoster, FrameDuration duration, Point? hotspot)
+    private void OpenImage(bool isPoster, FrameDuration duration, Point? hotspot, bool waitsForUserInput)
     {
         _session.EnsureNoPendingEvent();
         if (_imageOpen)
@@ -165,6 +166,7 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
         _isPoster = isPoster;
         _duration = duration;
         _hotspot = hotspot;
+        _waitsForUserInput = waitsForUserInput;
         _bound = false;
         _discard = false;
     }
@@ -197,8 +199,9 @@ internal sealed class SequentialFrameSink : DecodedFrameSink
                 break;
         }
 
-        // Always assigned: a destination reused by ReadFrameInto must not keep the hotspot of its previous content
+        // Always assigned: a destination reused by ReadFrameInto must not keep the settings of its previous content
         _target.MetadataCore.Duration = _duration;
+        _target.MetadataCore.WaitsForUserInput = _waitsForUserInput;
         _target.MetadataCore.SetHotspotUnchecked(_hotspot);
         _bound = true;
     }

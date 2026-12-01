@@ -68,7 +68,7 @@ internal sealed class DecodedImageBuilder : DecodedFrameSink
         leases.First.CopyTo(leases.Second);
     }
 
-    private protected override void OnBeginFrame(FrameDuration duration, Point? hotspot)
+    private protected override void OnBeginFrame(FrameDuration duration, Point? hotspot, bool waitsForUserInput)
     {
         var image = EnsureImage();
         ImageFrame frame;
@@ -83,6 +83,7 @@ internal sealed class DecodedImageBuilder : DecodedFrameSink
         }
 
         frame.MetadataCore.Duration = duration;
+        frame.MetadataCore.WaitsForUserInput = waitsForUserInput;
         frame.MetadataCore.SetHotspotUnchecked(hotspot);
         _current = frame;
     }

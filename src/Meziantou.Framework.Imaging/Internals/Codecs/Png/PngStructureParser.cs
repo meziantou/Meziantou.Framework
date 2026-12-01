@@ -593,7 +593,10 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
 
             case ChunkPhys:
                 _seenPhys = true;
-                _metadata.TrySetResolution(ResolutionConversion.FromPngPhys(BinaryPrimitives.ReadUInt32BigEndian(data), BinaryPrimitives.ReadUInt32BigEndian(data[4..]), data[8]));
+                var xDensity = BinaryPrimitives.ReadUInt32BigEndian(data);
+                var yDensity = BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+                _metadata.TrySetResolution(ResolutionConversion.FromPngPhys(xDensity, yDensity, data[8]));
+                _metadata.Metadata.PixelAspectRatio ??= ResolutionConversion.FromPngPhysAspectRatio(xDensity, yDensity, data[8]);
                 break;
 
             case ChunkIccp:

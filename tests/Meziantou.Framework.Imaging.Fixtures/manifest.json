@@ -136003,6 +136003,10 @@
         "orientation": 3,
         "iccProfile": "gray",
         "animation": null,
+        "pixelAspectRatio": {
+          "horizontalSpacing": 1,
+          "verticalSpacing": 2
+        },
         "resolution": null,
         "profiles": {
           "icc": {
@@ -136053,7 +136057,7 @@
       "comparison": {
         "mode": "exact"
       },
-      "notes": "pHYs unit 0 only gives an aspect ratio: no physical resolution is expected (resolution null)."
+      "notes": "pHYs unit 0 only gives an aspect ratio: two pixels per unit along X for one along Y are pixels of 1:2 (width:height), and no physical resolution is expected (resolution null)."
     },
     {
       "id": "png/metadata-rgb8-profiles",

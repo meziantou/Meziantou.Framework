@@ -4514,6 +4514,7 @@ namespace Meziantou.Framework.Imaging.Metadata
     {
         public Meziantou.Framework.Imaging.FrameDuration Duration { get => throw null; set { } }
         public Meziantou.Framework.Imaging.Point? Hotspot { get => throw null; set { } }
+        public bool WaitsForUserInput { get => throw null; set { } }
         public Meziantou.Framework.Imaging.Metadata.FrameMetadata Clone() => throw null;
     }
 

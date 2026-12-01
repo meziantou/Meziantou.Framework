@@ -175,8 +175,8 @@ select does not run the selectedness algorithm for each option, and the pretty f
 CSS parser limits the nesting of blocks to 256 levels, so deeply nested style sheets and selectors cannot exhaust the
 stack. See [fuzzing.md](fuzzing.md).
 
-The box-tree generation, layout, fragment-overflow computation, paint-order traversal and SVG element painting recurse on
-the stack. When the stack is nearly exhausted (`RuntimeHelpers.TryEnsureSufficientExecutionStack()`), these paths
+The box-tree generation, layout, fragment-overflow computation, paint-order traversal, SVG element painting, SVG bounding
+boxes, SVG clip paths and accessible names recurse on the stack. When the stack is nearly exhausted (`RuntimeHelpers.TryEnsureSufficientExecutionStack()`), these paths
 continue on a new thread with a 16 MB stack while the caller waits (`StackGuard`), so deeply nested documents do not
 exhaust the caller's stack. The guards do not impose a fixed nesting-depth limit. Very deep documents still require memory
 and processing time proportional to their size, and remain subject to other resource limits.

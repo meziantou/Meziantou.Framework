@@ -10,18 +10,18 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 3,155 | 3,182 | 0 | 99% |
-| [Tentative](#tentative-tests) | 208 | 303 | 0 | 69% |
+| [Tentative](#tentative-tests) | 210 | 303 | 0 | 69% |
 | [Reftests](#reftests) | 561 | 591 | 0 | 95% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **3,943** | **4,095** | **0** | **96%** |
+| **All** | **3,945** | **4,095** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 23
+- **BUG**: 22
 - **TEST BUG**: 14
-- **NOT IMPLEMENTED**: 107
+- **NOT IMPLEMENTED**: 106
 - **REQUIRES**: 7
   - `media`: 7
 - **TEST RUNNER**: 1
@@ -3247,7 +3247,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/draw-element-image-different-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-different-canvas.tentative.html) | Pass | 2 / 2 |  |  |
 | [`element/manual/draw-element-image/draw-element-image-display-none.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-display-none.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/draw-element-image-empty.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-empty.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html) | Fail | 1 / 2 | BUG | HTML-in-canvas: the snapshot is painted when it is recorded, with the colors CSS gamut mapped to sRGB (the gamut of the document, `DisplayColor.FromCss`): the `color(display-p3 .94 .95 .08)` background of the element, outside of sRGB, is drawn into the display-p3 canvas as its sRGB gamut mapped color, (238, 242, 79) in display-p3, where the `fillRect()` of the same color is (240, 242, 20); the colors of a snapshot would have to be mapped to the gamut of the canvas it is drawn into |
+| [`element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html) | Pass | 2 / 2 |  |  |
 | [`element/manual/draw-element-image/drawElementImage-dest-rect-non-finite.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-dest-rect-non-finite.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/drawElementImage-dest-rect.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-dest-rect.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/drawElementImage-src-rect-non-finite.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-src-rect-non-finite.tentative.html) | Pass | 1 / 1 |  |  |
@@ -3284,7 +3284,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/onpaint-display-none.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-display-none.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html) | Fail | 0 / 1 | BUG | the order of the intersection observer task and of the timers: the observations are computed before the paint event and delivered after it, as expected, but the event loop queues a due timer after the running task: the `setTimeout(0)` set by the `requestAnimationFrame()` callback of a rendering update runs after the intersection observer task queued later by the same rendering update, so the second observation (made after the style change of the paint event) is delivered before the test checks that only one was delivered (`[onpaint, intersection, intersection]` instead of `[onpaint, intersection]`) |
 | [`element/manual/draw-element-image/onpaint-fires-post-resize-observer.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-fires-post-resize-observer.tentative.html) | Pass | 1 / 1 |  |  |
-| [`element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html) | Fail | 0 / 8 | NOT IMPLEMENTED | HTML-in-canvas: a change of the rendering of an iframe in a drawable element does not change the snapshot of the element (the paint events of the canvases of the parent documents do not fire) |
+| [`element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html) | Pass | 8 / 8 |  |  |
 | [`element/manual/draw-element-image/onpaint-iframe-post-tree-order.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe-post-tree-order.tentative.html) | Pass | 2 / 2 |  |  |
 | [`element/manual/draw-element-image/onpaint-iframe.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe.tentative.html) | Pass | 1 / 1 |  |  |
 | [`element/manual/draw-element-image/onpaint-offscreen-canvas-invalidation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-offscreen-canvas-invalidation.tentative.html) | Pass | 2 / 2 |  |  |

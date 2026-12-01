@@ -200,7 +200,7 @@ public sealed partial class ElementInternals
     private Element? GetAriaElement(string name)
     {
         if (_explicitlySetAttrElements?.TryGetValue(name, out var reference) == true)
-            return reference.TryGetTarget(out var explicitlySet) && IsDescendantOfShadowIncludingAncestor(explicitlySet) ? explicitlySet : null;
+            return reference.TryGetTarget(out var explicitlySet) && HasSameShadowIncludingRoot(explicitlySet) ? explicitlySet : null;
 
         var value = GetAriaString(name);
         return value is null ? null : FindById(value);
@@ -223,7 +223,7 @@ public sealed partial class ElementInternals
             elements = [];
             foreach (var reference in references)
             {
-                if (reference.TryGetTarget(out var target) && IsDescendantOfShadowIncludingAncestor(target))
+                if (reference.TryGetTarget(out var target) && HasSameShadowIncludingRoot(target))
                 {
                     elements.Add(target);
                 }
@@ -284,16 +284,12 @@ public sealed partial class ElementInternals
         return null;
     }
 
-    private bool IsDescendantOfShadowIncludingAncestor(Element element)
-    {
-        for (Node? ancestor = Target; ancestor is not null; ancestor = ancestor.ParentNode is { } parent ? parent : (ancestor as ShadowRoot)?.Host)
-        {
-            if (ancestor.IsAncestorOf(element))
-                return true;
-        }
-
-        return false;
-    }
+    /// <summary>
+    /// Whether an element can be exposed by the ARIA attributes of the internals: it has the same shadow-including root as the target
+    /// (the internals are only accessible to the author of the custom element, which can refer to its own shadow tree,
+    /// https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#attr-associated-element).
+    /// </summary>
+    private bool HasSameShadowIncludingRoot(Element element) => ReferenceEquals(Target.GetShadowIncludingRoot(), element.GetShadowIncludingRoot());
 }
 
 /// <summary>https://html.spec.whatwg.org/multipage/custom-elements.html#validitystateflags</summary>

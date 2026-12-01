@@ -760,7 +760,20 @@ internal static partial class ColumnBreaker
             var limitPosition = GetLimitPosition(Math.Max(blockSize, _overflowOffset));
             if (forced is null)
             {
-                if (blockingGroup is not null)
+                if (blockingGroup is not null && IsBlockedByConsumedOverflow(blockingGroup, blockedFrom))
+                {
+                    // (the fragmentainer is as tall as the overflow, but the other items of the row are broken at its end)
+                    foreach (var item in blockingGroup.EndingItems[blockingGroup.ClosedTracks])
+                    {
+                        if (!item.IsBoxDone)
+                        {
+                            item.Map!.SetBreakEnd(_index, Math.Max(0, blockSize - blockingGroup.CloneEndEdges));
+                        }
+                    }
+
+                    RecordInside(blockingGroup, blockedFrom, besideOverflow: true);
+                }
+                else if (blockingGroup is not null)
                 {
                     // (the items of the track that continue are broken beside the monolithic item of the track that overflows)
                     var blockedInside = limitPosition - blockingGroup.CloneEndEdges - (RepeatsOwnEdges(blockingGroup) ? blockingGroup.OwnCloneEnd : 0);
@@ -1514,6 +1527,25 @@ internal static partial class ColumnBreaker
             return true;
         }
 
+        /// <summary>
+        /// Returns whether the rest of a row of a grid lanes container that continues after the fragmentainer is the overflow of its
+        /// monolithic items: the other items of the row have no content left, so the overflow takes no space in the next fragmentainer,
+        /// where they end and the next row starts (https://drafts.csswg.org/css-grid-3/#pagination).
+        /// </summary>
+        private bool IsBlockedByConsumedOverflow(ParallelGroup group, double blockedFrom)
+        {
+            if (group.Container.Box.Display.Inside != DisplayInside.GridLanes || blockedFrom > _overflowEnd + Epsilon || group.ClosedTracks >= group.TrackStarts.Length)
+                return false;
+
+            foreach (var item in group.EndingItems[group.ClosedTracks])
+            {
+                if (item.Generation != _generation || !item.IsFlowDone || (!item.IsBoxDone && !item.CanGrow))
+                    return false;
+            }
+
+            return true;
+        }
+
         /// <summary>Returns the offset of the block-end edge of the box of a parallel flow in the current fragmentainer (the box may be displaced, see <see cref="ParallelItem.PushShift"/>).</summary>
         private double GetItemEndOffset(ParallelItem item) => GetOffset(item.End + item.PushShift);
 
@@ -1614,8 +1646,10 @@ internal static partial class ColumnBreaker
 
             // The block-end edges repeated by the boxes with box-decoration-break: clone need room at the end of the fragmentainer
             // (as in Blink, an item whose block size follows its track ends with the monolithic item of the track that overflows
-            // the fragmentainer; an item with a definite block size is broken at the end of the fragmentainer beside it)
-            var available = Math.Max(Math.Max(blockSize - item.Group!.CloneEndEdges, item.CanGrow ? _overflowEndOffset : 0), item.OverflowExtent);
+            // the fragmentainer, except in a grid lanes container; an item with a definite block size is broken at the end of the
+            // fragmentainer beside it)
+            var endsWithOverflow = item.CanGrow && item.Group!.Container.Box.Display.Inside != DisplayInside.GridLanes;
+            var available = Math.Max(Math.Max(blockSize - item.Group!.CloneEndEdges, endsWithOverflow ? _overflowEndOffset : 0), item.OverflowExtent);
             // (the contents of a box that grows with them are placed when their flow is done: the parallel flows they contain may
             // grow after the position of the automatic block size of the box in the strip)
             var placed = item.IsFlowDone || (item.IsContentPlaced && !(item.IsDefiniteBox && item.CanGrow));

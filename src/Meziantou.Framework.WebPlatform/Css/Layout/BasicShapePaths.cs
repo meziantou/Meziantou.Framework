@@ -350,7 +350,7 @@ internal static class BasicShapePaths
         }
         else
         {
-            if (radii.Count is not (0 or 2))
+            if (radii.Count > 2)
                 return null;
 
             // The specifications do not define closest-corner and farthest-corner for one radius of an ellipse
@@ -360,8 +360,14 @@ internal static class BasicShapePaths
             var farthestSideX = Math.Max(left, right);
             var closestSideY = Math.Min(top, bottom);
             var farthestSideY = Math.Max(top, bottom);
-            if (ResolveRadius(radii.Count == 0 ? null : radii[0], box.Width, closestSideX, farthestSideX, closestCorner, farthestCorner, zoom) is not { } x
-                || ResolveRadius(radii.Count == 0 ? null : radii[1], box.Height, closestSideY, farthestSideY, closestCorner, farthestCorner, zoom) is not { } y)
+            var radiiX = radii.Count == 0 ? null : radii[0];
+            var radiiY = radii.Count == 0 ? null : radii[^1];
+
+            // https://drafts.csswg.org/css-images-3/#valdef-radial-extent-closest-corner: one radius is the size of the ellipse, and an
+            // ellipse that meets a corner has the aspect ratio of the one that meets the sides of the corner
+            var isSize = radii.Count == 1;
+            if (ResolveRadius(radiiX, box.Width, closestSideX, farthestSideX, isSize ? closestSideX * Math.Sqrt(2) : closestCorner, isSize ? farthestSideX * Math.Sqrt(2) : farthestCorner, zoom) is not { } x
+                || ResolveRadius(radiiY, box.Height, closestSideY, farthestSideY, isSize ? closestSideY * Math.Sqrt(2) : closestCorner, isSize ? farthestSideY * Math.Sqrt(2) : farthestCorner, zoom) is not { } y)
             {
                 return null;
             }

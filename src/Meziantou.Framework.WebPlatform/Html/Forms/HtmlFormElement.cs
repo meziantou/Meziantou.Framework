@@ -140,7 +140,26 @@ public sealed class RadioNodeList : NodeList, IRealmBoundPlatformObject
 
     Window? IRealmBoundPlatformObject.RealmWindow => _root.CreationRealmWindow;
 
-    private List<Element> Nodes => _source().FindAll(e => e.IdValue == _name || e.GetAttributeValue("name") == _name);
+    // The nodes of a version of the document: each item of an enumeration reads the list
+    private List<Element>? _nodes;
+    private Document? _nodesDocument;
+    private int _nodesVersion;
+
+    private List<Element> Nodes
+    {
+        get
+        {
+            var document = _root.NodeDocument;
+            if (_nodes is null || _nodesVersion != document.DomVersion || !ReferenceEquals(_nodesDocument, document))
+            {
+                _nodes = _source().FindAll(e => e.IdValue == _name || e.GetAttributeValue("name") == _name);
+                _nodesDocument = document;
+                _nodesVersion = document.DomVersion;
+            }
+
+            return _nodes;
+        }
+    }
 
     /// <summary>Gets the number of nodes whose <c>id</c> or <c>name</c> matches the name of the list.</summary>
     public override uint Length => (uint)Nodes.Count;

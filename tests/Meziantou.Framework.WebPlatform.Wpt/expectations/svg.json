@@ -349,11 +349,7 @@
     }
   },
   "svg/animations/begin-end-accesskey-not-event-name.html": {
-    "total": 7,
-    "failures": {
-      "begin='accesskey(a)' does not begin on a script event named 'accesskey(a)'": "FAIL",
-      "end='accesskey(a)' does not end on a script event named 'accesskey(a)'": "FAIL"
-    }
+    "total": 7
   },
   "svg/animations/begin-event.svg": {
     "total": 1
@@ -992,11 +988,7 @@
     "total": 2
   },
   "svg/animations/syncbase-offset-overflow.html": {
-    "total": 2,
-    "failures": {
-      "Adding two finite times beyond the largest finite time yields a resolved begin": "FAIL",
-      "Multiplying a finite duration by a repeat count beyond the largest finite time yields a resolved end": "FAIL"
-    }
+    "total": 2
   },
   "svg/animations/syncbase-remove-add-while-running.html": {
     "total": 1
@@ -2842,11 +2834,7 @@
     "total": 32
   },
   "svg/path/arc-tiny-radii.html": {
-    "total": 6,
-    "failures": {
-      "huge rx with tiny ry": "FAIL",
-      "tiny rx with huge ry": "FAIL"
-    }
+    "total": 6
   },
   "svg/path/bearing/absolute.svg": {
     "reftest": "FAIL"
@@ -3224,13 +3212,7 @@
     "total": 26
   },
   "svg/render/never-rendered-element-descendants.html": {
-    "total": 74,
-    "failures": {
-      "clipPath with display: inline !important: a shape inside does not contribute to the bounding box of an ancestor": "FAIL",
-      "clipPath: a shape inside does not contribute to the bounding box of an ancestor": "FAIL",
-      "symbol with display: inline !important: a shape inside does not contribute to the bounding box of an ancestor": "FAIL",
-      "symbol: a shape inside does not contribute to the bounding box of an ancestor": "FAIL"
-    }
+    "total": 74
   },
   "svg/render/order/clip-path-filter-order.svg": {
     "reftest": "PASS"
@@ -3254,13 +3236,13 @@
     "reftest": "PASS"
   },
   "svg/render/reftests/blending-svg-root-contain-paint.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/render/reftests/blending-svg-root-flex-item-z-index.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/render/reftests/blending-svg-root-position-sticky.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/render/reftests/blending-svg-root.html": {
     "reftest": "PASS"
@@ -4489,10 +4471,7 @@
     "total": 2
   },
   "svg/text/scripted/text-query-ligature-dx.html": {
-    "total": 1,
-    "failures": {
-      "The dx of the second character of a ligature moves the characters after it": "FAIL"
-    }
+    "total": 1
   },
   "svg/text/scripted/textlength-inconsistent.svg": {
     "total": 1
@@ -4534,10 +4513,7 @@
     "total": 1
   },
   "svg/text/scripted/textpath-textlength-text-anchor-002.tentative.svg": {
-    "total": 1,
-    "failures": {
-      "'textLength' on <textPath> with 'text-anchor' adjustments, right-to-left": "FAIL"
-    }
+    "total": 1
   },
   "svg/text/scripted/textpath-textlength-text-anchor-003.tentative.svg": {
     "total": 1
@@ -4549,15 +4525,7 @@
     "total": 4
   },
   "svg/text/scripted/typographic-character-position-methods.html": {
-    "total": 11,
-    "failures": {
-      "every mark of a typographic character with two marks returns the same start and end": "FAIL",
-      "getCharNumAtPosition returns the first character of the typographic character": "FAIL",
-      "getEndPositionOfChar on a Devanagari consonant and its vowel sign returns the end of the typographic character": "FAIL",
-      "getEndPositionOfChar on a base and on its combining mark returns the end of the typographic character": "FAIL",
-      "getExtentOfChar on a Devanagari vowel sign returns the extent of the typographic character": "FAIL",
-      "getExtentOfChar on a combining mark returns the extent of the typographic character": "FAIL"
-    }
+    "total": 11
   },
   "svg/text/scripted/xml-space-dynamic-text-change.html": {
     "total": 6
@@ -4800,77 +4768,7 @@
     "total": 2
   },
   "svg/types/scripted/SVGLength-invalid-value-initial-value.html": {
-    "total": 108,
-    "failures": {
-      "circle r: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "circle r: value = -20 reads back like markup": "FAIL",
-      "circle r: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "circle r: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "ellipse rx: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "ellipse rx: value = -20 reads back like markup": "FAIL",
-      "ellipse rx: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "ellipse rx: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "ellipse ry: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "ellipse ry: value = -20 reads back like markup": "FAIL",
-      "ellipse ry: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "ellipse ry: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "image height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "image height: value = -20 reads back like markup": "FAIL",
-      "image height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "image height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "image width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "image width: value = -20 reads back like markup": "FAIL",
-      "image width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "image width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "outermost svg height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "outermost svg height: value = -20 reads back like markup": "FAIL",
-      "outermost svg height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "outermost svg height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "outermost svg width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "outermost svg width: value = -20 reads back like markup": "FAIL",
-      "outermost svg width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "outermost svg width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "pattern height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "pattern height: value = -20 reads back like markup": "FAIL",
-      "pattern height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "pattern height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "pattern width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "pattern width: value = -20 reads back like markup": "FAIL",
-      "pattern width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "pattern width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "rect height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "rect height: value = -20 reads back like markup": "FAIL",
-      "rect height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "rect height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "rect rx: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "rect rx: value = -20 reads back like markup": "FAIL",
-      "rect rx: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "rect rx: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "rect ry: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "rect ry: value = -20 reads back like markup": "FAIL",
-      "rect ry: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "rect ry: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "rect width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "rect width: value = -20 reads back like markup": "FAIL",
-      "rect width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "rect width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "svg height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "svg height: value = -20 reads back like markup": "FAIL",
-      "svg height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "svg height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "svg width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "svg width: value = -20 reads back like markup": "FAIL",
-      "svg width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "svg width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "use height: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "use height: value = -20 reads back like markup": "FAIL",
-      "use height: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "use height: valueInSpecifiedUnits = -20 reads back like markup": "FAIL",
-      "use width: newValueSpecifiedUnits(PX, -20) reads back like markup": "FAIL",
-      "use width: value = -20 reads back like markup": "FAIL",
-      "use width: valueAsString = \"-20\" reads back like markup": "FAIL",
-      "use width: valueInSpecifiedUnits = -20 reads back like markup": "FAIL"
-    }
+    "total": 108
   },
   "svg/types/scripted/SVGLength-invalid-value-no-throw.html": {
     "total": 28

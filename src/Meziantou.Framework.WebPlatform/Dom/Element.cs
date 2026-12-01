@@ -810,10 +810,18 @@ public partial class Element : Node
                 break;
 
             case "containertiming":
-                if (value is not null && this is HtmlElement)
+                if (this is HtmlElement containerRoot)
                 {
                     // https://w3c.github.io/container-timing/: the element is a container root
-                    NodeDocument.OnContainerTimingRootRegistered();
+                    if (value is not null)
+                    {
+                        NodeDocument.OnContainerTimingRootRegistered();
+                    }
+
+                    if (value != oldValue && IsConnected)
+                    {
+                        NodeDocument.ResetContainerTimingRoot(containerRoot);
+                    }
                 }
 
                 break;

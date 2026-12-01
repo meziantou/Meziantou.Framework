@@ -150,7 +150,10 @@ internal static class ModuleFetching
         // The timing of the fetch is added to the performance timeline of the global object: the initiator type of the module
         // scripts and of their imports is "script" (https://w3c.github.io/resource-timing/#dom-performanceresourcetiming-initiatortype),
         // and the one of a module preload is "other", as in the browsers
-        var timing = ResourceTiming.Start(window, request, isPreload ? "other" : "script");
+        // The static imports of a module worker are reported by the global object that created the worker: the client of their
+        // fetch. Its event loop is the one of another thread.
+        var creator = policyClient is not null && window is WorkerGlobalScope { Agent.Owner: { } owner } && !ReferenceEquals(owner, window) ? owner : null;
+        var timing = ResourceTiming.Start(creator ?? window, request, isPreload ? "other" : "script");
 
         // The static imports of a module service worker are stored in its script resource map while it is installed, and
         // read from the map afterwards (https://w3c.github.io/ServiceWorker/#update-algorithm, the perform the fetch hook)
@@ -164,9 +167,17 @@ internal static class ModuleFetching
             request,
             response =>
             {
-                if (request.IsSentToLoader && window.CanRunScript)
+                if (request.IsSentToLoader && window.CanRunScript && timing is not null)
                 {
-                    timing?.Report(response);
+                    if (creator is not null)
+                    {
+                        var endTimestamp = eventLoop.TimeProvider.GetTimestamp();
+                        creator.QueueGlobalTask(() => timing.Report(response, endTimestamp));
+                    }
+                    else
+                    {
+                        timing.Report(response);
+                    }
                 }
 
                 onComplete(CreateModule(response.ToDocumentResource(), url, type));

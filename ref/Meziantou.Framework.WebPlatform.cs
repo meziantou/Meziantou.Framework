@@ -12779,7 +12779,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public double FirstRenderTime { get => throw null; }
         public string Identifier { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.DomRectReadOnly IntersectionRect { get => throw null; }
-        public Meziantou.Framework.WebPlatform.Dom.HtmlElement? LastPaintedElement { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.Element? LastPaintedElement { get => throw null; }
         public double PaintTime { get => throw null; }
         public double? PresentationTime { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.HtmlElement? RootElement { get => throw null; }

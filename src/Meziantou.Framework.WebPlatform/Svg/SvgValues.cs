@@ -356,6 +356,9 @@ public sealed class SvgLength
         _isSubstitution = true;
     }
 
+    /// <summary>Whether the number of the length is negative, without reading the attribute.</summary>
+    internal bool IsNegative => !_isSubstitution && _value < 0;
+
     internal void AssignFrom(SvgLength source)
     {
         SetRaw(source._value, source._unitType, source._unknownUnit);

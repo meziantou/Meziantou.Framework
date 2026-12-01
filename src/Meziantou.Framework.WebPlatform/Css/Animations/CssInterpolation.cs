@@ -122,7 +122,7 @@ internal static class CssInterpolation
             CssInterpolationKind.DynamicRangeLimit => PrepareDynamicRangeLimit(from, to),
             CssInterpolationKind.TransformList => CssTransformInterpolation.Prepare(context, from, to),
             CssInterpolationKind.Translate or CssInterpolationKind.Rotate or CssInterpolationKind.Scale => CssIndividualTransformInterpolation.Prepare(kind, from, to),
-            CssInterpolationKind.Image => progress => progress < 0.5 ? from : to,
+
             CssInterpolationKind.FontPalette => CssFontPaletteInterpolation.Prepare(from, to),
             CssInterpolationKind.ShadowList => CssShadowInterpolation.Prepare(context, property, from, to),
             CssInterpolationKind.FilterList => CssFilterInterpolation.Prepare(context, property, from, to),
@@ -207,7 +207,7 @@ internal static class CssInterpolation
             CssInterpolationKind.DynamicRangeLimit => null,
             CssInterpolationKind.TransformList => operation == CssCombineOperation.Add ? CssTransformInterpolation.Add(underlying, value) : CssTransformInterpolation.Accumulate(context, underlying, value),
             CssInterpolationKind.Translate or CssInterpolationKind.Rotate or CssInterpolationKind.Scale => CssIndividualTransformInterpolation.Combine(kind, underlying, value, operation, 1),
-            CssInterpolationKind.Image or CssInterpolationKind.FontPalette => null,
+            CssInterpolationKind.FontPalette => null,
             CssInterpolationKind.ShadowList => CssShadowInterpolation.Combine(context, property, underlying, value, operation),
             CssInterpolationKind.FilterList => CssFilterInterpolation.Combine(context, property, underlying, value, operation),
             CssInterpolationKind.BasicShape when IsPath(underlying) && IsPath(value) => CssPathInterpolation.Combine(underlying, value),
@@ -399,7 +399,7 @@ internal static class CssInterpolation
             radii++;
         }
 
-        return radii < (isCircle ? 1 : 2);
+        return radii == 0;
     }
 
     private static bool ContainsCurrentColor(string value) => value.Contains("currentcolor", StringComparison.OrdinalIgnoreCase);

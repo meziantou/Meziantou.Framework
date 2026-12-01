@@ -210,10 +210,7 @@
     "reftest": "PASS"
   },
   "css/css-viewport/zoom/iframe-zoom-intersection-observer.html": {
-    "total": 3,
-    "failures": {
-      "IntersectionObserver entries in an iframe at zoom 0.5": "FAIL"
-    }
+    "total": 3
   },
   "css/css-viewport/zoom/iframe-zoom-nested.html": {
     "reftest": "PASS"

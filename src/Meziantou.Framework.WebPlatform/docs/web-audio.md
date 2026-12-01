@@ -103,7 +103,8 @@ a task of the event loop.
 - **Starting**: a context is allowed to start (there is no autoplay policy for the audio contexts): it is `suspended` when
   constructed, then a task sets its state to `running`. `suspend()`, `resume()` and `close()` change the state from tasks,
   which resolve their promise before `statechange` is fired. When its document is destroyed (e.g. its iframe is removed),
-  the context is closed at once, without event.
+  the context is closed at once, without event. Closing a context rejects the pending `setSinkId()` promises with an
+  `InvalidStateError`, and `setSinkId()` rejects with it on a closed context whatever the sink is.
 - **Time**: `currentTime` advances while the context is running, by render quanta. A task renders at most 0.5 s of audio:
   when the event loop was blocked longer (e.g. a long script), the rest of the time is skipped and counted as an underrun.
   `getOutputTimestamp()` returns the time of the last rendered frame and the time of the performance timeline at which it
@@ -127,7 +128,8 @@ a task of the event loop.
 - The audio of `MediaElementAudioSourceNode`: the media backend does not decode the audio of the resources, so the node
   outputs silence. The `MediaStream` nodes (`MediaStreamAudioSourceNode`, `MediaStreamTrackAudioSourceNode`,
   `MediaStreamAudioDestinationNode`) are implemented: a source reads the frames of its track that follow the ones of the
-  previous render quantum, resampled linearly when the sample rate of the track is not the one of the context.
+  previous render quantum, resampled linearly when the sample rate of the track is not the one of the context; the frames produced
+  while the context is suspended are not buffered.
 - The `interrupted` state (e.g. a context whose document is hidden when `media-playback-while-not-visible` is disallowed).
 
 The results of the web-platform-tests are in [the WPT coverage of webaudio](../../../docs/WebPlatform/10-WptCoverage/webaudio.md).

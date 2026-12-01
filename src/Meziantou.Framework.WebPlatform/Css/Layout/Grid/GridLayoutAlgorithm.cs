@@ -1344,6 +1344,25 @@ internal sealed partial class GridLayoutAlgorithm
 
         if (!_isLanes && _items.Count > 0)
         {
+            state.ItemRows = GetItemRows();
+        }
+        else if (_isLanes && _lanesPlaced && _items.Count > 0)
+        {
+            var areas = new Dictionary<ContainerBox, GridLanesItemArea>(_items.Count);
+            foreach (var item in _items)
+            {
+                areas[item.Box] = new GridLanesItemArea(item.GetStart(_laneAxis), item.GetEnd(_laneAxis), item.LanesBoxStart, item.LanesBoxEnd);
+            }
+
+            state.LanesItemAreas = areas;
+            if (_laneAxis == GridAxis.Rows)
+            {
+                state.LanesItemRows = GetItemRows();
+            }
+        }
+
+        Dictionary<ContainerBox, GridItemRows> GetItemRows()
+        {
             var itemRows = new Dictionary<ContainerBox, GridItemRows>(_items.Count);
             foreach (var item in _items)
             {
@@ -1357,17 +1376,7 @@ internal sealed partial class GridLayoutAlgorithm
                 itemRows[item.Box] = new GridItemRows(item.RowStart, item.RowEnd, item.StretchesRows, item.ColumnStart, hasFixedRows);
             }
 
-            state.ItemRows = itemRows;
-        }
-        else if (_isLanes && _lanesPlaced && _items.Count > 0)
-        {
-            var areas = new Dictionary<ContainerBox, GridLanesItemArea>(_items.Count);
-            foreach (var item in _items)
-            {
-                areas[item.Box] = new GridLanesItemArea(item.GetStart(_laneAxis), item.GetEnd(_laneAxis), item.LanesBoxStart, item.LanesBoxEnd);
-            }
-
-            state.LanesItemAreas = areas;
+            return itemRows;
         }
 
         _box.LayoutState = state;

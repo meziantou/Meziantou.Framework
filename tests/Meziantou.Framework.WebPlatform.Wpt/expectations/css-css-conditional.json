@@ -1446,10 +1446,7 @@
     "total": 17
   },
   "css/css-conditional/match-container.tentative.html": {
-    "total": 29,
-    "failures": {
-      "Element.matchContainer throws SyntaxError for unparsable queries.": "FAIL"
-    }
+    "total": 29
   },
   "css/css-conditional/supports-basic.html": {
     "total": 1

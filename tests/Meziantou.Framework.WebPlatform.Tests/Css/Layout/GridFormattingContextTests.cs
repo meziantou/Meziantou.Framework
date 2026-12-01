@@ -549,4 +549,15 @@ public sealed class GridFormattingContextTests : IDisposable
         grid.Style.SetProperty("width", "100px");
         Assert.Equal(Rect(0, 20, 100, 0), GetRect(document, "container"));
     }
+
+    // The space is distributed to the tracks that are not affected before it exceeds the limits of the affected tracks
+    // (https://drafts.csswg.org/css-grid-2/#distribute-extra-space)
+    [Theory]
+    [InlineData("minmax(min-content, 20px) 100px", "20px 100px")]
+    [InlineData("min-content minmax(20px, min-content)", "10px 110px")]
+    public void SpanningItem_SpaceIsDistributedToTheNonAffectedTracks(string columns, string expected)
+    {
+        var document = Parse($"<div id=g style='display: grid; width: 500px; grid-template-columns: {columns}'><div style='grid-column: 1 / span 2; width: 120px'></div><div style='width: 10px'></div></div>");
+        Assert.Equal(expected, GetComputed(document, "g", "grid-template-columns"));
+    }
 }

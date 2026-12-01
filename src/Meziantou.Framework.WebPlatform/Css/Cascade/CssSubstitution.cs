@@ -481,7 +481,8 @@ internal static class CssSubstitution
             }
         }
 
-        return CssSerializer.SerializeIdentifier(value.ToString());
+        // An empty identifier is invalid at computed-value time
+        return value.Length == 0 ? null : CssSerializer.SerializeIdentifier(value.ToString());
     }
 
     /// <summary>
@@ -772,6 +773,9 @@ internal static class CssSubstitution
                 break;
             case "env":
                 result = ReplaceEnv(arguments, index, comma, context.Style);
+
+                // https://drafts.csswg.org/css-values-5/#component-function-commas: a fallback that is a {} block is its content
+                fallback = fallback is null ? null : ValueMatcher.UnwrapBlockArgument(fallback);
                 break;
             default:
                 result = ReplaceInherit(arguments, index, comma, context, out tainted);

@@ -1260,11 +1260,7 @@
     "total": 1
   },
   "css/css-masking/hit-test/clip-path-element-pointer-events-bounding-box-text.html": {
-    "total": 2,
-    "failures": {
-      "pointer-events: bounding-box on <text> in <clipPath>": "FAIL",
-      "pointer-events: bounding-box on <tspan> in <clipPath>": "FAIL"
-    }
+    "total": 2
   },
   "css/css-masking/hit-test/clip-path-element-pointer-events-bounding-box.html": {
     "total": 1
@@ -1714,13 +1710,7 @@
     "total": 44
   },
   "css/css-masking/parsing/clip-path-valid.html": {
-    "total": 58,
-    "failures": {
-      "e.style['clip-path'] = \"ellipse(3% at 100% 0%)\" should set the property value": "FAIL",
-      "e.style['clip-path'] = \"ellipse(3%)\" should set the property value": "FAIL",
-      "e.style['clip-path'] = \"ellipse(closest-side)\" should set the property value": "FAIL",
-      "e.style['clip-path'] = \"ellipse(farthest-side at 100% 0%)\" should set the property value": "FAIL"
-    }
+    "total": 58
   },
   "css/css-masking/parsing/clip-rule-computed.html": {
     "total": 2

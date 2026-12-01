@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 161 | 168 | 0 | 96% |
+| [Stable](#stable-tests) | 162 | 168 | 0 | 96% |
 | [Tentative](#tentative-tests) | 4 | 13 | 0 | 31% |
 | [Reftests](#reftests) | 321 | 336 | 0 | 96% |
 | [Crash tests](#crash-tests) | 35 | 35 | 0 | 100% |
-| **All** | **521** | **552** | **0** | **94%** |
+| **All** | **522** | **552** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 20
 - **OUT OF SCOPE**: 1
@@ -195,7 +194,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`view-transition-waituntil-finished-promise.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-waituntil-finished-promise.html) | Pass | 3 / 3 |  |  |
 | [`web-animation-pseudo-incorrect-name.html`](https://wpt.fyi/results/css/css-view-transitions/web-animation-pseudo-incorrect-name.html) | Pass | 1 / 1 |  |  |
 | [`window-resize-aborts-transition-before-ready.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition-before-ready.html) | Pass | 1 / 1 |  |  |
-| [`window-resize-aborts-transition.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition.html) | Timeout | 0 / 1 | BUG | the popup is resized by `resizeTo()` (its `innerWidth` is 150 after `resizeTo(150, 150)`), but the `resize` event that the test waits for is not fired at its window while its view transition is animating, so the test times out before checking that the transition is skipped (the `-before-ready` variant, which resizes before the transition is ready, passes) |
+| [`window-resize-aborts-transition.html`](https://wpt.fyi/results/css/css-view-transitions/window-resize-aborts-transition.html) | Pass | 1 / 1 |  |  |
 
 ## Tentative tests
 

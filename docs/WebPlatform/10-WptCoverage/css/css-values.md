@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 261 | 275 | 0 | 95% |
+| [Stable](#stable-tests) | 262 | 275 | 0 | 95% |
 | [Tentative](#tentative-tests) | 21 | 22 | 0 | 95% |
 | [Reftests](#reftests) | 227 | 230 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **531** | **549** | **0** | **97%** |
+| **All** | **532** | **549** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 13
 - **NOT IMPLEMENTED**: 3
 - **REQUIRES**: 1
@@ -158,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ident-function-computed.html`](https://wpt.fyi/results/css/css-values/ident-function-computed.html) | Pass | 15 / 15 |  |  |
 | [`ident-function-parsing.html`](https://wpt.fyi/results/css/css-values/ident-function-parsing.html) | Pass | 23 / 23 |  |  |
 | [`ident-function-shorthand.html`](https://wpt.fyi/results/css/css-values/ident-function-shorthand.html) | Pass | 13 / 13 |  |  |
-| [`ident-function-substitution.html`](https://wpt.fyi/results/css/css-values/ident-function-substitution.html) | Fail | 13 / 14 | BUG | 1 of 14 subtests: `ident("")` substitutes an empty value instead of the guaranteed-invalid value (so `var(--empty, PASS)` is empty instead of its fallback): a result that cannot be represented as an ident returns the guaranteed-invalid value since https://github.com/w3c/csswg-drafts/commit/923794988c1e691633a4528f4ce28f2d2b2f305b (https://github.com/w3c/csswg-drafts/issues/14399); `CssSubstitution.ReplaceIdent` serializes the empty identifier |
+| [`ident-function-substitution.html`](https://wpt.fyi/results/css/css-values/ident-function-substitution.html) | Pass | 14 / 14 |  |  |
 | [`ident-function-taint-animation.html`](https://wpt.fyi/results/css/css-values/ident-function-taint-animation.html) | Fail | 2 / 3 | NOT IMPLEMENTED | 1 of 3 subtests: the animation taint of custom properties (https://drafts.csswg.org/css-variables-1/#animation-tainted): `var()` of a custom property derived from an animated one (here an inherited `--source` animated on the parent, through `ident()`) in a property that is not animatable (`animation-name`) is substituted (`foo`) instead of being the guaranteed-invalid value that makes it use its fallback (`none`); fails in Edge too |
 | [`if-conditionals.html`](https://wpt.fyi/results/css/css-values/if-conditionals.html) | Pass | 203 / 203 |  |  |
 | [`if-cycle.html`](https://wpt.fyi/results/css/css-values/if-cycle.html) | Pass | 46 / 46 |  |  |

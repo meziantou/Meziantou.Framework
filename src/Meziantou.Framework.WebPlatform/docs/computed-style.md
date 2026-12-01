@@ -478,7 +478,7 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   `<attr-name> <attr-type>?`, such as an unknown `type()` syntax or `attr(data-foo &, 30)`, uses the fallback, and is
   invalid without fallback; in a `::part()` rule, the attributes are the ones of the shadow
   host that the rule matches), `inherit()` and `ident()` (the concatenation of its strings, idents and
-  integers, e.g. `ident("--item" calc(2 * 3))` is `--item6`) are substituted, and so are the custom functions (see
+  integers, e.g. `ident("--item" calc(2 * 3))` is `--item6`; an empty result is invalid at computed-value time) are substituted, and so are the custom functions (see
   [Custom functions](#custom-functions)). `if()` substitutes the value of its first branch whose condition is true
   (`style()` queries the custom properties of the element itself, or the local variables of the custom function that
   contains it, `media()` and `supports()`, whose declarations accept the [quirky lengths](https://drafts.csswg.org/css-values-4/#deprecated-quirky-length)
@@ -534,7 +534,8 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   browsers).
 - Colors are computed (named colors, system colors in light and dark color schemes or of the palette of the
   [forced colors mode](#forced-colors-mode); outside of the forced colors mode, `AccentColor` is the `accent-color` of the
-  element and `AccentColorText` the contrast color of it, when it is not `auto`: https://drafts.csswg.org/css-ui-4/#widget-accent,
+  element and `AccentColorText` the contrast color of it, when it is not `auto`: https://drafts.csswg.org/css-ui-4/#widget-accent
+  (`AccentColorText` is the system color when the accent color is the default one, inherited or not),
   `accent-color: AccentColor` is the accent color of the parent and the `currentcolor` of `accent-color` in the `color` of
   the same element is the color of the parent, also for the colors of a canvas; `light-dark()`, `color-mix()` in the
   sRGB, linear sRGB, XYZ, Lab, LCH, Oklab and Oklch color spaces, `contrast-color()`, which is white or black, whichever has
@@ -628,7 +629,8 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   omitted when they are `0px` and a corner is not round), `border-shape` (the default reference boxes are omitted:
   `half-border-box` for a single shape, `border-box` for the outer shape and `padding-box` for the inner one; two
   identical shapes are one shape; the radii of `circle()` and `ellipse()` can be `closest-corner` and `farthest-corner`
-  in all the properties that take a basic shape: for one radius of an ellipse, the distance to the corner, as in Blink), the side shorthands of `border-radius` (`border-top-radius`,
+  in all the properties that take a basic shape: for one radius of an ellipse, the distance to the corner, as in Blink; a
+  single radius of `ellipse()` is both radii, as in the `<radial-size>` grammar, which the browsers do not implement yet), the side shorthands of `border-radius` (`border-top-radius`,
   `border-block-start-radius`..., in their shortest form), `outline-width` (it does not
   depend on `outline-style`; the computed `outline` has its three components), `outline-color` (`auto` computes to
   `currentcolor` unless `outline-style` is `auto`), `caret-color` (the used value of `auto` is `currentcolor`), the
@@ -909,7 +911,8 @@ declares private properties: custom properties that only the rule that declares 
   `@private` rules of a scope (in it or in its conditional rules and cascade layers, whatever their conditions) make the
   names they declare private in the scope and in its nested rules: the declarations of the scope that assign these names
   and the `var()` references to them use the private property. A nested scope that declares the same name eclipses the
-  outer one. The initial values of a `@private` rule only see the private properties of their own scope.
+  outer one. The initial values of a `@private` rule see the private properties of their own scope and of the scopes that
+  enclose it ([csswg-drafts#14790](https://github.com/w3c/csswg-drafts/issues/14790)).
 - **Cascade**: a `@private` rule applies its declarations like nested declarations, at its position, in its conditional
   rules and cascade layers. The value of a private property is resolved on the element that declares it and inherits to
   its descendants, but only the rules of its scope can reference it: the other rules, the custom functions and the
@@ -1148,7 +1151,7 @@ inclusive ancestor of the originating element for a pseudo-element) whose `conta
 `Element.matchContainer()` (tentative, proposed in [csswg-drafts#13551](https://github.com/w3c/csswg-drafts/pull/13551))
 returns a `ContainerQueryList` that evaluates a comma-separated list of `<container-condition>`s for the element, like a
 `@container` rule: `matches` is true when the element is connected and one of the conditions is true, and `query` is the
-serialization of the conditions (the empty string when one of them is invalid). A `change` event is fired at the list when
+serialization of the conditions (an invalid list throws a `SyntaxError`). A `change` event is fired at the list when
 the result changes, when the event loop updates the rendering (after the `change` events of the media query lists), unless
 the document of the element is not fully active. A list with event listeners is kept alive as long as its element.
 

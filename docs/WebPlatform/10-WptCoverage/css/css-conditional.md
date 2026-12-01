@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of css/css-conditional, and 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 229 | 233 | 0 | 98% |
-| [Tentative](#tentative-tests) | 5 | 6 | 0 | 83% |
+| [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 172 | 173 | 0 | 99% |
 | [Crash tests](#crash-tests) | 64 | 64 | 0 | 100% |
-| **All** | **470** | **476** | **0** | **99%** |
+| **All** | **471** | **476** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **NOT IMPLEMENTED**: 5
+- **NOT IMPLEMENTED**: 4
 
 ## Stable tests
 
@@ -269,7 +269,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`container-queries/style-query-guaranteed-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-guaranteed-invalid.tentative.html) | Pass | 1 / 1 |  |  |
 | [`container-queries/style-query-registered-custom-invalid.tentative.html`](https://wpt.fyi/results/css/css-conditional/container-queries/style-query-registered-custom-invalid.tentative.html) | Pass | 1 / 1 |  |  |
 | [`match-container-change-event.tentative.html`](https://wpt.fyi/results/css/css-conditional/match-container-change-event.tentative.html) | Pass | 17 / 17 |  |  |
-| [`match-container.tentative.html`](https://wpt.fyi/results/css/css-conditional/match-container.tentative.html) | Fail | 28 / 29 | NOT IMPLEMENTED | `matchContainer()` throwing a `SyntaxError` for an unparsable query (changed upstream): it returns a `ContainerQueryList` that does not match, with an empty `query` |
+| [`match-container.tentative.html`](https://wpt.fyi/results/css/css-conditional/match-container.tentative.html) | Pass | 29 / 29 |  |  |
 
 ## Reftests
 

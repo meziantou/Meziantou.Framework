@@ -405,10 +405,25 @@ internal sealed partial class Painter
     private static bool HasBlendingDescendant(Element element)
     {
         var engine = element.NodeDocument.GetStyleEngine();
-        foreach (var descendant in element.Descendants())
+        Node? node = element.FirstChild;
+        while (node is not null)
         {
-            if (descendant is Element child && engine.GetStyle(child).GetComputedValue("mix-blend-mode") is not ("normal" or ""))
+            if (node is Element child && engine.GetStyle(child).GetComputedValue("mix-blend-mode") is not ("normal" or ""))
                 return true;
+
+            // A nested foreignObject element isolates its own content
+            if (node is not SvgForeignObjectElement && node.FirstChild is { } firstChild)
+            {
+                node = firstChild;
+                continue;
+            }
+
+            while (node is not null && !ReferenceEquals(node, element) && node.NextSibling is null)
+            {
+                node = node.ParentNode;
+            }
+
+            node = node is null || ReferenceEquals(node, element) ? null : node.NextSibling;
         }
 
         return false;

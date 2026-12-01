@@ -32,6 +32,11 @@ public partial class KeyframeEffect : AnimationEffect
     private Element? _target;
     private string? _pseudoElement;
     private List<ProcessedKeyframe> _keyframes = [];
+
+    // Whether the keyframes are the ones of a @keyframes rule, and whether the effect was dissociated from its CSS animation: it
+    // then only exposes the keyframes of the rule, also when it is associated with the animation again
+    private bool _hasCssKeyframes;
+    private bool _isDetachedFromCssAnimation;
     private Document? _registeredDocument;
     private Element? _registeredTarget;
     private string? _registeredPseudoElement;
@@ -88,6 +93,7 @@ public partial class KeyframeEffect : AnimationEffect
         Easing = source.Easing;
         EasingFunction = source.EasingFunction;
         _keyframes = [.. source._keyframes];
+        _hasCssKeyframes = source._hasCssKeyframes;
     }
 
     /// <summary>Gets or sets the element targeted by the effect (https://drafts.csswg.org/web-animations-1/#dom-keyframeeffect-target).</summary>
@@ -314,26 +320,30 @@ public partial class KeyframeEffect : AnimationEffect
     private protected virtual IReadOnlyList<ComputedKeyframe> GetKeyframesCore()
     {
         ResolveTimelineOffsets();
-        var keyframes = GetKeyframesWithImplicitTimelineKeyframes();
+        var style = GetCssKeyframesStyle();
+        var keyframes = style is null ? _keyframes : GetKeyframesWithImplicitTimelineKeyframes();
         var result = new List<ComputedKeyframe>(keyframes.Count);
-        Css.Cascade.ComputedStyle? style = null;
         foreach (var keyframe in keyframes)
         {
-            var properties = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var (name, value) in keyframe.Properties)
+            Dictionary<string, string> properties;
+            if (style is not null)
             {
-                properties[name] = value;
+                // The keyframes of a CSS animation are reported as the computed values of the target, like browsers: the implicit
+                // values are the values of the target (https://drafts.csswg.org/css-animations-2/#keyframes), the custom properties
+                // are substituted, and the logical properties are the physical properties they map to
+                properties = style.ComputeKeyframe(keyframe);
             }
-
-            // The implicit values of a CSS animation are reported as the computed values of the target, like browsers
-            // (https://drafts.csswg.org/css-animations-2/#keyframes)
-            foreach (var (name, value) in keyframe.Longhands)
+            else
             {
-                if (value.Value != Css.Animations.CssKeyframesResolver.NeutralValue || properties.ContainsKey(name) || _target is null || CssPropertyRegistry.IsCustomProperty(name))
+                // The implicit keyframes are the ones of the CSS animation, not of the rule
+                if (_hasCssKeyframes && keyframe.IsImplicit)
                     continue;
 
-                style ??= _target.NodeDocument.GetStyleEngine().GetStyle(_target, PseudoElementName);
-                properties[name] = style.GetUnanimatedComputedValue(name);
+                properties = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (name, value) in keyframe.Properties)
+                {
+                    properties[name] = value;
+                }
             }
 
             result.Add(new ComputedKeyframe
@@ -351,6 +361,22 @@ public partial class KeyframeEffect : AnimationEffect
         return result;
     }
 
+    /// <summary>
+    /// Returns the style of the target of the effect of a CSS animation, or null when the keyframes are not computed: the effect is
+    /// not associated with a CSS animation (its style must not be computed: it would be a style change event), or the target has no
+    /// computed style.
+    /// </summary>
+    private Css.Cascade.ComputedStyle? GetCssKeyframesStyle()
+    {
+        if (!_hasCssKeyframes || _isDetachedFromCssAnimation || Animation is not CssAnimation || _target is null)
+            return null;
+
+        if (Css.Layout.BoxGeneration.Get(_target).IsDisplayNone)
+            return null;
+
+        return _target.NodeDocument.GetStyleEngine().GetStyle(_target, PseudoElementName);
+    }
+
     /// <summary>Replaces the keyframes of the effect (https://drafts.csswg.org/web-animations-1/#dom-keyframeeffect-setkeyframes).</summary>
     /// <exception cref="TypeErrorException">The keyframes are invalid.</exception>
     /// <seealso href="https://drafts.csswg.org/web-animations-1/#dom-keyframeeffect-setkeyframes"/>
@@ -358,11 +384,19 @@ public partial class KeyframeEffect : AnimationEffect
     public void SetKeyframes(IEnumerable<Keyframe>? keyframes)
     {
         _keyframes = KeyframeProcessing.Process(keyframes);
+        _hasCssKeyframes = false;
         Animation?.OnKeyframesSetByScript();
         Animation?.OnEffectChanged();
     }
 
-    /// <summary>Replaces the keyframes without notifying the animation (CSS animations).</summary>
+    /// <summary>Replaces the keyframes with the ones of the @keyframes rule of a CSS animation, without notifying the animation.</summary>
+    internal void SetCssKeyframes(List<ProcessedKeyframe> keyframes)
+    {
+        _hasCssKeyframes = true;
+        SetProcessedKeyframes(keyframes);
+    }
+
+    /// <summary>Replaces the keyframes without notifying the animation (CSS transitions).</summary>
     internal void SetProcessedKeyframes(List<ProcessedKeyframe> keyframes)
     {
         _keyframes = keyframes;
@@ -392,7 +426,11 @@ public partial class KeyframeEffect : AnimationEffect
 
     private protected override Window? GetRealmWindow() => base.GetRealmWindow() ?? _target?.NodeDocument.RelevantWindow;
 
-    internal override void OnAnimationChanged(Animation? previous) => UpdateRegistration();
+    internal override void OnAnimationChanged(Animation? previous)
+    {
+        _isDetachedFromCssAnimation |= previous is CssAnimation;
+        UpdateRegistration();
+    }
 
     private void OnTargetChanged()
     {

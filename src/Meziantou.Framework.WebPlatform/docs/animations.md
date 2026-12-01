@@ -62,7 +62,9 @@ var all = document.GetAnimations(); // the animations of the document, in compos
   for a zero y translation, `scale(1.5)` for equal scales).
 - `KeyframeEffect`: the timing (`GetTiming()`, `GetComputedTiming()`, `UpdateTiming()`: delays, fill modes, iterations,
   directions, easing functions), the keyframes (`GetKeyframes()`, `SetKeyframes()`: offsets, per-keyframe easing and
-  composite operations, shorthands expanded to their longhands, logical properties resolved), the target element or
+  composite operations, shorthands expanded to their longhands, logical properties resolved; the keyframes of a CSS animation
+  have computed values, without the custom properties, and the initial and final keyframes that the rule omits; they are the ones
+  of the rule once the effect is removed from its animation or moved to another one), the target element or
   pseudo-element (`::before`, `::after`, `::marker`, the `::view-transition-*()` pseudo-elements of an active
   [view transition](view-transitions.md)), `Composite` and `IterationComposite`.
 - `DocumentTimeline` (with an origin time). The timeline is inactive in a document without browsing context.
@@ -269,5 +271,7 @@ Console.WriteLine(context.Window.GetComputedStyle(rect).GetPropertyValue("width"
   [layout.md](layout.md)).
 - The group and sequence effects of Web Animations 2 (`GroupEffect`, `SequenceEffect`, the effect tree members) and
   the `playbackRate` member of the timing.
+- The cross-fade of the images: `background-image`, `list-style-image`... are discrete, so they only transition with
+  `transition-behavior: allow-discrete`, as in Gecko and WebKit.
 - The values that depend on layout are not interpolated (e.g. a percentage of a translation that needs the matrix
   fallback when the size of the reference box is not known: the interpolation is discrete).

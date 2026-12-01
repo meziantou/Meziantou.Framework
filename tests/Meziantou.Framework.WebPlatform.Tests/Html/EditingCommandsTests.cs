@@ -107,6 +107,7 @@ public sealed class EditingCommandsTests : IDisposable
     [InlineData("<p>[foo]</p>", "formatBlock", "<h1>", "<h1>foo</h1>")]
     [InlineData("foo[]bar", "formatBlock", "blockquote", "<blockquote>foobar</blockquote>")]
     [InlineData("<xmp>[foo]</xmp>", "formatBlock", "<p>", "<p><xmp>foo</xmp></p>")]
+    [InlineData("<hgroup><h1>[foo]</h1><h2>bar</h2></hgroup>", "formatBlock", "<blockquote>", "<hgroup><blockquote>foo</blockquote><h2>bar</h2></hgroup>")]
     [InlineData("<div style=color:blue>[foo]</div>", "formatBlock", "<p>", "<p style=\"color:blue\">foo</p>")]
     [InlineData("[foo]<blockquote>bar</blockquote>", "formatBlock", "<blockquote>", "<blockquote>foo</blockquote><blockquote>bar</blockquote>")]
     [InlineData("<p>[foo]</p><p>bar</p>", "indent", "", "<blockquote><p>foo</p></blockquote><p>bar</p>")]

@@ -342,6 +342,7 @@ internal sealed partial class GridLayoutAlgorithm
         }
 
         var affected = new List<GridTrack>();
+        List<GridTrack>? nonAffected = null;
         var any = false;
         foreach (var item in items)
         {
@@ -403,9 +404,32 @@ internal sealed partial class GridLayoutAlgorithm
                 // "Distribute space up to limits"
                 space = DistributeEqually(affected, space, track => GetAffectedSize(track, growthLimits), track => GetLimit(track, growthLimits));
 
-                // "Distribute space to non-affected tracks": not applied, as in the browsers (the space would be absorbed by the
-                // tracks that are not affected, whose growth limits are still infinite when the base sizes are distributed: WPT
-                // css/css-grid/parsing/grid-content-sized-columns-resolution.html)
+                // "Distribute space to non-affected tracks: If extra space remains at this point, and the item spans both affected
+                // tracks and non-affected tracks, distribute space as for the previous step, but into non-affected tracks instead."
+                // (https://github.com/w3c/csswg-drafts/issues/3648: a track does not exceed its limit when another track can grow)
+                if (!growthLimits && space > Epsilon && affected.Count < end - start)
+                {
+                    nonAffected ??= [];
+                    nonAffected.Clear();
+                    for (var i = start; i < end; i++)
+                    {
+                        if (!affected.Contains(tracks[i]))
+                        {
+                            tracks[i].ItemIncurredIncrease = 0;
+                            nonAffected.Add(tracks[i]);
+                        }
+                    }
+
+                    space = DistributeEqually(nonAffected, space, track => GetAffectedSize(track, growthLimits), track => GetLimit(track, growthLimits));
+                    foreach (var track in nonAffected)
+                    {
+                        if (track.ItemIncurredIncrease > 0)
+                        {
+                            track.PlannedIncrease = double.IsNaN(track.PlannedIncrease) ? track.ItemIncurredIncrease : Math.Max(track.PlannedIncrease, track.ItemIncurredIncrease);
+                        }
+                    }
+                }
+
                 // "Distribute space beyond limits"
                 if (space > Epsilon)
                 {

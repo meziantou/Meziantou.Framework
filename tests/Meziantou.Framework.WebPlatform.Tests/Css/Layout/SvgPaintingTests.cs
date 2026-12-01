@@ -731,4 +731,15 @@ public sealed class SvgPaintingTests : IDisposable
         var image = new PaintImage("data:image/svg+xml,", 40, 20, bytes, "image/svg+xml");
         Assert.DoesNotContain("transform matrix", SvgImage.Get(image, host)!.GetDisplayList(new PhysicalSize(40, 20))?.Dump() ?? "", StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("contain: paint")]
+    [InlineData("position: sticky")]
+    [InlineData("position: relative; z-index: 0")]
+    public void StackingContext_IsAnIsolatedGroupForTheBlendModesOfItsShapes(string style)
+    {
+        var document = Parse($"<div style='width: 100px; height: 100px; background: rgb(0, 128, 0)'><svg width=100 height=100 style='display: block; {style}'><rect width=100 height=100 style='mix-blend-mode: difference' /></svg></div>");
+        var layers = Items(document).OfType<SaveLayerItem>().ToList();
+        Assert.Equal([BlendMode.Normal, BlendMode.Difference], layers.Select(layer => layer.BlendMode));
+    }
 }

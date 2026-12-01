@@ -395,4 +395,49 @@ public sealed class SvgAnimationTests : IDisposable
         Advance(100);
         Assert.Equal(10, rect.Width.AnimVal.Value);
     }
+
+    [Theory]
+    [InlineData("accesskey(a)")]
+    [InlineData("accessKey(a)")]
+    public void Begin_AccessKeyIsNotTheNameOfAnEvent(string value)
+    {
+        var document = Load($"<rect id=target width=10 height=10><animate id=a attributeName=width to=110 begin='{value}' dur=4s fill=freeze /></rect>");
+        var rect = (SvgRectElement)document.GetElementById("target")!;
+        rect.DispatchEvent(new Event(value));
+        Advance(2000);
+        Assert.Equal(10, rect.Width.AnimVal.Value);
+    }
+
+    [Fact]
+    public void Begin_TheOverflowOfASyncbaseIsFinite()
+    {
+        const string Max = "300000000000000000000000000000000000000s";
+        var (document, _) = LoadPaused($"""
+            <animate id=a attributeName=visibility begin={Max} dur=1s />
+            <animate id=b attributeName=visibility begin=a.begin+{Max} dur=1s />
+            <animate id=c attributeName=visibility begin=0s dur={Max} repeatCount=2 />
+            <animate id=d attributeName=visibility begin=c.end dur=1s />
+            """);
+        var a = (SvgAnimationElement)document.GetElementById("a")!;
+        var b = (SvgAnimationElement)document.GetElementById("b")!;
+        var d = (SvgAnimationElement)document.GetElementById("d")!;
+        Assert.True(double.IsFinite(b.GetStartTime()));
+        Assert.True(b.GetStartTime() >= a.GetStartTime());
+        Assert.True(double.IsFinite(d.GetStartTime()));
+        Assert.True(d.GetStartTime() > 0);
+    }
+
+    [Fact]
+    public void SeekBackwards_ClearsTheTimesOfTheScripts()
+    {
+        var (document, svg) = LoadPaused("<rect width=10 height=10><animate id=a attributeName=width to=110 begin=indefinite dur=1s /></rect>");
+        var animation = (SvgAnimationElement)document.GetElementById("a")!;
+        svg.SetCurrentTime(1);
+        animation.BeginElement();
+        svg.SetCurrentTime(2);
+        animation.BeginElement();
+        svg.SetCurrentTime(3);
+        svg.SetCurrentTime(0);
+        Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => _ = animation.GetStartTime()).Name);
+    }
 }

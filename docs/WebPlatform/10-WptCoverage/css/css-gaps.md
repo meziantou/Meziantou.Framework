@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-gaps, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 75 | 75 | 0 | 100% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
-| [Reftests](#reftests) | 545 | 553 | 0 | 99% |
+| [Reftests](#reftests) | 546 | 553 | 0 | 99% |
 | [Crash tests](#crash-tests) | 21 | 21 | 0 | 100% |
-| **All** | **643** | **651** | **0** | **99%** |
+| **All** | **644** | **651** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 1
 - **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 2
 
@@ -545,7 +545,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid/grid-gap-decorations-078.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-078.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-gap-decorations-079.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-079.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-gap-decorations-080.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-080.html) | Pass | 1 / 1 |  |  |
-| [`grid/grid-gap-decorations-081.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-081.html) | Fail | 0 / 1 | BUG | `overlap-join` at a junction where no row rule paints (`row-rule-style: none`): the column segments are extended by half the row gap plus half the computed `row-rule-width` (`medium`, 3px), so they overlap by 3px at the center of the row gap (36 pixels of the semi-transparent rules); the test and its reference, changed upstream (https://drafts.csswg.org/css-gaps-1/#junction-segment-endpoint), expect the crossing rule width to count only when the crossing rule paints, so the segments meet at the center |
+| [`grid/grid-gap-decorations-081.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-081.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-gap-decorations-082.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-082.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-gap-decorations-090.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-090.html) | Pass | 1 / 1 |  |  |
 | [`grid/grid-gap-decorations-091.html`](https://wpt.fyi/results/css/css-gaps/grid/grid-gap-decorations-091.html) | Pass | 1 / 1 |  |  |

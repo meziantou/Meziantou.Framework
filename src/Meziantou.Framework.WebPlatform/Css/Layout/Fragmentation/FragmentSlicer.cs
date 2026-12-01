@@ -469,7 +469,9 @@ internal sealed class FragmentSlicer
                     // spans the next rows, which follows them)
                     // (an item without block size at a break that follows it in the content ends before the break, see
                     // ColumnBreaker.IsBeforeBreakAt)
-                    (int Index, double Offset) containerEnd = item.IsBoxDone && (item.PushShift > 0 || (item.CountsForTrack && item.End > group.TrackEnds[item.EndTrack] + 0.01)) ? (item.EndIndex, item.EndOffset)
+                    // (the items beside a monolithic item that overflows the fragmentainer end in the next one in a grid lanes container,
+                    // whose flow breaks after the overflow)
+                    (int Index, double Offset) containerEnd = item.IsBoxDone && (item.PushShift > 0 || (item.CountsForTrack && item.End > group.TrackEnds[item.EndTrack] + 0.01) || (item.CanGrow && item.CountsForTrack && group.Container.Box.Display.Inside == DisplayInside.GridLanes && group.Items.Exists(static other => other.IsMonolithic))) ? (item.EndIndex, item.EndOffset)
                         : childBottom - childTop <= 0.01 && _flow.GetEmptyOrdinal(child) is { } emptyOrdinal ? map.MapEmpty(childTop, emptyOrdinal)
                         : map.MapEnd(childBottom, childTop, growsWithTrack: item.Stretches);
                     childEnd = containerEnd;

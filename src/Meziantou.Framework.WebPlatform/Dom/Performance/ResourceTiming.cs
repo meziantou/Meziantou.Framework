@@ -211,7 +211,7 @@ internal sealed class ResourceTiming
         // https://fetch.spec.whatwg.org/#fetch-finale: the status and the content type of the response of a navigation (an
         // iframe, an object...) are only exposed to its container when no URL of the redirect chain is cross-origin
         var status = isOpaque ? 0 : internalResponse.Status;
-        if (_request.Mode == RequestMode.Navigate && !_request.UrlList.TrueForAll(url => url.SerializeOrigin() == _request.Origin))
+        if (_request.Mode == RequestMode.Navigate && !IsNavigationExposedToContainer(_request))
         {
             status = 0;
             bodyInfo = bodyInfo with { ContentType = "" };
@@ -224,6 +224,12 @@ internal sealed class ResourceTiming
         Mark(timingInfo, bodyInfo, status, contentEncoding, serverTiming);
     }
 
+    /// <summary>
+    /// Whether the status and the content type of the response of a navigation are exposed to its container: no URL of the redirect
+    /// chain is cross-origin (https://fetch.spec.whatwg.org/#fetch-finale).
+    /// </summary>
+    public static bool IsNavigationExposedToContainer(FetchRequest request) => request.UrlList.TrueForAll(url => url.SerializeOrigin() == request.Origin);
+
     private double ToRelativeTime(long timestamp) => timestamp == 0 ? 0 : Math.Max(0, _global.ToRelativeHighResolutionTime(timestamp));
 
     /// <summary>
@@ -231,12 +237,18 @@ internal sealed class ResourceTiming
     /// the document of the element (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#iframe-load-event-steps):
     /// the fallback timing info only has the time the element started the navigation and the current time.
     /// </summary>
-    public static void MarkFallback(GlobalScope global, string url, string initiatorType, long startTimestamp)
+    /// <param name="global">The global object of the document of the element.</param>
+    /// <param name="url">The URL of the navigation.</param>
+    /// <param name="initiatorType">The name of the element.</param>
+    /// <param name="startTimestamp">The time the element started the navigation.</param>
+    /// <param name="resource">The response whose status and content type are exposed, or null.</param>
+    public static void MarkFallback(GlobalScope global, string url, string initiatorType, long startTimestamp, DocumentResource? resource)
     {
+        var bodyInfo = resource is null ? default : new ResponseBodyInfo(0, 0, MinimizeSupportedMimeType(HeaderList.ExtractMimeType(resource.Headers)));
         var startTime = Math.Max(0, global.ToRelativeHighResolutionTime(startTimestamp));
         var timingInfo = new FetchTimingInfo { StartTime = startTime, PostRedirectStartTime = startTime, EndTime = Math.Max(startTime, global.GetCurrentHighResolutionTime()) };
 #pragma warning disable WEBPLATEXP0026 // The initiator URL of the entries is experimental for the consumers of the package only
-        var entry = new PerformanceResourceTiming(global, url, initiatorType, timingInfo, default, responseStatus: 0) { InitiatorUrl = global.EnvironmentDocument.Url };
+        var entry = new PerformanceResourceTiming(global, url, initiatorType, timingInfo, bodyInfo, resource?.StatusCode ?? 0) { InitiatorUrl = global.EnvironmentDocument.Url };
 #pragma warning restore WEBPLATEXP0026
         var performance = global.Performance;
         performance.QueueEntry(entry);

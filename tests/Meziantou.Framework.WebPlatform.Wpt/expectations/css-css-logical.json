@@ -6,10 +6,7 @@
     "total": 15
   },
   "css/css-logical/animation-003.tentative.html": {
-    "total": 1,
-    "failures": {
-      "Logical properties are represented as physical properties in keyframes": "FAIL"
-    }
+    "total": 1
   },
   "css/css-logical/animation-004.html": {
     "total": 16

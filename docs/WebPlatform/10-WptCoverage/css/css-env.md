@@ -9,23 +9,23 @@ description: "The results of the web-platform-tests of css/css-env, and why the 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 4 | 0 | 50% |
+| [Stable](#stable-tests) | 3 | 4 | 0 | 75% |
 | [Tentative](#tentative-tests) | 7 | 9 | 0 | 78% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **9** | **13** | **0** | **69%** |
+| **All** | **10** | **13** | **0** | **77%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 3
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`env-fallback-braces.html`](https://wpt.fyi/results/css/css-env/env-fallback-braces.html) | Fail | 0 / 6 | NOT IMPLEMENTED | an argument of `env()` written in a `{}` block (https://drafts.csswg.org/css-values-5/#component-function-commas): the fallback is not unwrapped (a block alone) nor rejected when the block is mixed with other values |
+| [`env-fallback-braces.html`](https://wpt.fyi/results/css/css-env/env-fallback-braces.html) | Pass | 6 / 6 |  |  |
 | [`env-fallback-substitution.html`](https://wpt.fyi/results/css/css-env/env-fallback-substitution.html) | Pass | 11 / 11 |  |  |
 | [`env-parsing.html`](https://wpt.fyi/results/css/css-env/env-parsing.html) | Fail | 10 / 15 | NOT IMPLEMENTED | the `<declaration-value>` argument of `env()` (https://drafts.csswg.org/css-env-1/#funcdef-env): the name and the indices are validated at parse time (`<custom-ident> <integer [0,∞]>*`) instead of at substitution time, so `env(10px)` or `env(test1 test2, green)` are invalid |
 | [`env-revert-rule.html`](https://wpt.fyi/results/css/css-env/env-revert-rule.html) | Pass | 1 / 1 |  |  |

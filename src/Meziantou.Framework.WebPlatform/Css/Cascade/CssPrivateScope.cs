@@ -87,7 +87,10 @@ internal sealed class CssPrivateScope
         }
     }
 
-    /// <summary>Returns the declarations of a @private rule of the scope: custom properties with hidden names, whose values only see the private properties of the scope.</summary>
+    /// <summary>
+    /// Returns the declarations of a @private rule of the scope: custom properties with hidden names, whose values see the private
+    /// properties of the scope and of the scopes that enclose it (https://github.com/w3c/csswg-drafts/issues/14790).
+    /// </summary>
     public List<CssDeclarationEntry> GetPrivateDeclarations(CssPrivateRule rule)
     {
         var result = new List<CssDeclarationEntry>(rule.Declarations.Count);
@@ -95,7 +98,7 @@ internal sealed class CssPrivateScope
         {
             if (Own.TryGetValue(declaration.Name, out var hiddenName))
             {
-                result.Add(new CssDeclarationEntry(new CssLonghandValue(hiddenName, RewriteReferences(declaration.Value, Own)), important: false));
+                result.Add(new CssDeclarationEntry(new CssLonghandValue(hiddenName, RewriteReferences(declaration.Value)), important: false));
             }
         }
 

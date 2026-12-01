@@ -329,6 +329,15 @@ public partial class HtmlMediaElement
     /// <summary>The current frame of the video of the element (for the capture tracks), or null.</summary>
     internal MediaVideoFrame? GetCurrentVideoFrame() => IsMediaDataCorsSameOrigin ? _player?.GetVideoFrame() : null;
 
+    /// <summary>Queues a task that updates the tracks of the capture streams of the element (it is not removed by the load algorithm, unlike the tasks of the element).</summary>
+    private void QueueCaptureUpdate()
+    {
+        if (_captureStreams is not null && RelevantGlobal is { } global)
+        {
+            global.QueueGlobalTask(ScheduleCaptureUpdate);
+        }
+    }
+
     /// <summary>The state of the element changed: the tracks of its capture streams are updated (once the current update is done, when it fires events).</summary>
     private void ScheduleCaptureUpdate()
     {

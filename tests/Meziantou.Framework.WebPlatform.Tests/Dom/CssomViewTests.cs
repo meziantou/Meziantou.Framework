@@ -478,9 +478,10 @@ public sealed class CssomViewTests : IDisposable
         Assert.False(target.MatchContainer("other (width > 0px)").Matches);
         Assert.False(target.MatchContainer("(unknown-feature)").Matches);
 
-        var invalid = target.MatchContainer("(width > 100px),");
-        Assert.Equal("", invalid.Query);
-        Assert.False(invalid.Matches);
+        foreach (var query in (string[])["", "???", "(width > 100px),", ",(width > 100px)"])
+        {
+            Assert.Equal("SyntaxError", Assert.Throws<DomException>(() => target.MatchContainer(query)).Name);
+        }
 
         target.Remove();
         Assert.False(list.Matches);

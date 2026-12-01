@@ -159,13 +159,16 @@ public sealed class ImageCapture
         if (Track.ReadyState != MediaStreamTrackState.Live)
             return Task.FromException<PhotoCapabilities>(DomException.InvalidState("The track is not live"));
 
-        var (width, height) = GetSize();
-        return Task.FromResult(new PhotoCapabilities
+        return GatherFromTrack(() =>
         {
-            RedEyeReduction = Dom.RedEyeReduction.Never,
-            ImageWidth = new MediaSettingsRange { Min = width, Max = width, Step = 1 },
-            ImageHeight = new MediaSettingsRange { Min = height, Max = height, Step = 1 },
-            FillLightMode = [],
+            var (width, height) = GetSize();
+            return new PhotoCapabilities
+            {
+                RedEyeReduction = Dom.RedEyeReduction.Never,
+                ImageWidth = new MediaSettingsRange { Min = width, Max = width, Step = 1 },
+                ImageHeight = new MediaSettingsRange { Min = height, Max = height, Step = 1 },
+                FillLightMode = [],
+            };
         });
     }
 
@@ -177,8 +180,35 @@ public sealed class ImageCapture
         if (Track.ReadyState != MediaStreamTrackState.Live)
             return Task.FromException<PhotoSettings>(DomException.InvalidState("The track is not live"));
 
-        var (width, height) = GetSize();
-        return Task.FromResult(new PhotoSettings { ImageWidth = width, ImageHeight = height, RedEyeReduction = false });
+        return GatherFromTrack(() =>
+        {
+            var (width, height) = GetSize();
+            return new PhotoSettings { ImageWidth = width, ImageHeight = height, RedEyeReduction = false };
+        });
+    }
+
+    /// <summary>
+    /// Gathers data from the track in a task (https://w3c.github.io/mediacapture-image/#imagecapture-methods): the data cannot be
+    /// gathered, an <c>OperationError</c>, when the track ends meanwhile.
+    /// </summary>
+    private Task<T> GatherFromTrack<T>(Func<T> gather)
+    {
+        if ((GlobalScope.Current ?? Track.RelevantGlobal) is not { } global)
+            return Task.FromResult(gather());
+
+        var completion = new TaskCompletionSource<T>();
+        global.QueueGlobalTask(() =>
+        {
+            if (Track.ReadyState == MediaStreamTrackState.Live)
+            {
+                completion.TrySetResult(gather());
+            }
+            else
+            {
+                completion.TrySetException(new DomException("The track ended", "OperationError"));
+            }
+        });
+        return completion.Task;
     }
 
     /// <summary>

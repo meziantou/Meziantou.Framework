@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of mediacapture-fromelement,
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 9 | 11 | 0 | 82% |
+| [Stable](#stable-tests) | 10 | 11 | 0 | 91% |
 | [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **10** | **12** | **0** | **83%** |
+| **All** | **11** | **12** | **0** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **REQUIRES**: 1
   - `media`: 1
 
@@ -37,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`historical.html`](https://wpt.fyi/results/mediacapture-fromelement/historical.html) | Pass | 1 / 1 |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-fromelement/idlharness.window.js) | Pass | 30 / 30 |  |  |
 | [`restart-after-ended.html`](https://wpt.fyi/results/mediacapture-fromelement/restart-after-ended.html) | Pass | 3 / 3 |  |  |
-| [`src-reset.html`](https://wpt.fyi/results/mediacapture-fromelement/src-reset.html) | Timeout | 2 / 7 | BUG | the tracks of the stream captured from the element are not removed (no `removetrack`) when its source is reset after the playback of an audio file: the test times out |
+| [`src-reset.html`](https://wpt.fyi/results/mediacapture-fromelement/src-reset.html) | Pass | 7 / 7 |  |  |
 
 ## Tentative tests
 

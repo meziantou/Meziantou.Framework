@@ -122,6 +122,10 @@ public sealed class CssValueTests
     [InlineData("d", "'M 0 0'", false)]
     [InlineData("clip-path", "path(evenodd, 'M 0 0 h 10')", true)]
     [InlineData("clip-path", "path(evenodd, 'M 0 0 h')", false)]
+    [InlineData("clip-path", "ellipse(3%)", true)]
+    [InlineData("clip-path", "ellipse(3% at 100% 0%)", true)]
+    [InlineData("clip-path", "ellipse(closest-side)", true)]
+    [InlineData("clip-path", "ellipse(-1px)", false)]
     [InlineData("offset-path", "path('M 0 0 h 10')", true)]
     [InlineData("offset-path", "path(evenodd, 'M 0 0 h 10')", false)] // The fill rule does not apply to a motion path
     [InlineData("offset-path", "polygon(evenodd, 1px 2px)", true)]

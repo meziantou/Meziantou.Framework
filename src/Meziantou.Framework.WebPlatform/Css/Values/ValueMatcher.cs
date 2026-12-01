@@ -1046,6 +1046,14 @@ internal static class ValueMatcher
                             if (nameArgument[i] is not CssPreservedToken { Type: CssTokenType.Number, Token: { IsInteger: true, NumericValue: >= 0 } })
                                 return false;
                         }
+
+                        // https://drafts.csswg.org/css-values-5/#component-function-commas: a fallback that contains a {} block is a
+                        // {} block
+                        if (comma >= 0 && RemoveWhitespace(function.Value[(comma + 1)..]) is { Count: > 1 } fallback
+                            && fallback.Exists(v => v is CssSimpleBlock { AssociatedToken: CssTokenType.LeftCurlyBracket }))
+                        {
+                            return false;
+                        }
                     }
                     else if (name == "attr")
                     {
@@ -1099,6 +1107,13 @@ internal static class ValueMatcher
 
         return false;
     }
+
+    /// <summary>
+    /// Returns the content of the {} block that wraps an argument of a function
+    /// (https://drafts.csswg.org/css-values-5/#component-function-commas), or the argument when it is not a {} block.
+    /// </summary>
+    public static List<CssComponentValue> UnwrapBlockArgument(List<CssComponentValue> argument)
+        => RemoveWhitespace(argument) is [CssSimpleBlock { AssociatedToken: CssTokenType.LeftCurlyBracket } block] ? block.Value : argument;
 
     /// <summary>Splits component values at the top-level commas.</summary>
     public static List<List<CssComponentValue>> SplitAtCommas(List<CssComponentValue> values)

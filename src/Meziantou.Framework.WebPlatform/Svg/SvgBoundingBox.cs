@@ -17,7 +17,6 @@ namespace Meziantou.Framework.WebPlatform.Svg;
 /// </summary>
 internal static class SvgBoundingBox
 {
-    private const int MaxDepth = 64;
     private const int CurveSamples = 64;
 
     /// <summary>
@@ -35,13 +34,13 @@ internal static class SvgBoundingBox
         if (!IsRendered(element) && !(notRenderedGeometry && HasGeometryWhenNotRendered(element)))
             return new DomRect();
 
-        var box = GetBox(element, fill, stroke, depth: 0, viewport);
+        var box = GetBox(element, fill, stroke, uses: null, viewport);
         return box is { } b ? new DomRect(b.MinX, b.MinY, b.MaxX - b.MinX, b.MaxY - b.MinY) : new DomRect();
     }
 
     /// <summary>The bounding box of the content of an element that is not rendered (e.g. a clipPath element), in its user space, or null.</summary>
     public static (double MinX, double MinY, double MaxX, double MaxY)? ComputeContent(SvgElement element, SvgOutermostViewport? viewport = null, bool stroke = false)
-        => element.IsConnected && GetBox(element, fill: true, stroke, depth: 0, viewport) is { } box ? (box.MinX, box.MinY, box.MaxX, box.MaxY) : null;
+        => element.IsConnected && GetBox(element, fill: true, stroke, uses: null, viewport) is { } box ? (box.MinX, box.MinY, box.MaxX, box.MaxY) : null;
 
     /// <summary>
     /// Whether the element is rendered (see <see cref="BoxGeneration"/>): it is connected, it generates an SVG box (neither it
@@ -63,10 +62,32 @@ internal static class SvgBoundingBox
 
     private static double? ResolveLength(Element element, string? value, double percentageBasis) => SvgUserSpace.ResolveLength(element, value, percentageBasis);
 
-    /// <summary>Returns the bounding box of an element in its user space, or null when it has no geometry (it does not contribute to the bounding box of its parent).</summary>
-    private static Box? GetBox(Element element, bool fill, bool stroke, int depth, SvgOutermostViewport? viewport)
+    /// <summary>The use elements whose referenced element is being measured, from the innermost: they detect the reference cycles.</summary>
+    private sealed record UseChain(Element Use, UseChain? Parent)
     {
-        if (depth > MaxDepth || element is not SvgElement || GetComputedValue(element, "display") == "none")
+        public static bool Contains(UseChain? chain, Element use)
+        {
+            for (; chain is not null; chain = chain.Parent)
+            {
+                if (ReferenceEquals(chain.Use, use))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    // Not in GetBox: the closure would be allocated by every call
+    private static Box? GetBoxOnNewStack(Element element, bool fill, bool stroke, UseChain? uses, SvgOutermostViewport? viewport)
+        => StackGuard.RunOnNewStack(() => GetBox(element, fill, stroke, uses, viewport));
+
+    /// <summary>Returns the bounding box of an element in its user space, or null when it has no geometry (it does not contribute to the bounding box of its parent).</summary>
+    private static Box? GetBox(Element element, bool fill, bool stroke, UseChain? uses, SvgOutermostViewport? viewport)
+    {
+        if (!StackGuard.HasSufficientStack)
+            return GetBoxOnNewStack(element, fill, stroke, uses, viewport);
+
+        if (element is not SvgElement || GetComputedValue(element, "display") == "none")
             return null;
 
         switch (element.LocalName)
@@ -131,7 +152,7 @@ internal static class SvgBoundingBox
                 return GetPathBox(element, ((SvgPathElement)element).GetUsedPathData(), fill, stroke, viewport);
 
             case "use":
-                return GetUseBox((SvgElement)element, fill, stroke, depth, viewport);
+                return GetUseBox((SvgElement)element, fill, stroke, uses, viewport);
 
             case "text" or "tspan" or "textPath":
                 // https://svgwg.org/svg2-draft/coords.html#BoundingBoxes: the glyph cells of the text (the stroke is not included)
@@ -142,7 +163,12 @@ internal static class SvgBoundingBox
                 Box? result = null;
                 for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
                 {
-                    if (GetBox(child, fill, stroke, depth + 1, viewport) is not { } childBox)
+                    // https://svgwg.org/svg2-draft/render.html#Elements: the symbol and clipPath elements are never rendered as the
+                    // descendants of a container: they only have a bounding box on their own, or when a use element references them
+                    if (child.LocalName is "symbol" or "clipPath")
+                        continue;
+
+                    if (GetBox(child, fill, stroke, uses, viewport) is not { } childBox)
                         continue;
 
                     result = Box.Union(result, childBox.Transform(SvgUserSpace.GetTransformToParent(child, viewport)));
@@ -162,9 +188,9 @@ internal static class SvgBoundingBox
     }
 
     /// <summary>https://svgwg.org/svg2-draft/struct.html#UseElement: the bounding box of the referenced element, translated by x and y.</summary>
-    private static Box? GetUseBox(SvgElement use, bool fill, bool stroke, int depth, SvgOutermostViewport? viewport)
+    private static Box? GetUseBox(SvgElement use, bool fill, bool stroke, UseChain? uses, SvgOutermostViewport? viewport)
     {
-        if (GetUseTarget(use) is not { } referenced || GetBox(referenced, fill, stroke, depth + 1, viewport) is not { } box)
+        if (UseChain.Contains(uses, use) || GetUseTarget(use) is not { } referenced || GetBox(referenced, fill, stroke, new UseChain(use, uses), viewport) is not { } box)
             return null;
 
         return box.Transform(SvgUserSpace.GetTransform(referenced, viewport).Then(SvgUserSpace.GetUseTranslation(use, viewport)));
@@ -190,7 +216,7 @@ internal static class SvgBoundingBox
     /// </summary>
     public static PhysicalQuad? GetBoundingQuad(SvgElement element, SvgOutermostViewport viewport, bool stroke = false)
     {
-        if (!IsRendered(element) || GetBox(element, fill: true, stroke, depth: 0, viewport) is not { } box || SvgUserSpace.GetTransformToOutermostContentBox(element, out _, viewport) is not { } transform)
+        if (!IsRendered(element) || GetBox(element, fill: true, stroke, uses: null, viewport) is not { } box || SvgUserSpace.GetTransformToOutermostContentBox(element, out _, viewport) is not { } transform)
             return null;
 
         return new PhysicalQuad(ToOffset(transform.Apply(box.MinX, box.MinY)), ToOffset(transform.Apply(box.MaxX, box.MinY)), ToOffset(transform.Apply(box.MaxX, box.MaxY)), ToOffset(transform.Apply(box.MinX, box.MaxY)));

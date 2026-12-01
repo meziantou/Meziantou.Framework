@@ -40,14 +40,6 @@
     "total": 3
   },
   "mediacapture-fromelement/src-reset.html": {
-    "harness": "TIMEOUT",
-    "total": 7,
-    "failures": {
-      "src-audio-video": "NOTRUN",
-      "src-reset": "TIMEOUT",
-      "srcObj-audio-only": "NOTRUN",
-      "srcObj-audio-video": "NOTRUN",
-      "srcObj-video-only": "NOTRUN"
-    }
+    "total": 7
   }
 }

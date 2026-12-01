@@ -444,12 +444,7 @@
     "total": 5
   },
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html": {
-    "total": 8,
-    "failures": {
-      "pending setSinkId() should be rejected with InvalidStateError when AudioContext is closed.": "FAIL",
-      "setSinkId() should fail with InvalidStateError when calling from a detached document.": "FAIL",
-      "setSinkId() should fail with InvalidStateError when calling from a stopped AudioContext.": "FAIL"
-    }
+    "total": 8
   },
   "webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html": {
     "harness": "TIMEOUT",

@@ -271,4 +271,39 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal("7s", GetComputed(target, "--observed").Trim());
         Assert.Equal("3s", GetComputed(target, "animation-duration"));
     }
+
+    [Theory]
+    [InlineData("background-image", "none", "linear-gradient(red, blue)")]
+    [InlineData("list-style-image", "none", "linear-gradient(red, blue)")]
+    public void DiscreteImageProperties_OnlyTransitionWithAllowDiscrete(string property, string from, string to)
+    {
+        foreach (var allowDiscrete in new[] { false, true })
+        {
+            var document = Load($"<div id=target style='{property}: {from}; transition: {property} 100s {(allowDiscrete ? "allow-discrete" : "")}'></div>");
+            var target = (HtmlElement)document.GetElementById("target")!;
+            _ = GetComputed(target, property);
+            target.Style.SetProperty(property, to);
+            _ = GetComputed(target, property);
+            Assert.Equal(allowDiscrete ? 1 : 0, target.GetAnimations().Count);
+        }
+    }
+
+    [Fact]
+    public void GetAnimations_ContainsTheTransitionsOfTheBackdropOfAClosedDialog()
+    {
+        var document = Load("""
+            <style>
+              dialog, dialog::backdrop { opacity: 0; transition: display 10s allow-discrete, opacity 10s, overlay 10s allow-discrete }
+              dialog[open], dialog[open]::backdrop { opacity: 1 }
+            </style>
+            <dialog id=target></dialog>
+            """);
+        var dialog = (HtmlDialogElement)document.GetElementById("target")!;
+        dialog.ShowModal();
+        Advance(11_000);
+        dialog.Close();
+        var transitions = dialog.GetAnimations(new GetAnimationsOptions { Subtree = true }).Cast<CssTransition>()
+            .Select(transition => ((KeyframeEffect)transition.Effect!).PseudoElement + ":" + transition.TransitionProperty);
+        Assert.Equal(["::backdrop:opacity", ":display", ":opacity", ":overlay"], transitions.Order(StringComparer.Ordinal));
+    }
 }

@@ -1437,7 +1437,7 @@
     "reftest": "PASS"
   },
   "css/css-gaps/grid/grid-gap-decorations-081.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-gaps/grid/grid-gap-decorations-082.html": {
     "reftest": "PASS"

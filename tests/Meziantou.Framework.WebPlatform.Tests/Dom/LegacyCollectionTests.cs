@@ -282,4 +282,71 @@ public sealed class LegacyCollectionTests
 
         Assert.Same(byName, document.GetElementsByTagName("p"));
     }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(1000)]
+    public void DomTokenList_AddAndRemoveSeveralTokens(int count)
+    {
+        var tokens = Enumerable.Range(0, count).Select(i => "t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><p class='first t1'></p>");
+        var list = document.QuerySelector("p")!.ClassList;
+
+        // The tokens are added at the end, once, in the order of the arguments
+        list.Add([.. tokens, .. tokens, "T1"]);
+        Assert.Equal(["first", "t1", .. tokens.Where(token => token is not "t1"), "T1"], list);
+
+        list.Remove([.. tokens.Skip(2), "unknown", "t2"]);
+        Assert.Equal(["first", "t1", "t0", "T1"], list);
+
+        // The list does not change when a token is invalid
+        Assert.Equal("SyntaxError", Assert.Throws<DomException>(() => list.Add([.. tokens, ""])).Name);
+        Assert.Equal("InvalidCharacterError", Assert.Throws<DomException>(() => list.Remove([.. tokens, "a b"])).Name);
+        Assert.Equal(["first", "t1", "t0", "T1"], list);
+    }
+
+    [Fact]
+    public void RadioNodeList_IsLiveAndEnumeratedOnce()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><form id=f><input type=radio name=a value=1><input type=radio name=a value=2><input name=b></form>");
+        var form = (HtmlFormElement)document.GetElementById("f")!;
+        var list = form.Elements.NamedItem("a")!.Value.RadioNodeList!;
+        Assert.Equal(["1", "2"], list.Cast<HtmlInputElement>().Select(input => input.Value));
+
+        ((Element)document.GetElementsByName("b")[0]!).SetAttribute("name", "a");
+        Assert.Equal(3u, list.Length);
+        ((Element)list[0]!).Id = "a";
+        ((Element)list[0]!).RemoveAttribute("name");
+        Assert.Equal(3u, list.Length);
+        ((Element)list[0]!).RemoveAttribute("id");
+        Assert.Equal(2u, list.Length);
+        list[0]!.ParentNode!.RemoveChild(list[0]!);
+        Assert.Single(list);
+
+        // The memory is proportional to the number of controls
+        form.InnerHtml = string.Concat(Enumerable.Repeat("<input name=a>", 2000));
+        Assert.Equal(2000u, list.Length);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var node in list)
+        {
+            Assert.Same(form, node.ParentNode);
+        }
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 1_000_000);
+    }
+
+    [Fact]
+    public void FormOwner_OfAParserAssociatedControlIsResetWhenTheFormMoves()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<table><form id=f><tr><td><input id=i></td></tr></table></form><div id=destination></div>");
+        var form = (HtmlFormElement)document.GetElementById("f")!;
+        var input = (HtmlInputElement)document.GetElementById("i")!;
+        Assert.Same(form, input.Form);
+
+        document.GetElementById("destination")!.AppendChild(form);
+        Assert.Null(input.Form);
+        Assert.Equal(0u, form.Elements.Length);
+    }
 }

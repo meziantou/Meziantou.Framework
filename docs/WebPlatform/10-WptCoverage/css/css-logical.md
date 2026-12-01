@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of css/css-logical, and why 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 84 | 84 | 0 | 100% |
-| [Tentative](#tentative-tests) | 0 | 2 | 0 | 0% |
+| [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
 | [Reftests](#reftests) | 6 | 6 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **90** | **92** | **0** | **98%** |
+| **All** | **91** | **92** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -114,7 +114,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`animation-003.tentative.html`](https://wpt.fyi/results/css/css-logical/animation-003.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `getKeyframes()` returns the logical properties of a keyframe as they are specified, not as the physical properties they map to (`height` for `block-size`) |
+| [`animation-003.tentative.html`](https://wpt.fyi/results/css/css-logical/animation-003.tentative.html) | Pass | 1 / 1 |  |  |
 | [`animations/logical-shorthand-relative-prioritization-by-number-of-components.tentative.html`](https://wpt.fyi/results/css/css-logical/animations/logical-shorthand-relative-prioritization-by-number-of-components.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `logical` keyword of the box shorthands (`margin: logical 300px`, https://drafts.csswg.org/css-logical/#logical-shorthand-keyword): the keyframe declaration is invalid, so `margin-top` is not animated |
 
 ## Reftests

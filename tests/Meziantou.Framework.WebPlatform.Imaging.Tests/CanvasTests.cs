@@ -1618,6 +1618,64 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void DrawElementImage_KeepsTheWideGamutColorsInADisplayP3Canvas()
+    {
+        var page = _pages.Load("""
+            <canvas id=c width=20 height=10 content=drawable>
+              <div drawable id=d style="width: 10px; height: 10px; background: color(display-p3 1 0 0)"></div>
+            </canvas>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d", new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 })!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        context.DrawElementImage(element, 0, 0);
+        context.FillStyle = "color(display-p3 1 0 0)";
+        context.FillRect(10, 0, 10, 10);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 15, 5));
+        Assert.Equal(GetPixel(context, 15, 5), GetPixel(context, 5, 5));
+    }
+
+    [Fact]
+    public void DrawElementImage_AChangeInANestedIframeChangesTheSnapshot()
+    {
+        var page = _pages.Load("""
+            <canvas id=c width=20 height=10 content=drawable>
+              <div drawable id=d style="width: 20px; height: 10px"><iframe id=f style="border: 0; width: 20px; height: 10px; display: block" srcdoc="<!DOCTYPE html><body style='margin: 0; background: red'>"></iframe></div>
+            </canvas>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+
+        void Render()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+                page.EventLoop.RunUntilIdle();
+            }
+        }
+
+        Render();
+        context.DrawElementImage(element, 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
+
+        var events = new List<string>();
+        canvas.OnPaint = e => events.Add(string.Join('+', ((CanvasPaintEvent)e).ChangedElements.Select(changed => changed.Id)));
+        Render();
+        Assert.Empty(events);
+
+        ((HtmlIFrameElement)page.Document.GetElementById("f")!).ContentDocument!.Body!.SetAttribute("style", "margin: 0; background: lime");
+        Render();
+        Assert.Equal(["d"], events);
+        context.DrawElementImage(element, 0, 0);
+        Assert.Equal([0, 255, 0, 255], GetPixel(context, 5, 5));
+    }
+
+    [Fact]
     public void DrawElementImage_InlineDrawableElement()
     {
         var page = _pages.Load("""

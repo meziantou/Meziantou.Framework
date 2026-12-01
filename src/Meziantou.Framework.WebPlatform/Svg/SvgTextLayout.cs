@@ -237,6 +237,20 @@ internal sealed class SvgTextLayout
         return result;
     }
 
+    /// <summary>
+    /// Returns the first code unit of the typographic character of a character of the text
+    /// (https://svgwg.org/svg2-draft/text.html#TermFindTypographicCharacterForCharacter).
+    /// </summary>
+    public ref readonly SvgTextCharacter GetTypographicCharacter(int index)
+    {
+        while (index > 0 && !Characters[index].IsClusterStart)
+        {
+            index--;
+        }
+
+        return ref Characters[index];
+    }
+
     private sealed class Builder(SvgTextElement root, SvgOutermostViewport? viewport)
     {
         private readonly List<Item> _items = [];
@@ -1346,11 +1360,24 @@ internal sealed class SvgTextLayout
                 var dxs = ParseLengths(element, "dx", width);
                 var dys = ParseLengths(element, "dy", height);
                 var rotates = ParseNumbers(element.GetAnimatedAttributeValue("rotate"));
-                // The lists are indexed by addressable character (a UTF-16 code unit), but the value of a code unit after the first
-                // one of a typographic character ("middle" in the algorithm) is ignored: it does not move it away from its base
+
+                // The lists are indexed by addressable character (a UTF-16 code unit), but the position and the rotation of a code
+                // unit after the first one of a typographic character ("middle" in the algorithm) are ignored: they do not move it
+                // away from its base. Its dx and dy shift the typographic characters after it
+                // (https://svgwg.org/svg2-draft/text.html#TextLayoutAdjustPositionsDxDy)
                 for (var i = range.Start; i < range.End; i++)
                 {
                     var index = i - range.Start;
+                    if (index < dxs.Count)
+                    {
+                        dx[i] = dxs[index];
+                    }
+
+                    if (index < dys.Count)
+                    {
+                        dy[i] = dys[index];
+                    }
+
                     if (!characters[i].IsClusterStart)
                         continue;
 
@@ -1362,16 +1389,6 @@ internal sealed class SvgTextLayout
                     if (index < ys.Count)
                     {
                         absolute[i].Y = ys[index];
-                    }
-
-                    if (index < dxs.Count)
-                    {
-                        dx[i] = dxs[index];
-                    }
-
-                    if (index < dys.Count)
-                    {
-                        dy[i] = dys[index];
                     }
 
                     // "If the attribute has fewer values than characters, the last value applies to the remaining characters"
@@ -1425,8 +1442,8 @@ internal sealed class SvgTextLayout
             if (SvgUserSpace.ResolveLength(element, textLengthValue, isVertical ? height : width) is not { } textLength || textLength < 0)
                 return;
 
-            // The text on a path progresses along the path
-            var sign = _items[range.Start].TextPath is null ? progressionSign : 1;
+            // The text on a path progresses along the path, in the direction of the paragraph
+            var sign = _items[range.Start].TextPath is null ? progressionSign : progressionSign * lineSign;
             var min = double.PositiveInfinity;
             var max = double.NegativeInfinity;
             var clusters = 0;
@@ -1568,8 +1585,8 @@ internal sealed class SvgTextLayout
                     character.Position = css + shift;
                 }
 
-                // The text on a path progresses along the path
-                Anchor(characters, start, end, isVertical, lineSign, textPath is null ? progressionSign : 1);
+                // The text on a path progresses along the path, in the direction of the paragraph
+                Anchor(characters, start, end, isVertical, lineSign, textPath is null ? progressionSign : progressionSign * lineSign);
                 afterTextPath = null;
                 if (textPath is not null)
                 {
@@ -1595,6 +1612,9 @@ internal sealed class SvgTextLayout
             for (var i = start; i < end; i++)
             {
                 ref readonly var character = ref characters[i];
+                if (!character.IsClusterStart)
+                    continue;
+
                 var inline = Inline(character.Position, isVertical);
                 var after = inline + (character.Advance * GetCharacterSign(character, i, lineSign));
                 min = Math.Min(min, Math.Min(inline, after));

@@ -927,6 +927,58 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void Script_AudioContext_SetSinkIdOfAClosedContext()
+    {
+        var document = Load("""
+            <script>
+              var log = [];
+              const closed = new AudioContext();
+              closed.close().then(() => closed.setSinkId('unknown')).catch(e => log.push(e.name));
+
+              // The pending change is rejected when the context is closed
+              const closing = new AudioContext();
+              closing.setSinkId({ type: 'none' }).then(() => log.push('changed'), e => log.push('pending ' + e.name));
+              closing.close();
+            </script>
+            """);
+
+        Advance(TimeSpan.FromMilliseconds(100));
+
+        Assert.Equal(["InvalidStateError", "pending InvalidStateError"], Evaluate(document, "log.join()").Split(',').Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Script_AudioContext_ASuspendedContextDoesNotBufferTheStreams()
+    {
+        var document = Load("""
+            <script>
+              var last = 0;
+              const producer = new AudioContext({ sampleRate: 8000 });
+              const source = new ConstantSourceNode(producer, { offset: 0 });
+              const destination = new MediaStreamAudioDestinationNode(producer, { channelCount: 1 });
+              source.connect(destination);
+              source.start();
+
+              const consumer = new AudioContext({ sampleRate: 8000 });
+              const input = consumer.createMediaStreamSource(destination.stream);
+              const processor = consumer.createScriptProcessor(256, 1, 1);
+              processor.onaudioprocess = e => { last = e.inputBuffer.getChannelData(0)[0]; };
+              input.connect(processor).connect(consumer.destination);
+            </script>
+            """);
+        Advance(TimeSpan.FromMilliseconds(300));
+        Evaluate(document, "consumer.suspend()");
+        Advance(TimeSpan.FromMilliseconds(500));
+        Evaluate(document, "source.offset.value = 0.5");
+        Advance(TimeSpan.FromMilliseconds(500));
+
+        // The value set while the context was suspended is heard as soon as the context resumes
+        Evaluate(document, "consumer.resume()");
+        Advance(TimeSpan.FromMilliseconds(150));
+        Assert.Equal("0.5", Evaluate(document, "last"));
+    }
+
+    [Fact]
     public void AudioVectors_MatchTheScalarOperations()
     {
         for (var length = 0; length <= 40; length++)

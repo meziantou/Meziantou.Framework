@@ -3250,8 +3250,7 @@
     "total": 1000,
     "failures": {
       "[[\"defaultparagraphseparator\",\"p\"],[\"formatblock\",\"<pre>\"]] \"<div>[foobar]</div>\" queryCommandValue(\"defaultparagraphseparator\") before": "FAIL",
-      "[[\"formatblock\",\"<blockquote>\"]] \"<p>[foo<p>bar]<p>baz\" queryCommandValue(\"formatblock\") before": "FAIL",
-      "[[\"formatblock\",\"<blockquote>\"]] \"<section><hgroup><h1>[foo]</h1><h2>bar</h2></hgroup><p>baz</section>\" compare innerHTML": "FAIL"
+      "[[\"formatblock\",\"<blockquote>\"]] \"<p>[foo<p>bar]<p>baz\" queryCommandValue(\"formatblock\") before": "FAIL"
     }
   },
   "editing/run/formatblock.html?3001-4000": {

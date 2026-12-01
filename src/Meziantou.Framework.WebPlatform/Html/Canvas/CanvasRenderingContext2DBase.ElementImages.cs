@@ -110,7 +110,7 @@ public abstract partial class CanvasRenderingContext2DBase
         if (Invert(_state.Transform) is not null)
         {
             var alpha = _state.GlobalAlpha;
-            var content = snapshot.GetContent();
+            var content = snapshot.GetContent(Bitmap.Options);
             DrawShape(builder =>
             {
                 builder.Save();

@@ -2733,6 +2733,11 @@ internal static partial class CssValueComputer
             if (value == "currentcolor")
                 return ParseColor(computing.Contains(current, "color") ? GetInheritedColor(current) : current.GetComputedValue("color"));
 
+            // The accent color of the parent (AccentColor, or the inherited value) can be the default accent color: its color is not
+            // the one of an accent-color
+            if (current.HasParentAccentColor)
+                continue;
+
             return ParseColor(value);
         }
 

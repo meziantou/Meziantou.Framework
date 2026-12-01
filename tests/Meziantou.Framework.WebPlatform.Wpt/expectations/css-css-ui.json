@@ -1,10 +1,6 @@
 {
   "css/css-ui/accent-color-accentcolor-is-parent-accent-color.html": {
-    "total": 4,
-    "failures": {
-      "accent-color: AccentColor when parent has accent-color: auto should result in the system default accent color": "FAIL",
-      "accent-color: AccentColor when parent has no accent-color set should result in the system default accent color": "FAIL"
-    }
+    "total": 4
   },
   "css/css-ui/accent-color-accentcolortext-is-parent-accentcolortext.html": {
     "total": 4

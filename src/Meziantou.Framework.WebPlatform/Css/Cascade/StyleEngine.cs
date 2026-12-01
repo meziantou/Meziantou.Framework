@@ -2321,6 +2321,15 @@ internal sealed partial class StyleEngine
             ClearRecalculation();
         }
 
+        // The ::backdrop pseudo-elements of the top layer (an element that is being closed is still in the top layer)
+        if (MayHaveAnimatedPseudoElements("backdrop"))
+        {
+            foreach (var element in _document.TopLayerElementsForRendering?.ToArray() ?? [])
+            {
+                _ = GetStyleCore(element, "backdrop");
+            }
+        }
+
         // The pseudo-elements of the active view transition
         _document.ComputeViewTransitionPseudoElementStyles();
 

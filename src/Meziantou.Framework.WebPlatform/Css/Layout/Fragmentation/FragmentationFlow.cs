@@ -1328,6 +1328,17 @@ internal sealed class FragmentationFlow
                 continue;
             }
 
+            // (the other boxes of the strip, whose containing block is an inline box of the strip: they are placed from their position
+            // in the strip, where the breaks of the content place it; not the boxes that extend over the fragments of the inline box)
+            if (parent is null && _separatesOutOfFlow && PageBreakRules.Current is null && child is BoxFragment { Box.IsOutOfFlow: true } inlineContainedBox
+                && PositionedLayout.IsAbsolutelyPositioned(inlineContainedBox.Box) && top < context.ClipEnd
+                && inlineContainedBox.Box.Style.Layout is var inlineContainedLayout
+                && (inlineContainedLayout.Insets.Inset.Get(_writingDirection.BlockStart).IsAuto || inlineContainedLayout.Insets.Inset.Get(_writingDirection.BlockEnd).IsAuto || !inlineContainedLayout.Box.GetSize(horizontal: !_writingDirection.IsHorizontal).IsAuto))
+            {
+                AddOutOfFlow(inlineContainedBox, top, bottom, context, inlineContainedBox, top, _root.Spanners.Count, isStripChild: true);
+                continue;
+            }
+
             var clippedBottom = Math.Min(bottom, context.ClipEnd);
             ContentEnd = Math.Max(ContentEnd, clippedBottom);
             if (group is not null && group.ItemsByFragment.ContainsKey(child))
@@ -1675,7 +1686,7 @@ internal sealed class FragmentationFlow
         var containerEnd = containerTop + _writingDirection.ToLogical(container.Size).Block;
         var isStatic = insets.Get(_writingDirection.BlockStart).IsAuto && insets.Get(_writingDirection.BlockEnd).IsAuto;
         var isInlineStatic = insets.Get(_writingDirection.InlineStart).IsAuto && insets.Get(_writingDirection.InlineEnd).IsAuto;
-        var endRatio = !isPlacedFromStart && insets.Get(_writingDirection.BlockStart).IsAuto && !insets.Get(_writingDirection.BlockEnd).IsAuto ? 1d : 0;
+        var endRatio = !isPlacedFromStart && !isStripChild && insets.Get(_writingDirection.BlockStart).IsAuto && !insets.Get(_writingDirection.BlockEnd).IsAuto ? 1d : 0;
         if (isPlacedFromStart)
         {
             isStatic = false;
@@ -1714,7 +1725,7 @@ internal sealed class FragmentationFlow
             IsPlacedInContent = endRatio == 0 && (isStatic || containerState is GridContainerState),
             StaticMargin = endRatio == 0 && isStatic && containerState is not (GridContainerState or FlexContainerState) ? _writingDirection.ToLogical(box.Margin).BlockStart : 0,
             IsStatic = endRatio == 0 && isStatic && containerState is not (GridContainerState or FlexContainerState),
-            IsStretched = !isPlacedFromStart && !insets.Get(_writingDirection.BlockStart).IsAuto && !insets.Get(_writingDirection.BlockEnd).IsAuto && box.Box.Style.Layout.Box.GetSize(horizontal: !_writingDirection.IsHorizontal).IsAuto,
+            IsStretched = !isPlacedFromStart && !isStripChild && !insets.Get(_writingDirection.BlockStart).IsAuto && !insets.Get(_writingDirection.BlockEnd).IsAuto && box.Box.Style.Layout.Box.GetSize(horizontal: !_writingDirection.IsHorizontal).IsAuto,
             IsInlineStatic = isInlineStatic && containerState is not (GridContainerState or FlexContainerState),
             ClipEnd = context.ClipEnd,
         };
@@ -3253,7 +3264,7 @@ internal sealed class ParallelStructure
                     break;
                 }
 
-            case GridContainerState { ItemRows: { } itemRows } grid when box.Box.Display.Inside == DisplayInside.Grid:
+            case GridContainerState grid when (box.Box.Display.Inside == DisplayInside.Grid ? grid.ItemRows : GetMonolithicLanesItemRows(box, grid)) is { } itemRows:
                 {
                     var rows = grid.GetRows();
                     if (rows.Length == 0)
@@ -3313,6 +3324,26 @@ internal sealed class ParallelStructure
         }
 
         return result.Items.Count == 0 ? null : result;
+    }
+
+    /// <summary>
+    /// The rows of the items of a grid lanes container whose lanes are rows when one of its items is monolithic, or null: an item that
+    /// overflows its fragmentainer does not prevent the other items of its row from being broken there
+    /// (https://drafts.csswg.org/css-grid-3/#pagination). The items are otherwise placed by the flow of the container.
+    /// </summary>
+    private static Dictionary<ContainerBox, GridItemRows>? GetMonolithicLanesItemRows(BoxFragment box, GridContainerState grid)
+    {
+        if (grid.LanesItemRows is not { } itemRows || box.Box.Display.Inside != DisplayInside.GridLanes)
+            return null;
+
+        var children = box.ChildrenSpan;
+        for (var i = 0; i < box.InFlowChildCount && i < children.Length; i++)
+        {
+            if (children[i] is BoxFragment { Box.IsOutOfFlow: false } child && FragmentationFlow.IsMonolithic(child, box.WritingDirection, scrollContainersAreMonolithic: true))
+                return itemRows;
+        }
+
+        return null;
     }
 }
 

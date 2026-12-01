@@ -811,13 +811,14 @@ internal sealed partial class Painter
     }
 
     /// <summary>
-    /// Collects the stacking contexts whose child stacking contexts have a <c>mix-blend-mode</c> (<see cref="_isolatedGroups"/>), the
-    /// ones that contain a stacking context with a <c>backdrop-filter</c> (<see cref="_backdropFilterAncestors"/>), and whether a
+    /// Collects the stacking contexts whose child stacking contexts, or whose SVG content, have a <c>mix-blend-mode</c>
+    /// (<see cref="_isolatedGroups"/>), the ones that contain a stacking context with a <c>backdrop-filter</c> (<see cref="_backdropFilterAncestors"/>), and whether a
     /// box has a clip rectangle (<see cref="_hasCssClips"/>).
     /// </summary>
     private void CollectIsolatedGroups(List<PaintItem> items)
     {
         var stack = new Stack<BoxFragment>();
+        BoxFragment? lastSvgRoot = null;
         foreach (var item in items)
         {
             switch (item.Marker)
@@ -856,7 +857,23 @@ internal sealed partial class Painter
                     break;
 
                 default:
-                    _hasCssClips |= item.Fragment is BoxFragment boxFragment && HasCssClip(boxFragment);
+                    if (item.Fragment is BoxFragment boxFragment)
+                    {
+                        _hasCssClips |= HasCssClip(boxFragment);
+
+                        // The content of an SVG root blends with the content of the stacking context it is painted in, which is the
+                        // SVG root itself when it is a stacking context (a fragment has several items: they are consecutive, or the
+                        // content is only tested again)
+                        if (stack.Count > 0 && !ReferenceEquals(boxFragment, lastSvgRoot) && IsSvgRootBox(boxFragment.Box))
+                        {
+                            lastSvgRoot = boxFragment;
+                            if (_isolatedGroups?.Contains(stack.Peek()) != true && HasBlendingDescendant(boxFragment.Box.Element!))
+                            {
+                                (_isolatedGroups ??= new(ReferenceEqualityComparer.Instance)).Add(stack.Peek());
+                            }
+                        }
+                    }
+
                     break;
             }
         }

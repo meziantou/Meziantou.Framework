@@ -334,7 +334,7 @@ internal static class IntersectionGeometry
         // The scroll margin applies to the scrollports of the documents that are same origin-domain with the document of the
         // target, up to the first one that is not (as in the browsers, WPT scroll-margin-propagation.html)
         var effectiveScrollMargin = scrollMargin;
-        List<(BoxFragment Container, PhysicalOffset ContentOffset, LayoutEngine ParentEngine)>? frames = null;
+        List<(BoxFragment Container, PhysicalOffset ContentOffset, double Zoom, LayoutEngine ParentEngine)>? frames = null;
         while (true)
         {
             intersects &= ClipByAncestors(engine, start, rootElement, effectiveScrollMargin, ref rect, out var reachedRoot, startIsFrameContainer: frames is not null);
@@ -364,14 +364,15 @@ internal static class IntersectionGeometry
             // The nested document is in its viewport: the content box, or the rectangle given by object-fit for an SVG document,
             // which the content box clips
             var contentOffset = LayoutEngine.GetNestedViewportRect(containerFragment).Offset;
-            rect = rect.Translate(contentOffset);
+            var zoom = GetNestedViewportZoom(containerFragment);
+            rect = Scale(rect, zoom).Translate(contentOffset);
             if (containerFragment.ReplacedContentRect is not null)
             {
                 intersects &= TryIntersect(rect, effectiveScrollMargin.Apply(containerFragment.ContentBoxRect), out rect);
             }
 
             rect = parentEngine.ToViewport(LayoutEngine.MapToRoot(containerFragment, rect)).Bounds;
-            (frames ??= []).Add((containerFragment, contentOffset, parentEngine));
+            (frames ??= []).Add((containerFragment, contentOffset, zoom, parentEngine));
             engine = parentEngine;
             document = container.NodeDocument;
             start = containerFragment;
@@ -390,7 +391,7 @@ internal static class IntersectionGeometry
         {
             for (var i = frames.Count - 1; i >= 0; i--)
             {
-                var (container, contentOffset, parentEngine) = frames[i];
+                var (container, contentOffset, zoom, parentEngine) = frames[i];
                 var quad = new PhysicalQuad(rect);
                 if (!TryMapToFrame(quad.P1, out var p1) || !TryMapToFrame(quad.P2, out var p2) || !TryMapToFrame(quad.P3, out var p3) || !TryMapToFrame(quad.P4, out var p4))
                     return false;
@@ -400,7 +401,7 @@ internal static class IntersectionGeometry
                 bool TryMapToFrame(PhysicalOffset point, out PhysicalOffset result)
                 {
                     var mapped = LayoutEngine.TryMapFromRoot(container, parentEngine.FromViewport(point), out result);
-                    result -= contentOffset;
+                    result = new PhysicalOffset((result.X - contentOffset.X) / zoom, (result.Y - contentOffset.Y) / zoom);
                     return mapped;
                 }
             }
@@ -553,12 +554,20 @@ internal static class IntersectionGeometry
             if (engine.Document.BrowsingContext?.Container is not { } container || CssomViewGeometry.GetLayoutEngine(container) is not { } parentEngine || parentEngine.GetFragments(container) is not [var containerFragment, ..])
                 return false;
 
-            rect = parentEngine.ToViewport(LayoutEngine.MapToRoot(containerFragment, rect.Translate(LayoutEngine.GetNestedViewportRect(containerFragment).Offset))).Bounds;
+            rect = parentEngine.ToViewport(LayoutEngine.MapToRoot(containerFragment, Scale(rect, GetNestedViewportZoom(containerFragment)).Translate(LayoutEngine.GetNestedViewportRect(containerFragment).Offset))).Bounds;
             subject = [containerFragment];
             subjectElement = container;
             engine = parentEngine;
         }
     }
+
+    /// <summary>
+    /// The scale of the viewport of a nested document in its container: the effective zoom of the container scales the document (see
+    /// <see cref="LayoutEngine.GetNestedViewportSize"/>).
+    /// </summary>
+    private static double GetNestedViewportZoom(BoxFragment containerFragment) => containerFragment.Box.Style.Layout.EffectiveZoom is > 0 and var zoom ? zoom : 1;
+
+    private static PhysicalRect Scale(PhysicalRect rect, double scale) => scale == 1 ? rect : new PhysicalRect(rect.X * scale, rect.Y * scale, rect.Width * scale, rect.Height * scale);
 
     /// <summary>Whether an opacity below 1 or a filter applies to the content of an element.</summary>
     private static bool IsTranslucentOrFiltered(ComputedStyle style)

@@ -3,15 +3,7 @@
     "total": 1
   },
   "css/css-env/env-fallback-braces.html": {
-    "total": 6,
-    "failures": {
-      "Property color value 'env(missing-name, { rgb(1, 2, 3) })'": "FAIL",
-      "Property color value 'env(missing-name, {rgb(1, 2, 3)} )'": "FAIL",
-      "Property color value 'env(missing-name, {rgb(1, 2, 3)})'": "FAIL",
-      "Property font-family value 'env(missing-name, {Arial, sans-serif})'": "FAIL",
-      "e.style['color'] = \"env(missing-name, {rgb(1, 2, 3)} rgb(4, 5, 6))\" should not set the property value": "FAIL",
-      "e.style['font-family'] = \"env(missing-name, {Arial}, sans-serif)\" should not set the property value": "FAIL"
-    }
+    "total": 6
   },
   "css/css-env/env-fallback-substitution.html": {
     "total": 11

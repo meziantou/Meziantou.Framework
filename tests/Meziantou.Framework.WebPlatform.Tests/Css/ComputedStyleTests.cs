@@ -998,7 +998,7 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("div { --c: red; } #target { @media (width < 0px) { @private { --c: red; } } color: var(--c, green); }", "color", "rgb(0, 128, 0)")] // The name is private whatever the condition
     [InlineData("#target { @private { --a: var(--b); } @private { --b: green; } color: var(--a); }", "color", "rgb(0, 128, 0)")]
     [InlineData("#target { @private { --a: var(--b); --b: var(--a); } color: var(--a, green); }", "color", "rgb(0, 128, 0)")] // Cycle
-    [InlineData("#target { @private { --x: red; } & { @private { --y: var(--x, green); } color: var(--y); } }", "color", "rgb(0, 128, 0)")] // An initial value does not see the enclosing private properties
+    [InlineData("#target { @private { --x: green; } & { @private { --y: var(--x, red); } color: var(--y); } }", "color", "rgb(0, 128, 0)")] // An initial value sees the enclosing private properties
     [InlineData("#target { @private { --x: green; } & { color: var(--x); } }", "color", "rgb(0, 128, 0)")] // A nested rule sees them
     [InlineData("div { @private { --x: green; } > #target { color: var(--x); } }", "color", "rgb(0, 128, 0)")] // The value inherits
     [InlineData("@layer a, b; #target { @layer b { @private { --x: green; } } @layer a { @private { --x: red; } } color: var(--x); }", "color", "rgb(0, 128, 0)")]
@@ -2028,4 +2028,39 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("none", context.Window.GetComputedStyle(nav).Display);
         #endregion
     }
+
+    [Theory]
+    [InlineData("<style>#target { --empty: ident(''); --result: var(--empty, PASS) }</style><div id=target></div>", "--result", "PASS")]
+    [InlineData("<style>#target { --empty: ident('' ''); --result: var(--empty, PASS) }</style><div id=target></div>", "--result", "PASS")]
+    [InlineData("<style>#target { --x: ident('' 'a'); --result: var(--x, FAIL) }</style><div id=target></div>", "--result", "a")]
+    [InlineData("<style>@property --value { syntax: '<custom-ident>'; inherits: false; initial-value: green; } :root { --value: inherit(--value, fallback); }</style>", "--value", "green", ":root")]
+    [InlineData("<style>:root { --value: inherit(--value, fallback); }</style>", "--value", "fallback", ":root")]
+    [InlineData("<style>#target { color: env(missing-name, {rgb(1, 2, 3)}) }</style><div id=target></div>", "color", "rgb(1, 2, 3)")]
+    [InlineData("<style>#target { font-family: env(missing-name, {Arial, sans-serif}) }</style><div id=target></div>", "font-family", "Arial, sans-serif")]
+    [InlineData("<style>#target { color: rgb(0, 128, 0); color: env(missing-name, {rgb(1, 2, 3)} x) }</style><div id=target></div>", "color", "rgb(0, 128, 0)")]
+    [InlineData("<style>#target { @private { --x: green; } & { @private { --y: var(--x, red); } color: var(--y) } }</style><div id=target></div>", "color", "rgb(0, 128, 0)")]
+    public void Substitution(string html, string property, string expected, string selector = "#target") => Assert.Equal(expected, Get(html, property, selector));
+
+    // The text color of the accent color is the one of the palette of the user agent unless the parent has an accent color
+    [Theory]
+    [InlineData("", "rgb(255, 255, 255)")]
+    [InlineData("accent-color: auto", "rgb(255, 255, 255)")]
+    [InlineData("accent-color: rgb(0, 117, 255)", "rgb(0, 0, 0)")]
+    [InlineData("accent-color: #261200", "rgb(255, 255, 255)")]
+    public void AccentColorText_IsTheOneOfTheParentAccentColor(string parentStyle, string expected)
+        => Assert.Equal(expected, Get($"<div style='{parentStyle}'><div id=target style='accent-color: AccentColor; background-color: AccentColorText'></div></div>", "background-color"));
+
+    [Fact]
+    public void RandomItem_CallSitesDoNotShareTheirRandomValues()
+    {
+        const string Style = "<style>div { --x: random-item(auto, random-item(auto, one, two), random-item(auto, two, one)); padding: random-item(auto, 1px, 2px, 3px, 4px) random-item(auto, 1px, 2px, 3px, 4px) }</style>";
+        var document = Parse(Style + string.Concat(Enumerable.Repeat("<div></div>", 200)));
+        var styles = document.QuerySelectorAll("div").Cast<Element>().Select(element => document.DefaultView!.GetComputedStyle(element)).ToList();
+        Assert.Equal(["one", "two"], styles.Select(style => style.GetPropertyValue("--x")).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        Assert.Contains(styles, style => style.GetPropertyValue("padding-top") != style.GetPropertyValue("padding-left"));
+    }
+
+    [Fact]
+    public void RandomInIdent_IsAnInteger()
+        => Assert.Matches("^a[0-9]+$", Get("<div id=target style='view-transition-name: ident(\"a\" random(1, 1000000))'></div>", "view-transition-name"));
 }

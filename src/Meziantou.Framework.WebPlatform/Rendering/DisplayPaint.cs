@@ -57,7 +57,65 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
 
         // https://drafts.csswg.org/css-color-4/#missing: the missing components (none) are zero when the color is rendered,
         // the alpha included
+        if (CurrentGamutScope is { } scope && gamut == RenderingColorSpace.Srgb)
+        {
+            if (scope.IsDetection)
+            {
+                if (!scope.HasOutOfGamutColors && FromCssUnmapped(color) is { } unmapped && (IsOutOfGamut(unmapped.R) || IsOutOfGamut(unmapped.G) || IsOutOfGamut(unmapped.B)))
+                {
+                    scope.HasOutOfGamutColors = true;
+                }
+            }
+            else if (scope.Gamut is { } paintedGamut)
+            {
+                gamut = paintedGamut;
+            }
+            else
+            {
+                return FromCssUnmapped(color);
+            }
+        }
+
         return FromCss(components, gamut, defaultAlpha: 0);
+
+        static bool IsOutOfGamut(float component) => component is < -0.0001f or > 1.0001f;
+    }
+
+    /// <summary>
+    /// The gamut of the colors painted by the current thread, when it is not the sRGB gamut of the documents (see
+    /// <see cref="PaintForGamut"/>), or the detection of the colors outside of it.
+    /// </summary>
+    [field: ThreadStatic]
+    internal static GamutScope? CurrentGamutScope { get; set; }
+
+    /// <summary>Detects the colors outside of sRGB that are converted by the current thread until the scope is disposed.</summary>
+    internal static GamutScope DetectOutOfGamutColors() => new(isDetection: true, gamut: null);
+
+    /// <summary>
+    /// Converts the colors to the gamut of another surface than the document until the scope is disposed, or keeps the colors outside of
+    /// sRGB when the gamut is null (a floating-point surface).
+    /// </summary>
+    internal static GamutScope PaintForGamut(RenderingColorSpace? gamut) => new(isDetection: false, gamut);
+
+    internal sealed class GamutScope : IDisposable
+    {
+        private readonly GamutScope? _previous;
+
+        public GamutScope(bool isDetection, RenderingColorSpace? gamut)
+        {
+            IsDetection = isDetection;
+            Gamut = gamut;
+            _previous = CurrentGamutScope;
+            CurrentGamutScope = this;
+        }
+
+        public bool IsDetection { get; }
+
+        public RenderingColorSpace? Gamut { get; }
+
+        public bool HasOutOfGamutColors { get; set; }
+
+        public void Dispose() => CurrentGamutScope = _previous;
     }
 
     /// <summary>Converts a CSS color to extended sRGB without gamut mapping, for floating-point canvases.</summary>

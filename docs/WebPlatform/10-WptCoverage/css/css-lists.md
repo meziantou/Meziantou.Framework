@@ -9,23 +9,23 @@ description: "The results of the web-platform-tests of css/css-lists, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 38 | 38 | 0 | 100% |
+| [Stable](#stable-tests) | 37 | 38 | 0 | 97% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 195 | 203 | 0 | 96% |
 | [Crash tests](#crash-tests) | 17 | 17 | 0 | 100% |
-| **All** | **250** | **258** | **0** | **97%** |
+| **All** | **249** | **258** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 8
+- **TEST BUG**: 9
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`animations/list-style-image-interpolation.html`](https://wpt.fyi/results/css/css-lists/animations/list-style-image-interpolation.html) | Pass | 234 / 234 |  |  |
+| [`animations/list-style-image-interpolation.html`](https://wpt.fyi/results/css/css-lists/animations/list-style-image-interpolation.html) | Fail | 186 / 234 | TEST BUG | 48 of 234 subtests: the test expects `list-style-image` to transition without `transition-behavior: allow-discrete`, but its animation type is discrete (https://drafts.csswg.org/css-lists-3/#image-markers), and a discrete property does not transition without `allow-discrete` (https://drafts.csswg.org/css-transitions-2/#transition-behavior-property), as `css/css-backgrounds/animations/background-image-interpolation.html` expects for `background-image`; these subtests fail in Firefox and Safari too |
 | [`counter-important.html`](https://wpt.fyi/results/css/css-lists/counter-important.html) | Pass | 1 / 1 |  |  |
 | [`css-lists-no-interpolation.html`](https://wpt.fyi/results/css/css-lists/css-lists-no-interpolation.html) | Pass | 462 / 462 |  |  |
 | [`inherit-overwrites.html`](https://wpt.fyi/results/css/css-lists/inherit-overwrites.html) | Pass | 2 / 2 |  |  |

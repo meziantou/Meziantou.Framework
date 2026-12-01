@@ -610,19 +610,36 @@ public partial class Window
 
         if (listener.Type == "resize" && _lastViewportSize is null)
         {
-            var viewport = StyleEngine.CreateEnvironment(Document);
-            if (IsClientWindowBeingSized)
-            {
-                // The viewport of the new client window had no size
-                _lastViewportSize = (0, 0, viewport.DevicePixelRatio);
-                EventLoop.RequestRenderingUpdate();
-            }
-            else
-            {
-                _lastViewportSize = (viewport.Width, viewport.Height, viewport.DevicePixelRatio);
-            }
+            TrackViewportSize();
+        }
+    }
 
-            RegisterForResizeSteps();
+    private void TrackViewportSize()
+    {
+        var viewport = StyleEngine.CreateEnvironment(Document);
+        if (IsClientWindowBeingSized)
+        {
+            // The viewport of the new client window had no size
+            _lastViewportSize = (0, 0, viewport.DevicePixelRatio);
+            EventLoop.RequestRenderingUpdate();
+        }
+        else
+        {
+            _lastViewportSize = (viewport.Width, viewport.Height, viewport.DevicePixelRatio);
+        }
+
+        RegisterForResizeSteps();
+    }
+
+    /// <summary>
+    /// Called before the size of the viewport of the browsing context changes: the resize event is also fired at the listeners
+    /// added after the change, before the next rendering update.
+    /// </summary>
+    internal void OnViewportSizeChanging()
+    {
+        if (_lastViewportSize is null && Document.IsFullyActive)
+        {
+            TrackViewportSize();
         }
     }
 

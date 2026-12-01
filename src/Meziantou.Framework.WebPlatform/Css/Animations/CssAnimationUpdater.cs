@@ -188,7 +188,7 @@ internal static class CssAnimationUpdater
         var effect = new KeyframeEffect(style.Element, style.PseudoElement);
         ApplyTiming(effect, null, parameters);
         effect.CompositeValue = parameters.Composite;
-        effect.SetProcessedKeyframes(CssKeyframesResolver.Resolve(parameters.Rule, parameters.Easing, CompositeOperationOrAuto.Auto, parameters.BaseUrl));
+        effect.SetCssKeyframes(CssKeyframesResolver.Resolve(parameters.Rule, parameters.Easing, CompositeOperationOrAuto.Auto, parameters.BaseUrl));
         var animation = new CssAnimation(style.Element, style.PseudoElement, name, effect, ResolveTimeline(style, parameters.Timeline, animation: null))
         {
             NameIndex = index,
@@ -223,7 +223,7 @@ internal static class CssAnimationUpdater
                 {
                     animation.KeyframesRule = parameters.Rule;
                     animation.KeyframesCacheKey = cacheKey;
-                    effect.SetProcessedKeyframes(CssKeyframesResolver.Resolve(parameters.Rule, parameters.Easing, CompositeOperationOrAuto.Auto, parameters.BaseUrl));
+                    effect.SetCssKeyframes(CssKeyframesResolver.Resolve(parameters.Rule, parameters.Easing, CompositeOperationOrAuto.Auto, parameters.BaseUrl));
                     changed = true;
                 }
 

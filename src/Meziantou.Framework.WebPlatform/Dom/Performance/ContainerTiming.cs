@@ -17,10 +17,10 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
     internal const int MaxBufferSize = 150;
 
     private readonly PaintTimingInfo _paintTimingInfo;
-    private readonly HtmlElement? _lastPaintedElement;
+    private readonly Element? _lastPaintedElement;
     private readonly HtmlElement _rootElement;
 
-    internal PerformanceContainerTiming(GlobalScope global, PaintTimingInfo paintTimingInfo, string identifier, DomRectReadOnly intersectionRect, ulong size, double firstRenderTime, HtmlElement? lastPaintedElement, HtmlElement rootElement)
+    internal PerformanceContainerTiming(GlobalScope global, PaintTimingInfo paintTimingInfo, string identifier, DomRectReadOnly intersectionRect, ulong size, double firstRenderTime, Element? lastPaintedElement, HtmlElement rootElement)
         : base(global, ContainerEntryType, name: "", paintTimingInfo.DefaultPaintTimestamp, duration: 0)
     {
         _paintTimingInfo = paintTimingInfo;
@@ -54,11 +54,11 @@ public sealed class PerformanceContainerTiming : PerformanceEntry
 
     /// <summary>
     /// Gets the largest element (by the area of its own paint) that painted new content in the container root during the rendering
-    /// update, or null when it is not an HTML element or it is no longer exposed for paint timing.
+    /// update, or null when it is no longer exposed for paint timing. As in the browsers, it can be an SVG element (an image).
     /// </summary>
     /// <seealso href="https://w3c.github.io/container-timing/#dom-performancecontainertiming-lastpaintedelement"/>
     [IdlMember("lastPaintedElement", "https://w3c.github.io/container-timing/#dom-performancecontainertiming-lastpaintedelement")]
-    public HtmlElement? LastPaintedElement => PaintTimingHelpers.IsExposedForPaintTiming(_lastPaintedElement, document: null) ? _lastPaintedElement : null;
+    public Element? LastPaintedElement => PaintTimingHelpers.IsExposedForPaintTiming(_lastPaintedElement, document: null) ? _lastPaintedElement : null;
 
     /// <summary>Gets the container root, or null when it is no longer exposed for paint timing (it was removed from its document).</summary>
     /// <seealso href="https://w3c.github.io/container-timing/#dom-performancecontainertiming-rootelement"/>

@@ -581,6 +581,87 @@ internal sealed partial class ComputedStyle
         }
     }
 
+    /// <summary>
+    /// Computes the values of the properties of a keyframe of a CSS animation, as they are exposed to the scripts: the computed
+    /// values without the animations of the element, with the custom properties of the keyframe. The custom properties are not part
+    /// of the result.
+    /// </summary>
+    internal Dictionary<string, string> ComputeKeyframe(ProcessedKeyframe keyframe)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        ComputedStyle? context = null;
+        foreach (var name in keyframe.Longhands.Keys)
+        {
+            if (CssPropertyRegistry.IsCustomProperty(name))
+                continue;
+
+            var property = LogicalProperties.IsFlowRelative(name) ? LogicalProperties.GetPhysicalProperty(name, this) ?? name : name;
+            if (result.ContainsKey(property) || CssPropertyRegistry.Get(property) is not { IsShorthand: false } definition || GetKeyframeValue(keyframe, property) is not { } declared)
+                continue;
+
+            // The percentages of the filter functions are kept, as in the browsers, when the value does not depend on the element
+            if (property is "filter" or "backdrop-filter" && declared.ShorthandName is null && !IsRevertKeyword(declared.Value) && IsContextFreeFilter(Syntax.CssParser.ParseListOfComponentValues(declared.Value)))
+            {
+                result[property] = declared.Value;
+                continue;
+            }
+
+            context ??= CreateKeyframeContext(keyframe);
+            var underlying = context.GetComputedValue(property);
+            var value = context.ComputeKeyframeValue(definition, keyframe, declared, underlying) ?? underlying;
+            value = context.ResolveColorKeywords(property, value);
+
+            // The vertical translation is omitted when it is zero, as in the browsers
+            result[property] = property == "transform" ? OmitZeroVerticalTranslations(value) : value;
+        }
+
+        return result;
+    }
+
+    private static string OmitZeroVerticalTranslations(string value)
+    {
+        const string Function = "translate(";
+        const string Zero = ", 0px";
+        for (var index = value.IndexOf(Function, StringComparison.Ordinal); index >= 0; index = value.IndexOf(Function, index + Function.Length, StringComparison.Ordinal))
+        {
+            var end = value.IndexOf(')', index, StringComparison.Ordinal);
+            if (end >= 0 && value.AsSpan(index + Function.Length, end - index - Function.Length).EndsWith(Zero, StringComparison.Ordinal))
+            {
+                value = value.Remove(end - Zero.Length, Zero.Length);
+            }
+        }
+
+        return value;
+    }
+
+    private static bool IsContextFreeFilter(List<Syntax.CssComponentValue> values) => values.TrueForAll(value => value switch
+    {
+        Syntax.CssFunction function => !CssCalc.IsMathFunction(function.Name) && !ValueMatcher.ContainsSubstitutionFunction([function]) && IsContextFreeFilter(function.Value),
+        Syntax.CssPreservedToken { Type: Syntax.CssTokenType.Dimension } dimension => dimension.Value.Equals("px", StringComparison.OrdinalIgnoreCase) || dimension.Value.Equals("deg", StringComparison.OrdinalIgnoreCase),
+        Syntax.CssPreservedToken { Type: Syntax.CssTokenType.Ident } ident => ident.IsIdent("none"),
+        Syntax.CssPreservedToken { Type: Syntax.CssTokenType.Url } => false,
+        _ => true,
+    });
+
+    /// <summary>The style of the element without its animations, with the custom properties that a keyframe declares.</summary>
+    private ComputedStyle CreateKeyframeContext(ProcessedKeyframe keyframe)
+    {
+        Dictionary<string, CascadedValue>? cascaded = null;
+        foreach (var (name, longhand) in keyframe.Longhands)
+        {
+            if (!CssPropertyRegistry.IsCustomProperty(name) || longhand.Value == Animations.CssKeyframesResolver.NeutralValue)
+                continue;
+
+            cascaded ??= new Dictionary<string, CascadedValue>(_cascaded, StringComparer.Ordinal);
+            cascaded[name] = new CascadedValue(longhand, 0, keyframe.Source);
+        }
+
+        if (cascaded is null)
+            return GetBaseStyle();
+
+        return new ComputedStyle(Engine, Element, PseudoElement, Parent, cascaded, animated: false) { HighlightParent = HighlightParent, IncludeTransitions = false };
+    }
+
     private static bool IsRevertKeyword(string value) => InfraAscii.ToAsciiLowercase(value.Trim()) is "revert" or "revert-layer" or "revert-rule";
 
     /// <summary>

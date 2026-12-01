@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of css/css-ui, and why the t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 99 | 106 | 0 | 93% |
+| [Stable](#stable-tests) | 100 | 106 | 0 | 94% |
 | [Tentative](#tentative-tests) | 12 | 16 | 0 | 75% |
 | [Reftests](#reftests) | 962 | 965 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **1,079** | **1,093** | **0** | **99%** |
+| **All** | **1,080** | **1,093** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
 - **TEST BUG**: 3
 - **NOT IMPLEMENTED**: 3
 - **REQUIRES**: 7
@@ -30,7 +29,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`accent-color-accentcolor-is-parent-accent-color.html`](https://wpt.fyi/results/css/css-ui/accent-color-accentcolor-is-parent-accent-color.html) | Fail | 2 / 4 | BUG | 2 of 4 subtests: `accent-color: AccentColor` under a parent with the default accent color (`auto`) computes to the default color `rgb(0, 117, 255)`, and `AccentColorText` of the element is then the contrast color of that color (black, `CssValueComputer.GetAccentColor` and `ComputeContrastColor`) instead of the default `AccentColorText` (white) that the test expects for the system accent color (https://drafts.csswg.org/css-ui-4/#widget-accent) |
+| [`accent-color-accentcolor-is-parent-accent-color.html`](https://wpt.fyi/results/css/css-ui/accent-color-accentcolor-is-parent-accent-color.html) | Pass | 4 / 4 |  |  |
 | [`accent-color-accentcolortext-is-parent-accentcolortext.html`](https://wpt.fyi/results/css/css-ui/accent-color-accentcolortext-is-parent-accentcolortext.html) | Pass | 4 / 4 |  |  |
 | [`accent-color-computed.html`](https://wpt.fyi/results/css/css-ui/accent-color-computed.html) | Pass | 7 / 7 |  |  |
 | [`accent-color-current-color.html`](https://wpt.fyi/results/css/css-ui/accent-color-current-color.html) | Pass | 2 / 2 |  |  |

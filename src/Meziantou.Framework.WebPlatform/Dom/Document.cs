@@ -809,6 +809,12 @@ public partial class Document : Node
             HasAriaOwns = true;
         }
 
+        // The container roots of the adopted nodes are roots of the new document
+        if (oldDocument.HasContainerTimingRoots)
+        {
+            OnContainerTimingRootRegistered();
+        }
+
         // The fragment parser adopts the children of its root one by one, before their own children are inserted: no list is
         // allocated for a leaf node
         List<Node>? nodes = null;
@@ -841,7 +847,6 @@ public partial class Document : Node
 
             // The registry of the old document is not the registry of the new document: the element stores its registry
             var registry = hasRegistries && inclusiveDescendant is Element element ? element.CustomElementRegistry : null;
-            var hasDocumentRegistry = hasRegistries && inclusiveDescendant is Element { HasDocumentRegistry: true };
             inclusiveDescendant.NodeDocument = this;
             if (!hasRegistries)
                 continue;
@@ -857,12 +862,12 @@ public partial class Document : Node
             {
                 if (registry is null || !registry.IsScoped)
                 {
-                    // An element whose registry is the global registry of its document (also while it is in a document without
-                    // registry, e.g. a template contents owner document) gets the effective global registry of this document;
-                    // an element whose registry is null gets the one of its parent, as in the browsers
-                    // (custom-elements/registries/scoped-registry-append.html)
+                    // An element whose registry is the global registry of its document gets the effective global registry of this
+                    // document; an element whose registry is null (also because it is in a document without registry, e.g. a
+                    // template contents owner document) gets the one of its parent, which is null for a scoped registry, as in the
+                    // browsers (custom-elements/registries/scoped-registry-append.html)
                     var parent = adoptedElement.ParentNode;
-                    var isGlobal = registry is not null || hasDocumentRegistry;
+                    var isGlobal = registry is not null;
                     var newRegistry = isGlobal || parent is null or (DocumentFragment and not ShadowRoot)
                         ? CustomElementRegistryStorage
                         : CustomElementRegistry.LookUp(parent);

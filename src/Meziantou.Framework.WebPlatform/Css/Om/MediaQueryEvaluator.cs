@@ -1314,7 +1314,7 @@ internal static class MediaQueryEvaluator
             return CssParser.ParseListOfComponentValues(text);
         }
 
-        return comma < 0 ? null : ResolveEnvironmentVariables(function.Value[(comma + 1)..], environment);
+        return comma < 0 ? null : ResolveEnvironmentVariables(ValueMatcher.UnwrapBlockArgument(function.Value[(comma + 1)..]), environment);
     }
 
     /// <summary>The indices of an env() function (non-negative integers), or null when one of them is invalid.</summary>

@@ -405,4 +405,46 @@ public sealed class CustomElementTests : IDisposable
 
         Assert.Equal(["constructed", "connected"], log);
     }
+
+    [Fact]
+    public void Adopt_AnElementOfTheGlobalRegistryGetsTheEffectiveRegistryOfItsParent()
+    {
+        var document = Load("<div id=host></div>");
+        var element = document.CreateElement("div");
+        var host = document.CreateElement("div");
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open, CustomElementRegistry = new CustomElementRegistry() });
+        shadowRoot.AppendChild(element);
+        Assert.Same(document.DefaultView!.CustomElements, element.CustomElementRegistry);
+
+        // The other document has no global registry: the element has none, even once it is back in a document that has one
+        var other = document.Implementation.CreateHtmlDocument();
+        other.AdoptNode(host);
+        Assert.Null(element.CustomElementRegistry);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ElementInternals_AriaElementsOfTheShadowTrees(bool connected)
+    {
+        var document = Load("");
+        document.DefaultView!.CustomElements.Define("x-counter", new CustomElementConstructor(element => new Counter(element)));
+        var element = (HtmlElement)document.CreateElement("x-counter");
+        if (connected)
+        {
+            document.Body!.AppendChild(element);
+        }
+
+        var internals = ((Counter)element.CustomElement!).Internals;
+        var own = element.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).AppendChild(document.CreateElement("div"));
+        internals.AriaActiveDescendantElement = (Element)own;
+        Assert.Same(own, internals.AriaActiveDescendantElement);
+
+        // Another shadow tree of the same document
+        var host = document.CreateElement("div");
+        document.Body!.AppendChild(host);
+        var other = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).AppendChild(document.CreateElement("div"));
+        internals.AriaActiveDescendantElement = (Element)other;
+        Assert.Same(connected ? other : null, internals.AriaActiveDescendantElement);
+    }
 }

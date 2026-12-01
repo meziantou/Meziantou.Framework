@@ -6,6 +6,15 @@ using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
+/// <summary>The snapshots of an element that has colors outside of sRGB, for the canvases that are not limited to sRGB.</summary>
+/// <param name="DisplayP3">The colors are CSS gamut mapped to Display P3.</param>
+/// <param name="Unmapped">The colors are not gamut mapped (a floating-point canvas).</param>
+internal sealed record ElementSnapshotVariants(ElementSnapshot DisplayP3, ElementSnapshot Unmapped)
+{
+    /// <summary>The text of the colors outside of sRGB, to know whether the rendering changed.</summary>
+    public string Key => Unmapped.Key;
+}
+
 /// <summary>
 /// The snapshot of the rendering of a drawable element (https://github.com/WICG/html-in-canvas), recorded by a rendering update:
 /// its display list in the coordinates of its border box, in CSS pixels (unzoomed), and the size of its border box.
@@ -15,7 +24,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// (<see cref="GetContent"/>, as in Chromium: the drawings made by the paint event of a nested canvas, fired before the one of the
 /// canvas of the element, are drawn with the snapshot recorded by the same rendering update).
 /// </remarks>
-internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, double zoomRatio, string key, LiveCanvasImage[]? canvases = null)
+internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, double zoomRatio, string key, LiveCanvasImage[]? canvases = null, ElementSnapshotVariants? wideGamut = null)
 {
     /// <summary>The bitmaps of <see cref="Canvases"/> when the last paint step looked at them (see <see cref="UpdateCanvasImages"/>), or null.</summary>
     private PaintImage?[]? _canvasImages;
@@ -35,8 +44,23 @@ internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, do
     /// <summary>The canvases whose bitmap is drawn with the snapshot, or null.</summary>
     public LiveCanvasImage[]? Canvases { get; } = canvases;
 
-    /// <summary>Returns the display list with the current bitmaps of the canvases of the element.</summary>
-    public DisplayList GetContent()
+    /// <summary>The snapshots for the canvases that are not limited to sRGB, when the element has colors outside of sRGB, or null.</summary>
+    private readonly ElementSnapshotVariants? _wideGamut = wideGamut;
+
+    /// <summary>Returns the display list for a canvas, with the current bitmaps of the canvases of the element.</summary>
+    public DisplayList GetContent(RenderingSurfaceOptions options)
+    {
+        if (_wideGamut is null)
+            return GetCurrentContent();
+
+        // (as the colors of the canvas, see CanvasColors)
+        if (options.ColorType == CanvasColorType.Float16)
+            return _wideGamut.Unmapped.GetCurrentContent();
+
+        return options.ColorSpace == RenderingColorSpace.DisplayP3 ? _wideGamut.DisplayP3.GetCurrentContent() : GetCurrentContent();
+    }
+
+    private DisplayList GetCurrentContent()
     {
         if (Canvases is null)
             return Content;
@@ -69,7 +93,8 @@ internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, do
     }
 
     /// <summary>Returns a snapshot that draws the current bitmaps of the canvases of the element, even after they change (for an element image).</summary>
-    public ElementSnapshot Freeze() => Canvases is null ? this : new ElementSnapshot(GetContent(), Size, ZoomRatio, Key);
+    public ElementSnapshot Freeze() => Canvases is null ? this
+        : new ElementSnapshot(GetCurrentContent(), Size, ZoomRatio, Key, canvases: null, _wideGamut is null ? null : new ElementSnapshotVariants(_wideGamut.DisplayP3.Freeze(), _wideGamut.Unmapped.Freeze()));
 
     /// <summary>
     /// Records the current bitmaps of the canvases of the element, and returns whether one of them changed since the last call
@@ -450,12 +475,22 @@ public partial class HtmlCanvasElement
     }
 
     /// <summary>Returns the nearest canvas ancestor of an element in the flat tree (its shadow-including ancestors), or null.</summary>
-    internal static HtmlCanvasElement? GetDrawableCanvas(Element element)
+    internal static HtmlCanvasElement? GetDrawableCanvas(Element element) => GetDrawableCanvas(element, out _);
+
+    /// <param name="element">The element.</param>
+    /// <param name="drawable">The outermost drawable element that contains the element (or the element) in the contents of the canvas, or null.</param>
+    private static HtmlCanvasElement? GetDrawableCanvas(Element element, out Element? drawable)
     {
+        drawable = element.HasAttribute("drawable") ? element : null;
         for (var node = GetFlatTreeParent(element); node is not null; node = GetFlatTreeParent(node))
         {
             if (node is HtmlCanvasElement canvas)
                 return canvas;
+
+            if (node is Element ancestor && ancestor.HasAttribute("drawable"))
+            {
+                drawable = ancestor;
+            }
         }
 
         return null;
@@ -550,8 +585,12 @@ public partial class HtmlCanvasElement
             foreach (var box in boxes)
             {
                 var element = box.Element!;
-                if (CanvasDrawables.PaintSnapshot(engine, NodeDocument, box, order, out var size, out var zoomRatio, out var delay, out var canvases) is not { } content)
+                if (PaintSnapshot(engine, box, order, out var hasOutOfGamutColors, out var size, out var zoomRatio, out var delay, out var canvases) is not { } content)
                     continue;
+
+                // The colors are gamut mapped when they are painted, and the color space of the canvas is only known when the snapshot
+                // is drawn: the colors outside of sRGB are painted for each kind of canvas
+                var wideGamut = hasOutOfGamutColors ? new ElementSnapshotVariants(PaintSnapshotVariant(engine, box, order, RenderingColorSpace.DisplayP3), PaintSnapshotVariant(engine, box, order, gamut: null)) : null;
 
                 if (delay is { } frameDelay && (nextFrameDelay is null || frameDelay < nextFrameDelay))
                 {
@@ -560,14 +599,14 @@ public partial class HtmlCanvasElement
 
                 // (a change of the CSS transform of the element is a change of the rendering, even when the display list is the same)
                 var transform = box.FirstFragment is BoxFragment fragment && LayoutTransforms.GetMatrix(fragment) is { } matrix ? string.Join(',', matrix.Select(value => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) : "";
-                var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{size.Width}x{size.Height} {zoomRatio} {transform} {GetPaintsKey(content)} {GetCanvasesKey(canvases)}\n{content.Dump()}");
+                var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{size.Width}x{size.Height} {zoomRatio} {transform} {GetPaintsKey(content)} {GetCanvasesKey(canvases)} {wideGamut?.Key}\n{content.Dump()}");
                 if (previous is not null && previous.TryGetValue(element, out var old) && old.Key == key && HasSameCanvases(old, canvases))
                 {
                     (snapshots ??= new(ReferenceEqualityComparer.Instance))[element] = old;
                     continue;
                 }
 
-                (snapshots ??= new(ReferenceEqualityComparer.Instance))[element] = new ElementSnapshot(content, size, zoomRatio, key, canvases?.ToArray());
+                (snapshots ??= new(ReferenceEqualityComparer.Instance))[element] = new ElementSnapshot(content, size, zoomRatio, key, canvases?.ToArray(), wideGamut);
                 changed.Add(element);
             }
         }
@@ -639,6 +678,62 @@ public partial class HtmlCanvasElement
     /// Returns whether a snapshot draws the same canvas elements as <paramref name="canvases"/>: a canvas replaced by another one at
     /// the same place does not change the key of the snapshot, which would keep drawing the bitmap of the removed canvas.
     /// </summary>
+    private DisplayList? PaintSnapshot(LayoutEngine engine, ContainerBox box, List<PaintItem>? order, out bool hasOutOfGamutColors, out PhysicalSize size, out double zoomRatio, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases)
+    {
+        using var gamut = DisplayColor.DetectOutOfGamutColors();
+        var content = CanvasDrawables.PaintSnapshot(engine, NodeDocument, box, order, out size, out zoomRatio, out nextFrameDelay, out canvases);
+        hasOutOfGamutColors = gamut.HasOutOfGamutColors;
+        return content;
+    }
+
+    private ElementSnapshot PaintSnapshotVariant(LayoutEngine engine, ContainerBox box, List<PaintItem>? order, RenderingColorSpace? gamut)
+    {
+        using var scope = DisplayColor.PaintForGamut(gamut);
+        var content = CanvasDrawables.PaintSnapshot(engine, NodeDocument, box, order, out var size, out var zoomRatio, out _, out var canvases)!;
+        return new ElementSnapshot(content, size, zoomRatio, GetPaintsKey(content), canvases?.ToArray());
+    }
+
+    /// <summary>The drawable elements of the canvas that contain a canvas, also in a nested document, whose paint event is fired by the current paint step, or null.</summary>
+    private List<Element>? _changedDrawables;
+
+    /// <summary>
+    /// The paint event of the canvas is about to be fired: the drawable element that contains the canvas changes, in its document, or
+    /// in the nearest ancestor document where the container of the nested document is in a drawable element. The paint event of the
+    /// canvas of that drawable element is fired later by the same paint step ("in reverse tree order", the nested documents first).
+    /// </summary>
+    internal void MarkContainingDrawableChanged()
+    {
+        for (Element? element = this; element is not null; element = element.NodeDocument.BrowsingContext?.Container)
+        {
+            if (GetDrawableCanvas(element, out var drawable) is not { IsContentDrawable: true } canvas)
+                continue;
+
+            if (drawable is not null && canvas._snapshots?.ContainsKey(drawable) == true)
+            {
+                (canvas._changedDrawables ??= []).Add(drawable);
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>Adds the elements of <see cref="MarkContainingDrawableChanged"/> to the elements whose snapshot changed (in tree order), and returns whether there is one.</summary>
+    internal bool TakeChangedDrawables(List<Element> changed)
+    {
+        if (_changedDrawables is not { } drawables)
+            return false;
+
+        _changedDrawables = null;
+        if (_snapshots is not { } snapshots || !drawables.Exists(snapshots.ContainsKey))
+            return false;
+
+        // (the snapshots are in tree order)
+        var all = snapshots.Keys.Where(element => changed.Contains(element) || drawables.Contains(element)).ToList();
+        changed.Clear();
+        changed.AddRange(all);
+        return true;
+    }
+
     private static bool HasSameCanvases(ElementSnapshot snapshot, List<LiveCanvasImage>? canvases)
     {
         var old = snapshot.Canvases ?? [];
@@ -686,30 +781,42 @@ public partial class HtmlCanvasElement
                     AppendShader(builder, image.Paint?.Shader);
                     break;
                 case DrawPaintItem paint:
-                    AppendShader(builder, paint.Paint.Shader);
+                    AppendPaint(builder, paint.Paint);
                     break;
                 case DrawRectItem rect:
-                    AppendShader(builder, rect.Paint.Shader);
+                    AppendPaint(builder, rect.Paint);
                     break;
                 case DrawRoundedRectItem roundedRect:
-                    AppendShader(builder, roundedRect.Paint.Shader);
+                    AppendPaint(builder, roundedRect.Paint);
                     break;
                 case DrawRingItem ring:
-                    AppendShader(builder, ring.Paint.Shader);
+                    AppendPaint(builder, ring.Paint);
                     break;
                 case DrawPathItem path:
-                    AppendShader(builder, path.Paint.Shader);
+                    AppendPaint(builder, path.Paint);
                     break;
                 case DrawLineItem line:
-                    AppendShader(builder, line.Paint.Shader);
+                    AppendPaint(builder, line.Paint);
                     break;
                 case DrawGlyphsItem glyphs:
-                    AppendShader(builder, glyphs.Paint.Shader);
+                    AppendPaint(builder, glyphs.Paint);
                     break;
             }
         }
 
         return builder.ToString();
+
+        // (the dump of the colors is clamped to sRGB)
+        static void AppendPaint(System.Text.StringBuilder builder, DisplayPaint paint)
+        {
+            var color = paint.Color;
+            if (color.R is < 0 or > 1 || color.G is < 0 or > 1 || color.B is < 0 or > 1)
+            {
+                builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"color {color.R},{color.G},{color.B};");
+            }
+
+            AppendShader(builder, paint.Shader);
+        }
 
         static void AppendShader(System.Text.StringBuilder builder, DisplayShader? shader)
         {

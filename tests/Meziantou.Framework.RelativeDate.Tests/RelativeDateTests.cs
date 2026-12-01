@@ -286,6 +286,75 @@ public class RelativeDateTests
         Assert.Equal("10 hours ago", result);
     }
 
+    // Windows does not have the same historical rules
+    [Theory, RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    // The standard offset was -11:00 in 2010; the current base offset is +13:00
+    [InlineData("Pacific/Apia", "2010-09-26T00:30:00", "2010-09-26T11:30:00")]
+    [InlineData("Europe/Paris", "2018-03-25T02:00:00", "2018-03-25T01:00:00")]
+    [InlineData("Europe/Paris", "2018-03-25T02:59:59", "2018-03-25T01:59:59")]
+    [InlineData("Australia/Lord_Howe", "2024-10-06T02:15:00", "2024-10-05T15:45:00")]
+    public void LocalDateTime_SkippedByAForwardTransition_UsesTheOffsetBeforeTheTransition(string timeZoneId, string local, string expectedUtc)
+    {
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var timeProvider = new FakeTimeProvider();
+        timeProvider.SetLocalTimeZone(timeZone);
+        var localDateTime = DateTime.Parse(local, CultureInfo.InvariantCulture);
+        Assert.True(timeZone.IsInvalidTime(localDateTime));
+
+        var expected = DateTime.SpecifyKind(DateTime.Parse(expectedUtc, CultureInfo.InvariantCulture), DateTimeKind.Utc);
+        Assert.Equal(RelativeDate.Get(expected), RelativeDate.Get(DateTime.SpecifyKind(localDateTime, DateTimeKind.Local), timeProvider));
+    }
+
+    // Sets the system time zone, so it must not run beside any other test. TZ is only read on Unix.
+    [Theory(DisableParallelization = true), RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData("America/Juneau", "1969-04-27T02:30:00", "1969-04-27T10:30:00")]
+    [InlineData("Pacific/Apia", "2010-09-26T00:30:00", "2010-09-26T11:30:00")]
+    public void LocalDateTime_SkippedInTheSystemTimeZone_UsesTheOffsetBeforeTheTransition(string timeZoneId, string local, string expectedUtc)
+    {
+        RunInSystemTimeZone(timeZoneId, () =>
+        {
+            var localDateTime = DateTime.SpecifyKind(DateTime.Parse(local, CultureInfo.InvariantCulture), DateTimeKind.Local);
+            var expected = DateTime.SpecifyKind(DateTime.Parse(expectedUtc, CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            Assert.Equal(RelativeDate.Get(expected), RelativeDate.Get(localDateTime));
+        });
+    }
+
+    // Sets the system time zone, so it must not run beside any other test. TZ is only read on Unix.
+    [Theory(DisableParallelization = true), RunIf(TestOperatingSystems.Linux | TestOperatingSystems.MacOS)]
+    [InlineData("2024-11-03T05:30:00")] // First occurrence of 01:30: daylight time, -04:00
+    [InlineData("2024-11-03T06:30:00")] // Second occurrence of 01:30: standard time, -05:00
+    public void LocalDateTime_AmbiguousInTheSystemTimeZone_KeepsItsOccurrence(string utcText)
+    {
+        RunInSystemTimeZone("America/New_York", () =>
+        {
+            var utc = DateTime.SpecifyKind(DateTime.Parse(utcText, CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            var local = utc.ToLocalTime();
+            Assert.Equal(new DateTime(2024, 11, 3, 1, 30, 0), local);
+            Assert.Equal(RelativeDate.Get(utc), RelativeDate.Get(local));
+
+            // A custom provider can also use the system time zone
+            var timeProvider = new FakeTimeProvider(new DateTimeOffset(utc.AddHours(2)));
+            timeProvider.SetLocalTimeZone(TimeZoneInfo.Local);
+            Assert.Equal("2 hours ago", RelativeDate.Get(local, timeProvider).ToString(format: null, CultureInfo.InvariantCulture));
+        });
+    }
+
+    private static void RunInSystemTimeZone(string timeZoneId, Action action)
+    {
+        var previous = Environment.GetEnvironmentVariable("TZ");
+        try
+        {
+            Environment.SetEnvironmentVariable("TZ", timeZoneId);
+            TimeZoneInfo.ClearCachedData();
+            action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TZ", previous);
+            TimeZoneInfo.ClearCachedData();
+        }
+    }
+
     [Fact]
     public void UtcDateTime_IgnoresTheTimeProviderTimeZone()
     {

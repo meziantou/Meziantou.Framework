@@ -45,6 +45,7 @@
     <Project Path="../fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz/Meziantou.Framework.Pdf.VectorGraphics.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.PublicApiGenerator.Fuzz/Meziantou.Framework.PublicApiGenerator.Fuzz.csproj" />
+    <Project Path="../fuzz/Meziantou.Framework.RelativeDate.Fuzz/Meziantou.Framework.RelativeDate.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.RobotsTxt.Fuzz/Meziantou.Framework.RobotsTxt.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.Scheduling.Fuzz/Meziantou.Framework.Scheduling.Fuzz.csproj" />
     <Project Path="../fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz/Meziantou.Framework.SimpleQueryLanguage.Fuzz.csproj" />
@@ -136,6 +137,7 @@
     <Project Path="../src/Meziantou.Framework.Pdf/Meziantou.Framework.Pdf.csproj" />
     <Project Path="../src/Meziantou.Framework.ProcessWrapper/Meziantou.Framework.ProcessWrapper.csproj" />
     <Project Path="../src/Meziantou.Framework.PublicApiGenerator/Meziantou.Framework.PublicApiGenerator.csproj" />
+    <Project Path="../src/Meziantou.Framework.RelativeDate/Meziantou.Framework.RelativeDate.csproj" />
     <Project Path="../src/Meziantou.Framework.ResxSourceGenerator/Meziantou.Framework.ResxSourceGenerator.csproj" />
     <Project Path="../src/Meziantou.Framework.RobotsTxt/Meziantou.Framework.RobotsTxt.csproj" />
     <Project Path="../src/Meziantou.Framework.Scheduling/Meziantou.Framework.Scheduling.csproj" />

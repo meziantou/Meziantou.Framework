@@ -113,6 +113,11 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { corner-top-right: scoop 20px 5px; corner-block-start: round 10% / 2rem; corner-inline-end: superellipse(-0.5) 4px 2%; corner-top-left: 10px / 5px notch }", "a{corner-top-right:scoop 20px 5px;corner-block-start:round superellipse(-.5) 10% 4px/2rem 4px;corner-end-end:superellipse(-.5) 2%;corner-top-left:notch 10px 5px}")]
     // The declarations of another mapping logic between the longhands are kept between them
     [InlineData("a { margin: 10px; margin-inline: 10px; margin-block: 10px; margin-inline-end: 10px; margin-bottom: 10px }", "a{margin-top:10px;margin-right:10px;margin-left:10px;margin-inline-start:10px;margin-block:10px;margin-inline-end:10px;margin-bottom:10px}")]
+    // The string that the end of the style sheet leaves open is closed
+    [InlineData("a { @private { --x: 1px \"b; c", "a{@private{--x:1px \"b; c\"}}")]
+    [InlineData("a { @private { --x: f(\"b\\\"", "a{@private{--x:f(\"b\\\"\")}}")]
+    [InlineData("a { --x: \"b\\\"", "a{--x:\"b\\\"\"}")]
+    [InlineData("a { @apply --m(\"b", "a{@apply --m(\"b\");}")]
     public void Minify_MinifyingTheOutputDoesNotChangeIt(string css, string expected)
     {
         var minified = Minify(css);

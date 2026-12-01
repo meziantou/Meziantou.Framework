@@ -773,12 +773,12 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     }
 
     /// <summary>
-    /// Closes the functions and blocks that a value kept as written at the end of a style sheet leaves open (e.g.
+    /// Closes the functions, blocks and strings that a value kept as written at the end of a style sheet leaves open (e.g.
     /// <c>var(--x</c>), so that the text written after the value (e.g. by a formatter) is not part of it.
     /// </summary>
     internal static string CloseUnclosedBlocks(string value)
     {
-        if (value.AsSpan().IndexOfAny("([{") < 0)
+        if (value.AsSpan().IndexOfAny("([{\"'\\") < 0)
             return value;
 
         var components = CssParser.ParseListOfComponentValues(value);
@@ -792,7 +792,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
     /// custom property, whose value is substituted in other values; the value of another property is kept as written, as in
     /// the browsers (WPT css/css-variables/variable-reference.html: "var(--prop" at the end of a style sheet).
     /// </summary>
-    private static string FixupEndOfFile(string text, CssComponentValue last, string source, bool closeBlocks)
+    internal static string FixupEndOfFile(string text, CssComponentValue last, string source, bool closeBlocks)
     {
         var closers = new System.Text.StringBuilder();
         var value = last;
@@ -883,7 +883,7 @@ public partial class CssStyleDeclaration : IReadOnlyList<string>
                         text = text[..^1];
                     }
 
-                    if (!text.EndsWith(quote, StringComparison.Ordinal) || text.Length == 1 || escapedEof || preserved.Start == source.Length - 1)
+                    if (!text.EndsWith(quote, StringComparison.Ordinal) || text.Length == 1 || escapedEof || CountTrailingBackslashes(text[..^1]) % 2 == 1 || preserved.Start == source.Length - 1)
                     {
                         text += quote;
                     }

@@ -106,7 +106,8 @@ Assert.False(PublicSuffixList.TryGetDomainInfo(new System.Uri("https://192.168.1
 
 - [DomainInfo.IsKnownPublicSuffix](cref:Meziantou.Framework.DomainInfo.IsKnownPublicSuffix) is `false` when no rule of the list matched and the implicit rule applied, and
   [IsPublicSuffix](cref:Meziantou.Framework.PublicSuffixList.IsPublicSuffix) returns `false` for such a top-level domain.
-- A value that is not a domain name (an empty label, a forbidden character, more than 253 characters) makes
+- A value that is not a domain name (an empty label, a forbidden character, a label of more than 63 characters in its
+  ASCII form, more than 253 characters) makes
   [TryGetDomainInfo](cref:Meziantou.Framework.PublicSuffixList.TryGetDomainInfo) return `false`, and the other methods return `null` or `false`. They do not throw.
 - An internationalized host name keeps the form it was given in: the lookup uses its ASCII form, and the results are
   parts of the normalized input.

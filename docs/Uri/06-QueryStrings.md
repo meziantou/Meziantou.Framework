@@ -36,7 +36,7 @@ Assert.True(QueryStringUtilities.ParseQuery("?").IsEmpty);
 <!-- endref -->
 
 - The leading `?` is optional, so you can pass `Uri.Query` as is.
-- Names and values are percent-decoded, and `+` is decoded as a space.
+- Names and values are percent-decoded, and `+` is decoded as a space, including in a name without `=`.
 - A name that appears several times has several values, in order. A name is compared with the exact case: `Tag` and
   `tag` are two parameters.
 - A missing name returns `StringValues.Empty`.
@@ -83,6 +83,8 @@ Assert.Equal("https://example.com/?q=a%20b&debug=&page=2", QueryStringUtilities.
 - The overloads take one name and value, or several parameters as tuples, `KeyValuePair` values or a dictionary, with
   `string` or `StringValues` values.
 - A `null` value adds nothing. With [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), it removes the parameter.
+- A name that is supplied several times to [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString) keeps all the supplied values, grouped at the
+  position of the name: `null` is ignored when the name is also supplied with a value.
 - [AddOrReplaceQueryString](cref:Meziantou.Framework.QueryStringUtilities.AddOrReplaceQueryString), [RemoveQueryString](cref:Meziantou.Framework.QueryStringUtilities.RemoveQueryString) and [SetQueryString](cref:Meziantou.Framework.QueryStringUtilities.SetQueryString) write the whole query string again, so the
   parameters they keep are encoded again: `?q=a+b` becomes `?q=a%20b`, which has the same meaning, and `?debug` becomes
   `?debug=`.

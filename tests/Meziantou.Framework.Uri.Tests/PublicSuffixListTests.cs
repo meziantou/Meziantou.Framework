@@ -169,6 +169,35 @@ public sealed class PublicSuffixListTests
         Assert.False(PublicSuffixList.IsPublicSuffix(domain));
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("", ".")]
+    [InlineData("", ".com")]
+    [InlineData("", ".com.")]
+    [InlineData("www.", ".com")]
+    [InlineData("www.", "")]
+    [InlineData("www.", ".example.com")]
+    [InlineData("", ".\u98DF\u72EE.com")]
+    public void TryGetDomainInfo_LabelLength(string prefix, string suffix)
+    {
+        Assert.True(PublicSuffixList.TryGetDomainInfo(prefix + new string('a', 63) + suffix, out _));
+
+        var domain = prefix + new string('a', 64) + suffix;
+        Assert.False(PublicSuffixList.TryGetDomainInfo(domain, out var info));
+        Assert.Equal(default, info);
+        Assert.Null(PublicSuffixList.GetPublicSuffix(domain));
+        Assert.Null(PublicSuffixList.GetRegistrableDomain(domain));
+        Assert.False(PublicSuffixList.IsPublicSuffix(domain));
+    }
+
+    [Fact]
+    public void TryGetDomainInfo_LabelLength_UsesTheAsciiForm()
+    {
+        // The ASCII form of the label has 63 characters with 55 times "a"
+        Assert.True(PublicSuffixList.TryGetDomainInfo("\u00E9" + new string('a', 55) + ".com", out _));
+        Assert.False(PublicSuffixList.TryGetDomainInfo("\u00E9" + new string('a', 56) + ".com", out _));
+    }
+
     [Fact]
     public void NullDomainDoesNotThrow()
     {

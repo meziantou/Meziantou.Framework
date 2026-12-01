@@ -2266,6 +2266,135 @@ public sealed class TiffCodecTests
     }
 
     [Theory]
+    [InlineData(false, 0, 8, false)]
+    [InlineData(false, 0, 8, true)]
+    [InlineData(false, 2, 8, false)]
+    [InlineData(true, 0, 8, false)]
+    [InlineData(true, 0, 8, true)]
+    [InlineData(true, 2, 8, true)]
+    [InlineData(false, 0, 12, false)]
+    [InlineData(true, 0, 12, true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void OldJpegPlanesWithHuffmanTablesOfDifferentLengthsDecodeLikeTheirBlocks(bool tiled, int restartInterval, int precision, bool longestFirst)
+    {
+        // Each plane has its own tables, limited to the first symbols of the fixed codes of the test-side encoder (the code
+        // of a symbol is its rank, so the other codes do not change): the frame headers of the planes start at different
+        // offsets. The last strip is shorter than the others
+        const int Width = 21;
+        const int Height = 37;
+        (int DcSymbols, int AcSymbols)[] planes = precision == 8 ? [(4, 1), (6, 9), (12, 162)] : [(4, 1), (6, 9), (16, 226)];
+        if (longestFirst)
+        {
+            Array.Reverse(planes);
+        }
+
+        (int H, int V)[] sampling = [(1, 1)];
+        var random = new Random(1234);
+        ushort[][] quantization = [[.. Enumerable.Range(0, 64).Select(static i => (ushort)(i + 1))], [.. Enumerable.Repeat((ushort)1, 64)]];
+        var blocks = new List<(int X, int Y, JpegTestImage Image)>[3];
+        var encoded = new List<ParsedJpeg>();
+        for (var plane = 0; plane < 3; plane++)
+        {
+            blocks[plane] = [];
+            var (dcSymbols, acSymbols) = planes[plane];
+            for (var y = 0; y < Height; y += 16)
+            {
+                for (var x = 0; x < Width; x += tiled ? 16 : Width)
+                {
+                    var block = JpegTestImage.FromCoefficients(tiled ? 16 : Width, tiled ? 16 : Math.Min(16, Height - y), sampling, quantization, (_, _, _) => CreateBlock(dcSymbols, acSymbols), precision: precision);
+                    blocks[plane].Add((x, y, block));
+                    encoded.Add(ParseJpeg(block.Encode(new JpegTestEncodeOptions { RestartInterval = restartInterval })));
+                }
+            }
+        }
+
+        var page = new TiffPageSpec
+        {
+            Width = Width,
+            Height = Height,
+            SamplesPerPixel = 3,
+            BitsPerSample = precision,
+            Photometric = 2,
+            Compression = 6,
+            PlanarConfiguration = 2,
+            RowsPerStrip = 16,
+            TileWidth = tiled ? 16 : null,
+            TileLength = tiled ? 16 : null,
+            EncodedBlocks = [.. encoded.Select(static parsed => parsed.Scan)],
+            Samples = [],
+        };
+        if (restartInterval > 0)
+        {
+            page.ExtraFields.Add(TiffFieldSpec.Short(515, (ushort)restartInterval));
+        }
+
+        var blob = new List<byte>();
+        var data = BuildWithAppendedData(page, blob, offset =>
+        {
+            blob.Clear();
+            var offsets = new ulong[3][];
+            for (var plane = 0; plane < 3; plane++)
+            {
+                var tables = encoded[plane * blocks[0].Count];
+                offsets[plane] = new ulong[3];
+                offsets[plane][0] = offset + (ulong)blob.Count;
+                blob.AddRange(tables.QuantizationTables[0]);
+                offsets[plane][1] = offset + (ulong)blob.Count;
+                blob.AddRange(KeepFirstSymbols(tables.HuffmanTables[(0, 0)], planes[plane].DcSymbols));
+                offsets[plane][2] = offset + (ulong)blob.Count;
+                blob.AddRange(KeepFirstSymbols(tables.HuffmanTables[(1, 0)], planes[plane].AcSymbols));
+            }
+
+            return [new TiffFieldSpec(512, 3, [1]), .. Enumerable.Range(0, 3).Select(table => new TiffFieldSpec((ushort)(519 + table), 4, [.. offsets.Select(values => values[table])]))];
+        });
+
+        using var image = Image.Load(data);
+        var samples = blocks.Select(plane => ComposeOldJpegPixels(Width, Height, [.. plane])).ToArray();
+        if (precision == 8)
+        {
+            Assert.Equal(PixelFormat.Rgb24, image.PixelFormat);
+            Assert.Equal([.. Enumerable.Range(0, Width * Height).SelectMany(i => samples.Select(plane => plane[i]))], GetBytes(image));
+        }
+        else
+        {
+            Assert.Equal(PixelFormat.Rgb48, image.PixelFormat);
+            Assert.Equal([.. Enumerable.Range(0, Width * Height).SelectMany(i => samples.SelectMany(plane => plane.AsSpan(i * 2, 2).ToArray()))], GetBytes(image));
+        }
+
+        // The DC differences have at most dcSymbols - 1 bits; the AC symbols after the end of block and ZRL are the runs of
+        // no zeros, by category
+        int[] CreateBlock(int dcSymbols, int acSymbols)
+        {
+            var largestDc = Math.Min((1 << (dcSymbols - 2)) - 1, 1000);
+            while (true)
+            {
+                var block = new int[64];
+                block[0] = random.Next(-largestDc, largestDc + 1);
+                if (acSymbols > 1)
+                {
+                    block[1] = random.Next(1, 100);
+                    block[8] = -random.Next(1, 100);
+                }
+
+                if (acSymbols > 100)
+                {
+                    block[10] = random.Next(1, 100);
+                }
+
+                if (JpegTestImage.TryTransform(block, quantization[0], precision, out _))
+                    return block;
+            }
+        }
+
+        static byte[] KeepFirstSymbols(byte[] table, int count)
+        {
+            var result = table.AsSpan(0, 16 + count).ToArray();
+            result[Array.FindIndex(result, static value => value != 0)] = (byte)count;
+            return result;
+        }
+    }
+
+    [Theory]
     [InlineData(false, 8)]
     [InlineData(true, 8)]
     [InlineData(false, 12)]
@@ -2406,7 +2535,7 @@ public sealed class TiffCodecTests
     {
         TiffPageSpec WithFields(TiffFieldSpec[] fields)
         {
-            var copy = new TiffPageSpec { Width = page.Width, Height = page.Height, BitsPerSample = page.BitsPerSample, SamplesPerPixel = page.SamplesPerPixel, Photometric = page.Photometric, Compression = page.Compression, RowsPerStrip = page.RowsPerStrip, TileWidth = page.TileWidth, TileLength = page.TileLength, OmitByteCounts = page.OmitByteCounts, EncodedBlocks = page.EncodedBlocks, Samples = page.Samples };
+            var copy = new TiffPageSpec { Width = page.Width, Height = page.Height, BitsPerSample = page.BitsPerSample, SamplesPerPixel = page.SamplesPerPixel, Photometric = page.Photometric, Compression = page.Compression, RowsPerStrip = page.RowsPerStrip, TileWidth = page.TileWidth, TileLength = page.TileLength, OmitByteCounts = page.OmitByteCounts, PlanarConfiguration = page.PlanarConfiguration, EncodedBlocks = page.EncodedBlocks, Samples = page.Samples };
             foreach (var field in page.ExtraFields.Concat(fields))
             {
                 copy.ExtraFields.Add(field);

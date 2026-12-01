@@ -597,12 +597,12 @@ internal static class CalendarConverter
         {
             pattern.EndType = MapiRecurrenceEndType.EndAfterOccurrences;
             pattern.OccurrenceCount = count;
-            pattern.EndDate = GetOccurrences(ev).Take(count).LastOrDefault(start).Date;
+            pattern.EndDate = GetOccurrences(ev.GetOccurrences).Take(count).LastOrDefault(start).Date;
         }
-        else if (rule.Until is { } until)
+        else if (rule.Until is not null && ev.Start is { } eventStart)
         {
             pattern.EndType = MapiRecurrenceEndType.EndAfterDate;
-            pattern.EndDate = GetOccurrences(ev).TakeWhile(date => date <= (until.IsDate ? until.Value.Date.AddDays(1) : until.Value)).Take(100_000).LastOrDefault(start).Date;
+            pattern.EndDate = GetOccurrences(() => ev.GetRuleOccurrences(eventStart)).LastOrDefault(start).Date;
             pattern.OccurrenceCount = 10;
         }
         else
@@ -610,19 +610,19 @@ internal static class CalendarConverter
             pattern.EndType = MapiRecurrenceEndType.NeverEnd;
         }
 
-        foreach (var exception in ev.ExceptionDates)
+        foreach (var exception in ev.GetExcludedOccurrences())
         {
-            pattern.DeletedInstanceDates.Add(exception.Value.Date);
+            pattern.DeletedInstanceDates.Add(exception.Date);
         }
 
         return pattern;
     }
 
-    private static IEnumerable<DateTime> GetOccurrences(VEvent ev)
+    private static IEnumerable<DateTime> GetOccurrences(Func<IEnumerable<DateTime>> getOccurrences)
     {
         try
         {
-            return [.. ev.GetOccurrences().Take(100_000)];
+            return [.. getOccurrences().Take(100_000)];
         }
         catch (NotSupportedException)
         {

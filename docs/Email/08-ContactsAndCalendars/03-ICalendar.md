@@ -51,7 +51,17 @@ time in a time zone (`TZID`) or a floating time.
 [ToUtc](cref:Meziantou.Framework.Email.Calendar.CalendarDateTime.ToUtc) converts a local time with the definition of its time zone
 in the calendar ([VTimeZone.GetUtcOffset](cref:Meziantou.Framework.Email.Calendar.VTimeZone.GetUtcOffset)): the observances
 `STANDARD` and `DAYLIGHT`, their offsets and the rules of their onsets. The library does not use the time zones of the
-operating system: a time zone the calendar does not define gives no time in UTC.
+operating system: a time zone the calendar does not define gives no time in UTC. As [RFC 5545] 3.3.5 requires, a local
+time that a transition skips has the offset before the transition, and a local time that a transition repeats is the
+first one.
+
+The rules of the onsets have the support of the [recurrences](#recurrences), and also accept `BYHOUR`, `BYMINUTE` and
+`BYSECOND` with the time of the `DTSTART` of the observance. The other rules throw a `NotSupportedException`, rather than
+give a wrong offset. [EmailMessage.ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) does not throw
+in this case: it creates a message that is not a meeting message.
+
+A [Duration](cref:Meziantou.Framework.Email.Calendar.VEvent.Duration) is an integer number of seconds: setting a duration
+with a fraction of a second throws an `ArgumentException`.
 
 ## Recurrences
 
@@ -71,9 +81,16 @@ Assert.Equal([new DateTime(2026, 1, 30, 17, 0, 0), new DateTime(2026, 2, 27, 17,
   `BYDAY` (with the positions in the month or the year), `BYSETPOS` and `WKST`. The other parts (`BYHOUR`, `BYMINUTE`,
   `BYSECOND`, `BYYEARDAY`, `BYWEEKNO`) are kept in [OtherParts](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.OtherParts)
   and written back; their occurrences throw a `NotSupportedException`.
+- A position in `BYDAY` (`1MO`) is for the monthly and yearly rules only: a rule of another frequency that has one is
+  malformed, and [Parse](cref:Meziantou.Framework.Email.Calendar.RecurrenceRule.Parse) returns `null`.
+- A rule can have years without an occurrence (February 29 that is a Monday). The occurrences of a rule that can never
+  have another one (February 30) end.
 - The start (`DTSTART`) is the first occurrence, as [RFC 5545] 3.8.5.3 requires, even when the rule does not give it.
 - [VEvent.GetOccurrences](cref:Meziantou.Framework.Email.Calendar.VEvent.GetOccurrences) adds the dates of `RDATE`, also those before the start, and removes the
   dates of `EXDATE`. The occurrences are in the basis of the start: in UTC, local in its time zone, or floating.
+  The dates in UTC or in another time zone are converted to the time zone of the start. They keep their local time when
+  one of the two is floating, or when the calendar does not define its time zone.
+- An `UNTIL` in UTC is compared with the times of the occurrences in UTC, also around the transitions of the time zone.
 
 ## Appointments and tasks of Outlook
 

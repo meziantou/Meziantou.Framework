@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 
@@ -7,6 +8,8 @@ namespace Meziantou.Framework.Email.Fuzz;
 /// The vCard and iCalendar readers read any text. A card written in any version reads back with the same values; a calendar
 /// written and read back writes the same text. The occurrences of a recurrence rule are in order, after the start, and as
 /// many as <c>COUNT</c>; a rule written and read back writes the same text.
+/// The offsets of a time zone are the ones of its observances, the occurrences of the rule of an event are not after its end in
+/// UTC, and a duration written and read back is the same.
 /// </summary>
 public static partial class EmailFuzzTargets
 {
@@ -24,8 +27,9 @@ public static partial class EmailFuzzTargets
     private static IReadOnlyList<FuzzTarget> CalendarTargets { get; } =
     [
         new("vcard-read", VCardRead) { Seeds = () => GetCalendarSeeds(".vcf"), Dictionary = CalendarTokens },
-        new("ical-read", ICalendarRead) { Seeds = () => GetCalendarSeeds(".ics"), Dictionary = CalendarTokens },
+        new("ical-read", ICalendarRead) { Seeds = () => GetCalendarSeeds(".ics").Concat(GetTimeZoneSeeds()), Dictionary = CalendarTokens },
         new("ical-recurrence", RecurrenceRead) { Seeds = GetRecurrenceRuleSeeds, Dictionary = CalendarTokens },
+        new("ical-duration", DurationRead) { Seeds = GetDurationSeeds, Dictionary = CalendarTokens },
         new("meeting-uid", MeetingUid) { Seeds = GetMeetingUidSeeds },
     ];
 
@@ -64,10 +68,10 @@ public static partial class EmailFuzzTargets
             FuzzAssert.Equal(written, copy[0].ToString(), "A calendar written and read back writes a different text");
             foreach (var ev in calendar.Events)
             {
-                _ = ev.Start?.ToUtc(calendar);
                 CheckOccurrences(ev.GetOccurrences, ev.Start?.Value);
                 try
                 {
+                    CheckTimes(calendar, ev);
                     _ = ev.ToMapiAppointmentBuilder();
                 }
                 catch (NotSupportedException)
@@ -77,10 +81,81 @@ public static partial class EmailFuzzTargets
 
             foreach (var todo in calendar.Todos)
             {
-                _ = todo.ToMapiTaskBuilder();
+                try
+                {
+                    _ = todo.ToMapiTaskBuilder();
+                }
+                catch (NotSupportedException)
+                {
+                }
             }
 
             CheckMeetingMessage(calendar);
+        }
+    }
+
+    /// <summary>The offset of a local time is one of the offsets of its time zone, and the occurrences of a rule are not after its end in UTC.</summary>
+    private static void CheckTimes(VCalendar calendar, VEvent ev)
+    {
+        if (ev.Start is not { IsDate: false, IsUtc: false, TimeZoneId: { } id } start || start.ToUtc(calendar) is not { } utc || calendar.FindTimeZone(id) is not { } timeZone)
+        {
+            return;
+        }
+
+        var offsets = timeZone.Components.SelectMany(component => new[] { component.GetProperty("TZOFFSETFROM"), component.GetProperty("TZOFFSETTO") }).Select(property => VTimeZone.ParseOffset(property?.Value)).ToHashSet();
+        FuzzAssert.True(offsets.Contains(start.Value - utc), "The offset is not one of the offsets of the time zone");
+        FuzzAssert.True(offsets.Contains(timeZone.GetOffsetsAtUtc(utc)?.Offset), "The offset of the time in UTC is not one of the offsets of the time zone");
+
+        // The start is the first occurrence, even when it is after the end
+        if (ev.RecurrenceRule?.Until is { IsUtc: true } until)
+        {
+            foreach (var occurrence in ev.GetRuleOccurrences(start).Skip(1).Take(20))
+            {
+                FuzzAssert.True(new CalendarDateTime(occurrence, id).ToUtc(calendar) is not { } occurrenceUtc || occurrenceUtc <= until.Value, "An occurrence is after the end of the rule");
+            }
+        }
+    }
+
+    /// <summary>A duration written and read back is the same, and a duration with a fraction of a second is rejected.</summary>
+    private static void DurationRead(ReadOnlySpan<byte> data)
+    {
+        if (CalendarDuration.Parse(FuzzText.Decode(data)) is { } parsed)
+        {
+            FuzzAssert.Equal(parsed, CalendarDuration.Parse(CalendarDuration.Format(parsed)), "A duration written and read back is different");
+        }
+
+        if (data.Length >= sizeof(long))
+        {
+            var value = TimeSpan.FromTicks(BinaryPrimitives.ReadInt64LittleEndian(data));
+            string written;
+            try
+            {
+                written = CalendarDuration.Format(value);
+            }
+            catch (ArgumentException)
+            {
+                FuzzAssert.True(value.Ticks % TimeSpan.TicksPerSecond != 0, "A duration in seconds is rejected");
+                return;
+            }
+
+            FuzzAssert.Equal(value, CalendarDuration.Parse(written), "A duration written and read back is different");
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetDurationSeeds()
+    {
+        string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S"];
+        for (var i = 0; i < durations.Length; i++)
+        {
+            yield return FuzzSeed.FromText("duration-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), durations[i]);
+        }
+
+        long[] ticks = [5_000_000, -5_000_000, 15_000_000, -15_000_000, 10_000_000, -10_000_000, 0, long.MinValue, long.MaxValue];
+        for (var i = 0; i < ticks.Length; i++)
+        {
+            var data = new byte[sizeof(long)];
+            BinaryPrimitives.WriteInt64LittleEndian(data, ticks[i]);
+            yield return new FuzzSeed("ticks-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
         }
     }
 
@@ -159,6 +234,7 @@ public static partial class EmailFuzzTargets
             return;
         }
 
+        FuzzAssert.True(rule.Frequency is RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly || rule.ByDay.All(day => day.Position == 0), "A rule has a position in BYDAY, which its frequency does not support");
         var written = rule.ToString();
         FuzzAssert.Equal(written, RecurrenceRule.Parse(written)?.ToString(), "A rule written and read back writes a different text");
         CheckOccurrences(() => rule.GetOccurrences(start), start, rule.Count);
@@ -230,6 +306,27 @@ public static partial class EmailFuzzTargets
         }
     }
 
+    private static IEnumerable<FuzzSeed> GetTimeZoneSeeds()
+    {
+        string[] events =
+        [
+            "DTSTART;TZID=Test:20261024T023000\r\nRRULE:FREQ=DAILY;UNTIL=20261025T010000Z",
+            "DTSTART;TZID=Test:20260329T023000\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEXDATE:20260330T003000Z\r\nRDATE:20260401T080000Z",
+        ];
+        string[] parts = ["", ";BYHOUR=2", ";BYHOUR=3", ";UNTIL=20260329T010000Z"];
+        for (var i = 0; i < events.Length; i++)
+        {
+            for (var j = 0; j < parts.Length; j++)
+            {
+                yield return FuzzSeed.FromText($"time-zone-{i}-{j}",
+                    "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Test\r\n" +
+                    "BEGIN:STANDARD\r\nDTSTART:20201025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\n" +
+                    $"BEGIN:DAYLIGHT\r\nDTSTART:20200329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU{parts[j]}\r\nEND:DAYLIGHT\r\n" +
+                    $"END:VTIMEZONE\r\nBEGIN:VEVENT\r\n{events[i]}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+            }
+        }
+    }
+
     private static IEnumerable<FuzzSeed> GetRecurrenceRuleSeeds()
     {
         string[] rules =
@@ -240,6 +337,9 @@ public static partial class EmailFuzzTargets
             "19700329T020000\nFREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
             "20280229T080000\nFREQ=YEARLY;COUNT=5",
             "20260115\nFREQ=DAILY;INTERVAL=3;UNTIL=20260401",
+            "20960229T000000\nFREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;COUNT=2",
+            "20260115T090000\nFREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+            "20260115T090000\nFREQ=WEEKLY;BYDAY=1MO",
         ];
 
         for (var i = 0; i < rules.Length; i++)

@@ -45,6 +45,15 @@ public sealed class CalendarTests
         ["testWeeklyByMonthAndMonthDay"] = "BYMONTHDAY with FREQ=WEEKLY",
     };
 
+    // [RFC 5545] 3.3.10: BYDAY must not have a position with FREQ=WEEKLY and FREQ=DAILY. dateutil ignores the position
+    private static readonly HashSet<string> DateutilRejectedRules = new(StringComparer.Ordinal)
+    {
+        "testWeeklyByNWeekDay",
+        "testWeeklyByMonthAndNWeekDay",
+        "testDailyByNWeekDay",
+        "testDailyByMonthAndNWeekDay",
+    };
+
     public static TheoryData<string> DateutilRules => [.. File.ReadLines(GetPath("dateutil-rrule.tsv")).Select(line => line[..line.IndexOf('\t', StringComparison.Ordinal)])];
 
     [Theory]
@@ -159,6 +168,12 @@ public sealed class CalendarTests
         var fields = File.ReadLines(GetPath("dateutil-rrule.tsv")).Select(line => line.Split('\t')).Single(fields => fields[0] == name);
         var start = ParseDateTime(fields[1]);
         var expected = fields[3] is "-" ? [] : fields[3].Split(',').Select(ParseDateTime).ToList();
+        if (DateutilRejectedRules.Contains(name))
+        {
+            Assert.Null(RecurrenceRule.Parse(fields[2]));
+            return;
+        }
+
         var rule = RecurrenceRule.Parse(fields[2])!;
         var actual = rule.GetOccurrences(start).ToList();
         if (expected.FirstOrDefault() != start)
@@ -193,7 +208,7 @@ public sealed class CalendarTests
     [InlineData("FREQ=YEARLY;BYDAY=WE;BYSETPOS=2,-2", "FREQ=YEARLY;BYDAY=WE,WE;BYSETPOS=-2,2,2,-2")]
     [InlineData("FREQ=MONTHLY;BYDAY=1SA,-1SU", "FREQ=MONTHLY;BYDAY=-1SU,1SA,1SA,-1SU")]
     [InlineData("FREQ=MONTHLY;BYMONTHDAY=29,-1", "FREQ=MONTHLY;BYMONTHDAY=-1,29,-1,29")]
-    [InlineData("FREQ=WEEKLY;BYDAY=MO,FR;BYMONTHDAY=13,-13", "FREQ=WEEKLY;BYDAY=FR,2MO,MO,FR;BYMONTHDAY=-13,13,13,-13")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,FR;BYMONTHDAY=13,-13", "FREQ=WEEKLY;BYDAY=FR,MO,MO,FR;BYMONTHDAY=-13,13,13,-13")]
     [InlineData("FREQ=DAILY;BYDAY=SU;BYMONTH=1,6", "FREQ=DAILY;BYDAY=SU,SU;BYMONTH=6,1,6,1")]
     public void RecurrenceRule_RepeatedValues(string rule, string ruleWithRepeatedValues)
     {
@@ -335,6 +350,220 @@ public sealed class CalendarTests
         Assert.Equal(TimeSpan.FromHours(1), paris.GetUtcOffset(new DateTime(2026, 10, 25, 3, 0, 0)));
         Assert.Equal(TimeSpan.FromHours(1), paris.GetUtcOffset(new DateTime(1960, 1, 1)));
     }
+
+    [Theory]
+    [InlineData("2026-03-29T01:59:59", "2026-03-29T00:59:59")]
+    [InlineData("2026-03-29T02:00:00", "2026-03-29T01:00:00")] // In the gap: the offset before the transition
+    [InlineData("2026-03-29T02:30:00", "2026-03-29T01:30:00")]
+    [InlineData("2026-03-29T02:59:59", "2026-03-29T01:59:59")]
+    [InlineData("2026-03-29T03:00:00", "2026-03-29T01:00:00")]
+    [InlineData("2026-10-25T01:59:59", "2026-10-24T23:59:59")]
+    [InlineData("2026-10-25T02:00:00", "2026-10-25T00:00:00")] // In the overlap: the first one
+    [InlineData("2026-10-25T02:59:59", "2026-10-25T00:59:59")]
+    [InlineData("2026-10-25T03:00:00", "2026-10-25T02:00:00")]
+    public void CalendarDateTime_ToUtc_Transitions(string local, string utc)
+    {
+        var calendar = VCalendar.Load(GetPath("calendar.ics")).Single();
+        var value = new CalendarDateTime(DateTime.Parse(local, CultureInfo.InvariantCulture), "Europe/Paris");
+        Assert.Equal(DateTime.Parse(utc, CultureInfo.InvariantCulture), value.ToUtc(calendar));
+    }
+
+    [Theory]
+    [InlineData("0001-01-01T00:00:00", "+0100")]
+    [InlineData("9999-12-31T23:59:59", "-0100")]
+    public void CalendarDateTime_ToUtc_OutOfRange(string local, string offset)
+    {
+        var calendar = CreateCalendar(CreateFixedTimeZone("Test", offset));
+        Assert.Null(new CalendarDateTime(DateTime.Parse(local, CultureInfo.InvariantCulture), "Test").ToUtc(calendar));
+    }
+
+    [Theory]
+    [InlineData("20261025T010000Z", 1)] // The onset is 01:00Z: the end is inclusive
+    [InlineData("20261025T005959Z", 2)]
+    public void VTimeZone_UntilInUtc(string until, int expectedOffset)
+    {
+        var timeZone = GetParisTimeZone("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", $"FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL={until}");
+        Assert.Equal(TimeSpan.FromHours(expectedOffset), timeZone.GetUtcOffset(new DateTime(2026, 11, 1)));
+    }
+
+    [Theory]
+    [InlineData("BYHOUR=2")]
+    [InlineData("BYHOUR=02;BYMINUTE=0;BYSECOND=00")]
+    public void VTimeZone_TimeOfStart(string parts)
+    {
+        var timeZone = GetParisTimeZone("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;" + parts, "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU");
+        Assert.Equal(TimeSpan.FromHours(2), timeZone.GetUtcOffset(new DateTime(2026, 7, 1)));
+        Assert.Equal(TimeSpan.FromHours(1), timeZone.GetUtcOffset(new DateTime(2026, 12, 1)));
+    }
+
+    [Theory]
+    [InlineData("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;BYHOUR=3")]
+    [InlineData("FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;BYHOUR=2,3")]
+    [InlineData("FREQ=YEARLY;BYYEARDAY=88")]
+    [InlineData("FREQ=HOURLY")]
+    public void VTimeZone_UnsupportedRule(string rule)
+    {
+        var timeZone = GetParisTimeZone(rule, "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU");
+        var date = new DateTime(2026, 7, 1);
+        Assert.Throws<NotSupportedException>(() => timeZone.GetUtcOffset(date));
+        Assert.Throws<NotSupportedException>(() => new CalendarDateTime(date, "Test").ToUtc(timeZone.Calendar));
+
+        // The message is kept, but not as a meeting message
+        var ev = timeZone.Calendar!.Add(new VEvent { Uid = "test", Start = new CalendarDateTime(date, "Test") });
+        Assert.Throws<NotSupportedException>(() => ev.ToMapiAppointmentBuilder());
+        timeZone.Calendar.Method = "REQUEST";
+        var builder = new EmailMessage { Subject = "Subject", CalendarBody = timeZone.Calendar.ToString() }.ToMapiBuilder();
+        Assert.Equal("Subject", builder.Subject);
+        Assert.IsNotAssignableTo<MapiMeetingMessageBuilder>(builder);
+    }
+
+    [Theory]
+    [InlineData("20261025T010000Z", 2)]
+    [InlineData("20261025T003000Z", 2)] // October 25 02:30 is 00:30Z, the first one
+    [InlineData("20261025T002959Z", 1)]
+    [InlineData("20261026T012959Z", 2)]
+    [InlineData("20261026T013000Z", 3)]
+    public void VEvent_GetOccurrences_UntilInUtc(string until, int expectedCount)
+    {
+        var calendar = VCalendar.Load(GetPath("calendar.ics")).Single();
+        var ev = calendar.Add(new VEvent
+        {
+            Start = new CalendarDateTime(new DateTime(2026, 10, 24, 2, 30, 0), "Europe/Paris"),
+            RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;UNTIL=" + until),
+        });
+        Assert.Equal(Enumerable.Range(0, expectedCount).Select(day => new DateTime(2026, 10, 24 + day, 2, 30, 0)), ev.GetOccurrences());
+
+        // The last occurrence of the rule is also the one of the pattern of Outlook
+        Assert.Equal(new DateTime(2026, 10, 23 + expectedCount), ev.ToMapiAppointmentBuilder().Recurrence!.EndDate);
+    }
+
+    [Theory]
+    [InlineData("20260328T013000Z", 1)]
+    [InlineData("20260329T012959Z", 1)]
+    [InlineData("20260329T013000Z", 2)] // March 29 02:30 does not exist: it is 01:30Z
+    public void VEvent_GetOccurrences_UntilInUtc_Gap(string until, int expectedCount)
+    {
+        var calendar = VCalendar.Load(GetPath("calendar.ics")).Single();
+        var ev = calendar.Add(new VEvent
+        {
+            Start = new CalendarDateTime(new DateTime(2026, 3, 28, 2, 30, 0), "Europe/Paris"),
+            RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;UNTIL=" + until),
+        });
+        Assert.HasCount(expectedCount, ev.GetOccurrences());
+    }
+
+    [Fact]
+    public void VEvent_GetOccurrences_DatesInOtherTimeZone()
+    {
+        var calendar = CreateCalendar(
+            CreateFixedTimeZone("One", "+0100") +
+            CreateFixedTimeZone("Two", "+0200") +
+            "BEGIN:VEVENT\r\nDTSTART;TZID=Two:20260101T003000\r\nDTEND;TZID=Two:20260101T013000\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEXDATE;TZID=One:20260101T233000\r\nRDATE;TZID=One:20260109T080000\r\nRDATE;TZID=Unknown:20260110T080000\r\nRDATE:20260111T080000\r\nRDATE:20260112T080000Z\r\nEND:VEVENT\r\n");
+        var ev = calendar.Events.Single();
+        Assert.Equal(
+            [
+                new DateTime(2026, 1, 1, 0, 30, 0),
+                new DateTime(2026, 1, 3, 0, 30, 0),
+                new DateTime(2026, 1, 9, 9, 0, 0),
+                new DateTime(2026, 1, 10, 8, 0, 0), // The time zone is not defined
+                new DateTime(2026, 1, 11, 8, 0, 0), // A floating time
+                new DateTime(2026, 1, 12, 10, 0, 0),
+            ],
+            ev.GetOccurrences());
+        Assert.Equal([new DateTime(2026, 1, 2)], ev.ToMapiAppointmentBuilder().Recurrence!.DeletedInstanceDates);
+    }
+
+    [Theory]
+    [InlineData("20261024T023000", "20261025T003000Z", 1)]
+    [InlineData("20261024T023000", "20261025T013000Z", 2)] // The second 02:30, which is not an occurrence
+    [InlineData("20260328T023000", "20260329T013000Z", 1)] // 02:30 does not exist: it is 01:30Z
+    [InlineData("20260328T023000", "20260329T003000Z", 2)]
+    public void VEvent_GetOccurrences_ExceptionDateAroundTransition(string start, string exceptionDate, int expectedCount)
+    {
+        var calendar = VCalendar.Load(GetPath("calendar.ics")).Single();
+        var ev = calendar.Add(new VEvent { Start = CalendarDateTime.Parse(start, "Europe/Paris"), RecurrenceRule = RecurrenceRule.Parse("FREQ=DAILY;COUNT=2") });
+        ev.AddExceptionDate(CalendarDateTime.Parse(exceptionDate)!.Value);
+        Assert.HasCount(expectedCount, ev.GetOccurrences());
+    }
+
+    [Theory]
+    [InlineData(5_000_000)]
+    [InlineData(-5_000_000)]
+    [InlineData(15_000_000)]
+    [InlineData(-15_000_000)]
+    [InlineData(1)]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    public void VEvent_Duration_FractionOfSecond(long ticks)
+    {
+        var ev = new VEvent();
+        Assert.Throws<ArgumentException>(() => ev.Duration = TimeSpan.FromTicks(ticks));
+        Assert.Null(ev.GetProperty("DURATION"));
+    }
+
+    [Theory]
+    [InlineData(0, "PT0S")]
+    [InlineData(1, "PT1S")]
+    [InlineData(-1, "-PT1S")]
+    [InlineData(-90061, "-P1DT1H1M1S")]
+    public void VEvent_Duration(int seconds, string expected)
+    {
+        var ev = new VEvent { Duration = TimeSpan.FromSeconds(seconds) };
+        Assert.Equal(expected, ev.GetProperty("DURATION")!.Value);
+        Assert.Equal(TimeSpan.FromSeconds(seconds), ev.Duration);
+    }
+
+    [Theory]
+    [InlineData("DAILY")]
+    [InlineData("WEEKLY")]
+    [InlineData("HOURLY")]
+    public void RecurrenceRule_PositionOfDay_Rejected(string frequency)
+    {
+        Assert.Null(RecurrenceRule.Parse($"FREQ={frequency};BYDAY=1MO"));
+        Assert.Null(RecurrenceRule.Parse($"BYDAY=TU,-1MO;FREQ={frequency}"));
+        Assert.NotNull(RecurrenceRule.Parse($"FREQ={frequency};BYDAY=MO"));
+
+        var rule = new RecurrenceRule { Frequency = Enum.Parse<RecurrenceFrequency>(frequency, ignoreCase: true), ByDay = { new RecurrenceDay(DayOfWeek.Monday, 1) } };
+        Assert.Throws<NotSupportedException>(() => rule.GetOccurrences(new DateTime(2026, 1, 1)));
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29", "2096-02-29", "2104-02-29")]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYMONTH=2;BYMONTHDAY=29", "2096-02-29", "2104-02-29")]
+    [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29;BYDAY=WE", "2096-02-29", "2108-02-29")]
+    [InlineData("FREQ=WEEKLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=WE", "2096-02-29", "2108-02-29")]
+    [InlineData("FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO", "2072-02-29", "2112-02-29")]
+    public void RecurrenceRule_SparseOccurrences(string rule, string start, string expected)
+    {
+        var parsed = RecurrenceRule.Parse(rule + ";COUNT=2")!;
+        Assert.Equal([ParseDate(start), ParseDate(expected)], parsed.GetOccurrences(ParseDate(start)));
+
+        static DateTime ParseDate(string value) => DateTime.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30")]
+    [InlineData("FREQ=WEEKLY;BYMONTH=4;BYMONTHDAY=31")]
+    [InlineData("FREQ=MONTHLY;BYMONTH=2;BYMONTHDAY=30")]
+    [InlineData("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30")]
+    public void RecurrenceRule_Impossible(string rule)
+    {
+        var start = new DateTime(2026, 1, 15, 9, 0, 0);
+        Assert.Equal([start], RecurrenceRule.Parse(rule)!.GetOccurrences(start));
+    }
+
+    private static VTimeZone GetParisTimeZone(string daylightRule, string standardRule)
+    {
+        return CreateCalendar(
+            "BEGIN:VTIMEZONE\r\nTZID:Test\r\n" +
+            $"BEGIN:STANDARD\r\nDTSTART:20201025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:{standardRule}\r\nEND:STANDARD\r\n" +
+            $"BEGIN:DAYLIGHT\r\nDTSTART:20200329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:{daylightRule}\r\nEND:DAYLIGHT\r\n" +
+            "END:VTIMEZONE\r\n").FindTimeZone("Test")!;
+    }
+
+    private static string CreateFixedTimeZone(string id, string offset) => $"BEGIN:VTIMEZONE\r\nTZID:{id}\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:{offset}\r\nTZOFFSETTO:{offset}\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n";
+
+    private static VCalendar CreateCalendar(string content) => VCalendar.Parse("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\n" + content + "END:VCALENDAR\r\n").Single();
 
     [Fact]
     public void ICalendar_Values()

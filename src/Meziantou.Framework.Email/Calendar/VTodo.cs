@@ -13,6 +13,7 @@ public sealed class VTodo : CalendarComponent
 
     /// <summary>Creates the builder of a task of Outlook from the to-do.</summary>
     /// <returns>The builder.</returns>
+    /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiTaskBuilder ToMapiTaskBuilder() => Internals.CalendarConverter.ToTask(this);
 
     /// <summary>Gets or sets the unique identifier (<c>UID</c>).</summary>

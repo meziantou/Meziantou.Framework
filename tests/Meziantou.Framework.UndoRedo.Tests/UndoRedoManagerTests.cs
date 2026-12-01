@@ -707,6 +707,276 @@ public sealed class UndoRedoManagerTests
     }
 
     [Fact]
+    public async Task Transaction_Commit_CanceledBetweenActions_RevertsAlreadyExecutedActionsAndStaysOpen()
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var cts = new CancellationTokenSource();
+        CancellationToken? revertToken = null;
+
+        var transaction = manager.CreateTransaction();
+        await manager.RecordActionAsync(
+            () => log.Add("do:a"),
+            ct => { revertToken = ct; log.Add("undo:a"); return ValueTask.CompletedTask; },
+            CancellationToken);
+        await manager.RecordActionAsync(() => { log.Add("do:b"); cts.Cancel(); }, () => log.Add("undo:b"), CancellationToken);
+        await manager.RecordActionAsync(() => log.Add("do:c"), () => log.Add("undo:c"), CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(async () => await transaction.CommitAsync(cts.Token));
+
+        Assert.Equal(cts.Token, exception.CancellationToken);
+        Assert.Equal(["do:a", "do:b", "undo:b", "undo:a"], log);
+        Assert.Equal(CancellationToken.None, revertToken);
+        Assert.False(transaction.IsCompleted);
+        Assert.False(manager.ActionIsExecuting);
+        Assert.Empty(manager.UndoableActions);
+
+        log.Clear();
+        await transaction.CommitAsync(CancellationToken);
+        Assert.Equal(["do:a", "do:b", "do:c"], log);
+
+        log.Clear();
+        await manager.UndoAsync(CancellationToken);
+        Assert.Equal(["undo:c", "undo:b", "undo:a"], log);
+    }
+
+    [Fact]
+    public async Task Transaction_Commit_CanceledBetweenActions_DisposeLeavesNothingApplied()
+    {
+        #region UndoRedoTransaction_Canceled
+        var manager = new UndoRedoManager();
+        var list = new List<int>();
+        using var cancellationTokenSource = new CancellationTokenSource();
+
+        try
+        {
+            await using var transaction = manager.CreateTransaction();
+            await manager.RecordActionAsync(() => list.Add(1), () => list.Remove(1));
+            await manager.RecordActionAsync(
+                execute: () => { list.Add(2); cancellationTokenSource.Cancel(); },
+                unexecute: () => list.Remove(2));
+            await manager.RecordActionAsync(() => list.Add(3), () => list.Remove(3));
+
+            // The second action cancels the token, so the commit stops before the third one
+            await transaction.CommitAsync(cancellationTokenSource.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        // The actions that already ran were reverted
+        Assert.Empty(list);
+        Assert.False(manager.CanUndo);
+        #endregion
+
+        Assert.Equal(0, manager.TransactionDepth);
+    }
+
+    [Fact]
+    public async Task Transaction_Commit_CanceledByTheLastAction_Succeeds()
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var cts = new CancellationTokenSource();
+
+        var transaction = manager.CreateTransaction();
+        await manager.RecordActionAsync(() => log.Add("do:a"), () => log.Add("undo:a"), CancellationToken);
+        await manager.RecordActionAsync(() => { log.Add("do:b"); cts.Cancel(); }, () => log.Add("undo:b"), CancellationToken);
+        await transaction.CommitAsync(cts.Token);
+
+        Assert.Equal(["do:a", "do:b"], log);
+        Assert.True(transaction.IsCompleted);
+        Assert.True(manager.CanUndo);
+    }
+
+    [Fact]
+    public async Task Transaction_Commit_CanceledBetweenActionsAndRevertFails_ThrowsAggregateException()
+    {
+        var manager = new UndoRedoManager();
+        using var cts = new CancellationTokenSource();
+
+        var transaction = manager.CreateTransaction();
+        await manager.RecordActionAsync(() => cts.Cancel(), () => throw new NotSupportedException("cannot revert a"), CancellationToken);
+        await manager.RecordActionAsync(() => { }, () => { }, CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<AggregateException>(async () => await transaction.CommitAsync(cts.Token));
+
+        Assert.Collection(
+            exception.InnerExceptions,
+            first => Assert.IsType<OperationCanceledException>(first),
+            second => Assert.IsType<NotSupportedException>(second));
+    }
+
+    [Theory]
+    [InlineData(TransactionExecutionMode.Deferred)]
+    [InlineData(TransactionExecutionMode.Immediate)]
+    public async Task Transaction_Undo_CanceledBetweenActions_ReappliesRevertedActions(TransactionExecutionMode mode)
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var cts = new CancellationTokenSource();
+        CancellationToken? reapplyToken = null;
+
+        await using (var transaction = manager.CreateTransaction(mode))
+        {
+            await manager.RecordActionAsync(() => log.Add("do:a"), () => log.Add("undo:a"), CancellationToken);
+            await manager.RecordActionAsync(() => log.Add("do:b"), () => { log.Add("undo:b"); cts.Cancel(); }, CancellationToken);
+            await manager.RecordActionAsync(
+                ct => { reapplyToken = ct; log.Add("do:c"); return ValueTask.CompletedTask; },
+                () => log.Add("undo:c"),
+                CancellationToken);
+            await transaction.CommitAsync(CancellationToken);
+        }
+
+        log.Clear();
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await manager.UndoAsync(cts.Token));
+
+        Assert.Equal(["undo:c", "undo:b", "do:b", "do:c"], log);
+        Assert.Equal(CancellationToken.None, reapplyToken);
+        Assert.True(manager.CanUndo);
+        Assert.False(manager.CanRedo);
+
+        log.Clear();
+        await manager.UndoAsync(CancellationToken);
+        Assert.Equal(["undo:c", "undo:b", "undo:a"], log);
+    }
+
+    [Fact]
+    public async Task Transaction_Redo_CanceledBetweenActions_RevertsAlreadyExecutedActions()
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var cts = new CancellationTokenSource();
+        var cancelOnExecute = false;
+
+        await using (var transaction = manager.CreateTransaction())
+        {
+            await manager.RecordActionAsync(
+                () => { log.Add("do:a"); if (cancelOnExecute) cts.Cancel(); },
+                () => log.Add("undo:a"),
+                CancellationToken);
+            await manager.RecordActionAsync(() => log.Add("do:b"), () => log.Add("undo:b"), CancellationToken);
+            await transaction.CommitAsync(CancellationToken);
+        }
+
+        await manager.UndoAsync(CancellationToken);
+
+        log.Clear();
+        cancelOnExecute = true;
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await manager.RedoAsync(cts.Token));
+
+        Assert.Equal(["do:a", "undo:a"], log);
+        Assert.False(manager.CanUndo);
+        Assert.True(manager.CanRedo);
+
+        log.Clear();
+        await manager.RedoAsync(CancellationToken);
+        Assert.Equal(["do:a", "do:b"], log);
+    }
+
+    [Fact]
+    public async Task Transaction_Rollback_CanceledBetweenActions_StaysOpenSoItCanBeRetried()
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var cts = new CancellationTokenSource();
+
+        var transaction = manager.CreateTransaction(TransactionExecutionMode.Immediate);
+        await manager.RecordActionAsync(() => log.Add("do:a"), () => log.Add("undo:a"), CancellationToken);
+        await manager.RecordActionAsync(() => log.Add("do:b"), () => { log.Add("undo:b"); cts.Cancel(); }, CancellationToken);
+
+        log.Clear();
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await transaction.RollbackAsync(cts.Token));
+
+        Assert.Equal(["undo:b", "do:b"], log);
+        Assert.False(transaction.IsCompleted);
+        Assert.Equal(1, manager.TransactionDepth);
+
+        log.Clear();
+        await transaction.RollbackAsync(CancellationToken);
+        Assert.Equal(["undo:b", "undo:a"], log);
+        Assert.True(transaction.IsCompleted);
+    }
+
+    [Theory]
+    [InlineData("a", true, "do:a undo:a", false, "undo:d undo:c undo:b undo:a")]
+    [InlineData("b", true, "do:a do:b undo:b undo:a", true, "undo:d undo:c undo:b do:b do:c do:d")]
+    [InlineData("c", true, "do:a do:b do:c undo:c undo:b undo:a", true, "undo:d undo:c do:c do:d")]
+    [InlineData("d", false, "do:a do:b do:c do:d", true, "undo:d do:d")]
+    public async Task Transaction_Nested_CanceledBetweenActions_IsAllOrNothing(string cancelingAction, bool commitIsCanceled, string expectedCommit, bool undoIsCanceled, string expectedUndo)
+    {
+        var manager = new UndoRedoManager();
+        var log = new List<string>();
+        using var commitCts = new CancellationTokenSource();
+        using var undoCts = new CancellationTokenSource();
+
+        // "a", then "b" and "c" in a nested transaction, then "d"
+        var outer = manager.CreateTransaction();
+        await RecordAsync("a");
+        var inner = manager.CreateTransaction();
+        await RecordAsync("b");
+        await RecordAsync("c");
+        await inner.CommitAsync(CancellationToken);
+        await RecordAsync("d");
+
+        if (commitIsCanceled)
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(async () => await outer.CommitAsync(commitCts.Token));
+        }
+        else
+        {
+            await outer.CommitAsync(commitCts.Token);
+        }
+
+        Assert.Equal(expectedCommit, string.Join(' ', log));
+
+        // The step must be fully applied whether it was applied at once or retried
+        if (commitIsCanceled)
+        {
+            log.Clear();
+            await outer.CommitAsync(CancellationToken);
+            Assert.Equal("do:a do:b do:c do:d", string.Join(' ', log));
+        }
+
+        log.Clear();
+        if (undoIsCanceled)
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(async () => await manager.UndoAsync(undoCts.Token));
+        }
+        else
+        {
+            await manager.UndoAsync(undoCts.Token);
+        }
+
+        Assert.Equal(expectedUndo, string.Join(' ', log));
+        Assert.Equal(undoIsCanceled, manager.CanUndo);
+        Assert.Equal(!undoIsCanceled, manager.CanRedo);
+
+        if (undoIsCanceled)
+        {
+            log.Clear();
+            await manager.UndoAsync(CancellationToken);
+            Assert.Equal("undo:d undo:c undo:b undo:a", string.Join(' ', log));
+        }
+
+        ValueTask RecordAsync(string name) => manager.RecordActionAsync(
+            () => Run($"do:{name}", name, commitCts),
+            () => Run($"undo:{name}", name, undoCts),
+            CancellationToken);
+
+        void Run(string entry, string name, CancellationTokenSource cts)
+        {
+            log.Add(entry);
+
+            // Undoing also runs as the compensation of a canceled commit, and must not cancel the undo that follows
+            if (name == cancelingAction && (cts == commitCts || outer.IsCompleted))
+            {
+                cts.Cancel();
+            }
+        }
+    }
+
+    [Fact]
     public async Task Transaction_CompensationFailure_ThrowsAggregateExceptionPreservingBothCauses()
     {
         var manager = new UndoRedoManager();

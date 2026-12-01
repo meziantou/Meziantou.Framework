@@ -810,8 +810,8 @@ public sealed class ToneAdjustmentTests
         {
             var stepValue = step.Evaluate(i / 1000.0);
             var tinyValue = tiny.Evaluate((i / 500.0) - 1);
-            Assert.True(stepValue >= previousStep - 1e-12 && stepValue <= 1, $"{i}: {previousStep} then {stepValue}");
-            Assert.True(tinyValue >= previousTiny - 1e-12 && tinyValue <= 1, $"{i}: {previousTiny} then {tinyValue}");
+            Assert.InRange(stepValue, previousStep - 1e-12, 1);
+            Assert.InRange(tinyValue, previousTiny - 1e-12, 1);
             previousStep = stepValue;
             previousTiny = tinyValue;
         }

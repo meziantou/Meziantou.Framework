@@ -181,7 +181,7 @@ internal sealed partial class TdsConnectionProcessor
 
         var transactionCountResponse = CreateSingleResultResponse(transactionCountResultSet, payloadSizePerPacket);
         var tableColumnsResponse = CreateSingleResultResponse(tableColumns, payloadSizePerPacket);
-        WidenColumnMetadata(tableColumnsResponse);
+        WidenColumnMetadata(tableColumnsResponse, columns);
         return [.. transactionCountResponse, .. tableColumnsResponse, .. TdsResponseSerializer.CreateQueryResponse(otherResults, payloadSizePerPacket)];
 
         static byte[] CreateSingleResultResponse(TdsResultSet resultSet, int payloadSizePerPacket)
@@ -199,9 +199,9 @@ internal sealed partial class TdsConnectionProcessor
     /// <summary>
     /// Declares the columns of an empty result set with the widest types: the serializer sizes text, binary and decimal
     /// columns from their values, and <c>SqlBulkCopy</c> converts the rows to the declared types, so an empty result set
-    /// would limit text to 4000 characters and round decimals to integers.
+    /// would limit text to 4000 characters and round decimals to integers. The columns that declare their size keep it.
     /// </summary>
-    private static void WidenColumnMetadata(byte[] response)
+    private static void WidenColumnMetadata(byte[] response, IReadOnlyList<TdsColumn> columns)
     {
         if (response.Length < 3 || response[0] != 0x81)
         {
@@ -221,22 +221,30 @@ internal sealed partial class TdsConnectionProcessor
                     break;
 
                 case 0x6A or 0x6C:
-                    response[position + 2] = BulkLoadDecimalScale;
+                    response[position + 2] = columns[i].Scale ?? BulkLoadDecimalScale;
                     position += 3;
                     break;
 
                 case 0xA5 or 0xAD:
-                    BinaryPrimitives.WriteUInt16LittleEndian(response.AsSpan(position), ushort.MaxValue);
+                    Widen(response.AsSpan(position), columns[i]);
                     position += 2;
                     break;
 
                 case 0xE7 or 0xEF or 0xA7 or 0xAF:
-                    BinaryPrimitives.WriteUInt16LittleEndian(response.AsSpan(position), ushort.MaxValue);
+                    Widen(response.AsSpan(position), columns[i]);
                     position += 2 + TdsCollation.Size;
                     break;
             }
 
             position += 1 + (response[position] * 2); // column name
+        }
+
+        static void Widen(Span<byte> declaredLength, TdsColumn column)
+        {
+            if (column.MaxLength is null)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(declaredLength, ushort.MaxValue);
+            }
         }
     }
 

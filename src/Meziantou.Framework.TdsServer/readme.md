@@ -9,6 +9,7 @@
 - Callback for query handling (SQL batch and RPC requests)
 - Optional query engine for stored procedures and a small SQL `SELECT` subset over `IQueryable` roots
 - Serializes result sets and protocol tokens back to clients
+- Streams the rows of large result sets while they are produced
 - Native JSON column type serialization (`TDSType.JSON`, UTF-8 payload)
 - ASP.NET Core hosting integration through `IHostApplicationBuilder`
 - Optional SQL Server Browser responder (UDP 1434), so clients can connect with `host\INSTANCE`

@@ -34,6 +34,9 @@ internal sealed class TdsSmpConnection : IDisposable
     private readonly Lock _sessionsLock = new();
     private readonly Dictionary<ushort, Session> _sessions = [];
 
+    /// <summary>Cancels the packets being written. A session shares the connection, so it can only cancel its own waits.</summary>
+    private CancellationToken _connectionCancellationToken;
+
     public TdsSmpConnection(Stream input, Stream output, ILogger logger, Func<Stream, CancellationToken, Task> sessionHandler)
     {
         _input = input;
@@ -80,6 +83,7 @@ internal sealed class TdsSmpConnection : IDisposable
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var sessionsCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _connectionCancellationToken = sessionsCancellation.Token;
         var sessionTasks = new List<Task>();
         var header = new byte[HeaderLength];
         try
@@ -238,8 +242,10 @@ internal sealed class TdsSmpConnection : IDisposable
             var packet = new byte[HeaderLength + data.Length];
             WriteHeader(packet, SmpFlags.Data, session.Id, (uint)packet.Length, sequenceNumber, session.GetReceiveWindow());
             data.CopyTo(packet.AsSpan(HeaderLength));
-            await _output.WriteAsync(packet, cancellationToken).ConfigureAwait(false);
-            await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            // A packet cut in the middle would break the other sessions
+            await _output.WriteAsync(packet, _connectionCancellationToken).ConfigureAwait(false);
+            await _output.FlushAsync(_connectionCancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -324,6 +330,7 @@ internal sealed class TdsSmpConnection : IDisposable
         private uint _peerWindow;
         private uint _consumedPacketCount;
         private uint _advertisedWindow = InitialWindow;
+        private bool _isClosedByPeer;
         private TaskCompletionSource? _windowChanged;
 
         public Session(TdsSmpConnection connection, ushort id, uint peerWindow)
@@ -354,6 +361,17 @@ internal sealed class TdsSmpConnection : IDisposable
         public void OnFinReceived()
         {
             _ = _incoming.Writer.TryComplete();
+
+            // The client does not read the session anymore: its window will not change
+            TaskCompletionSource? windowChanged;
+            lock (_lock)
+            {
+                _isClosedByPeer = true;
+                windowChanged = _windowChanged;
+                _windowChanged = null;
+            }
+
+            windowChanged?.TrySetResult();
         }
 
         public void OnWindowUpdated(uint peerWindow)
@@ -380,6 +398,11 @@ internal sealed class TdsSmpConnection : IDisposable
                 Task windowChanged;
                 lock (_lock)
                 {
+                    if (_isClosedByPeer)
+                    {
+                        throw new IOException($"The MARS session {Id} is closed.");
+                    }
+
                     if (LastSequenceNumber < _peerWindow)
                     {
                         return ++LastSequenceNumber;

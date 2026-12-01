@@ -95,7 +95,15 @@ internal static class TdsResponseSerializer
         return stream.ToArray();
     }
 
-    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, bool isRpc = false)
+    /// <summary>Creates the whole response of a query.</summary>
+    /// <param name="result">The result, without streamed rows.</param>
+    /// <param name="payloadSizePerPacket">The number of payload bytes each TDS packet can carry.</param>
+    /// <param name="isRpc">Whether the request is an RPC.</param>
+    /// <param name="rowEnds">
+    /// When not <see langword="null"/>, receives positions in the response that follow a row, at least a packet apart, where
+    /// the response can be interrupted.
+    /// </param>
+    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, bool isRpc = false, List<int>? rowEnds = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -104,53 +112,145 @@ internal static class TdsResponseSerializer
 
         if (result.Error is not null)
         {
-            WriteErrorToken(writer, result.Error.Number, result.Error.State, result.Error.Class, result.Error.Message);
-            WriteDoneToken(writer, status: DoneError, rowCount: 0);
+            WriteError(writer, result.Error);
             writer.Flush();
             return stream.ToArray();
         }
 
+        WriteInfoMessages(writer, result);
+
+        var lastRowEnd = 0L;
+        for (var i = 0; i < result.ResultSets.Count; i++)
+        {
+            var resultSet = result.ResultSets[i];
+            var columns = GetColumns(resultSet);
+            WriteColumnMetadata(writer, columns);
+            foreach (var row in resultSet.Rows)
+            {
+                WriteRow(writer, columns, row, payloadSizePerPacket);
+                if (rowEnds is not null && stream.Position - lastRowEnd >= payloadSizePerPacket)
+                {
+                    lastRowEnd = stream.Position;
+                    rowEnds.Add((int)lastRowEnd);
+                }
+            }
+
+            WriteResultSetDone(writer, result, i, (ulong)resultSet.Rows.Count, isRpc);
+        }
+
+        WriteTrailer(writer, result, payloadSizePerPacket, isRpc);
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    public static void WriteInfoMessages(BinaryWriter writer, TdsQueryResult result)
+    {
         foreach (var message in result.InfoMessages)
         {
             WriteInfoToken(writer, message);
         }
+    }
 
-        // Without a row count, output parameters or a return value, the DONE token of the last result set ends the
-        // response. Otherwise, they follow the result sets and a final DONE token carries the row count.
-        var hasTrailer = isRpc
+    /// <summary>Writes the tokens that end a response with an error.</summary>
+    public static void WriteError(BinaryWriter writer, TdsQueryError error)
+    {
+        WriteErrorToken(writer, error.Number, error.State, error.Class, error.Message);
+        WriteDoneToken(writer, status: DoneError, rowCount: 0);
+    }
+
+    /// <summary>Writes the token that acknowledges an attention, and ends the response it interrupts.</summary>
+    public static void WriteAttentionAcknowledgment(BinaryWriter writer)
+    {
+        WriteDoneToken(writer, status: DoneAttention, rowCount: 0);
+    }
+
+    /// <summary>Gets the columns of a result set and how their values are sent, which depends on the rows unless they are streamed.</summary>
+    public static EncodedColumn[] GetColumns(TdsResultSet resultSet)
+    {
+        if (resultSet.StreamedRows is not null && resultSet.Rows.Count > 0)
+        {
+            throw new InvalidOperationException($"A result set cannot have both {nameof(TdsResultSet.Rows)} and {nameof(TdsResultSet.StreamedRows)}.");
+        }
+
+        var result = new EncodedColumn[resultSet.Columns.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var columnIndex = i;
+            var column = resultSet.Columns[i];
+            var values = resultSet.StreamedRows is null ? resultSet.Rows.Select(row => columnIndex < row.Count ? row[columnIndex] : null) : null;
+            result[i] = new EncodedColumn(column, GetColumnEncoding(column, values));
+        }
+
+        return result;
+    }
+
+    public static void WriteColumnMetadata(BinaryWriter writer, EncodedColumn[] columns)
+    {
+        writer.Write((byte)0x81);
+        writer.Write((ushort)columns.Length);
+        foreach (var (column, encoding) in columns)
+        {
+            writer.Write((uint)0);
+            var flags = column.IsNullable ? (ushort)0x0001 : (ushort)0x0000;
+            writer.Write(flags);
+            WriteTypeInfo(writer, column, encoding);
+            WriteBVarChar(writer, column.Name);
+        }
+    }
+
+    /// <summary>Writes a row. The position of the stream is relative to the start of a packet.</summary>
+    public static void WriteRow(BinaryWriter writer, EncodedColumn[] columns, IReadOnlyList<object?> values, int payloadSizePerPacket)
+    {
+        writer.Write((byte)0xD1);
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var value = i < values.Count ? values[i] : null;
+            WriteColumnValue(writer, columns[i].Column, columns[i].Encoding, payloadSizePerPacket, value);
+        }
+    }
+
+    public static void WriteResultSetDone(BinaryWriter writer, TdsQueryResult result, int resultSetIndex, ulong rowCount, bool isRpc)
+    {
+        var hasMoreResults = resultSetIndex + 1 < result.ResultSets.Count || HasTrailer(result, isRpc);
+        var status = (ushort)((hasMoreResults ? DoneMore : DoneFinal) | DoneCount);
+        WriteDoneToken(writer, isRpc ? DoneInProcToken : DoneToken, status, CurCmdSelect, rowCount);
+    }
+
+    /// <summary>Writes what follows the result sets, if anything: the return value, the output parameters and the row count.</summary>
+    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, int payloadSizePerPacket, bool isRpc)
+    {
+        if (!HasTrailer(result, isRpc))
+        {
+            return;
+        }
+
+        if (result.ReturnValue is { } returnValue)
+        {
+            writer.Write((byte)0x79); // RETURNSTATUS
+            writer.Write(returnValue);
+        }
+
+        for (var i = 0; i < result.OutputParameters.Count; i++)
+        {
+            WriteReturnValueToken(writer, result.OutputParameters[i], ordinal: (ushort)i, payloadSizePerPacket);
+        }
+
+        var status = result.RecordsAffected is not null ? DoneCount : DoneFinal;
+        var rowCount = result.RecordsAffected is { } recordsAffected ? (ulong)Math.Max(recordsAffected, 0) : 0;
+        WriteDoneToken(writer, isRpc ? DoneProcToken : DoneToken, status, CurCmdNone, rowCount);
+    }
+
+    /// <summary>
+    /// Without a row count, output parameters or a return value, the DONE token of the last result set ends the response.
+    /// Otherwise, they follow the result sets and a final DONE token carries the row count.
+    /// </summary>
+    private static bool HasTrailer(TdsQueryResult result, bool isRpc)
+    {
+        return isRpc
             || result.RecordsAffected is not null
             || result.ReturnValue is not null
             || result.OutputParameters.Count > 0
             || result.ResultSets.Count == 0;
-
-        var resultSetDoneToken = isRpc ? DoneInProcToken : DoneToken;
-        for (var i = 0; i < result.ResultSets.Count; i++)
-        {
-            var resultSet = result.ResultSets[i];
-            var hasMoreResults = hasTrailer || i + 1 < result.ResultSets.Count;
-            WriteResultSet(writer, resultSet, resultSetDoneToken, hasMoreResults, payloadSizePerPacket);
-        }
-
-        if (hasTrailer)
-        {
-            if (result.ReturnValue is { } returnValue)
-            {
-                writer.Write((byte)0x79); // RETURNSTATUS
-                writer.Write(returnValue);
-            }
-
-            for (var i = 0; i < result.OutputParameters.Count; i++)
-            {
-                WriteReturnValueToken(writer, result.OutputParameters[i], ordinal: (ushort)i, payloadSizePerPacket);
-            }
-
-            var status = result.RecordsAffected is not null ? DoneCount : DoneFinal;
-            var rowCount = result.RecordsAffected is { } recordsAffected ? (ulong)Math.Max(recordsAffected, 0) : 0;
-            WriteDoneToken(writer, isRpc ? DoneProcToken : DoneToken, status, CurCmdNone, rowCount);
-        }
-
-        writer.Flush();
-        return stream.ToArray();
     }
 
     /// <summary>Creates the response of a transaction manager request.</summary>
@@ -236,60 +336,38 @@ internal static class TdsResponseSerializer
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
 
-        WriteDoneToken(writer, status: DoneAttention, rowCount: 0);
+        WriteAttentionAcknowledgment(writer);
         writer.Flush();
         return stream.ToArray();
     }
 
-    private static void WriteResultSet(BinaryWriter writer, TdsResultSet resultSet, byte doneToken, bool hasMoreResults, int payloadSizePerPacket)
-    {
-        var encodings = GetColumnEncodings(resultSet);
-        WriteColumnMetadataToken(writer, resultSet.Columns, encodings);
-
-        foreach (var row in resultSet.Rows)
-        {
-            WriteRowToken(writer, resultSet.Columns, encodings, payloadSizePerPacket, row);
-        }
-
-        var status = (ushort)((hasMoreResults ? DoneMore : DoneFinal) | DoneCount);
-        WriteDoneToken(writer, doneToken, status, CurCmdSelect, (ulong)resultSet.Rows.Count);
-    }
-
     /// <summary>
-    /// Determines, per column, whether values must be sent partially-length-prefixed because at least one of
-    /// them exceeds what a fixed-length column can carry. Short columns keep the cheaper 2-byte framing.
+    /// Determines whether the values of a column must be sent partially-length-prefixed, because at least one of them
+    /// exceeds what a fixed-length column can carry, and the scale of decimals. Short columns keep the cheaper 2-byte
+    /// framing. When <paramref name="values"/> is <see langword="null"/>, the values are not known yet.
     /// </summary>
-    private static ColumnEncoding[] GetColumnEncodings(TdsResultSet resultSet)
-    {
-        var result = new ColumnEncoding[resultSet.Columns.Count];
-        for (var i = 0; i < resultSet.Columns.Count; i++)
-        {
-            var columnIndex = i;
-            result[i] = GetColumnEncoding(resultSet.Columns[i], resultSet.Rows.Select(row => columnIndex < row.Count ? row[columnIndex] : null));
-        }
-
-        return result;
-    }
-
-    private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?> values)
+    private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values)
     {
         if (column.ColumnType is TdsColumnType.Decimal)
         {
-            return new ColumnEncoding(UsePartialLength: false, GetDecimalScale(values));
+            var scale = column.Scale ?? (values is not null ? GetDecimalScale(values) : throw new InvalidOperationException($"The decimal column '{column.Name}' of a streamed result set needs a scale. Set {nameof(TdsColumn)}.{nameof(TdsColumn.Scale)}."));
+            return new ColumnEncoding(UsePartialLength: false, scale, MaxVariableColumnLength);
         }
 
         if (UsesTextEncoding(column.ColumnType) || column.ColumnType is TdsColumnType.Binary)
         {
-            foreach (var value in values)
+            if (column.MaxLength is { } maxLength)
             {
-                if (ExceedsFixedColumnLength(column, value))
-                {
-                    return new ColumnEncoding(UsePartialLength: true, Scale: 0);
-                }
+                return new ColumnEncoding(UsePartialLength: false, Scale: 0, (ushort)(column.ColumnType is TdsColumnType.Binary ? maxLength : maxLength * sizeof(char)));
+            }
+
+            if (values is null || values.Any(value => ExceedsFixedColumnLength(column, value)))
+            {
+                return new ColumnEncoding(UsePartialLength: true, Scale: 0, PartiallyLengthPrefixedMarker);
             }
         }
 
-        return default;
+        return new ColumnEncoding(UsePartialLength: false, Scale: 0, MaxVariableColumnLength);
     }
 
     /// <summary>
@@ -417,24 +495,8 @@ internal static class TdsResponseSerializer
         writer.Write(rowCount);
     }
 
-    private static void WriteColumnMetadataToken(BinaryWriter writer, Collection<TdsColumn> columns, ColumnEncoding[] encodings)
-    {
-        writer.Write((byte)0x81);
-        writer.Write((ushort)columns.Count);
-        for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
-        {
-            var column = columns[columnIndex];
-            writer.Write((uint)0);
-            var flags = column.IsNullable ? (ushort)0x0001 : (ushort)0x0000;
-            writer.Write(flags);
-            WriteTypeInfo(writer, column, encodings[columnIndex]);
-            WriteBVarChar(writer, column.Name);
-        }
-    }
-
     private static void WriteTypeInfo(BinaryWriter writer, TdsColumn column, ColumnEncoding encoding)
     {
-        var declaredLength = encoding.UsePartialLength ? PartiallyLengthPrefixedMarker : MaxVariableColumnLength;
         switch (column.ColumnType)
         {
             case TdsColumnType.TinyInt:
@@ -578,26 +640,16 @@ internal static class TdsResponseSerializer
                 break;
             case TdsColumnType.Binary:
                 writer.Write((byte)0xA5); // VARBINARY
-                writer.Write(declaredLength);
+                writer.Write(encoding.DeclaredLength);
                 break;
             case TdsColumnType.Json:
                 writer.Write((byte)0xF4); // JSON
                 break;
             default:
                 writer.Write((byte)0xE7); // NVARCHAR
-                writer.Write(declaredLength);
+                writer.Write(encoding.DeclaredLength);
                 writer.Write(DefaultCollation);
                 break;
-        }
-    }
-
-    private static void WriteRowToken(BinaryWriter writer, Collection<TdsColumn> columns, ColumnEncoding[] encodings, int payloadSizePerPacket, IReadOnlyList<object?> values)
-    {
-        writer.Write((byte)0xD1);
-        for (var i = 0; i < columns.Count; i++)
-        {
-            var value = i < values.Count ? values[i] : null;
-            WriteColumnValue(writer, columns[i], encodings[i], payloadSizePerPacket, value);
         }
     }
 
@@ -732,8 +784,7 @@ internal static class TdsResponseSerializer
                 }
                 else
                 {
-                    writer.Write((ushort)bytes.Length);
-                    writer.Write(bytes);
+                    WriteVariableLength(writer, bytes, column, encoding);
                 }
 
                 break;
@@ -750,12 +801,22 @@ internal static class TdsResponseSerializer
                 }
                 else
                 {
-                    writer.Write((ushort)payload.Length);
-                    writer.Write(payload);
+                    WriteVariableLength(writer, payload, column, encoding);
                 }
 
                 break;
         }
+    }
+
+    private static void WriteVariableLength(BinaryWriter writer, byte[] payload, TdsColumn column, ColumnEncoding encoding)
+    {
+        if (payload.Length > encoding.DeclaredLength)
+        {
+            throw new InvalidOperationException($"A value of the column '{column.Name}' is longer than its maximum length ({column.MaxLength}).");
+        }
+
+        writer.Write((ushort)payload.Length);
+        writer.Write(payload);
     }
 
     private static void WriteCollationEnvironmentChangeToken(BinaryWriter writer, ReadOnlySpan<byte> collation)
@@ -1003,6 +1064,17 @@ internal static class TdsResponseSerializer
         var valueScale = (byte)((valueBits[3] >> 16) & 0xFF);
 
         var magnitude = new UInt128((uint)valueBits[2], ((ulong)(uint)valueBits[1] << 32) | (uint)valueBits[0]);
+
+        // Values only have more decimals than the column when the scale of the column is set explicitly
+        for (; valueScale > scale; valueScale--)
+        {
+            (magnitude, var lostDigit) = UInt128.DivRem(magnitude, 10);
+            if (lostDigit != UInt128.Zero)
+            {
+                throw new OverflowException($"The value '{value.ToString(CultureInfo.InvariantCulture)}' has more decimals than decimal({DecimalPrecision}, {scale})");
+            }
+        }
+
         var factor = UInt128.One;
         for (var i = valueScale; i < scale; i++)
         {
@@ -1117,5 +1189,8 @@ internal static class TdsResponseSerializer
         writer.Write(ulong.MaxValue);
     }
 
-    private readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale);
+    /// <summary>A column, and how its values are sent.</summary>
+    public readonly record struct EncodedColumn(TdsColumn Column, ColumnEncoding Encoding);
+
+    public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength);
 }

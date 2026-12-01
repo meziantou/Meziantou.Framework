@@ -15,7 +15,8 @@ namespace Meziantou.Framework.CodeOwners.Fuzz;
 /// parses into equal entries whatever its line endings, and writing is a fixed point. <see cref="CodeOwnersFile.FindEntries"/>
 /// agrees with a search of the entries from the end (the last match of the file for GitHub, of each section without a
 /// matching exclusion for GitLab), <see cref="CodeOwnersFile.GetOwners"/> is the union of their owners, a leading '/' does
-/// not change a match, and the written entries match the same paths.
+/// not change a match, and the written entries match the same paths. Two entries are equal when they are written the same
+/// way, with equal sections and the same dialect, and equal entries match the same paths.
 /// </summary>
 public static partial class CodeOwnersFuzzTargets
 {
@@ -47,6 +48,9 @@ public static partial class CodeOwnersFuzzTargets
 
         // Leading whitespace, tabs and escaped spaces
         "  *.cs\t@user1\t@user2\n\t/src/My\\ Project/ @user3\nfoo\\\\bar @user4\n",
+
+        // Patterns that only differ by their escapes, and equal entries
+        "foo*bar @team\nfoo\\*bar @team\nfoo*bar @team\n!docs.md @team\n\\!docs.md @team\n!docs.md @team # comment\n",
     ];
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
@@ -80,6 +84,15 @@ public static partial class CodeOwnersFuzzTargets
             var otherDialect = dialect is CodeOwnersDialect.GitHub ? CodeOwnersDialect.GitLab : CodeOwnersDialect.GitHub;
             var (otherFile, otherError) = ParseEveryWay(content, otherDialect);
             FuzzAssert.Equal(Describe(file, error), Describe(otherFile, otherError), $"{dialect} and {otherDialect} disagree on a file without sections or roles");
+
+            // The dialect is part of the value of an entry: it changes the paths the pattern matches
+            if (file is not null && otherFile is not null)
+            {
+                foreach (var (entry, otherEntry) in file.Entries.Zip(otherFile.Entries))
+                {
+                    FuzzAssert.False(entry.Equals(otherEntry), $"The {dialect} entry {entry} equals the {otherDialect} entry");
+                }
+            }
         }
     }
 
@@ -151,6 +164,18 @@ public static partial class CodeOwnersFuzzTargets
             FuzzAssert.Equal(matches[i], reparsed.Entries[i].IsMatch(path), $"The written entry {reparsed.Entries[i]} and the entry do not match {FuzzAssert.Format(path)} the same way");
             FuzzAssert.True(path.Length > 0 || !matches[i], $"The entry {entry} matches an empty path");
             FuzzAssert.True(dialect is CodeOwnersDialect.GitLab || !entry.IsExclusion, $"The {dialect} entry {entry} is an exclusion");
+        }
+
+        for (var i = 0; i < Math.Min(entries.Count, MaxEqualityChecks); i++)
+        {
+            for (var j = i + 1; j < Math.Min(entries.Count, MaxEqualityChecks); j++)
+            {
+                if (entries[i] == entries[j])
+                {
+                    FuzzAssert.Equal(matches[i], matches[j], $"The equal entries {entries[i]} and {entries[j]} do not match {FuzzAssert.Format(path)} the same way");
+                    FuzzAssert.Equal(entries[i].IsExclusion, entries[j].IsExclusion, $"Only one of the equal entries {entries[i]} and {entries[j]} is an exclusion");
+                }
+            }
         }
 
         // Search from the end: GitHub stops at the last match, GitLab looks for the last match of each section
@@ -529,7 +554,8 @@ public static partial class CodeOwnersFuzzTargets
         var sb = new StringBuilder();
         foreach (var entry in entries)
         {
-            sb.Append(FuzzAssert.Format(entry.Pattern)).Append(" owners=").Append(Describe(entry.Owners));
+            // The written entry holds the escape characters of the pattern, which Pattern does not
+            sb.Append(FuzzAssert.Format(entry.Pattern)).Append(" written=").Append(FuzzAssert.Format(entry.ToString())).Append(" owners=").Append(Describe(entry.Owners));
             if (entry.Section is { } section)
             {
                 sb.Append(CultureInfo.InvariantCulture, $" section={FuzzAssert.Format(section.Name)} optional={section.IsOptional} count={section.RequiredReviewerCount} defaults={Describe(section.DefaultOwners)}");

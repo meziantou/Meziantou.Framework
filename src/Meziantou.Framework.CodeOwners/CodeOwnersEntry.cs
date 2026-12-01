@@ -86,6 +86,13 @@ public sealed class CodeOwnersEntry : IEquatable<CodeOwnersEntry>
 
     public override bool Equals([NotNullWhen(true)] object? obj) => Equals(obj as CodeOwnersEntry);
 
+    /// <summary>Determines whether the entries have the same pattern as written in the file, the same owners in the same order, equal sections, and the same dialect.</summary>
+    /// <param name="other">The entry to compare with this entry.</param>
+    /// <returns><see langword="true"/> when the entries are equal; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Equal entries match the same paths. The escape characters and the dialect take part in the comparison because <see cref="IsMatch(string)"/> depends on them:
+    /// entries with the same <see cref="Pattern"/> are different when their patterns are not escaped the same way.
+    /// </remarks>
     public bool Equals([NotNullWhen(true)] CodeOwnersEntry? other)
     {
         if (other is null)
@@ -94,12 +101,14 @@ public sealed class CodeOwnersEntry : IEquatable<CodeOwnersEntry>
         if (ReferenceEquals(this, other))
             return true;
 
-        return string.Equals(Pattern, other.Pattern, StringComparison.Ordinal) &&
+        // Pattern is not compared: it is the escaped pattern without its escape characters
+        return string.Equals(_escapedPattern, other._escapedPattern, StringComparison.Ordinal) &&
+               _dialect == other._dialect &&
                Section == other.Section &&
                Owners.SequenceEqual(other.Owners);
     }
 
-    public override int GetHashCode() => HashCode.Combine(Pattern, Owners.Count, Section);
+    public override int GetHashCode() => HashCode.Combine(_escapedPattern, _dialect, Owners.Count, Section);
 
     public static bool operator ==(CodeOwnersEntry? left, CodeOwnersEntry? right) => left is null ? right is null : left.Equals(right);
     public static bool operator !=(CodeOwnersEntry? left, CodeOwnersEntry? right) => !(left == right);

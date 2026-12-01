@@ -319,6 +319,7 @@ internal sealed class GifStructureParser : ImageParser<ImageInfo>
         Width = width;
         Height = height;
         BackgroundColorIndex = header[11];
+        _metadata.Metadata.PixelAspectRatio = GifPixelAspectRatio.Decode(header[12]);
         _context.Limits.EnsureCanvasWithinLimits(Width, Height);
         var packed = header[10];
         if ((packed & 0x80) != 0)

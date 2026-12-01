@@ -276,6 +276,7 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         private readonly byte[][] _comments;
         private readonly IccProfile? _iccProfile;
         private readonly XmpProfile? _xmpProfile;
+        private readonly byte _pixelAspectRatio;
         private readonly byte[] _colorTable = new byte[256 * 3];
         private PaletteQuantizer? _quantizer;
         private GifLzwEncoder? _lzw;
@@ -335,6 +336,9 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
             _comments = [.. options.Metadata.TextEntries.Select(entry => Encoding.Latin1.GetBytes(entry.Value))];
             _iccProfile = options.Metadata.IccProfile;
             _xmpProfile = options.Metadata.XmpProfile;
+
+            // The metadata policy kept the ratio only when a byte is exactly this ratio
+            _pixelAspectRatio = options.Metadata.PixelAspectRatio is { } ratio ? GifPixelAspectRatio.Encode(ratio) ?? 0 : (byte)0;
 
             var scope = options.Scope;
             var planeBytes = PaletteRowMapper.IsErrorDiffusion(_quantization.Dithering) && _quantization.DitherStrength > 0 && _encoder.Interlaced ? (long)_width * _height : 0;
@@ -690,14 +694,14 @@ internal sealed class GifEncoderCodec : ImageEncoderCodec
         private void WriteHeader(ImageOutputBuffer output)
         {
             // Header and logical screen descriptor: no global color table (every frame has its local table), 8-bit color
-            // resolution, background color index 0 (never painted by modern decoders), no aspect ratio
+            // resolution, background color index 0 (never painted by modern decoders), and the aspect ratio of the pixels
             Span<byte> header = stackalloc byte[13];
             "GIF89a"u8.CopyTo(header);
             BinaryPrimitives.WriteUInt16LittleEndian(header[6..], (ushort)_width);
             BinaryPrimitives.WriteUInt16LittleEndian(header[8..], (ushort)_height);
             header[10] = 0x70;
             header[11] = 0;
-            header[12] = 0;
+            header[12] = _pixelAspectRatio;
             output.Write(header);
             if (_loopCount is { } loop)
             {

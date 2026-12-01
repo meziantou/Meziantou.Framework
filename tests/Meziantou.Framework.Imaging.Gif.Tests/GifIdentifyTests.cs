@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.Metadata;
 using Meziantou.Framework.Imaging.Tests.Codecs;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -194,6 +195,39 @@ public sealed class GifIdentifyTests
             .Image(0, 0, 1, 1).Trailer().ToArray();
         Assert.Equal([new string('a', 300), "", "é", "b"], Image.Identify(data).Metadata.TextEntries.Select(entry => entry.Value));
         Assert.Null(Image.Identify(data).Metadata.IccProfile);
+    }
+
+    public static TheoryData<byte, uint, uint> PixelAspectRatioBytes => new()
+    {
+        // GIF89a section 18: the width of a pixel divided by its height is (value + 15) / 64
+        { 1, 1, 4 },
+        { 2, 17, 64 },
+        { 49, 1, 1 },
+        { 53, 17, 16 },
+        { 113, 2, 1 },
+        { 241, 4, 1 },
+        { 255, 135, 32 },
+    };
+
+    [Theory]
+    [MemberData(nameof(PixelAspectRatioBytes))]
+    public void ThePixelAspectRatioOfTheLogicalScreenIsRead(byte value, uint horizontal, uint vertical)
+    {
+        var data = new SyntheticImages.GifBuilder().Header(2, 2).Image(0, 0, 2, 2).Trailer().ToArray();
+        Assert.Null(Image.Identify(data).Metadata.PixelAspectRatio);
+        data[12] = value;
+        var expected = new PixelAspectRatio(horizontal, vertical);
+        Assert.Equal(expected, Image.Identify(data).Metadata.PixelAspectRatio);
+        Assert.Equal(expected, Image.Identify(data, FullScan).Metadata.PixelAspectRatio);
+        using (var image = Image.Load(data))
+        {
+            Assert.Equal(expected, image.Metadata.PixelAspectRatio);
+        }
+
+        using var reader = Image.OpenReader<Rgba32>(new MemoryStream(data));
+        Assert.Equal(expected, reader.Info.Metadata.PixelAspectRatio);
+        using var frame = reader.ReadFrame();
+        Assert.Equal(expected, frame?.Metadata.PixelAspectRatio);
     }
 
     public static TheoryData<string, byte[]> InvalidHeaders => new()

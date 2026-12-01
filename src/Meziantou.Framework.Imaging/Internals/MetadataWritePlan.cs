@@ -386,6 +386,12 @@ internal sealed class MetadataWritePlan
             context.Unsupported("pixel aspect ratio");
         }
 
+        if (format == ImageFormat.Gif && pixelAspectRatio is not null && GifPixelAspectRatio.Encode(pixelAspectRatio) is null)
+        {
+            context.Unsupported("pixel aspect ratio (a GIF stores a multiple of 1/64, from 1/4 to 270/64)");
+            pixelAspectRatio = null;
+        }
+
         var orientation = capabilities.NativeOrientation ? metadata.Orientation : ExifOrientation.TopLeft;
         if (format == ImageFormat.Ktx2 && Ktx2TextureWriter.GetOrientation(orientation) is null)
         {
@@ -461,8 +467,9 @@ internal sealed class MetadataWritePlan
         // PNG stores a CICP color description in a cICP chunk when no ICC profile is written, with the mastering display
         // (mDCV, which needs the cICP chunk) and the light levels (cLLI)
         private static readonly FormatCapabilities Png = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.PngKeywords, cicpWithoutIcc: true, contentLightLevel: true, masteringDisplay: true);
-        // GIF stores an ICC profile and an XMP packet in application extensions (ICCRGBG1012, XMP DataXMP)
-        private static readonly FormatCapabilities Gif = new(icc: true, exif: false, xmp: true, resolution: false, TextSupport.CommentsOnly);
+        // GIF stores an ICC profile and an XMP packet in application extensions (ICCRGBG1012, XMP DataXMP), and the pixel
+        // aspect ratios that the byte of its logical screen descriptor can express (GifPixelAspectRatio)
+        private static readonly FormatCapabilities Gif = new(icc: true, exif: false, xmp: true, resolution: false, TextSupport.CommentsOnly, pixelAspectRatio: true);
         private static readonly FormatCapabilities Jpeg = new(icc: true, exif: true, xmp: true, resolution: true, TextSupport.JpegComments);
         private static readonly FormatCapabilities WebP = new(icc: true, exif: true, xmp: true, resolution: false, TextSupport.None);
         private static readonly FormatCapabilities Bmp = new(icc: true, exif: false, xmp: false, resolution: true, TextSupport.None);
@@ -591,7 +598,7 @@ internal sealed class MetadataWritePlan
         /// <summary>Gets a value indicating whether the format stores a mastering display color volume (the <c>mdcv</c> box of AVIF and HEIC).</summary>
         public bool MasteringDisplay { get; }
 
-        /// <summary>Gets a value indicating whether the format stores the aspect ratio of the pixels (the <c>pasp</c> box of AVIF and HEIC).</summary>
+        /// <summary>Gets a value indicating whether the format stores the aspect ratio of the pixels (a <c>pasp</c> box in AVIF and HEIC).</summary>
         public bool PixelAspectRatio { get; }
 
         /// <summary>

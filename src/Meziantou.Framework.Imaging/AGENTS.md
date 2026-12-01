@@ -1181,7 +1181,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     4 × width × height + 8,192 or + the data offset, whatever the depth: its files (designators 0, 0, 0) are always streams.
   - Every tool ignores the Cineon designators but OpenImageIO, which names the channels with them. ImageMagick writes 0, 0,
     0 (a bug) and Blender 0, 1, 2 for RGB, GraphicsMagick 1, 2, 3: only the sets of the universal metric that contradict
-    the order red, green, blue are rejected, and one channel is gray whatever its designator (as a DPX red element).
+    the order red, green, blue are rejected. One channel is gray, except the colors of the universal metric (1 to 6), which are rejected (#5723).
   - The Cineon motion-picture section exists when its declared length says so (Blender writes 0). Inconsistent lengths only
     mean that it is not read: the image data have their own offset.
   - Only the first DPX image element is decoded. The encoder writes one element at offset 8,192, 10/12 bits filled with

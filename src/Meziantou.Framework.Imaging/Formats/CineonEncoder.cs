@@ -31,7 +31,7 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// the data values of a header of another depth are scaled like the samples, so that they represent the same quantities.
 /// Otherwise the file has the designators of the printing densities of the universal metric, and the full range of the code
 /// values for the densities 0 to 2.048. A text that does not fit its field, or would be read as undefined, is rejected;
-/// designators that are not red, green and blue and data values that cannot be scaled follow
+/// designators that are not red, green and blue (or that are one of these colors, for one channel) and data values that cannot be scaled follow
 /// <see cref="ImageEncoder.MetadataHandling"/> (rejected by default). The orientation is written as the orientation code. An ICC profile, a CICP description other
 /// than one equivalent to sRGB, a linear label, EXIF, XMP, a resolution and text entries follow
 /// <see cref="ImageEncoder.MetadataHandling"/> (rejected by default).

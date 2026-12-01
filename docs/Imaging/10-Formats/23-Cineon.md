@@ -67,7 +67,8 @@ the film, the scanner, the dates and names, the image sense, and the designators
 image has as many channels (otherwise the printing densities of the universal metric, with the full range of the code
 values). An undefined range stays undefined, and the code values of a range are scaled when the file has another depth
 than the header, so that they represent the same densities. A range that cannot be scaled, because the header has no
-depth, and designators that are not red, green and blue are rejected, unless
+depth, and designators that are not red, green and blue (or that are one of these colors, when the image is gray) are
+rejected, unless
 [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling) says otherwise. A text that is too long, not Latin-1, or made of `ÿ` characters only (the mark of an
 undefined field) is always rejected. The orientation is written as its code. Cineon has no alpha: an image with a pixel
 that is not fully opaque is rejected, flatten it first.
@@ -88,7 +89,8 @@ that is not fully opaque is rejected, flatten it first.
 - Three channels are RGB in the order of their designators. Vendor-specific, reserved and undefined designators are read
   in the order of the file, as are the black and white designators ImageMagick writes for RGB and the 0, 1 and 2 of
   Blender. A set that contradicts red, green and blue is rejected with an
-  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). A single channel is gray, whatever its designator.
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). A single channel is gray, unless
+  its designator says that it is the red, green or blue of the universal metric (1 to 6): it is rejected the same way.
 - The film fields are read only when the header declares the motion-picture section. A file that leaves its length at 0
   or undefined has none, even when its image data start after byte 2,048.
 - The orientation is reported in [ImageMetadata.Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) and never applied. A negative image (image

@@ -103,7 +103,9 @@ internal sealed class MetadataWritePlan
 
     /// <summary>
     /// Gets the transfer function to declare: <see cref="ColorTransferFunction.Linear"/> only for formats that store the label
-    /// (QOI); <see cref="ColorTransferFunction.Srgb"/> otherwise, or when the label is discarded or stripped.
+    /// (QOI), for samples it describes alone or that a linear CICP description equivalent to it describes;
+    /// <see cref="ColorTransferFunction.Srgb"/> otherwise, when <see cref="Cicp"/> describes the samples, or when the label is
+    /// discarded or stripped.
     /// </summary>
     public ColorTransferFunction TransferFunction { get; }
 
@@ -305,11 +307,11 @@ internal sealed class MetadataWritePlan
                     ImageFormat.Ktx2 => Ktx2TextureWriter.CanStore(exrCicp),
                     _ => exrCicp.ColorPrimaries is 1 or 9 or 11 or 12,
                 };
-                if (exrCicp.TransferCharacteristics == 8 && storable)
+                if (exrCicp.TransferCharacteristics == CicpTransfer.Linear && storable)
                 {
                     storedCicp = exrCicp;
                 }
-                else
+                else if (!IsLinearSrgbEquivalent(exrCicp, metadata.TransferFunction))
                 {
                     context.Unsupported($"CICP color description other than linear BT.709, BT.2020 or P3 primaries ({ImageFormatNames.Get(format)} stores linear-light samples)");
                 }
@@ -321,30 +323,37 @@ internal sealed class MetadataWritePlan
         }
         else
         {
+            // AVIF and HEIC store any CICP color description; PNG stores it when no ICC profile is written (its cICP chunk
+            // takes precedence over the profile); JPEG XL, DPX and KTX 2.0 store the ones they can enumerate, as their color
+            // encoding, when no ICC profile is written. Elsewhere a written ICC profile describes the colors in its place
+            storedCicp = capabilities.Cicp || (capabilities.CicpWithoutIcc && icc is null) ? metadata.Cicp : null;
             if (metadata.TransferFunction == ColorTransferFunction.Linear)
             {
                 if (capabilities.LinearTransfer)
                 {
                     transferFunction = ColorTransferFunction.Linear;
                 }
-                else
+                else if (icc is not null || storedCicp is not { TransferCharacteristics: CicpTransfer.Linear })
                 {
-                    // Writing linear-light samples without the label would relabel them as sRGB
+                    // Writing linear-light samples without the label, or a description that says it, would relabel them as sRGB
                     context.Unsupported("linear transfer function (linear-light samples would be read as sRGB)");
                 }
             }
-            else if (capabilities.ImpliesLinearTransfer && icc is null)
+            else if (capabilities.LinearTransfer && icc is null && metadata.Cicp is { } described && IsLinearSrgbEquivalent(described, metadata.TransferFunction))
+            {
+                // The label says what the description says
+                transferFunction = ColorTransferFunction.Linear;
+            }
+            else if (capabilities.ImpliesLinearTransfer && icc is null && (metadata.Cicp is null || IsSrgbEquivalent(metadata.Cicp)))
             {
                 // The format reads the samples as linear light: writing samples labeled sRGB would relabel them as linear
                 context.Unsupported("sRGB transfer function (floating-point TIFF samples without an ICC profile are read as linear light)");
             }
 
-            // AVIF stores any CICP color description; PNG stores it when no ICC profile is written (its cICP chunk takes
-            // precedence over the profile); JPEG XL stores the ones it can enumerate, as its color encoding, when no ICC profile
-            // is written. Elsewhere a written ICC profile describes the colors in its place; without one, dropping a
-            // description that is not equivalent to sRGB would relabel the samples as sRGB
-            storedCicp = capabilities.Cicp || (capabilities.CicpWithoutIcc && icc is null) ? metadata.Cicp : null;
-            if (storedCicp is null && metadata.Cicp is { } cicp && icc is null && !IsSrgbEquivalent(cicp) && !(metadata.TransferFunction == ColorTransferFunction.Linear && cicp.TransferCharacteristics is 8))
+            // Without profile, dropping a description that is not equivalent to what the file says without it would relabel
+            // the samples: linear BT.2020 is neither sRGB nor linear sRGB
+            if (storedCicp is null && metadata.Cicp is { } cicp && icc is null
+                && !(transferFunction == ColorTransferFunction.Linear ? IsLinearSrgbEquivalent(cicp, transferFunction) : IsSrgbEquivalent(cicp)))
             {
                 var enumerated = format switch
                 {
@@ -354,11 +363,14 @@ internal sealed class MetadataWritePlan
                 };
                 if (capabilities.EnumeratedCicp && enumerated)
                 {
+                    // The description has a transfer function: it is declared in the place of the label
                     storedCicp = cicp;
+                    transferFunction = ColorTransferFunction.Srgb;
                 }
                 else
                 {
-                    context.Unsupported("CICP color description (the samples would be read as sRGB)");
+                    var read = transferFunction == ColorTransferFunction.Linear || capabilities.ImpliesLinearTransfer ? "linear sRGB" : "sRGB";
+                    context.Unsupported($"CICP color description (the samples would be read as {read})");
                 }
             }
         }
@@ -477,6 +489,14 @@ internal sealed class MetadataWritePlan
     /// unspecified primaries (1, 2) with the sRGB or an unspecified transfer function (13, 2).
     /// </summary>
     internal static bool IsSrgbEquivalent(CicpColorDescription cicp) => cicp.ColorPrimaries is 1 or 2 && cicp.TransferCharacteristics is 13 or 2;
+
+    /// <summary>
+    /// Returns whether a CICP color description labels samples that are displayed like samples labeled
+    /// <see cref="ColorTransferFunction.Linear"/>: BT.709 or unspecified primaries (1, 2) with the linear transfer function (8),
+    /// or with an unspecified one (2) that the label completes. Linear samples of other primaries are not linear sRGB.
+    /// </summary>
+    private static bool IsLinearSrgbEquivalent(CicpColorDescription cicp, ColorTransferFunction label)
+        => cicp.ColorPrimaries is 1 or 2 && (cicp.TransferCharacteristics is CicpTransfer.Linear || (cicp.TransferCharacteristics is 2 && label == ColorTransferFunction.Linear));
 
     [StructLayout(LayoutKind.Auto)]
     private readonly struct PlanContext(ImageFormat format, MetadataHandling handling)

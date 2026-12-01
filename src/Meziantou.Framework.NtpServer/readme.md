@@ -128,6 +128,6 @@ var response = await client.QueryAsync();
   accurate as the machine it runs on. That is why the default `Stratum` is 2 with a `LOCL` reference
   identifier and a 100 ms `RootDispersion`: clients are told this is an undisciplined local clock, not
   a primary reference. Set `Stratum = 1` and a matching `ReferenceIdentifier` only if you really have
-  attached a reference clock.
+  attached a reference clock. `Stratum` accepts only the values from 1 to 15.
 - **It does not implement NTS** (RFC 8915). Only clients that share a key with the server can verify that a
   reply came from it.

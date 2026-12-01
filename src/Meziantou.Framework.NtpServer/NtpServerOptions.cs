@@ -7,6 +7,12 @@ namespace Meziantou.Framework.Ntp;
 /// </summary>
 public sealed class NtpServerOptions
 {
+    /// <summary>The stratum of a primary server, the lowest one a server can advertise (RFC 5905 section 7.3).</summary>
+    private const byte MinStratum = 1;
+
+    /// <summary>The highest stratum of a secondary server (RFC 5905 section 7.3).</summary>
+    private const byte MaxStratum = 15;
+
     /// <summary>Gets or sets the port to listen on. Default is 0 (auto-assign).</summary>
     public int Port { get; set; }
 
@@ -20,14 +26,30 @@ public sealed class NtpServerOptions
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>
-    /// Gets or sets the stratum level to advertise. Default is 2.
+    /// Gets or sets the stratum level to advertise, from 1 to 15. Default is 2.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Stratum 1 claims a directly attached reference clock such as GPS. A server answering from
     /// <see cref="TimeProvider"/> has no such clock, so the honest value is 2 or higher; set
     /// <see cref="ReferenceIdentifier"/> to match if you do attach one.
+    /// </para>
+    /// <para>
+    /// The other values do not describe a server that provides the time (RFC 5905 section 7.3): 0 is unspecified or
+    /// invalid and marks the Kiss-o'-Death packets, 16 is an unsynchronized clock, and the values from 17 are reserved.
+    /// </para>
     /// </remarks>
-    public byte Stratum { get; set; } = 2;
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or greater than 15.</exception>
+    public byte Stratum
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinStratum);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxStratum);
+            field = value;
+        }
+    } = 2;
 
     /// <summary>
     /// Gets or sets the reference identifier, up to four ASCII characters. Default is <c>LOCL</c>,

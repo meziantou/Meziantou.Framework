@@ -999,8 +999,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   chunky, because ImageMagick 7.1.2 ignores `WhiteIsZero` and the color map of a one-sample page in separate planes. The
   directory of an uncompressed page precedes its blocks (`WriteDirectoryFirst`: their lengths are known) and the header
   already points to it, so a one-page uncompressed document needs no patch and goes to non-seekable streams
-  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. Default settings must
-  keep writing the same bytes.
+  (`ImageOutputCapabilities`, `ImageCollectionWriterCore.Validate`); every other page is patched. The directories
+  are padded to even offsets (TIFF 6.0, section 2: "must begin on a word boundary"), and to multiples of 8 in a BigTIFF,
+  whose out-of-line values all start at multiples of 8 ("All values must begin at an 8-byte-aligned address"; libtiff 4.7.2
+  only aligns them on words): `AlignDirectory` and `GetValuesStart`. Default settings must keep writing the same bytes.
 - **OpenEXR** (`Internals/Codecs/Exr`). The structure parser reads the header (validated whole by `ExrHeader.Complete`,
   so that `Identify` reports every rejection), the offset table, then the chunks in the order of their offsets: the input
   is read forward only, and a chunk must start at its offset, carry its own coordinates and end before the next one.

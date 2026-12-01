@@ -479,7 +479,7 @@ internal sealed class TiffDocumentWriter : IDisposable
         if (!_directoryWritten)
         {
             var fields = BuildFields();
-            var directoryOffset = output.TotalBytes;
+            var directoryOffset = AlignDirectory(output);
             WriteDirectory(output, fields, dataLength: 0);
             PatchPointer(output, directoryOffset);
         }
@@ -533,7 +533,7 @@ internal sealed class TiffDocumentWriter : IDisposable
 
         // The values of the fields have the same length whatever the offsets, so the directory measured with zero offsets is
         // the one written
-        var directoryOffset = output.TotalBytes;
+        var directoryOffset = AlignDirectory(output);
         var offset = directoryOffset + GetDirectoryLength(BuildFields());
         for (var i = 0; i < page.BlockCount; i++)
         {
@@ -1370,10 +1370,34 @@ internal sealed class TiffDocumentWriter : IDisposable
             }
         }
 
-        return GetTableLength(fields.Count) + Align(valuesLength);
+        return GetValuesStart(fields.Count) + Align(valuesLength);
     }
 
     private int GetTableLength(int fieldCount) => (IsBigTiff ? 8 : 2) + (fieldCount * (IsBigTiff ? TiffFormat.BigTiffEntryLength : TiffFormat.ClassicEntryLength)) + OffsetSize;
+
+    /// <summary>
+    /// Gets the offset of the out-of-line values from the start of the directory: the length of the table, which is even,
+    /// padded to a multiple of 8 in a BigTIFF (an odd number of entries of 20 bytes leaves 4 bytes).
+    /// </summary>
+    private long GetValuesStart(int fieldCount) => IsBigTiff ? Align(GetTableLength(fieldCount)) : GetTableLength(fieldCount);
+
+    /// <summary>
+    /// Pads the output to the boundary a directory begins on: a word (TIFF 6.0, section 2, "must begin on a word boundary"),
+    /// or 8 bytes for a BigTIFF, whose values begin on 8 bytes. The blocks before the directory may have any length.
+    /// </summary>
+    /// <returns>The offset of the directory.</returns>
+    private long AlignDirectory(ImageOutputBuffer output)
+    {
+        var alignment = IsBigTiff ? 8 : 2;
+        var padding = (int)((alignment - (output.TotalBytes % alignment)) % alignment);
+        if (padding > 0)
+        {
+            output.GetSpan(padding)[..padding].Clear();
+            output.Advance(padding);
+        }
+
+        return output.TotalBytes;
+    }
 
     /// <summary>Writes a directory and the values of its fields.</summary>
     /// <param name="output">The output buffer.</param>
@@ -1383,11 +1407,11 @@ internal sealed class TiffDocumentWriter : IDisposable
     {
         var entryLength = IsBigTiff ? TiffFormat.BigTiffEntryLength : TiffFormat.ClassicEntryLength;
         var countLength = IsBigTiff ? 8 : 2;
-        var tableLength = GetTableLength(fields.Count);
+        var valuesStart = GetValuesStart(fields.Count);
         var directoryOffset = output.TotalBytes;
 
-        // Out-of-line values follow the table; every block starts on an 8-byte boundary, which satisfies the word
-        // alignment TIFF requires and keeps the 64-bit values of a BigTIFF naturally aligned
+        // Out-of-line values follow the table, each at a multiple of 8 bytes from the first one. The directory is aligned,
+        // so they start at even offsets (the word alignment of TIFF), and at multiples of 8 in a BigTIFF
         var valueOffsets = new long[fields.Count];
         var valuesLength = 0L;
         for (var i = 0; i < fields.Count; i++)
@@ -1396,11 +1420,11 @@ internal sealed class TiffDocumentWriter : IDisposable
                 continue;
 
             valuesLength = Align(valuesLength);
-            valueOffsets[i] = directoryOffset + tableLength + valuesLength;
+            valueOffsets[i] = directoryOffset + valuesStart + valuesLength;
             valuesLength += fields[i].Data.Length;
         }
 
-        var total = tableLength + Align(valuesLength);
+        var total = valuesStart + Align(valuesLength);
         Debug.Assert(total == GetDirectoryLength(fields), "The directory must have the length it was measured with.");
         if (total > CheckedSizes.MaxBufferLength)
             throw CheckedSizes.CreateOverflowException(_scope.Limits);

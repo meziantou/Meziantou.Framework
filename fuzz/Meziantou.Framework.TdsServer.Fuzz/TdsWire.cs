@@ -276,6 +276,23 @@ internal static class TdsWire
         return [.. result];
     }
 
+    /// <summary>A text (0x23), ntext (0x63) or image (0x22) value, which is prefixed by a 32-bit length.</summary>
+    public static byte[] LongValue(byte typeToken, ReadOnlySpan<byte> collation, ReadOnlySpan<byte> value)
+    {
+        var length = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, value.Length);
+        return [typeToken, 0xFF, 0xFF, 0xFF, 0x7F, .. collation, .. length, .. value];
+    }
+
+    /// <summary>A varchar(max) (0xA7), nvarchar(max) (0xE7) or varbinary(max) (0xA5) value, sent as a PLP stream split in chunks.</summary>
+    public static byte[] MaxValue(byte typeToken, ReadOnlySpan<byte> collation, ReadOnlySpan<byte> value, int chunkSize)
+    {
+        var result = new List<byte> { typeToken, 0xFF, 0xFF };
+        result.AddRange(collation);
+        AddPlp(result, value, chunkSize);
+        return [.. result];
+    }
+
     public static byte[] VarChar(ReadOnlySpan<byte> collation, ReadOnlySpan<byte> value)
     {
         var result = new List<byte> { 0xA7 };

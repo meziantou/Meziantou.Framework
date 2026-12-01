@@ -145,6 +145,9 @@ The conversion methods return `null` for a SQL `NULL`, and for a value they cann
 | [AsJson()](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.AsJson) | A `JsonObject`; throws when the value is not a JSON object |
 | [AsXml()](cref:Meziantou.Framework.Tds.Handler.TdsQueryParameter.AsXml) | An `XDocument`; throws when the value is not well-formed XML or declares a DTD |
 
+The deprecated types are read as their replacements: `text` and `ntext` as `nvarchar`, and `image` as `varbinary`.
+SqlClient uses `ntext` when the statement or the parameter declarations of `sp_executesql` exceed 4000 characters.
+
 ### Incomplete parameters
 
 When the client sends a parameter whose type the server cannot decode, or a malformed request, [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters) stops

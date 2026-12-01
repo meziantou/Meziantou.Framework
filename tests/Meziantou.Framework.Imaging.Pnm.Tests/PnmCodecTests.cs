@@ -450,6 +450,74 @@ public sealed class PnmCodecTests
         }
     }
 
+    [Theory]
+    [InlineData("P1\n1 1\n0 #comment\n")]
+    [InlineData("P1\n1 1\n0 #comment")]
+    [InlineData("P1\n1 1\n0\n#comment\r#comment\n")]
+    [InlineData("P1\n1 1\n0\nany text")]
+    [InlineData("P1\n1 1\n0\n\n\t any text\nP5\n1 1\n255\n7")] // the text ends the file: a magic number after it is part of the text
+    [InlineData("P1\n1 1\n0 1 0 1")] // one sample: the others are text
+    [InlineData("P1\n1 1\n0\n#P5\n")]
+    [InlineData("P1\n1 1\n0\nP")]
+    [InlineData("P1\n1 1\n0\nP5.")]
+    [InlineData("P1\n1 1\n0\nP8\n")]
+    [InlineData("P1\n1 1\n0#comment\n")]
+    [InlineData("P2\n1 1\n255\n255 any text")]
+    [InlineData("P2\n1 1\n255\n255\n#comment")]
+    [InlineData("P2\n1 1\n255\n255#comment, P5 \n")] // the comment that ends the last sample
+    [InlineData("P2\n1 1\n255\n255#comment\nany text")]
+    [InlineData("P3\n1 1\n255\n255 255 255\nany text")]
+    public void TextAfterAPlainRasterEndsTheCollection(string file)
+    {
+        // Netpbm PBM specification, "Plain PBM": one image per file, and any junk after the raster if it starts with white space
+        var data = Bytes(file, []);
+        using var collection = ImageCollection.Load(data, new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length, MaxFrames = 1 } });
+        Assert.Equal(new Size(1, 1), Assert.Single(collection.Entries).Size);
+        using var image = collection[0].Decode<Rgba32>();
+        Assert.Equal([new Rgba32(255, 255, 255)], GetPixels(image.Frames[0]));
+    }
+
+    [Fact]
+    public void TextAfterAPlainRasterMayBeLong()
+    {
+        var text = new string('t', 200_000);
+        foreach (var file in (string[])[$"P1\n1 1\n0\n#{text}", $"P1\n1 1\n0\n#{text}\n#{text}\r\n{text}", $"P1\n1 1\n0\n{text}"])
+        {
+            var data = Bytes(file, []);
+            using var collection = ImageCollection.Load(data, new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length } });
+            Assert.Single(collection.Entries);
+        }
+    }
+
+    [Theory]
+    [InlineData("P1\n1 1\n0\nP1\n1 1\n1\n")]
+    [InlineData("P1\n1 1\n0P1\n1 1\n1\n")]
+    [InlineData("P1\n1 1\n0\n#comment\nP1\n1 1\n1\n")] // as ImageMagick 7.1.2 reads it
+    [InlineData("P2\n1 1\n255\n255#comment\nP1\n1 1\n1\n")]
+    [InlineData("P3\n1 1\n255\n255 255 255\nP2\n1 1\n255\n0")]
+    public void AnImageAfterAPlainRasterIsStillRead(string file)
+    {
+        using var collection = ImageCollection.Load(Bytes(file, []));
+        Assert.Equal(2, collection.Entries.Count);
+        using var image = collection[1].Decode<Gray8>();
+        Assert.Equal([new Gray8(0)], GetPixels(image.Frames[0]));
+    }
+
+    [Fact]
+    public void AMalformedImageOfAConcatenationIsRejected()
+    {
+        // A magic number starts an image, which must be valid and complete
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\ngarbage", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\n2 1\n255\n", [1])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\n", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5", [])));
+
+        // Text that white space does not separate from the raster, and text after a binary raster, are no part of the formats
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0text", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P5\n1 1\n255\n", [.. "0 text"u8])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P4\n1 1\n", [.. "0\n#comment\n"u8])));
+    }
+
     public static TheoryData<InputVariant> Variants => [.. InputVariants.All];
 
     [Theory]

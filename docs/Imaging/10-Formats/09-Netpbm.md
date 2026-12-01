@@ -103,12 +103,13 @@ back as [Gray8](cref:Meziantou.Framework.Imaging.Gray8), with one bit per compon
   explicitly.
 - Netpbm stores one frame: save one frame of an animation with `image.Frames[i].Save`. [Image.Load](cref:Meziantou.Framework.Imaging.Image.Load) reads the first
   image of a file that holds several; [ImageCollection.Load](cref:Meziantou.Framework.Imaging.ImageCollection.Load) gives each of them as a page (see
-  [Pages and representations](../04-Concepts/03-PagesAndRepresentations.md)). White space between the images is skipped;
-  any other byte after an image must start the next one.
+  [Pages and representations](../04-Concepts/03-PagesAndRepresentations.md)). White space between the images is skipped.
+  The plain formats allow text after the image, so text that starts with white space or a comment ends the collection,
+  unless it starts with the magic number of another image. Any other byte after an image is rejected.
 - Netpbm stores no metadata: an ICC profile, EXIF, XMP, an orientation, a resolution or text entries follow
   [MetadataHandling](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling), which rejects them by default.
-- PAM tuple types other than the standard black and white, gray and RGB forms are rejected.
-- A comment written right after a number of the header, without a space (`4#comment`), is rejected. The
-  [lenient mode](../05-LoadingAndSaving/08-ErrorHandling.md#accept-the-files-browsers-accept) reads it as Netpbm does:
-  the comment ends the number.
+- PAM tuple types other than the standard black and white, gray and RGB forms are rejected, and so is a PAM file without
+  `TUPLTYPE`. The depth of a PAM file does not tell what its samples are, and other decoders do not agree on a guess.
+- A comment can follow a number of the header without a space (`255#comment`). The line feed or carriage return that ends
+  the comment then ends the number, and the raster of a binary file starts right after it.
 - The truncation of a plain file cannot always be detected: its prefix can be a valid file with a smaller last sample.

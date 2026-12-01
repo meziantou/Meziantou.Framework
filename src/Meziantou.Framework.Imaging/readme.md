@@ -406,7 +406,9 @@ kind `ImageCollectionKind.TextureSurfaces` (see [KTX 2.0](#ktx-20)).
   container order). Nothing is resized.
 - A Netpbm file may concatenate images of any variant: `ImageCollection.Load` gives them as pages, located when it loads
   (the raster of a binary image is skipped by its length, a plain raster is scanned), with the white space between and
-  after them skipped as Netpbm does and any other byte rejected (`InvalidImageContentException`). `Image.Load`,
+  after them skipped as Netpbm does. A plain image can be followed by text that starts with white space, as the PBM format
+  allows: unless the text (after its comments) starts with the magic number of another image, it ends the collection. Any
+  other byte after an image is rejected (`InvalidImageContentException`). `Image.Load`,
   `Image.Identify` and `Image.OpenReader` read the first image only and report no entry count; `ImageCollection.Save`
   does not write Netpbm.
 - A DDS file gives the surfaces of its texture (`ImageCollectionKind.TextureSurfaces`): every mipmap level of every face

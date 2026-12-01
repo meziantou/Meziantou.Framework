@@ -120,7 +120,7 @@ public partial class Document
 
         var engine = GetLayoutEngine();
         var displayList = engine.GetDisplayList();
-        if (displayList is null || (ReferenceEquals(displayList, state.LastDisplayList) && state.ImagesPendingRendering.Count == state.LastPendingImageCount && state.CssImages.Count == state.LastCssImageCount))
+        if (displayList is null || (ReferenceEquals(displayList, state.LastDisplayList) && state.ImagesPendingRendering.Count == state.LastPendingImageCount && state.CssImages.Count == state.LastCssImageCount && state.ReinsertedContainerTimingRoots.Count == 0))
             return;
 
         state.LastDisplayList = displayList;
@@ -276,7 +276,7 @@ public partial class Document
 
         if (features.ContainerTimingEnabled)
         {
-            ReportContainerTiming(state, engine, window, paintTimingInfo, paintedImages, paintedTextElements);
+            ReportContainerTiming(state, engine, window, paintTimingInfo, paintedImages, paintedTextElements, scan);
         }
     }
 
@@ -667,6 +667,9 @@ public partial class Document
 
         /// <summary>The container timing records of the container roots (https://w3c.github.io/container-timing/), by root.</summary>
         public Dictionary<HtmlElement, ContainerTimingRecord> ContainerTimingRecords { get; } = [];
+
+        /// <summary>The container roots inserted in the document, or moved in it, since the last rendering update: their content is painted again.</summary>
+        public HashSet<HtmlElement> ReinsertedContainerTimingRoots { get; } = [];
     }
 }
 
@@ -683,7 +686,14 @@ public partial class Window
     internal bool HasDispatchedScrollEvent { get; private set; }
 
     /// <summary>Records a scroll of the user of a scrolling box of the document of the window.</summary>
-    internal void NotifyUserScroll() => HasDispatchedScrollEvent = true;
+    internal void NotifyUserScroll()
+    {
+        HasDispatchedScrollEvent = true;
+        InputVersion++;
+    }
+
+    /// <summary>The number of scrolls of the user and of input events, which stop the reporting of the container roots added before them.</summary>
+    internal int InputVersion { get; private set; }
 
     /// <summary>
     /// https://w3c.github.io/event-timing/#has-dispatched-input-event: a trusted input event that is not a hover nor a scroll was
@@ -702,6 +712,7 @@ public partial class Window
             }
 
             HasDispatchedInputEvent = true;
+            InputVersion++;
         }
     }
 }

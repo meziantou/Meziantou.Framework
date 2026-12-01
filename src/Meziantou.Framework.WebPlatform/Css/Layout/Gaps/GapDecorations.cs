@@ -142,7 +142,13 @@ internal static class GapDecorations
                 {
                     var crossGap = crossGaps[intersection.CrossGapIndex];
                     var crossCount = Math.Max(1, crossGap.ValueCount);
-                    extent += crossRule.Widths.Get(Math.Clamp(crossGap.ValueIndex, 0, crossCount - 1), crossCount) / 2;
+                    var crossIndex = Math.Clamp(crossGap.ValueIndex, 0, crossCount - 1);
+
+                    // The used width of a rule that is not painted is 0
+                    if (crossRule.Styles.Get(crossIndex, crossCount) is not (BorderStyle.None or BorderStyle.Hidden))
+                    {
+                        extent += crossRule.Widths.Get(crossIndex, crossCount) / 2;
+                    }
                 }
 
                 return -extent;

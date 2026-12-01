@@ -318,6 +318,10 @@ public partial class SvgAnimationElement
         if (name.StartsWith("accessKey(", StringComparison.Ordinal) && name.EndsWith(')', StringComparison.Ordinal) && name.Length > 11)
             return new Condition { Kind = ConditionKind.AccessKey, IsBegin = isBegin, BaseId = "", Name = name[10..^1], Offset = offset };
 
+        // Another spelling (e.g. accesskey(a)) or a malformed access key is not the name of an event
+        if (name.StartsWith("accessKey(", StringComparison.OrdinalIgnoreCase))
+            return null;
+
         // The identifier and the name are separated by the last dot that is not escaped
         var baseId = "";
         var dot = -1;
@@ -798,8 +802,12 @@ public partial class SvgAnimationElement
             if (end > endAfter)
                 return new SmilInterval(begin, end);
 
-            // Ensure forward progress
-            beginAfter = end == beginAfter ? beginAfter + SmilTime.Epsilon : end;
+            // Ensure forward progress (there is no time after the greatest finite time)
+            var next = end == beginAfter ? beginAfter + SmilTime.Epsilon : end;
+            if (next == beginAfter)
+                break;
+
+            beginAfter = next;
         }
 
         return SmilInterval.Unresolved;

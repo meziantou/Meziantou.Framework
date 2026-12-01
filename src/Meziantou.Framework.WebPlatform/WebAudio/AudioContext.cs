@@ -93,6 +93,9 @@ public sealed class AudioContext : BaseAudioContext
     private const double MaxRenderSeconds = 0.5;
 
     private readonly List<TaskCompletionSource> _pendingResumes = [];
+
+    /// <summary>The changes of the audio output device that are not complete.</summary>
+    private readonly List<TaskCompletionSource> _pendingSinkChanges = [];
     private readonly int _latencyFrames;
     private ControlState _controlState = ControlState.Suspended;
     private bool _renderingRunning;
@@ -301,6 +304,7 @@ public sealed class AudioContext : BaseAudioContext
         var completion = new TaskCompletionSource();
         _controlState = ControlState.Closed;
         StopRendering();
+        RejectPendingSinkChanges("The context was closed");
         QueueMediaElementTask(() =>
         {
             foreach (var resume in _pendingResumes)
@@ -319,13 +323,20 @@ public sealed class AudioContext : BaseAudioContext
     }
 
     /// <summary>Changes the audio output device: the empty string for the default device, or the options of a sink without device.</summary>
-    /// <returns>A task completed once the device is changed: failed with a <c>NotAllowedError</c> when the <c>speaker-selection</c> feature is not allowed, or a <c>NotFoundError</c> for an unknown device.</returns>
+    /// <returns>A task completed once the device is changed: failed with an <c>InvalidStateError</c> when the document is not fully active or the context is closed (also before the device is changed), with a <c>NotAllowedError</c> when the <c>speaker-selection</c> feature is not allowed, or a <c>NotFoundError</c> for an unknown device.</returns>
     /// <seealso href="https://webaudio.github.io/web-audio-api/#dom-audiocontext-setsinkid"/>
     [IdlMember("setSinkId", "https://webaudio.github.io/web-audio-api/#dom-audiocontext-setsinkid")]
     public Task SetSinkId(StringOrAudioSinkOptions sinkId)
     {
         if (sinkId.Value is null)
             throw new ArgumentException("The sink identifier is not initialized", nameof(sinkId));
+
+        // As in the browsers, the state of the document and of the context are checked before the identifier
+        if (!IsDocumentFullyActive)
+            return Task.FromException(new DomException("The document is not fully active", "InvalidStateError"));
+
+        if (_controlState == ControlState.Closed)
+            return Task.FromException(new DomException("The context is closed", "InvalidStateError"));
 
         // https://webaudio.github.io/web-audio-api/#dom-audiocontext-setsinkid: the same sink resolves at once
         if (IsSameSink(sinkId))
@@ -334,17 +345,29 @@ public sealed class AudioContext : BaseAudioContext
         if (ValidateSinkId(sinkId) is { } error)
             return Task.FromException(error);
 
-        if (_controlState == ControlState.Closed)
-            return Task.FromException(new DomException("The context is closed", "InvalidStateError"));
-
         var completion = new TaskCompletionSource();
+        _pendingSinkChanges.Add(completion);
         QueueMediaElementTask(() =>
         {
+            // The context was closed meanwhile: the change was rejected
+            if (!_pendingSinkChanges.Remove(completion))
+                return;
+
             _sinkId = sinkId.Options is { } options ? new AudioSinkInfo(options.Type) : sinkId.DeviceId ?? "";
             FireEvent(new Event("sinkchange"));
             completion.TrySetResult();
         });
         return completion.Task;
+    }
+
+    private void RejectPendingSinkChanges(string message)
+    {
+        foreach (var change in _pendingSinkChanges)
+        {
+            change.TrySetException(new DomException(message, "InvalidStateError"));
+        }
+
+        _pendingSinkChanges.Clear();
     }
 
     private bool IsSameSink(StringOrAudioSinkOptions sinkId) => sinkId.Options is { } options
@@ -385,6 +408,7 @@ public sealed class AudioContext : BaseAudioContext
         }
 
         _pendingResumes.Clear();
+        RejectPendingSinkChanges("The document of the context was destroyed");
         SetStateSilently(AudioContextState.Closed);
     }
 
@@ -413,6 +437,7 @@ public sealed class AudioContext : BaseAudioContext
         if (!_renderingRunning && IsDocumentFullyActive)
         {
             _renderingRunning = true;
+            RenderingRun++;
             if (Window is { } window)
             {
                 var now = window.EventLoop.TimeProvider.GetTimestamp();
@@ -441,6 +466,9 @@ public sealed class AudioContext : BaseAudioContext
             }
         });
     }
+
+    /// <summary>The number of times the rendering started: the context was suspended between two runs.</summary>
+    internal int RenderingRun { get; private set; }
 
     private void StopRendering()
     {

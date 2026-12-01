@@ -96,12 +96,7 @@
     "crashtest": "PASS"
   },
   "custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html": {
-    "total": 7,
-    "failures": {
-      "ARIA element reflection on ElementInternals returns an element in the custom element's own shadow tree": "FAIL",
-      "ariaActiveDescendantElement on ElementInternals of a disconnected element": "FAIL",
-      "ariaActiveDescendantElement on ElementInternals returns an element in another shadow tree in the same document": "FAIL"
-    }
+    "total": 7
   },
   "custom-elements/element-internals-aria-element-reflection.html": {
     "total": 11
@@ -548,10 +543,7 @@
     "total": 5
   },
   "custom-elements/registries/adoption-global-registry.window.js": {
-    "total": 17,
-    "failures": {
-      "Element with the global registry in a shadow root with a scoped registry, whose host is adopted into a document without a browsing context and then into a document with a global registry": "FAIL"
-    }
+    "total": 17
   },
   "custom-elements/registries/adoption-inherited-scoped-registry.window.js": {
     "total": 14
@@ -626,10 +618,7 @@
     "total": 26
   },
   "custom-elements/registries/scoped-registry-append.html": {
-    "total": 17,
-    "failures": {
-      "Global registry element should gain effective global registry of scoped registry from its parent upon adoption.": "FAIL"
-    }
+    "total": 17
   },
   "custom-elements/registries/scoped-registry-define-upgrade-criteria.html": {
     "total": 14

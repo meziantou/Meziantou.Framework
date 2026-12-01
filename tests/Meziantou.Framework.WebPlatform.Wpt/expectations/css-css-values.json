@@ -862,10 +862,7 @@
     "total": 13
   },
   "css/css-values/ident-function-substitution.html": {
-    "total": 14,
-    "failures": {
-      "ident('') valid, but generating IACVT value, fallback when used as var() name": "FAIL"
-    }
+    "total": 14
   },
   "css/css-values/ident-function-taint-animation.html": {
     "total": 3,

@@ -29,9 +29,9 @@ public sealed class ContainerQueryList : EventTarget, IRealmBoundPlatformObject
 
     internal ContainerQueryList(Element element, string query)
     {
+        _conditions = Parse(query) ?? throw DomException.Syntax($"'{query}' is not a valid list of container conditions");
         Element = element;
         _window = element.NodeDocument.RelevantWindow;
-        _conditions = Parse(query) ?? [];
         Query = string.Join(", ", _conditions.Select(c => c.NameText.Length == 0 ? c.QueryText : c.QueryText.Length == 0 ? c.NameText : c.NameText + " " + c.QueryText));
         LastMatches = Matches;
         element.NodeDocument.EventLoop?.AddContainerQueryList(this);
@@ -47,7 +47,7 @@ public sealed class ContainerQueryList : EventTarget, IRealmBoundPlatformObject
 
     Window? IRealmBoundPlatformObject.RealmWindow => _window;
 
-    /// <summary>Gets the serialized container conditions, or the empty string when the query is invalid.</summary>
+    /// <summary>Gets the serialized container conditions.</summary>
     /// <seealso href="https://drafts.csswg.org/css-conditional-5/#dom-containerquerylist-query"/>
     [IdlMember("query", "https://drafts.csswg.org/css-conditional-5/#dom-containerquerylist-query")]
     public string Query { get; }

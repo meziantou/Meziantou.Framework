@@ -11,6 +11,10 @@ public sealed class DomTokenList : IReadOnlyList<string>
     private readonly Element _element;
     private readonly string _attributeName;
     private readonly IReadOnlyCollection<string>? _supportedTokens;
+
+    /// <summary>The number of tokens above which <see cref="Add"/> and <see cref="Remove"/> use a hash set instead of searching the list for each token.</summary>
+    private const int MaxLinearSearches = 8;
+
     private List<string> _tokenSet = [];
     private string? _tokenSetSource;
 
@@ -95,9 +99,12 @@ public sealed class DomTokenList : IReadOnlyList<string>
         }
 
         var tokenSet = TokenSet;
+
+        // The list is searched for each token, unless there are many of them
+        var existing = tokens.Count > MaxLinearSearches ? new HashSet<string>(tokenSet, StringComparer.Ordinal) : null;
         foreach (var token in tokens)
         {
-            if (!tokenSet.Contains(token))
+            if (existing is not null ? existing.Add(token) : !tokenSet.Contains(token))
             {
                 tokenSet.Add(token);
             }
@@ -118,9 +125,17 @@ public sealed class DomTokenList : IReadOnlyList<string>
         }
 
         var tokenSet = TokenSet;
-        foreach (var token in tokens)
+        if (tokens.Count > MaxLinearSearches)
         {
-            tokenSet.Remove(token);
+            var removed = new HashSet<string>(tokens, StringComparer.Ordinal);
+            tokenSet.RemoveAll(removed.Contains);
+        }
+        else
+        {
+            foreach (var token in tokens)
+            {
+                tokenSet.Remove(token);
+            }
         }
 
         RunUpdateSteps(tokenSet);

@@ -1724,11 +1724,7 @@
     "total": 1
   },
   "css/css-view-transitions/window-resize-aborts-transition.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "View transitions: Resizing viewport skips the transition": "TIMEOUT"
-    }
+    "total": 1
   },
   "css/css-view-transitions/writing-mode-container-resize.html": {
     "reftest": "PASS"

@@ -590,7 +590,8 @@ public partial class HtmlMediaElement
     /// </summary>
     private void ForgetMediaResourceSpecificTracks()
     {
-        ScheduleCaptureUpdate();
+        // The tracks captured from the resource are removed by a task, as the events of the load algorithm are fired
+        QueueCaptureUpdate();
         AudioTracks.Clear();
         VideoTracks.Clear();
         ForgetMediaResourceSpecificTextTracks();

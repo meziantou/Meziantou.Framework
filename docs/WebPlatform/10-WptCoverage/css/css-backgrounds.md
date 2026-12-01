@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-backgrounds, and 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 62 | 65 | 0 | 95% |
+| [Stable](#stable-tests) | 63 | 65 | 0 | 97% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 572 | 581 | 0 | 98% |
 | [Crash tests](#crash-tests) | 10 | 10 | 0 | 100% |
-| **All** | **644** | **656** | **0** | **98%** |
+| **All** | **645** | **656** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4
+- **BUG**: 3
 - **TEST BUG**: 8
 
 ## Stable tests
@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|
 | [`animations/background-color-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-interpolation.html) | Pass | 172 / 172 |  |  |
 | [`animations/background-color-transition-colormix.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-color-transition-colormix.html) | Pass | 1 / 1 |  |  |
-| [`animations/background-image-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-image-interpolation.html) | Fail | 420 / 492 | BUG | 72 of 492 subtests: `background-image` (and `list-style-image`) is transitioned without `transition-behavior: allow-discrete` (`CssInterpolationKind.Image` in `CssAnimationTypes.cs` is not discrete for `CssInterpolation.Prepare`), so the transitions show the start value before the middle; its animation type is discrete (https://drafts.csswg.org/css-backgrounds-3/#background-image), and a discrete property does not transition without `allow-discrete` (https://drafts.csswg.org/css-transitions-2/#transition-behavior-property), as the test expects since web-platform-tests/wpt commit 24c4209 (WebKit 322918, "as is needed for discrete only properties"). Making the image kind discrete passes the test, but other tests still expect the image transitions and fail then: the transition subtests of `css/css-lists/animations/list-style-image-interpolation.html` (`list-style-image` is discrete too, https://drafts.csswg.org/css-lists-3/#image-markers) and the 3 `background-image ... / events` subtests of `css/css-transitions/properties-value-003.html` (their `transitionend` event): the fix has to reclassify them as TEST BUG at the same time |
+| [`animations/background-image-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-image-interpolation.html) | Pass | 492 / 492 |  |  |
 | [`animations/background-position-composition.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-composition.html) | Pass | 70 / 70 |  |  |
 | [`animations/background-position-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-interpolation.html) | Pass | 196 / 196 |  |  |
 | [`animations/background-position-origin-interpolation.html`](https://wpt.fyi/results/css/css-backgrounds/animations/background-position-origin-interpolation.html) | Pass | 280 / 280 |  |  |

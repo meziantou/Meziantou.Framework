@@ -205,4 +205,15 @@ public sealed class GapDecorationsTests : IDisposable
         Assert.Equal([Rect(55, 34, 45, 2)], decorations[0]);
         Assert.Equal([Rect(0, 64, 45, 2)], decorations[1]);
     }
+
+    [Theory]
+    [InlineData("", 10)]
+    [InlineData("row-rule: 4px none", 10)]
+    [InlineData("row-rule: 4px solid", 12)]
+    public void OverlapJoin_OnlyCountsTheCrossingRulesThatPaint(string rowRule, double extension)
+    {
+        var document = Parse($"<div id=c style='display: grid; grid-template: 100px 100px / 100px 100px; gap: 20px; width: 220px; column-rule: 6px solid; rule-inset: overlap-join; rule-break: intersection; {rowRule}'><div></div><div></div><div></div><div></div></div>");
+        var columns = GetDecorations(document)[0].Where(rect => rect.Width == 6).ToList();
+        Assert.Equal([Rect(107, 0, 6, 100 + extension), Rect(107, 120 - extension, 6, 100 + extension)], columns);
+    }
 }

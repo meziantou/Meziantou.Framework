@@ -9,25 +9,24 @@ description: "The results of the web-platform-tests of css/css-animations, and w
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 100 | 104 | 0 | 96% |
-| [Tentative](#tentative-tests) | 28 | 29 | 0 | 97% |
+| [Stable](#stable-tests) | 103 | 104 | 0 | 99% |
+| [Tentative](#tentative-tests) | 29 | 29 | 0 | 100% |
 | [Reftests](#reftests) | 37 | 37 | 0 | 100% |
 | [Crash tests](#crash-tests) | 46 | 46 | 0 | 100% |
-| **All** | **211** | **216** | **0** | **98%** |
+| **All** | **215** | **216** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`KeyframeEffect-getKeyframes-cross-document.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-cross-document.html) | Fail | 0 / 6 | NOT IMPLEMENTED | `getKeyframes()` of a CSS animation returns the specified values of the `@keyframes` rule (`var()` is not substituted, the custom properties are listed) instead of computed values: `currentcolor` is returned where the test expects the color of the target in another document (iframe, adopted element, display-locked subtree) |
-| [`KeyframeEffect-getKeyframes-non-css-animation.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-non-css-animation.html) | Fail | 0 / 5 | BUG | the keyframe effect of a CSS animation keeps the keyframes generated from `@keyframes` (the generated initial keyframe with the computed values of the target) after it is detached from the `CSSAnimation` (moved to an `Animation`, `effect = null` then reattached) and when the target has no computed style (`display: none`), where only the keyframes of the rule are expected; `getKeyframes()` on such an effect also flushes the style, which starts a transition |
+| [`KeyframeEffect-getKeyframes-cross-document.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-cross-document.html) | Pass | 6 / 6 |  |  |
+| [`KeyframeEffect-getKeyframes-non-css-animation.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes-non-css-animation.html) | Pass | 5 / 5 |  |  |
 | [`animate-with-background-color-oklch-002.html`](https://wpt.fyi/results/css/css-animations/animate-with-background-color-oklch-002.html) | Pass | 2 / 2 |  |  |
 | [`animate-with-color-mix-2.html`](https://wpt.fyi/results/css/css-animations/animate-with-color-mix-2.html) | Pass | 1 / 1 |  |  |
 | [`animate-with-color-mix.html`](https://wpt.fyi/results/css/css-animations/animate-with-color-mix.html) | Pass | 6 / 6 |  |  |
@@ -64,7 +63,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cancel-events-on-remove.html`](https://wpt.fyi/results/css/css-animations/cancel-events-on-remove.html) | Pass | 5 / 5 |  |  |
 | [`computed-style-animation-parsing.html`](https://wpt.fyi/results/css/css-animations/computed-style-animation-parsing.html) | Pass | 7 / 7 |  |  |
 | [`dialog-animation.html`](https://wpt.fyi/results/css/css-animations/dialog-animation.html) | Pass | 1 / 1 |  |  |
-| [`dialog-backdrop-animation.html`](https://wpt.fyi/results/css/css-animations/dialog-backdrop-animation.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the animations of `::backdrop` (only `::before`, `::after` and `::marker` have CSS animations and transitions) |
+| [`dialog-backdrop-animation.html`](https://wpt.fyi/results/css/css-animations/dialog-backdrop-animation.html) | Pass | 1 / 1 |  |  |
 | [`display-contents-animates.html`](https://wpt.fyi/results/css/css-animations/display-contents-animates.html) | Pass | 1 / 1 |  |  |
 | [`display-interpolation.html`](https://wpt.fyi/results/css/css-animations/display-interpolation.html) | Pass | 138 / 138 |  |  |
 | [`display-none-animation-finished.html`](https://wpt.fyi/results/css/css-animations/display-none-animation-finished.html) | Fail | 0 / 2 | NOT IMPLEMENTED | a CSS animation whose keyframes keep the element rendered (`display: block`) is not started on an element whose own style sets `display: none` at the same time (the exit animation pattern of https://drafts.csswg.org/css-display-4/#display-animation): `CssAnimationUpdater` starts no animation when the unanimated display is none (`ComputedStyle.IsDisplayNoneForAnimations`), so `getAnimations()` is empty |
@@ -151,7 +150,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`Document-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-animations/Document-getAnimations.tentative.html) | Pass | 18 / 18 |  |  |
 | [`Element-getAnimations-dynamic-changes.tentative.html`](https://wpt.fyi/results/css/css-animations/Element-getAnimations-dynamic-changes.tentative.html) | Pass | 5 / 5 |  |  |
 | [`Element-getAnimations.tentative.html`](https://wpt.fyi/results/css/css-animations/Element-getAnimations.tentative.html) | Pass | 22 / 22 |  |  |
-| [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes.tentative.html) | Fail | 27 / 32 | NOT IMPLEMENTED | `getKeyframes()` of a CSS animation returns the specified values of the `@keyframes` rule (`var()` is not substituted, the custom properties are listed) instead of computed values |
+| [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-getKeyframes.tentative.html) | Pass | 32 / 32 |  |  |
 | [`KeyframeEffect-setKeyframes.tentative.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-setKeyframes.tentative.html) | Pass | 3 / 3 |  |  |
 | [`KeyframeEffect-target.tentative.html`](https://wpt.fyi/results/css/css-animations/KeyframeEffect-target.tentative.html) | Pass | 3 / 3 |  |  |
 | [`animation-play-state-005.tentative.html`](https://wpt.fyi/results/css/css-animations/animation-play-state-005.tentative.html) | Pass | 1 / 1 |  |  |

@@ -78,11 +78,7 @@
     "total": 29
   },
   "resource-timing/content-type-failed-subframe.html": {
-    "total": 13,
-    "failures": {
-      "Same-origin 204 iframe exposes minimized contentType (text/html;charset=utf-8 -> text/html)": "FAIL",
-      "Same-origin 205 iframe exposes minimized contentType (application/json -> application/json)": "FAIL"
-    }
+    "total": 13
   },
   "resource-timing/content-type-minimization.html": {
     "total": 77
@@ -453,10 +449,7 @@
     "total": 4
   },
   "resource-timing/tentative/initiator-url/module-script-from-worker.html": {
-    "total": 2,
-    "failures": {
-      "The initiator Url for worker-importer-static initiatorUrl from worker must be 'http://web-platform.test:8000/resource-timing/resources/module-script-worker.js'": "FAIL"
-    }
+    "total": 2
   },
   "resource-timing/tentative/initiator-url/post-message-shared-worker.html": {
     "total": 1

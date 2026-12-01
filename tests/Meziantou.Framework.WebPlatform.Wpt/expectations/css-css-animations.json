@@ -51,35 +51,13 @@
     "total": 22
   },
   "css/css-animations/KeyframeEffect-getKeyframes-cross-document.html": {
-    "total": 6,
-    "failures": {
-      "CSSAnimation.effect.getKeyframes() flushes pending slot reassignment for a cross-document target": "FAIL",
-      "CSSAnimation.effect.getKeyframes() flushes style across sibling iframes": "FAIL",
-      "CSSAnimation.effect.getKeyframes() flushes style after owning element is moved into a child iframe": "FAIL",
-      "CSSAnimation.effect.getKeyframes() flushes style for a cross-document target in a child iframe": "FAIL",
-      "CSSAnimation.effect.getKeyframes() flushes style for a cross-document target inside a display-locked container": "FAIL",
-      "CSSAnimation.effect.getKeyframes() flushes style for a target in a display-locked subtree": "FAIL"
-    }
+    "total": 6
   },
   "css/css-animations/KeyframeEffect-getKeyframes-non-css-animation.html": {
-    "total": 5,
-    "failures": {
-      "KeyframeEffect.getKeyframes() does not return computed CSS keyframes after detaching effect from a CSSAnimation": "FAIL",
-      "KeyframeEffect.getKeyframes() does not return computed CSS keyframes after moving effect from a CSSAnimation to an Animation": "FAIL",
-      "KeyframeEffect.getKeyframes() does not return computed CSS keyframes after re-attaching a detached effect to a CSSAnimation": "FAIL",
-      "KeyframeEffect.getKeyframes() does not synthesize empty keyframes when target has no computed style": "FAIL",
-      "KeyframeEffect.getKeyframes() on an effect moved from a CSSAnimation does not trigger a style change event": "FAIL"
-    }
+    "total": 5
   },
   "css/css-animations/KeyframeEffect-getKeyframes.tentative.html": {
-    "total": 32,
-    "failures": {
-      "KeyframeEffect.getKeyframes() returns expected values for animations with CSS variables as keyframe values": "FAIL",
-      "KeyframeEffect.getKeyframes() returns expected values for animations with CSS variables as keyframe values in a shorthand property": "FAIL",
-      "KeyframeEffect.getKeyframes() returns expected values for animations with a CSS variable which is overriden by the value in keyframe": "FAIL",
-      "KeyframeEffect.getKeyframes() returns expected values for animations with implicit values and a non-default timingfunction specified for 0% and 100%": "FAIL",
-      "KeyframeEffect.getKeyframes() returns expected values for animations with only custom property in a keyframe": "FAIL"
-    }
+    "total": 32
   },
   "css/css-animations/KeyframeEffect-setKeyframes.tentative.html": {
     "total": 3
@@ -373,10 +351,7 @@
     "total": 1
   },
   "css/css-animations/dialog-backdrop-animation.html": {
-    "total": 1,
-    "failures": {
-      "CSS Animations on a <dialog> ::backdrop are canceled and restarted as the dialog is hidden and shown": "FAIL"
-    }
+    "total": 1
   },
   "css/css-animations/display-contents-animates.html": {
     "total": 1

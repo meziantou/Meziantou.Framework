@@ -652,12 +652,12 @@ internal static partial class CssPropertyRegistry
         // https://drafts.csswg.org/scroll-animations-1/#typedef-timeline-range-name
         ["<timeline-range-name>"] = "cover | contain | entry | exit | entry-crossing | exit-crossing | scroll",
 
-        // https://drafts.csswg.org/css-shapes/#basic-shape-functions: a circle has one radius and an ellipse two, which are
+        // https://drafts.csswg.org/css-shapes/#basic-shape-functions: a circle has one radius and an ellipse one or two, which are
         // not negative (https://drafts.csswg.org/css-shapes/#typedef-shape-radial-radius), or a <radial-extent> keyword
         // (https://drafts.csswg.org/css-images-3/#typedef-radial-size, the sides and the corners:
         // https://drafts.csswg.org/css-shapes-2/#funcdef-basic-shape-circle adds closest-corner and farthest-corner)
         ["circle()"] = "circle( <radial-radius>? [ at <position> ]? )",
-        ["ellipse()"] = "ellipse( [ <radial-radius>{2} ]? [ at <position> ]? )",
+        ["ellipse()"] = "ellipse( [ <radial-radius>{1,2} ]? [ at <position> ]? )",
         ["<radial-radius>"] = "<length-percentage [0,\u221E]> | <radial-extent>",
 
         // https://drafts.csswg.org/css-shapes/#funcdef-basic-shape-rect

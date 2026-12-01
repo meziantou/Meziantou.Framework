@@ -2334,11 +2334,7 @@
     "reftest": "FAIL"
   },
   "css/css-break/grid/grid-lanes/row-breaks-018.html": {
-    "total": 2,
-    "failures": {
-      "Row geometry is independent of overflow compensation with overflow: hidden": "FAIL",
-      "Row geometry is independent of overflow compensation with writing-mode: vertical-lr": "FAIL"
-    }
+    "total": 2
   },
   "css/css-break/grid/grid-lanes/row-early-breaks-001.html": {
     "reftest": "PASS"

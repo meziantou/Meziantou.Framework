@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 69 | 72 | 0 | 96% |
+| [Stable](#stable-tests) | 71 | 72 | 0 | 99% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 510 | 518 | 1 | 99% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **585** | **596** | **1** | **98%** |
+| **All** | **587** | **596** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3
+- **BUG**: 2
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 4
+- **NOT IMPLEMENTED**: 3
 - **FLAKY**: 1
 
 ## Stable tests
@@ -58,7 +58,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip.html`](https://wpt.fyi/results/css/css-masking/clip.html) | Pass | 4 / 4 |  |  |
 | [`hit-test/clip-path-element-objectboundingbox-001.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-objectboundingbox-001.html) | Pass | 1 / 1 |  |  |
 | [`hit-test/clip-path-element-objectboundingbox-002.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-objectboundingbox-002.html) | Pass | 1 / 1 |  |  |
-| [`hit-test/clip-path-element-pointer-events-bounding-box-text.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-pointer-events-bounding-box-text.html) | Fail | 0 / 2 | BUG | the hit testing of a `clipPath` element ignores its text: `SvgClipping.Contains` gets the layout of a `text` child with `SvgTextLayout.Get(child, viewport)` without `inResource: true`, and the text of a clipPath element is not rendered, so the layout is null and a point on a glyph (10,40 in the first M) is clipped out (`elementFromPoint` returns the svg element) |
+| [`hit-test/clip-path-element-pointer-events-bounding-box-text.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-pointer-events-bounding-box-text.html) | Pass | 2 / 2 |  |  |
 | [`hit-test/clip-path-element-pointer-events-bounding-box.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-pointer-events-bounding-box.html) | Pass | 1 / 1 |  |  |
 | [`hit-test/clip-path-element-userspaceonuse-001.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-element-userspaceonuse-001.html) | Pass | 1 / 1 |  |  |
 | [`hit-test/clip-path-shape-polygon-and-box-shadow.html`](https://wpt.fyi/results/css/css-masking/hit-test/clip-path-shape-polygon-and-box-shadow.html) | Pass | 1 / 1 |  |  |
@@ -72,7 +72,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/clip-path-half-border-box-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-half-border-box-valid.html) | Pass | 4 / 4 |  |  |
 | [`parsing/clip-path-invalid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-invalid.html) | Pass | 44 / 44 |  |  |
 | [`parsing/clip-path-shape-parsing.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-shape-parsing.html) | Pass | 44 / 44 |  |  |
-| [`parsing/clip-path-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-valid.html) | Fail | 54 / 58 | NOT IMPLEMENTED | 4 of 58 subtests: the one-value `<radial-size>` of `ellipse()` (`ellipse(3%)`, `ellipse(closest-side)`): css-shapes-1 `ellipse()` takes a `<radial-size>`, which https://drafts.csswg.org/css-images-4/#radial-size extends to `<radial-extent>{1,2} \| <length-percentage [0,∞]>{1,2}`; the grammar of the library requires two radii (`ellipse( [ <radial-radius>{2} ]? [ at <position> ]? )`) |
+| [`parsing/clip-path-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-valid.html) | Pass | 58 / 58 |  |  |
 | [`parsing/clip-rule-computed.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-computed.html) | Pass | 2 / 2 |  |  |
 | [`parsing/clip-rule-invalid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-invalid.html) | Pass | 2 / 2 |  |  |
 | [`parsing/clip-rule-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-valid.html) | Pass | 2 / 2 |  |  |

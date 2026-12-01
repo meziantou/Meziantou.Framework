@@ -43,6 +43,23 @@ public sealed class IntersectionObserverTests : IDisposable
 
     private static (double Left, double Top, double Width, double Height) ToTuple(DomRectReadOnly? rect) => rect is null ? default : (rect.X, rect.Y, rect.Width, rect.Height);
 
+    [Theory]
+    [InlineData("0.5")]
+    [InlineData("1")]
+    [InlineData("2")]
+    public void ImplicitRoot_TheTargetsOfAZoomedIframeAreClippedInItsCoordinates(string zoom)
+    {
+        var document = Parse("<iframe id=f style='border: 0; width: 256px; height: 128px; zoom: " + zoom + "' srcdoc=\"<!DOCTYPE html><style>html, body { margin: 0; height: 1024px } div { position: absolute; left: 0; width: 32px; height: 32px }</style><div id=visible style='top: 64px'></div><div id=hidden style='top: 192px'></div>\"></iframe>");
+        RunFrames(2);
+        var window = ((HtmlIFrameElement)Get(document, "f")).ContentWindow!;
+        var entries = new List<IntersectionObserverEntry>();
+        var observer = new IntersectionObserver((list, _) => entries.AddRange(list));
+        observer.Observe(window.Document.GetElementById("visible")!);
+        observer.Observe(window.Document.GetElementById("hidden")!);
+        RunFrames(3);
+        Assert.Equal([("visible", true, 1d), ("hidden", false, 0d)], entries.Select(entry => (entry.Target.Id, entry.IsIntersecting, entry.IntersectionRatio)));
+    }
+
     [Fact]
     public void ImplicitRoot_TheIntersectionWithTheViewportIsNotifiedWhenItChanges()
     {

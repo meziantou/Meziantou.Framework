@@ -63,6 +63,18 @@ public sealed class ImageElementTests : IDisposable
 
     private static HtmlImageElement Image(Document document) => (HtmlImageElement)document.QuerySelector("img")!;
 
+    // The source elements without sizes attribute use the one of the img element
+    [Fact]
+    public void Picture_SourceWithoutSizesUsesTheSizesOfTheImage()
+    {
+        var document = Load("<picture><source srcset='small.png 100w, large.png 400w'><img sizes=100px></picture>", new ViewportOptions { Width = 400, Height = 300 });
+        Assert.Equal("https://example.com/small.png", Image(document).CurrentSrc);
+
+        Image(document).SetAttribute("sizes", "400px");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/large.png", Image(document).CurrentSrc);
+    }
+
     [Fact]
     public void Src_IsFetchedAndLoaded()
     {

@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 206 | 210 | 0 | 98% |
-| [Tentative](#tentative-tests) | 2 | 7 | 0 | 29% |
+| [Stable](#stable-tests) | 208 | 210 | 0 | 99% |
+| [Tentative](#tentative-tests) | 3 | 7 | 0 | 43% |
 | [Reftests](#reftests) | 2 | 4 | 0 | 50% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **218** | **229** | **0** | **95%** |
+| **All** | **221** | **229** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 7
+- **NOT IMPLEMENTED**: 6
 
 ## Stable tests
 
@@ -183,7 +182,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`registries/ShadowRoot-init-declarative.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-init-declarative.html) | Pass | 3 / 3 |  |  |
 | [`registries/ShadowRoot-innerHTML.html`](https://wpt.fyi/results/custom-elements/registries/ShadowRoot-innerHTML.html) | Pass | 4 / 4 |  |  |
 | [`registries/adoption-before-upgrade.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-before-upgrade.window.js) | Pass | 5 / 5 |  |  |
-| [`registries/adoption-global-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-global-registry.window.js) | Fail | 16 / 17 | BUG | 1 of 17 subtests: an element with the global registry adopted into a document without registry keeps a "registry of its document" state, so it gets the global registry of the next document it is adopted into; the adopt steps (https://dom.spec.whatwg.org/#concept-node-adopt) set its registry to null in the first document, then to the effective global registry of the registry looked up from its parent, a shadow root with a scoped registry, which is null |
+| [`registries/adoption-global-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-global-registry.window.js) | Pass | 17 / 17 |  |  |
 | [`registries/adoption-inherited-scoped-registry.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-inherited-scoped-registry.window.js) | Pass | 14 / 14 |  |  |
 | [`registries/adoption-null-registry-element.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-element.window.js) | Pass | 3 / 3 |  |  |
 | [`registries/adoption-null-registry-shadow-root.window.js`](https://wpt.fyi/results/custom-elements/registries/adoption-null-registry-shadow-root.window.js) | Pass | 7 / 7 |  |  |
@@ -208,7 +207,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`registries/scoped-custom-element-registry-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-serialization.html) | Pass | 25 / 25 |  |  |
 | [`registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization-in-xhtml.xhtml) | Pass | 32 / 32 |  |  |
 | [`registries/scoped-custom-element-registry-xml-serialization.html`](https://wpt.fyi/results/custom-elements/registries/scoped-custom-element-registry-xml-serialization.html) | Pass | 26 / 26 |  |  |
-| [`registries/scoped-registry-append.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-append.html) | Fail | 16 / 17 | BUG | 1 of 17 subtests: an element with the global registry adopted into a document without registry (an inert template contents owner document) keeps a "registry of its document" state, so it gets the global registry of the iframe document it is then appended to; the adopt steps (https://dom.spec.whatwg.org/#concept-node-adopt) set its registry to null, then to the effective global registry of its parent's scoped registry, which is null (the test was changed to match the specification) |
+| [`registries/scoped-registry-append.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-append.html) | Pass | 17 / 17 |  |  |
 | [`registries/scoped-registry-define-upgrade-criteria.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-criteria.html) | Pass | 14 / 14 |  |  |
 | [`registries/scoped-registry-define-upgrade-order.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-define-upgrade-order.html) | Pass | 7 / 7 |  |  |
 | [`registries/scoped-registry-effective-global-registry.html`](https://wpt.fyi/results/custom-elements/registries/scoped-registry-effective-global-registry.html) | Pass | 66 / 66 |  |  |
@@ -243,7 +242,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`ElementInternals-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/ElementInternals-accessibility.tentative.html) | Pass | 3 / 3 |  |  |
-| [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Fail | 4 / 7 | NOT IMPLEMENTED | the tentative ARIA element reflection of `ElementInternals` returning the elements of the custom element's own shadow tree and of another shadow tree of the document |
+| [`element-internals-aria-element-reflection-shadow-including-root.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-aria-element-reflection-shadow-including-root.tentative.html) | Pass | 7 / 7 |  |  |
 | [`element-internals-behaviors.tentative.html`](https://wpt.fyi/results/custom-elements/element-internals-behaviors.tentative.html) | Fail | 1 / 15 | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-behavior-accessibility.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-behavior-accessibility.tentative.html) | Error | 0 / 0 | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |
 | [`form-associated/ElementInternals-submit-behavior-dialog.tentative.html`](https://wpt.fyi/results/custom-elements/form-associated/ElementInternals-submit-behavior-dialog.tentative.html) | Error | 0 / 0 | NOT IMPLEMENTED | `ElementInternals` behaviors (`attachInternals({behaviors})`, `HTMLSubmitButtonBehavior`) |

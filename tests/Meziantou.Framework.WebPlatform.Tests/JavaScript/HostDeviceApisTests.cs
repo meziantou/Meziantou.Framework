@@ -5854,6 +5854,33 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task ImageCapture_ATrackStoppedWhileThePhotoIsDescribedRejectsWithOperationError()
+    {
+        var document = Load("""
+            <canvas width=2 height=2></canvas>
+            <script>
+              async function run() {
+                const names = [];
+                for (const method of ['getPhotoCapabilities', 'getPhotoSettings']) {
+                  const track = document.querySelector('canvas').captureStream().getVideoTracks()[0];
+                  const capture = new ImageCapture(track);
+                  const result = capture[method]();
+                  track.stop();
+                  await result.catch(e => names.push(e.name));
+                  await capture[method]().catch(e => names.push(e.name));
+                }
+
+                document.title = names.join();
+              }
+
+              run();
+            </script>
+            """);
+
+        Assert.Equal("OperationError,InvalidStateError,OperationError,InvalidStateError", await RunAsync(document));
+    }
+
+    [Fact]
     public async Task MediaStreamAudioDestinationNode_TrackFollowsTheChannelCountOfTheNode()
     {
         var document = Load("""

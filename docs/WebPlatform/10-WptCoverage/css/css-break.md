@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-break, and why th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 46 | 47 | 0 | 98% |
+| [Stable](#stable-tests) | 47 | 47 | 0 | 100% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | [Reftests](#reftests) | 1,198 | 1,215 | 0 | 99% |
 | [Crash tests](#crash-tests) | 117 | 117 | 0 | 100% |
-| **All** | **1,367** | **1,385** | **0** | **99%** |
+| **All** | **1,368** | **1,385** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 8
+- **BUG**: 7
 - **TEST BUG**: 5
 - **NOT IMPLEMENTED**: 6
 
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`flexbox/auto-block-size-with-max-block-size.html`](https://wpt.fyi/results/css/css-break/flexbox/auto-block-size-with-max-block-size.html) | Pass | 52 / 52 |  |  |
 | [`grid/grid-lanes/column-forced-breaks-margins.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-forced-breaks-margins.html) | Pass | 6 / 6 |  |  |
 | [`grid/grid-lanes/column-forced-breaks-overflow.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/column-forced-breaks-overflow.html) | Pass | 4 / 4 |  |  |
-| [`grid/grid-lanes/row-breaks-018.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-018.html) | Fail | 0 / 2 | BUG | a row of a row grid lanes container whose monolithic item (`writing-mode: vertical-lr` or `overflow: hidden`, 150px) overflows the first column (https://drafts.csswg.org/css-grid-3/#pagination): the parallel item of the row is not fragmented (one box fragment), where it is expected to fill the first column (100px) and to resume with an empty fragment at the top of the second column, the overflow of the monolithic item taking no space in the next row fragment |
+| [`grid/grid-lanes/row-breaks-018.html`](https://wpt.fyi/results/css/css-break/grid/grid-lanes/row-breaks-018.html) | Pass | 2 / 2 |  |  |
 | [`hit-test-hidden-overflow.html`](https://wpt.fyi/results/css/css-break/hit-test-hidden-overflow.html) | Pass | 4 / 4 |  |  |
 | [`hit-test-inline-fragmentation-with-border-radius.html`](https://wpt.fyi/results/css/css-break/hit-test-inline-fragmentation-with-border-radius.html) | Pass | 36 / 36 |  |  |
 | [`hit-test-transformed-inline.html`](https://wpt.fyi/results/css/css-break/hit-test-transformed-inline.html) | Pass | 4 / 4 |  |  |

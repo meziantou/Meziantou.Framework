@@ -186,7 +186,9 @@ internal static class CssKeyframesResolver
 
             if (offset == 0)
             {
-                keyframes.Insert(0, implicitKeyframe);
+                // (after the keyframes at 0% that have another easing function or composite operation)
+                var index = keyframes.FindIndex(k => k.RangeOffset is not null || k.ComputedOffset > 0);
+                keyframes.Insert(index >= 0 ? index : keyframes.Count, implicitKeyframe);
             }
             else if (keyframes.FindIndex(k => k.RangeOffset is not null) is var rangeIndex and >= 0)
             {

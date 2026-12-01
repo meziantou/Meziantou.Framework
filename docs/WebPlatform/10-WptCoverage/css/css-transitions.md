@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 99 | 108 | 0 | 92% |
+| [Stable](#stable-tests) | 100 | 108 | 0 | 93% |
 | [Tentative](#tentative-tests) | 19 | 20 | 0 | 95% |
 | [Reftests](#reftests) | 6 | 6 | 0 | 100% |
 | [Crash tests](#crash-tests) | 13 | 13 | 0 | 100% |
-| **All** | **137** | **147** | **0** | **93%** |
+| **All** | **138** | **147** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1
-- **TEST BUG**: 8
+- **TEST BUG**: 9
 - **NOT IMPLEMENTED**: 1
 
 ## Stable tests
@@ -50,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`custom-property-and-allow-discrete.html`](https://wpt.fyi/results/css/css-transitions/custom-property-and-allow-discrete.html) | Pass | 2 / 2 |  |  |
 | [`disconnected-element-001.html`](https://wpt.fyi/results/css/css-transitions/disconnected-element-001.html) | Pass | 6 / 6 |  |  |
 | [`display-none-no-animations.html`](https://wpt.fyi/results/css/css-transitions/display-none-no-animations.html) | Pass | 1 / 1 |  |  |
-| [`display-none-transition-finished.html`](https://wpt.fyi/results/css/css-transitions/display-none-transition-finished.html) | Fail | 2 / 7 | BUG | 5 of 7 subtests: right after `dialog.close()` or `hidePopover()`, `getAnimations({ subtree: true })` returns 4 of the 5 closing transitions (`display`, `opacity`, `overlay` and `scale` of the element, `opacity` of its `::backdrop`): the style update of `getAnimations()` (`Document.FlushAnimationStyles`, `StyleEngine.RecalculateStyles`) computes the styles of the `::marker`, `::before` and `::after` pseudo-elements only, so the `::backdrop` transition is not started yet |
+| [`display-none-transition-finished.html`](https://wpt.fyi/results/css/css-transitions/display-none-transition-finished.html) | Pass | 7 / 7 |  |  |
 | [`dynamic-root-element.html`](https://wpt.fyi/results/css/css-transitions/dynamic-root-element.html) | Pass | 1 / 1 |  |  |
 | [`events-001.html`](https://wpt.fyi/results/css/css-transitions/events-001.html) | Pass | 9 / 9 |  |  |
 | [`events-002.html`](https://wpt.fyi/results/css/css-transitions/events-002.html) | Pass | 2 / 2 |  |  |
@@ -89,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/transition-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-valid.html) | Pass | 10 / 10 |  |  |
 | [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Fail | 571 / 580 | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-002.html) | Fail | 16 / 18 | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
-| [`properties-value-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-003.html) | Fail | 106 / 122 | NOT IMPLEMENTED | the transitions of `background-image` (the images are interpolated discretely) and of the `background-size` keywords |
+| [`properties-value-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-003.html) | Fail | 103 / 122 | TEST BUG, NOT IMPLEMENTED | the `background-image` subtests expect a transition without `transition-behavior: allow-discrete`, but the animation type of the property is discrete (`css/css-backgrounds/animations/background-image-interpolation.html` expects no transition); they fail in Firefox and Safari too; the transitions of the `background-size` keywords |
 | [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Fail | 61 / 62 | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-inherit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-001.html) | Fail | 571 / 580 | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-inherit-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-002.html) | Fail | 571 / 580 | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |

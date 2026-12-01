@@ -481,4 +481,21 @@ public sealed class AccessibilityTests : IDisposable
             """, tree.ToAriaSnapshot());
         #endregion
     }
+
+    [Theory]
+    [InlineData(255)]
+    [InlineData(256)]
+    [InlineData(2000)]
+    public void ComputedName_OfDeepContent(int depth)
+    {
+        var button = Get("<button id=target></button>");
+        Node parent = button;
+        for (var i = 0; i < depth; i++)
+        {
+            parent = parent.AppendChild(button.OwnerDocument!.CreateElement("span"));
+        }
+
+        parent.TextContent = "Save";
+        Assert.Equal("Save", button.ComputedName);
+    }
 }

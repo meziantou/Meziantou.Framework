@@ -179,6 +179,62 @@ public sealed class PerformanceTimelineScriptTests : IDisposable
     }
 
     [Fact]
+    public void LongTask_OfAnIframe_HasTheAttributesOfItsContainerInItsOwnTimeline()
+    {
+        var document = Load($$"""
+            <iframe id="frame-id" name="frame-name" srcdoc="<script>
+              new PerformanceObserver(list => {
+                const entry = list.getEntries()[0];
+                const attribution = entry.attribution[0];
+                parent.document.title = [entry.name, attribution.containerType, attribution.containerId, attribution.containerName, attribution.containerSrc].join();
+              }).observe({ type: 'longtask' });
+              setTimeout(() => { {{LongTaskScript}} });
+            </script>"></iframe>
+            """);
+
+        Assert.Equal("self,iframe,frame-id,frame-name,", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Theory]
+    [InlineData(204)]
+    [InlineData(205)]
+    public void ResourceTiming_OfAnIframeNavigationWithoutDocument_HasTheStatusOfTheResponse(int status)
+    {
+        _loader.Resources["https://example.com/dir/frame"] = new DocumentResource("") { StatusCode = status, Headers = [new("Content-Type", "text/html; charset=utf-8")] };
+        var document = Load("<iframe src=frame></iframe>");
+
+        var entry = Assert.Single(document.DefaultView!.Performance.GetEntriesByType("resource").Cast<PerformanceResourceTiming>());
+        Assert.Equal("https://example.com/dir/frame", entry.Name);
+        Assert.Equal(status, entry.ResponseStatus);
+        Assert.Equal("text/html", entry.ContentType);
+    }
+
+    [Fact]
+    public void ResourceTiming_OfTheStaticImportsOfAModuleWorker_IsInTheTimelineOfItsCreator()
+    {
+        DocumentResource Script(string content) => new(content) { Headers = [new("Content-Type", "text/javascript")] };
+        _loader.Resources["https://example.com/dir/worker.mjs"] = Script("import './static.mjs'; await import('./dynamic.mjs'); postMessage(performance.getEntriesByType('resource').map(e => e.name.split('/').pop()).join());");
+        _loader.Resources["https://example.com/dir/static.mjs"] = Script("");
+        _loader.Resources["https://example.com/dir/dynamic.mjs"] = Script("");
+        var document = Load("""
+            <script>
+              new Worker('worker.mjs', { type: 'module' }).onmessage = e => document.title = performance.getEntriesByType('resource').map(e => e.name.split('/').pop()).sort().join() + '|' + e.data;
+            </script>
+            """);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(5);
+        }
+
+        Assert.Equal("static.mjs,worker.mjs|dynamic.mjs", document.Title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void LongTask_CanBeObservedByTheHost()
     {
         var document = Load("<p>");

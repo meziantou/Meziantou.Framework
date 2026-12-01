@@ -789,8 +789,11 @@ internal sealed partial class EditingAlgorithms
             List<Node> sublist;
             string? replacedStyle = null;
             List<(Node Node, string Command, string? Value)>? childValues = null;
+            var replacesHeadingOfGroup = false;
             if (IsReplacedByFormatBlock(nodeList[index]))
             {
+                replacesHeadingOfGroup = nodeList[index].ParentNode is { } replacedParent && IsHtmlElement(replacedParent, "hgroup");
+
                 // As in the browsers, the style attribute of the replaced element is moved to the new block, and the values
                 // of its children are restored after they are wrapped in it
                 replacedStyle = ((Element)nodeList[index]).GetAttributeValue("style");
@@ -817,10 +820,17 @@ internal sealed partial class EditingAlgorithms
             // The specification merges the line with the adjacent blocks of the new type. As in the browsers, only the blocks
             // that the command creates are merged (an existing blockquote is not merged with the new one)
             Element? createdBlock = null;
-            FixDisallowedAncestors(Wrap(
+            var wrapper = Wrap(
                 sublist,
                 value is "div" or "p" || childValues is not null ? null : node => createdBlocks.Contains(node) && ((Element)node).AttributeCount == 0,
-                () => createdBlock = CreateElement(value)));
+                () => createdBlock = CreateElement(value));
+
+            // As in the browsers, the block that replaces a heading of an hgroup stays in it
+            if (!replacesHeadingOfGroup)
+            {
+                FixDisallowedAncestors(wrapper);
+            }
+
             if (createdBlock is not null)
             {
                 createdBlocks.Add(createdBlock);

@@ -590,8 +590,9 @@ Media Capture and Streams (https://w3c.github.io/mediacapture-main/) is implemen
   `environment`, or the empty string for a missing or invalid value). The files of a file input come from
   `BrowsingContextOptions.ShowFilePicker`: the library does not capture them.
 - **From elements**: `canvas.captureStream()` (`CanvasCaptureMediaStreamTrack`), `video.captureStream()` and
-  `audio.captureStream()` (the audio of the resources is not decoded), `ImageCapture` (`grabFrame()`, `takePhoto()` as
-  PNG), and the Web Audio `MediaStream` nodes.
+  `audio.captureStream()` (the audio of the resources is not decoded; the tracks of the capture are removed when the resource of
+  the element is reset), `ImageCapture` (`grabFrame()`, `takePhoto()` as PNG, `getPhotoCapabilities()` and `getPhotoSettings()`,
+  which are rejected with an `OperationError` when the track is stopped before their task), and the Web Audio `MediaStream` nodes.
 - **Not implemented**: `MediaRecorder`, the transfer of the tracks (`postMessage()`), the insertable streams
   (`MediaStreamTrackProcessor`, `VideoTrackGenerator`), `BrowserCaptureMediaStreamTrack` (`cropTo()`, `restrictTo()`).
 
@@ -970,7 +971,9 @@ the element (`img`, `script`, `link`, `iframe`...), `css` for the resources of t
 a style sheet that is not origin-clean are not reported; its images are), `script` for the module scripts, `fetch`,
 `xmlhttprequest`, `beacon`, `ping`, or `other` (the classic worker scripts, `importScripts()`, the module preloads, and
 each connection of an `EventSource`, reported when its response ends). A fetch that consumes a preloaded resource adds no
-entry (see [Preloads](#preloads)).
+entry (see [Preloads](#preloads)). The script of a module worker and its static imports are in the timeline of the creator of the
+worker, its dynamic imports in its own timeline. A navigation of an iframe whose response does not replace its document (204, 205)
+has the status and the content type of this response, when it is same-origin.
 
 - The fetch algorithm records the fetch timing info (`FetchRequest.Timing`): the start, the redirects (`redirectStart`,
   `redirectEnd`, `fetchStart`), the time the request is sent to the loader (`requestStart`), the time of the first interim
@@ -1106,7 +1109,8 @@ The parsing of a document given synchronously to `Navigate()` is one task, as th
 a browser. The name is `self`, `same-origin-ancestor`, `same-origin-descendant`, `same-origin`, `cross-origin-ancestor`,
 `cross-origin-descendant`, `cross-origin-unreachable` or `multiple-contexts`, and the single `TaskAttributionTiming` of
 `attribution` gives the container (`iframe`, `frame`, `object` or `embed`, its `id`, `name` and `src` or `data`) of a
-same-origin culprit browsing context, as the table of the draft and the browsers do (the algorithm of the draft also
+same-origin culprit browsing context (also for the `self` entries of a window whose parent document has the same origin), as the
+table of the draft and the browsers do (the algorithm of the draft also
 reports the cross-origin descendants), or `window`. The durations are whole milliseconds. Not done: the rendering updates
 and the work of the user agent outside of the tasks are not reported; a synchronous `XMLHttpRequest` lasts as long as the
 `DocumentLoader` takes.
@@ -2956,7 +2960,7 @@ its line, and preceded by a content of the line when it is extraneous). Where th
 specification, the browsers are followed, as the tests expect:
 
 - the formattable block names of `formatBlock` also include `article`, `aside`, `blockquote`, `footer`, `header`,
-  `hgroup`, `nav` and `section`, the `listing` and `xmp` elements are wrapped instead of replaced, the `style` attribute of a
+  `hgroup`, `nav` and `section` (the new block stays in the `hgroup` of the heading it replaces), the `listing` and `xmp` elements are wrapped instead of replaced, the `style` attribute of a
   replaced element is moved to the new block (`<div style=color:blue>` gives `<p style=color:blue>`), the new block is only
   merged with the blocks that the command creates (not with an existing `blockquote` next to it), and the value of the
   command is `dl` for the `dt` and `dd` elements of one list; otherwise it is the name of the closest formattable block of the

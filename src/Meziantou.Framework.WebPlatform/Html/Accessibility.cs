@@ -479,27 +479,18 @@ internal static partial class Accessibility
 
     private sealed class NameComputation(Element root, ComputationCache cache)
     {
-        private int _depth;
-
         // The elements already part of the name: a node referenced twice (e.g. by aria-labelledby, then as content) is used once
         private readonly HashSet<Element> _visited = [];
 
         public string Compute(Node node, Traversal traversal)
         {
-            // The relations (aria-labelledby, labels) are not followed recursively, so the depth is the depth of the tree
-            if (_depth > 256)
-                return "";
-
-            _depth++;
-            try
-            {
-                return ComputeCore(node, traversal);
-            }
-            finally
-            {
-                _depth--;
-            }
+            // The relations (aria-labelledby, labels) are not followed recursively and an element is visited once, so the recursion
+            // ends: its depth is the depth of the tree
+            return StackGuard.HasSufficientStack ? ComputeCore(node, traversal) : ComputeOnNewStack(node, traversal);
         }
+
+        // Not in Compute: the closure would be allocated by every call
+        private string ComputeOnNewStack(Node node, Traversal traversal) => StackGuard.RunOnNewStack(() => ComputeCore(node, traversal));
 
         private string ComputeCore(Node node, Traversal traversal)
         {

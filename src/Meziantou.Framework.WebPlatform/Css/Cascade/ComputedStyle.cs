@@ -524,6 +524,23 @@ internal sealed partial class ComputedStyle
     /// </summary>
     internal bool HasAuthorCascadedValue(string property) => _cascaded.TryGetValue(property, out var value) && value.TreeScope is not null;
 
+    /// <summary>Whether the accent color is the one of the parent: the property inherits, or its cascaded value is <c>AccentColor</c>.</summary>
+    internal bool HasParentAccentColor
+    {
+        get
+        {
+            if (_effects is not null || _smilAnimations is not null)
+                return false;
+
+            if (!TryGetCascadedValue("accent-color", out var cascaded))
+                return !_cascaded.ContainsKey("all");
+
+            var declared = cascaded.Value;
+            return (declared.ComputationValue ?? declared.Value)?.Trim() is { } text
+                && (text.Equals("AccentColor", StringComparison.OrdinalIgnoreCase) || text.Equals("inherit", StringComparison.OrdinalIgnoreCase) || text.Equals("unset", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     /// <summary>Returns the cascaded value of a property (the logical properties are mapped to the physical properties).</summary>
     internal bool TryGetCascadedValue(string property, out CascadedValue value)
     {

@@ -2334,8 +2334,9 @@ algorithm (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)
   as `auto`), the base size and growth limit): initialization; the items spanning one track; the items spanning several tracks
   without flexible track, by increasing span (the six steps, the [distribution of the extra space](https://drafts.csswg.org/css-grid-2/#extra-space)
   with the planned and item-incurred increases, the limits, `fit-content()` (beyond the limits, a track that reaches its argument
-  is treated as fixed: the rest goes to the other matching tracks, or to all the affected tracks), the infinitely growable tracks; the distribution to the
-  tracks that are not affected is not applied, as in the browsers: WPT grid-content-sized-columns-resolution); the items crossing
+  is treated as fixed: the rest goes to the other matching tracks, or to all the affected tracks), the infinitely growable tracks; the base sizes of
+  the tracks that are not affected grow up to their limits before the affected tracks exceed theirs, as resolved by
+  [csswg-drafts#3648](https://github.com/w3c/csswg-drafts/issues/3648) and as in WebKit; Blink and Gecko do not apply this step); the items crossing
   flexible tracks (distributed by flex factor; as in the browsers, with their minimum contributions under a min-content
   constraint: the flexible tracks of a container sized to its min-content size do not grow to the contents of the items
   that span them); maximize (the free space is infinite for a max-content constraint and an
@@ -2709,7 +2710,9 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   fragmentainer with break tokens: the breaker gives each parallel flow its own breaks and places the block-end edges of the
   boxes whose block size does not follow their contents; the nested multi-column containers are laid out again in their
   rows; the strip is laid out again when floats are pushed to the next fragmentainer (see *Floats* below) and when the items
-  of a grid lanes container are placed again in the fragmentainers (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs)); the slicer adds
+  of a grid lanes container are placed again in the fragmentainers (see [Grid lanes](#grid-lanes-csslayoutgridgridlayoutalgorithmlanescs);
+  the rows of a container whose lanes are rows are parallel flows when an item is monolithic, so the overflow of this item does not
+  prevent the other items from breaking); the slicer adds
   the repeated table headers and footers. This choice keeps the layout of the content that is not fragmented untouched (the
   formatting contexts do not carry break tokens nor constraint spaces of fragmentainers: nothing is slower when nothing
   breaks, and a strip without float to push is laid out once), and every formatting context is fragmented by the same code;
@@ -2937,7 +2940,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     of its containing block and its fragments start at the start of the next fragmentainers). A box whose containing
     block is a relatively positioned inline box is placed from its position before the relative positioning (the offset
     of its containing block is the relative offset of its fragment, `PositionedLayout.GetInlineContainingBlockRect`), as
-    the other boxes are. The stacking contexts split by the
+    the other boxes are; when this inline box is in the strip, the box breaks at the end of the fragmentainer where its
+    position is (unless it extends over the fragments of the inline box). The stacking contexts split by the
     fragmentation paint the layers they adopt with their last fragment (`PaintOrder`). The boxes of a nested multi-column
     container are placed the same way in the sequence of its inner columns (see *Nested multi-column containers*).
 - **Floats** ([§4.1](https://drafts.csswg.org/css-break-3/#parallel-flows): a float is a parallel flow), as in Blink
@@ -3527,7 +3531,7 @@ the properties: the decorations take no space.
   insets: the cap insets at the bounds of the gap and at the points where the occupancy of a gap of a grid lanes container
   changes (with a percentage basis of 0), and, when the rules are painted `between` the items, at the junctions where the
   crossing gap has no decoration, as in Blink; the junction insets elsewhere; `overlap-join` extends the segment by half
-  the junction plus half the width of the crossing rule (only half the junction for the gaps between the flex lines and the rows
+  the junction plus half the width of the crossing rule when this rule paints (only half the junction for the gaps between the flex lines and the rows
   of columns, which the crossing gaps abut). The rectangle of a decoration is centered on the gap, as wide as the rule.
 - **Painting**: `Painter.PaintGapDecorations` paints them just above the border of the container (`BorderPainter.PaintRule`:
   `inset`/`outset` as `ridge`/`groove`), the column decorations first unless `rule-overlap: column-over-row`; in a scroll container

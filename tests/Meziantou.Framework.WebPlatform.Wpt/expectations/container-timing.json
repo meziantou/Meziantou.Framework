@@ -1,9 +1,6 @@
 {
   "container-timing/tentative/containertiming-ancestor-removed-and-reinserted.html": {
-    "total": 1,
-    "failures": {
-      "Paints after inserting the ancestor of the container root again are reported from scratch.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-and-ignore-on-img-itself.html": {
     "total": 1
@@ -12,10 +9,7 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-attribute-removed.html": {
-    "total": 2,
-    "failures": {
-      "Re-adding the attribute with the same identifier starts the container over.": "FAIL"
-    }
+    "total": 2
   },
   "container-timing/tentative/containertiming-body-with-child-img.html": {
     "total": 1
@@ -27,11 +21,7 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-continue-for-root-added-after-input.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "A container root added after an input records until the next input.": "TIMEOUT"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-dropped-entries-count.html": {
     "total": 1
@@ -40,10 +30,7 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-identifier-changed.html": {
-    "total": 1,
-    "failures": {
-      "A new identifier starts the container over, with only new paints.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-img-already-loaded.html": {
     "total": 1
@@ -73,23 +60,13 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-root-moved-with-movebefore.html": {
-    "total": 1,
-    "failures": {
-      "Paints after moving the container root with moveBefore() are reported from scratch.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-root-moved.html": {
-    "total": 1,
-    "failures": {
-      "Paints after moving the container root are reported from scratch.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-root-removed-and-reinserted.html": {
-    "total": 2,
-    "failures": {
-      "Paints after inserting the container root again are reported from scratch.": "FAIL",
-      "Text painted after inserting the container root again is reported from scratch.": "FAIL"
-    }
+    "total": 2
   },
   "container-timing/tentative/containertiming-root-removed-element-null.html": {
     "total": 1
@@ -125,16 +102,10 @@
     "total": 1
   },
   "container-timing/tentative/containertiming-with-child-svg-ignore.html": {
-    "total": 1,
-    "failures": {
-      "containertimingignore on an SVG element does not stop propagation to an HTML container root.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-with-child-svg-image.html": {
-    "total": 1,
-    "failures": {
-      "Paint of an SVG image inside a container timing root is reported.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/containertiming-with-child-text.html": {
     "total": 1
@@ -167,10 +138,7 @@
     "total": 1
   },
   "container-timing/tentative/nested-containertiming-inner-root-removed-and-reinserted.html": {
-    "total": 1,
-    "failures": {
-      "Removing an inner container root only starts that container over.": "FAIL"
-    }
+    "total": 1
   },
   "container-timing/tentative/nested-containertiming-on-img-without-ignore.html": {
     "total": 1

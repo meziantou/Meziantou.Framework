@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
 using Microsoft.Extensions.Time.Testing;
@@ -284,6 +285,138 @@ public sealed class PaintTimingTests : IDisposable
         Get(document, "root").AppendChild(image);
         RunFrames(3);
         Assert.Single(entries);
+    }
+
+    private static void Click(Document document)
+    {
+        var mouse = document.BrowsingContext!.Input.Mouse;
+        mouse.Move(300, 300);
+        mouse.Down();
+        mouse.Up();
+    }
+
+    private void AppendImage(Document document, string parent, int size, int left)
+    {
+        var image = document.CreateElement("img");
+        image.SetAttribute("src", string.Create(CultureInfo.InvariantCulture, $"/{size}x{size}.png"));
+        image.SetAttribute("style", string.Create(CultureInfo.InvariantCulture, $"position: absolute; left: {left}px; top: 0"));
+        Get(document, parent).AppendChild(image);
+        RunFrames(3);
+    }
+
+    [Fact]
+    public void ContainerTiming_TheRegionIsResetWhenTheIdentifierChanges()
+    {
+        var document = Parse("<div id=root containertiming=old></div>");
+        var entries = Observe<PerformanceContainerTiming>(document, "container");
+        AppendImage(document, "root", 40, 0);
+        Get(document, "root").SetAttribute("containertiming", "new");
+        AppendImage(document, "root", 20, 100);
+
+        Assert.Equal([("old", 1600), ("new", 400)], entries.Select(entry => (entry.Identifier, (int)entry.Size)));
+    }
+
+    [Fact]
+    public void ContainerTiming_TheRegionIsResetWhenTheRootIsRemovedAndInserted()
+    {
+        var document = Parse("<div id=root containertiming=main></div>");
+        var entries = Observe<PerformanceContainerTiming>(document, "container");
+        AppendImage(document, "root", 40, 0);
+        Assert.Single(entries);
+
+        var root = Get(document, "root");
+        root.Remove();
+        document.Body!.AppendChild(root);
+        RunFrames(3);
+        Assert.Equal([1600, 1600], entries.Select(entry => (int)entry.Size));
+    }
+
+    [Fact]
+    public void ContainerTiming_ARootAddedAfterAnInputIsReportedUntilTheNextInput()
+    {
+        var document = Parse("<div id=root containertiming=before></div><div id=other></div>");
+        var entries = Observe<PerformanceContainerTiming>(document, "container");
+        AppendImage(document, "root", 10, 0);
+        Click(document);
+        RunFrames(2);
+
+        Get(document, "other").SetAttribute("containertiming", "after");
+        AppendImage(document, "root", 10, 50);
+        AppendImage(document, "other", 10, 100);
+        Assert.Equal(["before", "after"], entries.Select(entry => entry.Identifier));
+
+        Click(document);
+        RunFrames(2);
+        AppendImage(document, "other", 10, 150);
+        Assert.Equal(2, entries.Count);
+    }
+
+    [Fact]
+    public void ContainerTiming_TheLastPaintedElementCanBeAnSvgImage()
+    {
+        var document = Parse("<div id=root containertiming=main><svg width=100 height=100><image id=i href='/40x30.png' width=40 height=30 /></svg></div>");
+        RunFrames(3);
+        var entries = Observe<PerformanceContainerTiming>(document, "container", buffered: true);
+        RunFrames(2);
+        Assert.Same(document.GetElementById("i"), Assert.Single(entries).LastPaintedElement);
+    }
+
+    [Fact]
+    public void ContainerTimingRegion_IsTheUnionOfTheRectangles()
+    {
+        const int Size = 24;
+        var random = new Random(42);
+        for (var iteration = 0; iteration < 50; iteration++)
+        {
+            var region = new ContainerTimingRegion();
+            var cells = new bool[Size * Size];
+            var (left, top, right, bottom) = (Size, Size, 0, 0);
+            for (var i = 0; i < 40; i++)
+            {
+#pragma warning disable CA5394 // The rectangles are reproducible (seeded), not secret
+                var (x, y, width, height) = (random.Next(Size), random.Next(Size), random.Next(8), random.Next(8));
+#pragma warning restore CA5394
+                width = Math.Min(width, Size - x);
+                height = Math.Min(height, Size - y);
+                var grows = false;
+                for (var cellX = x; cellX < x + width; cellX++)
+                {
+                    for (var cellY = y; cellY < y + height; cellY++)
+                    {
+                        grows |= !cells[(cellY * Size) + cellX];
+                        cells[(cellY * Size) + cellX] = true;
+                    }
+                }
+
+                Assert.Equal(grows, region.Add(new PhysicalRect(x, y, width, height)));
+                if (grows)
+                {
+                    (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + width), Math.Max(bottom, y + height));
+                }
+
+                Assert.Equal(cells.Count(cell => cell), region.Area);
+                Assert.Equal(right == 0 ? default : new PhysicalRect(left, top, right - left, bottom - top), region.Bounds);
+            }
+        }
+    }
+
+    [Fact]
+    public void ContainerTimingRegion_TheBandsOfARegularShapeAreMerged()
+    {
+        var region = new ContainerTimingRegion();
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                Assert.True(region.Add(new PhysicalRect(x, y, 1, 1)));
+            }
+        }
+
+        Assert.Equal(1, region.BandCount);
+        Assert.Equal(10_000, region.Area);
+        Assert.False(region.Add(new PhysicalRect(10.5, 20.5, 30, 40)));
+        Assert.False(region.Add(new PhysicalRect(0, 0, 0, 10)));
+        Assert.False(region.Add(new PhysicalRect(0, 0, double.NaN, 10)));
     }
 
     [Fact]

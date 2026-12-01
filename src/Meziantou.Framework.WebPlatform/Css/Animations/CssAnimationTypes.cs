@@ -66,11 +66,6 @@ internal enum CssInterpolationKind : byte
     /// <summary>https://drafts.csswg.org/css-borders-4/#corner-shape-interpolation: the superellipse parameters are interpolated by their normalized superellipse half corner.</summary>
     CornerShape,
 
-    /// <summary>
-    /// The images (https://drafts.csswg.org/css-images-4/#interpolation): they are transitionable, but interpolated discretely
-    /// (the browsers do not interpolate them with cross-fade()).
-    /// </summary>
-    Image,
 
     /// <summary>
     /// The grid track lists (https://drafts.csswg.org/css-grid-2/#track-sizing): the lists must have the same length, and the
@@ -149,8 +144,9 @@ internal static class CssAnimationTypes
         ["dynamic-range-limit"] = CssInterpolationKind.DynamicRangeLimit,
 
         // The images are transitionable but interpolated discretely, like in browsers
-        ["background-image"] = CssInterpolationKind.Image,
-        ["list-style-image"] = CssInterpolationKind.Image,
+        // The images have the animation type discrete (https://drafts.csswg.org/css-backgrounds-3/#background-image)
+        ["background-image"] = CssInterpolationKind.Discrete,
+        ["list-style-image"] = CssInterpolationKind.Discrete,
         ["border-image-source"] = CssInterpolationKind.Discrete,
         ["mask-image"] = CssInterpolationKind.Discrete,
         ["mask-border-source"] = CssInterpolationKind.Discrete,

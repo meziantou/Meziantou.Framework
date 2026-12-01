@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of longtask-timing, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 18 | 22 | 0 | 82% |
+| [Stable](#stable-tests) | 19 | 22 | 0 | 86% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **18** | **22** | **0** | **82%** |
+| **All** | **19** | **22** | **0** | **86%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 1
 - **TEST BUG**: 1
 - **TEST RUNNER**: 1
 
@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
 | [`buffered-flag.window.js`](https://wpt.fyi/results/longtask-timing/buffered-flag.window.js) | Pass | 1 / 1 |  |  |
-| [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Fail | 2 / 3 | BUG | 1 of 3 subtests: the attribution of a `self` long task reports `window` and no container, while the algorithm keeps the culprit settings for `self` (https://w3c.github.io/longtasks/#report-long-tasks), so the attribution of a same-origin iframe observing its own long task has the `iframe` container type and the `id`, `name` and `src` of the iframe |
+| [`container-attributes-cross-origin-parent.html`](https://wpt.fyi/results/longtask-timing/container-attributes-cross-origin-parent.html) | Pass | 3 / 3 |  |  |
 | [`containerNames.html`](https://wpt.fyi/results/longtask-timing/containerNames.html) | Pass | 1 / 1 |  |  |
 | [`containerTypes.html`](https://wpt.fyi/results/longtask-timing/containerTypes.html) | Fail | 0 / 4 | TEST BUG | `observe({ entryTypes: ['longtask'], buffered: false })`: the `buffered` member cannot be used with `entryTypes`, so `observe()` throws a `TypeError` (https://w3c.github.io/performance-timeline/#observe-method, step 4); Chromium ignores it |
 | [`idlharness.window.js`](https://wpt.fyi/results/longtask-timing/idlharness.window.js) | Pass | 50 / 50 |  |  |

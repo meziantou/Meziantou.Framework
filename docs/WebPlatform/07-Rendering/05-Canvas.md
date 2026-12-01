@@ -333,7 +333,9 @@ using var screenshot = canvas.TakeScreenshot();
   an `InvalidStateError` before the first one.
 - A snapshot refers to the canvases of the element (as in Chromium): `DrawElementImage()` draws their current bitmap, so the
   drawings made by the `paint` event of a nested canvas, which fires first, are drawn with the snapshot recorded by the same
-  rendering update, and a change of their bitmap fires the `paint` event of the canvas. An element image
+  rendering update, and a change of their bitmap fires the `paint` event of the canvas. A change in the document of an iframe
+  of the element, at any depth, changes the snapshot too. The colors that are not in sRGB are kept when the color space of the
+  canvas contains them (`color(display-p3 1 0 0)` in a Display P3 canvas). An element image
   ([CaptureElementImage](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement.CaptureElementImage)) keeps the bitmaps
   of the time it was captured. A canvas that is not origin-clean (tainted by cross-origin data) is not drawn.
 - The default size of an element image is the size of its border box scaled by the ratio of the size of the bitmap to the

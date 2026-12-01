@@ -24,6 +24,12 @@ internal readonly struct SmilTime : IEquatable<SmilTime>, IComparable<SmilTime>
 
     public static SmilTime Indefinite => new(long.MaxValue - 1);
 
+    /// <summary>The greatest finite time: the finite times that are not representable are clamped to it, so that they stay resolved.</summary>
+    public static SmilTime MaxFinite => new(long.MaxValue - 2);
+
+    /// <summary>The smallest finite time: the opposite of <see cref="MaxFinite"/>.</summary>
+    public static SmilTime MinFinite => new(-(long.MaxValue - 2));
+
     /// <summary>A time before all the times.</summary>
     public static SmilTime Earliest => new(long.MinValue);
 
@@ -47,13 +53,16 @@ internal readonly struct SmilTime : IEquatable<SmilTime>, IComparable<SmilTime>
         if (double.IsNaN(seconds))
             return Unresolved;
 
-        var ticks = Math.Round(seconds * TicksPerSecond, MidpointRounding.AwayFromZero);
-        if (ticks >= long.MaxValue - 1)
+        if (double.IsPositiveInfinity(seconds))
             return Indefinite;
 
         // The times that are not representable are clamped (the earliest time is not a valid time)
-        if (ticks <= long.MinValue)
-            return new SmilTime(long.MinValue + 1);
+        var ticks = Math.Round(seconds * TicksPerSecond, MidpointRounding.AwayFromZero);
+        if (ticks >= long.MaxValue - 2)
+            return MaxFinite;
+
+        if (ticks <= -(long.MaxValue - 2))
+            return MinFinite;
 
         return new SmilTime((long)ticks);
     }
@@ -72,11 +81,11 @@ internal readonly struct SmilTime : IEquatable<SmilTime>, IComparable<SmilTime>
 
         var result = a._ticks + b._ticks;
 
-        // Overflow
+        // Overflow: the sum of two finite times stays finite
         if (((a._ticks ^ result) & (b._ticks ^ result)) < 0)
-            return a._ticks > 0 ? Indefinite : new SmilTime(long.MinValue + 1);
+            return a._ticks > 0 ? MaxFinite : MinFinite;
 
-        return result >= long.MaxValue - 1 ? Indefinite : new SmilTime(result);
+        return new SmilTime(Math.Clamp(result, -(long.MaxValue - 2), long.MaxValue - 2));
     }
 
     public static SmilTime operator -(SmilTime a, SmilTime b)
@@ -101,7 +110,7 @@ internal readonly struct SmilTime : IEquatable<SmilTime>, IComparable<SmilTime>
         if (double.IsPositiveInfinity(count))
             return _ticks == 0 ? Zero : Indefinite;
 
-        return FromSeconds(Seconds * count);
+        return FromSeconds(Math.Min(Seconds * count, double.MaxValue));
     }
 
     public static bool operator ==(SmilTime a, SmilTime b) => a._ticks == b._ticks;
@@ -273,7 +282,7 @@ internal readonly struct SmilTime : IEquatable<SmilTime>, IComparable<SmilTime>
         if (digits == 0 || position != text.Length)
             return Unresolved;
 
-        return FromSeconds(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture) * scale);
+        return FromSeconds(Math.Min(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture) * scale, double.MaxValue));
     }
 }
 

@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of resource-timing, and why 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 118 | 124 | 0 | 95% |
-| [Tentative](#tentative-tests) | 30 | 33 | 0 | 91% |
+| [Stable](#stable-tests) | 119 | 124 | 0 | 96% |
+| [Tentative](#tentative-tests) | 31 | 33 | 0 | 94% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **148** | **157** | **0** | **94%** |
+| **All** | **150** | **157** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
 - **TEST BUG**: 2
 - **NOT IMPLEMENTED**: 5
 
@@ -52,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`connection-reuse.html`](https://wpt.fyi/results/resource-timing/connection-reuse.html) | Pass | 6 / 6 |  |  |
 | [`connection-reuse.https.html`](https://wpt.fyi/results/resource-timing/connection-reuse.https.html) | Pass | 2 / 2 |  |  |
 | [`content-encoding.https.html`](https://wpt.fyi/results/resource-timing/content-encoding.https.html) | Pass | 29 / 29 |  |  |
-| [`content-type-failed-subframe.html`](https://wpt.fyi/results/resource-timing/content-type-failed-subframe.html) | Fail | 11 / 13 | BUG | 2 of 13 subtests: the resource timing entry of an iframe whose navigation response is a 204 or 205 (which does not replace the document of the iframe) has the `responseStatus` 0 instead of the status of the response |
+| [`content-type-failed-subframe.html`](https://wpt.fyi/results/resource-timing/content-type-failed-subframe.html) | Pass | 13 / 13 |  |  |
 | [`content-type-minimization.html`](https://wpt.fyi/results/resource-timing/content-type-minimization.html) | Pass | 77 / 77 |  |  |
 | [`content-type.html`](https://wpt.fyi/results/resource-timing/content-type.html) | Pass | 21 / 21 |  |  |
 | [`cors-preflight.any.js`](https://wpt.fyi/results/resource-timing/cors-preflight.any.js) | Pass | 2 / 2 |  |  |
@@ -170,7 +169,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/initiator-url/module-script-from-document.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/module-script-from-document.html) | Pass | 5 / 5 |  |  |
 | [`tentative/initiator-url/module-script-from-dynamic-importer.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/module-script-from-dynamic-importer.html) | Fail | 2 / 3 | NOT IMPLEMENTED | 1 subtest: the task attribution of a module evaluated by `import()`: the JavaScript engine evaluates it, so the script element that it inserts is attributed to the classic script that called `import()` (the document) instead of the imported module; the modules run by a script element and the imports of a module are attributed to their module |
 | [`tentative/initiator-url/module-script-from-static-importer.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/module-script-from-static-importer.html) | Pass | 4 / 4 |  |  |
-| [`tentative/initiator-url/module-script-from-worker.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/module-script-from-worker.html) | Fail | 1 / 2 | BUG | 1 subtest: the resource timing entries of the static imports of a module worker are added to the performance timeline of the worker instead of the timeline of the document that created it (the client of the fetches of a module worker script graph is the settings object of the document), so the observer of the document never sees the entry |
+| [`tentative/initiator-url/module-script-from-worker.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/module-script-from-worker.html) | Pass | 2 / 2 |  |  |
 | [`tentative/initiator-url/post-message-shared-worker.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/post-message-shared-worker.html) | Pass | 1 / 1 |  |  |
 | [`tentative/initiator-url/post-message-worker.html`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/post-message-worker.html) | Pass | 1 / 1 |  |  |
 | [`tentative/initiator-url/post-task.any.js`](https://wpt.fyi/results/resource-timing/tentative/initiator-url/post-task.any.js) | Pass | 2 / 2 |  |  |

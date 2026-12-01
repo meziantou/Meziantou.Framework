@@ -326,7 +326,14 @@ internal sealed class SvgNumberPair(Element element, string name, int component,
 }
 
 /// <summary>A single SVG value object (length, angle...) that reflects an attribute, with a default value when the attribute is missing or invalid.</summary>
-internal sealed class SvgReflectedValue(SvgAttributeBinding binding, Func<string?, bool> parse, Func<string> serialize) : ISvgValueOwner
+/// <param name="binding">The attribute.</param>
+/// <param name="parse">Sets the value object from the value of the attribute.</param>
+/// <param name="serialize">Returns the value of the attribute for the value object.</param>
+/// <param name="isInvalid">
+/// Whether the value written by a script is invalid for the attribute: the attribute keeps it, and the value object gets the
+/// value that the attribute has in markup (https://svgwg.org/svg2-draft/types.html#SynchronizingReflectedValues).
+/// </param>
+internal sealed class SvgReflectedValue(SvgAttributeBinding binding, Func<string?, bool> parse, Func<string> serialize, Func<bool>? isInvalid = null) : ISvgValueOwner
 {
     public bool IsReadOnly => binding.IsReadOnly;
 
@@ -338,7 +345,14 @@ internal sealed class SvgReflectedValue(SvgAttributeBinding binding, Func<string
         }
     }
 
-    public void Commit() => binding.Write(serialize());
+    public void Commit()
+    {
+        binding.Write(serialize());
+        if (isInvalid?.Invoke() == true)
+        {
+            parse(binding.Value);
+        }
+    }
 }
 
 /// <summary>https://svgwg.org/svg2-draft/types.html#InterfaceSVGAnimatedLength</summary>
@@ -366,9 +380,8 @@ public sealed class SvgAnimatedLength
                     return true;
                 }
 
-                // https://svgwg.org/svg2-draft/geometry.html#Sizing, https://svgwg.org/svg2-draft/geometry.html#R: a negative value
-                // of the sizes and of the radii is invalid: it is ignored
-                if (value is null || !SvgLength.TryParse(value, out var number, out var unitType, out var unknownUnit) || (number < 0 && name is "r" or "rx" or "ry" or "width" or "height"))
+                // A negative value is ignored when it is invalid
+                if (value is null || !SvgLength.TryParse(value, out var number, out var unitType, out var unknownUnit) || (number < 0 && !AllowsNegativeValues(name)))
                 {
                     _ = SvgLength.TryParse(defaultValue, out number, out unitType, out unknownUnit);
                 }
@@ -376,9 +389,16 @@ public sealed class SvgAnimatedLength
                 length.SetRaw(number, unitType, unknownUnit);
                 return true;
             },
-            length.Serialize);
+            length.Serialize,
+            () => length.IsNegative && !AllowsNegativeValues(name));
         return length;
     }
+
+    /// <summary>
+    /// Whether an attribute accepts the negative lengths: https://svgwg.org/svg2-draft/geometry.html#Sizing and
+    /// https://svgwg.org/svg2-draft/geometry.html#R, a negative value of the sizes and of the radii is invalid.
+    /// </summary>
+    private static bool AllowsNegativeValues(string name) => name is not ("r" or "rx" or "ry" or "width" or "height");
 
     /// <summary>Gets the base value, which reflects the content attribute.</summary>
     /// <seealso href="https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGAnimatedLength__baseVal"/>

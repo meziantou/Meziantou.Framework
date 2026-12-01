@@ -52,9 +52,9 @@ internal sealed partial class ComputedStyle
         /// <summary>The presentation attribute the animation targets: the property, or a shorthand of the property.</summary>
         public string Attribute { get; set; } = property.Name;
 
-        // The properties whose values cannot be added are animated discretely (the keywords, the images, the visibility...)
+        // The properties whose values cannot be added are animated discretely (the keywords, the visibility...)
         public override bool IsAdditive => CssInterpolation.GetKind(property.Name, style)
-            is not (CssInterpolationKind.NotAnimatable or CssInterpolationKind.Discrete or CssInterpolationKind.Visibility or CssInterpolationKind.Display or CssInterpolationKind.ContentVisibility or CssInterpolationKind.Image or CssInterpolationKind.FontPalette);
+            is not (CssInterpolationKind.NotAnimatable or CssInterpolationKind.Discrete or CssInterpolationKind.Visibility or CssInterpolationKind.Display or CssInterpolationKind.ContentVisibility or CssInterpolationKind.FontPalette);
 
         public override object? GetBaseValue() => null;
 

@@ -936,4 +936,36 @@ public sealed class MultiColumnLayoutTests : IDisposable
             """);
         Assert.Equal(300, Get(document, "scroller").ScrollWidth);
     }
+
+    [Theory]
+    [InlineData("writing-mode: vertical-lr")]
+    [InlineData("overflow: hidden")]
+    public void GridLanes_OverflowOfAMonolithicItemDoesNotPreventTheOtherItemsFromBreaking(string style)
+    {
+        var document = Parse($"""
+            <div style="columns: 2; column-gap: 0; column-fill: auto; width: 160px; height: 100px">
+              <div style="display: grid-lanes; grid-template-rows: auto 20px; width: 80px">
+                <div style="width: 40px; height: 150px; grid-row: 1; {style}"></div>
+                <div id=parallel style="width: 40px; grid-row: 1"></div>
+                <div id=last style="width: 40px; grid-row: 2"></div>
+              </div>
+            </div>
+            """);
+        Assert.Equal([100d, 0d], GetClientRects(document, "parallel").Select(rect => rect.Height));
+        var last = GetBoundingRect(document, "last");
+        Assert.Equal((80d, 0d, 20d), (last.X, last.Y, last.Height));
+    }
+
+    [Theory]
+    [InlineData("top: 0", 1, 65, 2, 0, 2, 20)]
+    [InlineData("", 2, 0, 2, 20, 2, 40)]
+    public void AbsolutelyPositionedBoxInAnInlineContainingBlock_BreaksAtTheColumnBoundary(string style, int columnA, double topA, int columnB, double topB, int columnC, double topC)
+    {
+        var document = Parse($"""
+            <div style="position: relative; columns: 2; column-gap: 0; column-fill: auto; width: 400px; height: 100px; font: 20px/30px Ahem">XX<br>XX<br>XX <span id=s style="position: relative">XX<div style="position: absolute; left: 0; width: 100px; line-height: 20px; {style}"><div id=a>A</div><div id=b>B</div><div id=c>C</div></div></span></div>
+            """);
+        var left = GetBoundingRect(document, "s").X;
+        var lines = new[] { "a", "b", "c" }.Select(id => GetBoundingRect(document, id)).Select(rect => (rect.X - left >= 200 ? 2 : 1, rect.Y, rect.Height));
+        Assert.Equal([(columnA, topA, 20d), (columnB, topB, 20d), (columnC, topC, 20d)], lines);
+    }
 }

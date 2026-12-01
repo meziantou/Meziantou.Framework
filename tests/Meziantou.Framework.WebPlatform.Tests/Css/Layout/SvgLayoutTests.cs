@@ -410,4 +410,163 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(["a", "b"], list.OfType<Element>().Select(e => e.Id));
         Assert.True(svg.CheckEnclosure(Get<SvgElement>(document, "a"), new DomRect(-1, -1, 60, 60)));
     }
+
+    [Theory]
+    [InlineData("<g id=t><rect width=5 height=5 /><symbol><rect x=10 y=10 width=40 height=40 /></symbol></g>", 5)]
+    [InlineData("<g id=t><rect width=5 height=5 /><clipPath><rect x=10 y=10 width=40 height=40 /></clipPath></g>", 5)]
+    [InlineData("<g id=t><rect width=5 height=5 /><symbol style='display: inline !important'><rect x=10 y=10 width=40 height=40 /></symbol></g>", 5)]
+    [InlineData("<symbol id=s><rect width=40 height=40 /></symbol><g id=t><rect width=5 height=5 /><use href='#s' /></g>", 40)]
+    public void GetBBox_NeverRenderedElements(string svg, double expectedSize)
+    {
+        var document = Parse("<svg width=200 height=200>" + svg + "</svg>");
+        var box = Get<SvgGraphicsElement>(document, "t").GetBBox();
+        Assert.Equal((0d, 0d, expectedSize, expectedSize), (box.X, box.Y, box.Width, box.Height));
+    }
+
+    [Theory]
+    [InlineData(63)]
+    [InlineData(64)]
+    [InlineData(1000)]
+    public void GetBBox_DeepContainers(int depth)
+    {
+        var document = Parse("<svg><g id=t></g></svg>");
+        Element parent = Get<SvgGraphicsElement>(document, "t");
+        for (var i = 0; i < depth; i++)
+        {
+            parent = (Element)parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "g"));
+        }
+
+        parent.InnerHtml = "<rect width=10 height=20 />";
+        var box = Get<SvgGraphicsElement>(document, "t").GetBBox();
+        Assert.Equal((0d, 0d, 10d, 20d), (box.X, box.Y, box.Width, box.Height));
+    }
+
+    [Fact]
+    public void GetBBox_UseCycle()
+    {
+        var document = Parse("<svg><g id=a><rect width=10 height=20 /><use href='#b' /></g><g id=b><rect width=30 height=5 /><use href='#a' /></g></svg>");
+        var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+        Assert.Equal((30d, 20d), (box.Width, box.Height));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(200)]
+    public void ClipPathChain_ClipsToTheLastElementOfTheChain(int count)
+    {
+        var clips = string.Concat(Enumerable.Range(0, count).Select(i => string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i} {(i + 1 < count ? $"clip-path='url(#c{i + 1})'" : "")}><rect {(i + 1 < count ? "width=200 height=200" : "x=100 y=100 width=20 height=20")} /></clipPath>")));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'>" + clips + "<rect id=t width=200 height=200 clip-path='url(#c0)' /></svg>");
+        Assert.Equal("t", document.ElementFromPoint(110, 110)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(50, 50)!.Id);
+    }
+
+    [Fact]
+    public void ClipPath_CycleIsInvalid()
+    {
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><clipPath id=a clip-path='url(#b)'><rect width=200 height=200 /></clipPath><clipPath id=b clip-path='url(#a)'><rect width=200 height=200 /></clipPath><rect id=t width=200 height=200 clip-path='url(#a)' /></svg>");
+        Assert.NotNull(document.ElementFromPoint(50, 50));
+    }
+
+    [Fact]
+    public void ClipPath_SharedReferencesAreLinear()
+    {
+        // Each clip-path element is referenced twice by the previous one: 2^40 paths without memoization
+        const int Count = 40;
+        var clips = string.Concat(Enumerable.Range(0, Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i} {(i + 1 < Count ? $"clip-path='url(#c{i + 1})'" : "")}><rect width=200 height=200 {(i + 1 < Count ? $"clip-path='url(#c{i + 1})'" : "")} /></clipPath>")));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'>" + clips + "<rect id=t width=200 height=200 clip-path='url(#c0)' /></svg>");
+        Assert.Equal("t", document.ElementFromPoint(50, 50)!.Id);
+    }
+
+    [Fact]
+    public void ClipPath_TextIsHit()
+    {
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><clipPath id=c><text x=0 y=50 style='font: 50px Ahem'>X X</text></clipPath><rect id=t width=200 height=200 clip-path='url(#c)' /></svg>");
+        Assert.Equal("t", document.ElementFromPoint(25, 30)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(75, 30)!.Id);
+        Assert.Equal("t", document.ElementFromPoint(125, 30)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(175, 30)!.Id);
+        Assert.Equal("s", document.ElementFromPoint(25, 150)!.Id);
+    }
+
+    [Fact]
+    public void Text_CombiningMarksHaveTheGeometryOfTheirTypographicCharacter()
+    {
+        var document = Parse("<svg><text id=t x=10 y=50 style='font: 20px Ahem'>áb</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(3, text.GetNumberOfChars());
+        for (var i = 0u; i < 2; i++)
+        {
+            Assert.Equal(10, text.GetStartPositionOfChar(i).X);
+            Assert.Equal(30, text.GetEndPositionOfChar(i).X);
+            Assert.Equal(20, text.GetExtentOfChar(i).Width);
+        }
+
+        Assert.Equal(30, text.GetStartPositionOfChar(2).X);
+    }
+
+    [Fact]
+    public void Text_DxOfACombiningMarkShiftsTheNextCharacters()
+    {
+        var document = Parse("<svg><text id=t x=10 y=50 dx='0 20' style='font: 20px Ahem'>áb</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(10, text.GetStartPositionOfChar(0).X);
+        Assert.Equal(50, text.GetStartPositionOfChar(2).X);
+    }
+
+    [Theory]
+    [InlineData("start", "100%", 75)]
+    [InlineData("middle", "50%", 37.5)]
+    [InlineData("end", "0", 0)]
+    public void TextPath_AnchorOfARightToLeftChunk(string anchor, string startOffset, double expected)
+    {
+        var document = Parse($"<svg><path id=p d='M0,25h100' /><g style='font: 20px Ahem; direction: rtl'><text id=t><textPath href='#p' textLength=25 lengthAdjust=spacingAndGlyphs text-anchor={anchor} startOffset={startOffset}>XXXX</textPath></text></g></svg>");
+        var box = Get<SvgTextContentElement>(document, "t").GetBBox();
+        Assert.Equal(expected, box.X, 1);
+        Assert.Equal(25, box.Width, 1);
+    }
+
+    [Theory]
+    [InlineData("XX", 60)]
+    [InlineData("X", 30)]
+    [InlineData("XX<tspan>X</tspan>", 90)]
+    public void Text_LetterSpacingIsAddedAfterTheLastCharacter(string content, double expected)
+    {
+        var document = Parse("<svg><text id=t style='font: 20px Ahem; letter-spacing: 10px'>" + content + "</text></svg>");
+        Assert.Equal(expected, Get<SvgTextContentElement>(document, "t").GetComputedTextLength());
+    }
+
+    [Theory]
+    [InlineData("M 0 0 A 1e30 1e-30 0 0 1 10 10")]
+    [InlineData("M 0 0 A 1e-30 1e30 0 0 1 10 10")]
+    public void GetTotalLength_IsFinite(string data)
+    {
+        var document = Parse("<svg><path id=p d='" + data + "' /></svg>");
+        var path = Get<SvgPathElement>(document, "p");
+        Assert.True(float.IsFinite((float)path.GetTotalLength()));
+        Assert.True(path.GetTotalLength() > 0);
+        var end = path.GetPointAtLength((float)path.GetTotalLength());
+        Assert.Equal((10d, 10d), (end.X, end.Y));
+    }
+
+    [Fact]
+    public void Length_NegativeBaseValueIsNormalizedAsTheMarkup()
+    {
+        var document = Parse("<svg><circle id=t r=20 /><circle id=markup r=-20 /><rect id=r x=1 width=5 /></svg>");
+        var circle = Get<SvgCircleElement>(document, "t");
+        circle.R.BaseVal.Value = -20;
+        Assert.Equal(Get<SvgCircleElement>(document, "markup").R.BaseVal.Value, circle.R.BaseVal.Value);
+        Assert.Equal(0, circle.R.BaseVal.Value);
+
+        circle.R.BaseVal.Value = 10;
+        Assert.Equal(10, circle.R.BaseVal.Value);
+
+        // The positions can be negative
+        var rect = Get<SvgRectElement>(document, "r");
+        rect.X.BaseVal.Value = -4;
+        Assert.Equal(-4, rect.X.BaseVal.Value);
+        rect.Width.BaseVal.Value = -4;
+        Assert.Equal(0, rect.Width.BaseVal.Value);
+    }
 }

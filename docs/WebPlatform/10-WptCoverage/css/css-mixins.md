@@ -10,16 +10,15 @@ description: "The results of the web-platform-tests of css/css-mixins, and why t
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 49 | 50 | 0 | 98% |
-| [Tentative](#tentative-tests) | 13 | 18 | 0 | 72% |
+| [Tentative](#tentative-tests) | 15 | 18 | 0 | 83% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **62** | **68** | **0** | **91%** |
+| **All** | **64** | **68** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
 - **NOT IMPLEMENTED**: 4
 
 ## Stable tests
@@ -89,9 +88,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mixins/mixin-parameter-inheritance.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-parameter-inheritance.tentative.html) | Pass | 17 / 17 |  |  |
 | [`mixins/mixin-unscoped.tentative.html`](https://wpt.fyi/results/css/css-mixins/mixins/mixin-unscoped.tentative.html) | Pass | 12 / 12 |  |  |
 | [`private/css-private-invalidation.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-invalidation.tentative.html) | Fail | 7 / 8 | NOT IMPLEMENTED | 1 of 8 subtests: the `CSSStyleRule` API of `CSSPrivateRule` (w3c/csswg-drafts#14427: `cssRules`, `insertRule()`, `selectorText`, `style`, `styleMap`): it is a plain `CSSRule`, so the test cannot change the private declarations with `styleMap.set()` |
-| [`private/css-private-lexical-scope.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-lexical-scope.tentative.html) | Fail | 9 / 11 | BUG | 2 of 11 subtests: a `var()` in a `@private` rule of a nested style rule does not see the private properties of the enclosing style rules (`CssPrivateScope`: "the initial values of the @private rules only see the private properties of their own scope"), the behavior the test expected before; https://github.com/w3c/csswg-drafts/issues/14790 (Nov 2026) resolved that private names are visible in all the nested rules, `@private` declarations included |
+| [`private/css-private-lexical-scope.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-lexical-scope.tentative.html) | Pass | 11 / 11 |  |  |
 | [`private/css-private-mixins-cssom.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-cssom.tentative.html) | Pass | 4 / 4 |  |  |
-| [`private/css-private-mixins-nesting.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-nesting.tentative.html) | Fail | 6 / 7 | BUG | 1 of 7 subtests: a `var()` in a `@private` rule of a nested style rule of a mixin does not see the private properties of the enclosing rule (`CssPrivateScope`: "the initial values of the @private rules only see the private properties of their own scope"); https://github.com/w3c/csswg-drafts/issues/14790 (Nov 2026) resolved that private names are visible in all the nested rules, `@private` declarations included |
+| [`private/css-private-mixins-nesting.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins-nesting.tentative.html) | Pass | 7 / 7 |  |  |
 | [`private/css-private-mixins.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-mixins.tentative.html) | Pass | 16 / 16 |  |  |
 | [`private/css-private-per-source-block.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-per-source-block.tentative.html) | Pass | 2 / 2 |  |  |
 | [`private/css-private-rule-types.tentative.html`](https://wpt.fyi/results/css/css-mixins/private/css-private-rule-types.tentative.html) | Pass | 10 / 10 |  |  |

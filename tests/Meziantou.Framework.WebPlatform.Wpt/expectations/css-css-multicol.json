@@ -18,11 +18,7 @@
     "total": 2
   },
   "css/css-multicol/abspos-in-inline-containing-block-fragmentation.html": {
-    "total": 2,
-    "failures": {
-      "Lines of an absolutely positioned box with auto insets in an inline box containing block break at the column boundary": "FAIL",
-      "Lines of an absolutely positioned box with insets in an inline box containing block break at the column boundary": "FAIL"
-    }
+    "total": 2
   },
   "css/css-multicol/abspos-in-multicol-with-spanner-crash.html": {
     "crashtest": "PASS"

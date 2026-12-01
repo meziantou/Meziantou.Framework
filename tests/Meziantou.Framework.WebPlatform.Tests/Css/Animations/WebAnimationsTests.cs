@@ -393,4 +393,33 @@ public sealed class WebAnimationsTests : IDisposable
         var animation = AnimateAt(target, OpacityKeyframes(), 300, new KeyframeAnimationOptions { Duration = 1000, PseudoElement = "::before" });
         Assert.Equal("NoModificationAllowedError", Assert.Throws<DomException>(animation.CommitStyles).Name);
     }
+
+    [Fact]
+    public void GetKeyframes_OfAnEffectDetachedFromACssAnimation()
+    {
+        var document = Load("<style>@keyframes a { to { color: rgb(255, 0, 0) } }</style><div id=target style='color: rgb(0, 0, 255); animation: a 100s'></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        var animation = target.GetAnimations().Single();
+        var effect = (KeyframeEffect)animation.Effect!;
+        Assert.Equal(["rgb(0, 0, 255)", "rgb(255, 0, 0)"], effect.GetKeyframes().Select(keyframe => keyframe.Properties["color"]));
+
+        // The generated keyframes belong to the CSS animation
+        animation.Effect = null;
+        Assert.Equal(["rgb(255, 0, 0)"], effect.GetKeyframes().Select(keyframe => keyframe.Properties["color"]));
+        target.Style.SetProperty("color", "rgb(0, 128, 0)");
+        Assert.Equal(["rgb(255, 0, 0)"], new Animation(effect, document.Timeline).Effect is KeyframeEffect moved ? moved.GetKeyframes().Select(keyframe => keyframe.Properties["color"]) : []);
+    }
+
+    [Theory]
+    [InlineData("transform: translate(var(--x), 0)", "transform", "translate(100px)")]
+    [InlineData("margin-top: var(--x)", "margin-top", "100px")]
+    [InlineData("margin: var(--x)", "margin-bottom", "100px")]
+    [InlineData("--custom: 1; margin-top: 2em", "margin-top", "20px")]
+    public void GetKeyframes_OfACssAnimation_AreComputed(string declarations, string property, string expected)
+    {
+        var document = Load("<style>:root { --x: 100px } @keyframes a { to { " + declarations + " } }</style><div id=target style='font-size: 10px; animation: a 100s'></div>");
+        var keyframes = ((KeyframeEffect)document.GetElementById("target")!.GetAnimations().Single().Effect!).GetKeyframes();
+        Assert.Equal(expected, keyframes[^1].Properties[property]);
+        Assert.DoesNotContain("--custom", keyframes[^1].Properties.Keys);
+    }
 }

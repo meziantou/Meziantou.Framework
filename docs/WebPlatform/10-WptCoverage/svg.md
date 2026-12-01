@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 762 | 778 | 0 | 98% |
-| [Tentative](#tentative-tests) | 44 | 47 | 0 | 94% |
-| [Reftests](#reftests) | 677 | 722 | 0 | 94% |
+| [Stable](#stable-tests) | 769 | 778 | 0 | 99% |
+| [Tentative](#tentative-tests) | 45 | 47 | 0 | 96% |
+| [Reftests](#reftests) | 680 | 722 | 0 | 94% |
 | [Crash tests](#crash-tests) | 55 | 55 | 0 | 100% |
-| **All** | **1,538** | **1,602** | **0** | **96%** |
+| **All** | **1,549** | **1,602** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 16
-- **TEST BUG**: 21
+- **BUG**: 4
+- **TEST BUG**: 22
 - **NOT IMPLEMENTED**: 22
 - **TEST RUNNER**: 5
 
@@ -109,7 +109,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/attribute-value-unaffected-by-animation-002.html`](https://wpt.fyi/results/svg/animations/attribute-value-unaffected-by-animation-002.html) | Pass | 1 / 1 |  |  |
 | [`animations/attributeTypes.html`](https://wpt.fyi/results/svg/animations/attributeTypes.html) | Pass | 1 / 1 |  |  |
 | [`animations/begin-attribute-mutation.html`](https://wpt.fyi/results/svg/animations/begin-attribute-mutation.html) | Pass | 1 / 1 |  |  |
-| [`animations/begin-end-accesskey-not-event-name.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-not-event-name.html) | Fail | 5 / 7 | BUG | 2 of 7 subtests: only the SVG spelling `accessKey(` is recognized as an accessKey-value (case-sensitive), so the lowercase `accesskey(a)` (the SMIL spelling) is parsed as an event-value whose event name is `accesskey(a)`, and a script event of that type begins or ends the animation; the test expects neither spelling to be an event name (https://w3c.github.io/svgwg/specs/animations/#EventValueSyntax) |
+| [`animations/begin-end-accesskey-not-event-name.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-not-event-name.html) | Pass | 7 / 7 |  |  |
 | [`animations/begin-event.svg`](https://wpt.fyi/results/svg/animations/begin-event.svg) | Pass | 1 / 1 |  |  |
 | [`animations/beginelement-instance-time-1.html`](https://wpt.fyi/results/svg/animations/beginelement-instance-time-1.html) | Pass | 1 / 1 |  |  |
 | [`animations/beginevents-1.html`](https://wpt.fyi/results/svg/animations/beginevents-1.html) | Pass | 1 / 1 |  |  |
@@ -298,7 +298,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/svgtransformlist-animation-invalid-value-3.html`](https://wpt.fyi/results/svg/animations/svgtransformlist-animation-invalid-value-3.html) | Pass | 1 / 1 |  |  |
 | [`animations/switching-animated-target-to-unknown-element.html`](https://wpt.fyi/results/svg/animations/switching-animated-target-to-unknown-element.html) | Pass | 1 / 1 |  |  |
 | [`animations/syncbase-escaped-dots.html`](https://wpt.fyi/results/svg/animations/syncbase-escaped-dots.html) | Pass | 2 / 2 |  |  |
-| [`animations/syncbase-offset-overflow.html`](https://wpt.fyi/results/svg/animations/syncbase-offset-overflow.html) | Fail | 0 / 2 | BUG | the SMIL times are integer microseconds (`SmilTime`, at most about 9.2e12 s): a clock value beyond that (`300000000000000000000000000000000000000s`) is clamped to `indefinite` instead of a large finite time, so `a` and `c` get no finite begin or end, and `b` (`a.begin+3e38s`) and `d` (`c.end`) get no current interval (`getStartTime()` throws `InvalidStateError`) where the test expects resolved finite times |
+| [`animations/syncbase-offset-overflow.html`](https://wpt.fyi/results/svg/animations/syncbase-offset-overflow.html) | Pass | 2 / 2 |  |  |
 | [`animations/syncbase-remove-add-while-running.html`](https://wpt.fyi/results/svg/animations/syncbase-remove-add-while-running.html) | Pass | 1 / 1 |  |  |
 | [`animations/syncbases-with-tangled-dependencies.html`](https://wpt.fyi/results/svg/animations/syncbases-with-tangled-dependencies.html) | Pass | 1 / 1 |  |  |
 | [`coordinate-systems/SVGTransformList.consolidate-01.html`](https://wpt.fyi/results/svg/coordinate-systems/SVGTransformList.consolidate-01.html) | Pass | 3 / 3 |  |  |
@@ -526,7 +526,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`painting/reftests/paint-context-005.svg`](https://wpt.fyi/results/svg/painting/reftests/paint-context-005.svg) | Pass | 1 / 1 |  |  |
 | [`painting/scripted/SVGMarkerElement-orientType-synchronization.html`](https://wpt.fyi/results/svg/painting/scripted/SVGMarkerElement-orientType-synchronization.html) | Pass | 3 / 3 |  |  |
 | [`painting/scripted/paint-order-computed-value-01.svg`](https://wpt.fyi/results/svg/painting/scripted/paint-order-computed-value-01.svg) | Pass | 44 / 44 |  |  |
-| [`path/arc-tiny-radii.html`](https://wpt.fyi/results/svg/path/arc-tiny-radii.html) | Fail | 4 / 6 | BUG | 2 of 6 subtests (`A 1e30 1e-30` and `A 1e-30 1e30`): the out-of-range radii are scaled up by √Λ (https://svgwg.org/svg2-draft/implnote.html#ArcCorrectionOutOfRangeRadii) to 5e60 and 5, so the arc is half of an ellipse about 1e61 user units long; the length, computed in double precision, overflows the `float` returned by `getTotalLength()` (Infinity), where the test expects a finite length and end point |
+| [`path/arc-tiny-radii.html`](https://wpt.fyi/results/svg/path/arc-tiny-radii.html) | Pass | 6 / 6 |  |  |
 | [`path/error-handling/bounding.svg`](https://wpt.fyi/results/svg/path/error-handling/bounding.svg) | Pass | 1 / 1 |  |  |
 | [`path/error-handling/path-data-error-geometry.html`](https://wpt.fyi/results/svg/path/error-handling/path-data-error-geometry.html) | Pass | 6 / 6 |  |  |
 | [`path/interfaces/SVGAnimatedPathData-removed.svg`](https://wpt.fyi/results/svg/path/interfaces/SVGAnimatedPathData-removed.svg) | Pass | 1 / 1 |  |  |
@@ -584,7 +584,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html`](https://wpt.fyi/results/svg/pservers/scripted/svg-fill-currentcolor-visited-getcomputedstyle.html) | Pass | 1 / 1 |  |  |
 | [`render/foreignObject-in-non-rendered-getComputedStyle.html`](https://wpt.fyi/results/svg/render/foreignObject-in-non-rendered-getComputedStyle.html) | Pass | 1 / 1 |  |  |
 | [`render/never-rendered-element-computed-display.html`](https://wpt.fyi/results/svg/render/never-rendered-element-computed-display.html) | Pass | 26 / 26 |  |  |
-| [`render/never-rendered-element-descendants.html`](https://wpt.fyi/results/svg/render/never-rendered-element-descendants.html) | Fail | 70 / 74 | BUG | 4 of 74 subtests: the bounding box of a `g` (`getBBox()`) includes the shapes inside a child `symbol` or `clipPath` element, with or without `display: inline !important`: `SvgBoundingBox.GetBox` recurses into `symbol` and `clipPath` children like into a `g`, although these are never-rendered elements whose descendants do not contribute to the bounding box of an ancestor (https://w3c.github.io/svgwg/svg2-draft/render.html#TermNeverRenderedElement) |
+| [`render/never-rendered-element-descendants.html`](https://wpt.fyi/results/svg/render/never-rendered-element-descendants.html) | Pass | 74 / 74 |  |  |
 | [`scripted/script-ancestor-disconnected-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-ancestor-disconnected-before-end-tag.html) | Pass | 1 / 1 |  |  |
 | [`scripted/script-invalid-script-type.html`](https://wpt.fyi/results/svg/scripted/script-invalid-script-type.html) | Pass | 1 / 1 |  |  |
 | [`scripted/script-moved-to-another-document-before-end-tag.html`](https://wpt.fyi/results/svg/scripted/script-moved-to-another-document-before-end-tag.html) | Pass | 1 / 1 |  |  |
@@ -682,12 +682,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text/scripted/range-getboundingclientrect-scaled.html`](https://wpt.fyi/results/svg/text/scripted/range-getboundingclientrect-scaled.html) | Pass | 6 / 6 |  |  |
 | [`text/scripted/selectsubstring.html`](https://wpt.fyi/results/svg/text/scripted/selectsubstring.html) | Pass | 2 / 2 |  |  |
 | [`text/scripted/shaped-text-metrics-bidi.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics-bidi.html) | Pass | 11 / 11 |  |  |
-| [`text/scripted/shaped-text-metrics.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics.html) | Fail | 6 / 7 | BUG | 1 of 7 subtests: `getComputedTextLength()` of `fiat` with `letter-spacing: 10px` is 112.55, 10px more than the width of the same HTML span (102.55): the SVG text adds the letter spacing after its last character, which the inline layout does not apply at the end of a line (https://drafts.csswg.org/css-text-4/#letter-spacing-property); the position of `a` matches |
+| [`text/scripted/shaped-text-metrics.html`](https://wpt.fyi/results/svg/text/scripted/shaped-text-metrics.html) | Fail | 6 / 7 | TEST BUG | 1 of 7 subtests: the test expects `getComputedTextLength()` of `fiat` with `letter-spacing: 10px` (112.55) to be the width of the same HTML span (102.55). The SVG text has the letter spacing of its last character, as in Chrome, Firefox and Edge and as `svg/text/scripted/getcomputedtextlength.html` expects; the HTML text does not, as specified (https://drafts.csswg.org/css-text-4/#letter-spacing-property), but the browsers add it there too |
 | [`text/scripted/svgtextcontentelement-equality-methods-parameters.html`](https://wpt.fyi/results/svg/text/scripted/svgtextcontentelement-equality-methods-parameters.html) | Pass | 1 / 1 |  |  |
 | [`text/scripted/text-geometry-in-transformed-group.html`](https://wpt.fyi/results/svg/text/scripted/text-geometry-in-transformed-group.html) | Pass | 11 / 11 |  |  |
 | [`text/scripted/text-query-bidi.html`](https://wpt.fyi/results/svg/text/scripted/text-query-bidi.html) | Pass | 80 / 80 |  |  |
 | [`text/scripted/text-query-fragments.html`](https://wpt.fyi/results/svg/text/scripted/text-query-fragments.html) | Pass | 2 / 2 |  |  |
-| [`text/scripted/text-query-ligature-dx.html`](https://wpt.fyi/results/svg/text/scripted/text-query-ligature-dx.html) | Fail | 0 / 1 | BUG | the `dx` of a character that is not the first one of its typographic character (the `i` of the `fi` ligature of Lato) is ignored: `SvgTextLayout` reads the `x`, `y`, `dx`, `dy` and `rotate` values of the cluster starts only, while the text layout algorithm adds `resolve_dx[i]` of every character to the shift (https://w3c.github.io/svgwg/svg2-draft/text.html#TextLayoutAlgorithm), so the `a` after the ligature is not moved by 20px |
+| [`text/scripted/text-query-ligature-dx.html`](https://wpt.fyi/results/svg/text/scripted/text-query-ligature-dx.html) | Pass | 1 / 1 |  |  |
 | [`text/scripted/textlength-inconsistent.svg`](https://wpt.fyi/results/svg/text/scripted/textlength-inconsistent.svg) | Pass | 1 / 1 |  |  |
 | [`text/scripted/textpath-href-basic-shape-direction.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-direction.html) | Pass | 12 / 12 |  |  |
 | [`text/scripted/textpath-href-basic-shape-targets.html`](https://wpt.fyi/results/svg/text/scripted/textpath-href-basic-shape-targets.html) | Pass | 9 / 9 |  |  |
@@ -701,7 +701,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text/scripted/textpath-pathlength-zero-startoffset.html`](https://wpt.fyi/results/svg/text/scripted/textpath-pathlength-zero-startoffset.html) | Pass | 4 / 4 |  |  |
 | [`text/scripted/transform-dynamic-update.html`](https://wpt.fyi/results/svg/text/scripted/transform-dynamic-update.html) | Pass | 1 / 1 |  |  |
 | [`text/scripted/tspan-xml-space-preserve-position.html`](https://wpt.fyi/results/svg/text/scripted/tspan-xml-space-preserve-position.html) | Pass | 4 / 4 |  |  |
-| [`text/scripted/typographic-character-position-methods.html`](https://wpt.fyi/results/svg/text/scripted/typographic-character-position-methods.html) | Fail | 5 / 11 | BUG | 6 of 11 subtests: the character queries of a character that is not the first one of its typographic character (a combining mark, a Devanagari vowel sign) return its own zero-advance cell at the start of the typographic character: `getEndPositionOfChar()` returns the start and `getExtentOfChar()` has a zero width, where they return the values of the whole typographic character (https://w3c.github.io/svgwg/svg2-draft/text.html#TermFindTypographicCharacterForCharacter); the point 1px before the end of the second Devanagari cluster then falls in the first one for `getCharNumAtPosition()` |
+| [`text/scripted/typographic-character-position-methods.html`](https://wpt.fyi/results/svg/text/scripted/typographic-character-position-methods.html) | Pass | 11 / 11 |  |  |
 | [`text/scripted/xml-space-dynamic-text-change.html`](https://wpt.fyi/results/svg/text/scripted/xml-space-dynamic-text-change.html) | Pass | 6 / 6 |  |  |
 | [`types/SVGElement.ownerSVGElement-01.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-01.html) | Pass | 16 / 16 |  |  |
 | [`types/SVGElement.ownerSVGElement-02.html`](https://wpt.fyi/results/svg/types/SVGElement.ownerSVGElement-02.html) | Pass | 2 / 2 |  |  |
@@ -777,7 +777,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-convertToSpecifiedUnits-reserialization.html) | Pass | 7 / 7 |  |  |
 | [`types/scripted/SVGLength-ex.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ex.html) | Pass | 3 / 3 |  |  |
 | [`types/scripted/SVGLength-ic.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-ic.html) | Pass | 2 / 2 |  |  |
-| [`types/scripted/SVGLength-invalid-value-initial-value.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-initial-value.html) | Fail | 40 / 108 | BUG | 68 of 108 subtests: after a script writes a negative radius or size through the `baseVal` SVGLength (`value`, `valueAsString`, `newValueSpecifiedUnits()`, `valueInSpecifiedUnits`), `baseVal` keeps the written value (-20), while the same value in markup is ignored and reads back as the initial value (0, or 100% for `svg`): the content attribute written by the SVGLength is not parsed again into `baseVal` (https://w3c.github.io/svgwg/svg2-draft/types.html#SynchronizingReflectedValues, w3c/svgwg#1210); the computed values and `animVal` get the initial value |
+| [`types/scripted/SVGLength-invalid-value-initial-value.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-initial-value.html) | Pass | 108 / 108 |  |  |
 | [`types/scripted/SVGLength-invalid-value-no-throw.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-invalid-value-no-throw.html) | Pass | 28 / 28 |  |  |
 | [`types/scripted/SVGLength-lh.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-lh.html) | Pass | 2 / 2 |  |  |
 | [`types/scripted/SVGLength-px-with-context.html`](https://wpt.fyi/results/svg/types/scripted/SVGLength-px-with-context.html) | Pass | 11 / 11 |  |  |
@@ -856,7 +856,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text/scripted/getcharnumatposition-slr.tentative.html`](https://wpt.fyi/results/svg/text/scripted/getcharnumatposition-slr.tentative.html) | Pass | 1 / 1 |  |  |
 | [`text/scripted/textpath-path-attr-smil.tentative.html`](https://wpt.fyi/results/svg/text/scripted/textpath-path-attr-smil.tentative.html) | Pass | 4 / 4 |  |  |
 | [`text/scripted/textpath-textlength-text-anchor-001.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-001.tentative.svg) | Pass | 1 / 1 |  |  |
-| [`text/scripted/textpath-textlength-text-anchor-002.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-002.tentative.svg) | Fail | 0 / 1 | BUG | the anchored chunk of a `textPath` is always anchored as left-to-right text (`Anchor` gets a progression sign of 1 for text paths): with `direction: rtl`, `text-anchor: start` and `startOffset="100%"`, the text starts at the end of the path and is hidden (its bounding box is empty, x 0), where the start of right-to-left text is its right edge (https://w3c.github.io/svgwg/svg2-draft/text.html#TextAnchoringProperties), so the text should span 75 to 100 (the left-to-right variant, 001, passes) |
+| [`text/scripted/textpath-textlength-text-anchor-002.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-002.tentative.svg) | Pass | 1 / 1 |  |  |
 | [`text/scripted/textpath-textlength-text-anchor-003.tentative.svg`](https://wpt.fyi/results/svg/text/scripted/textpath-textlength-text-anchor-003.tentative.svg) | Pass | 1 / 1 |  |  |
 
 ## Reftests
@@ -1292,9 +1292,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`render/reftests/blending-svg-2d-transform.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-2d-transform.html) | Pass | 1 / 1 |  |  |
 | [`render/reftests/blending-svg-3d-to-2d-transform-dynamic.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-3d-to-2d-transform-dynamic.html) | Pass | 1 / 1 |  |  |
 | [`render/reftests/blending-svg-foreign-object.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-foreign-object.html) | Pass | 1 / 1 |  |  |
-| [`render/reftests/blending-svg-root-contain-paint.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-contain-paint.html) | Fail | 0 / 1 | BUG | the `mix-blend-mode` of an SVG element inside an outer `svg` element that is a CSS stacking context (`contain: paint`) blends with the content behind the `svg` element: the isolated groups are only the stacking contexts whose child stacking contexts (CSS boxes) blend (`Painter.CollectIsolatedGroups`), the blending SVG descendants of an outer `svg` element do not make it one (https://drafts.fxtf.org/compositing-1/#isolation: an element that has a stacking context is an isolated group); the black rect is painted green (all 40000 pixels differ) |
-| [`render/reftests/blending-svg-root-flex-item-z-index.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-flex-item-z-index.html) | Fail | 0 / 1 | BUG | the `mix-blend-mode` of an SVG element inside an outer `svg` element that is a CSS stacking context (a flex item with `z-index: 0`) blends with the content behind the `svg` element: the isolated groups are only the stacking contexts whose child stacking contexts (CSS boxes) blend (`Painter.CollectIsolatedGroups`), the blending SVG descendants of an outer `svg` element do not make it one (https://drafts.fxtf.org/compositing-1/#isolation: an element that has a stacking context is an isolated group); the black rect is painted green (all 40000 pixels differ) |
-| [`render/reftests/blending-svg-root-position-sticky.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-position-sticky.html) | Fail | 0 / 1 | BUG | the `mix-blend-mode` of an SVG element inside an outer `svg` element that is a CSS stacking context (`position: sticky`) blends with the content behind the `svg` element: the isolated groups are only the stacking contexts whose child stacking contexts (CSS boxes) blend (`Painter.CollectIsolatedGroups`), the blending SVG descendants of an outer `svg` element do not make it one (https://drafts.fxtf.org/compositing-1/#isolation: an element that has a stacking context is an isolated group); the black rect is painted green (all 40000 pixels differ) |
+| [`render/reftests/blending-svg-root-contain-paint.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-contain-paint.html) | Pass | 1 / 1 |  |  |
+| [`render/reftests/blending-svg-root-flex-item-z-index.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-flex-item-z-index.html) | Pass | 1 / 1 |  |  |
+| [`render/reftests/blending-svg-root-position-sticky.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-position-sticky.html) | Pass | 1 / 1 |  |  |
 | [`render/reftests/blending-svg-root.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root.html) | Pass | 1 / 1 |  |  |
 | [`render/reftests/blending-svg-stacking-context.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-stacking-context.html) | Pass | 1 / 1 |  |  |
 | [`render/reftests/blending-svg-will-change-opacity.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-will-change-opacity.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `will-change: opacity` on an SVG `g` element does not make it an isolated group (only clip-path, mask, filter, mix-blend-mode and `isolation: isolate` do, https://drafts.fxtf.org/compositing-1/#csscompositingrules_SVG): the `mix-blend-mode: difference` rect inside it blends with the green background behind the `svg` element (all 40000 pixels differ) |

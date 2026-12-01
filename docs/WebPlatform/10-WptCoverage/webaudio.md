@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of webaudio, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 288 | 299 | 0 | 96% |
+| [Stable](#stable-tests) | 289 | 299 | 0 | 97% |
 | [Tentative](#tentative-tests) | 2 | 5 | 0 | 40% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **299** | **313** | **0** | **96%** |
+| **All** | **300** | **313** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
-- **TEST BUG**: 3
+- **TEST BUG**: 4
 - **NOT IMPLEMENTED**: 4
 - **REQUIRES**: 3
   - `media`: 3
@@ -89,10 +88,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-audio-api/the-audiocontext-interface/audiocontext-playbackstats.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-playbackstats.html) | Pass | 4 / 4 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-rendersizehint.html) | Pass | 19 / 19 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-constructor.https.html) | Pass | 5 / 5 |  |  |
-| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html) | Fail | 5 / 8 | BUG | `setSinkId()` checks the identifier of the device (`NotFoundError`) before the state of the context (`InvalidStateError` for a stopped context or a detached document), and a pending `setSinkId()` is not rejected when the context is closed |
+| [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-setsinkid.https.html) | Pass | 8 / 8 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-sinkid-state-change.https.html) | Timeout | 1 / 3 | TEST RUNNER | the capture backend of the runner has no audio output device: the test waits for the change of the output to a device listed by `enumerateDevices()` and times out |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-state-change-after-close.http.window.js) | Pass | 3 / 3 |  |  |
-| [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html) | Fail | 5 / 6 | BUG | `testMultiContextInput`: a `MediaStreamAudioSourceNode` of a suspended context does not buffer the audio of its track: once the context resumes, the test expects the frames produced while it was suspended |
+| [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume-close.html) | Fail | 5 / 6 | TEST BUG | `testMultiContextInput` expects the buffers of a `ScriptProcessorNode` created without buffer size to have 2048 frames: the size is chosen by the implementation (https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-createscriptprocessor), and the 3 buffers of the library are shorter. The audio of the stream is not buffered while the context is suspended |
 | [`the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-suspend-resume.html) | Pass | 4 / 4 |  |  |
 | [`the-audio-api/the-audiocontext-interface/audiocontextoptions.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/audiocontextoptions.html) | Pass | 41 / 41 |  |  |
 | [`the-audio-api/the-audiocontext-interface/callback-detached-buffer.html`](https://wpt.fyi/results/webaudio/the-audio-api/the-audiocontext-interface/callback-detached-buffer.html) | Pass | 1 / 1 |  |  |

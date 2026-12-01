@@ -70,6 +70,7 @@ public partial class BrowsingContext
         if (!IsDocumentPictureInPicture || IsDestroyed || size == _pictureInPictureWindowSize)
             return;
 
+        OnViewportSizeChanging();
         _pictureInPictureWindowSize = size;
         ClientWindowViewportWidth = size.Width;
         ClientWindowViewportHeight = size.Height;

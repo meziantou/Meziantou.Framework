@@ -62,7 +62,7 @@ public sealed class MediaStreamAudioSourceNode : AudioNode
 
         var track = tracks.OrderBy(t => t.Id, StringComparer.Ordinal).First();
         MediaStream = options.MediaStream;
-        _reader = new MediaStreamTrackAudioReader(track, context.SampleRate);
+        _reader = new MediaStreamTrackAudioReader(track, context);
     }
 
     /// <summary>Gets the stream given to the constructor.</summary>
@@ -96,7 +96,7 @@ public sealed class MediaStreamTrackAudioSourceNode : AudioNode
         if (track.Source.Kind != MediaTrackKinds.Audio)
             throw DomException.InvalidState("The track is not an audio track");
 
-        _reader = new MediaStreamTrackAudioReader(track, context.SampleRate);
+        _reader = new MediaStreamTrackAudioReader(track, context);
     }
 
     // A source whose track ended outputs nothing (https://webaudio.github.io/web-audio-api/#MediaStreamAudioSourceNode)
@@ -178,9 +178,10 @@ public sealed class MediaStreamAudioDestinationNode : AudioNode
 /// Reads the audio of a track for the render quanta of a context: the frames that follow the ones of the previous quantum,
 /// resampled (linear interpolation) when the sample rate of the source is not the one of the context.
 /// </summary>
-internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, float contextSampleRate)
+internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, AudioContext context)
 {
     private double _position = -1;
+    private int _renderingRun;
     private float[] _buffer = [];
 
     /// <summary>Whether the track is live: a source of an ended track is not actively processing.</summary>
@@ -190,10 +191,12 @@ internal sealed class MediaStreamTrackAudioReader(MediaStreamTrack track, float 
     {
         var source = track.Source;
         var channels = track.AudioChannelCount;
-        var step = source.AudioSampleRate / (double)contextSampleRate;
-        if (_position < 0)
+        var step = source.AudioSampleRate / (double)context.SampleRate;
+        if (_position < 0 || _renderingRun != context.RenderingRun)
         {
-            // The audio starts with the frames that the source produces now
+            // The audio starts with the frames that the source produces now: the ones that it produced while the context was
+            // suspended are not buffered
+            _renderingRun = context.RenderingRun;
             _position = Math.Max(0, source.AudioPosition - (long)Math.Ceiling(length * step));
         }
 

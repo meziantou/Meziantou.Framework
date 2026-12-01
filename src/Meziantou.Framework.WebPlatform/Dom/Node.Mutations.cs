@@ -363,6 +363,11 @@ public abstract partial class Node
 
     private void RunInsertionStepsForSubtree()
     {
+        if (_isConnected && NodeDocument.HasContainerTimingRoots)
+        {
+            NodeDocument.OnContainerTimingSubtreeConnected(this);
+        }
+
         // Fast path: the parser mostly inserts leaf nodes
         if (_firstChild is null && AsElement is not { AttachedShadowRoot: not null })
         {
@@ -1009,6 +1014,11 @@ public abstract partial class Node
         if (document.HasSlots)
         {
             Slots.OnInserted(newParent, node);
+        }
+
+        if (node._isConnected && document.HasContainerTimingRoots)
+        {
+            document.OnContainerTimingSubtreeConnected(node);
         }
 
         foreach (var inclusiveDescendant in node.ShadowIncludingInclusiveDescendants().ToList())

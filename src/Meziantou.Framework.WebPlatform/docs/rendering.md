@@ -615,8 +615,8 @@ transform of the root element, without its effects nor its overflow clip; while 
 suppressed, the display list of its old state is drawn in such a group in place of its stacking context. A stacking context is a group of the display list with its transform (with the
 `perspective` of its parent) and its effects, in the order of [Filter Effects](https://drafts.fxtf.org/filter-effects/#placement):
 its filters (the CSS filter functions and the SVG filters of `url()`), its clip (`clip`, `clip-path`), its masks, then its
-opacity and its blend mode (`mix-blend-mode`, `isolation`; the stacking contexts that contain a blending stacking context are
-isolated groups); the overflow clips follow the containing block chain of each box. The fragments of an inline box split
+opacity and its blend mode (`mix-blend-mode`, `isolation`; the stacking contexts that contain a blending stacking context, or
+an SVG root whose content blends, are isolated groups); the overflow clips follow the containing block chain of each box. The fragments of an inline box split
 over several lines are one group when its only effects are the ones that composite it (`opacity`, `mix-blend-mode`,
 `isolation`: the parts of two fragments that overlap are not composited twice) and its filters (applied to the group as a
 whole, the bounding box of the SVG filters is the one of all the fragments); its backdrop filters, clip paths and masks
@@ -1068,8 +1068,11 @@ A screenshot with another `ScreenshotOptions.DevicePixelRatio` keeps the snappin
   `container` entry: `size` is the area of the union of the painted rectangles (the overlaps are counted once),
   `intersectionRect` its bounding rectangle, `firstRenderTime` the time of its first paint, and `lastPaintedElement`, as in
   the browsers, the element with the largest intersection rect among those that painted new content (not the last one
-  painted). A paint covered by the region reports nothing; the record of a root is reset when it is disconnected or loses its
-  attribute; the reporting stops after an input, as the largest contentful paint. The buffer keeps 150 entries.
+  painted), which can be an SVG `image` element. A paint covered by the region reports nothing; the record of a root is reset when
+  the root or one of its ancestors is removed or moved (even when it is inserted again in the same task), and when its attribute
+  is removed or its identifier changes; the reporting stops after an input, as the largest contentful paint, except for the roots
+  created after this input, which are reported until the next one. The region is a list of disjoint bands
+  (`ContainerTimingRegion`): the cost of a paint does not depend on the number of the previous paints. The buffer keeps 150 entries.
 - **Soft navigations** ([Soft Navigations](https://wicg.github.io/soft-navigations/), `Dom/Document.SoftNavigations.cs`,
   `Dom/Performance/SoftNavigations.cs`): each interaction of the user (an event with an Event Timing `interactionId`: a
   click, a key press) has an interaction context, which is current while its events are dispatched and is propagated, like an

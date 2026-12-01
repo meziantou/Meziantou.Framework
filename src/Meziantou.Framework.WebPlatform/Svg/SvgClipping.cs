@@ -1,4 +1,5 @@
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using static Meziantou.Framework.WebPlatform.Svg.SvgPathData;
 
 namespace Meziantou.Framework.WebPlatform.Svg;
@@ -12,15 +13,30 @@ namespace Meziantou.Framework.WebPlatform.Svg;
 /// </summary>
 internal static class SvgClipping
 {
-    private const int MaxDepth = 16;
-
     /// <summary>Whether a point in the user space of an element is inside its clipping path (true when the element is not clipped).</summary>
-    public static bool Contains(Element element, SvgPoint point, SvgOutermostViewport? viewport = null) => Contains(element, point, viewport, depth: 0);
+    public static bool Contains(Element element, SvgPoint point, SvgOutermostViewport? viewport = null) => Contains(element, point, viewport, state: null);
 
-    private static bool Contains(Element element, SvgPoint point, SvgOutermostViewport? viewport, int depth)
+    /// <summary>The state of the test of a point against a clipping path and the clipping paths it references.</summary>
+    private sealed class ClipState
     {
+        /// <summary>The clipPath elements being tested: a reference to one of them is a cycle, which is ignored (as in the painting).</summary>
+        public HashSet<Element> Active { get; } = [];
+
+        /// <summary>The results of the clipPath elements: several elements of a clip path can reference the same one, at each level of a chain.</summary>
+        public Dictionary<(Element Clip, SvgPoint Point), bool> Results { get; } = [];
+    }
+
+    // Not in Contains: the closure would be allocated by every call
+    private static bool ContainsOnNewStack(Element element, SvgPoint point, SvgOutermostViewport? viewport, ClipState? state)
+        => StackGuard.RunOnNewStack(() => Contains(element, point, viewport, state));
+
+    private static bool Contains(Element element, SvgPoint point, SvgOutermostViewport? viewport, ClipState? state)
+    {
+        if (!StackGuard.HasSufficientStack)
+            return ContainsOnNewStack(element, point, viewport, state);
+
         var clipPath = SvgUserSpace.GetComputedValue(element, "clip-path");
-        if (depth > MaxDepth || clipPath is null || clipPath == "none")
+        if (clipPath is null || clipPath == "none")
             return true;
 
         if (!clipPath.StartsWith("url(", StringComparison.Ordinal))
@@ -42,9 +58,24 @@ internal static class SvgClipping
             return false;
 
         var local = inverse.Apply(point);
+        state ??= new ClipState();
+        if (state.Results.TryGetValue((clip, local), out var result))
+            return result;
 
+        if (!state.Active.Add(clip))
+            return true;
+
+        result = ContainsInClipPath(clip, local, viewport, state);
+        state.Active.Remove(clip);
+        state.Results[(clip, local)] = result;
+        return result;
+    }
+
+    /// <summary>Whether a point in the coordinates of the contents of a clipPath element is inside the clipping path.</summary>
+    private static bool ContainsInClipPath(SvgClipPathElement clip, SvgPoint local, SvgOutermostViewport? viewport, ClipState state)
+    {
         // The clipPath element can itself be clipped
-        if (!Contains(clip, local, viewport, depth + 1))
+        if (!Contains(clip, local, viewport, state))
             return false;
 
         for (var child = clip.FirstElementChild; child is not null; child = child.NextElementSibling)
@@ -56,7 +87,7 @@ internal static class SvgClipping
                 continue;
 
             var childPoint = childInverse.Apply(local);
-            if (!Contains(child, childPoint, viewport, depth + 1))
+            if (!Contains(child, childPoint, viewport, state))
                 continue;
 
             var evenOdd = SvgUserSpace.GetComputedValue(child, "clip-rule") == "evenodd";
@@ -66,7 +97,7 @@ internal static class SvgClipping
                 if (!geometry.IsEmpty && geometry.IsPointInFill(childPoint, evenOdd))
                     return true;
             }
-            else if (child is SvgTextElement && SvgTextLayout.Get(child, viewport) is { } layout)
+            else if (child is SvgTextElement && SvgTextLayout.Get(child, viewport, inResource: true) is { } layout)
             {
                 foreach (var character in layout.Characters)
                 {

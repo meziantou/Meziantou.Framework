@@ -2259,10 +2259,7 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html": {
-    "total": 2,
-    "failures": {
-      "drawElementImage pixel readback 1": "FAIL"
-    }
+    "total": 2
   },
   "html/canvas/element/manual/draw-element-image/draw-element-image-scale-variant.tentative.html": {
     "reftest": "PASS"
@@ -2451,17 +2448,7 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html": {
-    "total": 8,
-    "failures": {
-      "calling requestPaint on d1 outside of paint should cause canvas a, b, and c to fire paint": "FAIL",
-      "drawing into d1 from canvas a onpaint should cause canvas a, b, and c to fire paint the next frame": "FAIL",
-      "drawing into d1 from its own onpaint should not cause canvas a, b, or c to fire paint the next frame": "FAIL",
-      "drawing into d1 outside of paint should cause canvas a, b, and c to fire paint": "FAIL",
-      "drawing into d2 from canvas a onpaint should cause canvas a, b, and c to fire paint the next frame": "FAIL",
-      "drawing into d2 outside of paint should cause canvas a, b, and c to fire paint": "FAIL",
-      "modifying d3 from canvas a onpaint should cause canvas a, b, and c to fire paint the next frame": "FAIL",
-      "modifying d3 outside of paint should cause canvas a, b, and c to fire paint": "FAIL"
-    }
+    "total": 8
   },
   "html/canvas/element/manual/draw-element-image/onpaint-iframe-post-tree-order.tentative.html": {
     "total": 2

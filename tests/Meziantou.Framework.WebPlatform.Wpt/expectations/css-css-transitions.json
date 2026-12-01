@@ -147,14 +147,7 @@
     "total": 1
   },
   "css/css-transitions/display-none-transition-finished.html": {
-    "total": 7,
-    "failures": {
-      "Closing dialog allow-discrete transitions finish cleanly without canceling": "FAIL",
-      "Hiding popover allow-discrete transitions finish cleanly without canceling": "FAIL",
-      "Light-dismissing popover via pointer click finishes allow-discrete transitions without canceling": "FAIL",
-      "On-demand style flush to display:none after popover transitions reach end does not cancel them": "FAIL",
-      "On-demand style flush to display:none after transitions reach end does not cancel them": "FAIL"
-    }
+    "total": 7
   },
   "css/css-transitions/dynamic-root-element.html": {
     "total": 1
@@ -307,8 +300,11 @@
   "css/css-transitions/properties-value-003.html": {
     "total": 122,
     "failures": {
+      "background-image image(data) / events": "FAIL",
       "background-image image(data) / values": "FAIL",
+      "background-image image(gradient) / events": "FAIL",
       "background-image image(gradient) / values": "FAIL",
+      "background-image image(url) / events": "FAIL",
       "background-image image(url) / values": "FAIL",
       "background-size background-size(keyword) / events": "FAIL",
       "background-size background-size(keyword) / values": "FAIL",

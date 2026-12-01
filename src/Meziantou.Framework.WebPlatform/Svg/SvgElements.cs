@@ -141,7 +141,7 @@ public partial class SvgGeometryElement
     /// </summary>
     /// <seealso href="https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGGeometryElement__getTotalLength"/>
     [IdlMember("getTotalLength", "https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGGeometryElement__getTotalLength")]
-    public float GetTotalLength() => ComputeTotalLength();
+    public float GetTotalLength() => (float)Math.Min(ComputeTotalLength(), float.MaxValue);
 
     /// <summary>
     /// https://svgwg.org/svg2-draft/types.html#__svg__SVGGeometryElement__getPointAtLength: the point at a distance along the
@@ -149,11 +149,15 @@ public partial class SvgGeometryElement
     /// </summary>
     /// <seealso href="https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGGeometryElement__getPointAtLength"/>
     [IdlMember("getPointAtLength", "https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGGeometryElement__getPointAtLength")]
-    public DomPoint GetPointAtLength(float distance) => ComputePointAtLength(distance);
+    public DomPoint GetPointAtLength(float distance)
+    {
+        // The total length that getTotalLength() clamps to the greatest finite number is the end of the path
+        return ComputePointAtLength(distance >= float.MaxValue ? double.PositiveInfinity : distance);
+    }
 
-    private protected virtual float ComputeTotalLength() => (float)SvgShapeGeometry.Get(this).PathGeometry.TotalLength;
+    private protected virtual double ComputeTotalLength() => SvgShapeGeometry.Get(this).PathGeometry.TotalLength;
 
-    private protected virtual DomPoint ComputePointAtLength(float distance)
+    private protected virtual DomPoint ComputePointAtLength(double distance)
     {
         var geometry = SvgShapeGeometry.Get(this).PathGeometry;
         if (geometry.IsEmpty)
@@ -324,10 +328,10 @@ public partial class SvgPathElement
     }
 
     /// <summary>The length of the path (see <see cref="UsedPathData"/>); the pathLength attribute does not change it.</summary>
-    private protected override float ComputeTotalLength() => (float)Geometry.TotalLength;
+    private protected override double ComputeTotalLength() => Geometry.TotalLength;
 
     /// <summary>The point at the distance along the path, clamped to [0, total length]. Throws an InvalidStateError if the path is empty.</summary>
-    private protected override DomPoint ComputePointAtLength(float distance)
+    private protected override DomPoint ComputePointAtLength(double distance)
     {
         var geometry = Geometry;
         if (geometry.IsEmpty)
@@ -1529,9 +1533,7 @@ public partial class SvgTextContentElement
     [IdlMember("getEndPositionOfChar", "https://w3c.github.io/svgwg/svg2-draft/text.html#__svg__SVGTextContentElement__getEndPositionOfChar")]
     public DomPoint GetEndPositionOfChar(uint charnum)
     {
-        var characters = GetCharacters();
-        CheckIndex(characters, charnum);
-        var position = characters[(int)charnum].EndPosition;
+        var position = GetTypographicCharacter(charnum).EndPosition;
         return new DomPoint((float)position.X, (float)position.Y);
     }
 
@@ -1540,9 +1542,7 @@ public partial class SvgTextContentElement
     [IdlMember("getExtentOfChar", "https://w3c.github.io/svgwg/svg2-draft/text.html#__svg__SVGTextContentElement__getExtentOfChar")]
     public DomRect GetExtentOfChar(uint charnum)
     {
-        var characters = GetCharacters();
-        CheckIndex(characters, charnum);
-        var (p1, p2, p3, p4) = characters[(int)charnum].GetCell();
+        var (p1, p2, p3, p4) = GetTypographicCharacter(charnum).GetCell();
         var minX = Math.Min(Math.Min(p1.X, p2.X), Math.Min(p3.X, p4.X));
         var minY = Math.Min(Math.Min(p1.Y, p2.Y), Math.Min(p3.Y, p4.Y));
         var maxX = Math.Max(Math.Max(p1.X, p2.X), Math.Max(p3.X, p4.X));
@@ -1641,10 +1641,21 @@ public partial class SvgTextContentElement
         return layout.Characters.AsSpan(start, count);
     }
 
+    /// <summary>Returns the typographic character of a character of the element (its first code unit, which can be before the element).</summary>
+    private SvgTextCharacter GetTypographicCharacter(uint charnum)
+    {
+        if (SvgTextLayout.Get(this) is not { } layout || !layout.TryGetRange(this, out var start, out var count) || charnum >= count)
+            throw InvalidCharacterIndex();
+
+        return layout.GetTypographicCharacter(start + (int)charnum);
+    }
+
+    private static DomException InvalidCharacterIndex() => DomException.IndexSize("The index is not the index of a character of the element");
+
     private static void CheckIndex(ReadOnlySpan<SvgTextCharacter> characters, uint charnum)
     {
         if (charnum >= characters.Length)
-            throw DomException.IndexSize("The index is not the index of a character of the element");
+            throw InvalidCharacterIndex();
     }
 }
 

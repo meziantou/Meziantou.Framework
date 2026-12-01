@@ -435,6 +435,7 @@ public sealed partial class BrowsingContext : IDisposable
         if (IsDestroyed || (ClientWindowViewportWidth == width && ClientWindowViewportHeight == height))
             return;
 
+        OnViewportSizeChanging();
         ClientWindowViewportWidth = width;
         ClientWindowViewportHeight = height;
         foreach (var navigable in GetInclusiveDescendantNavigables())
@@ -444,6 +445,15 @@ public sealed partial class BrowsingContext : IDisposable
 
         EventLoop.RequestRenderingOpportunity(Document);
         OnClientWindowChanged();
+    }
+
+    /// <summary>Called before the size of the viewport changes: the windows remember the size of their viewport for their resize event.</summary>
+    private void OnViewportSizeChanging()
+    {
+        foreach (var navigable in GetInclusiveDescendantNavigables())
+        {
+            navigable.Document.RelevantWindow?.OnViewportSizeChanging();
+        }
     }
 
     /// <summary>
@@ -571,6 +581,11 @@ public sealed partial class BrowsingContext : IDisposable
 
             // The environment of the documents is evaluated again (see StyleEngine.CreateEnvironment), and the resize steps of the
             // next rendering update fire the resize event
+            if (!IsDestroyed)
+            {
+                OnViewportSizeChanging();
+            }
+
             _viewport = value;
             if (!IsDestroyed)
             {
@@ -626,6 +641,11 @@ public sealed partial class BrowsingContext : IDisposable
 
         // The environment of the documents is evaluated again (see StyleEngine.CreateEnvironment), and the resize steps of the
         // next rendering update fire the resize event
+        if (!IsDestroyed)
+        {
+            OnViewportSizeChanging();
+        }
+
         FullscreenViewportSize = size;
         if (!IsDestroyed)
         {
@@ -2559,7 +2579,7 @@ public sealed partial class BrowsingContext : IDisposable
 
             if (resource.StatusCode is 204 or 205)
             {
-                ReportContainerResourceTimingFallback();
+                ReportContainerResourceTimingFallback(resource);
             }
             else
             {
@@ -2657,7 +2677,11 @@ public sealed partial class BrowsingContext : IDisposable
     /// Reports the fallback timing of the navigation started by the container, when its timing was not reported (the timing
     /// allow check failed, or the navigation failed): https://html.spec.whatwg.org/multipage/iframe-embed-object.html#iframe-load-event-steps.
     /// </summary>
-    internal void ReportContainerResourceTimingFallback()
+    /// <param name="resource">
+    /// The response when it does not create a document (204 or 205): its status and its content type are exposed when no URL of the
+    /// redirect chain is cross-origin (https://fetch.spec.whatwg.org/#fetch-finale).
+    /// </param>
+    internal void ReportContainerResourceTimingFallback(DocumentResource? resource = null)
     {
         if (_containerResourceTiming is not { } timing)
             return;
@@ -2665,7 +2689,12 @@ public sealed partial class BrowsingContext : IDisposable
         _containerResourceTiming = null;
         if (ReferenceEquals(timing.Window.AssociatedDocument?.RelevantWindow, timing.Window) && timing.Window.Document.IsFullyActive)
         {
-            ResourceTiming.MarkFallback(timing.Window, timing.Url, timing.InitiatorType, timing.StartTimestamp);
+            if (timing.Request is not { } request || !ResourceTiming.IsNavigationExposedToContainer(request))
+            {
+                resource = null;
+            }
+
+            ResourceTiming.MarkFallback(timing.Window, timing.Url, timing.InitiatorType, timing.StartTimestamp, resource);
         }
     }
 

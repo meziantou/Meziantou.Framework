@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-viewport, and why
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 32 | 33 | 0 | 97% |
+| [Stable](#stable-tests) | 33 | 33 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 111 | 113 | 0 | 98% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **152** | **155** | **0** | **98%** |
+| **All** | **153** | **155** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2
+- **BUG**: 1
 - **NOT IMPLEMENTED**: 1
 
 ## Stable tests
@@ -41,7 +41,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`zoom/iframe-zoom-child-viewport-dynamic.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-dynamic.html) | Pass | 4 / 4 |  |  |
 | [`zoom/iframe-zoom-child-viewport-scrolling.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-scrolling.html) | Pass | 4 / 4 |  |  |
 | [`zoom/iframe-zoom-child-viewport-size.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-child-viewport-size.html) | Pass | 5 / 5 |  |  |
-| [`zoom/iframe-zoom-intersection-observer.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-intersection-observer.html) | Fail | 2 / 3 | BUG | 1 of 3 subtests: the intersection rectangle of a target in a nested document is mapped to the coordinates of the iframe by the offset of its content box without the scale of the iframe's `zoom` (IntersectionGeometry): at zoom 0.5, #visible (y 64..96 in the iframe, which is 64px tall in the parent) is clipped out by the content box of the iframe, so its intersectionRatio is 0 |
+| [`zoom/iframe-zoom-intersection-observer.html`](https://wpt.fyi/results/css/css-viewport/zoom/iframe-zoom-intersection-observer.html) | Pass | 3 / 3 |  |  |
 | [`zoom/length-implicit-and-explicit-inheritance.html`](https://wpt.fyi/results/css/css-viewport/zoom/length-implicit-and-explicit-inheritance.html) | Pass | 5 / 5 |  |  |
 | [`zoom/line-height-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/line-height-computed.html) | Pass | 6 / 6 |  |  |
 | [`zoom/matrix-zoom-anim-computed.html`](https://wpt.fyi/results/css/css-viewport/zoom/matrix-zoom-anim-computed.html) | Pass | 1 / 1 |  |  |

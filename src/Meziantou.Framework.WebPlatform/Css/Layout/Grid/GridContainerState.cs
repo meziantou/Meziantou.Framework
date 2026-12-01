@@ -94,6 +94,12 @@ internal sealed class GridContainerState(
     public Dictionary<ContainerBox, GridItemRows>? ItemRows { get; set; }
 
     /// <summary>
+    /// The rows of each item of a grid lanes container whose lanes are rows, for the fragmentation of the container (its items are
+    /// parallel flows in their rows, as the items of a grid); null for the other containers.
+    /// </summary>
+    public Dictionary<ContainerBox, GridItemRows>? LanesItemRows { get; set; }
+
+    /// <summary>
     /// The tracks and the margin box in the stacking axis of each item of a grid lanes container (the position of the item in the
     /// reading flow of <c>reading-flow: grid-lanes-flow</c> and <c>grid-lanes-track</c>); null for a grid container.
     /// </summary>

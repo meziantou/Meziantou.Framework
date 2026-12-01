@@ -87,7 +87,13 @@
     "total": 14
   },
   "css/css-shapes/shape-functions/ellipse-function-invalid.html": {
-    "total": 10
+    "total": 10,
+    "failures": {
+      "e.style['shape-outside'] = \"ellipse(10px)\" should not set the property value": "FAIL",
+      "e.style['shape-outside'] = \"ellipse(3% at 100% 0%)\" should not set the property value": "FAIL",
+      "e.style['shape-outside'] = \"ellipse(closest-side)\" should not set the property value": "FAIL",
+      "e.style['shape-outside'] = \"ellipse(farthest-side at 100% 0%)\" should not set the property value": "FAIL"
+    }
   },
   "css/css-shapes/shape-functions/ellipse-function-valid.html": {
     "total": 14

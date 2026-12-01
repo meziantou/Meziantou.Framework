@@ -26,7 +26,9 @@ public partial class Document
     /// event fires just after intersection observer steps have run"): the snapshots of the drawable elements of each canvas are
     /// recorded, then the <c>paint</c> events are fired, "in reverse tree order", at the canvases whose drawable elements changed
     /// (also by the drawings of the paint events fired before, see <see cref="HtmlCanvasElement.UpdateCanvasImages"/>) or that
-    /// requested one. The canvases that are no longer connected nor drawable are forgotten.
+    /// requested one. The paint event of a canvas is a change of the drawable element that contains it, in its document or in the
+    /// documents that embed it (see <see cref="HtmlCanvasElement.MarkContainingDrawableChanged"/>). The canvases that are no longer
+    /// connected nor drawable are forgotten.
     /// </summary>
     internal void RunCanvasPaintSteps()
     {
@@ -58,8 +60,9 @@ public partial class Document
         for (var i = results.Count - 1; i >= 0; i--)
         {
             var (canvas, changed, fires) = results[i];
-            if (canvas.UpdateCanvasImages(changed) | fires)
+            if (canvas.UpdateCanvasImages(changed) | canvas.TakeChangedDrawables(changed) | fires)
             {
+                canvas.MarkContainingDrawableChanged();
                 canvas.FireEvent(new CanvasPaintEvent("paint", new CanvasPaintEventInit { ChangedElements = changed }));
             }
         }

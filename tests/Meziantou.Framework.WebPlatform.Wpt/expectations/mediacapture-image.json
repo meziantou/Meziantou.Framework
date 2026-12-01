@@ -122,15 +122,13 @@
   "mediacapture-image/getPhotoCapabilities.https.html": {
     "total": 3,
     "failures": {
-      "exercises ImageCapture.getPhotoCapabilities()": "FAIL",
-      "throw \"OperationError\" when the MediaStreamTrack is stopped while getting photo capabilities": "FAIL"
+      "exercises ImageCapture.getPhotoCapabilities()": "FAIL"
     }
   },
   "mediacapture-image/getPhotoSettings.https.html": {
     "total": 3,
     "failures": {
-      "exercises ImageCapture.getPhotoSettings()": "FAIL",
-      "throw \"OperationError\" when the MediaStreamTrack is stopped while getting photo settings": "FAIL"
+      "exercises ImageCapture.getPhotoSettings()": "FAIL"
     }
   },
   "mediacapture-image/getusermedia.https.html": {

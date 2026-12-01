@@ -56,6 +56,12 @@ internal sealed class ParquetFile
         if (!footer.AsSpan(4).SequenceEqual(Magic))
             throw new FormatException("The data is not a Parquet file: it does not end with 'PAR1'.");
 
+        var header = new byte[Magic.Length];
+        stream.Seek(origin, SeekOrigin.Begin);
+        await ReadExactlyAsync(stream, header, cancellationToken).ConfigureAwait(false);
+        if (!header.AsSpan().SequenceEqual(Magic))
+            throw new FormatException("The data is not a Parquet file: it does not start with 'PAR1'.");
+
         var metadataLength = BinaryPrimitives.ReadInt32LittleEndian(footer);
         if (metadataLength <= 0 || metadataLength > MaxMetadataLength || metadataLength > length - Magic.Length - FooterLength)
             throw new FormatException("The length of the metadata of the Parquet file is not valid.");

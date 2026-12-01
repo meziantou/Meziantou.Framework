@@ -76,6 +76,7 @@ internal sealed class ParquetColumn
         UInt32,
         UInt64,
         Uuid,
+        Float16,
     }
 
     public string[] Path { get; }
@@ -113,7 +114,7 @@ internal sealed class ParquetColumn
         ValueKind.TimeNanos => ToTime(value / 100),
         ValueKind.TimestampMillis => ToDateTime(checked(value * TimeSpan.TicksPerMillisecond)),
         ValueKind.TimestampMicros => ToDateTime(checked(value * 10)),
-        ValueKind.TimestampNanos => ToDateTime(value / 100),
+        ValueKind.TimestampNanos => ToDateTime(NanosecondsToTicks(value)),
         ValueKind.Decimal => ToDecimal(value),
         _ => value,
     };
@@ -128,7 +129,7 @@ internal sealed class ParquetColumn
         var nanoseconds = BinaryPrimitives.ReadInt64LittleEndian(value);
         var julianDay = BinaryPrimitives.ReadInt32LittleEndian(value[8..]);
         const int UnixEpochJulianDay = 2_440_588;
-        return ToDateTime(checked(((julianDay - UnixEpochJulianDay) * TimeSpan.TicksPerDay) + (nanoseconds / 100)), isUtc: true);
+        return ToDateTime(checked(((julianDay - UnixEpochJulianDay) * TimeSpan.TicksPerDay) + NanosecondsToTicks(nanoseconds)), isUtc: true);
     }
 
     public object FromBytes(ReadOnlySpan<byte> value) => _kind switch
@@ -136,6 +137,7 @@ internal sealed class ParquetColumn
         ValueKind.String => Encoding.UTF8.GetString(value),
         ValueKind.Decimal => ToDecimal(new BigInteger(value, isUnsigned: false, isBigEndian: true)),
         ValueKind.Uuid when value.Length is 16 => new Guid(value, bigEndian: true),
+        ValueKind.Float16 when value.Length is 2 => BinaryPrimitives.ReadHalfLittleEndian(value),
         _ => value.ToArray(),
     };
 
@@ -151,6 +153,9 @@ internal sealed class ParquetColumn
     private static TimeOnly ToTime(long ticks) => ticks is >= 0 and < TimeSpan.TicksPerDay ? new TimeOnly(ticks) : throw new FormatException("A time of the Parquet file is out of range.");
 
     private DateTime ToDateTime(long ticks) => ToDateTime(ticks, _isUtc);
+
+    // The tick that contains the nanosecond: the division rounds down, also before the epoch
+    private static long NanosecondsToTicks(long nanoseconds) => (nanoseconds / 100) - (nanoseconds % 100 < 0 ? 1 : 0);
 
     private static DateTime ToDateTime(long ticks, bool isUtc)
     {
@@ -192,6 +197,8 @@ internal sealed class ParquetColumn
                     return (ValueKind.Date, 0, false);
                 case LogicalType.Uuid:
                     return (ValueKind.Uuid, 0, false);
+                case LogicalType.Float16:
+                    return (ValueKind.Float16, 0, false);
                 case LogicalType.Time:
                     return (logicalType.TimeUnit switch
                     {

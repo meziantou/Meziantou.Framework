@@ -1,9 +1,13 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
+using System.Numerics;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Geo;
 using Meziantou.Framework.Geo.Fuzz;
 using Meziantou.Framework.Geo.Internals;
 using Meziantou.Framework.Geo.Internals.Parquet;
+using Meziantou.Framework.Geo.Tests;
 using static Meziantou.Framework.GeoPackageFuzz.GeoFeatureDescriber;
 
 namespace Meziantou.Framework.GeoParquetFuzz;
@@ -32,6 +36,7 @@ public static class GeoParquetFuzzTargets
         new("geo-geoparquet", GeoParquetTarget) { Seeds = GetGeoParquetSeeds, Dictionary = ParquetTokens },
         new("geo-parquet-compression", ParquetCompressionTarget) { Seeds = GetParquetCompressionSeeds, Dictionary = ParquetTokens },
         new("geo-parquet-encodings", ParquetEncodingsTarget) { Seeds = GetParquetEncodingsSeeds, Dictionary = ParquetTokens },
+        new("geo-parquet-values", ParquetValuesTarget) { Seeds = GetParquetValuesSeeds },
     ];
 
     /// <summary>
@@ -41,12 +46,18 @@ public static class GeoParquetFuzzTargets
     /// returns the features of <see cref="GeoParquet.ReadAsync(Stream, GeoParquetReaderOptions?, CancellationToken)"/> from a
     /// stream whose reads return at most <c>1 + options % 64</c> bytes. With a box (bit 7 of <c>options</c>), the features
     /// are some of the features whose bounds intersect the box, in order: the statistics of a row group can skip it, and a
-    /// read that skips a row group may succeed where a read of the whole file fails.
+    /// read that skips a row group may succeed where a read of the whole file fails. The box crosses the antimeridian with
+    /// bit 6 of <c>options</c>.
     /// </summary>
     private static void GeoParquetTarget(ReadOnlySpan<byte> data)
     {
         var options = FuzzInput.ReadByte(ref data);
         var box = ReadBox(ref data);
+        if ((options & 0x40) is not 0)
+        {
+            box = new GeoBounds(box.East, box.South, box.West, box.North);
+        }
+
         var bytes = data.ToArray();
         var expected = ReadGeoParquet(() => Wait(GeoParquet.ReadAsync(new MemoryStream(bytes, writable: false))), out var expectedError);
         var (actual, error) = ReadAllGeoParquet(() => GeoParquet.ReadFeaturesAsync(new ShortReadStream(bytes, 1 + (options % 64), canSeek: true)));
@@ -58,6 +69,7 @@ public static class GeoParquetFuzzTargets
         FuzzAssert.Equal(expectedError?.GetType(), error?.GetType(), $"GeoParquet.ReadAsync and GeoParquet.ReadFeaturesAsync disagree on whether the file is valid: {expectedError?.Message} / {error?.Message}");
         if (expected is not null)
         {
+            FuzzAssert.True(bytes.AsSpan().StartsWith("PAR1"u8), "The reader accepts a file that does not start with 'PAR1'");
             Exercise(expected);
             FuzzAssert.Equal(Describe(expected), Describe(actual), "GeoParquet.ReadFeaturesAsync returns other features than GeoParquet.ReadAsync");
         }
@@ -70,7 +82,7 @@ public static class GeoParquetFuzzTargets
             return;
 
         FuzzAssert.True(boundedError is null, $"A read with a box fails where a read of the whole file succeeds: {boundedError?.Message}");
-        var filtered = expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && Intersects(box, bounds)).Select(feature => Describe([feature])).ToList();
+        var filtered = expected.Where(feature => feature.Geometry?.GetBounds() is { } bounds && box.Intersects(bounds)).Select(feature => Describe([feature])).ToList();
         var next = 0;
         foreach (var feature in bounded.Select(feature => Describe([feature])))
         {
@@ -88,7 +100,8 @@ public static class GeoParquetFuzzTargets
     /// <c>codec, length (3 bytes, little-endian), data</c>: a compressed page and its decompressed length. The decompressors
     /// reject invalid data with a <see cref="FormatException"/>, and return exactly the declared length. GZIP, Brotli and
     /// Zstandard give the bytes that .NET decompresses. The Zstandard decoder of the library, shared with
-    /// Meziantou.Framework.Imaging, gives them too.
+    /// Meziantou.Framework.Imaging, gives them too. The data, framed as a Hadoop LZ4 block of several chunks of literals, is
+    /// decompressed to itself.
     /// </summary>
     private static void ParquetCompressionTarget(ReadOnlySpan<byte> data)
     {
@@ -99,6 +112,11 @@ public static class GeoParquetFuzzTargets
         if (codec == ParquetCompression.Zstd)
         {
             CheckZstdDecoder(input, length);
+        }
+
+        if (codec == ParquetCompression.Lz4Hadoop)
+        {
+            CheckLz4Chunks(input, 1 + (length % 14));
         }
 
         byte[] output;
@@ -126,6 +144,28 @@ public static class GeoParquetFuzzTargets
         {
             // .NET decompresses the whole data; the page is its beginning
             FuzzAssert.True(reference.AsSpan().StartsWith(output), "The decompressed page is not what .NET decompresses");
+        }
+
+        static void CheckLz4Chunks(byte[] input, int chunkLength)
+        {
+            var framed = new List<byte>();
+            AddLength(framed, input.Length);
+            foreach (var chunk in input.Chunk(chunkLength))
+            {
+                AddLength(framed, chunk.Length + 1);
+                framed.Add((byte)(chunk.Length << 4));
+                framed.AddRange(chunk);
+            }
+
+            var output = ParquetCompression.Decompress(ParquetCompression.Lz4Hadoop, [.. framed], 0, framed.Count, input.Length);
+            FuzzAssert.True(input.AsSpan().SequenceEqual(output), "The chunks of a Hadoop LZ4 block are not decompressed to their literals");
+
+            static void AddLength(List<byte> data, int value)
+            {
+                var buffer = new byte[4];
+                BinaryPrimitives.WriteInt32BigEndian(buffer, value);
+                data.AddRange(buffer);
+            }
         }
 
         static void CheckZstdDecoder(byte[] input, int length)
@@ -226,6 +266,39 @@ public static class GeoParquetFuzzTargets
         }
     }
 
+    /// <summary>
+    /// <c>value (8 bytes, little-endian)</c>: a timestamp in nanoseconds is the tick that contains it, rounded down also
+    /// before the epoch, and the first two bytes, as a FLOAT16, keep their bits.
+    /// </summary>
+    private static void ParquetValuesTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 8)
+            return;
+
+        var timestampColumn = CreateColumn(new ParquetMetadata.LogicalType { Kind = ParquetMetadata.LogicalType.Timestamp, TimeUnit = ParquetMetadata.LogicalType.Nanos }, ParquetColumn.Int64, 0);
+        var nanoseconds = BinaryPrimitives.ReadInt64LittleEndian(data);
+        var timestamp = (DateTime)timestampColumn.FromInt64(nanoseconds);
+        var start = (BigInteger)(timestamp - DateTime.UnixEpoch).Ticks * 100;
+        FuzzAssert.True(nanoseconds >= start && nanoseconds < start + 100, "A timestamp is not the tick that contains its nanoseconds");
+
+        var halfColumn = CreateColumn(new ParquetMetadata.LogicalType { Kind = ParquetMetadata.LogicalType.Float16 }, ParquetColumn.FixedLenByteArray, 2);
+        var half = (Half)halfColumn.FromBytes(data[..2]);
+        FuzzAssert.Equal(BinaryPrimitives.ReadInt16LittleEndian(data), BitConverter.HalfToInt16Bits(half), "A FLOAT16 does not keep its bits");
+
+        static ParquetColumn CreateColumn(ParquetMetadata.LogicalType logicalType, int type, int length) =>
+            new(["value"], new ParquetMetadata.SchemaElement { Name = "value", Type = type, TypeLength = length, LogicalType = logicalType }, maxDefinitionLevel: 0, maxRepetitionLevel: 0);
+    }
+
+    private static IEnumerable<FuzzSeed> GetParquetValuesSeeds()
+    {
+        foreach (var value in new[] { 0L, 1, 99, 100, -1, -99, -100, -101, 0x3800, 0x8000, 0x7C00, 0xFC00, 0x7E00, long.MinValue, long.MaxValue })
+        {
+            var data = new byte[8];
+            BinaryPrimitives.WriteInt64LittleEndian(data, value);
+            yield return new FuzzSeed(value.ToString(CultureInfo.InvariantCulture), data);
+        }
+    }
+
     private static GeoFeatureCollection? ReadGeoParquet(Func<GeoFeatureCollection> read, out Exception? error)
     {
         try
@@ -279,6 +352,8 @@ public static class GeoParquetFuzzTargets
         yield return new FuzzSeed("brotli", (byte[])[3, (byte)text.Length, 0, 0, .. Compress(text, stream => new BrotliStream(stream, CompressionLevel.Optimal))]);
         // A sequence of 3 literals and a match of 5 bytes at offset 3, then the last literals: "abcabcabxyz"
         yield return new FuzzSeed("lz4-hadoop", (byte[])[4, 11, 0, 0, 0, 0, 0, 11, 0, 0, 0, 10, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
+        // Two chunks in a block: "ABCDEF"
+        yield return new FuzzSeed("lz4-hadoop-chunks", (byte[])[4, 6, 0, 0, 0, 0, 0, 6, 0, 0, 0, 4, 0x30, .. "ABC"u8, 0, 0, 0, 4, 0x30, .. "DEF"u8]);
         yield return new FuzzSeed("lz4-raw", (byte[])[6, 11, 0, 0, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
         // The text compressed by the zstd tool (-19 --check): Huffman literals, sequences and the checksum of the frame
         yield return new FuzzSeed("zstd-checksum", (byte[])[5, (byte)text.Length, 0, 0, .. Convert.FromHexString("28b52ffd243f650100a202090ed0e79248cadd944c88293007a25be797e853c98aae33eab954121b7541f169cec21e020100fe8a177724fc37")]);
@@ -304,6 +379,7 @@ public static class GeoParquetFuzzTargets
     {
         // An RLE run of 5 then 8 bit-packed values, BIT_PACKED, and DELTA_BINARY_PACKED: block of 128, 4 miniblocks, 5 values
         yield return new FuzzSeed("rle-hybrid", (byte[])[0, 3, 13, 0, 0x0A, 5, 0x03, 0x88, 0xC6, 0xFA]);
+        yield return new FuzzSeed("rle-hybrid-zero-bit", (byte[])[0, 0, 8, 0, 0x03]);
         yield return new FuzzSeed("bit-packed", (byte[])[1, 3, 8, 0, 0x05, 0x39, 0x77]);
         yield return new FuzzSeed("delta", (byte[])[2, 0, 5, 0, 0x80, 0x01, 0x04, 0x05, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00]);
 
@@ -322,6 +398,11 @@ public static class GeoParquetFuzzTargets
 
     private static IEnumerable<(string Name, byte[] Data)> GetTestFiles()
     {
+        foreach (var (name, data) in ParquetFileBuilder.GetSamples())
+        {
+            yield return ("built-" + name, data);
+        }
+
         var assembly = typeof(GeoParquetFuzzTargets).Assembly;
         foreach (var resourceName in assembly.GetManifestResourceNames().Where(name => name.StartsWith(TestDataPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {

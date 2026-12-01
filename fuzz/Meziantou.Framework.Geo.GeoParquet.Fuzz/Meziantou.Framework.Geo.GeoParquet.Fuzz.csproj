@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <!-- The Parquet files of the unit tests (the GeoParquet test data and the files pyarrow writes) are the seeds -->
+    <Compile Include="..\..\tests\Meziantou.Framework.Geo.GeoParquet.Tests\ParquetFileBuilder.cs" Link="ParquetFileBuilder.cs" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Geo.GeoParquet.Tests\TestData\**\*.parquet" LogicalName="TestData/%(RecursiveDir)%(FileName)%(Extension)" Link="Seeds\%(RecursiveDir)%(FileName)%(Extension)" />
     <!-- The features are described and exercised as in the GeoPackage targets -->
     <Compile Include="..\Meziantou.Framework.Geo.GeoPackage.Fuzz\GeoFeatureDescriber.cs" Link="GeoFeatureDescriber.cs" />

@@ -16,8 +16,8 @@ namespace Meziantou.Framework.Geo;
 /// converted otherwise.
 /// </para>
 /// <para>
-/// The properties are the other top-level columns, with the .NET type of the column, such as an <see cref="int"/>, a
-/// <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/>, a <see cref="DateTime"/> or an array of bytes. A
+/// The properties are the top-level columns that are not geometry columns, with the .NET type of the column, such as an
+/// <see cref="int"/>, a <see cref="long"/>, a <see cref="double"/>, a <see cref="string"/>, a <see cref="DateTime"/> or an array of bytes. A
 /// <see langword="null"/> value is not a property. The columns of structures, lists and maps, such as the bbox covering
 /// column, are not read. The features have no identifier.
 /// </para>

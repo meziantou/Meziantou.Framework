@@ -1036,4 +1036,195 @@ public sealed class Mp4Tests
         Assert.False(result.IsSuccess);
         Assert.Equal(MediaTagError.InvalidTagData, result.Error);
     }
+
+    [Fact]
+    public void WriteTags_FullDate_IsKeptUnlessTheYearChanges()
+    {
+        var file = CreateMp4WithIlstItems(CreateAtom("\u00A9day", CreateAtom("data", [0, 0, 0, 1, 0, 0, 0, 0, .. "2024-07-26T07:00:00Z"u8])));
+        var tags = ReadMp4(file);
+        Assert.Equal(2024, tags.Year);
+
+        tags.Title = "New title";
+        Assert.True(WriteMp4(file, tags).AsSpan().IndexOf("2024-07-26T07:00:00Z"u8) >= 0);
+
+        tags.Year = 2025;
+        Assert.True(WriteMp4(file, tags).AsSpan().IndexOf("2024-07-26T07:00:00Z"u8) < 0);
+        Assert.Equal(2025, ReadMp4(WriteMp4(file, tags)).Year);
+    }
+
+    [Fact]
+    public void WriteTags_ReplayGainThatDoesNotParse_IsKept()
+    {
+        var file = CreateMp4WithFreeformTags([("com.apple.iTunes", "REPLAYGAIN_TRACK_GAIN", "unknown", 1)]);
+        var tags = ReadMp4(file);
+        Assert.Null(tags.ReplayGain);
+        Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+        Assert.Equal("unknown", ReadMp4(WriteMp4(file, tags)).CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+    }
+
+    [Theory]
+    [InlineData("basic.m4a")]
+    [InlineData("basic.mov")]
+    [InlineData("tv_show.m4v")]
+    public void ReadTags_Duration_UsesTheEditList(string fileName)
+    {
+        Assert.Equal(1d, MediaFile.ReadTags(GetTestFilePath(fileName)).Value.Duration!.Value.TotalSeconds, 0.0011);
+    }
+
+    [Theory]
+    [InlineData(1000, 48000, 0, 500, 100, 0.5)] // Trimmed
+    [InlineData(1000, 48000, 96000, 0, 48000, 1)] // Open-ended edit
+    [InlineData(1000, 48000, 0, 0, 0, 3)] // Fragmented: the duration is in mehd
+    [InlineData(1000, 48000, 96000, null, 0, 2)] // No edit list
+    public void ReadTags_Duration_Edits(int movieScale, int mediaScale, int mediaDuration, int? editDuration, int mediaTime, double expected)
+    {
+        byte[] edits = editDuration is { } value ? CreateAtom("edts", CreateAtom("elst", [0, 0, 0, 0, 0, 0, 0, 1, .. Int32(value), .. Int32(mediaTime), 0, 1, 0, 0])) : [];
+        var track = CreateAtom("trak", [.. edits, .. CreateAtom("mdia", [.. CreateAtom("hdlr", [0, 0, 0, 0, 0, 0, 0, 0, .. "soun"u8, 0]), .. CreateAtom("mdhd", Header(mediaScale, mediaDuration))])]);
+        var file = CreateAtom("moov", [.. CreateAtom("mvhd", Header(movieScale, 0)), .. track, .. CreateAtom("mvex", CreateAtom("mehd", [0, 0, 0, 0, .. Int32(3000)]))]);
+
+        Assert.Equal(expected, ReadMp4(file).Duration!.Value.TotalSeconds, 0.0001);
+
+        static byte[] Header(int scale, int duration) => [.. new byte[12], .. Int32(scale), .. Int32(duration)];
+        static byte[] Int32(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+    }
+
+    private static byte[] DataAtom(byte type, byte locale, byte[] value) => CreateAtom("data", [0, 0, 0, type, 0, 0, 0, locale, .. value]);
+
+    private static byte[] FreeformAtom(string mean, string name, params byte[][] data)
+        => CreateAtom("----", [.. CreateTextAtom("mean", mean), .. CreateTextAtom("name", name), .. data.SelectMany(item => item)]);
+
+    [Fact]
+    public void WriteTags_Utf16Text_IsDecodedAndKept()
+    {
+        var item = CreateAtom("\u00A9nam", DataAtom(2, 0, [0, 0x41, 0, 0x42]));
+        var file = CreateMp4WithIlstItems(item);
+        var tags = ReadMp4(file);
+        Assert.Equal("AB", tags.Title);
+
+        tags.Artist = "Artist";
+        Assert.True(IndexOf(WriteMp4(file, tags), item) >= 0);
+        tags.Title = "CD";
+        Assert.Equal("CD", ReadMp4(WriteMp4(file, tags)).Title);
+    }
+
+    [Fact]
+    public void WriteTags_SeveralValues_AreKeptUnlessTheFieldChanges()
+    {
+        var artist = CreateAtom("\u00A9ART", [.. DataAtom(1, 0, "Alice"u8.ToArray()), .. DataAtom(1, 7, "Bobby"u8.ToArray())]);
+        var otherArtist = CreateAtom("\u00A9ART", DataAtom(1, 0, "Carol"u8.ToArray()));
+        var track = CreateAtom("trkn", DataAtom(0, 5, [0, 0, 0, 3, 0, 9, 0, 0]));
+        var freeform = FreeformAtom("com.apple.iTunes", "MOOD", DataAtom(1, 0, "Happy"u8.ToArray()), DataAtom(1, 0, "Sad"u8.ToArray()));
+        var otherFreeform = FreeformAtom("com.apple.iTunes", "mood", DataAtom(1, 0, "Calm"u8.ToArray()));
+        var file = CreateMp4WithIlstItems(artist, otherArtist, track, freeform, otherFreeform);
+
+        var tags = ReadMp4(file);
+        Assert.Equal("Alice", tags.Artist);
+        Assert.Equal("Happy", tags.CustomFields["MOOD"]);
+        tags.Title = "Title";
+        var written = WriteMp4(file, tags);
+        foreach (var item in new[] { artist, otherArtist, track, freeform, otherFreeform })
+        {
+            Assert.True(IndexOf(written, item) >= 0);
+        }
+
+        Assert.Equal(written, WriteMp4(written, ReadMp4(written)));
+
+        tags.Artist = "Dave";
+        tags.CustomFields.Remove("MOOD");
+        written = WriteMp4(file, tags);
+        Assert.Equal("Dave", ReadMp4(written).Artist);
+        Assert.Empty(ReadMp4(written).CustomFields);
+        Assert.True(IndexOf(written, "Bobby"u8) < 0 && IndexOf(written, "Carol"u8) < 0 && IndexOf(written, "Calm"u8) < 0);
+    }
+
+    [Fact]
+    public void WriteTags_FreeformThatIsNotText_IsANativeField()
+    {
+        var number = FreeformAtom("com.apple.iTunes", "TESTINTEGER", DataAtom(22, 0, [0xFF, 0xFF, 0xFF, 0xFF]));
+        var binary = FreeformAtom("com.apple.iTunes", "BINARY", DataAtom(0, 0, [1, 0, 2, 0xFF]));
+        var file = CreateMp4WithIlstItems(number, binary);
+
+        var tags = ReadMp4(file);
+        Assert.Empty(tags.CustomFields);
+        Assert.Equal(["----", "----"], tags.NativeFields!.Select(field => field.Id).ToArray());
+
+        foreach (var written in new[] { WriteMp4(file, tags), WriteMp4(file, new MediaTagInfo { Title = "Title" }) })
+        {
+            Assert.True(IndexOf(written, number) >= 0);
+            Assert.True(IndexOf(written, binary) >= 0);
+        }
+    }
+
+    [Fact]
+    public void WriteTags_NativeFreeformThatIsText_IsRefused()
+    {
+        var content = FreeformAtom("com.apple.iTunes", "MOOD", DataAtom(1, 0, "Happy"u8.ToArray()))[8..];
+        foreach (var data in new[] { content, [0] })
+        {
+            var tags = new MediaTagInfo { NativeFields = [new MediaNativeField { TagType = MediaTagType.Mp4, Id = "----", Data = data }] };
+            Assert.Equal(MediaTagError.InvalidTagData, MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.m4a"))), new MemoryStream(), tags, MediaFormat.Mp4).Error);
+        }
+    }
+
+    [Fact]
+    public void WriteTags_ItunesFreeformWithColon_KeepsItsNamespaceAndName()
+    {
+        var value = DataAtom(1, 0, "value"u8.ToArray());
+        var itunes = FreeformAtom("com.apple.iTunes", "org.example.tool:foobar", value);
+        var other = FreeformAtom("org.example.tool", "foobar", DataAtom(1, 0, "other"u8.ToArray()));
+        var file = CreateMp4WithIlstItems(itunes, other);
+
+        var tags = ReadMp4(file);
+        Assert.Equal("value", tags.CustomFields["org.example.tool:foobar"]);
+        var written = WriteMp4(file, tags);
+        Assert.True(IndexOf(written, itunes) >= 0);
+        Assert.True(IndexOf(written, other) >= 0);
+
+        tags.CustomFields["org.example.tool:foobar"] = "changed";
+        Assert.True(IndexOf(WriteMp4(file, tags), FreeformAtom("com.apple.iTunes", "org.example.tool:foobar", DataAtom(1, 0, "changed"u8.ToArray()))) >= 0);
+    }
+
+    [Theory]
+    [InlineData(null, "89504E47", "image/png")]
+    [InlineData("", "47494638", "image/gif")]
+    [InlineData(null, "FFD8FFE0", "image/jpeg")]
+    [InlineData(null, "424D0000", "image/bmp")]
+    [InlineData("image/jpg", "00", "image/jpeg")]
+    [InlineData(null, "00", null)]
+    [InlineData("image/webp", "00", null)]
+    public void WriteTags_CoverArtType(string? mimeType, string data, string? expected)
+    {
+        var tags = new MediaTagInfo();
+        tags.Pictures.Add(new MediaPicture { MimeType = mimeType, Data = Convert.FromHexString(data) });
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.m4a"))), output, tags, MediaFormat.Mp4);
+
+        Assert.Equal(expected is not null, result.IsSuccess);
+        if (expected is not null)
+            Assert.Equal(expected, Assert.Single(ReadMp4(output.ToArray()).Pictures).MimeType);
+        else
+            Assert.Equal(MediaTagError.InvalidTagData, result.Error);
+    }
+
+    [Theory]
+    [InlineData(0x15C7, "FEFF004100420043", "ABC")]
+    [InlineData(0x15C7, "C3A9", "\u00E9")]
+    [InlineData(0, "8E", "\u00E9")]
+    [InlineData(32, "8FF0E8E2E5F220ECE8F02031323334", "\u041F\u0440\u0438\u0432\u0435\u0442 \u043C\u0438\u0440 1234")]
+    [InlineData(11, "93FA967B", "\u65E5\u672C")]
+    [InlineData(21, "B3DB", null)] // Hindi
+    public void ReadTags_QuickTimeTextEncodings(int language, string text, string? expected)
+    {
+        var bytes = Convert.FromHexString(text);
+        var record = CreateAtom("\u00A9nam", [0, (byte)bytes.Length, (byte)(language >> 8), (byte)language, .. bytes]);
+        var file = CreateAtom("moov", CreateAtom("udta", record));
+
+        var tags = ReadMp4(file);
+        Assert.Equal(expected, tags.Title);
+
+        // A record that cannot be decoded is kept
+        var written = WriteMp4(file, tags);
+        Assert.Equal(expected is null, IndexOf(written, record) >= 0);
+        Assert.Equal(expected, ReadMp4(written).Title);
+    }
 }

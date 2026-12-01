@@ -146,7 +146,7 @@ internal sealed class Mp4Atom
             // the writer regenerates covr from the pictures it read, so it would delete it. Any data atom of a
             // moov the writer accepts fits, and the size was already checked against the bytes in the file.
             "data" => MaxMoovSize,
-            "mean" or "name" or "mvhd" or "mdhd" or "hdlr" or "tkhd" or ChunkOffsetTable or ChunkOffsetTable64 => StreamHelpers.MaxRecordDataSize,
+            "edts" or "mvex" or "mean" or "name" or "mvhd" or "mdhd" or "hdlr" or "tkhd" or ChunkOffsetTable or ChunkOffsetTable64 => StreamHelpers.MaxRecordDataSize,
             _ when QuickTimeUserData.IsTextRecord(type) => StreamHelpers.MaxRecordDataSize,
             _ => 0,
         };

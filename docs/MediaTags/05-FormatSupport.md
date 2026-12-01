@@ -29,6 +29,9 @@ is computed from the audio instead.
 
 <sup>3</sup> Stored in the embedded ID3v2 tag, not as native chunks.
 
+ReplayGain values are stored with at least 2 decimals for a gain and 6 for a peak, and more when they are needed to read
+back the same value. A value that cannot be parsed is a custom field.
+
 ## MP3
 
 - Tags are written as an ID3v2 tag, and an ID3v1 tag at the end of the file unless
@@ -43,11 +46,29 @@ is computed from the audio instead.
   binary items are not kept.
 - A file with only an ID3v1 tag is read. "TAG" in the last 128 bytes of the file is not an ID3v1 tag when the ID3v2 tag covers it, as
   when a text frame holds it and less than 128 bytes of audio follow the ID3v2 tag.
+- The genre frame (`TCON`) can refer to the ID3v1 genres by number, and to a remix (`RX`) or a cover (`CR`): the name is
+  read. A reference is `17`, or `(17)` before ID3v2.4, where `((` is a literal parenthesis. Genres are written as ID3v2.4
+  text, which has no escape: a genre `17` reads back as `Rock`, and `(17)` as it is. The frame can also hold several genres, separated by a null character in ID3v2.4 or as in
+  `(51)(39)`. The first one is read, and the others are kept when the tags are written, unless the genre is changed.
+- The comment (`COMM`) and the lyrics (`USLT`) keep the language they were read with; new ones are in English. The frames
+  without a description in other languages are native fields. They are not written when the property is `null`.
+- The duration comes from the frame count of the Xing, Info or VBRI header, without the encoder delay and padding LAME and
+  FFmpeg store. Without a frame count, the headers of all the frames are read. It is `null` when the audio is not made of
+  MPEG frames.
+- The date and time of an ID3v2.2 or ID3v2.3 tag (`TDAT` and `TIME`) are kept in the `TDRC` frame that is written.
 
 ## OGG Vorbis, OGG Opus and FLAC
 
-- Tags are Vorbis comments. A comment name cannot contain `=`: writing a custom field with such a name fails with
-  [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData).
+- Tags are Vorbis comments. A comment name has ASCII characters from 0x20 to 0x7D, except `=`: writing a custom field
+  with another name fails with [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData). A file can have such a name, which is read: remove the custom
+  field to write the tags.
+- A comment can be repeated, as `ARTIST` often is. The first value is read, and the others are kept when the tags are
+  written, unless the field is changed; see [Change some fields](04-WritingTags.md#change-some-fields).
+- The vendor string, which identifies the encoder, is kept, even by [RemoveTags](cref:Meziantou.Framework.MediaTags.MediaFile.RemoveTags).
+- `COMPILATION` is `1`, `true` or `yes`, or `0`, `false` or `no`. Another value is a custom field.
+- The duration of an OGG or Opus file is the one of all its chained streams, without the position its first sample starts
+  at. It is `null` when it cannot be determined for one of them.
+- A FLAC file that ends before the end of its metadata blocks is an error, not a file without tags.
 - A comment whose value cannot be parsed, such as `TRACKNUMBER=A1`, is read into [CustomFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.CustomFields), so writing the tags
   back keeps it.
 - Every comment is a property or a custom field, so these formats have no native fields.
@@ -61,7 +82,11 @@ is computed from the audio instead.
   tags are written, and [RemoveTags](cref:Meziantou.Framework.MediaTags.MediaFile.RemoveTags) removes them.
 - A native item has a type of four Latin-1 characters and no flags. The type of an item a property represents (`©nam`,
   `trkn`, `covr`, `----`, `tvsh`…) or of a box of the movie structure (`moov`, `meta`, `stco`…) is refused.
-- Only one picture is stored: the front cover.
+- Text is UTF-8 or UTF-16. A freeform item (`----`) that is not text, such as a number, is a native field. A native freeform
+  item that is text is refused: set a custom field instead.
+- Pictures are JPEG, PNG, GIF or BMP images, and lose their type and description. The type is inferred from the image when
+  the [MimeType](cref:Meziantou.Framework.MediaTags.MediaPicture.MimeType) is missing, and another type is refused with [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData).
+- The duration of an audio track takes its edit list into account.
 - Writing the tags resizes the `moov` atom, which moves the atoms after it. The absolute file offsets that point at
   them are updated: the chunk offsets of the tracks (`stco`, `co64`), and in fragmented files, the base data offsets of
   the track fragments (`tfhd`) and the fragment positions of the random access index (`tfra`). A file with a segment
@@ -72,12 +97,16 @@ is computed from the audio instead.
   read from the header of the first video track.
 - QuickTime files store the title, the artist, the album, the year, the comment, the genre, the composer, the copyright
   and the description as text records of the `udta` atom (`©nam`, `©ART`…). They are read when the metadata items do
-  not set the field, and writing moves them to the metadata items. A record that holds the text in several languages is
-  kept as it is, and is not read.
+  not set the field, and writing moves them to the metadata items. A record that holds the text in several languages, or
+  in an encoding that is not supported, is kept as it is, and is not read.
 
 ## WAV and AIFF
 
 - Tags are written as an embedded ID3v2 chunk, whose native fields are the ones of [MP3](#mp3).
+- The texts of the `INFO` chunks are in the code page of the `CSET` chunk, or Latin-1 without one. Writing a file that uses
+  an unsupported code page, or that has a tag chunk or text too large to be read (10 MB, or 256 MB for an ID3v2 tag), fails
+  with [UnsupportedFormat](cref:Meziantou.Framework.MediaTags.MediaTagError.UnsupportedFormat). Removing the tags does not.
+- The duration of an AIFF file is computed from its `COMM` chunk.
 - Writing removes the existing `LIST`/`INFO` chunks of a WAV file and the `NAME`, `AUTH`, `ANNO`, `(c)` and `ISRC`
   chunks of an AIFF file: other programs would otherwise read them instead of the tag just written.
 

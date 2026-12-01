@@ -331,4 +331,34 @@ public sealed class AsfTests
         Assert.False(result.IsSuccess);
         Assert.Equal(MediaTagError.CorruptFile, result.Error);
     }
+
+    [Fact]
+    public void WriteTags_FullDate_IsKeptUnlessTheYearChanges()
+    {
+        var file = ReadTestFile("basic.wma");
+        var tags = Read(file);
+        tags.Year = null;
+        tags.CustomFields["WM/Year"] = "2024-07-26";
+        file = Write(file, tags);
+
+        tags = Read(file);
+        Assert.Equal(2024, tags.Year);
+
+        tags.Title = "New title";
+        Assert.True(Write(file, tags).AsSpan().IndexOf(Encoding.Unicode.GetBytes("2024-07-26")) >= 0);
+
+        tags.Year = 2025;
+        var changed = Write(file, tags);
+        Assert.True(changed.AsSpan().IndexOf(Encoding.Unicode.GetBytes("2024-07-26")) < 0);
+        Assert.Equal(2025, Read(changed).Year);
+    }
+
+    [Fact]
+    public void WriteTags_ReplayGainThatDoesNotParse_IsKept()
+    {
+        var file = AddToHeaderExtension(ReadTestFile("basic.wma"), CreateObject(new Guid("44231C94-9498-49D1-A141-1D134E457054"), [1, 0, .. CreateMetadataRecord(0, 0, "REPLAYGAIN_ALBUM_PEAK", "unknown")]));
+        var tags = Read(file);
+        Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_ALBUM_PEAK"]);
+        Assert.Equal("unknown", Read(Write(file, tags)).CustomFields["REPLAYGAIN_ALBUM_PEAK"]);
+    }
 }

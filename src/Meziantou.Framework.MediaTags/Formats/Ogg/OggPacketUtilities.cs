@@ -14,6 +14,9 @@ internal static class OggPacketUtilities
     /// <summary>The number of pages of other logical streams skipped while searching for a header packet.</summary>
     private const int HeaderSearchForeignPageLimit = 1024;
 
+    /// <summary>The maximum number of packets without data read from one file.</summary>
+    private const int MaxEmptyPacketCount = 65536;
+
     /// <summary>The size of the window searched backwards for the last page of the file.</summary>
     private const int LastPageSearchWindow = 128 * 1024;
 
@@ -72,12 +75,12 @@ internal static class OggPacketUtilities
     }
 
     /// <summary>
-    /// Finds the granule position of the last page of the given logical stream, by searching backwards from the
-    /// end of the file rather than reading every page.
+    /// Finds the last page of the file that matches a condition, by searching backwards from the end of the file rather than
+    /// reading every page.
     /// </summary>
-    public static bool TryGetLastGranulePosition(Stream stream, uint serialNumber, out long granulePosition)
+    public static bool TryFindLastPage(Stream stream, Func<OggPage, bool> predicate, [NotNullWhen(true)] out OggPage? lastPage)
     {
-        granulePosition = -1;
+        lastPage = null;
 
         var length = stream.Length;
         var windowStart = Math.Max(0, length - LastPageSearchWindow);
@@ -100,10 +103,10 @@ internal static class OggPacketUtilities
 
             // The audio can contain the capture pattern by chance, so a candidate is only accepted once its
             // checksum confirms it really is a page.
-            if (page is null || !page.VerifyChecksum() || page.SerialNumber != serialNumber || page.GranulePosition < 0)
+            if (page is null || !page.VerifyChecksum() || !predicate(page))
                 continue;
 
-            granulePosition = page.GranulePosition;
+            lastPage = page;
             return true;
         }
 
@@ -179,8 +182,7 @@ internal static class OggPacketUtilities
 
     public static List<OggPacketInfo> ReadPackets(IReadOnlyList<OggPage> pages)
     {
-        var maxPacketCount = GetMaxPacketCount(pages);
-
+        var emptyPacketCount = 0;
         var packets = new List<OggPacketInfo>();
         using var currentPacket = new MemoryStream();
 
@@ -213,8 +215,9 @@ internal static class OggPacketUtilities
                 if (segmentLength < 255)
                 {
                     // A page can declare 255 zero-length segments for 282 bytes of input, so without a bound
-                    // a small file can force an arbitrarily large object graph.
-                    if (packets.Count >= maxPacketCount)
+                    // a small file can force an arbitrarily large object graph. The number of other packets is bounded by
+                    // their content: audio packets can be a few bytes long.
+                    if (currentPacket.Length == 0 && ++emptyPacketCount > MaxEmptyPacketCount)
                         throw new InvalidDataException("The file declares more OGG packets than it has room for.");
 
                     packets.Add(new OggPacketInfo
@@ -239,29 +242,17 @@ internal static class OggPacketUtilities
         return packets;
     }
 
-    private static long GetMaxPacketCount(IReadOnlyList<OggPage> pages)
-    {
-        var totalBytes = 0L;
-        foreach (var page in pages)
-        {
-            totalBytes += OggPage.FixedHeaderSize + page.SegmentTable.Length + page.Data.Length;
-        }
-
-        // Real audio packets are far larger than eight bytes, so this bounds the damage a file made only of
-        // empty segments can do without rejecting anything legitimate.
-        return Math.Max(65536, totalBytes / 8);
-    }
-
     public static List<OggPage> ReplacePacket(
         IReadOnlyList<OggPage> pages,
         ReadOnlySpan<byte> packetPrefix,
-        byte[] replacementPacketData)
+        Func<byte[], byte[]> replace)
     {
         var packets = ReadPackets(pages);
         var packetIndexToReplace = FindPacketIndex(packets, packetPrefix);
         if (packetIndexToReplace < 0)
             throw new InvalidDataException("Target OGG packet not found.");
 
+        var replacementPacketData = replace(packets[packetIndexToReplace].Data);
         var rewriteStartPacketIndex = packetIndexToReplace;
         while (rewriteStartPacketIndex > 0 && !packets[rewriteStartPacketIndex].StartsAtPageStart)
         {

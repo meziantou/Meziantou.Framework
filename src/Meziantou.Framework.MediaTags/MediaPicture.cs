@@ -1,3 +1,5 @@
+using Meziantou.Framework.MediaTags.Formats.Flac;
+
 namespace Meziantou.Framework.MediaTags;
 
 /// <summary>
@@ -17,4 +19,7 @@ public sealed class MediaPicture
     /// <summary>Gets or sets the raw picture data.</summary>
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays")]
     public byte[] Data { get; set; } = [];
+
+    /// <summary>Gets or sets the properties of the image the FLAC picture block stores.</summary>
+    internal FlacPictureProperties? FlacProperties { get; set; }
 }

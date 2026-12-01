@@ -972,7 +972,7 @@ public sealed class Mp3Id3v2Tests
     [InlineData("(")]
     public void WriteTags_GenreStartingWithParenthesis_RoundTrips(string genre)
     {
-        // "(12)" is how ID3v2 references the ID3v1 genre 12, so a genre text that starts with a parenthesis is escaped
+        // "(12)" is a reference to an ID3v1 genre in ID3v2.3, but a text in ID3v2.4, which has no escape
         using var output = new MemoryStream();
         var result = MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.mp3")), writable: false), output, new MediaTagInfo { Genre = genre }, MediaFormat.Mp3);
         Assert.True(result.IsSuccess);
@@ -985,7 +985,7 @@ public sealed class Mp3Id3v2Tests
     public void ReadTags_GenreWithEscapedParenthesis()
     {
         byte[] frame = [Id3v2TextEncoding.Latin1, .. "((12)"u8];
-        using var stream = new MemoryStream(BuildId3v24Tag(("TCON", frame)));
+        using var stream = new MemoryStream(BuildId3Tag(3, 0, ("TCON", 0, frame)));
 
         Assert.Equal("(12)", MediaFile.ReadTags(stream, MediaFormat.Mp3).Value.Genre);
     }
@@ -1004,5 +1004,225 @@ public sealed class Mp3Id3v2Tests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(MediaTagError.InvalidTagData, result.Error);
+    }
+
+    [Theory]
+    [InlineData(4, "17", "Rock", "Rock")]
+    [InlineData(4, "17\0Rock", "Rock", "Rock")]
+    [InlineData(4, "17\0Pop", "Rock", "Rock\0Pop")]
+    [InlineData(4, "Pop\017\0RX\0CR", "Pop", "Pop\0Rock\0Remix\0Cover")]
+    [InlineData(4, "(17)", "(17)", "(17)")]
+    [InlineData(4, "(17)\0((Experimental)", "(17)", "(17)\0((Experimental)")]
+    [InlineData(4, "200", "200", "200")]
+    [InlineData(4, "2024", "2024", "2024")]
+    [InlineData(4, "17 Rock", "17 Rock", "17 Rock")]
+    [InlineData(3, "17", "Rock", "Rock")]
+    [InlineData(3, "(31)(39)", "Trance", "Trance\0Noise")]
+    [InlineData(3, "(17)(RX)", "Rock", "Rock\0Remix")]
+    [InlineData(3, "(4)Eurodisco", "Eurodisco", "Eurodisco")]
+    [InlineData(3, "(4)((I think...)", "(I think...)", "(I think...)")]
+    [InlineData(3, "(200)", "(200)", "(200)")]
+    [InlineData(3, "(17)(200)", "Rock", "Rock\0(200)")]
+    public void ReadAndWriteTags_GenreReferences(byte version, string content, string expectedGenre, string expectedContent)
+    {
+        var tags = ReadMp3(BuildId3Tag(version, 0, ("TCON", 0, TextBody(content))));
+        Assert.Equal(expectedGenre, tags.Genre);
+
+        tags.Title = "Title";
+        var written = WriteMp3(BuildId3Tag(4, 0), tags);
+        Assert.Equal(expectedContent, ReadTextFrame(written, "TCON"));
+        Assert.Equal(expectedGenre, ReadMp3(written).Genre);
+    }
+
+    [Fact]
+    public void ReadTags_Utf16Genres_EachWithAByteOrderMark()
+    {
+        byte[] body = [1, 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("17\0"), 0xFF, 0xFE, .. Encoding.Unicode.GetBytes("Pop")];
+        var tags = ReadMp3(BuildId3Tag(4, 0, ("TCON", 0, body)));
+
+        Assert.Equal("Rock", tags.Genre);
+        Assert.Equal("Rock\0Pop", ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TCON"));
+    }
+
+    [Fact]
+    public void WriteTags_ChangedGenre_ReplacesAllTheGenres()
+    {
+        var tags = ReadMp3(BuildId3Tag(4, 0, ("TCON", 0, TextBody("17\0Pop"))));
+        tags.Genre = "Jazz";
+
+        Assert.Equal("Jazz", ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TCON"));
+    }
+
+    [Theory]
+    [InlineData("17", "Rock")]
+    [InlineData("RX", "Remix")]
+    [InlineData("CR", "Cover")]
+    [InlineData("(Experimental)", "(Experimental)")]
+    public void WriteTags_Genre_IsWrittenAsPlainText(string genre, string expected)
+    {
+        // ID3v2.4 has no escape: a text that looks like a reference is one
+        var written = WriteMp3(BuildId3Tag(4, 0), new MediaTagInfo { Genre = genre });
+        Assert.Equal(genre, ReadTextFrame(written, "TCON"));
+        Assert.Equal(expected, ReadMp3(written).Genre);
+    }
+
+    [Theory]
+    [InlineData("2024-07-26T14:30")]
+    [InlineData("2024-07")]
+    [InlineData("2024-07-26 and more")]
+    [InlineData("2024\u00002025")]
+    public void WriteTags_FullDate_IsKeptUnlessTheYearChanges(string date)
+    {
+        var tags = ReadMp3(BuildId3Tag(4, 0, ("TDRC", 0, TextBody(date))));
+        Assert.Equal(2024, tags.Year);
+
+        tags.Title = "Title";
+        Assert.Equal(date, ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TDRC"));
+
+        tags.Year = 2020;
+        Assert.Equal("2020", ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TDRC"));
+
+        tags.Year = null;
+        Assert.DoesNotContain("TDRC", ReadFrameIds(WriteMp3(BuildId3Tag(4, 0), tags)));
+    }
+
+    [Theory]
+    [InlineData("2607", "1430", "2024-07-26T14:30")]
+    [InlineData("2607", null, "2024-07-26")]
+    [InlineData("2607", "2560", "2024-07-26")]
+    [InlineData("0000", "1430", "2024")]
+    [InlineData(null, "1430", "2024")]
+    public void WriteTags_V23DateFrames_AreMergedIntoTheDate(string? day, string? time, string expected)
+    {
+        var frames = new List<(string, ushort, byte[])>();
+        if (time is not null)
+            frames.Add(("TIME", 0, TextBody(time)));
+
+        if (day is not null)
+            frames.Add(("TDAT", 0, TextBody(day)));
+
+        frames.Add(("TYER", 0, TextBody("2024")));
+        var tags = ReadMp3(BuildId3Tag(3, 0, [.. frames]));
+
+        Assert.Equal(2024, tags.Year);
+        Assert.Equal(expected, ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TDRC"));
+    }
+
+    [Fact]
+    public void WriteTags_V22DateFrames_AreMergedIntoTheDate()
+    {
+        var tags = ReadMp3(BuildId3v22Tag(("TYE", TextBody("2024")), ("TDA", TextBody("2607")), ("TIM", TextBody("1430"))));
+
+        Assert.Equal("2024-07-26T14:30", ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TDRC"));
+    }
+
+    [Theory]
+    [InlineData("2024-07-26T07:00:00Z", "2024-07-26T07:00:00")]
+    [InlineData("2024/07/26", "2024")]
+    public void WriteTags_DateOfAnotherTagType_IsKeptWhenItIsATimestamp(string date, string expected)
+    {
+        var tags = new MediaTagInfo();
+        Assert.True(Meziantou.Framework.MediaTags.Internals.RecordingDate.TryApply(tags, date, Meziantou.Framework.MediaTags.Internals.RecordingDateSource.Mp4));
+
+        Assert.Equal(expected, ReadTextFrame(WriteMp3(BuildId3Tag(4, 0), tags), "TDRC"));
+    }
+
+    private static string ReadTextFrame(byte[] tag, string frameId)
+    {
+        using var stream = new MemoryStream(tag);
+        Assert.True(Id3v2Reader.TryReadFrames(stream, out _, out var frames));
+        return Encoding.UTF8.GetString(frames.Single(frame => frame.Id == frameId).Payload!.Value.Span[1..]);
+    }
+
+    [Theory]
+    [InlineData("COMM")]
+    [InlineData("USLT")]
+    public void WriteTags_Languages_AreKept(string frameId)
+    {
+        var file = BuildId3Tag(4, 0, (frameId, 0, DescribedBody("fra", "Bonjour")), (frameId, 0, DescribedBody("eng", "Hello")), (frameId, 0, DescribedBody("deu", "Hallo")), (frameId, 0, DescribedBody("deu", "Duplicate")));
+        var tags = ReadMp3(file);
+        Assert.Equal("Bonjour", frameId is "COMM" ? tags.Comment : tags.Lyrics);
+
+        tags.Title = "Title";
+        Assert.Equal(["fra Bonjour", "eng Hello", "deu Hallo"], ReadDescribed(WriteMp3(file, tags), frameId));
+
+        // Changing the text does not change its language, and removing it removes its translations
+        SetText("Salut");
+        Assert.Equal(["fra Salut", "eng Hello", "deu Hallo"], ReadDescribed(WriteMp3(file, tags), frameId));
+        SetText(null);
+        Assert.Empty(ReadDescribed(WriteMp3(file, tags), frameId));
+
+        // New tags keep the translations of the file, except the one they replace
+        Assert.Equal(["eng New", "deu Hallo"], ReadDescribed(WriteMp3(file, new MediaTagInfo { Comment = "New", Lyrics = "New" }), frameId));
+
+        void SetText(string? text)
+        {
+            if (frameId is "COMM")
+                tags.Comment = text;
+            else
+                tags.Lyrics = text;
+        }
+    }
+
+    private static byte[] DescribedBody(string language, string text) => [3, .. Encoding.ASCII.GetBytes(language), 0, .. Encoding.UTF8.GetBytes(text)];
+
+    private static List<string> ReadDescribed(byte[] tag, string frameId)
+    {
+        using var stream = new MemoryStream(tag);
+        Assert.True(Id3v2Reader.TryReadFrames(stream, out _, out var frames));
+        return [.. frames.Where(frame => frame.Id == frameId).Select(frame => Encoding.UTF8.GetString(frame.Payload!.Value.Span.Slice(1, 3)) + " " + Encoding.UTF8.GetString(frame.Payload.Value.Span[5..]))];
+    }
+
+    [Fact]
+    public void ReadTags_XingHeaderWithEncoderDelays_ReportsTheGaplessDuration()
+    {
+        Assert.Equal(1d, MediaFile.ReadTags(GetTestFilePath("basic.mp3")).Value.Duration!.Value.TotalSeconds, 0.00001);
+    }
+
+    [Fact]
+    public void ReadTags_XingHeaderWithoutKnownEncoder_IgnoresTheDelays()
+    {
+        var file = File.ReadAllBytes(GetTestFilePath("basic.mp3"));
+        var xing = file.AsSpan().IndexOf("Xing"u8);
+        file.AsSpan(xing + 120, 4).Fill((byte)'?');
+
+        Assert.Equal(40 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+    }
+
+    [Fact]
+    public void ReadTags_VbrWithoutXingHeader_CountsTheFrames()
+    {
+        var file = File.ReadAllBytes(GetTestFilePath("basic.mp3"));
+        "Junk"u8.CopyTo(file.AsSpan(file.AsSpan().IndexOf("Xing"u8)));
+
+        // The frame of the Xing header is now an audio frame
+        Assert.Equal(41 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+    }
+
+    [Fact]
+    public void ReadTags_XingHeaderWithoutFrameCount_CountsTheFrames()
+    {
+        var file = File.ReadAllBytes(GetTestFilePath("basic.mp3"));
+        file.AsSpan(file.AsSpan().IndexOf("Xing"u8) + 4, 4).Clear();
+
+        Assert.Equal(40 * 1152 / 44100d, ReadMp3(file).Duration!.Value.TotalSeconds, 0.00001);
+    }
+
+    [Fact]
+    public void ReadTags_FrameFollowedByOtherData_HasNoDuration()
+    {
+        byte[] file = [.. CreateSyntheticMp3(2, includeId3v2Tag: false), .. new byte[70_000]];
+
+        Assert.Null(ReadMp3(file).Duration);
+    }
+
+    [Fact]
+    public void WriteTags_ReplayGainThatDoesNotParse_IsKept()
+    {
+        var file = BuildId3Tag(4, 0, ("TXXX", 0, [3, .. "REPLAYGAIN_TRACK_GAIN"u8, 0, .. "unknown"u8]));
+        var tags = ReadMp3(file);
+        Assert.Null(tags.ReplayGain);
+        Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+        Assert.Equal("unknown", ReadMp3(WriteMp3(file, tags)).CustomFields["REPLAYGAIN_TRACK_GAIN"]);
     }
 }

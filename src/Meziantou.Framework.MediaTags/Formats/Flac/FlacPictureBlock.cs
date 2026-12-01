@@ -41,7 +41,11 @@ internal static class FlacPictureBlock
         // Width, height, color depth, colors used (4 * 4 bytes)
         if (offset + 16 > data.Length)
             return false;
-        offset += 16; // Skip image dimensions
+        var width = BinaryPrimitives.ReadUInt32BigEndian(data[offset..]);
+        var height = BinaryPrimitives.ReadUInt32BigEndian(data[(offset + 4)..]);
+        var colorDepth = BinaryPrimitives.ReadUInt32BigEndian(data[(offset + 8)..]);
+        var colorCount = BinaryPrimitives.ReadUInt32BigEndian(data[(offset + 12)..]);
+        offset += 16;
 
         // Picture data length + data
         if (offset + 4 > data.Length)
@@ -59,6 +63,7 @@ internal static class FlacPictureBlock
             MimeType = mimeType,
             Description = description,
             Data = pictureData,
+            FlacProperties = new FlacPictureProperties(pictureData, width, height, colorDepth, colorCount),
         });
 
         return true;
@@ -89,7 +94,15 @@ internal static class FlacPictureBlock
         descBytes.CopyTo(result, offset);
         offset += descBytes.Length;
 
-        // Width, height, color depth, colors used (all 0)
+        // Width, height, color depth, colors used. 0 is unknown.
+        if (picture.FlacProperties is { } properties && ReferenceEquals(properties.Image, picture.Data))
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(offset), properties.Width);
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(offset + 4), properties.Height);
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(offset + 8), properties.ColorDepth);
+            BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(offset + 12), properties.ColorCount);
+        }
+
         offset += 16;
 
         // Picture data

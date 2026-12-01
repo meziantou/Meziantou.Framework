@@ -424,4 +424,37 @@ public sealed class ApeTests
         Assert.Equal(MediaFormat.MonkeysAudio, MediaFile.DetectFormat(new MemoryStream(written)));
         Assert.Equal("Title", Read(written).Title);
     }
+
+    [Fact]
+    public void WriteTags_FullDate_IsKeptUnlessTheYearChanges()
+    {
+        var file = (byte[])[.. ReadTestFile("basic.wv"), .. BuildApeTag(("Date", 0, "2024-07-26"u8.ToArray()))];
+        var tags = Read(file, MediaFormat.WavPack);
+        Assert.Equal(2024, tags.Year);
+
+        tags.Title = "New title";
+        Assert.True(Write(file, tags, MediaFormat.WavPack).AsSpan().IndexOf("2024-07-26"u8) >= 0);
+
+        tags.Year = 2025;
+        Assert.True(Write(file, tags, MediaFormat.WavPack).AsSpan().IndexOf("2024-07-26"u8) < 0);
+        Assert.Equal(2025, Read(Write(file, tags, MediaFormat.WavPack), MediaFormat.WavPack).Year);
+    }
+
+    [Fact]
+    public void WriteTags_ReplayGainThatDoesNotParse_IsKept()
+    {
+        byte[] file = [.. ReadTestFile("basic.wv"), .. BuildApeTag(("REPLAYGAIN_TRACK_GAIN", 0, "unknown"u8.ToArray()))];
+        var tags = Read(file, MediaFormat.WavPack);
+        Assert.Equal("unknown", tags.CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+        Assert.Equal("unknown", Read(Write(file, tags, MediaFormat.WavPack), MediaFormat.WavPack).CustomFields["REPLAYGAIN_TRACK_GAIN"]);
+    }
+
+    [Fact]
+    public void WriteTags_Mp3WithApeGenres_InterpretsThemAsId3v2()
+    {
+        byte[] file = [.. ReadTestFile("id3v1_only.mp3")[158..], .. BuildApeTag(("Genre", 0, "17\0Pop"u8.ToArray()))];
+        var tags = Read(file, MediaFormat.Mp3);
+        Assert.Equal("Rock", tags.Genre);
+        Assert.True(Write(file, tags, MediaFormat.Mp3).AsSpan().IndexOf("Rock\0Pop"u8) >= 0);
+    }
 }

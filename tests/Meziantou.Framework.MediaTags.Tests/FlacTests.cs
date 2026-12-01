@@ -546,4 +546,126 @@ public sealed class FlacTests
         Assert.False(result.IsSuccess);
         Assert.Equal(MediaTagError.InvalidTagData, result.Error);
     }
+
+    [Theory]
+    [InlineData("\u00E9")]
+    [InlineData("A\nB")]
+    [InlineData("A\u001F")]
+    [InlineData("A~")]
+    [InlineData("A\u007F")]
+    public void WriteTags_CustomFieldNameWithInvalidCharacter_IsRefused(string name)
+    {
+        foreach (var (fileName, format) in new[] { ("basic.flac", MediaFormat.Flac), ("basic.ogg", MediaFormat.OggVorbis), ("basic.opus", MediaFormat.OggOpus) })
+        {
+            var tags = new MediaTagInfo();
+            tags.CustomFields[name] = "value";
+
+            using var output = new MemoryStream();
+            var result = MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath(fileName)), writable: false), output, tags, format);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(MediaTagError.InvalidTagData, result.Error);
+            Assert.Equal(0, output.Length);
+        }
+    }
+
+    [Fact]
+    public void WriteTags_CustomFieldNameWithLimitCharacters_RoundTrips()
+    {
+        var tags = new MediaTagInfo();
+        tags.CustomFields[" <>}"] = "\u00E9\n";
+
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.flac"))), output, tags, MediaFormat.Flac).IsSuccess);
+
+        output.Position = 0;
+        Assert.Equal("\u00E9\n", MediaFile.ReadTags(output).Value.CustomFields[" <>}"]);
+    }
+
+    [Fact]
+    public void ReadTags_TruncatedMetadata_Fails()
+    {
+        foreach (var fileName in new[] { "basic.flac", "empty.flac" })
+        {
+            var file = File.ReadAllBytes(GetTestFilePath(fileName));
+            var audioStart = FindAudioStart(file, 0);
+            for (var length = 0; length < audioStart; length++)
+            {
+                var result = MediaFile.ReadTags(new MemoryStream(file[..length]), MediaFormat.Flac);
+                Assert.False(result.IsSuccess);
+                Assert.True(result.Error is MediaTagError.UnexpectedEndOfStream or MediaTagError.CorruptFile);
+            }
+
+            Assert.True(MediaFile.ReadTags(new MemoryStream(file[..audioStart]), MediaFormat.Flac).IsSuccess);
+        }
+    }
+
+    [Fact]
+    public void WriteTags_FullDate_IsKeptUnlessTheYearChanges()
+    {
+        byte[] comments = [0, 0, 0, 0, 1, 0, 0, 0, 15, 0, 0, 0, .. "DATE=2024-07-26"u8];
+        byte[] file = [.. "fLaC"u8, 0, 0, 0, 34, .. new byte[34], 0x84, 0, 0, (byte)comments.Length, .. comments];
+        var tags = MediaFile.ReadTags(new MemoryStream(file), MediaFormat.Flac).Value;
+        Assert.Equal(2024, tags.Year);
+
+        tags.Title = "Title";
+        Assert.True(Write().AsSpan().IndexOf("DATE=2024-07-26"u8) >= 0);
+
+        tags.Year = 2025;
+        var changed = Write();
+        Assert.True(changed.AsSpan().IndexOf("DATE=2025"u8) >= 0);
+        Assert.True(changed.AsSpan().IndexOf("07-26"u8) < 0);
+
+        byte[] Write()
+        {
+            using var output = new MemoryStream();
+            Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Flac).IsSuccess);
+            return output.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData("with_art.flac", MediaFormat.Flac)]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    public void WriteTags_PictureProperties_AreKept(string fileName, MediaFormat format)
+    {
+        var tags = MediaFile.ReadTags(GetTestFilePath("with_art.flac")).Value;
+        var file = File.ReadAllBytes(GetTestFilePath(fileName));
+
+        // Written twice, so that the properties are also read from the format
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, format).IsSuccess);
+        var picture = Assert.Single(MediaFile.ReadTags(new MemoryStream(output.ToArray()), format).Value.Pictures);
+        Assert.Equal([8, 8, 24, 0], GetProperties(picture));
+
+        // They describe the image, so they are not written with another one
+        picture.Data = [.. picture.Data];
+        Assert.Equal([0, 0, 0, 0], GetProperties(picture));
+
+        static uint[] GetProperties(MediaPicture picture)
+        {
+            var block = Meziantou.Framework.MediaTags.Formats.Flac.FlacPictureBlock.Build(picture);
+            var offset = block.Length - picture.Data.Length - 20;
+            return [.. Enumerable.Range(0, 4).Select(i => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(block.AsSpan(offset + (i * 4))))];
+        }
+    }
+
+    [Theory]
+    [InlineData("basic.flac", MediaFormat.Flac)]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    [InlineData("basic.opus", MediaFormat.OggOpus)]
+    public void WriteTags_VendorString_IsKept(string fileName, MediaFormat format)
+    {
+        var file = File.ReadAllBytes(GetTestFilePath(fileName));
+        Assert.True(file.AsSpan().IndexOf("Lavf"u8) >= 0);
+
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, new MediaTagInfo { Title = "Title" }, format).IsSuccess);
+        Assert.True(output.ToArray().AsSpan().IndexOf("Lavf"u8) >= 0);
+        Assert.True(output.ToArray().AsSpan().IndexOf("Meziantou"u8) < 0);
+
+        using var removed = new MemoryStream();
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), removed, format).IsSuccess);
+        Assert.True(removed.ToArray().AsSpan().IndexOf("Lavf"u8) >= 0);
+    }
 }

@@ -32,6 +32,13 @@ internal sealed class WavWriter : IMediaTagWriter
             if (!complete)
                 return MediaTagResult.Failure(MediaTagError.CorruptFile, "The WAV chunks do not cover the whole file.");
 
+            if (options.PreserveUnrecognizedFrames && RiffTextEncoding.Get(chunks) is null && chunks.Exists(chunk => chunk.Id is "LIST-INFO"))
+                return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "The INFO texts of the file are in a code page that is not supported, so they cannot be rewritten.");
+
+            // A tag chunk too large to be read is not in the tags, so dropping it would lose its content.
+            if (options.PreserveUnrecognizedFrames && chunks.Exists(IsUnreadTagChunk))
+                return MediaTagResult.Failure(MediaTagError.UnsupportedFormat, "The file has a tag chunk that is too large to be rewritten.");
+
             // Build new ID3v2 tag, carrying over the frames of the existing one that this library does not read
             var existingTag = chunks.Find(chunk => RiffChunk.IsId3Chunk(chunk.Id) && chunk.Data is not null);
             using var existingTagStream = existingTag?.Data is { } existingTagData ? new MemoryStream(existingTagData, writable: false) : null;
@@ -99,6 +106,14 @@ internal sealed class WavWriter : IMediaTagWriter
         {
             return MediaTagResult.Failure(error, ex.Message);
         }
+    }
+
+    private static bool IsUnreadTagChunk(RiffChunk chunk)
+    {
+        if (RiffChunk.IsId3Chunk(chunk.Id))
+            return chunk is { Data: null, Size: > 0 };
+
+        return chunk.Id is "LIST-INFO" && chunk.SubChunks.Exists(child => child is { Data: null, Size: > 0 } && child.SubChunks.Count == 0);
     }
 
     private static void WriteChunkHeader(Stream output, string id, long size)

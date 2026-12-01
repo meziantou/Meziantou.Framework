@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
-using Meziantou.Framework.MediaTags.Formats.Id3v1;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Id3v2;
@@ -40,7 +39,7 @@ internal static class Id3v2Reader
             ApplyFrames(frames, header.MajorVersion, tags);
 
             // The frames reference the rented buffer, so the native fields copy their data before it is returned.
-            tags.NativeFields = [.. tags.NativeFields ?? [], .. Id3v2Writer.SelectNativeFields(frames, header)];
+            tags.NativeFields = Id3v2Writer.FilterTranslations([.. tags.NativeFields ?? [], .. Id3v2Writer.SelectNativeFields(frames, header)], tags);
         }
         finally
         {
@@ -307,8 +306,11 @@ internal static class Id3v2Reader
             if ((frameId == Id3v2FrameId.Comment && i != commentIndex) || (frameId == Id3v2FrameId.Lyrics && i != lyricsIndex))
                 continue;
 
-            ProcessFrame(frameId, payload.Span, tags);
+            ProcessFrame(frameId, payload.Span, majorVersion, tags);
         }
+
+        if (majorVersion is 2 or 3)
+            ApplyDateFrames(frames, majorVersion, tags);
     }
 
     /// <summary>
@@ -403,7 +405,7 @@ internal static class Id3v2Reader
         return true;
     }
 
-    private static void ProcessFrame(string frameId, ReadOnlySpan<byte> data, MediaTagInfo tags)
+    private static void ProcessFrame(string frameId, ReadOnlySpan<byte> data, byte majorVersion, MediaTagInfo tags)
     {
         if (data.IsEmpty)
             return;
@@ -427,16 +429,11 @@ internal static class Id3v2Reader
                 break;
 
             case Id3v2FrameId.Genre:
-                tags.Genre ??= ParseGenre(ReadTextFrame(data));
+                ReadGenreFrame(data, majorVersion, tags);
                 break;
 
             case Id3v2FrameId.Year:
-                if (tags.Year is null)
-                {
-                    var yearStr = ReadTextFrame(data);
-                    if (yearStr.Length >= 4 && int.TryParse(yearStr.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                        tags.Year = year;
-                }
+                _ = RecordingDate.TryApply(tags, ReadTextFrame(data), RecordingDateSource.Id3v2);
                 break;
 
             case Id3v2FrameId.TrackNumber:
@@ -498,12 +495,20 @@ internal static class Id3v2Reader
 
             case Id3v2FrameId.Comment:
                 if (tags.Comment is null && TryReadDescribedText(data, out _, out var comment))
+                {
                     tags.Comment = comment;
+                    tags.Id3v2CommentLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+                }
+
                 break;
 
             case Id3v2FrameId.Lyrics:
                 if (tags.Lyrics is null && TryReadDescribedText(data, out _, out var lyrics))
+                {
                     tags.Lyrics = lyrics;
+                    tags.Id3v2LyricsLanguage = Encoding.Latin1.GetString(data.Slice(1, 3));
+                }
+
                 break;
 
             case Id3v2FrameId.Picture:
@@ -696,27 +701,61 @@ internal static class Id3v2Reader
             tags.Duration = TimeSpan.FromMilliseconds(milliseconds);
     }
 
-    private static string ParseGenre(string genre)
+    private static void ReadGenreFrame(ReadOnlySpan<byte> data, byte majorVersion, MediaTagInfo tags)
     {
-        // ID3v2 genre can be "(12)" for index, "(12)Rock" for index+text, or just text. A text that starts with
-        // a parenthesis has it doubled, as in "((12)".
-        if (genre.StartsWith("((", StringComparison.Ordinal))
-            return genre[1..];
-
-        if (genre.Length >= 3 && genre[0] == '(' && genre.IndexOf(')', StringComparison.Ordinal) is var closeIdx and > 0)
+        var genres = Id3v2Genre.Parse(ReadTextFrame(data), data[0], majorVersion);
+        if (genres.Count == 0)
         {
-            var indexStr = genre.AsSpan(1, closeIdx - 1);
-            if (byte.TryParse(indexStr, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
-            {
-                var remainder = genre[(closeIdx + 1)..];
-                if (!string.IsNullOrEmpty(remainder))
-                    return remainder;
-
-                return Id3v1Genres.GetGenre(index) ?? genre;
-            }
+            tags.Genre ??= "";
+            return;
         }
 
-        return genre;
+        // The genres also complete the same genre read from a tag that stores a single one.
+        tags.Genre ??= genres[0];
+        if (genres.Count > 1 && tags.Genre == genres[0])
+            tags.Id3v2Genres ??= genres;
+    }
+
+    /// <summary>
+    /// Completes the year with the day and the time, which have their own frames before ID3v2.4: TDAT (DDMM) and TIME (HHMM).
+    /// </summary>
+    private static void ApplyDateFrames(List<Id3v2Frame> frames, byte majorVersion, MediaTagInfo tags)
+    {
+        var (yearId, dateId, timeId) = majorVersion == 2
+            ? (Id3v2FrameId.YearV22, Id3v2FrameId.DateV22, Id3v2FrameId.TimeV22)
+            : (Id3v2FrameId.YearV23, Id3v2FrameId.DateV23, Id3v2FrameId.TimeV23);
+
+        if (ReadNumericFrame(frames, yearId) is not { } year || ReadNumericFrame(frames, dateId) is not { } date)
+            return;
+
+        if (!IsInRange(date.AsSpan(0, 2), 1, 31) || !IsInRange(date.AsSpan(2, 2), 1, 12))
+            return;
+
+        var value = $"{year}-{date[2..]}-{date[..2]}";
+        if (ReadNumericFrame(frames, timeId) is { } time && IsInRange(time.AsSpan(0, 2), 0, 23) && IsInRange(time.AsSpan(2, 2), 0, 59))
+            value += $"T{time[..2]}:{time[2..]}";
+
+        _ = RecordingDate.TryApply(tags, value, RecordingDateSource.Id3v2);
+
+        static bool IsInRange(ReadOnlySpan<char> digits, int min, int max)
+        {
+            var value = int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+            return value >= min && value <= max;
+        }
+
+        static string? ReadNumericFrame(List<Id3v2Frame> frames, string frameId)
+        {
+            foreach (var frame in frames)
+            {
+                if (frame.Id != frameId || frame.Payload is not { } payload)
+                    continue;
+
+                var text = ReadTextFrame(payload.Span);
+                return text.Length == 4 && text.All(char.IsAsciiDigit) ? text : null;
+            }
+
+            return null;
+        }
     }
 
     private static string ConvertV22ToV24FrameId(string v22Id) => v22Id switch

@@ -15,6 +15,9 @@ internal sealed class AiffChunk
     /// <summary>The chunks a tag can be read from, and therefore the only ones whose content is buffered.</summary>
     public static readonly string[] TagChunkIds = ["ID3 ", "id3 ", "NAME", "AUTH", "ANNO", "(c) ", "ISRC"];
 
+    /// <summary>The chunk that describes the audio.</summary>
+    public const string CommonChunkId = "COMM";
+
     public string Id { get; set; } = "";
     public int Size { get; set; }
     public long DataPosition { get; set; }
@@ -58,7 +61,7 @@ internal sealed class AiffChunk
                 DataPosition = dataPosition,
             };
 
-            if (IsTagChunk(chunkId) && chunkSize > 0 && chunkSize <= GetBufferLimit(chunkId))
+            if ((IsTagChunk(chunkId) || chunkId is CommonChunkId) && chunkSize > 0 && chunkSize <= GetBufferLimit(chunkId))
             {
                 chunk.Data = new byte[chunkSize];
                 if (stream.ReadAtLeast(chunk.Data, chunkSize, throwOnEndOfStream: false) < chunkSize)

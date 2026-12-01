@@ -12,15 +12,16 @@ internal static class VorbisCommentWriter
     /// </summary>
     /// <remarks>
     /// A comment is "NAME=value", and the name ends at the first '='. A custom field name holding one would read
-    /// back as another field, with the rest of the name in its value.
+    /// back as another field, with the rest of the name in its value. The specification restricts the other characters of a
+    /// name to ASCII 0x20 through 0x7D.
     /// </remarks>
     public static bool TryValidate(MediaTagInfo tags, [NotNullWhen(false)] out string? errorMessage)
     {
         foreach (var key in tags.CustomFields.Keys)
         {
-            if (key.Contains('=', StringComparison.Ordinal))
+            if (key.AsSpan().ContainsAnyExceptInRange(' ', '}') || key.Contains('=', StringComparison.Ordinal))
             {
-                errorMessage = $"The custom field name '{key}' cannot contain '=' in a Vorbis comment.";
+                errorMessage = $"The custom field name '{key}' is not a valid Vorbis comment name: a name has ASCII characters from 0x20 to 0x7D, except '='.";
                 return false;
             }
         }
@@ -29,7 +30,20 @@ internal static class VorbisCommentWriter
         return true;
     }
 
-    public static byte[] Build(MediaTagInfo tags, bool includePictures = true)
+    /// <summary>
+    /// Gets the vendor string of the comments of the file, or <see langword="null"/> when there is none. It identifies the encoder of
+    /// the audio, which a write does not change.
+    /// </summary>
+    public static byte[]? ReadVendor(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 4)
+            return null;
+
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        return length <= (uint)(data.Length - 4) ? data.Slice(4, (int)length).ToArray() : null;
+    }
+
+    public static byte[] Build(MediaTagInfo tags, bool includePictures = true, byte[]? vendor = null)
     {
         var comments = new List<string>();
 
@@ -39,8 +53,7 @@ internal static class VorbisCommentWriter
         AddField(comments, VorbisCommentFieldNames.AlbumArtist, tags.AlbumArtist);
         AddField(comments, VorbisCommentFieldNames.Genre, tags.Genre);
 
-        if (tags.Year is not null)
-            AddField(comments, VorbisCommentFieldNames.Date, tags.Year.Value.ToString("D4", CultureInfo.InvariantCulture));
+        AddField(comments, VorbisCommentFieldNames.Date, RecordingDate.Format(tags, RecordingDateSource.VorbisComment));
 
         if (tags.TrackNumber is not null)
             AddField(comments, VorbisCommentFieldNames.TrackNumber, tags.TrackNumber.Value.ToString(CultureInfo.InvariantCulture));
@@ -80,6 +93,14 @@ internal static class VorbisCommentWriter
             AddField(comments, key, value);
         }
 
+        // The reader keeps the first value of a field, so the repeated ones must come after it. A field the caller changed or
+        // removed replaces all of its values.
+        foreach (var comment in tags.RepeatedVorbisComments ?? [])
+        {
+            if (comment.FieldValue is not null && comment.FieldValue == VorbisCommentFields.GetValue(tags, comment.Field))
+                AddField(comments, comment.Name, comment.Value);
+        }
+
         // Pictures as METADATA_BLOCK_PICTURE (for OGG; FLAC uses native PICTURE blocks)
         if (includePictures)
         {
@@ -90,13 +111,11 @@ internal static class VorbisCommentWriter
             }
         }
 
-        return Serialize(comments);
+        return Serialize(comments, vendor ?? Encoding.UTF8.GetBytes(VendorString));
     }
 
-    private static byte[] Serialize(List<string> comments)
+    private static byte[] Serialize(List<string> comments, byte[] vendorBytes)
     {
-        var vendorBytes = Encoding.UTF8.GetBytes(VendorString);
-
         // Calculate total size
         var size = 4 + vendorBytes.Length + 4;
         foreach (var comment in comments)

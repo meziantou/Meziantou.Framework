@@ -371,4 +371,59 @@ public sealed class WavTests
 
         public override void SetLength(long value) => throw new NotSupportedException();
     }
+
+    [Theory]
+    [InlineData("2024-07-26", "2024", "2024-07-26")]
+    [InlineData("2024", "2024-07-26", "2024-07-26")]
+    [InlineData("2024 July", "2024-07-26", "2024-07-26")]
+    [InlineData("2024 July", "2024", "2024")]
+    [InlineData("2023", "2024-07-26", "2023")]
+    public void WriteTags_FullDate_IsKept(string infoDate, string id3Date, string expected)
+    {
+        var id3Tag = Mp3Id3v2Tests.BuildId3Tag(4, 0, ("TDRC", 0, Mp3Id3v2Tests.TextBody(id3Date)));
+        var file = BuildWav(8, ("LIST", InfoList(("ICRD", infoDate))), ("id3 ", id3Tag));
+        var tags = ReadWav(file);
+
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(new MemoryStream(file), output, tags, MediaFormat.Wav).IsSuccess);
+
+        var written = output.ToArray();
+        var frame = written.AsSpan(written.AsSpan().IndexOf("TDRC"u8));
+        Assert.Equal(expected, Encoding.UTF8.GetString(frame.Slice(11, frame[7] - 1)));
+    }
+
+    [Fact]
+    public void WriteTags_InfoTextTooLargeToBeRead_IsRefused()
+    {
+        var file = BuildWav(8, ("LIST", InfoList(("ICMT", new string('a', (10 * 1024 * 1024) + 2)))));
+        var tags = ReadWav(file);
+        Assert.Null(tags.Comment);
+
+        var result = MediaFile.WriteTags(new MemoryStream(file), new MemoryStream(), tags, MediaFormat.Wav);
+        Assert.Equal(MediaTagError.UnsupportedFormat, result.Error);
+        Assert.True(MediaFile.RemoveTags(new MemoryStream(file), new MemoryStream(), MediaFormat.Wav).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(0, "C3A900", "\u00C3\u00A9")]
+    [InlineData(65001, "C3A900", "\u00E9")]
+    [InlineData(1251, "CFF000", "\u041F\u0440")]
+    [InlineData(1200, "E9000000", "\u00E9")]
+    public void ReadTags_InfoCodePage(ushort codePage, string title, string expected)
+    {
+        byte[] info = [.. "INFO"u8, .. BuildChunk("INAM", Convert.FromHexString(title))];
+
+        // The code page applies wherever its chunk is
+        var file = BuildWav(8, ("LIST", info), ("CSET", [(byte)codePage, (byte)(codePage >> 8), 0, 0, 0, 0, 0, 0]));
+        Assert.Equal(expected, ReadWav(file).Title);
+    }
+
+    [Fact]
+    public void WriteTags_InfoInAnUnknownCodePage_IsRefused()
+    {
+        var file = BuildWav(8, ("CSET", [0xFE, 0xFF, 0, 0, 0, 0, 0, 0]), ("LIST", InfoList(("INAM", "Title"))));
+        var tags = ReadWav(file);
+        Assert.Null(tags.Title);
+        Assert.Equal(MediaTagError.UnsupportedFormat, MediaFile.WriteTags(new MemoryStream(file), new MemoryStream(), tags, MediaFormat.Wav).Error);
+    }
 }

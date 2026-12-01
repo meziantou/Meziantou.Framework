@@ -32,16 +32,16 @@ internal sealed class OggVorbisWriter : IMediaTagWriter
             if (!VorbisComment.VorbisCommentWriter.TryValidate(tags, out var validationError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, validationError);
 
-            // Build new comment data
-            var commentData = VorbisComment.VorbisCommentWriter.Build(tags);
-
             // "\x03vorbis" header + comments + framing bit
-            var newCommentPacket = new byte[VorbisCommentPrefix.Length + commentData.Length + 1];
-            VorbisCommentPrefix.CopyTo(newCommentPacket, 0);
-            commentData.CopyTo(newCommentPacket, VorbisCommentPrefix.Length);
-            newCommentPacket[^1] = VorbisFramingBit;
-
-            var outputPages = OggPacketUtilities.ReplacePacket(pages, VorbisCommentPrefix, newCommentPacket);
+            var outputPages = OggPacketUtilities.ReplacePacket(pages, VorbisCommentPrefix, packet =>
+            {
+                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(VorbisCommentPrefix.Length)));
+                var newCommentPacket = new byte[VorbisCommentPrefix.Length + commentData.Length + 1];
+                VorbisCommentPrefix.CopyTo(newCommentPacket, 0);
+                commentData.CopyTo(newCommentPacket, VorbisCommentPrefix.Length);
+                newCommentPacket[^1] = VorbisFramingBit;
+                return newCommentPacket;
+            });
             for (var i = 0; i < outputPages.Count; i++)
             {
                 outputPages[i].Write(outputStream);

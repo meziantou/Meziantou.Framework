@@ -10,6 +10,8 @@ internal static class Id3v2FrameId
     public const string Genre = "TCON";
     public const string Year = "TDRC";         // ID3v2.4: Recording time
     public const string YearV23 = "TYER";      // ID3v2.3: Year
+    public const string DateV23 = "TDAT";      // ID3v2.3: Day and month
+    public const string TimeV23 = "TIME";      // ID3v2.3: Hour and minute
     public const string TrackNumber = "TRCK";
     public const string DiscNumber = "TPOS";
     public const string Composer = "TCOM";
@@ -33,6 +35,8 @@ internal static class Id3v2FrameId
     public const string AlbumArtistV22 = "TP2";
     public const string GenreV22 = "TCO";
     public const string YearV22 = "TYE";
+    public const string DateV22 = "TDA";
+    public const string TimeV22 = "TIM";
     public const string TrackNumberV22 = "TRK";
     public const string DiscNumberV22 = "TPA";
     public const string ComposerV22 = "TCM";

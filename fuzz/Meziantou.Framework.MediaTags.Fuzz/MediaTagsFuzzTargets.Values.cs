@@ -16,9 +16,9 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// null characters, and an empty value is not written (an empty text is the same as a missing one).</item>
 /// <item>ID3v2 stores the track and disc numbers as "number/total", where "0/total" is a total without a number. MP4 stores
 /// them, the BPM included, as 16-bit values where 0 is a missing value; a larger value is refused.</item>
-/// <item>ReplayGain gains are stored with 2 decimals and peaks with 6.</item>
-/// <item>A picture MIME type is ASCII. MP4 stores neither the picture type nor the description, and only knows the PNG, GIF,
-/// BMP and JPEG types. ID3v2 drops a picture without data. APE stores no MIME type: it is read from the image. APE stores one
+/// <item>ReplayGain values are stored with the decimals needed to read back the same value.</item>
+/// <item>A picture MIME type is ASCII. MP4 stores neither the picture type nor the description, and only stores the PNG, GIF,
+/// BMP and JPEG types: it refuses the others, and infers a missing type from the image. ID3v2 drops a picture without data. APE stores no MIME type: it is read from the image. APE stores one
 /// picture per type, and a type it has no key for as "Other"; JPEG is assumed for an image of another format. ASF stores the
 /// MIME type and the description as UTF-16.</item>
 /// <item>APE stores text as UTF-8 and ASF as UTF-16: both lose the trailing null characters of a value. ASF stores the track
@@ -30,7 +30,9 @@ namespace Meziantou.Framework.MediaTags.Fuzz;
 /// when the namespace looks like a reverse domain name. MP4 drops a field with an empty name or value. A custom field named
 /// like a field the reader knows is read as that field, which is checked by the fixed point only.</item>
 /// <item>ID3v2 refuses a null character in a custom field name or in a picture MIME type or description, and Vorbis comments
-/// refuse a '=' in a field name: they would end the name early.</item>
+/// refuse a '=' in a field name: they would end the name early. The other characters of a Vorbis comment name are ASCII 0x20 to
+/// 0x7D.</item>
+/// <item>A null character separates the genres of an ID3v2 tag, and the first genre reads back.</item>
 /// </list>
 /// </remarks>
 public static partial class MediaTagsFuzzTargets
@@ -154,6 +156,14 @@ public static partial class MediaTagsFuzzTargets
             // The duration and the video size come from the stream: no value of the input sets them
             expected.Format = format;
             WithStreamProperties(expected, readBackTags);
+
+            // A genre that looks like a reference to an ID3v1 genre is one: ID3v2.4 has no escape
+            if (GetFamily(format) is TagFamily.Id3v2 && (expected.Genre is "RX" or "CR" || byte.TryParse(expected.Genre, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+            {
+                FuzzAssert.False(string.IsNullOrEmpty(readBackTags.Genre), $"{fileName}: the genre is not read back");
+                expected.Genre = readBackTags.Genre;
+            }
+
             FuzzAssert.Equal(Describe(expected), Describe(readBackTags), $"{fileName}: the written values do not read back");
         }
 
@@ -379,7 +389,7 @@ public static partial class MediaTagsFuzzTargets
                 return null;
 
             case TagFamily.VorbisComment:
-                return tags.CustomFields.Keys.Any(key => key.Contains('=', StringComparison.Ordinal)) ? "a '=' in a custom field name" : null;
+                return tags.CustomFields.Keys.All(IsValidVorbisName) ? null : "a custom field name that is not a valid Vorbis comment name";
 
             case TagFamily.Ape:
                 if (tags.Pictures.Any(picture => picture.Description?.Contains('\0', StringComparison.Ordinal) is true))
@@ -397,7 +407,9 @@ public static partial class MediaTagsFuzzTargets
                 return tags.CustomFields.Keys.Any(key => key.Length > 32766) ? "a custom field name longer than 32766 characters" : null;
 
             default:
-                return new[] { tags.TrackNumber, tags.TrackTotal, tags.DiscNumber, tags.DiscTotal, tags.Bpm }.Any(value => value > ushort.MaxValue) ? "a number larger than 65535" : null;
+                return new[] { tags.TrackNumber, tags.TrackTotal, tags.DiscNumber, tags.DiscTotal, tags.Bpm }.Any(value => value > ushort.MaxValue) ? "a number larger than 65535"
+                    : tags.Pictures.Any(picture => GetMp4MimeType(picture) is null) ? "a picture of a type MP4 does not store"
+                    : null;
         }
     }
 
@@ -411,7 +423,7 @@ public static partial class MediaTagsFuzzTargets
             Artist = NormalizeText(family, tags.Artist),
             Album = NormalizeText(family, tags.Album),
             AlbumArtist = NormalizeText(family, tags.AlbumArtist),
-            Genre = NormalizeText(family, tags.Genre),
+            Genre = NormalizeText(family, family is TagFamily.Id3v2 ? tags.Genre?.Split('\0', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() : tags.Genre),
             Year = tags.Year,
             Comment = NormalizeText(family, tags.Comment),
             Lyrics = NormalizeText(family, tags.Lyrics),
@@ -434,10 +446,10 @@ public static partial class MediaTagsFuzzTargets
         {
             result.ReplayGain = new ReplayGainInfo
             {
-                TrackGain = Round(replayGain.TrackGain, "F2"),
-                TrackPeak = Round(replayGain.TrackPeak, "F6"),
-                AlbumGain = Round(replayGain.AlbumGain, "F2"),
-                AlbumPeak = Round(replayGain.AlbumPeak, "F6"),
+                TrackGain = replayGain.TrackGain,
+                TrackPeak = replayGain.TrackPeak,
+                AlbumGain = replayGain.AlbumGain,
+                AlbumPeak = replayGain.AlbumPeak,
             };
         }
 
@@ -463,7 +475,7 @@ public static partial class MediaTagsFuzzTargets
                     break;
 
                 default:
-                    result.Pictures.Add(new MediaPicture { PictureType = MediaPictureType.FrontCover, MimeType = GetMp4MimeType(picture.MimeType), Data = picture.Data });
+                    result.Pictures.Add(new MediaPicture { PictureType = MediaPictureType.FrontCover, MimeType = GetMp4MimeType(picture), Data = picture.Data });
                     break;
             }
         }
@@ -477,19 +489,28 @@ public static partial class MediaTagsFuzzTargets
         }
 
         return result;
+    }
 
-        static double? Round(double? value, string format) => value is { } number ? double.Parse(number.ToString(format, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) : null;
-
-        static string GetMp4MimeType(string? mimeType)
+    /// <summary>Gets the MIME type an MP4 picture reads back with, or <see langword="null"/> when it is refused.</summary>
+    private static string? GetMp4MimeType(MediaPicture picture)
+    {
+        if (string.IsNullOrEmpty(picture.MimeType))
         {
-            foreach (var known in (string[])["image/png", "image/gif", "image/bmp"])
+            var detected = DetectImageMimeType(picture.Data);
+            return detected switch
             {
-                if (string.Equals(mimeType, known, StringComparison.OrdinalIgnoreCase))
-                    return known;
-            }
-
-            return "image/jpeg";
+                "image/webp" => null,
+                "image/jpeg" when picture.Data is not [0xFF, 0xD8, 0xFF, ..] => null,
+                _ => detected,
+            };
         }
+
+        return picture.MimeType.ToLowerInvariant() switch
+        {
+            "image/jpg" => "image/jpeg",
+            "image/png" or "image/gif" or "image/bmp" or "image/jpeg" => picture.MimeType.ToLowerInvariant(),
+            _ => null,
+        };
     }
 
     private static string? NormalizeText(TagFamily family, string? value) => value is null ? null : family switch
@@ -624,6 +645,17 @@ public static partial class MediaTagsFuzzTargets
             .Custom("EMPTY", "")
             .LongCustom("LONG", "0123456789abcdef", 80);
 
+        // The names of the edge values are not valid in every format
+        var edgeTexts = new ValueWriter()
+            .Text(0, "Title\0with\0nulls\0\0")
+            .Text(1, "A=B/C:D\nE\r\nF")
+            .Text(2, "\uD800lone\uDFFFsurrogates\uDBFF")
+            .Text(4, "17")
+            .Text(5, "Comment\0")
+            .ReplayGain(0x0F, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300)
+            .Custom(" }", "name limits");
+        var genres = new ValueWriter().Text(4, "\0(12)\0Rock");
+
         var limits = new ValueWriter()
             .Number(15, 0xFA)
             .Number(16, 0xFF)
@@ -676,6 +708,8 @@ public static partial class MediaTagsFuzzTargets
             yield return new FuzzSeed($"{name}-full", (byte[])[format, 0, .. full.ToArray()]);
             yield return new FuzzSeed($"{name}-edge-values", (byte[])[format, 0, .. edgeValues.ToArray()]);
             yield return new FuzzSeed($"{name}-edge-values-without-id3v1-or-padding", (byte[])[format, 0x03, .. edgeValues.ToArray()]);
+            yield return new FuzzSeed($"{name}-edge-texts", (byte[])[format, 0, .. edgeTexts.ToArray()]);
+            yield return new FuzzSeed($"{name}-genres", (byte[])[format, 0, .. genres.ToArray()]);
             yield return new FuzzSeed($"{name}-limits", (byte[])[format, 0, .. limits.ToArray()]);
             yield return new FuzzSeed($"{name}-out-of-range-numbers", (byte[])[format, 0, .. outOfRange.ToArray()]);
             yield return new FuzzSeed($"{name}-custom-field-name-with-equals", (byte[])[format, 0, .. nameWithEquals.ToArray()]);

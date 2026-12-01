@@ -22,14 +22,15 @@ internal sealed class OggOpusWriter : IMediaTagWriter
             if (!VorbisComment.VorbisCommentWriter.TryValidate(tags, out var validationError))
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, validationError);
 
-            // Build new comment data. An OpusTags packet has no framing bit, unlike a Vorbis comment header.
-            var commentData = VorbisComment.VorbisCommentWriter.Build(tags);
-
-            var newCommentPacket = new byte[OpusTagsPrefix.Length + commentData.Length];
-            OpusTagsPrefix.CopyTo(newCommentPacket, 0);
-            commentData.CopyTo(newCommentPacket, OpusTagsPrefix.Length);
-
-            var outputPages = OggPacketUtilities.ReplacePacket(pages, OpusTagsPrefix, newCommentPacket);
+            // An OpusTags packet has no framing bit, unlike a Vorbis comment header.
+            var outputPages = OggPacketUtilities.ReplacePacket(pages, OpusTagsPrefix, packet =>
+            {
+                var commentData = VorbisComment.VorbisCommentWriter.Build(tags, vendor: VorbisComment.VorbisCommentWriter.ReadVendor(packet.AsSpan(OpusTagsPrefix.Length)));
+                var newCommentPacket = new byte[OpusTagsPrefix.Length + commentData.Length];
+                OpusTagsPrefix.CopyTo(newCommentPacket, 0);
+                commentData.CopyTo(newCommentPacket, OpusTagsPrefix.Length);
+                return newCommentPacket;
+            });
             for (var i = 0; i < outputPages.Count; i++)
             {
                 outputPages[i].Write(outputStream);

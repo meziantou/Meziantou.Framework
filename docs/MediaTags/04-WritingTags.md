@@ -70,6 +70,19 @@ if (!writeResult.IsSuccess)
   read. A duration read from a tag, or one you set, is written by the formats that store it.
 - [VideoWidth](cref:Meziantou.Framework.MediaTags.MediaTagInfo.VideoWidth) and [VideoHeight](cref:Meziantou.Framework.MediaTags.MediaTagInfo.VideoHeight) are never written: they describe the video stream.
 
+Some values are richer than their property. Writing back the tags that were read keeps them, as long as the property
+that represents them is unchanged; changing the property, or setting it to `null`, replaces all of the value:
+
+- The full date [Year](cref:Meziantou.Framework.MediaTags.MediaTagInfo.Year) is read from, such as `2024-07-26T14:30`. A date written to another type of tag is kept when it is
+  an ISO 8601 date, and reduced to the year otherwise.
+- The repeated Vorbis comments, such as the second `ARTIST` of a FLAC or OGG file, written to these formats.
+- The other genres of an ID3v2 tag, written to an ID3v2 tag.
+- The other values, the locale and the data type of an MP4 item, and the items that repeat it, written to an MP4 file.
+- The dimensions and the color depth of a picture read from a FLAC, OGG or Opus file, written to these formats, until its
+  [Data](cref:Meziantou.Framework.MediaTags.MediaPicture.Data) is replaced.
+
+These values belong to the object that was read: copying its properties to a new `MediaTagInfo` does not copy them.
+
 ## Write the native fields
 
 [NativeFields](cref:Meziantou.Framework.MediaTags.MediaTagInfo.NativeFields) decides what happens to the frames, items and attributes no other property represents:
@@ -163,4 +176,4 @@ MediaFile.WriteTags("song.mp3", tags, options);
 
 [WriteTags](cref:Meziantou.Framework.MediaTags.MediaFile.WriteTags) returns the same errors as [ReadTags](cref:Meziantou.Framework.MediaTags.MediaFile.ReadTags); see [Errors](03-ReadingTags.md#errors). [InvalidTagData](cref:Meziantou.Framework.MediaTags.MediaTagError.InvalidTagData) means the
 tags cannot be stored in the format of the file, such as a track number above 65535 in an MP4 file, a Vorbis custom
-field whose name contains `=`, or a native field a property represents.
+field whose name contains `=` or a character that is not allowed in a comment name, or a native field a property represents.

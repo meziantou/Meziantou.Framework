@@ -33,11 +33,11 @@ internal sealed class FlacWriter : IMediaTagWriter
             outputStream.Write(magic);
 
             var preservedBlocks = new List<FlacMetadataBlock>();
-            if (!TryReadMetadataBlocks(inputStream, preservedBlocks, out var audioDataStart, out var readError))
+            if (!TryReadMetadataBlocks(inputStream, preservedBlocks, out var audioDataStart, out var vendor, out var readError))
                 return readError;
 
             // Build new Vorbis Comment block (pictures are handled as FLAC PICTURE blocks, not in comments)
-            var vorbisCommentData = VorbisComment.VorbisCommentWriter.Build(tags, includePictures: false);
+            var vorbisCommentData = VorbisComment.VorbisCommentWriter.Build(tags, includePictures: false, vendor);
             if (vorbisCommentData.Length > FlacMetadataBlock.MaxSize)
                 return MediaTagResult.Failure(MediaTagError.InvalidTagData, $"The tags are too large for a FLAC metadata block ({vorbisCommentData.Length} bytes, the maximum is {FlacMetadataBlock.MaxSize}).");
 
@@ -95,9 +95,10 @@ internal sealed class FlacWriter : IMediaTagWriter
     /// Every block must be accounted for. Stopping early and copying from wherever the parse gave up would
     /// write the unparsed bytes into the audio region of a file that then replaces the caller's.
     /// </remarks>
-    private static bool TryReadMetadataBlocks(Stream inputStream, List<FlacMetadataBlock> preservedBlocks, out long audioDataStart, out MediaTagResult error)
+    private static bool TryReadMetadataBlocks(Stream inputStream, List<FlacMetadataBlock> preservedBlocks, out long audioDataStart, out byte[]? vendor, out MediaTagResult error)
     {
         audioDataStart = 0;
+        vendor = null;
         error = default;
 
         Span<byte> blockHeader = stackalloc byte[4];
@@ -136,6 +137,9 @@ internal sealed class FlacWriter : IMediaTagWriter
                     Size = blockSize,
                 });
             }
+
+            if (blockType == FlacMetadataBlock.VorbisCommentType && vendor is null && StreamHelpers.TryReadExact(inputStream, blockSize, FlacMetadataBlock.MaxSize, out var comments))
+                vendor = VorbisComment.VorbisCommentWriter.ReadVendor(comments);
 
             inputStream.Position = blockPosition + blockSize;
 

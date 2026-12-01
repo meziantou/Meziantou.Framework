@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Meziantou.Framework.MediaTags.Formats.VorbisComment;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Mp4;
@@ -24,7 +25,7 @@ internal sealed class Mp4Reader : IMediaTagReader
             {
                 if (ItunesAtomNames.IsRegenerated(item.Type))
                 {
-                    ProcessIlstItem(item, tags);
+                    ReadRegeneratedItem(stream, item, tags);
                 }
                 else if (Mp4Writer.IsValidNativeItemType(item.Type) && TryReadNativeField(stream, item) is { } nativeField)
                 {
@@ -41,6 +42,11 @@ internal sealed class Mp4Reader : IMediaTagReader
                     tags.Genre = Id3v1.Id3v1Genres.GetGenre((byte)(genreIndex - 1));
             }
 
+            foreach (var retainedItem in tags.Mp4RetainedItems ?? [])
+            {
+                retainedItem.Value = retainedItem.Slot.GetValue(tags);
+            }
+
             // QuickTime files store some of the fields as text records of udta. The metadata list takes precedence.
             if (Mp4Atom.FindPath(atoms, "moov", "udta") is { } userData)
                 QuickTimeUserData.Apply(userData, tags);
@@ -51,6 +57,98 @@ internal sealed class Mp4Reader : IMediaTagReader
         {
             return MediaTagResult<MediaTagInfo>.Failure(error, ex.Message);
         }
+    }
+
+    /// <summary>Reads an item the writer regenerates, and keeps what the regenerated item would lose.</summary>
+    private static void ReadRegeneratedItem(Stream stream, Mp4Atom item, MediaTagInfo tags)
+    {
+        if (item.Type is ItunesAtomNames.CoverArt or ItunesAtomNames.GenreId)
+        {
+            ProcessIlstItem(item, tags);
+            return;
+        }
+
+        var slot = new Mp4Slot(item.Type, IsCustom: false);
+        if (item.Type == ItunesAtomNames.Freeform)
+        {
+            if (TryReadNativeField(stream, item) is { } nativeField && Mp4Freeform.IsNative(nativeField.Data))
+            {
+                tags.NativeFields!.Add(nativeField);
+                return;
+            }
+
+            if (!TryGetFreeformSlot(item, out slot, out var mean, out var name))
+                return;
+
+            if (slot.IsCustom && !tags.CustomFields.ContainsKey(slot.Name) && Mp4Writer.SplitCustomFieldName(slot.Name) != (mean, name))
+            {
+                tags.Mp4FreeformNames ??= new(StringComparer.OrdinalIgnoreCase);
+                tags.Mp4FreeformNames[slot.Name] = (mean, name);
+            }
+        }
+
+        // The first value of a field wins. The next items are kept aside for the writer.
+        if (!string.IsNullOrEmpty(slot.GetValue(tags)))
+        {
+            if (BuildItem(item) is { } otherItem)
+                GetRetainedItem(slot, tags).OtherItems.Add(otherItem);
+
+            return;
+        }
+
+        // A total read from another item is not in this one.
+        var isCompletedByAnotherItem = (item.Type == ItunesAtomNames.TrackNumber && tags.TrackTotal is not null) || (item.Type == ItunesAtomNames.DiscNumber && tags.DiscTotal is not null);
+
+        if (item.Type == ItunesAtomNames.Freeform)
+            ApplyFreeformValue(slot, ReadFreeformDataValue(item.FindChild("data")!.Data!), tags);
+        else
+            ProcessIlstItem(item, tags);
+
+        if (!string.IsNullOrEmpty(slot.GetValue(tags)) && !isCompletedByAnotherItem && !IsRegeneratedExactly(item) && BuildItem(item) is { } exactItem)
+            GetRetainedItem(slot, tags).Item = exactItem;
+    }
+
+    private static Mp4RetainedItem GetRetainedItem(Mp4Slot slot, MediaTagInfo tags)
+    {
+        tags.Mp4RetainedItems ??= [];
+        var result = tags.Mp4RetainedItems.Find(item => item.Slot.IsSameField(slot));
+        if (result is null)
+        {
+            result = new Mp4RetainedItem { Slot = slot };
+            tags.Mp4RetainedItems.Add(result);
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets whether the writer regenerates the same item from its value: it has a single value, without a locale, and a text is UTF-8.</summary>
+    private static bool IsRegeneratedExactly(Mp4Atom item)
+    {
+        if (item.Children.Count(child => child.Type == "data") != 1 || item.FindChild("data")?.Data is not { Length: >= 8 } data)
+            return false;
+
+        if (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4)) != 0)
+            return false;
+
+        var isNumber = item.Type is ItunesAtomNames.TrackNumber or ItunesAtomNames.DiscNumber or ItunesAtomNames.Bpm or ItunesAtomNames.Compilation
+            or ItunesAtomNames.MediaKind or ItunesAtomNames.TvSeason or ItunesAtomNames.TvEpisode;
+        return isNumber || BinaryPrimitives.ReadUInt32BigEndian(data) == 1;
+    }
+
+    /// <summary>Gets the bytes of an item, or <see langword="null"/> when it holds something else than values and their name.</summary>
+    private static byte[]? BuildItem(Mp4Atom item)
+    {
+        using var content = new MemoryStream();
+        foreach (var child in item.Children)
+        {
+            var dataSize = child.Size - child.HeaderSize;
+            if (child.Type is not ("data" or "mean" or "name") || (child.Data is null && dataSize > 0))
+                return null;
+
+            content.Write(Mp4Writer.BuildAtom(child.Type, child.Data ?? []));
+        }
+
+        return Mp4Writer.BuildAtom(item.Type, content.ToArray());
     }
 
     /// <summary>Reads an item the writer does not regenerate, which it keeps as is.</summary>
@@ -108,66 +206,129 @@ internal sealed class Mp4Reader : IMediaTagReader
             if (atom.Type != "trak")
                 continue;
 
-            var trackDuration = TryReadAudioTrackDuration(atom);
+            var trackDuration = TryReadAudioTrackDuration(atom, moovAtom);
             if (trackDuration is not null)
                 return trackDuration;
         }
 
-        return TryReadDurationFromFullBox(moovAtom.FindChild("mvhd")?.Data);
+        return ReadTime(moovAtom.FindChild("mvhd")?.Data) is { TimeScale: > 0 } movie ? ReadMovieDuration(moovAtom, movie.TimeScale, movie.Duration) : null;
     }
 
-    private static TimeSpan? TryReadAudioTrackDuration(Mp4Atom trackAtom)
+    private static TimeSpan? TryReadAudioTrackDuration(Mp4Atom trackAtom, Mp4Atom moovAtom)
     {
         var mediaAtom = trackAtom.FindChild("mdia");
-        if (mediaAtom is null)
+        if (mediaAtom is null || !HasHandler(mediaAtom.FindChild("hdlr")?.Data, "soun"u8))
             return null;
 
-        if (!HasHandler(mediaAtom.FindChild("hdlr")?.Data, "soun"u8))
+        var movie = ReadTime(moovAtom.FindChild("mvhd")?.Data);
+        if (ReadTime(mediaAtom.FindChild("mdhd")?.Data) is not { TimeScale: > 0 } media)
             return null;
 
-        return TryReadDurationFromFullBox(mediaAtom.FindChild("mdhd")?.Data);
-    }
-
-    private static TimeSpan? TryReadDurationFromFullBox(byte[]? data)
-    {
-        if (data is null || data.Length < 20)
-            return null;
-
-        var version = data[0];
-        return version switch
+        // The edit list maps the media, which can include encoder priming, to the presentation.
+        if (movie is { TimeScale: > 0 } && TryReadEditList(trackAtom, out var editDuration, out var mediaTime))
         {
-            0 => TryReadVersion0Duration(data),
-            1 => TryReadVersion1Duration(data),
-            _ => null,
-        };
+            if (editDuration > 0)
+                return DurationHelpers.FromSeconds(editDuration / movie.Value.TimeScale);
+
+            // An edit without a duration runs to the end of the media, whose duration is not known in a fragmented file.
+            if (media.Duration > mediaTime)
+                return DurationHelpers.FromSeconds((media.Duration - mediaTime) / (double)media.TimeScale);
+        }
+
+        return media.Duration > 0 ? DurationHelpers.FromSeconds(media.Duration / (double)media.TimeScale) : null;
     }
 
-    private static TimeSpan? TryReadVersion0Duration(ReadOnlySpan<byte> data)
+    /// <summary>Gets the duration of the movie, which a fragmented file stores in its fragments header.</summary>
+    private static TimeSpan? ReadMovieDuration(Mp4Atom moovAtom, uint timeScale, ulong duration)
     {
-        if (data.Length < 20)
-            return null;
+        if (duration == 0 && FindFullBox(moovAtom.FindChild("mvex")?.Data, "mehd"u8) is { Length: >= 8 } header)
+        {
+            duration = header[0] switch
+            {
+                0 => BinaryPrimitives.ReadUInt32BigEndian(header[4..]),
+                1 when header.Length >= 12 => BinaryPrimitives.ReadUInt64BigEndian(header[4..]),
+                _ => 0,
+            };
+        }
 
-        var timeScale = BinaryPrimitives.ReadUInt32BigEndian(data[12..]);
-        var duration = BinaryPrimitives.ReadUInt32BigEndian(data[16..]);
-
-        if (timeScale == 0 || duration == 0 || duration == uint.MaxValue)
-            return null;
-
-        return DurationHelpers.FromSeconds(duration / (double)timeScale);
+        return duration > 0 ? DurationHelpers.FromSeconds(duration / (double)timeScale) : null;
     }
 
-    private static TimeSpan? TryReadVersion1Duration(ReadOnlySpan<byte> data)
+    /// <summary>Reads the edit list of a track: its duration in the time scale of the movie, and where its first edit starts in the media.</summary>
+    /// <returns><see langword="false"/> when the track has no edit that presents its media.</returns>
+    private static bool TryReadEditList(Mp4Atom trackAtom, out double duration, out ulong mediaTime)
     {
-        if (data.Length < 32)
-            return null;
+        duration = 0;
+        mediaTime = 0;
+        var list = FindFullBox(trackAtom.FindChild("edts")?.Data, "elst"u8);
+        if (list.Length < 8 || list[0] > 1)
+            return false;
 
-        var timeScale = BinaryPrimitives.ReadUInt32BigEndian(data[20..]);
-        var duration = BinaryPrimitives.ReadUInt64BigEndian(data[24..]);
+        var entrySize = list[0] == 1 ? 20 : 12;
+        var count = BinaryPrimitives.ReadUInt32BigEndian(list[4..]);
+        if (count > (uint)((list.Length - 8) / entrySize))
+            return false;
 
-        if (timeScale == 0 || duration == 0 || duration == ulong.MaxValue)
-            return null;
+        var hasMedia = false;
+        var isOpenEnded = false;
+        for (var i = 0; i < (int)count; i++)
+        {
+            var entry = list.Slice(8 + (i * entrySize), entrySize);
+            var segmentDuration = entrySize == 20 ? BinaryPrimitives.ReadUInt64BigEndian(entry) : BinaryPrimitives.ReadUInt32BigEndian(entry);
+            var start = entrySize == 20 ? BinaryPrimitives.ReadInt64BigEndian(entry[8..]) : BinaryPrimitives.ReadInt32BigEndian(entry[4..]);
+            duration += segmentDuration;
 
-        return DurationHelpers.FromSeconds(duration / (double)timeScale);
+            // -1 is an empty edit, which delays the media.
+            if (start < 0)
+                continue;
+
+            if (!hasMedia)
+                mediaTime = (ulong)start;
+
+            hasMedia = true;
+            isOpenEnded |= segmentDuration == 0;
+        }
+
+        if (isOpenEnded)
+            duration = 0;
+
+        return hasMedia;
+    }
+
+    /// <summary>Finds a box in the content of another one.</summary>
+    private static ReadOnlySpan<byte> FindFullBox(ReadOnlySpan<byte> data, ReadOnlySpan<byte> type)
+    {
+        while (data.Length >= 8)
+        {
+            var size = BinaryPrimitives.ReadUInt32BigEndian(data);
+            if (size < 8 || size > (uint)data.Length)
+                break;
+
+            if (data[4..8].SequenceEqual(type))
+                return data[8..(int)size];
+
+            data = data[(int)size..];
+        }
+
+        return default;
+    }
+
+    /// <summary>Reads the time scale and the duration of a movie or media header. The duration is 0 when it is unknown.</summary>
+    private static (uint TimeScale, ulong Duration)? ReadTime(ReadOnlySpan<byte> data)
+    {
+        if (data.Length >= 20 && data[0] == 0)
+        {
+            var duration = BinaryPrimitives.ReadUInt32BigEndian(data[16..]);
+            return (BinaryPrimitives.ReadUInt32BigEndian(data[12..]), duration == uint.MaxValue ? 0 : duration);
+        }
+
+        if (data.Length >= 32 && data[0] == 1)
+        {
+            var duration = BinaryPrimitives.ReadUInt64BigEndian(data[24..]);
+            return (BinaryPrimitives.ReadUInt32BigEndian(data[20..]), duration == ulong.MaxValue ? 0 : duration);
+        }
+
+        return null;
     }
 
     private static void ProcessIlstItem(Mp4Atom item, MediaTagInfo tags)
@@ -195,27 +356,22 @@ internal sealed class Mp4Reader : IMediaTagReader
         switch (item.Type)
         {
             case ItunesAtomNames.Title:
-                tags.Title ??= ReadUtf8Value(valueData);
+                tags.Title ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Artist:
-                tags.Artist ??= ReadUtf8Value(valueData);
+                tags.Artist ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Album:
-                tags.Album ??= ReadUtf8Value(valueData);
+                tags.Album ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.AlbumArtist:
-                tags.AlbumArtist ??= ReadUtf8Value(valueData);
+                tags.AlbumArtist ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Genre:
-                tags.Genre ??= ReadUtf8Value(valueData);
+                tags.Genre ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Year:
-                if (tags.Year is null)
-                {
-                    var yearStr = ReadUtf8Value(valueData);
-                    if (yearStr.Length >= 4 && int.TryParse(yearStr.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year))
-                        tags.Year = year;
-                }
+                _ = RecordingDate.TryApply(tags, ReadTextValue(dataAtom.Data) ?? "", RecordingDateSource.Mp4);
                 break;
             case ItunesAtomNames.TrackNumber:
                 // trkn: 8 bytes: 2 padding + 2 track number + 2 track total + 2 padding
@@ -238,19 +394,19 @@ internal sealed class Mp4Reader : IMediaTagReader
                 }
                 break;
             case ItunesAtomNames.Composer:
-                tags.Composer ??= ReadUtf8Value(valueData);
+                tags.Composer ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Conductor:
-                tags.Conductor ??= ReadUtf8Value(valueData);
+                tags.Conductor ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Comment:
-                tags.Comment ??= ReadUtf8Value(valueData);
+                tags.Comment ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Lyrics:
-                tags.Lyrics ??= ReadUtf8Value(valueData);
+                tags.Lyrics ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Copyright:
-                tags.Copyright ??= ReadUtf8Value(valueData);
+                tags.Copyright ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.Bpm:
                 // tmpo: 2 bytes big-endian uint16
@@ -267,19 +423,19 @@ internal sealed class Mp4Reader : IMediaTagReader
                     tags.MediaKind = (MediaKind)mediaKind;
                 break;
             case ItunesAtomNames.Description:
-                tags.Description ??= ReadUtf8Value(valueData);
+                tags.Description ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.LongDescription:
-                tags.LongDescription ??= ReadUtf8Value(valueData);
+                tags.LongDescription ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.TvShow:
-                tags.TvShow ??= ReadUtf8Value(valueData);
+                tags.TvShow ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.TvNetwork:
-                tags.TvNetwork ??= ReadUtf8Value(valueData);
+                tags.TvNetwork ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.TvEpisodeId:
-                tags.TvEpisodeId ??= ReadUtf8Value(valueData);
+                tags.TvEpisodeId ??= ReadTextValue(dataAtom.Data);
                 break;
             case ItunesAtomNames.TvSeason:
                 if (tags.TvSeason is null && TryReadInteger(valueData, out var season) && season <= int.MaxValue)
@@ -288,10 +444,6 @@ internal sealed class Mp4Reader : IMediaTagReader
             case ItunesAtomNames.TvEpisode:
                 if (tags.TvEpisode is null && TryReadInteger(valueData, out var episode) && episode <= int.MaxValue)
                     tags.TvEpisode = (int)episode;
-                break;
-            case ItunesAtomNames.Freeform:
-                // Freeform atoms: check mean/name sub-atoms
-                ProcessFreeformAtom(item, tags);
                 break;
         }
     }
@@ -303,46 +455,59 @@ internal sealed class Mp4Reader : IMediaTagReader
         tags.Pictures.Add(new MediaPicture
         {
             PictureType = MediaPictureType.FrontCover,
-            MimeType = GetCoverArtMimeType(typeIndicator),
+            MimeType = GetCoverArtMimeType(typeIndicator, dataAtomData.AsSpan(8)),
             Data = dataAtomData.AsSpan(8).ToArray(),
         });
     }
 
-    internal static string GetCoverArtMimeType(uint typeIndicator) => typeIndicator switch
+    internal static string GetCoverArtMimeType(uint typeIndicator, ReadOnlySpan<byte> image) => typeIndicator switch
     {
         12 => "image/gif",
         14 => "image/png",
         27 => "image/bmp",
-        _ => "image/jpeg",
+        13 => "image/jpeg",
+
+        // Only the types the writer knows, so that the tags can be written back.
+        _ => ImageMimeType.Detect(image) is var type and not "image/webp" ? type : "image/jpeg",
     };
 
-    private static void ProcessFreeformAtom(Mp4Atom item, MediaTagInfo tags)
+    /// <summary>Gets the field a freeform item is read into, and its namespace and name.</summary>
+    private static bool TryGetFreeformSlot(Mp4Atom item, out Mp4Slot slot, out string mean, out string name)
     {
-        var meanAtom = item.FindChild("mean");
-        var nameAtom = item.FindChild("name");
+        slot = default;
+        mean = "";
+        name = "";
         var dataAtom = item.FindChild("data");
-
-        if (meanAtom?.Data is null || nameAtom?.Data is null || dataAtom?.Data is null)
-            return;
+        if (item.FindChild("mean")?.Data is not { } meanData || item.FindChild("name")?.Data is not { } nameData || dataAtom?.Data is null)
+            return false;
 
         // mean and name atoms have 4-byte version/flags prefix
-        var mean = ReadFreeformText(meanAtom.Data);
-        var name = ReadFreeformText(nameAtom.Data);
+        mean = ReadFreeformText(meanData);
+        name = ReadFreeformText(nameData);
         var value = ReadFreeformDataValue(dataAtom.Data);
         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value))
-            return;
+            return false;
 
-        if (string.Equals(mean, "com.apple.iTunes", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(mean, "com.apple.iTunes", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.Equals(name, "ISRC", StringComparison.OrdinalIgnoreCase))
-                tags.Isrc ??= value;
-            else if (!TagFieldMapping.TryApplySharedField(name, value, tags))
-                tags.CustomFields.TryAdd(name, value);
+            slot = new Mp4Slot(mean + ":" + name, IsCustom: true);
+            return true;
         }
+
+        var canonicalName = VorbisCommentFields.GetCanonicalName(name);
+        var isProperty = canonicalName is VorbisCommentFieldNames.Isrc || TagFieldMapping.TryApplySharedField(name, value, new MediaTagInfo());
+        slot = isProperty ? new Mp4Slot(canonicalName, IsCustom: false) : new Mp4Slot(name, IsCustom: true);
+        return true;
+    }
+
+    private static void ApplyFreeformValue(Mp4Slot slot, string value, MediaTagInfo tags)
+    {
+        if (slot.IsCustom)
+            tags.CustomFields.TryAdd(slot.Name, value);
+        else if (slot.Name is VorbisCommentFieldNames.Isrc)
+            tags.Isrc = value;
         else
-        {
-            tags.CustomFields.TryAdd(mean + ":" + name, value);
-        }
+            _ = TagFieldMapping.TryApplySharedField(slot.Name, value, tags);
     }
 
     /// <summary>Reads a big-endian unsigned integer of 1, 2, 4 or 8 bytes, the sizes iTunes uses for integer items.</summary>
@@ -360,7 +525,8 @@ internal sealed class Mp4Reader : IMediaTagReader
         return data.Length is 1 or 2 or 4 or 8;
     }
 
-    private static string ReadUtf8Value(ReadOnlySpan<byte> data) => TrimTrailingNullCharacters(Encoding.UTF8.GetString(data));
+    /// <summary>Reads the text of a data atom. An empty text is the same as a missing one, as the writer does not write it.</summary>
+    private static string? ReadTextValue(byte[] atomData) => ReadFreeformDataValue(atomData) is { Length: > 0 } text ? text : null;
 
     private static string ReadFreeformText(byte[] atomData)
     {
@@ -382,6 +548,9 @@ internal sealed class Mp4Reader : IMediaTagReader
             2 => Encoding.BigEndianUnicode.GetString(valueData),
             _ => Encoding.UTF8.GetString(valueData),
         };
+
+        if (typeIndicator == 2)
+            text = text.TrimStart('\uFEFF');
 
         return TrimTrailingNullCharacters(text);
     }

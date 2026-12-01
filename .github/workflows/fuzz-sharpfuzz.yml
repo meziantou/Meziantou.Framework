@@ -154,14 +154,14 @@ env:
       { "project": "Meziantou.Framework.Http.Caching.Fuzz",        "component": "http-caching",          "day": 2 },
       { "project": "Meziantou.Framework.Http.Fuzz",                "component": "http",                  "day": 3 },
       { "project": "Meziantou.Framework.Http.Htpasswd.Fuzz",       "component": "htpasswd",              "day": 1 },
-      { "project": "Meziantou.Framework.Imaging.Fuzz",             "component": "imaging",               "day": 4 },
+      { "project": "Meziantou.Framework.Imaging.Fuzz",             "component": "imaging",               "day": 4, "shards": 3 },
       { "project": "Meziantou.Framework.JavaScriptEngine.Fuzz",     "component": "javascript-engine",     "day": 6 },
       { "project": "Meziantou.Framework.JsonPath.Fuzz",            "component": "jsonpath",              "day": 1 },
       { "project": "Meziantou.Framework.Language.Fuzz",            "component": "language",              "day": 2 },
       { "project": "Meziantou.Framework.Markdown.Fuzz",            "component": "markdown",              "day": 2 },
       { "project": "Meziantou.Framework.MediaTags.Fuzz",           "component": "media-tags",            "day": 3 },
       { "project": "Meziantou.Framework.Ntp.Fuzz",                 "component": "ntp",                   "day": 0 },
-      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0 },
+      { "project": "Meziantou.Framework.Pdf.Fuzz",                 "component": "pdf",                   "day": 0, "shards": 2 },
       { "project": "Meziantou.Framework.Pdf.VectorGraphics.Fuzz",  "component": "pdf-vector-graphics",   "day": 5 },
       { "project": "Meziantou.Framework.PooledMemoryStream.Fuzz",  "component": "pooled-memory-stream",  "day": 4 },
       { "project": "Meziantou.Framework.ProcessWrapper.Fuzz",      "component": "process-wrapper",       "day": 0 },
@@ -183,7 +183,7 @@ env:
       { "project": "Meziantou.Framework.WasmEngine.Fuzz",          "component": "wasm-engine",           "day": 6 },
       { "project": "Meziantou.Framework.WasmEngine.Wasi.Fuzz",     "component": "wasm-engine-wasi",      "day": 2 },
       { "project": "Meziantou.Framework.WebPlatform.DevTools.Fuzz", "component": "webplatform-devtools",  "day": 3 },
-      { "project": "Meziantou.Framework.WebPlatform.Fuzz",         "component": "webplatform",           "day": 5 },
+      { "project": "Meziantou.Framework.WebPlatform.Fuzz",         "component": "webplatform",           "day": 5, "shards": 4 },
       { "project": "Meziantou.Framework.WebTransport.Fuzz",        "component": "webtransport",          "day": 5 },
       { "project": "Meziantou.Framework.Yaml.Fuzz",                "component": "yaml",                  "day": 6 }
     ]
@@ -199,6 +199,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       projects: ${{ steps.select.outputs.projects }}
+      shards: ${{ steps.select.outputs.shards }}
     steps:
       - id: select
         name: Select the projects
@@ -216,9 +217,15 @@ jobs:
 
           $selected | ForEach-Object { "- ``$($_.project)``" } >> $env:GITHUB_STEP_SUMMARY
           "projects=$(ConvertTo-Json -InputObject @($selected | Select-Object project, component) -Compress)" >> $env:GITHUB_OUTPUT
+          # The jobs of each project: one, or one per shard
+          $shards = @(foreach ($project in $selected) {
+            $count = $project.PSObject.Properties['shards']?.Value ?? 1
+            for ($i = 0; $i -lt $count; $i++) { [pscustomobject]@{ project = $project.project; index = $i; count = $count } }
+          })
+          "shards=$(ConvertTo-Json -InputObject $shards -Compress)" >> $env:GITHUB_OUTPUT
 
   fuzz:
-    name: fuzz (${{ matrix.fuzz.project }}, ${{ matrix.platform.arch }})
+    name: fuzz (${{ matrix.fuzz.project }} ${{ matrix.fuzz.index }}/${{ matrix.fuzz.count }}, ${{ matrix.platform.arch }})
     needs: [ select ]
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 180
@@ -232,7 +239,7 @@ jobs:
         platform:
           - { runner: ubuntu-26.04, arch: x64 }
           - { runner: ubuntu-26.04-arm, arch: arm64 }
-        fuzz: ${{ fromJSON(needs.select.outputs.projects) }}
+        fuzz: ${{ fromJSON(needs.select.outputs.shards) }}
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Setup .NET
@@ -279,14 +286,20 @@ jobs:
       - name: Fuzz
         run: |
           "Commit ``$env:GITHUB_SHA``, $env:FUZZ_DURATION_SECONDS s per target" >> $env:GITHUB_STEP_SUMMARY
-          ./eng/run-fuzz.ps1 -Project fuzz/${{ matrix.fuzz.project }} -DurationSeconds $env:FUZZ_DURATION_SECONDS -LibFuzzer "$env:FUZZ_TOOLS/libfuzzer-dotnet" -SharpFuzz "$env:FUZZ_TOOLS/sharpfuzz"
+          ./eng/run-fuzz.ps1 -Project fuzz/${{ matrix.fuzz.project }} -Shard ${{ matrix.fuzz.index }}/${{ matrix.fuzz.count }} -DurationSeconds $env:FUZZ_DURATION_SECONDS -LibFuzzer "$env:FUZZ_TOOLS/libfuzzer-dotnet" -SharpFuzz "$env:FUZZ_TOOLS/sharpfuzz"
+      # The corpus of the targets of the shard only: the other shards save the others
+      - name: Archive corpus
+        if: always() && steps.restore-corpus.outcome == 'success'
+        run: ./eng/archive-fuzz-corpus.ps1 -CorpusDirectory artifacts/fuzz-corpus -ResultsDirectory artifacts/fuzz/results -Project ${{ matrix.fuzz.project }} -Architecture ${{ matrix.platform.arch }} -OutputDirectory artifacts/fuzz-corpus-archives
       - name: Save corpus
         # Not when the restore failed: the next campaign would restore a corpus that started from the seeds only
         if: always() && steps.restore-corpus.outcome == 'success'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: fuzz-corpus-${{ matrix.fuzz.project }}-${{ matrix.platform.arch }}
-          path: artifacts/fuzz-corpus
+          name: fuzz-corpus-${{ matrix.fuzz.project }}-${{ matrix.platform.arch }}-${{ matrix.fuzz.index }}
+          path: artifacts/fuzz-corpus-archives
+          # The archives are already compressed
+          compression-level: 0
           # The job failed before fuzzing, and there was no corpus to restore
           if-no-files-found: ignore
           # The save-corpus job of the run merges it into the fuzz-corpus artifact
@@ -296,7 +309,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: fuzz-results-${{ matrix.fuzz.project }}-${{ matrix.platform.arch }}
+          name: fuzz-results-${{ matrix.fuzz.project }}-${{ matrix.platform.arch }}-${{ matrix.fuzz.index }}
           if-no-files-found: warn
           # Linked from the issues: the failing inputs stay available until the failure is investigated
           retention-days: 30
@@ -308,7 +321,7 @@ jobs:
   # Uploads the corpus of every project as the fuzz-corpus artifact of the run: the corpus of the projects fuzzed now,
   # and the corpus of the others, carried over from the previous run. An artifact, not a cache: the other caches of the
   # repository fill its cache storage in about a day, which evicts a cache long before the next weekly campaign. The
-  # artifacts expire after 7 days (the retention of the repository), so every run carries over the corpus of every
+  # artifacts expire after 30 days (the retention of the repository), so every run carries over the corpus of every
   # project: one run each night keeps it alive.
   save-corpus:
     needs: [ select, fuzz ]
@@ -335,23 +348,22 @@ jobs:
           # A job that failed before fuzzing, without a corpus to restore, uploads none
           pattern: fuzz-corpus-*
           path: artifacts/fuzz-corpus-new
+          merge-multiple: true
       - name: Merge the corpus of this run
         run: |
-          # fuzz-corpus-<project>-<arch> replaces <project>/<arch>
-          foreach ($directory in Get-ChildItem artifacts/fuzz-corpus-new -Directory -ErrorAction Ignore) {
-            $name = $directory.Name.Substring('fuzz-corpus-'.Length)
-            $separator = $name.LastIndexOf('-')
-            $corpus = Join-Path artifacts/fuzz-corpus-all $name.Substring(0, $separator) $name.Substring($separator + 1)
-            if (Test-Path $corpus) { Remove-Item -Recurse -Force $corpus }
-            New-Item -ItemType Directory -Path (Split-Path $corpus) -Force | Out-Null
-            Move-Item $directory.FullName $corpus
-            "- ``$name``: $(@(Get-ChildItem $corpus -File -Recurse).Count) inputs" >> $env:GITHUB_STEP_SUMMARY
+          # The archives, <project>/<arch>/<target>.tar.gz, replace those of the previous run
+          foreach ($directory in Get-ChildItem artifacts/fuzz-corpus-new -Directory -ErrorAction Ignore | Get-ChildItem -Directory) {
+            $destination = Join-Path artifacts/fuzz-corpus-all $directory.Parent.Name $directory.Name
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Get-ChildItem $directory.FullName -File | Move-Item -Destination $destination -Force
+            "- ``$($directory.Parent.Name)`` ($($directory.Name)): $(@(Get-ChildItem $destination -File).Count) targets" >> $env:GITHUB_STEP_SUMMARY
           }
       - name: Save corpus
         uses: actions/upload-artifact@v7.0.2
         with:
           name: fuzz-corpus
           path: artifacts/fuzz-corpus-all
+          compression-level: 0
           # No corpus yet, and every fuzz job failed before fuzzing
           if-no-files-found: ignore
           # A re-run of the job

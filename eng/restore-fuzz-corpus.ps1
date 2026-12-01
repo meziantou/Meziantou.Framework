@@ -4,13 +4,15 @@ Restores the corpus that the SharpFuzz campaigns reached (.github/workflows/fuzz
 
 .DESCRIPTION
 Every run of the fuzz-sharpfuzz workflow uploads the corpus of every project as the artifact fuzz-corpus, laid out as
-<project>/<architecture>/<target>: the corpus of the projects it fuzzed, and the corpus of the other projects, carried
+<project>/<architecture>/<target>.tar.gz (see eng/archive-fuzz-corpus.ps1; the artifacts of older runs have a directory
+of inputs instead of each archive): the corpus of the projects it fuzzed, and the corpus of the other projects, carried
 over from the previous run. This script downloads the most recent one, from the runs of the current branch first, then
 from the runs of the default branch. The artifacts of the runs of forks are ignored.
 
 With -Project, it extracts the corpus of the project into Path (Path/<target>): the corpus of the architecture, else
-the corpus of another architecture (the inputs do not depend on it). Without -Project, it extracts the whole corpus into
-Path. Without any corpus, Path stays empty: the campaign starts from the seeds.
+the corpus of another architecture (the inputs do not depend on it). Without -Project, it writes the archives of every
+project into Path, as <project>/<architecture>/<target>.tar.gz. Without any corpus, Path stays empty: the campaign
+starts from the seeds.
 
 Fails when the GitHub API fails, so that the workflow does not save a corpus that starts from the seeds only, which the
 next campaign would restore. Requires the GitHub CLI, with a token that can read the actions of the repository
@@ -91,7 +93,15 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not $Project) {
-    Write-Summary "Restored the corpus of every project ($(@(Get-ChildItem $Path -File -Recurse).Count) inputs) from $source"
+    # The artifacts of older runs are not archived
+    foreach ($directory in Get-ChildItem $Path -Directory | Get-ChildItem -Directory) {
+        if (Get-ChildItem $directory.FullName -Directory | Select-Object -First 1) {
+            & (Join-Path $PSScriptRoot 'archive-fuzz-corpus.ps1') -CorpusDirectory $directory.FullName -Project $directory.Parent.Name -Architecture $directory.Name -OutputDirectory $Path
+            Get-ChildItem $directory.FullName -Directory | Remove-Item -Recurse -Force
+        }
+    }
+
+    Write-Summary "Restored the corpus of every project ($(@(Get-ChildItem $Path -File -Recurse).Count) targets) from $source"
     exit 0
 }
 
@@ -104,6 +114,19 @@ if (-not $corpus) {
     exit 0
 }
 
-Get-ChildItem $corpus.FullName | Move-Item -Destination $Path
+foreach ($archive in Get-ChildItem $corpus.FullName -File -Filter '*.tar.gz') {
+    $target = New-Item -ItemType Directory -Path (Join-Path $Path $archive.Name.Substring(0, $archive.Name.Length - '.tar.gz'.Length))
+    $file = [System.IO.File]::OpenRead($archive.FullName)
+    try {
+        $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionMode]::Decompress)
+        [System.Formats.Tar.TarFile]::ExtractToDirectory($gzip, $target.FullName, $false)
+    }
+    finally {
+        $file.Dispose()
+    }
+}
+
+# The artifacts of older runs are not archived
+Get-ChildItem $corpus.FullName -Directory | Move-Item -Destination $Path
 Remove-Item -Recurse -Force $download
 Write-Summary "Restored the $($corpus.Name) corpus of $Project ($(@(Get-ChildItem $Path -File -Recurse).Count) inputs) from $source"

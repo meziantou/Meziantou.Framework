@@ -799,6 +799,11 @@ public class SemanticVersionRangeTests
     [InlineData("<=2147483647.x")]
     [InlineData("<=1.2147483647")]
     [InlineData("1.0.0 - 2147483647")]
+    [InlineData("1\0")]
+    [InlineData("1\0.*")]
+    [InlineData("1.2\0")]
+    [InlineData(">=1.2\0.x")]
+    [InlineData("1.0.0 - 2\0")]
     public void ParseNpm_InvalidFormats_ThrowsFormatException(string input)
     {
         Assert.Throws<FormatException>(() => SemanticVersionRange.ParseNpm(input));

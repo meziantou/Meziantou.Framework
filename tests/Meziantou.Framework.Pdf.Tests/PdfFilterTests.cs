@@ -986,9 +986,11 @@ public sealed class PdfFilterTests
         var page = decoder.GetPage();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
+        // The runtime may count the unused part of the allocation context of the thread (up to about 8 KB) as allocated: the
+        // bound is above it, and far below the 4.3 MB of a copy of the page
         Assert.HasCount(620 * 7016, page);
         Assert.False(page.AsSpan().ContainsAnyExcept((byte)0xFF));
-        Assert.True(allocated < 1024, $"{allocated} bytes allocated");
+        Assert.True(allocated < 64 * 1024, $"{allocated} bytes allocated");
         Assert.Throws<InvalidPdfContentException>(() => decoder.GetPage());
     }
 

@@ -26,6 +26,12 @@ public sealed class PnmCodecTests
         Assert.Equal(PnmEncoding.Binary, encoder.Encoding);
         Assert.Equal(PnmPixelLayout.Auto, encoder.PixelLayout);
         Assert.Null(encoder.BackgroundColor);
+        Assert.Equal(PnmColorInterpretation.Srgb, encoder.ColorInterpretation);
+        Assert.Same(PnmDecodingOptions.Default, ImageConfiguration.Default.PnmDecoding);
+        Assert.Equal(PnmColorInterpretation.Srgb, PnmDecodingOptions.Default.ColorInterpretation);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PnmDecodingOptions { ColorInterpretation = (PnmColorInterpretation)3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { ColorInterpretation = (PnmColorInterpretation)3 });
+        Assert.Throws<ArgumentNullException>(() => new ImageConfiguration { PnmDecoding = null! });
         Assert.Equal(MetadataHandling.Strict, encoder.MetadataHandling);
         Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { Encoding = (PnmEncoding)5 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PnmEncoder { PixelLayout = (PnmPixelLayout)5 });
@@ -91,8 +97,11 @@ public sealed class PnmCodecTests
         // The byte after MAXVAL ends the header; the next byte is the first sample, even when it is white space
         Assert.Equal([new(32, 32, 32), new(1, 1, 1)], Decode(Bytes("P5\n2 1\n255\n", [32, 1])));
 
-        // A comment may not interrupt a token: the single separator is what tells the header from the raster
-        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n2 1\n255#comment\n", [32, 1])));
+        // A comment that ends MAXVAL does not include the line feed that ends the comment: that one ends the header
+        Assert.Equal([new(32, 32, 32), new(1, 1, 1)], Decode(Bytes("P5\n2 1\n255#comment\n", [32, 1])));
+
+        // White space ends the header, so what looks like a comment after it is the raster ('#' is 35)
+        Assert.Equal([new(35, 35, 35), new(99, 99, 99)], Decode(Bytes("P5\n2 1\n255 #c\n", [32, 1])));
     }
 
     public static TheoryData<InputVariant> ReaderVariants => [.. InputVariants.ReaderVariants];
@@ -123,40 +132,42 @@ public sealed class PnmCodecTests
         ];
     }
 
-    [Fact]
-    public void LenientDecodingEndsAHeaderTokenAtAComment()
+    public static TheoryData<DecodingStrictness> Strictnesses => [.. Enum.GetValues<DecodingStrictness>()];
+
+    [Theory]
+    [MemberData(nameof(Strictnesses))]
+    public void ACommentEndsAHeaderToken(DecodingStrictness strictness)
     {
-        var lenient = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient };
+        var configuration = new ImageConfiguration { DecodingStrictness = strictness };
         foreach (var (data, width, pixels) in HeaderTokensEndedByComments())
         {
-            var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
-            Assert.Equal("A Netpbm comment interrupts a header token; a token must be followed by white space.", exception.Message);
-
             var size = new Size(width, pixels.Length / width);
-            Assert.Equal(size, Image.Identify(data, new ImageIdentifyOptions { Configuration = lenient }).Size);
-            Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = lenient }).FrameCount);
-            using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = lenient });
+            Assert.Equal(size, Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration }).Size);
+            Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan, Configuration = configuration }).FrameCount);
+            using var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration });
             Assert.Equal(size, image.Size);
             Assert.Equal(pixels, GetPixels(image.Frames[0]));
         }
 
         // A comment that splits the digits of MAXVAL ends it too: MAXVAL 25, then the raster starts with "5", above it
-        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n25#c\n5\n", new byte[8]), new ImageDecodeOptions { Configuration = lenient }));
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n25#c\n5\n", new byte[8]), new ImageDecodeOptions { Configuration = configuration }));
+
+        // A comment that the end of the input ends is not followed by the white space that delimits the raster
+        Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P5\n4 2\n255#c", []), new ImageDecodeOptions { Configuration = configuration }));
     }
 
     [Theory]
     [MemberData(nameof(ReaderVariants))]
-    public async Task LenientReadersEndAHeaderTokenAtAComment(InputVariant variant)
+    public async Task ReadersEndAHeaderTokenAtAComment(InputVariant variant)
     {
-        var lenient = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient };
         foreach (var (data, width, pixels) in HeaderTokensEndedByComments())
         {
-            using (var image = await InputVariants.LoadAsync<Rgba32>(variant, data, ImageFormat.Pnm, new ImageDecodeOptions { Configuration = lenient }, XunitCancellationToken))
+            using (var image = await InputVariants.LoadAsync<Rgba32>(variant, data, ImageFormat.Pnm, new ImageDecodeOptions(), XunitCancellationToken))
             {
                 Assert.Equal(pixels, GetPixels(image.Frames[0]));
             }
 
-            await InputVariants.ReadAsync<Rgba32, int>(variant, data, ImageFormat.Pnm, new ImageReaderOptions { Configuration = lenient }, async (reader, asynchronous) =>
+            await InputVariants.ReadAsync<Rgba32, int>(variant, data, ImageFormat.Pnm, new ImageReaderOptions(), async (reader, asynchronous) =>
             {
                 Assert.Equal(width, reader.Info.Size.Width);
                 using var frame = asynchronous ? await reader.ReadFrameAsync(XunitCancellationToken) : reader.ReadFrame();
@@ -169,7 +180,7 @@ public sealed class PnmCodecTests
     }
 
     [Fact]
-    public void LenientDecodingKeepsTheHeaderLimits()
+    public void ACommentThatEndsAHeaderTokenKeepsTheHeaderLimits()
     {
         var data = Bytes("P5\n4#c\n2\n255\n", [10, 20, 30, 40, 50, 60, 70, 80]);
         using (Image.Load(data, Options(new ImageResourceLimits { MaxWidth = 4 })))
@@ -183,7 +194,7 @@ public sealed class PnmCodecTests
         var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes($"P5\n1#{comment}\n1\n255\n", [7]), Options(new ImageResourceLimits())));
         Assert.Contains("header is longer", exception.Message, StringComparison.Ordinal);
 
-        static ImageDecodeOptions Options(ImageResourceLimits limits) => new() { Configuration = new ImageConfiguration { DecodingStrictness = DecodingStrictness.Lenient, Limits = limits } };
+        static ImageDecodeOptions Options(ImageResourceLimits limits) => new() { Configuration = new ImageConfiguration { Limits = limits } };
     }
 
     [Fact]
@@ -203,9 +214,6 @@ public sealed class PnmCodecTests
         // A PAM BLACKANDWHITE sample is an intensity: 0 is black and 1 is white (the opposite of a PBM bit)
         Assert.Equal([new(0, 0, 0), new(255, 255, 255)], Decode(Bytes("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 1\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE\nENDHDR\n", [0, 1])));
 
-        // Without TUPLTYPE the depth selects the tuple
-        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nENDHDR\n", [1, 2, 3])));
-
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [1, 2, 3])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nENDHDR\n", [1, 2, 3])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nGAMMA 2\nENDHDR\n", [1, 2, 3])));
@@ -223,14 +231,65 @@ public sealed class PnmCodecTests
         Assert.Equal([new(0, 0, 0, 255), new(255, 255, 255, 0)], Decode(Bytes("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 2\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [0, 1, 1, 0])));
         Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [0, 1])));
 
-        // Without TUPLTYPE, DEPTH 2 is gray and alpha and DEPTH 4 is RGB and alpha; there is no standard tuple of 5 samples
-        Assert.Equal([new(10, 10, 10, 200)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nENDHDR\n", [10, 200])));
-        Assert.Equal([new(1, 2, 3, 4)], Decode(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nENDHDR\n", [1, 2, 3, 4])));
-        var unsupported = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 5\nMAXVAL 255\nENDHDR\n", [1, 2, 3, 4, 5])));
-        Assert.Equal("PAM tuple type", unsupported.Feature);
-
         // Comments, blank lines, indentation and CRLF line ends between the header lines
-        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\r\n# comment\r\n\r\n  WIDTH 1\r\nHEIGHT\t1\r\nDEPTH 3\r\nMAXVAL 255\r\nENDHDR\r\n", [1, 2, 3])));
+        Assert.Equal([new(1, 2, 3)], Decode(Bytes("P7\r\n# comment\r\n\r\n  WIDTH 1\r\nHEIGHT\t1\r\nDEPTH 3\r\nMAXVAL 255\r\nTUPLTYPE RGB\r\nENDHDR\r\n", [1, 2, 3])));
+    }
+
+    [Theory]
+    [InlineData(1, "GRAYSCALE", PixelFormat.Gray8)]
+    [InlineData(2, "GRAYSCALE_ALPHA", PixelFormat.La16)]
+    [InlineData(3, "RGB", PixelFormat.Rgb24)]
+    [InlineData(4, "RGB_ALPHA", PixelFormat.Rgba32)]
+    [InlineData(5, null, PixelFormat.Rgb24)]
+    public void ThePamTupleTypeIsNeverGuessedFromTheDepth(int depth, string? tupleType, PixelFormat expected)
+    {
+        var header = string.Create(CultureInfo.InvariantCulture, $"P7\nWIDTH 1\nHEIGHT 1\nDEPTH {depth}\nMAXVAL 255\n");
+        byte[] raster = [10, 20, 30, 40, 50];
+        if (tupleType is not null)
+        {
+            using var image = Image.Load(Bytes(header + "TUPLTYPE " + tupleType + "\nENDHDR\n", raster[..depth]));
+            Assert.Equal(expected, image.PixelFormat);
+        }
+
+        // Without TUPLTYPE the samples have no meaning, and the decoders do not agree on one: FFmpeg 9.1 and OpenJPEG read no
+        // such file, ImageMagick 7.1.2 only depths 3 and 4 (without the alpha), Apple ImageIO depth 2 without the alpha,
+        // and libwebp every depth
+        var data = Bytes(header + "ENDHDR\n", raster[..depth]);
+        foreach (var strictness in Enum.GetValues<DecodingStrictness>())
+        {
+            var configuration = new ImageConfiguration { DecodingStrictness = strictness };
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = configuration })).Feature);
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration })).Feature);
+            Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => ImageCollection.Load(data, configuration)).Feature);
+        }
+    }
+
+    [Theory]
+    [InlineData("WIDTH \t 1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH\t \t1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1 \t ", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1\t \t", "TUPLTYPE RGB")]
+    [InlineData(" \t WIDTH 1", "TUPLTYPE RGB")]
+    [InlineData("\t \tWIDTH 1", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1\t \t\r", "TUPLTYPE RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE \t RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE\t \tRGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\t \t")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB \t ")]
+    [InlineData("WIDTH 1", "\t \tTUPLTYPE RGB")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\n\t \t")]
+    [InlineData("WIDTH 1", "TUPLTYPE RGB\n\t \t# comment")]
+    public void SpacesAndTabsMixAroundThePamTokens(string width, string tupleType)
+    {
+        var data = Bytes($"P7\n{width}\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\n{tupleType}\n\t \tENDHDR \t \n", [1, 2, 3]);
+        Assert.Equal([new(1, 2, 3)], Decode(data));
+    }
+
+    [Fact]
+    public void WhiteSpaceInsideAPamValueIsNotIgnored()
+    {
+        Assert.Contains("not a decimal number", Assert.Throws<InvalidImageContentException>(() => Image.Load(Bytes("P7\nWIDTH 1 \t 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n", new byte[33]))).Message, StringComparison.Ordinal);
+        Assert.Equal("PAM tuple type", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB \t ALPHA\nENDHDR\n", [1, 2, 3]))).Feature);
     }
 
     [Theory]
@@ -395,6 +454,74 @@ public sealed class PnmCodecTests
             using var second = collection2[1].Decode<Gray8>();
             Assert.Equal([new Gray8(30)], GetPixels(second.Frames[0]));
         }
+    }
+
+    [Theory]
+    [InlineData("P1\n1 1\n0 #comment\n")]
+    [InlineData("P1\n1 1\n0 #comment")]
+    [InlineData("P1\n1 1\n0\n#comment\r#comment\n")]
+    [InlineData("P1\n1 1\n0\nany text")]
+    [InlineData("P1\n1 1\n0\n\n\t any text\nP5\n1 1\n255\n7")] // the text ends the file: a magic number after it is part of the text
+    [InlineData("P1\n1 1\n0 1 0 1")] // one sample: the others are text
+    [InlineData("P1\n1 1\n0\n#P5\n")]
+    [InlineData("P1\n1 1\n0\nP")]
+    [InlineData("P1\n1 1\n0\nP5.")]
+    [InlineData("P1\n1 1\n0\nP8\n")]
+    [InlineData("P1\n1 1\n0#comment\n")]
+    [InlineData("P2\n1 1\n255\n255 any text")]
+    [InlineData("P2\n1 1\n255\n255\n#comment")]
+    [InlineData("P2\n1 1\n255\n255#comment, P5 \n")] // the comment that ends the last sample
+    [InlineData("P2\n1 1\n255\n255#comment\nany text")]
+    [InlineData("P3\n1 1\n255\n255 255 255\nany text")]
+    public void TextAfterAPlainRasterEndsTheCollection(string file)
+    {
+        // Netpbm PBM specification, "Plain PBM": one image per file, and any junk after the raster if it starts with white space
+        var data = Bytes(file, []);
+        using var collection = ImageCollection.Load(data, new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length, MaxFrames = 1 } });
+        Assert.Equal(new Size(1, 1), Assert.Single(collection.Entries).Size);
+        using var image = collection[0].Decode<Rgba32>();
+        Assert.Equal([new Rgba32(255, 255, 255)], GetPixels(image.Frames[0]));
+    }
+
+    [Fact]
+    public void TextAfterAPlainRasterMayBeLong()
+    {
+        var text = new string('t', 200_000);
+        foreach (var file in (string[])[$"P1\n1 1\n0\n#{text}", $"P1\n1 1\n0\n#{text}\n#{text}\r\n{text}", $"P1\n1 1\n0\n{text}"])
+        {
+            var data = Bytes(file, []);
+            using var collection = ImageCollection.Load(data, new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length } });
+            Assert.Single(collection.Entries);
+        }
+    }
+
+    [Theory]
+    [InlineData("P1\n1 1\n0\nP1\n1 1\n1\n")]
+    [InlineData("P1\n1 1\n0P1\n1 1\n1\n")]
+    [InlineData("P1\n1 1\n0\n#comment\nP1\n1 1\n1\n")] // as ImageMagick 7.1.2 reads it
+    [InlineData("P2\n1 1\n255\n255#comment\nP1\n1 1\n1\n")]
+    [InlineData("P3\n1 1\n255\n255 255 255\nP2\n1 1\n255\n0")]
+    public void AnImageAfterAPlainRasterIsStillRead(string file)
+    {
+        using var collection = ImageCollection.Load(Bytes(file, []));
+        Assert.Equal(2, collection.Entries.Count);
+        using var image = collection[1].Decode<Gray8>();
+        Assert.Equal([new Gray8(0)], GetPixels(image.Frames[0]));
+    }
+
+    [Fact]
+    public void AMalformedImageOfAConcatenationIsRejected()
+    {
+        // A magic number starts an image, which must be valid and complete
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\ngarbage", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\n2 1\n255\n", [1])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5\n", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0\nP5", [])));
+
+        // Text that white space does not separate from the raster, and text after a binary raster, are no part of the formats
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P1\n1 1\n0text", [])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P5\n1 1\n255\n", [.. "0 text"u8])));
+        Assert.Throws<InvalidImageContentException>(() => ImageCollection.Load(Bytes("P4\n1 1\n", [.. "0\n#comment\n"u8])));
     }
 
     public static TheoryData<InputVariant> Variants => [.. InputVariants.All];
@@ -672,6 +799,159 @@ public sealed class PnmCodecTests
         var actual = new Rgba64[wide.Width * wide.Height];
         decodedWide.Frames[0].CopyPixelDataTo(actual);
         Assert.Equal(expected, actual);
+    }
+
+    public static TheoryData<PnmColorInterpretation> ColorInterpretations => [.. Enum.GetValues<PnmColorInterpretation>()];
+
+    private static ImageConfiguration GetConfiguration(PnmColorInterpretation interpretation) => new() { PnmDecoding = new PnmDecodingOptions { ColorInterpretation = interpretation } };
+
+    private static void AssertDescription(PnmColorInterpretation expected, ImageMetadata metadata)
+    {
+        // PGM and PPM specifications: "adjusted by the ITU-R Recommendation BT.709 gamma transfer function", or the "linear"
+        // and sRGB variations; the primaries are those of BT.709 for all of them
+        Assert.Equal(expected == PnmColorInterpretation.Bt709 ? new CicpColorDescription(1, 1, 0, fullRange: true) : null, metadata.Cicp);
+        Assert.Equal(expected == PnmColorInterpretation.Linear ? ColorTransferFunction.Linear : ColorTransferFunction.Srgb, metadata.TransferFunction);
+        Assert.Null(metadata.IccProfile);
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void TheColorInterpretationLabelsTheSamplesAndNeverChangesThem(PnmColorInterpretation interpretation)
+    {
+        var configuration = GetConfiguration(interpretation);
+        (byte[] Data, Rgba32[] Pixels, bool IsBitmap)[] cases =
+        [
+            (Bytes("P2\n1 1\n255\n128\n", []), [new(128, 128, 128)], false),
+            (Bytes("P3\n1 1\n255\n128 127 126\n", []), [new(128, 127, 126)], false),
+            (Bytes("P5\n1 1\n255\n", [128]), [new(128, 128, 128)], false),
+            (Bytes("P6\n1 1\n255\n", [128, 127, 126]), [new(128, 127, 126)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL 255\nTUPLTYPE GRAYSCALE\nENDHDR\n", [128]), [new(128, 128, 128)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 255\nTUPLTYPE GRAYSCALE_ALPHA\nENDHDR\n", [128, 64]), [new(128, 128, 128, 64)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n", [128, 127, 126]), [new(128, 127, 126)], false),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [128, 127, 126, 64]), [new(128, 127, 126, 64)], false),
+            (Bytes("P1\n1 1\n0\n", []), [new(255, 255, 255)], true),
+            (Bytes("P4\n1 1\n", [0]), [new(255, 255, 255)], true),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE\nENDHDR\n", [1]), [new(255, 255, 255)], true),
+            (Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 2\nMAXVAL 1\nTUPLTYPE BLACKANDWHITE_ALPHA\nENDHDR\n", [1, 0]), [new(255, 255, 255, 0)], true),
+        ];
+        foreach (var (data, pixels, isBitmap) in cases)
+        {
+            var expected = isBitmap ? PnmColorInterpretation.Srgb : interpretation;
+            foreach (var mode in Enum.GetValues<ImageIdentifyMode>())
+            {
+                AssertDescription(expected, Image.Identify(data, new ImageIdentifyOptions { Mode = mode, Configuration = configuration }).Metadata);
+            }
+
+            using (var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration }))
+            {
+                AssertDescription(expected, image.Metadata);
+                Assert.Equal(pixels, GetPixels(image.Frames[0]));
+            }
+
+            using (var collection = ImageCollection.Load(data, configuration))
+            {
+                AssertDescription(expected, collection[0].Metadata);
+                using var page = collection[0].Decode<Rgba32>();
+                AssertDescription(expected, page.Metadata);
+                Assert.Equal(pixels, GetPixels(page.Frames[0]));
+            }
+
+            using var reader = Image.OpenReader<Rgba32>(new MemoryStream(data), new ImageReaderOptions { Configuration = configuration });
+            AssertDescription(expected, reader.Info.Metadata);
+            using var frame = reader.ReadFrame();
+            Assert.NotNull(frame);
+            AssertDescription(expected, frame.Metadata);
+            Assert.Equal(pixels, GetPixels(frame.Frames[0]));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void TheEncoderOnlyWritesTheColorDescriptionItDeclares(PnmColorInterpretation interpretation)
+    {
+        (ColorTransferFunction TransferFunction, CicpColorDescription? Cicp, PnmColorInterpretation? Interpretation)[] descriptions =
+        [
+            (ColorTransferFunction.Srgb, null, PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(1, 13, 0, fullRange: true), PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(2, 2, 0, fullRange: true), PnmColorInterpretation.Srgb),
+            (ColorTransferFunction.Srgb, new(1, 1, 0, fullRange: true), PnmColorInterpretation.Bt709),
+
+            // The matrix and the range are those of the encoded source: the pixels are full-range RGB. Rec. ITU-T H.273
+            // table 3: the functions 6, 14 and 15 are "functionally the same" as 1
+            (ColorTransferFunction.Srgb, new(1, 1, 1, fullRange: false), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 6, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 14, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Srgb, new(1, 15, 0, fullRange: true), PnmColorInterpretation.Bt709),
+            (ColorTransferFunction.Linear, null, PnmColorInterpretation.Linear),
+            (ColorTransferFunction.Linear, new(1, 8, 0, fullRange: true), PnmColorInterpretation.Linear),
+            (ColorTransferFunction.Srgb, new(1, 8, 0, fullRange: true), PnmColorInterpretation.Linear),
+
+            // Other primaries and functions, and descriptions that contradict each other
+            (ColorTransferFunction.Srgb, new(9, 1, 0, fullRange: true), null),
+            (ColorTransferFunction.Srgb, new(9, 16, 0, fullRange: true), null),
+            (ColorTransferFunction.Srgb, new(12, 13, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(9, 8, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(1, 1, 0, fullRange: true), null),
+            (ColorTransferFunction.Linear, new(1, 13, 0, fullRange: true), null),
+        ];
+        var expected = Bytes("P6\n1 1\n255\n", [128, 127, 126]);
+        foreach (var (transferFunction, cicp, description) in descriptions)
+        {
+            using var image = Image.ImportPixelData<Rgb24>([new(128, 127, 126)], 1, 1);
+            image.Metadata.TransferFunction = transferFunction;
+            image.Metadata.Cicp = cicp;
+            if (description == interpretation)
+            {
+                Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+            }
+            else
+            {
+                var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+                Assert.StartsWith("Metadata: ", exception.Feature, StringComparison.Ordinal);
+            }
+
+            // The other policies write the same samples: nothing is converted
+            Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation, MetadataHandling = MetadataHandling.DiscardUnsupported }));
+            Assert.Equal(expected, Save(image, new PnmEncoder { ColorInterpretation = interpretation, MetadataHandling = MetadataHandling.Strip }));
+        }
+
+        // The profile describes the samples, whatever the other labels say, and the format cannot store it
+        using var profiled = Image.ImportPixelData<Rgb24>([new(128, 127, 126)], 1, 1);
+        profiled.Metadata.IccProfile = IccProfile.Srgb;
+        profiled.Metadata.Cicp = new CicpColorDescription(1, 1, 0, fullRange: true);
+        Assert.Throws<UnsupportedImageFeatureException>(() => Save(profiled, new PnmEncoder { ColorInterpretation = interpretation }));
+
+        // A portable bitmap is black and white whatever the interpretation
+        using var bitmap = Image.ImportPixelData<Gray8>([new(0), new(255)], 2, 1);
+        Assert.Equal(Bytes("P4\n2 1\n", [0x80]), Save(bitmap, new PnmEncoder { PixelLayout = PnmPixelLayout.Bitmap, ColorInterpretation = interpretation }));
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorInterpretations))]
+    public void AnInterpretationRoundTrips(PnmColorInterpretation interpretation)
+    {
+        var options = new ImageDecodeOptions { Configuration = GetConfiguration(interpretation) };
+        foreach (var data in (byte[][])[Bytes("P5\n2 1\n255\n", [0, 128]), Bytes("P6\n1 1\n255\n", [1, 2, 3]), Bytes("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", [128, 127, 126, 64])])
+        {
+            using var image = Image.Load(data, options);
+            Assert.Equal(data, Save(image, new PnmEncoder { ColorInterpretation = interpretation }));
+            foreach (var other in Enum.GetValues<PnmColorInterpretation>())
+            {
+                if (other != interpretation)
+                {
+                    Assert.Throws<UnsupportedImageFeatureException>(() => Save(image, new PnmEncoder { ColorInterpretation = other }));
+                }
+            }
+
+            // A format that stores the description keeps it, and one that cannot rejects it instead of relabeling the samples
+            if (interpretation == PnmColorInterpretation.Bt709)
+            {
+                using var stream = new MemoryStream();
+                image.Save(stream, new PngEncoder());
+                Assert.Equal(image.Metadata.Cicp, Image.Identify(stream.ToArray()).Metadata.Cicp);
+                Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(new MemoryStream(), new BmpEncoder { AllowBitDepthReduction = true }));
+            }
+        }
     }
 
     private static byte[] Bytes(string header, byte[] raster) => [.. Encoding.ASCII.GetBytes(header), .. raster];

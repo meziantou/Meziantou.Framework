@@ -77,6 +77,22 @@ public sealed class ImageConfiguration
     } = Jpeg2000DecodingOptions.Default;
 
     /// <summary>
+    /// Gets the options of the Netpbm decoder: what the samples measure. Defaults to
+    /// <see cref="PnmDecodingOptions.Default"/>, which reads sRGB samples.
+    /// </summary>
+    /// <remarks>Identification, eager loads, sequential readers and collections read them alike. The other formats ignore them.</remarks>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    public PnmDecodingOptions PnmDecoding
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = PnmDecodingOptions.Default;
+
+    /// <summary>
     /// Gets the codecs of the formats the library does not read or write itself, consulted before the built-in ones. Defaults
     /// to an empty list.
     /// </summary>

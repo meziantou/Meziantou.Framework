@@ -153,6 +153,7 @@ public sealed class VCalendar : CalendarComponent
     /// <summary>Converts the calendar, an invitation of iTIP (RFC 5546), to a meeting message of Outlook: <c>METHOD:REQUEST</c> to an invitation, <c>METHOD:CANCEL</c> to a cancellation, and <c>METHOD:REPLY</c> to the response its attendee gives (<c>PARTSTAT</c>).</summary>
     /// <returns>The builder of the meeting message, from the first event of the calendar.</returns>
     /// <exception cref="InvalidOperationException">The calendar has no event, or its method is not the one of a meeting message.</exception>
+    /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiMeetingMessageBuilder ToMapiMeetingMessageBuilder()
     {
         return Internals.CalendarConverter.ToMeetingMessage(this) ?? throw new InvalidOperationException("The calendar is not an invitation, a cancellation or a response: it needs an event and the method REQUEST, CANCEL, or REPLY with the participation status of its attendee.");

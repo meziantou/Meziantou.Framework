@@ -39,9 +39,10 @@ public readonly record struct CalendarDateTime
     /// <returns>The time.</returns>
     public static CalendarDateTime FromUtc(DateTime value) => new(value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : value, DateTimeKind.Utc));
 
-    /// <summary>Returns the value in UTC: a time in UTC as it is, a local time with the definition of its time zone in the calendar (<c>VTIMEZONE</c>). A date is midnight in UTC.</summary>
+    /// <summary>Returns the value in UTC: a time in UTC as it is, a local time with the definition of its time zone in the calendar (<c>VTIMEZONE</c>). A date is midnight in UTC. A local time that a transition skips has the offset before the transition, and a local time that a transition repeats is the first one ([RFC 5545] 3.3.5).</summary>
     /// <param name="calendar">The calendar that defines the time zones, or <see langword="null"/>.</param>
-    /// <returns>The time in UTC, or <see langword="null"/> for a floating time or a time zone the calendar does not define.</returns>
+    /// <returns>The time in UTC, or <see langword="null"/> for a floating time, a time zone the calendar does not define, or a time in UTC out of the range of <see cref="DateTime"/>.</returns>
+    /// <exception cref="NotSupportedException">The definition of the time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public DateTime? ToUtc(VCalendar? calendar)
     {
         if (IsUtc)
@@ -59,7 +60,8 @@ public readonly record struct CalendarDateTime
             return null;
         }
 
-        return DateTime.SpecifyKind(Value - offset, DateTimeKind.Utc);
+        var ticks = Value.Ticks - offset.Ticks;
+        return ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
     }
 
     /// <summary>Returns the value as it is written in a property.</summary>

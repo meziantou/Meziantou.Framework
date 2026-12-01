@@ -18,13 +18,19 @@ public sealed class VTimeZone : CalendarComponent
         set => SetValue("TZID", value);
     }
 
-    /// <summary>Returns the offset from UTC of a local time: the offset of the observance whose last onset is before the time.</summary>
+    /// <summary>Returns the offset from UTC of a local time: the offset of the observance whose last onset is before the time. A local time that an onset skips (a forward transition) has the offset before the onset, and a local time that an onset repeats is the first one, also with the offset before the onset ([RFC 5545] 3.3.5).</summary>
     /// <param name="localTime">The local time.</param>
     /// <returns>The offset, or <see langword="null"/> when the time zone has no observance with an offset.</returns>
-    public TimeSpan? GetUtcOffset(DateTime localTime)
+    /// <exception cref="NotSupportedException">The recurrence rule of an observance has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support. <c>BYHOUR</c>, <c>BYMINUTE</c> and <c>BYSECOND</c> are supported when their value is the one of the <c>DTSTART</c> of the observance.</exception>
+    public TimeSpan? GetUtcOffset(DateTime localTime) => GetOffsets(localTime.Ticks, isUtc: false)?.Offset;
+
+    /// <summary>Returns the offset from UTC at a time in UTC, and the offset before the last transition.</summary>
+    internal (TimeSpan Offset, TimeSpan PreviousOffset)? GetOffsetsAtUtc(DateTime utcTime) => GetOffsets(utcTime.Ticks, isUtc: true);
+
+    private (TimeSpan Offset, TimeSpan PreviousOffset)? GetOffsets(long ticks, bool isUtc)
     {
-        DateTime? bestOnset = null;
-        TimeSpan? bestOffset = null;
+        long? bestOnset = null;
+        (TimeSpan Offset, TimeSpan PreviousOffset)? best = null;
         TimeSpan? earliestFrom = null;
         DateTime? earliestStart = null;
         foreach (var observance in Components)
@@ -39,47 +45,70 @@ public sealed class VTimeZone : CalendarComponent
                 continue;
             }
 
+            var offsetFrom = ParseOffset(observance.GetProperty("TZOFFSETFROM")?.Value) ?? offsetTo;
             if (earliestStart is null || start.Value < earliestStart)
             {
                 earliestStart = start.Value;
-                earliestFrom = ParseOffset(observance.GetProperty("TZOFFSETFROM")?.Value) ?? offsetTo;
+                earliestFrom = offsetFrom;
             }
 
-            var onset = GetLastOnset(observance, start.Value, localTime);
-            if (onset is not null && (bestOnset is null || onset > bestOnset))
+            // The onsets are local times with the offset before the transition. A local time in a gap (from the onset to the onset plus the difference of the offsets) is before the transition.
+            var limit = isUtc ? ticks + offsetFrom.Ticks : ticks - Math.Max(0, offsetTo.Ticks - offsetFrom.Ticks);
+            if (GetLastOnset(observance, start.Value, offsetFrom, limit) is { } onset)
             {
-                bestOnset = onset;
-                bestOffset = offsetTo;
+                var onsetUtc = onset.Ticks - offsetFrom.Ticks;
+                if (bestOnset is null || onsetUtc > bestOnset)
+                {
+                    bestOnset = onsetUtc;
+                    best = (offsetTo, offsetFrom);
+                }
             }
         }
 
-        return bestOffset ?? earliestFrom;
+        if (best is null && earliestFrom is { } offset)
+        {
+            best = (offset, offset);
+        }
+
+        return best;
     }
 
-    private static DateTime? GetLastOnset(CalendarComponent observance, DateTime start, DateTime localTime)
+    /// <summary>Returns the last onset of an observance that is not after a local time, which has the offset before the transition.</summary>
+    private static DateTime? GetLastOnset(CalendarComponent observance, DateTime start, TimeSpan offsetFrom, long limitTicks)
     {
-        if (start > localTime)
+        if (start.Ticks > limitTicks)
         {
             return null;
         }
 
-        DateTime? last = start;
+        var limit = new DateTime(Math.Min(limitTicks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified);
+        var last = start;
         if (observance.GetProperty("RRULE") is { } rrule && RecurrenceRule.Parse(rrule.Value) is { } rule)
         {
-            try
-            {
-                foreach (var onset in rule.GetOccurrences(DateTime.SpecifyKind(start, DateTimeKind.Unspecified)))
-                {
-                    if (onset > localTime)
-                    {
-                        break;
-                    }
+            RemoveTimeOfStart(rule, "BYHOUR", start.Hour);
+            RemoveTimeOfStart(rule, "BYMINUTE", start.Minute);
+            RemoveTimeOfStart(rule, "BYSECOND", start.Second);
 
-                    last = onset;
-                }
-            }
-            catch (NotSupportedException)
+            if (rule.Until is { IsUtc: true } until)
             {
+                // The end of the rule is in UTC, and the onsets are local times with the offset before the transition
+                rule.Until = new CalendarDateTime(new DateTime(Math.Clamp(until.Value.Ticks + offsetFrom.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
+            }
+
+            // A rule without an occurrence before the limit must not be searched up to its end
+            if (rule.Until is not { } end || end.Value > limit)
+            {
+                rule.Until = new CalendarDateTime(limit);
+            }
+
+            foreach (var onset in rule.GetOccurrences(DateTime.SpecifyKind(start, DateTimeKind.Unspecified)))
+            {
+                if (onset > limit)
+                {
+                    break;
+                }
+
+                last = onset;
             }
         }
 
@@ -87,7 +116,7 @@ public sealed class VTimeZone : CalendarComponent
         {
             foreach (var value in rdate.Value.Split(','))
             {
-                if (CalendarDateTime.Parse(value) is { } date && date.Value <= localTime && date.Value > last)
+                if (CalendarDateTime.Parse(value) is { } date && date.Value <= limit && date.Value > last)
                 {
                     last = date.Value;
                 }
@@ -95,6 +124,15 @@ public sealed class VTimeZone : CalendarComponent
         }
 
         return last;
+    }
+
+    /// <summary>Removes a part of the rule that has only the value of the start, as it does not change the occurrences.</summary>
+    private static void RemoveTimeOfStart(RecurrenceRule rule, string name, int value)
+    {
+        if (rule.OtherParts.TryGetValue(name, out var text) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number == value)
+        {
+            rule.OtherParts.Remove(name);
+        }
     }
 
     /// <summary>Reads an offset such as <c>+0100</c>, <c>-0500</c> or <c>+053000</c>.</summary>

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Meziantou.Framework.Email.Calendar;
 
 /// <summary>An event of an iCalendar object (<c>VEVENT</c>): a meeting, an appointment or an all-day event, with its recurrence.</summary>
@@ -52,6 +54,7 @@ public sealed class VEvent : CalendarComponent
     }
 
     /// <summary>Gets or sets the duration (<c>DURATION</c>), which an event has instead of an end.</summary>
+    /// <exception cref="ArgumentException">The value has a fraction of a second: the durations of iCalendar are integer numbers of seconds.</exception>
     public TimeSpan? Duration
     {
         get => CalendarDuration.Parse(GetProperty("DURATION")?.Value);
@@ -138,6 +141,7 @@ public sealed class VEvent : CalendarComponent
 
     /// <summary>Creates the builder of an appointment of Outlook from the event: its times in UTC (with the time zones of the calendar), its recurrence when Outlook can represent it, its attendees and its first reminder.</summary>
     /// <returns>The builder.</returns>
+    /// <exception cref="NotSupportedException">The definition of a time zone has a recurrence rule that is not supported, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public MapiAppointmentBuilder ToMapiAppointmentBuilder() => Internals.CalendarConverter.ToAppointment(this);
 
     /// <summary>Adds an attendee.</summary>
@@ -166,9 +170,9 @@ public sealed class VEvent : CalendarComponent
         Properties.Add(line);
     }
 
-    /// <summary>Returns the start times of the occurrences of the event: its start, the dates of its recurrence rule and <c>RDATE</c>, without the dates of <c>EXDATE</c>. The times are in the basis of the start (UTC, local in its time zone, or floating).</summary>
+    /// <summary>Returns the start times of the occurrences of the event: its start, the dates of its recurrence rule and <c>RDATE</c>, without the dates of <c>EXDATE</c>. The times are in the basis of the start (UTC, local in its time zone, or floating): the dates in another time zone are converted to the time zone of the start, and keep their local time when one of the two is floating or when the calendar does not define its time zone. The end of the rule in UTC (<c>UNTIL</c>) is compared with the times of the occurrences in UTC.</summary>
     /// <returns>The start times, in order; infinitely many for a rule without an end.</returns>
-    /// <exception cref="NotSupportedException">The recurrence rule has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support.</exception>
+    /// <exception cref="NotSupportedException">The recurrence rule has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support, or the definition of a time zone has such a rule, as <see cref="VTimeZone.GetUtcOffset"/> describes.</exception>
     public IEnumerable<DateTime> GetOccurrences()
     {
         if (Start is not { } start)
@@ -176,17 +180,72 @@ public sealed class VEvent : CalendarComponent
             return [];
         }
 
-        var excluded = new HashSet<DateTime>(ExceptionDates.Select(date => ToStartBasis(date, start)));
+        var excluded = GetExcludedOccurrences().ToHashSet();
         var additional = RecurrenceDates.Select(date => ToStartBasis(date, start)).Order().ToList();
-        var rule = RecurrenceRule;
-        if (rule?.Until is { IsUtc: true } until && !start.IsUtc && !start.IsDate)
+        return Merge(GetRuleOccurrences(start), additional).Where(date => !excluded.Contains(date));
+    }
+
+    /// <summary>Returns the start of the event and the occurrences of its rule, without <c>RDATE</c> and <c>EXDATE</c>.</summary>
+    internal IEnumerable<DateTime> GetRuleOccurrences(CalendarDateTime start)
+    {
+        if (RecurrenceRule is not { } rule)
         {
-            // The end of a rule in UTC, for a start in a time zone
-            rule.Until = new CalendarDateTime(ToStartBasis(until, start), start.TimeZoneId);
+            return [start.Value];
         }
 
-        var occurrences = rule is null ? [start.Value] : rule.GetOccurrences(start.Value);
-        return Merge(occurrences, additional).Where(date => !excluded.Contains(date));
+        if (rule.Until is not { IsUtc: true } until || start.IsUtc || start.IsDate)
+        {
+            return rule.GetOccurrences(start.Value);
+        }
+
+        if (FindTimeZone(start) is not { } timeZone || timeZone.GetUtcOffset(start.Value) is null)
+        {
+            rule.Until = new CalendarDateTime(DateTime.SpecifyKind(until.Value, DateTimeKind.Unspecified));
+            return rule.GetOccurrences(start.Value);
+        }
+
+        // The local times are not in the order of the times in UTC around a transition: the occurrences are compared in UTC.
+        // An offset is less than a day: it is needed only for the occurrences less than a day from the end.
+        var untilTicks = until.Value.Ticks;
+        rule.Until = new CalendarDateTime(new DateTime(Math.Min(untilTicks + TimeSpan.TicksPerDay, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified));
+        return rule.GetOccurrences(start.Value).TakeWhile((date, index) =>
+            index == 0 ||
+            date.Ticks <= untilTicks - TimeSpan.TicksPerDay ||
+            (timeZone.GetUtcOffset(date) is { } offset && date.Ticks - offset.Ticks <= untilTicks));
+    }
+
+    /// <summary>Returns the dates of <c>EXDATE</c>, in the basis of the start.</summary>
+    internal IEnumerable<DateTime> GetExcludedOccurrences()
+    {
+        if (Start is not { } start)
+        {
+            yield break;
+        }
+
+        foreach (var date in ExceptionDates)
+        {
+            if (!TryGetInstant(date, start, out var utc, out var timeZone, out var offsets))
+            {
+                yield return ToStartBasis(date, start);
+                continue;
+            }
+
+            // The local times that denote the same time, with the offset after the transition, or before it for a local time the transition skips
+            var local = AddOffset(utc, offsets.Offset);
+            if (timeZone.GetUtcOffset(local) == offsets.Offset)
+            {
+                yield return local;
+            }
+
+            if (offsets.PreviousOffset != offsets.Offset)
+            {
+                local = AddOffset(utc, offsets.PreviousOffset);
+                if (timeZone.GetUtcOffset(local) == offsets.PreviousOffset)
+                {
+                    yield return local;
+                }
+            }
+        }
     }
 
     private static IEnumerable<DateTime> Merge(IEnumerable<DateTime> occurrences, List<DateTime> additional)
@@ -223,7 +282,7 @@ public sealed class VEvent : CalendarComponent
         }
     }
 
-    /// <summary>Converts a date of EXDATE or RDATE to the basis of the start: a date gets the time of the start, a time in UTC the time zone of the start.</summary>
+    /// <summary>Converts a date of EXDATE or RDATE to the basis of the start: a date gets the time of the start, a time in UTC or in another time zone is converted to the time zone of the start.</summary>
     private DateTime ToStartBasis(CalendarDateTime date, CalendarDateTime start)
     {
         if (start.IsDate || date.IsDate)
@@ -231,17 +290,9 @@ public sealed class VEvent : CalendarComponent
             return DateTime.SpecifyKind(date.Value.Date + (start.IsDate ? TimeSpan.Zero : start.Value.TimeOfDay), start.Value.Kind);
         }
 
-        if (date.IsUtc && !start.IsUtc && start.TimeZoneId is { } id && Calendar?.FindTimeZone(id) is { } timeZone && timeZone.GetUtcOffset(date.Value) is { } offset)
+        if (TryGetInstant(date, start, out var instant, out _, out var offsets))
         {
-            var local = date.Value + offset;
-
-            // The offset of the local time, which differs from the offset of the time in UTC around a transition
-            if (timeZone.GetUtcOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified)) is { } localOffset)
-            {
-                local = date.Value + localOffset;
-            }
-
-            return DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+            return AddOffset(instant, offsets.Offset);
         }
 
         if (!date.IsUtc && start.IsUtc && date.ToUtc(Calendar) is { } utc)
@@ -251,6 +302,32 @@ public sealed class VEvent : CalendarComponent
 
         return DateTime.SpecifyKind(date.Value, start.Value.Kind);
     }
+
+    /// <summary>Gets the time in UTC of a date of EXDATE or RDATE to convert to the time zone of the start, and the offsets of the time zone of the start at this time.</summary>
+    private bool TryGetInstant(CalendarDateTime date, CalendarDateTime start, out DateTime utc, [NotNullWhen(true)] out VTimeZone? timeZone, out (TimeSpan Offset, TimeSpan PreviousOffset) offsets)
+    {
+        utc = default;
+        offsets = default;
+        timeZone = null;
+        if (start.IsDate || date.IsDate || start.IsUtc || string.Equals(date.TimeZoneId, start.TimeZoneId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        timeZone = FindTimeZone(start);
+        if (timeZone is null || date.ToUtc(Calendar) is not { } value || timeZone.GetOffsetsAtUtc(value) is not { } values)
+        {
+            return false;
+        }
+
+        utc = value;
+        offsets = values;
+        return true;
+    }
+
+    private VTimeZone? FindTimeZone(CalendarDateTime date) => date.TimeZoneId is { } id ? Calendar?.FindTimeZone(id) : null;
+
+    private static DateTime AddOffset(DateTime utc, TimeSpan offset) => new(Math.Clamp(utc.Ticks + offset.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), DateTimeKind.Unspecified);
 
     private List<CalendarDateTime> GetDates(string name)
     {

@@ -402,12 +402,12 @@ public sealed class EmailMessage
         return result;
     }
 
-    /// <summary>Creates a builder that writes the message as an item of an Outlook data file.</summary>
+    /// <summary>Creates a builder that writes the message as an item of an Outlook data file: a meeting message for an invitation, unless its times cannot be converted because the definition of a time zone is not supported.</summary>
     /// <returns>The builder, to add to a folder of a <see cref="PstWriter"/>.</returns>
     public MapiMessageBuilder ToMapiBuilder()
     {
         // An invitation is a meeting message, with the properties of its meeting
-        var meeting = CalendarBody is null ? null : GetCalendar(CalendarBody) is { } calendar ? Internals.CalendarConverter.ToMeetingMessage(calendar) : null;
+        var meeting = CalendarBody is null ? null : GetMeetingMessage(CalendarBody);
         var builder = meeting ?? new MapiMessageBuilder();
         if (meeting is not null && (To.Count > 0 || Cc.Count > 0 || Bcc.Count > 0))
         {
@@ -481,6 +481,19 @@ public sealed class EmailMessage
         var calendar = new VCalendar();
         calendar.AddMeetingMessage(meeting);
         return calendar.ToString();
+    }
+
+    private static MapiMeetingMessageBuilder? GetMeetingMessage(string text)
+    {
+        try
+        {
+            return GetCalendar(text) is { } calendar ? Internals.CalendarConverter.ToMeetingMessage(calendar) : null;
+        }
+        catch (NotSupportedException)
+        {
+            // The times of the meeting are not known, as the definition of their time zone is not supported: the message is not a meeting message
+            return null;
+        }
     }
 
     private static VCalendar? GetCalendar(string text)

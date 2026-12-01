@@ -74,8 +74,14 @@ internal static class CalendarDuration
         return hasNumber ? null : negative ? -result : result;
     }
 
+    /// <exception cref="ArgumentException">The duration has a fraction of a second: the durations of iCalendar are integer numbers of seconds.</exception>
     public static string Format(TimeSpan value)
     {
+        if (value.Ticks % TimeSpan.TicksPerSecond != 0)
+        {
+            throw new ArgumentException("A duration of iCalendar cannot have a fraction of a second.", nameof(value));
+        }
+
         var builder = new StringBuilder();
         if (value < TimeSpan.Zero)
         {

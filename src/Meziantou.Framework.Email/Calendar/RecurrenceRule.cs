@@ -13,8 +13,6 @@ namespace Meziantou.Framework.Email.Calendar;
 /// </example>
 public sealed class RecurrenceRule
 {
-    private const int MaxEmptyPeriods = 2000;
-
     /// <summary>Gets or sets the frequency.</summary>
     public RecurrenceFrequency Frequency { get; set; } = RecurrenceFrequency.Daily;
 
@@ -47,7 +45,7 @@ public sealed class RecurrenceRule
 
     /// <summary>Reads a rule.</summary>
     /// <param name="value">The rule, such as <c>FREQ=MONTHLY;BYDAY=-1FR</c>.</param>
-    /// <returns>The rule, or <see langword="null"/> when it is malformed or has no <c>FREQ</c>.</returns>
+    /// <returns>The rule, or <see langword="null"/> when it is malformed, has no <c>FREQ</c>, or has a position in <c>BYDAY</c> (<c>1MO</c>) with a frequency other than <c>MONTHLY</c> and <c>YEARLY</c>.</returns>
     public static RecurrenceRule? Parse(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -131,7 +129,8 @@ public sealed class RecurrenceRule
             }
         }
 
-        return hasFrequency ? rule : null;
+        // [RFC 5545] 3.3.10: the days have a position only in a month or a year
+        return hasFrequency && !rule.HasUnsupportedPosition() ? rule : null;
     }
 
     /// <summary>Returns the rule as it is written in a <c>RRULE</c> property.</summary>
@@ -178,7 +177,7 @@ public sealed class RecurrenceRule
     /// <summary>Returns the start times of the occurrences, from the first one: <paramref name="start"/> (the <c>DTSTART</c> of the component), then the dates the rule gives, until <see cref="Count"/> occurrences or <see cref="Until"/>. A rule without an end has infinitely many occurrences: take the ones you need.</summary>
     /// <param name="start">The start of the first occurrence. The occurrences have its time of day and its kind.</param>
     /// <returns>The start times of the occurrences, in order.</returns>
-    /// <exception cref="NotSupportedException">The rule has a frequency of less than a day, or a part of <see cref="OtherParts"/> that changes the occurrences (<c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>).</exception>
+    /// <exception cref="NotSupportedException">The rule has a frequency of less than a day, or a part of <see cref="OtherParts"/> that changes the occurrences (<c>BYHOUR</c>, <c>BYMINUTE</c>, <c>BYSECOND</c>, <c>BYYEARDAY</c>, <c>BYWEEKNO</c>), or a position in <see cref="ByDay"/> with a frequency other than monthly and yearly.</exception>
     public IEnumerable<DateTime> GetOccurrences(DateTime start)
     {
         if (Frequency < RecurrenceFrequency.Daily)
@@ -194,8 +193,28 @@ public sealed class RecurrenceRule
             }
         }
 
+        if (HasUnsupportedPosition())
+        {
+            throw new NotSupportedException($"The positions of the days of a {Frequency} rule are not supported.");
+        }
+
         return Enumerate(start);
     }
+
+    private bool HasUnsupportedPosition() => Frequency is not (RecurrenceFrequency.Monthly or RecurrenceFrequency.Yearly) && ByDay.Any(day => day.Position != 0);
+
+    /// <summary>
+    /// Returns the number of periods in 400 years, the cycle of the Gregorian calendar (146,097 days, which are 20,871 weeks).
+    /// Whatever the interval is, this number of consecutive periods of the rule covers all the positions in the cycle the rule
+    /// reaches: when none of them has a date, no period has.
+    /// </summary>
+    private int GetPeriodsInCalendarCycle() => Frequency switch
+    {
+        RecurrenceFrequency.Daily => 146_097,
+        RecurrenceFrequency.Weekly => 20_871,
+        RecurrenceFrequency.Monthly => 4_800,
+        _ => 400,
+    };
 
     private IEnumerable<DateTime> Enumerate(DateTime start)
     {
@@ -215,6 +234,7 @@ public sealed class RecurrenceRule
         }
 
         var parts = new ByParts(this);
+        var maxEmptyPeriods = GetPeriodsInCalendarCycle();
         var emptyPeriods = 0;
         for (long period = 0; ; period++)
         {
@@ -223,10 +243,16 @@ public sealed class RecurrenceRule
                 yield break;
             }
 
+            // The dates of a period are not before its start
+            if (until is { } end && periodStart > end.Date)
+            {
+                yield break;
+            }
+
             var dates = GetDates(parts, start, periodStart);
             if (dates.Count == 0)
             {
-                if (++emptyPeriods > MaxEmptyPeriods)
+                if (++emptyPeriods >= maxEmptyPeriods)
                 {
                     yield break;
                 }
@@ -367,8 +393,13 @@ public sealed class RecurrenceRule
                 break;
         }
 
+        if (dates.Count == 0)
+        {
+            return dates;
+        }
+
         dates = [.. dates.Distinct().Order()];
-        if (parts.SetPositions.Length == 0 || dates.Count == 0)
+        if (parts.SetPositions.Length == 0)
         {
             return dates;
         }

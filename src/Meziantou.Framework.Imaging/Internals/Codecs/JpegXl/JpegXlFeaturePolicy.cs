@@ -51,12 +51,13 @@ internal static class JpegXlFeaturePolicy
                     // The first alpha channel is the transparency of the image; the others are auxiliary data
                     alphaSeen = true;
                     EnsureSupportedDepth(channel.BitDepth, "alpha");
-                    if (channel.IsAlphaAssociated)
-                        throw JpegXlFormat.Unsupported("The JPEG XL image has premultiplied alpha.", "premultiplied alpha");
-
                     break;
             }
         }
+
+        // Only the color channels are multiplied by alpha, not the black channel: the inks of such an image are not well-defined
+        if (blackSeen && header.IsAlphaPremultiplied)
+            throw JpegXlFormat.Unsupported("The JPEG XL image has a black channel (CMYK) and premultiplied alpha.", "CMYK with premultiplied alpha");
 
         if (blackSeen && alphaSeen && (header.ExtraChannels[header.AlphaChannelIndex].BitDepth is { IsFloat: true } or { BitsPerSample: > 16 }))
             throw JpegXlFormat.Unsupported("The JPEG XL image has a black channel (CMYK) and floating-point alpha samples or alpha samples of more than 16 bits.", "CMYK with floating-point samples or samples of more than 16 bits");
@@ -143,6 +144,35 @@ internal static class JpegXlFeaturePolicy
         hasCodePoints = true;
         return new CicpColorDescription(primaries, (byte)encoding.TransferFunction, matrixCoefficients: 0, fullRange: true);
     }
+
+    /// <summary>
+    /// Gets the light level that the intensity target of a PQ image declares, an upper bound of the light of its pixels, or
+    /// <see langword="null"/> when it declares none: the default value, or the peak of PQ, which encoders write for an image
+    /// whose peak they do not know.
+    /// </summary>
+    public static ContentLightLevel? GetContentLightLevel(JpegXlImageHeader header, CicpColorDescription? cicp)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        if (cicp is not { TransferCharacteristics: CicpTransfer.Pq })
+            return null;
+
+        // A level is a whole number of candelas per square meter, where 0 means unknown
+        var level = MathF.Round(header.IntensityTarget, MidpointRounding.AwayFromZero);
+        return IsDeclaredIntensityTarget(level) ? new ContentLightLevel((ushort)level, maxPictureAverageLightLevel: 0) : null;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the intensity target of an image described by <paramref name="cicp"/> stores a light
+    /// level exactly, so that <see cref="GetContentLightLevel"/> gives it back.
+    /// </summary>
+    public static bool CanStore(ContentLightLevel lightLevel, CicpColorDescription? cicp)
+    {
+        ArgumentNullException.ThrowIfNull(lightLevel);
+        float level = lightLevel.MaxContentLightLevel;
+        return cicp is { TransferCharacteristics: CicpTransfer.Pq } && lightLevel.MaxPictureAverageLightLevel == 0 && IsDeclaredIntensityTarget(level) && (float)(Half)level == level;
+    }
+
+    private static bool IsDeclaredIntensityTarget(float level) => level is >= 1 and < 10_000 && level != JpegXlImageHeader.DefaultIntensityTarget;
 
     /// <summary>
     /// Creates the ICC profile that describes an enumerated color encoding without code points in ITU-T H.273: custom

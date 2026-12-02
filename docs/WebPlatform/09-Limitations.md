@@ -55,7 +55,8 @@ fails.
 - **Images are decoded by the rendering backend.** Without a backend, only the natural dimensions of the images are read
   from their header: `decode()` resolves once the image is available, and `createImageBitmap()` rejects the images and the
   blobs. The Imaging backend decodes PNG (including animated PNG), JPEG (including CMYK), GIF, WebP, AVIF, JPEG XL, BMP and
-  ICO images, with their EXIF orientation and resolution and their color profile. The pages are sRGB: the colors of an
+  ICO images, with their EXIF orientation and resolution and their color profile (for a PNG image without color profile, the
+  one that its `gAMA` and `cHRM` chunks describe). A truncated JPEG XL image shows its complete sections. The pages are sRGB: the colors of an
   image outside of the gamut of sRGB are clipped, and only the Display P3 and half-float canvases keep them (the images
   whose color profile has lookup tables and the `cICP` descriptions other than Display P3 are clipped to sRGB there too).
 - **Audio and video are not decoded.** The media elements run on a media backend that your application provides

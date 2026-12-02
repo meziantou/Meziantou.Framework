@@ -103,6 +103,69 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
+    /// <summary>
+    /// Adds the <c>gAMA</c> and <c>cHRM</c> chunks the input describes to a PNG image, and decodes it: the image is decoded,
+    /// whatever their values, its size and its alpha do not depend on them, and black stays black. They are ignored when the
+    /// image has a <c>sRGB</c> chunk.
+    /// </summary>
+    public static void PngColorChunks(ReadOnlySpan<byte> data)
+    {
+        // The flags of the chunks, then the numbers of the gamma and of the chromaticities
+        Span<byte> values = stackalloc byte[37];
+        values.Clear();
+        data[..Math.Min(data.Length, values.Length)].CopyTo(values);
+        byte[] pixels = [0, 0, 0, 255, 200, 100, 50, 128];
+        var file = CanvasContexts.Serialize(new BitmapPixels(2, 1, pixels), "image/png", quality: 1, HdrBackend)!.Value.Data.ToArray();
+        var header = file.AsSpan(0, 33).ToArray();
+        byte[] chunks =
+        [
+            .. (values[0] & 1) != 0 ? CreateChunk("gAMA"u8, values.Slice(1, 4)) : [],
+            .. (values[0] & 2) != 0 ? CreateChunk("cHRM"u8, values.Slice(5, 32)) : [],
+        ];
+        var decoded = Decode([.. header, .. chunks, .. file.AsSpan(33)]);
+        FuzzAssert.Equal((pixels[3], pixels[7]), (decoded[3], decoded[7]), "the alpha of the pixels");
+        FuzzAssert.Equal((0, 0, 0), ((int)decoded[0], (int)decoded[1], (int)decoded[2]), "black");
+        FuzzAssert.True(decoded.AsSpan().SequenceEqual(Decode([.. header, .. chunks, .. file.AsSpan(33)])), "the decoding is deterministic");
+        FuzzAssert.True(Decode([.. header, .. CreateChunk("sRGB"u8, [0]), .. chunks, .. file.AsSpan(33)]).AsSpan().SequenceEqual(pixels), "the sRGB chunk takes precedence");
+
+        static byte[] Decode(byte[] png)
+        {
+            using var decoder = HdrBackend.CreateImageDecoder(png, "image/png");
+            using var image = decoder?.DecodeFrame(0, ExifOrientation.TopLeft, convertToSrgb: true);
+            FuzzAssert.True(image is not null, "the image is decoded");
+            FuzzAssert.Equal((2, 1), (image.Width, image.Height), "the size of the image");
+            var result = new byte[8];
+            image.ReadPixels(result, ImageDataPixelFormat.RgbaUnorm8, RenderingColorSpace.Srgb);
+            return result;
+        }
+
+        static byte[] CreateChunk(ReadOnlySpan<byte> type, ReadOnlySpan<byte> content)
+        {
+            var chunk = new byte[12 + content.Length];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(chunk, content.Length);
+            type.CopyTo(chunk.AsSpan(4));
+            content.CopyTo(chunk.AsSpan(8));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + content.Length), System.IO.Hashing.Crc32.HashToUInt32(chunk.AsSpan(4, 4 + content.Length)));
+            return chunk;
+        }
+    }
+
+    /// <summary>The seeds of <see cref="PngColorChunks"/>: the chunks of the unit tests, and values that describe no color space.</summary>
+    private static IEnumerable<FuzzSeed> GetPngColorChunksSeeds()
+    {
+        byte[] srgb = [0, 0, 0x7A, 0x26, 0, 0, 0x80, 0x84, 0, 0, 0xFA, 0, 0, 0, 0x80, 0xE8, 0, 0, 0x75, 0x30, 0, 0, 0xEA, 0x60, 0, 0, 0x3A, 0x98, 0, 0, 0x17, 0x70];
+        byte[] p3 = [0, 0, 0x7A, 0x26, 0, 0, 0x80, 0x84, 0, 1, 0x09, 0xA0, 0, 0, 0x7D, 0, 0, 0, 0x67, 0x84, 0, 1, 0x0D, 0x88, 0, 0, 0x3A, 0x98, 0, 0, 0x17, 0x70];
+        yield return new FuzzSeed("gamma-linear", (byte[])[1, 0, 1, 0x86, 0xA0]);
+        yield return new FuzzSeed("gamma-srgb", (byte[])[1, 0, 0, 0xB1, 0x8F]);
+        yield return new FuzzSeed("gamma-zero", (byte[])[3, 0, 0, 0, 0, .. srgb]);
+        yield return new FuzzSeed("gamma-max", (byte[])[3, 255, 255, 255, 255, .. srgb]);
+        yield return new FuzzSeed("gamma-one", (byte[])[1, 0, 0, 0, 1]);
+        yield return new FuzzSeed("srgb-primaries", (byte[])[3, 0, 0, 0xB1, 0x8F, .. srgb]);
+        yield return new FuzzSeed("p3-primaries", (byte[])[3, 0, 0, 0xB1, 0x8F, .. p3]);
+        yield return new FuzzSeed("primaries-only", (byte[])[2, 0, 0, 0, 0, .. p3]);
+        yield return new FuzzSeed("primaries-zero", (byte[])[3, 0, 0, 0xB1, 0x8F]);
+    }
+
     /// <summary>The seeds of <see cref="CanvasHdr"/>: highlights, colors outside of the gamut, translucent pixels, values that are not finite.</summary>
     private static IEnumerable<FuzzSeed> GetCanvasHdrSeeds()
     {

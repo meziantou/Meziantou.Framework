@@ -2114,6 +2114,113 @@ public sealed class JpegXlDecoderTests
     }
 
     /// <summary>
+    /// The colors of an image whose alpha is premultiplied are divided by it; a color above its alpha is clamped, and a
+    /// transparent pixel of integer samples has no color.
+    /// </summary>
+    [Fact]
+    public void PremultipliedColorsAreDividedByTheirAlpha()
+    {
+        // Each row is a pixel: red, green, blue, alpha, then the colors expected
+        (int Red, int Green, int Blue, int Alpha, int ExpectedRed, int ExpectedGreen, int ExpectedBlue)[] pixels =
+        [
+            (10, 20, 255, 255, 10, 20, 255),
+            (64, 0, 128, 128, 128, 0, 255),
+            (1, 2, 3, 4, 64, 128, 191),
+            (200, 128, 1, 128, 255, 255, 2),
+            (0, 1, 1, 1, 0, 255, 255),
+            (9, 0, 1, 0, 0, 0, 0),
+            (0, 0, 0, 0, 0, 0, 0),
+            (50, 100, 150, 200, 64, 128, 191),
+        ];
+
+        var data = CreatePremultipliedImage(hasBlackChannel: false, pixels);
+        using (var image = Image.Load<Rgba32>(data))
+        {
+            Assert.Equal(PixelFormat.Rgba32, Image.Identify(data).PixelFormat);
+            for (var x = 0; x < 8; x++)
+            {
+                var pixel = pixels[x];
+                Assert.Equal(new Rgba32((byte)pixel.ExpectedRed, (byte)pixel.ExpectedGreen, (byte)pixel.ExpectedBlue, (byte)pixel.Alpha), image.Frames[0][x, 3]);
+            }
+        }
+
+        // The layers are images of straight alpha, and the black channel of a CMYK image is not multiplied
+        Assert.Equal("layers with premultiplied alpha", Assert.Throws<UnsupportedImageFeatureException>(() => JpegXlLayeredImage.Load(data)).Feature);
+        Assert.Equal("CMYK with premultiplied alpha", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(CreatePremultipliedImage(hasBlackChannel: true, pixels))).Feature);
+
+        static byte[] CreatePremultipliedImage(bool hasBlackChannel, (int Red, int Green, int Blue, int Alpha, int ExpectedRed, int ExpectedGreen, int ExpectedBlue)[] pixels)
+        {
+            var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(PremultipliedColorsAreDividedByTheirAlpha));
+            using var writer = new LsbBitWriter(scope);
+
+            // An 8x8 sRGB image of 8 bits, its alpha channel and, when there is one, its black channel
+            writer.WriteBits(0x0AFF, 16);
+            writer.WriteBool(true);
+            writer.WriteBits(0, 5);
+            writer.WriteBits(0, 3);
+            writer.WriteBits(0, 5);
+            writer.WriteBool(false);
+            writer.WriteBool(false);
+            WriteBitDepth();
+            writer.WriteBool(false);
+            writer.WriteU32(hasBlackChannel ? 2u : 1u, 0, 0, 1, 0, 2, 4, 1, 12);
+            WriteExtraChannel(JpegXlExtraChannelInfo.TypeAlpha);
+            writer.WriteBool(true);
+            if (hasBlackChannel)
+            {
+                WriteExtraChannel(JpegXlExtraChannelInfo.TypeBlack);
+            }
+
+            writer.WriteBool(false);
+            writer.WriteBool(true);
+            writer.WriteU64(0);
+            writer.WriteBool(true);
+            writer.ZeroPadToByte();
+            JpegXlHeaderWriter.WriteFrameHeader(writer, JpegXlFrameSettings.Lossless, isXybEncoded: false, hasAlpha: true, duration: null, isLast: true);
+
+            using var section = new LsbBitWriter(scope);
+            section.WriteBool(true);
+            section.WriteBool(false);
+            using (var modular = new JpegXlModularImage(8))
+            {
+                for (var c = 0; c < 4; c++)
+                {
+                    modular.AddChannel(8, 8, 0, 0);
+                    modular.Channels[c].Allocate(scope);
+                    for (var i = 0; i < 64; i++)
+                    {
+                        var pixel = pixels[i % 8];
+                        modular.Channels[c].Samples[i] = c switch { 0 => pixel.Red, 1 => pixel.Green, 2 => pixel.Blue, _ => pixel.Alpha };
+                    }
+                }
+
+                JpegXlModularEncoder.Encode(section, modular, colorChannelCount: 3, effort: 1, scope, TestContext.Current.CancellationToken);
+            }
+
+            section.Finish();
+            JpegXlHeaderWriter.WriteToc(writer, [section.WrittenSpan.Length]);
+            writer.WriteAlignedBytes(section.WrittenSpan);
+            writer.Finish();
+            return writer.WrittenSpan.ToArray();
+
+            void WriteBitDepth()
+            {
+                writer.WriteBool(false);
+                writer.WriteU32(8, 8, 0, 10, 0, 12, 0, 1, 6);
+            }
+
+            void WriteExtraChannel(int type)
+            {
+                writer.WriteBool(false);
+                writer.WriteEnum(type);
+                WriteBitDepth();
+                writer.WriteU32(0, 0, 0, 3, 0, 4, 0, 1, 3);
+                writer.WriteU32(0, 0, 0, 0, 4, 16, 5, 48, 10);
+            }
+        }
+    }
+
+    /// <summary>
     /// A codestream may declare more extra channels than the 256 of level 10, as libjxl decodes: a frame is blended over the
     /// one below with the second alpha channel, whatever the number of the other channels.
     /// </summary>

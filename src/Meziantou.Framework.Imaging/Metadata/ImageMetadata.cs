@@ -92,7 +92,8 @@ public sealed class ImageMetadata
     /// <remarks>
     /// This is a label: no operation computes it from the pixels, and the operations that keep the color space of the
     /// pixels keep it. <see cref="ImageProcessingExtensions.ConvertColorProfile"/> removes it, since it no longer describes
-    /// the converted pixels. Only AVIF stores it; the other encoders treat it as metadata they cannot store
+    /// the converted pixels. AVIF, HEIC and PNG store it, and JPEG XL stores the maximum level of PQ samples as its intensity
+    /// target; the other encoders treat it as metadata they cannot store
     /// (<see cref="Formats.ImageEncoder.MetadataHandling"/>).
     /// </remarks>
     public ContentLightLevel? ContentLightLevel { get; set; }

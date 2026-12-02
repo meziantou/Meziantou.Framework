@@ -405,8 +405,10 @@ internal sealed class MetadataWritePlan
 
         // The light levels and the mastering display describe high dynamic range samples: dropping them changes how the
         // samples are displayed, like dropping the color description they complete
-        var contentLightLevel = capabilities.ContentLightLevel ? metadata.ContentLightLevel : null;
-        if (metadata.ContentLightLevel is not null && !capabilities.ContentLightLevel)
+        // JPEG XL has no light levels, but the upper bound of the light of a PQ image is one
+        var hasContentLightLevel = capabilities.ContentLightLevel || (format == ImageFormat.JpegXl && metadata.ContentLightLevel is { } level && JpegXlFeaturePolicy.CanStore(level, storedCicp));
+        var contentLightLevel = hasContentLightLevel ? metadata.ContentLightLevel : null;
+        if (metadata.ContentLightLevel is not null && !hasContentLightLevel)
         {
             context.Unsupported("content light level");
         }

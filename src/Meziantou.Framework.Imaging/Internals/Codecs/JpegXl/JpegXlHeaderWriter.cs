@@ -25,14 +25,16 @@ internal static class JpegXlHeaderWriter
     /// <param name="animation">The animation parameters, or <see langword="null"/> for a still image.</param>
     /// <param name="color">How the colors are described.</param>
     /// <param name="isXybEncoded">Whether the samples are stored in the XYB color space (lossy frames); the color encoding then describes the samples a decoder returns.</param>
-    public static void WriteImageHeader(LsbBitWriter writer, Size size, bool isGray, int bitsPerSample, bool hasAlpha, ExifOrientation orientation, AnimationMetadata? animation, JpegXlEncoderColor color, bool isXybEncoded = false)
+    /// <param name="intensityTarget">The upper bound of the light of the pixels, in candelas per square meter.</param>
+    public static void WriteImageHeader(LsbBitWriter writer, Size size, bool isGray, int bitsPerSample, bool hasAlpha, ExifOrientation orientation, AnimationMetadata? animation, JpegXlEncoderColor color, bool isXybEncoded = false, float intensityTarget = JpegXlImageHeader.DefaultIntensityTarget)
     {
         writer.WriteBits(0x0AFF, 16);
         WriteSize(writer, size);
 
         // ImageMetadata
         writer.WriteBool(false);
-        var extraFields = orientation != ExifOrientation.TopLeft || animation is not null;
+        var hasToneMapping = intensityTarget != JpegXlImageHeader.DefaultIntensityTarget;
+        var extraFields = orientation != ExifOrientation.TopLeft || animation is not null || hasToneMapping;
         writer.WriteBool(extraFields);
         if (extraFields)
         {
@@ -77,8 +79,15 @@ internal static class JpegXlHeaderWriter
         WriteColorEncoding(writer, isGray, color);
         if (extraFields)
         {
-            // Default tone mapping
-            writer.WriteBool(true);
+            // The tone mapping: the intensity target, then no minimum and no level below which the samples stay linear
+            writer.WriteBool(!hasToneMapping);
+            if (hasToneMapping)
+            {
+                writer.WriteF16(intensityTarget);
+                writer.WriteF16(0f);
+                writer.WriteBool(false);
+                writer.WriteF16(0f);
+            }
         }
 
         // No extension, default transform data

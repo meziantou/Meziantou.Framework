@@ -497,6 +497,47 @@ public sealed class JpegXlEncoderTests
         Assert.Null(reloaded.Metadata.Cicp);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(600)]
+    [InlineData(4000)]
+    public void TheMaximumLightLevelOfAPqImageIsItsIntensityTarget(int level)
+    {
+        using var image = CreateImage(4, 4, seed: 10);
+        image.Metadata.Cicp = new CicpColorDescription(9, 16, matrixCoefficients: 0, fullRange: true);
+        image.Metadata.ContentLightLevel = new ContentLightLevel((ushort)level, maxPictureAverageLightLevel: 0);
+        foreach (var encoder in new[] { new JpegXlEncoder(), new JpegXlEncoder { Progressive = true } })
+        {
+            var data = Save(image, encoder);
+            Assert.Equal(image.Metadata.ContentLightLevel, Image.Identify(data).Metadata.ContentLightLevel);
+            using var decoded = Image.Load<Rgba32>(data);
+            Assert.Equal(image.Metadata.ContentLightLevel, decoded.Metadata.ContentLightLevel);
+            Assert.Equal(image.Metadata.Cicp, decoded.Metadata.Cicp);
+            Assert.Equal(GetPixels(image.Frames[0]), GetPixels(decoded.Frames[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(16, 600, 100)] // JPEG XL does not store the average level
+    [InlineData(16, 0, 0)] // Unknown
+    [InlineData(16, 255, 0)] // The value of a file that gives none
+    [InlineData(16, 10_000, 0)] // The peak of PQ, which is not the one of an image
+    [InlineData(16, 4001, 0)] // A half-precision number does not hold it
+    [InlineData(18, 600, 0)] // The intensity target of an HLG image is the one of its display
+    [InlineData(13, 600, 0)]
+    public void OtherLightLevelsFollowTheMetadataPolicy(byte transfer, int maxLevel, int averageLevel)
+    {
+        using var image = CreateImage(4, 4, seed: 10);
+        image.Metadata.Cicp = new CicpColorDescription(9, transfer, matrixCoefficients: 0, fullRange: true);
+        image.Metadata.ContentLightLevel = new ContentLightLevel((ushort)maxLevel, (ushort)averageLevel);
+        using var stream = new TestOutputStream();
+        Assert.Equal("Metadata: content light level", Assert.Throws<UnsupportedImageFeatureException>(() => image.Save(stream, new JpegXlEncoder())).Feature);
+        Assert.Equal(0, stream.BytesWritten);
+
+        var data = Save(image, new JpegXlEncoder { MetadataHandling = MetadataHandling.DiscardUnsupported });
+        Assert.Null(Image.Identify(data).Metadata.ContentLightLevel);
+    }
+
     [Fact]
     public void OtherMetadataFollowsTheMetadataPolicy()
     {

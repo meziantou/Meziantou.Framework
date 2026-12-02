@@ -39,7 +39,7 @@
     "reftest": "PASS"
   },
   "jpegxl/bitdepth-8bpc-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/canvas-decode-paths-webgpu.https.html": {
     "total": 1
@@ -54,22 +54,22 @@
     "reftest": "PASS"
   },
   "jpegxl/conformance-alpha-premultiplied-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/css-background-image.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/css-before-content.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/css-image-set.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/css-image-usage.html": {
     "total": 1
   },
   "jpegxl/css-list-style-image.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/custom-primaries-icc-overflow-crash.html": {
     "crashtest": "PASS"
@@ -84,13 +84,10 @@
     "reftest": "PASS"
   },
   "jpegxl/hdr-alpha-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/hdr-pq-intensity-target.html": {
-    "total": 2,
-    "failures": {
-      "intensity_target sets the peak luminance that a PQ image tone maps from.": "FAIL"
-    }
+    "total": 2
   },
   "jpegxl/html-embed-object-iframe.html": {
     "reftest": "PASS"
@@ -123,7 +120,7 @@
     "reftest": "PASS"
   },
   "jpegxl/layers-basic-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/lossless-jpeg-transcode.html": {
     "total": 1
@@ -153,19 +150,19 @@
     "reftest": "PASS"
   },
   "jpegxl/premultiplied-alpha-grid-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/premultiplied-gray-alpha-grid-reftest.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/progressive-1.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/progressive-2.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/progressive-3.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/progressive-dc-observable-reftest.html": {
     "reftest": "PASS"

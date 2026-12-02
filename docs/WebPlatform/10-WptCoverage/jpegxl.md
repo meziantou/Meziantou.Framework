@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of jpegxl, and why the tests
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11 | 12 | 0 | 92% |
+| [Stable](#stable-tests) | 12 | 12 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 34 | 51 | 0 | 67% |
+| [Reftests](#reftests) | 47 | 51 | 0 | 92% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **47** | **65** | **0** | **72%** |
+| **All** | **61** | **65** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4
-- **NOT IMPLEMENTED**: 14
+- **TEST BUG**: 4
 
 ## Stable tests
 
@@ -29,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`alpha-vardct.html`](https://wpt.fyi/results/jpegxl/alpha-vardct.html) | Pass | 1 / 1 |  |  |
 | [`canvas-decode-paths-webgpu.https.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths-webgpu.https.html) | Pass | 1 / 1 |  |  |
 | [`css-image-usage.html`](https://wpt.fyi/results/jpegxl/css-image-usage.html) | Pass | 1 / 1 |  |  |
-| [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Fail | 1 / 2 | NOT IMPLEMENTED | 1 of 2 subtests: the `intensity_target` of a PQ image as the peak of its tone mapping: Meziantou.Framework.Imaging reads it but does not report it, so the PQ images without content light level are tone mapped from the peak of PQ (10,000 cd/m2), and the image that states a peak of 600 cd/m2 is not brighter than the one that states 10,000 cd/m2 |
+| [`hdr-pq-intensity-target.html`](https://wpt.fyi/results/jpegxl/hdr-pq-intensity-target.html) | Pass | 2 / 2 |  |  |
 | [`html-img.html`](https://wpt.fyi/results/jpegxl/html-img.html) | Pass | 2 / 2 |  |  |
 | [`html-input-image.html`](https://wpt.fyi/results/jpegxl/html-input-image.html) | Pass | 1 / 1 |  |  |
 | [`html-preload-image.html`](https://wpt.fyi/results/jpegxl/html-preload-image.html) | Pass | 1 / 1 |  |  |
@@ -55,24 +54,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`bitdepth-10bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-10bpc-reftest.html) | Pass | 1 / 1 |  |  |
 | [`bitdepth-12bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-12bpc-reftest.html) | Pass | 1 / 1 |  |  |
 | [`bitdepth-16bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-16bpc-reftest.html) | Pass | 1 / 1 |  |  |
-| [`bitdepth-8bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-8bpc-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `gAMA` and `cHRM` chunks of a PNG image without ICC profile, whose colors are sRGB: the reference `3x3_srgb_lossless.png` declares a gamma of 2.2 that is not applied, while the JPEG XL image declares the same color encoding (sRGB primaries, gamma 2.2), which is converted to sRGB: their dark colors are up to 2 levels apart, and the test has no tolerance |
+| [`bitdepth-8bpc-reftest.html`](https://wpt.fyi/results/jpegxl/bitdepth-8bpc-reftest.html) | Pass | 1 / 1 |  |  |
 | [`canvas-decode-paths.html`](https://wpt.fyi/results/jpegxl/canvas-decode-paths.html) | Pass | 1 / 1 |  |  |
-| [`cmyk-basic-conversion-reftest.html`](https://wpt.fyi/results/jpegxl/cmyk-basic-conversion-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the JPEG XL images with a black channel (CMYK): Meziantou.Framework.Imaging does not decode them, so the image is broken |
+| [`cmyk-basic-conversion-reftest.html`](https://wpt.fyi/results/jpegxl/cmyk-basic-conversion-reftest.html) | Fail | 0 / 1 | TEST BUG | the reference was converted by skcms, which reads the 16-bit CIELAB values of the version 2 profile of the image as the ones of a version 4 profile: the paper of the reference is (253, 254, 255) instead of white. The colors of the library are within the tolerance of the test (9 levels), but the white pixels are counted as different: 254,212 pixels, while the test allows 232,628 |
 | [`color-management-p3-cicp-reftest.html`](https://wpt.fyi/results/jpegxl/color-management-p3-cicp-reftest.html) | Pass | 1 / 1 |  |  |
-| [`conformance-alpha-premultiplied-reftest.html`](https://wpt.fyi/results/jpegxl/conformance-alpha-premultiplied-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the JPEG XL images whose alpha is premultiplied: Meziantou.Framework.Imaging does not decode them, so the image is broken |
-| [`css-background-image.html`](https://wpt.fyi/results/jpegxl/css-background-image.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `gAMA` and `cHRM` chunks of a PNG image without ICC profile, whose colors are sRGB: the reference `3x3_srgb_lossless.png` declares a gamma of 2.2 that is not applied, while the JPEG XL image declares the same color encoding (sRGB primaries, gamma 2.2), which is converted to sRGB: their dark colors are up to 2 levels apart, and the test has no tolerance |
-| [`css-before-content.html`](https://wpt.fyi/results/jpegxl/css-before-content.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `gAMA` and `cHRM` chunks of a PNG image without ICC profile, whose colors are sRGB: the reference `3x3_srgb_lossless.png` declares a gamma of 2.2 that is not applied, while the JPEG XL image declares the same color encoding (sRGB primaries, gamma 2.2), which is converted to sRGB: their dark colors are up to 2 levels apart, and the test has no tolerance |
-| [`css-image-set.html`](https://wpt.fyi/results/jpegxl/css-image-set.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `gAMA` and `cHRM` chunks of a PNG image without ICC profile, whose colors are sRGB: the reference `3x3_srgb_lossless.png` declares a gamma of 2.2 that is not applied, while the JPEG XL image declares the same color encoding (sRGB primaries, gamma 2.2), which is converted to sRGB: their dark colors are up to 2 levels apart, and the test has no tolerance |
-| [`css-list-style-image.html`](https://wpt.fyi/results/jpegxl/css-list-style-image.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `gAMA` and `cHRM` chunks of a PNG image without ICC profile, whose colors are sRGB: the reference `3x3_srgb_lossless.png` declares a gamma of 2.2 that is not applied, while the JPEG XL image declares the same color encoding (sRGB primaries, gamma 2.2), which is converted to sRGB: their dark colors are up to 2 levels apart, and the test has no tolerance |
+| [`conformance-alpha-premultiplied-reftest.html`](https://wpt.fyi/results/jpegxl/conformance-alpha-premultiplied-reftest.html) | Pass | 1 / 1 |  |  |
+| [`css-background-image.html`](https://wpt.fyi/results/jpegxl/css-background-image.html) | Pass | 1 / 1 |  |  |
+| [`css-before-content.html`](https://wpt.fyi/results/jpegxl/css-before-content.html) | Pass | 1 / 1 |  |  |
+| [`css-image-set.html`](https://wpt.fyi/results/jpegxl/css-image-set.html) | Pass | 1 / 1 |  |  |
+| [`css-list-style-image.html`](https://wpt.fyi/results/jpegxl/css-list-style-image.html) | Pass | 1 / 1 |  |  |
 | [`gray-decode-reftest.html`](https://wpt.fyi/results/jpegxl/gray-decode-reftest.html) | Pass | 1 / 1 |  |  |
 | [`gray-icc-reftest.html`](https://wpt.fyi/results/jpegxl/gray-icc-reftest.html) | Pass | 1 / 1 |  |  |
 | [`green-decode-reftest.html`](https://wpt.fyi/results/jpegxl/green-decode-reftest.html) | Pass | 1 / 1 |  |  |
-| [`hdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/hdr-alpha-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the JPEG XL images whose samples are floating-point numbers: Meziantou.Framework.Imaging does not decode them, so the image is broken |
+| [`hdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/hdr-alpha-reftest.html) | Pass | 1 / 1 |  |  |
 | [`html-embed-object-iframe.html`](https://wpt.fyi/results/jpegxl/html-embed-object-iframe.html) | Pass | 1 / 1 |  |  |
 | [`html-video-poster.html`](https://wpt.fyi/results/jpegxl/html-video-poster.html) | Pass | 1 / 1 |  |  |
 | [`icc-uncommon-profile-reftest.html`](https://wpt.fyi/results/jpegxl/icc-uncommon-profile-reftest.html) | Pass | 1 / 1 |  |  |
 | [`jxl-art-basic-reftest.html`](https://wpt.fyi/results/jpegxl/jxl-art-basic-reftest.html) | Pass | 1 / 1 |  |  |
-| [`layers-basic-reftest.html`](https://wpt.fyi/results/jpegxl/layers-basic-reftest.html) | Fail | 0 / 1 | BUG | the splines of `spline_on_first_frame.jxl` drawn by Meziantou.Framework.Imaging are up to 3 levels apart from the ones of the reference (decoded by libjxl) on 455 pixels; the test allows 1 level on 426 pixels |
+| [`layers-basic-reftest.html`](https://wpt.fyi/results/jpegxl/layers-basic-reftest.html) | Pass | 1 / 1 |  |  |
 | [`modular-lossless-reftest.html`](https://wpt.fyi/results/jpegxl/modular-lossless-reftest.html) | Pass | 1 / 1 |  |  |
 | [`nonpremultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
 | [`nonpremultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/nonpremultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
@@ -80,20 +79,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`orientation-identity-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-identity-reftest.html) | Pass | 1 / 1 |  |  |
 | [`orientation-rotate-90-ccw-reftest.html`](https://wpt.fyi/results/jpegxl/orientation-rotate-90-ccw-reftest.html) | Pass | 1 / 1 |  |  |
 | [`patches-reftest.html`](https://wpt.fyi/results/jpegxl/patches-reftest.html) | Pass | 1 / 1 |  |  |
-| [`premultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-alpha-grid-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the JPEG XL images whose alpha is premultiplied: Meziantou.Framework.Imaging does not decode them, so the image is broken |
-| [`premultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-gray-alpha-grid-reftest.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the JPEG XL images whose alpha is premultiplied: Meziantou.Framework.Imaging does not decode them, so the image is broken |
-| [`progressive-1.html`](https://wpt.fyi/results/jpegxl/progressive-1.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the progressive rendering of a truncated JPEG XL image (the tests serve the first bytes of a progressive codestream and expect the image of its first passes): Meziantou.Framework.Imaging rejects a truncated codestream, so the image is broken |
-| [`progressive-2.html`](https://wpt.fyi/results/jpegxl/progressive-2.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the progressive rendering of a truncated JPEG XL image (the tests serve the first bytes of a progressive codestream and expect the image of its first passes): Meziantou.Framework.Imaging rejects a truncated codestream, so the image is broken |
-| [`progressive-3.html`](https://wpt.fyi/results/jpegxl/progressive-3.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the progressive rendering of a truncated JPEG XL image (the tests serve the first bytes of a progressive codestream and expect the image of its first passes): Meziantou.Framework.Imaging rejects a truncated codestream, so the image is broken |
+| [`premultiplied-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
+| [`premultiplied-gray-alpha-grid-reftest.html`](https://wpt.fyi/results/jpegxl/premultiplied-gray-alpha-grid-reftest.html) | Pass | 1 / 1 |  |  |
+| [`progressive-1.html`](https://wpt.fyi/results/jpegxl/progressive-1.html) | Pass | 1 / 1 |  |  |
+| [`progressive-2.html`](https://wpt.fyi/results/jpegxl/progressive-2.html) | Pass | 1 / 1 |  |  |
+| [`progressive-3.html`](https://wpt.fyi/results/jpegxl/progressive-3.html) | Pass | 1 / 1 |  |  |
 | [`progressive-dc-observable-reftest.html`](https://wpt.fyi/results/jpegxl/progressive-dc-observable-reftest.html) | Pass | 1 / 1 |  |  |
 | [`sdr-alpha-reftest.html`](https://wpt.fyi/results/jpegxl/sdr-alpha-reftest.html) | Pass | 1 / 1 |  |  |
 | [`smallest-valid-reftest.html`](https://wpt.fyi/results/jpegxl/smallest-valid-reftest.html) | Pass | 1 / 1 |  |  |
 | [`vardct-large-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-large-blocks-reftest.html) | Pass | 1 / 1 |  |  |
 | [`vardct-small-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-small-blocks-reftest.html) | Pass | 1 / 1 |  |  |
-| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Fail | 0 / 1 | BUG | the stripe whose color is outside of the sRGB gamut: the colors of the image are converted to sRGB and clipped per channel, as in the browsers, while the CSS color of the reference is CSS gamut mapped (its OkLCh chroma is reduced), so they differ by up to 18 levels (the colors inside of the gamut match) |
-| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Fail | 0 / 1 | BUG | the stripe whose color is outside of the sRGB gamut: the colors of the image are converted to sRGB and clipped per channel, as in the browsers, while the CSS color of the reference is CSS gamut mapped (its OkLCh chroma is reduced), so they differ by up to 18 levels (the colors inside of the gamut match) |
+| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
+| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
 | [`wide-gamut-prophoto-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-prophoto-rgb.html) | Pass | 1 / 1 |  |  |
-| [`wide-gamut-rec2020.html`](https://wpt.fyi/results/jpegxl/wide-gamut-rec2020.html) | Fail | 0 / 1 | BUG | the stripe whose color is outside of the sRGB gamut: the colors of the image are converted to sRGB and clipped per channel, as in the browsers, while the CSS color of the reference is CSS gamut mapped (its OkLCh chroma is reduced), so they differ by up to 18 levels (the colors inside of the gamut match) |
+| [`wide-gamut-rec2020.html`](https://wpt.fyi/results/jpegxl/wide-gamut-rec2020.html) | Fail | 0 / 1 | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
 
 ## Crash tests
 

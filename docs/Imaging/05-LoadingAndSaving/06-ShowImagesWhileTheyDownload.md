@@ -79,6 +79,8 @@ partial download, and the next read throws an [InvalidImageContentException](cre
 
 - the coefficients decoded so far of a progressive JPEG frame;
 - the passes decoded so far of an interlaced PNG image;
+- the complete sections of a JPEG XL frame: the groups of 256x256 pixels that were received are sharp, and the others show
+  the image at one eighth of its detail;
 - the rows decoded so far of a GIF image, of a PNG image that is not interlaced, of a JPEG frame coded in one scan and of
   a still lossy WebP image (the other rows are zero).
 

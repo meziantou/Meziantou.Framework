@@ -9,6 +9,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <list type="bullet">
 /// <item><description><c>imaging-jxl-layers</c>: layers of any size, position, blend mode and name, written with any setting, are read back with their geometry, their names and, for lossless output, their samples; the image they make has the size of the canvas.</description></item>
 /// <item><description><c>imaging-jxl-layers-load</c>: the layers of any input are read or rejected with the documented exceptions; layers that are read are written again losslessly and read back the same (a document round trip).</description></item>
+/// <item><description><c>imaging-jxl-truncated</c>: the renderings of a file that ends early are intermediate, then the truncation is reported; a whole file has no rendering after its frame, which is the one an eager load gives.</description></item>
 /// <item><description><c>imaging-jxl-optimized-animation</c>: an animation written as the regions that change decodes to its frames exactly.</description></item>
 /// </list>
 /// </summary>
@@ -122,6 +123,54 @@ public static partial class ImagingFuzzTargets
         finally
         {
             document?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Reads the length that is kept (two bytes, a fraction of the file), then a file: the renderings of its first frame are
+    /// read up to the frame or to an error.
+    /// </summary>
+    private static void JpegXlTruncatedTarget(ReadOnlySpan<byte> data)
+    {
+        var fraction = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var input = data[..(int)((long)data.Length * fraction / ushort.MaxValue)].ToArray();
+        if (Image.DetectFormat(input) != ImageFormat.JpegXl)
+            return;
+
+        var conversion = new PixelConversionOptions { DiscardIncompatibleColorProfile = true, OutOfRangeSamples = OutOfRangeSampleHandling.Clip };
+        byte[]? frame = null;
+        try
+        {
+            using var reader = Image.OpenReader<Rgba64>(new MemoryStream(input), new ImageReaderOptions { Configuration = JpegXlLayerConfiguration, Conversion = conversion });
+            using var image = new Image<Rgba64>(reader.Info.Width, reader.Info.Height);
+            var passes = 0;
+            while (reader.ReadFrameRefinementInto(image) is { } refinement)
+            {
+                FuzzAssert.Equal(reader.Info.Size, image.Size, "The size of a rendering");
+                FuzzAssert.True(refinement.CompletedPasses >= passes, "A rendering has the passes of the one before");
+                passes = refinement.CompletedPasses;
+                if (refinement.IsFinal)
+                {
+                    frame = GetFrameBytes(image, 0);
+                    break;
+                }
+            }
+        }
+        catch (Exception exception) when (IsDocumented(exception))
+        {
+        }
+
+        if (frame is null)
+            return;
+
+        try
+        {
+            using var eager = Image.Load<Rgba64>(input, new ImageDecodeOptions { Configuration = JpegXlLayerConfiguration, Conversion = conversion });
+            FuzzAssert.True(GetFrameBytes(eager, 0).AsSpan().SequenceEqual(frame), "The frame that follows the renderings");
+        }
+        catch (Exception exception) when (IsDocumented(exception))
+        {
+            // What follows the first frame is invalid
         }
     }
 
@@ -240,6 +289,18 @@ public static partial class ImagingFuzzTargets
         using var stream = new MemoryStream();
         document.Save(stream, new JpegXlEncoder { Compression = (settings & 0x20) != 0 ? JpegXlCompression.Lossy : JpegXlCompression.Lossless, Progressive = (settings & 0x10) != 0 });
         return stream.ToArray();
+    }
+
+    private static IEnumerable<FuzzSeed> GetJpegXlTruncatedSeeds()
+    {
+        // The JPEG XL files of the golden corpus, whole and cut in three places
+        foreach (var seed in GetJpegXlLayersLoadSeeds())
+        {
+            yield return new FuzzSeed(seed.Name, (byte[])[0xFF, 0xFF, .. seed.Data.Span]);
+            yield return new FuzzSeed(seed.Name + "-start", (byte[])[0x20, 0, .. seed.Data.Span]);
+            yield return new FuzzSeed(seed.Name + "-middle", (byte[])[0x80, 0, .. seed.Data.Span]);
+            yield return new FuzzSeed(seed.Name + "-end", (byte[])[0xF0, 0, .. seed.Data.Span]);
+        }
     }
 
     private static IEnumerable<FuzzSeed> GetJpegXlOptimizedAnimationSeeds()

@@ -112,13 +112,13 @@ internal static class GainMapRenderer
                         // The three channels have the same samples and parameters: the same factor
                         var sample = Interpolate(topRow[leftOffset], topRow[rightOffset], bottomRow[leftOffset], bottomRow[rightOffset], columnWeight, rowWeight);
                         var recovery = inverseGammas[0] is 1 ? sample : Math.Pow(sample, inverseGammas[0]);
-                        var factor = double.Exp2((minimums[0] + (ranges[0] * recovery)) * weight);
+                        var factor = GetFactor((minimums[0] + (ranges[0] * recovery)) * weight);
                         for (var c = 0; c < 3; c++)
                         {
                             linear[c] = ((linear[c] + baseOffsets[c]) * factor) - alternateOffsets[c];
                         }
 
-                        output[x] = new RgbaFloat((float)linear[0], (float)linear[1], (float)linear[2], pixel.A / 65535f);
+                        output[x] = new RgbaFloat(ToFinite(linear[0]), ToFinite(linear[1]), ToFinite(linear[2]), pixel.A / 65535f);
                         continue;
                     }
 
@@ -127,10 +127,10 @@ internal static class GainMapRenderer
                         var sample = Interpolate(topRow[leftOffset + c], topRow[rightOffset + c], bottomRow[leftOffset + c], bottomRow[rightOffset + c], columnWeight, rowWeight);
                         var recovery = inverseGammas[c] is 1 ? sample : Math.Pow(sample, inverseGammas[c]);
                         var gain = minimums[c] + (ranges[c] * recovery);
-                        linear[c] = ((linear[c] + baseOffsets[c]) * double.Exp2(gain * weight)) - alternateOffsets[c];
+                        linear[c] = ((linear[c] + baseOffsets[c]) * GetFactor(gain * weight)) - alternateOffsets[c];
                     }
 
-                    output[x] = new RgbaFloat((float)linear[0], (float)linear[1], (float)linear[2], pixel.A / 65535f);
+                    output[x] = new RgbaFloat(ToFinite(linear[0]), ToFinite(linear[1]), ToFinite(linear[2]), pixel.A / 65535f);
                 }
             }
 
@@ -159,6 +159,13 @@ internal static class GainMapRenderer
             throw;
         }
     }
+
+    // The factor of a gain (log2) that a gain map of extreme parameters can make overflow: a finite factor keeps a black pixel
+    // without offset black (0 × ∞ would be NaN)
+    private static double GetFactor(double log2) => Math.Min(double.Exp2(log2), double.MaxValue);
+
+    // A component beyond the range of the pixels (an extreme gain) is clamped to it: the pixels are finite
+    private static float ToFinite(double value) => (float)Math.Clamp(value, -float.MaxValue, float.MaxValue);
 
     // The gain map samples are its coded values in [0, 1]: a grayscale gain map gives its value to the three channels
     private static double GetChannel(Rgba64 sample, int channel) => channel switch

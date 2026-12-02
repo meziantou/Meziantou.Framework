@@ -319,7 +319,9 @@ public static IReadOnlyList<AuxiliaryImageKind> SaveHdrRendition(string photoPat
 - The headroom of a display is in stops: the log2 of its peak light over the white of SDR. 0 gives the standard
   image in linear light; the headroom of the alternate rendition (the [GainMapMetadata](cref:Meziantou.Framework.Imaging.Metadata.GainMapMetadata)) gives the whole HDR
   version.
-- The result is linear light where 1 is the white of SDR, in the primaries of the photo, with nothing clipped. The
+- The result is linear light where 1 is the white of SDR, in the primaries of the photo, with nothing clipped, except
+  the components beyond the range of a `float` (a gain map whose parameters give a gain that overflows), which are
+  clamped to it: the components are finite. The
   parameters come from the ISO 21496-1 metadata (JPEG, HEIC, AVIF) or from the `hdrgm` XMP properties of Ultra HDR;
   the gain maps of Apple that have no ISO 21496-1 metadata are listed without parameters.
 

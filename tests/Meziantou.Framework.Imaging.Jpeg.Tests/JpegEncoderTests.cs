@@ -2035,6 +2035,22 @@ public sealed class JpegEncoderTests
         Assert.Equal(otherSpace, Assert.Single(AuxiliaryImageCollection.Load(data)).GainMapMetadata);
     }
 
+    [Fact]
+    public void GainMapWhoseGainOverflowsGivesFiniteComponents()
+    {
+        // A gain of up to 2^20000 is beyond the range of a float: the components are clamped to it, and a black pixel without
+        // offset stays black (0 × ∞ would be NaN)
+        using var baseImage = CreateGradient(16, 16);
+        using var gainMap = CreateGradient(16, 16);
+        var metadata = new GainMapMetadata(0, 4, [new GainMapChannel(0, 20000, 1, 0, 0)]);
+        var data = Save(baseImage, new JpegEncoder { GainMap = new GainMap(gainMap, metadata) });
+        using var rendition = AuxiliaryImageCollection.Load(data).DecodeHdr(4);
+        var pixels = new RgbaFloat[rendition.Width * rendition.Height];
+        rendition.Frames[0].CopyPixelDataTo(pixels, 0);
+        Assert.All(pixels, pixel => Assert.True(float.IsFinite(pixel.R) && float.IsFinite(pixel.G) && float.IsFinite(pixel.B)));
+        Assert.Contains(pixels, pixel => pixel.R == float.MaxValue);
+    }
+
     [Theory]
     [InlineData(0.015625, 1, 64)]
     [InlineData(-0.5, -1, 2)]

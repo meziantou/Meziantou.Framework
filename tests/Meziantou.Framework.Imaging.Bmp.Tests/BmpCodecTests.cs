@@ -146,6 +146,15 @@ public sealed class BmpCodecTests
         {
             Assert.Equal([new Rgb48(65535, 65535, 65535), new Rgb48(0, 0, 21845)], GetPixels(((Image<Rgb48>)image).Frames[0]));
         }
+
+        // A 24-bit channel is reduced to the 16 bits it is decoded to, and reported as 16 bits
+        var wide = Bmp(2, 1, 32, [[0xFF, 0x00, 0x00, 0x80, 0x00, 0xFF, 0xFF, 0xFF]], compression: BiBitFields, masks: [0xFFFFFF00, 0x000000F0, 0x0000000F]);
+        Assert.Equal(16, Image.Identify(wide).BitsPerComponent);
+        using (var image = Image.Load(wide))
+        {
+            Assert.Equal(PixelFormat.Rgb48, image.PixelFormat);
+            Assert.Equal([new Rgb48(32768, 65535, 65535), new Rgb48(65535, 0, 0)], GetPixels(((Image<Rgb48>)image).Frames[0]));
+        }
     }
 
     [Fact]

@@ -272,6 +272,7 @@ public sealed class TypeSelector : SimpleSelector
         Namespace = ns;
         LocalName = localName;
         LowercaseLocalName = localName is null ? null : Infra.InfraAscii.ToAsciiLowercase(localName);
+        LowercaseTagId = LowercaseLocalName is null ? Html.TagId.Unknown : Html.TagNames.GetTagId(LowercaseLocalName);
     }
 
     /// <summary>Gets the namespace constraint of the selector.</summary>
@@ -285,6 +286,9 @@ public sealed class TypeSelector : SimpleSelector
 
     /// <summary>The ASCII lowercase local name, used to match HTML elements in HTML documents.</summary>
     internal string? LowercaseLocalName { get; }
+
+    /// <summary>The tag id of <see cref="LowercaseLocalName"/>: the HTML elements in HTML documents are matched by their tag id when it is known.</summary>
+    internal Html.TagId LowercaseTagId { get; }
 
     /// <summary>The namespace prefix as written ("*" for any namespace, "" for no namespace), or null when there is no prefix.</summary>
     public string? Prefix { get; internal init; }

@@ -13,6 +13,8 @@ public class SnapshotValidateBenchmark
 {
     private readonly object _value = new { FirstName = "John", LastName = "Doe", Age = 42 };
     private SnapshotSettings _settings = null!;
+    private SnapshotSettings _defaultNamingSettings = null!;
+    private SnapshotTestContext _testContext = null!;
     private string _sourceFilePath = null!;
 
     /// <summary>Number of unrelated snapshots sitting in the same <c>__snapshots__</c> folder.</summary>
@@ -47,11 +49,33 @@ public class SnapshotValidateBenchmark
             SnapshotUpdateStrategy = SnapshotUpdateStrategy.OverwriteWithoutFailure,
         };
 
-        // Create the verified snapshot so the benchmark measures the matching path.
+        _defaultNamingSettings = new SnapshotSettings
+        {
+            AutoDetectContinuousEnvironment = false,
+            SnapshotUpdateStrategy = SnapshotUpdateStrategy.OverwriteWithoutFailure,
+        };
+
+        // What a test framework such as xUnit v3 exposes, so the call stack is not walked.
+        _testContext = new SnapshotTestContext("ValidateWithDefaultNaming(value: 42)")
+        {
+            ClassName = nameof(SnapshotValidateBenchmark),
+            MethodName = nameof(ValidateWithDefaultNaming),
+        };
+
+        // Create the verified snapshots so the benchmark measures the matching path.
         Validate();
+        ValidateWithDefaultNaming();
         _settings.SnapshotUpdateStrategy = SnapshotUpdateStrategy.Disallow;
+        _defaultNamingSettings.SnapshotUpdateStrategy = SnapshotUpdateStrategy.Disallow;
     }
 
-    [Benchmark]
+    [Benchmark(Baseline = true)]
     public void Validate() => Snapshot.Validate(_value, type: null, _settings, _sourceFilePath, callerLineNumber: 1, callerMemberName: nameof(Validate));
+
+    /// <summary>
+    /// Same assertion with the default path and naming strategies and the names a test framework provides, which is
+    /// what a test does unless it configures the snapshot path.
+    /// </summary>
+    [Benchmark]
+    public void ValidateWithDefaultNaming() => SnapshotEngine.Validate(type: null, _value, _defaultNamingSettings, _sourceFilePath, lineNumber: 1, nameof(ValidateWithDefaultNaming), _testContext);
 }

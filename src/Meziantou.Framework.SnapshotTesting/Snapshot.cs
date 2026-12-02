@@ -17,6 +17,7 @@ public static class Snapshot
     public static void RegisterSourceRootMapping(string mappedPath, string realPath)
     {
         CallerContextUtilities.RegisterSourceRootMapping(mappedPath, realPath);
+        SnapshotCallerContext.ClearResolvedSourceFilePaths();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]

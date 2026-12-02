@@ -31,9 +31,15 @@ internal sealed partial class SnapshotCallerContext
     /// </summary>
     private static readonly ConcurrentDictionary<MethodBase, StackFrameMethod> StackFrameMethods = new();
 
+    // Key: the path the compiler or the PDB gave. See ResolveSourceFilePath.
+    private static readonly ConcurrentDictionary<string, FullPath> ResolvedSourceFilePaths = new(StringComparer.Ordinal);
+
     private readonly SnapshotTestContext? _testContext;
     private StackWalkResult? _stackWalk;
     private int _callOrdinal;
+
+    /// <summary>The last name hash computed for the assertion, see <see cref="SnapshotSettings" />.</summary>
+    internal SnapshotSettings.SnapshotNameHash? LastNameHash { get; set; }
 
     private SnapshotCallerContext(string? filePath, int lineNumber, string? memberName, SnapshotTestContext? testContext)
     {
@@ -234,15 +240,31 @@ internal sealed partial class SnapshotCallerContext
         return startIndex;
     }
 
+    /// <summary>
+    /// Resolves the source file of an assertion. The file is looked up on disk, which costs a file system call, and the
+    /// assertions of a test class all come from the same file, so a resolved path is cached.
+    /// </summary>
+    /// <remarks>
+    /// A file that is not found is not cached: it may be created later, or a source root mapping may be registered for
+    /// it. Registering a mapping clears the cache, as it can change where a path that is not found as is resolves to.
+    /// </remarks>
     internal static FullPath ResolveSourceFilePath(string sourceFilePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
 
+        if (ResolvedSourceFilePaths.TryGetValue(sourceFilePath, out var cachedPath))
+            return cachedPath;
+
         if (CallerContextUtilities.TryResolveSourceFilePath(sourceFilePath, out var resolvedSourceFilePath))
+        {
+            ResolvedSourceFilePaths[sourceFilePath] = resolvedSourceFilePath;
             return resolvedSourceFilePath;
+        }
 
         throw new SnapshotException($"Cannot find source file path '{sourceFilePath}'.");
     }
+
+    internal static void ClearResolvedSourceFilePaths() => ResolvedSourceFilePaths.Clear();
 
     private static StackFrameMethod GetStackFrameMethod(MethodBase method)
     {

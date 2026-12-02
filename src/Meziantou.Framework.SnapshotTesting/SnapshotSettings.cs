@@ -271,7 +271,16 @@ public sealed record SnapshotSettings
         // absolute path would tie the file name to where the repository happens to be checked out.
         // The index and the extension are not part of it either: the hash identifies the files of an assertion.
         var hashInput = $"{context.SourceFilePath.Name}|{context.MethodName}|{context.ClassName}|{context.Type.Type}|{rawName}|{context.TestContext?.TestName}|{FormatMetadata(context.TestContext?.Metadata)}";
-        return ToHexSha256(hashInput, length: SnapshotHashedName.HashLength);
+
+        // An assertion needs the hash twice, to name its file and to find the files it wrote under another name, and
+        // SHA-256 is the most expensive part of naming a snapshot. The last hash is kept on the assertion.
+        var callerContext = context.CallerContext;
+        if (callerContext?.LastNameHash is { } lastNameHash && string.Equals(lastNameHash.Input, hashInput, StringComparison.Ordinal))
+            return lastNameHash.Hash;
+
+        var hash = ToHexSha256(hashInput, length: SnapshotHashedName.HashLength);
+        callerContext?.LastNameHash = new SnapshotNameHash(hashInput, hash);
+        return hash;
     }
 
     /// <summary>Shortens a name to the given number of UTF-16 code units, without splitting a surrogate pair.</summary>
@@ -397,6 +406,8 @@ public sealed record SnapshotSettings
 
         return buffer.ToString().Trim('_');
     }
+
+    internal sealed record SnapshotNameHash(string Input, string Hash);
 
     private readonly record struct SnapshotNameParts(string RawName, string Stem, string OrdinalPart, bool RequiresHash);
 }

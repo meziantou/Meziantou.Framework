@@ -85,12 +85,16 @@ internal sealed class PdfModificationAnalyzer
     private List<PdfModification> CompareObjects()
     {
         var result = new List<PdfModification>();
+
+        // An entry of the signed revision whose offset is after its end does not locate its object (the object was found by
+        // scanning the file): the same offset in the current document is the one of an object appended by an update
+        var signedLength = _signed.Reader?.Input.Length ?? long.MaxValue;
         foreach (var entry in _current.Objects.Entries.Where(entry => entry.State is not IndirectObjectState.Free).OrderBy(entry => entry.Reference.ObjectNumber))
         {
             var number = entry.Reference.ObjectNumber;
             var old = _signed.Objects.GetEntry(number);
             var isNew = old is null || old.State is IndirectObjectState.Free || old.Reference.Generation != entry.Reference.Generation;
-            if (!isNew && old!.Offset == entry.Offset && old.ContainerNumber == entry.ContainerNumber && old.IndexInContainer == entry.IndexInContainer && !IsChangedContainer(entry.ContainerNumber))
+            if (!isNew && old!.Offset == entry.Offset && (old.ContainerNumber > 0 || old.Offset < signedLength) && old.ContainerNumber == entry.ContainerNumber && old.IndexInContainer == entry.IndexInContainer && !IsChangedContainer(entry.ContainerNumber))
                 continue;
 
             var value = _current.Objects.Resolve(entry.Reference);

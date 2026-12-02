@@ -3882,6 +3882,19 @@ public sealed class MarkdownSyntaxTreeTests
         Assert.Equal(url, link.Destination);
     }
 
+    [Fact]
+    public void LinkDestinationInAngleBracketsDoesNotCloseALinkOfTheText()
+    {
+        // The no-break space puts the destination in angle brackets, but does not end a destination without them: the
+        // destination of [b](c would continue into this one. Its unbalanced parenthesis is escaped, else it would balance the
+        // parentheses of that destination, which would then end at the last one: the link of the text would take precedence.
+        const string Url = "x\u00A0y)z";
+        var destination = MarkdownEscaper.EscapeLinkDestination(Url);
+        var link = MarkdownSyntaxTree.ParseText($"[a [b](c]({destination})").GetRoot().DescendantNodes().OfType<MarkdownLinkSyntax>().Single();
+
+        Assert.Equal(Url, link.Destination);
+    }
+
     [Theory]
     [InlineData("title")]
     [InlineData("")]

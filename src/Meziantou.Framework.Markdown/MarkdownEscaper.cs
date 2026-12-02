@@ -181,7 +181,10 @@ public static class MarkdownEscaper
     /// Escapes a URL, so that it can be used as the destination of a link or an image: <c>[text](destination)</c>.
     /// </summary>
     /// <param name="url">The URL.</param>
-    /// <returns>The escaped destination. It is enclosed in angle brackets when the URL is empty or contains spaces.</returns>
+    /// <returns>
+    /// The escaped destination. It is enclosed in angle brackets when the URL is empty or contains spaces. Its unbalanced
+    /// parentheses are escaped, also in angle brackets, so that they do not end or extend the destination of another link.
+    /// </returns>
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "A destination is the text of a link, which can be relative or not a valid URI")]
     public static string EscapeLinkDestination(string url) => EscapeDestination(url);
 
@@ -463,8 +466,8 @@ public static class MarkdownEscaper
     private static string EscapeDestination(string url)
     {
         // A destination with spaces or ASCII control characters, or an empty one, needs angle brackets. The unbalanced
-        // parentheses of another one are escaped: in angle brackets, they would be balanced for a link around this one, such as
-        // the text before [](<)>).
+        // parentheses are escaped, also in angle brackets: they would be balanced for a link around this one, such as the text
+        // before [](<)>), or for a link in the text of this one whose destination would end in this one (fuzz regression).
         var depth = 0;
         var needsBrackets = url.Length == 0;
         var unbalanced = url.Length > 0 && url[0] == '<';
@@ -474,7 +477,7 @@ public static class MarkdownEscaper
             if (c <= ' ' || char.IsControl(c) || (c > (char)0x7F && PipeTableScanner.IsWhitespace(c)))
             {
                 needsBrackets = true;
-                break;
+                continue;
             }
 
             if (c == ')' && --depth < 0)
@@ -489,7 +492,7 @@ public static class MarkdownEscaper
         }
 
         unbalanced |= depth != 0;
-        var escaped = needsBrackets ? "<" + Escape(url, "<>", decodedEntities: true) + ">" : Escape(url, unbalanced ? "()<" : "", decodedEntities: true);
+        var escaped = needsBrackets ? "<" + Escape(url, unbalanced ? "<>()" : "<>", decodedEntities: true) + ">" : Escape(url, unbalanced ? "()<" : "", decodedEntities: true);
 
         // A destination cannot contain a line ending, or another control character, so they are written as entities, which the
         // parser decodes

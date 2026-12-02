@@ -18,7 +18,7 @@ public static class PdfSaveSanitizer
     /// <param name="options">The options to read the file with, or <see langword="null"/> for the default options.</param>
     /// <returns>The repaired file and the repairs.</returns>
     /// <exception cref="PdfException">The file cannot be read.</exception>
-    /// <exception cref="InvalidOperationException">The file needs repairs, and is damaged: the reader repaired its structure, so it cannot be updated incrementally.</exception>
+    /// <exception cref="InvalidOperationException">The file needs repairs, and is damaged: the reader repaired its structure, or found objects by scanning it, so it cannot be updated incrementally.</exception>
     public static PdfSanitizationResult Sanitize(ReadOnlyMemory<byte> file, PdfReadOptions? options = null)
     {
         var document = PdfDocument.Open(file, options);
@@ -34,8 +34,8 @@ public static class PdfSaveSanitizer
         if (repairs.Count == 0)
             return new PdfSanitizationResult(file, repairs);
 
-        if (document.IsRepaired)
-            throw new InvalidOperationException("The cross-reference information of the file was rebuilt: the file cannot be updated incrementally. Save it in full.");
+        if (document.IsRepaired || document.Reader is { HasScannedObjects: true })
+            throw new InvalidOperationException("The cross-reference information of the file was rebuilt, or is damaged: the file cannot be updated incrementally. Save it in full.");
 
         using var output = new MemoryStream();
         document.SaveIncremental(output);

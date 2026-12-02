@@ -4868,6 +4868,24 @@ public sealed class PdfDocumentTests
         Assert.Equal(new PdfRectangle(0, 0, 612, 792), PdfDocument.Open(result.Output).Pages[0].CropBox);
     }
 
+    [Fact]
+    public void SanitizerRefusesAFileWhoseObjectsAreFoundByScanning()
+    {
+        // The cross-reference entry of the page is wrong
+        var file = Encoding.Latin1.GetString(CreateSanitizerInput("/Outlines 9 0 R", "").ToArray());
+        var offset = file.IndexOf("3 0 obj", StringComparison.Ordinal).ToString("D10", CultureInfo.InvariantCulture);
+        var damaged = Encoding.Latin1.GetBytes(file.Replace(offset + " 00000 n", "0000000001 00000 n", StringComparison.Ordinal));
+        Assert.NotEqual(file, Encoding.Latin1.GetString(damaged));
+        Assert.False(PdfDocument.Open(damaged).IsRepaired);
+        Assert.Single(PdfDocument.Open(damaged).Pages);
+
+        Assert.Throws<InvalidOperationException>(() => PdfSaveSanitizer.Sanitize(damaged));
+
+        // Without anything to repair, the file is returned as it is
+        var clean = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(damaged).Replace("/Outlines 9 0 R", "               ", StringComparison.Ordinal));
+        Assert.False(PdfSaveSanitizer.Sanitize(clean).HasChanges);
+    }
+
     private static HandWrittenPdf CreateSanitizerInput(string catalogEntries, string pageEntries)
     {
         return new HandWrittenPdf()

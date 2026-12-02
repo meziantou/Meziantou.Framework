@@ -507,7 +507,7 @@ internal static class HitTesting
 
             case "use":
             {
-                if (SvgBoundingBox.GetUseTarget(element) is not { } target || SvgBoundingBox.UseChain.Contains(context.Uses, element))
+                if (SvgBoundingBox.GetUseTarget(element) is not { } target || SvgBoundingBox.UseChain.IsCycle(context.Uses, element, target))
                     return false;
 
                 var targetToContent = SvgUserSpace.GetUseTranslation(element, context.Viewport).Then(toContent);

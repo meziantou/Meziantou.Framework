@@ -1380,7 +1380,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   percentages are relative to the viewport of the nearest `svg` element, the content box of the outermost one from the
   layout), the paths (the exact extrema of the Bézier curves and of the arcs), the texts (the glyph cells of the text
   layout), the containers (`g`, `svg`, `a`, `switch`: the union of the children in the user space, with their transform
-  and the `viewBox` of the nested `svg` elements), `use` (the referenced element, translated by `x` and `y`), `image` (an
+  and the `viewBox` of the nested `svg` elements), `use` (the referenced element, translated by `x` and `y`; a `use` in a
+  reference cycle, whose referenced element is an ancestor of its element instance, contributes nothing), `image` (an
   `auto` size is the default sizing of its natural size once loaded) and `foreignObject`. With `{ stroke: true }`, the
   stroke is included (`stroke-width`, `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit`). An element that is
   not rendered (not connected, `display: none`, in `defs`, `clipPath`, `mask`, `symbol`..., or outside of an `svg` element) or whose geometry is empty

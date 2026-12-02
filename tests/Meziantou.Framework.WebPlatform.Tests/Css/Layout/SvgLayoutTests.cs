@@ -489,6 +489,18 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal((30d, 20d), (box.Width, box.Height));
     }
 
+    [Fact]
+    public void GetBBox_UseCycleThroughManyUseElements()
+    {
+        // Each group references the other one 8 times: the cycle stops at the first group referenced again, not after every
+        // order of the use elements (8! x 8! paths)
+        var uses = string.Concat(Enumerable.Range(0, 8).Select(i => string.Create(CultureInfo.InvariantCulture, $"<use href='#b' x='{i}' />")));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><g id=a><rect width=10 height=20 />" + uses + "</g><g id=b><rect y=50 width=30 height=5 />" + uses.Replace("#b", "#a", StringComparison.Ordinal) + "</g></svg>");
+        var box = Get<SvgGraphicsElement>(document, "a").GetBBox();
+        Assert.Equal((0d, 0d, 37d, 55d), (box.X, box.Y, box.Width, box.Height));
+        Assert.Equal("s", document.ElementFromPoint(150, 150)!.Id);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(16)]

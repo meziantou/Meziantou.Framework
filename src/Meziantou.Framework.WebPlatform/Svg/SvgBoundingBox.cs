@@ -65,11 +65,22 @@ internal static class SvgBoundingBox
     /// <summary>The use elements whose referenced element is being measured, from the innermost: they detect the reference cycles.</summary>
     internal sealed record UseChain(Element Use, UseChain? Parent)
     {
-        public static bool Contains(UseChain? chain, Element use)
+        /// <summary>
+        /// Whether a use element that references <paramref name="target"/> is in a reference cycle
+        /// (https://svgwg.org/svg2-draft/struct.html#UseElement): as in Chromium, the referenced element is an ancestor of the
+        /// element instance of the use element in the shadow trees being measured, i.e. of the use element or of one of the use
+        /// elements of the chain. Stopping at the first element referenced again (rather than at the first use element followed
+        /// again) bounds the expansion by the number of referenced elements: the use elements of mutually referencing groups
+        /// would otherwise be followed in every order.
+        /// </summary>
+        public static bool IsCycle(UseChain? chain, Element use, Element target)
         {
+            if (target.IsInclusiveAncestorOf(use))
+                return true;
+
             for (; chain is not null; chain = chain.Parent)
             {
-                if (ReferenceEquals(chain.Use, use))
+                if (target.IsInclusiveAncestorOf(chain.Use))
                     return true;
             }
 
@@ -190,7 +201,7 @@ internal static class SvgBoundingBox
     /// <summary>https://svgwg.org/svg2-draft/struct.html#UseElement: the bounding box of the referenced element, translated by x and y.</summary>
     private static Box? GetUseBox(SvgElement use, bool fill, bool stroke, UseChain? uses, SvgOutermostViewport? viewport)
     {
-        if (UseChain.Contains(uses, use) || GetUseTarget(use) is not { } referenced || GetBox(referenced, fill, stroke, new UseChain(use, uses), viewport) is not { } box)
+        if (GetUseTarget(use) is not { } referenced || UseChain.IsCycle(uses, use, referenced) || GetBox(referenced, fill, stroke, new UseChain(use, uses), viewport) is not { } box)
             return null;
 
         return box.Transform(SvgUserSpace.GetTransform(referenced, viewport).Then(SvgUserSpace.GetUseTranslation(use, viewport)));

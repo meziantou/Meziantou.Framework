@@ -86,6 +86,15 @@ internal static class VTimeZoneReader
                 return null;
 
             var timeZone = CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
+
+            // TimeZoneInfo checks that the base offset, and the daylight saving offset of each rule (with its BaseUtcOffsetDelta
+            // and its DaylightDelta), are within 14 hours (MaxOffset,
+            // https://github.com/dotnet/runtime/blob/b90c1737a17c85f970a6c5b48b89d917899ea603/src/libraries/System.Private.CoreLib/src/System/TimeZoneInfo.cs#L1369),
+            // but not the standard offset of a rule (without its DaylightDelta): such a time zone could not be read back from the
+            // VTIMEZONE component it is written as, whose standard offset is then the base offset (fuzz regression)
+            if (!HasValidOffsets(timeZone))
+                return null;
+
             CreatedTimeZones.Add(timeZone, timeZone.Id);
             return timeZone;
         }
@@ -94,6 +103,28 @@ internal static class VTimeZoneReader
             // TimeZoneInfo validates the rules as a whole (ordering, offset ranges), which is simpler to check by creating it.
             return null;
         }
+    }
+
+    /// <summary>Gets a value indicating whether the standard and daylight saving offsets of every rule of a time zone are valid UTC offsets (at most 14 hours, as TimeZoneInfo.MaxOffset).</summary>
+    private static bool HasValidOffsets(TimeZoneInfo timeZone)
+    {
+        var maxOffset = TimeSpan.FromHours(14);
+        foreach (var rule in timeZone.GetAdjustmentRules())
+        {
+            var standard = timeZone.BaseUtcOffset + GetBaseUtcOffsetDelta(rule);
+            var daylight = standard + rule.DaylightDelta;
+            if (standard.Duration() > maxOffset || daylight.Duration() > maxOffset)
+                return false;
+        }
+
+        return true;
+
+        // (the rules cannot change the base offset before .NET 6, see RuleSpecification.ToAdjustmentRule)
+#if NET6_0_OR_GREATER
+        static TimeSpan GetBaseUtcOffsetDelta(TimeZoneInfo.AdjustmentRule rule) => rule.BaseUtcOffsetDelta;
+#else
+        static TimeSpan GetBaseUtcOffsetDelta(TimeZoneInfo.AdjustmentRule rule) => TimeSpan.Zero;
+#endif
     }
 
     /// <summary>Creates the time zone with an open-ended rule for the ongoing pattern, when there is one the runtime reproduces.</summary>

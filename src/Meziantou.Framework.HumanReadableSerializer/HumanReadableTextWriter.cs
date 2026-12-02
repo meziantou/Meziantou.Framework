@@ -45,12 +45,9 @@ public sealed class HumanReadableTextWriter
             _text.Append(_pendingArrayItemSeparator);
         }
 
-        if (indent && _context is WriterContext.NewLine)
+        if (indent && _context is WriterContext.NewLine && _indentation > 0)
         {
-            for (var i = 0; i < _indentation; i++)
-            {
-                _text.Append(Indentation);
-            }
+            _text.Append(' ', _indentation * Indentation.Length);
         }
 
         _pendingArrayItemSeparator = null;
@@ -64,10 +61,31 @@ public sealed class HumanReadableTextWriter
 
     private void Write(ReadOnlySpan<char> value, bool showInvisibleCharacters = false)
     {
+        Write(value, showInvisibleCharacters, StringUtils.IsMultiLines(value));
+    }
+
+    private void Write(ReadOnlySpan<char> value, bool showInvisibleCharacters, bool multipleLines)
+    {
         if (value.IsEmpty)
             return;
 
         showInvisibleCharacters &= _options.ShowInvisibleCharactersInValues;
+
+        // Most values fit on one line, so they do not need the line enumerator
+        if (!multipleLines)
+        {
+            WritePendingText(indent: true, hasContent: true);
+            if (showInvisibleCharacters)
+            {
+                ReplaceInvisibleCharacters(_text, value);
+            }
+            else
+            {
+                _text.Append(value);
+            }
+
+            return;
+        }
 
         var first = true;
         foreach (var (line, eol) in StringUtils.EnumerateLines(value))
@@ -119,6 +137,24 @@ public sealed class HumanReadableTextWriter
         var graphemeClusterEnd = 0;
         for (var i = 0; i < value.Length; i++)
         {
+            // Printable ASCII characters between the leading and trailing whitespace are written as is, so copy them in bulk
+            if (i >= start && i < end)
+            {
+                var visibleLength = value[i..end].IndexOfAnyExceptInRange(' ', '~');
+                if (visibleLength < 0)
+                {
+                    visibleLength = end - i;
+                }
+
+                if (visibleLength > 0)
+                {
+                    sb.Append(value.Slice(i, visibleLength));
+                    i += visibleLength;
+                    if (i >= value.Length)
+                        break;
+                }
+            }
+
             var c = value[i];
             if (c is ' ' && i >= start && i < end)
             {
@@ -184,7 +220,7 @@ public sealed class HumanReadableTextWriter
                 WriteNewLine();
             }
 
-            Write(value, showInvisibleCharacters: true);
+            Write(value, showInvisibleCharacters: true, multipleLines: true);
 
             if (indent)
             {
@@ -195,7 +231,7 @@ public sealed class HumanReadableTextWriter
         }
         else
         {
-            Write(value, showInvisibleCharacters: true);
+            Write(value, showInvisibleCharacters: true, multipleLines: false);
             WriteNewLine();
         }
     }
@@ -205,6 +241,21 @@ public sealed class HumanReadableTextWriter
     public void WriteValue(string value)
     {
         WriteValue(value.AsSpan());
+    }
+
+    // Formats into a stack buffer, so writing a number or a date does not allocate a string
+    internal void WriteFormattableValue<T>(T value, string? format = null)
+        where T : ISpanFormattable
+    {
+        Span<char> buffer = stackalloc char[128];
+        if (value.TryFormat(buffer, out var charsWritten, format, CultureInfo.InvariantCulture))
+        {
+            WriteValue(buffer[..charsWritten]);
+        }
+        else
+        {
+            WriteValue(value.ToString(format, CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>Writes a formatted value to the output using the formatter for the specified media type.</summary>
@@ -324,12 +375,22 @@ public sealed class HumanReadableTextWriter
     /// <param name="index">An optional index or label for the array item.</param>
     public void StartArrayItem(string? index = null)
     {
-        var marker = "- " + index;
-        var trimmedMarker = marker.TrimEnd(' ');
-        Write(trimmedMarker);
+        if (string.IsNullOrEmpty(index))
+        {
+            // Same output as the general case below, without allocating the marker strings
+            Write("-");
+            _pendingArrayItemSeparator = " ";
+        }
+        else
+        {
+            var marker = "- " + index;
+            var trimmedMarker = marker.TrimEnd(' ');
+            Write(trimmedMarker);
+            _pendingArrayItemSeparator = marker[trimmedMarker.Length..];
+        }
+
         Indent(); // "- " is the same length as one indentation
         _context = WriterContext.ArrayItemStart;
-        _pendingArrayItemSeparator = marker[trimmedMarker.Length..];
         _scopes.Push(new Scope(this, unindent: true));
     }
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Reflection;
 using Meziantou.Framework.HumanReadable.Converters;
+using Meziantou.Framework.HumanReadable.Utils;
 using Meziantou.Framework.HumanReadable.ValueFormatters;
 
 namespace Meziantou.Framework.HumanReadable;
@@ -426,12 +427,17 @@ public sealed record HumanReadableSerializerOptions
                 return result;
         }
 
+        if (!ReflectionCache.MayHaveAttribute<T>(type))
+            return null;
+
         var typeAttribute = type.GetCustomAttribute<T>();
         if (typeAttribute is not null)
             return typeAttribute;
 
-        // Attributes declared on an interface are never inherited by the types implementing it
-        var interfaces = type.GetInterfaces().Where(iface => iface.GetCustomAttribute<T>() is not null).ToArray();
+        // Attributes declared on an interface are never inherited by the types implementing it.
+        // IsDefined is much cheaper than GetCustomAttribute, which matters as most types implement many interfaces without the attribute.
+        // GetCustomAttribute is still called on the matching interfaces, so it reports several attributes the same way.
+        var interfaces = type.GetInterfaces().Where(iface => iface.IsDefined(typeof(T), inherit: false) && iface.GetCustomAttribute<T>() is not null).ToArray();
         var mostSpecificInterfaces = interfaces.Where(iface => !interfaces.Any(other => other != iface && iface.IsAssignableFrom(other))).ToArray();
         return mostSpecificInterfaces switch
         {
@@ -455,7 +461,7 @@ public sealed record HumanReadableSerializerOptions
                 return result;
         }
 
-        return member.GetCustomAttribute<T>();
+        return ReflectionCache.MayHaveHumanReadableAttribute(member) ? member.GetCustomAttribute<T>() : null;
     }
 
     internal IEnumerable<T> GetCustomAttributes<T>(Type type, MemberInfo member) where T : HumanReadableAttribute
@@ -475,8 +481,11 @@ public sealed record HumanReadableSerializerOptions
                     yield return result;
             }
 
-            foreach (var attribute in member.GetCustomAttributes<T>())
-                yield return attribute;
+            if (ReflectionCache.MayHaveHumanReadableAttribute(member))
+            {
+                foreach (var attribute in member.GetCustomAttributes<T>())
+                    yield return attribute;
+            }
         }
     }
 

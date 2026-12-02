@@ -1975,6 +1975,18 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void String_InvisibleChar_LongRunsOfVisibleCharacters()
+    {
+        var text = "The quick brown fox jumps over the lazy dog";
+        AssertSerialization(new Validation
+        {
+            Subject = "  " + text + "\u00AD" + text + "\t" + text + "\uD83D\uDC68\u200D\uD83D\uDC69" + text + "\u200D" + text + "\u007F~ ",
+            Options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = true },
+            Expected = "␠␠" + text + "<U+00AD>" + text + "␉" + text + "\uD83D\uDC68\u200D\uD83D\uDC69" + text + "<U+200D>" + text + "␡~␠",
+        });
+    }
+
+    [Fact]
     public void String_InvisibleChar_OtherSpaces_AtTheEdges()
     {
         AssertSerialization(new Validation
@@ -2094,6 +2106,19 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Expected = """
             Prop 2 Display: 2
             Prop3: Custom
+            """,
+        });
+    }
+
+    [Fact]
+    public void Attributes_OnOverriddenProperty()
+    {
+        AssertSerialization(new Validation
+        {
+            Subject = new ClassWithOverriddenAttributes() { Prop1 = 1, Prop2 = 2, Prop3 = 3 },
+            Expected = """
+            Prop 2 Display: 2
+            Prop3: 3
             """,
         });
     }
@@ -2906,6 +2931,26 @@ public sealed partial class SerializerTests : SerializerTestsBase
                 writer.WriteValue("Custom");
             }
         }
+    }
+
+    private class ClassWithVirtualAttributes
+    {
+        [HumanReadableIgnore]
+        public virtual int Prop1 { get; set; }
+
+        [HumanReadablePropertyName("Prop 2 Display")]
+        public virtual int Prop2 { get; set; }
+
+        public virtual int Prop3 { get; set; }
+    }
+
+    private sealed class ClassWithOverriddenAttributes : ClassWithVirtualAttributes
+    {
+        public override int Prop1 { get; set; }
+
+        public override int Prop2 { get; set; }
+
+        public override int Prop3 { get; set; }
     }
 
     private sealed class InvalidConverters_NotCompatible

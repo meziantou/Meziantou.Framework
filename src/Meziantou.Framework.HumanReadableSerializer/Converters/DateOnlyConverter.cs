@@ -4,6 +4,6 @@ internal sealed class DateOnlyConverter : HumanReadableConverter<DateOnly>
 {
     protected override void WriteValue(HumanReadableTextWriter writer, DateOnly value, HumanReadableSerializerOptions options)
     {
-        writer.WriteValue(value.ToString("O", CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value, "O");
     }
 }

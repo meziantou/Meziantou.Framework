@@ -50,6 +50,7 @@ on:
           - http-caching
           - http
           - htpasswd
+          - human-readable-serializer
           - imaging
           - javascript-engine
           - jsonpath
@@ -156,6 +157,7 @@ env:
       { "project": "Meziantou.Framework.Http.Caching.Fuzz",        "component": "http-caching",          "day": 2 },
       { "project": "Meziantou.Framework.Http.Fuzz",                "component": "http",                  "day": 3 },
       { "project": "Meziantou.Framework.Http.Htpasswd.Fuzz",       "component": "htpasswd",              "day": 1 },
+      { "project": "Meziantou.Framework.HumanReadableSerializer.Fuzz", "component": "human-readable-serializer", "day": 6 },
       { "project": "Meziantou.Framework.Imaging.Fuzz",             "component": "imaging",               "day": 4, "shards": 3 },
       { "project": "Meziantou.Framework.JavaScriptEngine.Fuzz",     "component": "javascript-engine",     "day": 6 },
       { "project": "Meziantou.Framework.JsonPath.Fuzz",            "component": "jsonpath",              "day": 1 },

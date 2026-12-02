@@ -1,8 +1,11 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.HumanReadable.Utils;
 internal static class StringUtils
 {
+    private static readonly SearchValues<char> NewLineChars = SearchValues.Create("\r\n\f\u0085\u2028\u2029");
+
     public static bool IsMultiLines(ReadOnlySpan<char> value) => IndexOfNewlineChar(value, out _) >= 0;
 
     public static SpanLineEnumerator EnumerateLines(string value) => new(value.AsSpan());
@@ -11,10 +14,8 @@ internal static class StringUtils
     // https://github.com/dotnet/runtime/pull/53115/files#diff-7e02dbe3fd1a8d2b0c52c18e7af8d0dd2e0a5505df37ff01cc2edeebc3224fe7R1248
     private static int IndexOfNewlineChar(ReadOnlySpan<char> text, out int stride)
     {
-        const string Needles = "\r\n\f\u0085\u2028\u2029";
-
         stride = default;
-        var idx = text.IndexOfAny(Needles.AsSpan());
+        var idx = text.IndexOfAny(NewLineChars);
         if ((uint)idx < (uint)text.Length)
         {
             stride = 1; // needle found

@@ -1,11 +1,20 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.HumanReadable.Utils;
 
 internal sealed class FSharpUtils
 {
+    // Several converter factories call this method for every type to serialize, and reading the attributes is slow
+    private static readonly ConditionalWeakTable<Type, StrongBox<FSharpUtils?>> TypeInstances = [];
+
     public static FSharpUtils? Get(Type type)
+    {
+        return TypeInstances.GetValue(type, static type => new StrongBox<FSharpUtils?>(GetCore(type))).Value;
+    }
+
+    private static FSharpUtils? GetCore(Type type)
     {
         try
         {

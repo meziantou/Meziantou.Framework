@@ -365,6 +365,55 @@ public sealed class SelectorTests
         Assert.Empty(Ids("#a5:has(~ *)"));
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(100)]
+    public void QuerySelectorAll_SiblingsInLargeParent(int count)
+    {
+        // A query shares the results of the siblings of the children of a large parent (see SelectorMatchingCache): it matches
+        // the same elements as matches(), which matches each element on its own
+        var document = Parse("<!DOCTYPE html><div>" + string.Concat(Enumerable.Range(0, count).Select(i => (i % 4) switch { 0 => "<p></p>", 1 => "<span></span>", 2 => "<i></i> ", _ => i % 8 == 3 ? "<p><span></span></p>" : "<b></b>" })) + "</div>");
+        var div = document.QuerySelector("div")!;
+        AssertSiblings(div);
+
+        // The results are not kept after the query
+        div.InsertBefore(document.CreateElement("b"), div.FirstChild);
+        div.AppendChild(document.CreateElement("p"));
+        AssertSiblings(div);
+        div.RemoveChild(div.LastElementChild!);
+        div.LastElementChild!.AppendChild(document.CreateElement("span"));
+        AssertSiblings(div);
+
+        static void AssertSiblings(Element parent)
+        {
+            string[] selectors =
+            [
+                "p ~ span", "i ~ p ~ span", "b ~ i ~ *", "div > p ~ i",
+                ":nth-child(odd of p, i)", ":nth-last-child(3n of span)", "p:nth-child(2 of p)", "span:nth-last-child(1 of span)",
+                "div > :has(~ b)", ":has(~ p span)", "span:has(~ i ~ p)", "div > :has(~ p > span)", ":not(:has(~ span))",
+            ];
+            foreach (var selector in selectors)
+            {
+                var expected = parent.Children.Cast<Element>().SelectMany(e => (Element[])[e, .. e.Children.Cast<Element>()]).Where(e => e.Matches(selector));
+                Assert.Equal(expected, parent.QuerySelectorAll(selector).Cast<Element>());
+            }
+        }
+    }
+
+    [Fact]
+    public void QuerySelectorAll_DirAuto()
+    {
+        // A query computes the auto directionality of a dir=auto element once for all its descendants (see SelectorMatchingCache)
+        var document = Parse("<!DOCTYPE html><div dir=auto>" + string.Concat(Enumerable.Repeat("<div>1", 50)) + "א" + string.Concat(Enumerable.Repeat("</div>", 50)) + "</div><p dir=auto>a</p>");
+        Assert.Equal(51, document.QuerySelectorAll("div:dir(rtl)").Count);
+        Assert.Empty(document.QuerySelectorAll("div:dir(ltr)"));
+        Assert.Single(document.QuerySelectorAll("p:dir(ltr)"));
+
+        // The directionality follows the mutations between the queries
+        document.QuerySelector("div")!.InsertBefore(document.CreateTextNode("a"), document.QuerySelector("div")!.FirstChild);
+        Assert.Equal(51, document.QuerySelectorAll("div:dir(ltr)").Count);
+    }
+
     [Fact]
     public void QuerySelectorAll_Combinators()
     {

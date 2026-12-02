@@ -564,7 +564,7 @@ internal static class HtmlElementStates
                 return false;
 
             if (state == "auto" || IsHtml(element, "bdi"))
-                return GetAutoDirectionality(element) ?? true;
+                return GetCachedAutoDirectionality(element) ?? true;
 
             if (IsInput(element, out var type) && type == "tel")
                 return true;
@@ -592,6 +592,24 @@ internal static class HtmlElementStates
 
         dir = InfraAscii.ToAsciiLowercase(dir);
         return dir is "ltr" or "rtl" or "auto" ? dir : null;
+    }
+
+    /// <summary>
+    /// Returns the auto directionality of the element (see <see cref="GetAutoDirectionality"/>), shared by the elements matched by a
+    /// query (see <see cref="SelectorMatchingCache"/>): finding it for each descendant of a dir=auto element is quadratic.
+    /// </summary>
+    private static bool? GetCachedAutoDirectionality(Element element)
+    {
+        if (SelectorMatchingCache.Current is not { } cache)
+            return GetAutoDirectionality(element);
+
+        if (!cache.AutoDirectionalities.TryGetValue(element, out var directionality))
+        {
+            directionality = GetAutoDirectionality(element);
+            cache.AutoDirectionalities[element] = directionality;
+        }
+
+        return directionality;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/dom.html#auto-directionality</summary>

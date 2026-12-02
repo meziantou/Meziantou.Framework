@@ -21,6 +21,20 @@ internal static class SelectorQuery
     /// </summary>
     public static T? Find<T>(Node root, SelectorList selector, in SelectorContext context, List<T>? result, HashSet<Element>? seen) where T : Element
     {
+        // The elements of the query share the results of the selectors that depend on their siblings (see SelectorMatchingCache)
+        var entered = SelectorMatchingCache.Enter();
+        try
+        {
+            return FindCore(root, selector, context, result, seen);
+        }
+        finally
+        {
+            SelectorMatchingCache.Exit(entered);
+        }
+    }
+
+    private static T? FindCore<T>(Node root, SelectorList selector, in SelectorContext context, List<T>? result, HashSet<Element>? seen) where T : Element
+    {
         var document = root.NodeDocument;
         var isHtmlDocument = document.IsHtmlDocument;
 

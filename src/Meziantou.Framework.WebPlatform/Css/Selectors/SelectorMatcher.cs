@@ -152,7 +152,7 @@ internal static class SelectorMatcher
     /// cannot match either, so that the descendant and subsequent-sibling combinators do not try them (as in Blink): without
     /// it, a selector with several descendant combinators (e.g. "div div div span") backtracks exponentially.
     /// </summary>
-    private enum MatchResult : byte
+    internal enum MatchResult : byte
     {
         Matches,
 
@@ -284,6 +284,10 @@ internal static class SelectorMatcher
 
     private static MatchResult MatchSubsequentSiblings(ComplexSelector selector, int index, Node node, in SelectorContext context, Element? anchor)
     {
+        // Trying the previous siblings of each child of a large parent is quadratic: in a query, their results are shared
+        if (anchor is null && node.AsElement is { } element && node.ParentNode is { } parent && parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
+            return MatchSubsequentSiblingsCached(selector, index, element, parent, context, cache);
+
         // When the selector fails for all the siblings of a sibling, it fails for the next ones too: their previous siblings were tried
         for (var sibling = PreviousElementSibling(node); sibling is not null; sibling = PreviousElementSibling(sibling))
         {
@@ -293,6 +297,64 @@ internal static class SelectorMatcher
         }
 
         return MatchResult.FailsAllSiblings;
+    }
+
+    /// <summary>
+    /// Matches the compound selectors on the left of a subsequent-sibling combinator against the previous siblings of an
+    /// element, as <see cref="MatchSubsequentSiblings"/> does: the result is the one of the nearest previous sibling that does not
+    /// fail locally, and the results of the siblings are computed once for all the children, in order.
+    /// </summary>
+    private static MatchResult MatchSubsequentSiblingsCached(ComplexSelector selector, int index, Element element, Node parent, in SelectorContext context, SelectorMatchingCache cache)
+    {
+        var key = (parent, selector, index, context);
+        if (!cache.SubsequentSiblings.TryGetValue(key, out var results))
+        {
+            results = new SubsequentSiblingResults(GetElementChildren(parent));
+            cache.SubsequentSiblings.Add(key, results);
+        }
+
+        var position = GetElementIndex(element, parent);
+        while (results.Count < position)
+        {
+            var i = results.Count;
+            var result = MatchFrom(selector, index - 1, results.Elements[i], context, anchor: null);
+            if (result == MatchResult.FailsLocally && i > 0)
+            {
+                result = results.Results[i - 1];
+            }
+
+            results.Results[i] = result;
+            results.Count = i + 1;
+        }
+
+        if (position == 0 || results.Results[position - 1] == MatchResult.FailsLocally)
+            return MatchResult.FailsAllSiblings;
+
+        return results.Results[position - 1];
+    }
+
+    private static Element[] GetElementChildren(Node parent)
+    {
+        var count = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.IsElement)
+            {
+                count++;
+            }
+        }
+
+        var elements = new Element[count];
+        var i = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } element)
+            {
+                elements[i++] = element;
+            }
+        }
+
+        return elements;
     }
 
     private static Element? PreviousElementSibling(Node node)
@@ -1012,17 +1074,28 @@ internal static class SelectorMatcher
         if (context.IsUseInstanceRoot(element))
             return 0;
 
-        // Counting the siblings of each child is quadratic: the indexes of the children are cached
-        if (filter is null && element.ParentNode is { } parent)
+        // Counting the siblings of each child is quadratic: the indexes of the children are cached, and the counts of the
+        // children matching the selector list of :nth-child(An+B of S) are shared by the elements of a query
+        if (element.ParentNode is { } parent)
         {
-            if (!sameType)
+            if (filter is not null)
+            {
+                if (parent.ChildCount >= MinCachedElementIndexChildCount && SelectorMatchingCache.Current is { } cache)
+                {
+                    var counts = GetNthOfCounts(parent, filter, context, cache);
+                    var index = GetElementIndex(element, parent);
+                    return forward ? counts[^1] - counts[index + 1] : counts[index];
+                }
+            }
+            else if (!sameType)
             {
                 var index = GetElementIndex(element, parent);
                 return forward ? GetElementIndex(LastElementChild(parent), parent) - index : index;
             }
-
-            if (GetCachedTypeIndexes(element, parent) is { } typeIndexes)
+            else if (GetCachedTypeIndexes(element, parent) is { } typeIndexes)
+            {
                 return forward ? typeIndexes.Count - 1 - typeIndexes.Index : typeIndexes.Index;
+            }
         }
 
         var count = 0;
@@ -1038,6 +1111,24 @@ internal static class SelectorMatcher
         }
 
         return count;
+    }
+
+    /// <summary>Returns the number of element children matching the selector list before each element child, followed by the number of all of them.</summary>
+    private static int[] GetNthOfCounts(Node parent, SelectorList filter, in SelectorContext context, SelectorMatchingCache cache)
+    {
+        var key = (parent, filter, context);
+        if (cache.NthOfCounts.TryGetValue(key, out var counts))
+            return counts;
+
+        var elements = GetElementChildren(parent);
+        counts = new int[elements.Length + 1];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            counts[i + 1] = counts[i] + (Matches(filter, elements[i], context) ? 1 : 0);
+        }
+
+        cache.NthOfCounts[key] = counts;
+        return counts;
     }
 
     /// <summary>The number of children (of any type) from which the indexes of the element children are cached (see <see cref="GetElementIndex"/>).</summary>
@@ -1238,27 +1329,81 @@ internal static class SelectorMatcher
                     continue;
                 }
 
-                for (var sibling = anchor.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+                // With a subsequent-sibling combinator (e.g. :has(~ p)), the candidates of an anchor are candidates of the previous
+                // siblings: the anchors that match are the first element children of the parent, up to the last one, which a query
+                // finds once for all of them. Trying the siblings of a few children costs less than the search, unless their
+                // descendants are tried too.
+                if (combinator == Combinator.SubsequentSibling && anchor.ParentNode is { } parent && (!siblingsOnly || parent.ChildCount >= MinCachedElementIndexChildCount) && SelectorMatchingCache.Current is { } cache)
                 {
-                    if (sibling.AsElement is not { } siblingElement)
-                        continue;
-
-                    if (MatchesFrom(selector, last, siblingElement, context, anchor))
+                    if (GetElementIndex(anchor, parent) <= GetLastHasSiblingAnchor(selector, parent, siblingsOnly, context, cache))
                         return true;
 
-                    if (siblingsOnly)
-                        continue;
-
-                    for (var node = siblingElement.FirstChild; node is not null; node = node.GetNextInTreeOrder(siblingElement))
-                    {
-                        if (node.AsElement is { } candidate && MatchesFrom(selector, last, candidate, context, anchor))
-                            return true;
-                    }
+                    continue;
                 }
+
+                if (MatchesHasSiblings(selector, anchor, siblingsOnly, context))
+                    return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>Returns whether a following sibling of the anchor (or one of their descendants, unless <paramref name="siblingsOnly"/>) matches a relative selector starting with a sibling combinator.</summary>
+    private static bool MatchesHasSiblings(ComplexSelector selector, Element anchor, bool siblingsOnly, in SelectorContext context)
+    {
+        var last = selector.Compounds.Length - 1;
+        for (var sibling = anchor.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+        {
+            if (sibling.AsElement is not { } siblingElement)
+                continue;
+
+            if (MatchesFrom(selector, last, siblingElement, context, anchor))
+                return true;
+
+            if (siblingsOnly)
+                continue;
+
+            for (var node = siblingElement.FirstChild; node is not null; node = node.GetNextInTreeOrder(siblingElement))
+            {
+                if (node.AsElement is { } candidate && MatchesFrom(selector, last, candidate, context, anchor))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the index of the last element child of the parent that matches a relative selector starting with a
+    /// subsequent-sibling combinator, or -1: as the previous children match too, it is found by a binary search.
+    /// </summary>
+    private static int GetLastHasSiblingAnchor(ComplexSelector selector, Node parent, bool siblingsOnly, in SelectorContext context, SelectorMatchingCache cache)
+    {
+        var key = (parent, selector, context);
+        if (cache.LastHasSiblingAnchors.TryGetValue(key, out var lastAnchor))
+            return lastAnchor;
+
+        var elements = GetElementChildren(parent);
+        lastAnchor = -1;
+        var low = 0;
+        var high = elements.Length - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (MatchesHasSiblings(selector, elements[middle], siblingsOnly, context))
+            {
+                lastAnchor = middle;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        cache.LastHasSiblingAnchors[key] = lastAnchor;
+        return lastAnchor;
     }
 
     /// <summary>

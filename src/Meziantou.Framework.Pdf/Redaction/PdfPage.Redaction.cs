@@ -41,7 +41,7 @@ public sealed partial class PdfPage
     /// <exception cref="ArgumentNullException"><paramref name="areas"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidPdfContentException">A content stream, or an image the areas touch, cannot be decoded.</exception>
     /// <exception cref="UnsupportedPdfFeatureException">An image the areas touch uses a feature the library does not support.</exception>
-    /// <exception cref="PdfResourceLimitException">The content runs more operators and glyphs than the limit, or its forms are nested too deep.</exception>
+    /// <exception cref="PdfResourceLimitException">The content runs more operators and glyphs than the limit, its forms are nested too deep, or an image the areas touch is larger than the limits of the image configuration.</exception>
     /// <exception cref="InvalidOperationException">No object number is left for the new content: the file uses the highest numbers (see <see cref="PdfIndirectObjectCollection.Add"/>).</exception>
     public PdfRedactionResult Redact(IEnumerable<PdfRectangle> areas, PdfRedactionOptions? options = null)
     {

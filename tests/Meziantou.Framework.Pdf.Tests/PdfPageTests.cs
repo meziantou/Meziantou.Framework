@@ -1655,6 +1655,15 @@ public sealed class PdfPageTests
     }
 
     [Fact]
+    public void Redact_AnImageTallerThanTheLimitsOfTheImageConfigurationThrowsAPdfException()
+    {
+        // 40000 samples are fewer than the limit of the samples, but the image is taller than the 32768 pixels of the configuration
+        var page = CreateRedactionDocument("q 50 0 0 50 0 0 cm BI /W 1 /H 40000 /CS /G /BPC 8 ID \0 EI Q").Pages[0];
+
+        Assert.Throws<PdfResourceLimitException>(() => page.Redact([new PdfRectangle(0, 0, 100, 100)]));
+    }
+
+    [Fact]
     public void Redact_RemovesTheImagesWithoutPixelsLeftFromTheResources()
     {
         var document = CreateRedactionDocument(

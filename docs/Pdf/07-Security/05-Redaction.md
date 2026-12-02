@@ -129,4 +129,4 @@ whole document, so call it once all the pages are redacted. It does not look for
   levels deep.
 - The parts of the paths that cross an area: their coordinates stay in the file, clipped out of the area.
 
-When a content stream the areas touch, or an image under an area that no `/BBox` clips out of the areas, cannot be decoded, the method throws, and the page is not changed.
+When a content stream the areas touch, or an image under an area that no `/BBox` clips out of the areas, cannot be decoded, the method throws, and the page is not changed. An image larger than the limits of the image configuration (a side of more than 32768 pixels by default) throws `PdfResourceLimitException`.

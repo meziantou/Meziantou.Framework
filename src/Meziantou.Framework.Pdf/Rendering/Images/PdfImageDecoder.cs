@@ -299,7 +299,17 @@ internal static class PdfImageDecoder
         // before they are converted (11.6.5.3)
         var matte = GetMatte(dictionary, out var softMask);
         var alpha = matte is not null && matte.Length == components ? DecodeMaskSamples(softMask!, cache, width, height, stencil: false) : null;
-        var image = new Image<Rgba32>(width, height, cache.Options.Configuration);
+        Image<Rgba32> image;
+        try
+        {
+            image = new Image<Rgba32>(width, height, cache.Options.Configuration);
+        }
+        catch (ImageResourceLimitException ex)
+        {
+            // The limits of the image configuration (a side of at most 32768 pixels by default) are lower than the number of samples
+            throw new PdfResourceLimitException($"The image is {width} x {height} pixels: {ex.Message}", ex);
+        }
+
         try
         {
             image.Frames[0].ProcessPixelRows(rows =>

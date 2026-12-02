@@ -879,6 +879,19 @@ internal static class YamlSourceEditor
         }
 
         var isBlockCollection = value is YamlMapping { Style: not YamlStyle.Flow, Count: > 0 } or YamlSequence { Style: not YamlStyle.Flow, Count: > 0 };
+
+        // A block collection cannot follow a '-' separated from it by a tab (the tab would be a part of its indentation): the
+        // separation is replaced by a space
+        if (isBlockCollection && isSequenceItem && !onNewLine && indentation.Contains('\t'))
+        {
+            var dash = lineStart + indentation.LastIndexOf('-');
+            if (dash < lineStart || !source.AsSpan(dash + 1, start - dash - 1).IsWhiteSpace())
+                return false;
+
+            edits.Add(new Edit(dash + 1, end, " " + Emit(value, dash - lineStart + 2, inFlow: false), BlockEndOf(value, source)));
+            return true;
+        }
+
         string text;
         if (isBlockCollection && !onNewLine && !isSequenceItem)
         {

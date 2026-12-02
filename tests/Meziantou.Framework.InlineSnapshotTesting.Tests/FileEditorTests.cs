@@ -44,6 +44,7 @@ public sealed class FileEditorTests
     {
         // The second and third calls hold the same snapshot, so the second one is only found from its line, which the
         // first update moved down. The merge tool also changes the file, so it is parsed again to find the updated call.
+        // The temporary file is kept between the updates, so the second update also overwrites it.
         using var directory = TemporaryDirectory.Create();
         var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\");\nInlineSnapshot.Validate(2, \"\");\nInlineSnapshot.Validate(3, \"\");\n");
         var settings = new InlineSnapshotSettings

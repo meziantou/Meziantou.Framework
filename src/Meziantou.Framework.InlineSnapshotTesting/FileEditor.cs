@@ -162,6 +162,9 @@ internal static class FileEditor
                 newSourceText.Write(textWriter, cancellationToken);
             }
 
+            // The attributes were read before the file was written, when it may not have existed. Adding the read-only flag
+            // to those would also set Hidden, System and the other flags, and Windows then refuses to overwrite the file.
+            tempFileInfo.Refresh();
             tempFileInfo.TrySetReadOnly(true);
 
             settings.SnapshotUpdateStrategy.UpdateFile(settings, context.FilePath, tempPath);

@@ -461,13 +461,13 @@ internal static class Av1IntraPredictor
             if (UseUpsample(w, h, filterType, pAngle - 90))
             {
                 upsampleAbove = 1;
-                UpsampleEdge(above, w + (pAngle < 90 ? h : 0), bitDepth);
+                UpsampleEdge(above, w + (pAngle < 90 ? h : 0), bitDepth, vectorized);
             }
 
             if (UseUpsample(w, h, filterType, pAngle - 180))
             {
                 upsampleLeft = 1;
-                UpsampleEdge(left, h + (pAngle > 180 ? w : 0), bitDepth);
+                UpsampleEdge(left, h + (pAngle > 180 ? w : 0), bitDepth, vectorized);
             }
         }
 
@@ -1005,8 +1005,10 @@ internal static class Av1IntraPredictor
         return filterType is 0 ? blkWh <= 16 : blkWh <= 8;
     }
 
-    // Section 7.11.2.11 "Intra edge upsample process": entries -1 to numPx - 1 become entries -2 to 2 * numPx - 2
-    private static void UpsampleEdge(Edge buffer, int numPx, int bitDepth)
+    // Section 7.11.2.11 "Intra edge upsample process": entries -1 to numPx - 1 become entries -2 to 2 * numPx - 2. With the
+    // Av1Simd operations, 4 samples at a time (numPx is at most 16: the block is at most 16 samples wide and high in all),
+    // interleaved with the entries they come between, and the last ones with the scalar steps
+    private static void UpsampleEdge(Edge buffer, int numPx, int bitDepth, bool vectorized)
     {
         Span<int> dup = stackalloc int[numPx + 3];
         dup[0] = buffer[-1];
@@ -1018,7 +1020,30 @@ internal static class Av1IntraPredictor
         dup[numPx + 2] = buffer[numPx - 1];
         var max = (1 << bitDepth) - 1;
         buffer[-2] = dup[0];
-        for (var i = 0; i < numPx; i++)
+        var first = 0;
+        if (vectorized && Av1Simd.IsSupported)
+        {
+            var nine = Vector128.Create(9);
+            var rounding = Vector128.Create(8);
+            var maxVector = Vector128.Create(max);
+            for (; first + 4 <= numPx; first += 4)
+            {
+                var d0 = Vector128.Create(dup[first..]);
+                var d1 = Vector128.Create(dup[(first + 1)..]);
+                var d2 = Vector128.Create(dup[(first + 2)..]);
+                var d3 = Vector128.Create(dup[(first + 3)..]);
+                var sum = ((d1 + d2) * nine) - d0 - d3;
+
+                // Round2Signed( sum, 4 ) on the magnitude, then clamped
+                var sign = sum >> 31;
+                var rounded = ((((sum ^ sign) - sign) + rounding) >> 4 ^ sign) - sign;
+                var upsampled = Vector128.Min(Vector128.Max(rounded, Vector128<int>.Zero), maxVector);
+                Av1Simd.ZipLow(upsampled, d2).CopyTo(buffer.Slice((2 * first) - 1, 4));
+                Av1Simd.ZipHigh(upsampled, d2).CopyTo(buffer.Slice((2 * first) + 3, 4));
+            }
+        }
+
+        for (var i = first; i < numPx; i++)
         {
             var s = -dup[i] + (9 * dup[i + 1]) + (9 * dup[i + 2]) - dup[i + 3];
             buffer[(2 * i) - 1] = Math.Clamp(Round2Signed(s, 4), 0, max);

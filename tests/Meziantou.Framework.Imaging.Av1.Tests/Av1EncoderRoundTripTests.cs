@@ -1251,6 +1251,93 @@ public sealed class Av1EncoderRoundTripTests
         Assert.False(decoder.Tools.HasFlag(Av1Tools.Palette));
     }
 
+    [Fact]
+    public void ThePaletteColorContextIsTheOneOfTheSpecification()
+    {
+        // Every palette size, every color of the three neighbors, and the positions on the first row and column
+        const int Stride = 64;
+        var colorMap = new byte[2 * Stride];
+        var expectedOrder = new byte[Av1Constants.PaletteColors];
+        var actualOrder = new byte[Av1Constants.PaletteColors];
+        for (var n = 2; n <= Av1Constants.PaletteColors; n++)
+        {
+            for (var left = 0; left < n; left++)
+            {
+                for (var above = 0; above < n; above++)
+                {
+                    for (var aboveLeft = 0; aboveLeft < n; aboveLeft++)
+                    {
+                        colorMap[0] = (byte)aboveLeft;
+                        colorMap[1] = (byte)above;
+                        colorMap[Stride] = (byte)left;
+                        foreach (var (r, c) in new[] { (1, 1), (0, 1), (1, 0) })
+                        {
+                            var expectedHash = GetPaletteColorContext(colorMap, r, c, n, expectedOrder);
+                            var actualHash = Av1TileCoder.GetPaletteColorContext(colorMap, r, c, actualOrder);
+                            Assert.Equal(expectedHash, actualHash);
+                            Assert.Equal(expectedOrder, actualOrder);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 5.11.50 "Palette color context function", as written
+        static int GetPaletteColorContext(byte[] colorMap, int r, int c, int n, byte[] colorOrder)
+        {
+            var scores = new int[Av1Constants.PaletteColors];
+            for (var i = 0; i < Av1Constants.PaletteColors; i++)
+            {
+                colorOrder[i] = (byte)i;
+            }
+
+            if (c > 0)
+                scores[colorMap[(r * Stride) + c - 1]] += 2;
+
+            if (r > 0 && c > 0)
+                scores[colorMap[((r - 1) * Stride) + c - 1]] += 1;
+
+            if (r > 0)
+                scores[colorMap[((r - 1) * Stride) + c]] += 2;
+
+            for (var i = 0; i < Av1Constants.PaletteNumNeighbors; i++)
+            {
+                var maxScore = scores[i];
+                var maxIdx = i;
+                for (var j = i + 1; j < n; j++)
+                {
+                    if (scores[j] > maxScore)
+                    {
+                        maxScore = scores[j];
+                        maxIdx = j;
+                    }
+                }
+
+                if (maxIdx != i)
+                {
+                    maxScore = scores[maxIdx];
+                    var maxColorOrder = colorOrder[maxIdx];
+                    for (var k = maxIdx; k > i; k--)
+                    {
+                        scores[k] = scores[k - 1];
+                        colorOrder[k] = colorOrder[k - 1];
+                    }
+
+                    scores[i] = maxScore;
+                    colorOrder[i] = maxColorOrder;
+                }
+            }
+
+            var hash = 0;
+            for (var i = 0; i < Av1Constants.PaletteNumNeighbors; i++)
+            {
+                hash += scores[i] * Av1Tables.PaletteColorHashMultipliers[i];
+            }
+
+            return hash;
+        }
+    }
+
     public static TheoryData<int, int, int, string, int, int> PaletteCases()
     {
         var data = new TheoryData<int, int, int, string, int, int>();

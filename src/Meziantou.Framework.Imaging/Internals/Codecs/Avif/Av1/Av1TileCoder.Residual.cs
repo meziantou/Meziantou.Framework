@@ -547,12 +547,15 @@ internal ref partial struct Av1TileCoder
     // The Golomb part of a coefficient whose level is above NUM_BASE_LEVELS + COEFF_BASE_RANGE: the coefficient
     private readonly int ReadGolomb()
     {
+        // The bits are read on a copy of the state of the symbol decoder, which stays in registers
+        var symbols = _symbols;
+        var state = symbols.Save();
         var length = 0;
         int golombLengthBit;
         do
         {
             length++;
-            golombLengthBit = ReadLiteral(1);
+            golombLengthBit = symbols.ReadBoolBranchless(ref state);
         }
         while (golombLengthBit is 0 && length < 32);
 
@@ -562,9 +565,10 @@ internal ref partial struct Av1TileCoder
         var x = 1;
         for (var i = length - 2; i >= 0; i--)
         {
-            x = (x << 1) | ReadLiteral(1);
+            x = (x << 1) | symbols.ReadBoolBranchless(ref state);
         }
 
+        symbols.Restore(state);
         return x + Av1Constants.CoeffBaseRange + Av1Constants.NumBaseLevels;
     }
 
@@ -572,7 +576,8 @@ internal ref partial struct Av1TileCoder
     // the scan order (the coeff_base and coeff_br symbols of the coefficients syntax), read on a copy of the state of the symbol
     // decoder: a method of its own, whose few live values let the state stay in registers. The context offsets of the
     // positions come from a table with their index in the map, and the symbols are read without branches on their values.
-    // Returns the length of the list
+    // Not inlined: in Coeffs, the dynamic PGO of the JIT would inline it and spill its values. Returns the length of the list
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ReadLevels2D<TPosition>(Av1SymbolDecoder symbols, Span<ushort> cdf, ReadOnlySpan<TPosition> scan, int count, Span<byte> levels, Span<int> list, ReadOnlySpan<ushort> positions, int txSz, int bwl, int coeffBaseOffset, int coeffBrOffset)
         where TPosition : unmanaged, IBinaryInteger<TPosition>
     {
@@ -607,6 +612,7 @@ internal ref partial struct Av1TileCoder
     }
 
     // The levels of ReadLevels2D for the horizontal and vertical classes
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ReadLevels(Av1SymbolDecoder symbols, Span<ushort> cdf, Av1Scan scan, int count, Span<byte> levels, Span<int> list, int txSz, int txClass, int bwl, int coeffBaseOffset, int coeffBrOffset)
     {
         var state = symbols.Save();

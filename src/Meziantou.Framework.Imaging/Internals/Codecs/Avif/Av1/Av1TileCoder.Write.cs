@@ -700,7 +700,7 @@ internal ref partial struct Av1TileCoder
                 // The state of a choice that was kept is put back: nothing is written, and only the contexts are left to set
                 for (var c = 0; c < eob && culLevel < MaxCulLevel; c++)
                 {
-                    culLevel += Math.Abs(levels[c]);
+                    culLevel += GetMagnitude(levels[c]);
                 }
 
                 culLevel = Math.Min(MaxCulLevel, culLevel);
@@ -782,7 +782,7 @@ internal ref partial struct Av1TileCoder
                 {
                     var value = levels[c];
                     quant[scan[c]] = value;
-                    var magnitude = Math.Abs(value);
+                    var magnitude = GetMagnitude(value);
                     bits += value is 0 ? 0 : 1;
                     culLevel += magnitude;
                     if (magnitude >= MaxCodedLevel)
@@ -845,6 +845,15 @@ internal ref partial struct Av1TileCoder
         SetCoefficientContexts(aboveLevel, aboveDc, leftLevel, leftDc, x4, y4, w4, h4, culLevel, dcCategory);
     }
 
+    // The magnitude of a level without a branch on its sign, which does not follow a pattern: a level is far from
+    // int.MinValue, whose magnitude Math.Abs rejects
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetMagnitude(int level)
+    {
+        var sign = level >> 31;
+        return (level ^ sign) - sign;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void SetCoefficientContexts(Span<byte> aboveLevel, Span<byte> aboveDc, Span<byte> leftLevel, Span<byte> leftDc, int x4, int y4, int w4, int h4, int culLevel, int dcCategory)
     {
@@ -859,7 +868,9 @@ internal ref partial struct Av1TileCoder
 
     // The cost of the coeff_base_eob, coeff_base and coeff_br symbols of a transform block of the 2D class, whose last level is
     // not zero, from the costs of Av1CoefficientCosts. The map is cleared, and its rows have the width of the block and its padding. Its levels are packed
-    // (PackedLevels), as the ones of the decoder
+    // (PackedLevels), as the ones of the decoder. A method of its own, not inlined in WriteCoeffs, whose few live values stay
+    // in registers
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static int GetLevelsCost2D<TPosition>(ReadOnlySpan<ushort> costs, int eobCtx, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, ReadOnlySpan<ushort> positions, int bwl)
         where TPosition : unmanaged, IBinaryInteger<TPosition>
     {
@@ -875,7 +886,7 @@ internal ref partial struct Av1TileCoder
             var pos = int.CreateTruncating(scan[c]);
             var row = pos >> bwl;
             var neighbors = map.Slice(pos + (row * Av1TileScratch.LevelMapPadding), (2 * stride) + 1);
-            var magnitude = Math.Min(Math.Abs(levels[c]), MaxCodedLevel);
+            var magnitude = Math.Min(GetMagnitude(levels[c]), MaxCodedLevel);
             if (c == last)
             {
                 cost += eobCosts[(eobCtx * Av1CoefficientCosts.BaseStride) + Math.Min(magnitude, Av1Constants.NumBaseLevels + 1)];

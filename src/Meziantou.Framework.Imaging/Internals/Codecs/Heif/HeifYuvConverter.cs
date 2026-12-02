@@ -259,6 +259,7 @@ internal sealed class HeifYuvConverter
     {
         None,
         Monochrome,
+        Identity,
         Matrix,
         WideMatrix,
     }
@@ -298,8 +299,12 @@ internal sealed class HeifYuvConverter
         if (_monochrome)
             return _layout is PixelFormat.Gray8 or PixelFormat.Rgba32 ? VectorKind.Monochrome : VectorKind.None;
 
-        if (_layout is not (PixelFormat.Rgb24 or PixelFormat.Rgba32) || _matrix is Av1Constants.McIdentity or Av1Constants.McSmpte2085)
+        if (_layout is not (PixelFormat.Rgb24 or PixelFormat.Rgba32) || _matrix is Av1Constants.McSmpte2085)
             return VectorKind.None;
+
+        // The identity matrix converts each plane as a monochrome image (lossless RGB images)
+        if (_matrix is Av1Constants.McIdentity)
+            return _max is 255 ? VectorKind.Identity : VectorKind.None;
 
         // Each component adds at most two chroma products to the luma
         var chroma = _matrix is Av1Constants.McSmpteYcgco ? 2 * Math.Abs(_cC) : Math.Max(Math.Max(Math.Abs(_cRV), Math.Abs(_cBU)), Math.Abs(_cGU) + Math.Abs(_cGV));
@@ -672,8 +677,19 @@ internal sealed class HeifYuvConverter
 
             var (uLow, uHigh) = Vector128.Widen(Vector128.Create(u[x..]));
             var (vLow, vHigh) = Vector128.Widen(Vector128.Create(v[x..]));
-            var low = ConvertPixels(yLow, uLow, vLow, alphaLow);
-            var high = ConvertPixels(yHigh, uHigh, vHigh, alphaHigh);
+            Vector128<uint> low;
+            Vector128<uint> high;
+            if (_vectorKind is VectorKind.Identity)
+            {
+                // G is Y, B is U and R is V
+                low = ConvertGray(vLow) | (ConvertGray(yLow) << 8) | (ConvertGray(uLow) << 16) | (alphaLow << 24);
+                high = ConvertGray(vHigh) | (ConvertGray(yHigh) << 8) | (ConvertGray(uHigh) << 16) | (alphaHigh << 24);
+            }
+            else
+            {
+                low = ConvertPixels(yLow, uLow, vLow, alphaLow);
+                high = ConvertPixels(yHigh, uHigh, vHigh, alphaHigh);
+            }
             if (_layout is PixelFormat.Rgba32)
             {
                 low.AsByte().CopyTo(destination[(4 * x)..]);

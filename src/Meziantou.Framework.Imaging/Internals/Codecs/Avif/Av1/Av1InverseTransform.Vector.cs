@@ -131,36 +131,40 @@ internal static partial class Av1InverseTransform
         for (var i = 0; i < rowGroups; i += 4)
         {
             var rowSamples = residual.Slice(i * w, 4 * w);
-            var any = false;
-            for (var r = 0; r < 4 && i + r < rows; r++)
+
+            // The rows of coefficients are loaded, and their OR tells which rows are not zero: the coefficients after the
+            // first columns columns are zeros, and so are the rows from rows on, whose OR is not read
+            var loaded = sparseRowInputs is 0 ? tw : sparseRowInputs;
+            var any0 = Vector128<int>.Zero;
+            var any1 = Vector128<int>.Zero;
+            var any2 = Vector128<int>.Zero;
+            var any3 = Vector128<int>.Zero;
+            for (var k = 0; k < loaded; k += 4)
             {
-                if (dequant.Slice((i + r) * tw, columns).ContainsAnyExcept(0))
-                {
-                    any = true;
-                    lastRow = i + r;
-                }
+                var row0 = Vector128.Create(dequant.Slice((i * tw) + k, 4));
+                var row1 = Vector128.Create(dequant.Slice(((i + 1) * tw) + k, 4));
+                var row2 = Vector128.Create(dequant.Slice(((i + 2) * tw) + k, 4));
+                var row3 = Vector128.Create(dequant.Slice(((i + 3) * tw) + k, 4));
+                any0 |= row0;
+                any1 |= row1;
+                any2 |= row2;
+                any3 |= row3;
+                Av1Simd.Transpose(row0, row1, row2, row3, out t[k], out t[k + 1], out t[k + 2], out t[k + 3]);
             }
 
-            if (!any)
+            var last = i + 3 < rows && any3 != Vector128<int>.Zero ? 3
+                : i + 2 < rows && any2 != Vector128<int>.Zero ? 2
+                : i + 1 < rows && any1 != Vector128<int>.Zero ? 1
+                : any0 != Vector128<int>.Zero ? 0
+                : -1;
+            if (last < 0)
             {
                 // A row of zero coefficients transforms to zeros
                 rowSamples.Clear();
                 continue;
             }
 
-            var loaded = sparseRowInputs is 0 ? tw : sparseRowInputs;
-            for (var k = 0; k < loaded; k += 4)
-            {
-                Av1Simd.Transpose(
-                    Vector128.Create(dequant.Slice((i * tw) + k, 4)),
-                    Vector128.Create(dequant.Slice(((i + 1) * tw) + k, 4)),
-                    Vector128.Create(dequant.Slice(((i + 2) * tw) + k, 4)),
-                    Vector128.Create(dequant.Slice(((i + 3) * tw) + k, 4)),
-                    out t[k],
-                    out t[k + 1],
-                    out t[k + 2],
-                    out t[k + 3]);
-            }
+            lastRow = i + last;
 
             if (sparseRowInputs is 0)
                 t[tw..w].Clear();

@@ -86,6 +86,12 @@ internal static class VTimeZoneReader
                 return null;
 
             var timeZone = CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
+
+            // TimeZoneInfo checks that the base offset is within 14 hours, but not the offsets that the rules give: such a time
+            // zone could not be read back from the VTIMEZONE component it is written as (fuzz regression)
+            if (!HasValidOffsets(timeZone))
+                return null;
+
             CreatedTimeZones.Add(timeZone, timeZone.Id);
             return timeZone;
         }
@@ -94,6 +100,28 @@ internal static class VTimeZoneReader
             // TimeZoneInfo validates the rules as a whole (ordering, offset ranges), which is simpler to check by creating it.
             return null;
         }
+    }
+
+    /// <summary>Gets a value indicating whether the standard and daylight saving offsets of every rule of a time zone are valid UTC offsets (at most 14 hours).</summary>
+    private static bool HasValidOffsets(TimeZoneInfo timeZone)
+    {
+        var maxOffset = TimeSpan.FromHours(14);
+        foreach (var rule in timeZone.GetAdjustmentRules())
+        {
+            var standard = timeZone.BaseUtcOffset + GetBaseUtcOffsetDelta(rule);
+            var daylight = standard + rule.DaylightDelta;
+            if (standard.Duration() > maxOffset || daylight.Duration() > maxOffset)
+                return false;
+        }
+
+        return true;
+
+        // (the rules cannot change the base offset before .NET 6, see RuleSpecification.ToAdjustmentRule)
+#if NET6_0_OR_GREATER
+        static TimeSpan GetBaseUtcOffsetDelta(TimeZoneInfo.AdjustmentRule rule) => rule.BaseUtcOffsetDelta;
+#else
+        static TimeSpan GetBaseUtcOffsetDelta(TimeZoneInfo.AdjustmentRule rule) => TimeSpan.Zero;
+#endif
     }
 
     /// <summary>Creates the time zone with an open-ended rule for the ongoing pattern, when there is one the runtime reproduces.</summary>

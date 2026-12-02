@@ -79,6 +79,9 @@ The identifier of a `TZID` parameter is resolved, in order:
    the identifier, so the event is written back with it;
 3. as the IANA identifier at the end of a prefixed identifier, such as `/mozilla.org/20050126_1/America/New_York`.
 
+A `VTIMEZONE` component that a `TimeZoneInfo` cannot represent does not resolve the identifier, for example one whose
+offsets go beyond 14 hours from UTC.
+
 An identifier that cannot be resolved does not reject the calendar: `DTSTART` and `DTEND` are read as floating values,
 and [TimeZone](cref:Meziantou.Framework.Scheduling.Event.TimeZone) is `null`. An event whose `DTSTART` and `DTEND` have different `TZID` values is rejected, because an
 [Event](cref:Meziantou.Framework.Scheduling.Event) has a single time zone.

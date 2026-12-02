@@ -2555,6 +2555,34 @@ public sealed class InternetCalendarTests
     }
 
     [Fact]
+    public void Parse_IgnoresAVTimeZoneWithAnOffsetBeyond14Hours()
+    {
+        // +18:31 is not a UTC offset of a time zone: the rules of the year would give it although the base offset is +03:30, and
+        // the time zone, written with it, could not be read back
+        string[] timeZone =
+        [
+            "TZID:Test/Tehran",
+            "BEGIN:STANDARD",
+            "DTSTART:19700923T000000",
+            "TZOFFSETFROM:+0430",
+            "TZOFFSETTO:+0330",
+            "RRULE:FREQ=YEARLY;BYMONTH=9;BYMONTHDAY=22",
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:19700322T000000",
+            "TZOFFSETFROM:+0331",
+            "TZOFFSETTO:+1831",
+            "RRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=04",
+            "END:DAYLIGHT",
+        ];
+
+        var calendar = InternetCalendar.Parse(CreateIcsWithTimeZone(timeZone, "DTSTART;TZID=Test/Tehran:20241202T120000"));
+
+        Assert.Null(Assert.Single(calendar.Events).TimeZone);
+        Assert.Null(Assert.Single(InternetCalendar.Parse(calendar.ToIcs()).Events).TimeZone);
+    }
+
+    [Fact]
     public void Parse_ReadsAHostileVTimeZoneInBoundedTime()
     {
         string[] timeZone =

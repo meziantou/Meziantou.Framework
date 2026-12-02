@@ -4,6 +4,6 @@ internal sealed class HalfConverter : HumanReadableConverter<Half>
 {
     protected override void WriteValue(HumanReadableTextWriter writer, Half value, HumanReadableSerializerOptions options)
     {
-        writer.WriteValue(value.ToString(CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value);
     }
 }

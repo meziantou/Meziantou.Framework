@@ -4,22 +4,18 @@ internal sealed class DateTimeConverter : HumanReadableConverter<DateTime>
 {
     protected override void WriteValue(HumanReadableTextWriter writer, DateTime value, HumanReadableSerializerOptions options)
     {
-        var format = "yyyy-MM-dd'T'HH:mm:ss";
-        if (value.Ticks % TimeSpan.TicksPerSecond != 0)
+        var hasFraction = value.Ticks % TimeSpan.TicksPerSecond != 0;
+        var format = (value.Kind, hasFraction) switch
         {
-            format += ".fffffff";
-        }
+            (DateTimeKind.Utc, false) => "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            (DateTimeKind.Utc, true) => "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+            (DateTimeKind.Local, false) => "yyyy-MM-dd'T'HH:mm:sszzz",
+            (DateTimeKind.Local, true) => "yyyy-MM-dd'T'HH:mm:ss.fffffffzzz",
+            (_, false) => "yyyy-MM-dd'T'HH:mm:ss",
+            (_, true) => "yyyy-MM-dd'T'HH:mm:ss.fffffff",
+        };
 
-        if (value.Kind == DateTimeKind.Utc)
-        {
-            format += "'Z'";
-        }
-        else if (value.Kind == DateTimeKind.Local)
-        {
-            format += "zzz";
-        }
-
-        writer.WriteValue(value.ToString(format, CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value, format);
     }
 }
 

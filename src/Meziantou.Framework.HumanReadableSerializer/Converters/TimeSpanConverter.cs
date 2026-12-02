@@ -9,6 +9,6 @@ internal sealed class TimeSpanConverter : HumanReadableConverter<TimeSpan>
 
     internal static void Write(HumanReadableTextWriter writer, TimeSpan value)
     {
-        writer.WriteValue(value.ToString("c", CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value, "c");
     }
 }

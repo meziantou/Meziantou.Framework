@@ -4,6 +4,6 @@ internal sealed class TimeOnlyConverter : HumanReadableConverter<TimeOnly>
 {
     protected override void WriteValue(HumanReadableTextWriter writer, TimeOnly value, HumanReadableSerializerOptions options)
     {
-        writer.WriteValue(value.ToString("O", CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value, "O");
     }
 }

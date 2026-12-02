@@ -4,15 +4,9 @@ internal sealed class DateTimeOffsetConverter : HumanReadableConverter<DateTimeO
 {
     protected override void WriteValue(HumanReadableTextWriter writer, DateTimeOffset value, HumanReadableSerializerOptions options)
     {
-        var format = "yyyy-MM-dd'T'HH:mm:ss";
-        if (value.Ticks % TimeSpan.TicksPerSecond != 0)
-        {
-            format += ".fffffff";
-        }
+        var format = value.Ticks % TimeSpan.TicksPerSecond != 0 ? "yyyy-MM-dd'T'HH:mm:ss.fffffffzzz" : "yyyy-MM-dd'T'HH:mm:sszzz";
 
-        format += "zzz";
-
-        writer.WriteValue(value.ToString(format, CultureInfo.InvariantCulture));
+        writer.WriteFormattableValue(value, format);
     }
 }
 

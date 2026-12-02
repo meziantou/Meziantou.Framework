@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
@@ -18,7 +19,17 @@ internal sealed class CSharpUnionConverterFactory : HumanReadableConverterFactor
         return (HumanReadableConverter)Activator.CreateInstance(typeof(CSharpUnionConverter<>).MakeGenericType(typeToConvert))!;
     }
 
+    // CanConvert is called for every type to serialize, and reading the attributes is slow
+    private static readonly ConditionalWeakTable<Type, object> UnionTypes = [];
+    private static readonly object True = true;
+    private static readonly object False = false;
+
     private static bool HasUnionAttribute(Type type)
+    {
+        return (bool)UnionTypes.GetValue(type, static type => HasUnionAttributeCore(type) ? True : False);
+    }
+
+    private static bool HasUnionAttributeCore(Type type)
     {
         foreach (var attribute in type.GetCustomAttributes(inherit: true))
         {

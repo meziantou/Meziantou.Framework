@@ -208,7 +208,7 @@ internal sealed class HumanReadableMemberInfo
     // Returns the conditions to evaluate, or null when the member is always ignored
     private static HumanReadableIgnoreAttribute[]? GetIgnoreAttributes(Type type, MemberInfo member, HumanReadableSerializerOptions options)
     {
-        if (!options.IncludeObsoleteMembers && member.GetCustomAttribute<ObsoleteAttribute>() is not null)
+        if (!options.IncludeObsoleteMembers && member.IsDefined(typeof(ObsoleteAttribute), inherit: true))
             return null;
 
         var ignoreAttributes = options.GetCustomAttributes<HumanReadableIgnoreAttribute>(type, member).ToArray();

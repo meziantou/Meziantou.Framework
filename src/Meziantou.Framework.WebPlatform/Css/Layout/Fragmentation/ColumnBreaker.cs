@@ -1385,7 +1385,12 @@ internal static partial class ColumnBreaker
                     var origin = GetOrigin(item.Start) + spillover;
                     var flowStart = Math.Max(item.Start, group.TrackStarts[track]);
                     var isShiftedStart = flowStart <= _position + Epsilon && IsStartShifted();
-                    if (GetOffset(flowStart) - spillover >= blockSize - Epsilon && (flowStart > _position + Epsilon || isShiftedStart))
+
+                    // (an item without block size at the end of the fragmentainer is started: it is before the break when the break
+                    // follows its group in the content, as the boxes without block size of the flow, see Commit and IsBeforeBreakAt)
+                    var flowStartOffset = GetOffset(flowStart) - spillover;
+                    var isEmptyAtEnd = item.End - item.Start <= Epsilon && flowStartOffset <= blockSize + Epsilon && !isShiftedStart;
+                    if (flowStartOffset >= blockSize - Epsilon && !isEmptyAtEnd && (flowStart > _position + Epsilon || isShiftedStart))
                     {
                         _hasShiftedItems |= isShiftedStart;
 

@@ -87,8 +87,11 @@ internal static class VTimeZoneReader
 
             var timeZone = CreateWithOngoingRule(id, observances) ?? CreateFromTransitions(id, observances);
 
-            // TimeZoneInfo checks that the base offset is within 14 hours, but not the offsets that the rules give: such a time
-            // zone could not be read back from the VTIMEZONE component it is written as (fuzz regression)
+            // TimeZoneInfo checks that the base offset, and the daylight saving offset of each rule (with its BaseUtcOffsetDelta
+            // and its DaylightDelta), are within 14 hours (MaxOffset,
+            // https://github.com/dotnet/runtime/blob/b90c1737a17c85f970a6c5b48b89d917899ea603/src/libraries/System.Private.CoreLib/src/System/TimeZoneInfo.cs#L1369),
+            // but not the standard offset of a rule (without its DaylightDelta): such a time zone could not be read back from the
+            // VTIMEZONE component it is written as, whose standard offset is then the base offset (fuzz regression)
             if (!HasValidOffsets(timeZone))
                 return null;
 
@@ -102,7 +105,7 @@ internal static class VTimeZoneReader
         }
     }
 
-    /// <summary>Gets a value indicating whether the standard and daylight saving offsets of every rule of a time zone are valid UTC offsets (at most 14 hours).</summary>
+    /// <summary>Gets a value indicating whether the standard and daylight saving offsets of every rule of a time zone are valid UTC offsets (at most 14 hours, as TimeZoneInfo.MaxOffset).</summary>
     private static bool HasValidOffsets(TimeZoneInfo timeZone)
     {
         var maxOffset = TimeSpan.FromHours(14);

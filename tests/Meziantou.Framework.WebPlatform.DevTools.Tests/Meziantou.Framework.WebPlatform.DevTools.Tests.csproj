@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Any version of the client can connect: the tests use a recent one -->
-    <PackageReference Include="Microsoft.Playwright" Version="1.65.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.65.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.DevTools\Meziantou.Framework.WebPlatform.DevTools.csproj" />

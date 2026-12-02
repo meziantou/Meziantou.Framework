@@ -93,13 +93,20 @@ internal static class SnapshotEngine
             callerContext.Freeze();
         }
 
-        var expectedFilePaths = DiscoverExpectedFilePaths(actualFiles, owner, hashedName, out var ambiguousFilePaths, out var filesWithADifferentCase);
+        var expectedFilePaths = DiscoverExpectedFilePaths(actualFiles, owner, hashedName, out var ambiguousFilePaths, out var filesWithADifferentCase, out var listedFiles);
         var caseReport = RenameFilesWithADifferentCase(settings, callerContext, filesWithADifferentCase);
-        var expectedFiles = LoadSnapshotFiles(expectedFilePaths);
+
+        // Renaming a file changes the directory, so the listing no longer describes it.
+        if (filesWithADifferentCase.Count > 0)
+        {
+            listedFiles = null;
+        }
+
+        var expectedFiles = LoadSnapshotFiles(expectedFilePaths, listedFiles);
 
         var comparison = Compare(settings, type, actualFiles, expectedFiles);
         var filesToUpdate = BuildSnapshotFilesToUpdate(actualFiles, comparison.PathsToUpdate);
-        DeleteStaleActualSnapshots(actualFiles, comparison, ambiguousFilePaths);
+        DeleteStaleActualSnapshots(actualFiles, comparison, ambiguousFilePaths, listedFiles);
         WriteActualSnapshots(filesToUpdate);
 
         if (!comparison.HasDifferences && !settings.ForceUpdateSnapshots)
@@ -490,12 +497,20 @@ internal static class SnapshotEngine
         return string.Join('\n', items);
     }
 
-    private static Dictionary<FullPath, SnapshotData> LoadSnapshotFiles(IEnumerable<FullPath> expectedPaths)
+    /// <param name="expectedPaths">Files to load. A file that does not exist is skipped.</param>
+    /// <param name="listedFiles">
+    /// Verified files of a directory, as listed while discovering the expected paths. A file that has exactly this name
+    /// is read without checking first that it exists, which takes a file system call.
+    /// </param>
+    private static Dictionary<FullPath, SnapshotData> LoadSnapshotFiles(IEnumerable<FullPath> expectedPaths, ListedVerifiedFiles? listedFiles)
     {
         var result = new Dictionary<FullPath, SnapshotData>();
         foreach (var path in expectedPaths)
         {
-            if (!File.Exists(path))
+            // A file the listing does not have may still exist, under a name differing by case on a case-insensitive
+            // file system, or in another directory: only the file system can tell.
+            var isListed = listedFiles is { } listed && listed.IsInDirectory(path) && ListedVerifiedFiles.HasFileName(listed.Files.FileNames, path);
+            if (!isListed && !File.Exists(path))
                 continue;
 
             // An extension may contain dots ('g.cs'), so it starts after the marker rather than at the last dot.
@@ -519,7 +534,7 @@ internal static class SnapshotEngine
             {
                 content = SnapshotUpdateStrategy.ReadAllBytesWithRetry(path);
             }
-            catch (FileNotFoundException)
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 continue;
             }
@@ -696,10 +711,12 @@ internal static class SnapshotEngine
         SnapshotNameOwner? owner,
         SnapshotHashedName? hashedName,
         out IReadOnlyCollection<FullPath> ambiguousPaths,
-        out IReadOnlyList<SnapshotFileRename> filesWithADifferentCase)
+        out IReadOnlyList<SnapshotFileRename> filesWithADifferentCase,
+        out ListedVerifiedFiles? listedFiles)
     {
         ambiguousPaths = [];
         filesWithADifferentCase = [];
+        listedFiles = null;
         var actualPaths = new HashSet<FullPath>(actualFiles.Select(f => f.FilePath));
         if (actualFiles.Count == 0)
             return actualPaths;
@@ -719,6 +736,7 @@ internal static class SnapshotEngine
         var snapshotName = GetSnapshotName(firstName, actualFiles.Count);
         var indexedPrefix = snapshotName + "_";
         var verifiedFiles = GetVerifiedSnapshotFiles(directory, directoryInfo.LastWriteTimeUtc);
+        listedFiles = new ListedVerifiedFiles(directory, verifiedFiles);
 
         // The names of the files the assertion produces, whatever their case: a file whose name only differs by case is
         // the same file on a case-insensitive file system, so it is either this assertion's file or a file to rename, but
@@ -1007,11 +1025,20 @@ internal static class SnapshotEngine
         var filesByHash = new Dictionary<string, List<HashedSnapshotFile>>(StringComparer.Ordinal);
         var hashedNames = new List<SnapshotHashedName>();
         var namesWithCallOrdinals = new HashSet<string>(StringComparer.Ordinal);
+        var fileNames = new HashSet<string>(StringComparer.Ordinal);
+        var actualFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in Directory.EnumerateFiles(directory))
         {
             var fileName = Path.GetFileName(path.AsSpan());
             if (!SnapshotFileName.TryParseVerified(fileName, out var name, out var extension))
+            {
+                if (SnapshotFileName.TryParseActual(fileName, out _, out _))
+                {
+                    actualFileNames.Add(fileName.ToString());
+                }
+
                 continue;
+            }
 
             var baseName = name.ToString();
             var nameWithoutIndex = GetNameWithoutIndex(baseName);
@@ -1023,6 +1050,7 @@ internal static class SnapshotEngine
 
             var file = new VerifiedSnapshotFile(fileName.ToString(), baseName, extension.ToString());
             files.Add(file);
+            fileNames.Add(file.FileName);
 
             hashedNames.Clear();
             SnapshotHashedName.Parse(baseName, hashedNames);
@@ -1050,7 +1078,7 @@ internal static class SnapshotEngine
             }
         }
 
-        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, filesByName, filesByHash, namesWithCallOrdinals);
+        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, fileNames, actualFileNames, filesByName, filesByHash, namesWithCallOrdinals);
         VerifiedSnapshotFiles[directory] = result;
         return result;
     }
@@ -1210,6 +1238,12 @@ internal static class SnapshotEngine
             foreach (var fileToUpdate in filesToUpdate)
             {
                 InvalidateVerifiedSnapshotFiles(fileToUpdate.VerifiedPath.Parent);
+
+                // The actual file the strategy promoted is no longer this process's to remove: see DeleteStaleActualSnapshots.
+                if (!File.Exists(fileToUpdate.ActualPath))
+                {
+                    WrittenActualFiles.TryRemove(fileToUpdate.ActualPath, out _);
+                }
             }
 
             foreach (var fileToDelete in filesToDelete)
@@ -1246,15 +1280,20 @@ internal static class SnapshotEngine
     /// other one finds a matching snapshot: that actual file is not a leftover. So an actual file is only removed when
     /// it predates the current process, or when this process wrote it and nothing replaced it since.
     /// </para>
+    /// <para>
+    /// Checking whether an actual file exists takes a file system call, and most assertions have none. The check is
+    /// skipped when the actual file can be neither: <paramref name="listedFiles" /> has the files of an earlier run, and
+    /// <see cref="WrittenActualFiles" /> the files of this process. A file another process writes now is not stale.
+    /// </para>
     /// </remarks>
-    private static void DeleteStaleActualSnapshots(List<SnapshotFile> actualFiles, SnapshotComparisonResult comparison, IReadOnlyCollection<FullPath> ambiguousPaths)
+    private static void DeleteStaleActualSnapshots(List<SnapshotFile> actualFiles, SnapshotComparisonResult comparison, IReadOnlyCollection<FullPath> ambiguousPaths, ListedVerifiedFiles? listedFiles)
     {
         foreach (var actualFile in actualFiles)
         {
             if (comparison.PathsToUpdate.Contains(actualFile.FilePath))
                 continue;
 
-            DeleteStaleActualSnapshot(actualFile.FilePath);
+            DeleteStaleActualSnapshot(actualFile.FilePath, listedFiles);
         }
 
         foreach (var extraPath in comparison.ExtraPaths)
@@ -1262,13 +1301,18 @@ internal static class SnapshotEngine
             if (ambiguousPaths.Contains(extraPath))
                 continue;
 
-            DeleteStaleActualSnapshot(extraPath);
+            DeleteStaleActualSnapshot(extraPath, listedFiles);
         }
     }
 
-    private static void DeleteStaleActualSnapshot(FullPath verifiedPath)
+    private static void DeleteStaleActualSnapshot(FullPath verifiedPath, ListedVerifiedFiles? listedFiles)
     {
         var actualPath = GetActualSnapshotPath(verifiedPath);
+
+        // The listing ignores case, as a file whose name only differs by case is the same file on a case-insensitive file system.
+        if (listedFiles is { } listed && listed.IsInDirectory(actualPath) && !ListedVerifiedFiles.HasFileName(listed.Files.ActualFileNames, actualPath) && !WrittenActualFiles.ContainsKey(actualPath))
+            return;
+
         var fileInfo = new FileInfo(actualPath);
         if (!fileInfo.Exists || !IsStaleActualFile(actualPath, fileInfo))
             return;
@@ -1377,14 +1421,30 @@ internal static class SnapshotEngine
     private readonly record struct VerifiedSnapshotFile(string FileName, string BaseName, string Extension);
 
     /// <param name="LastWriteTimeUtc">Timestamp of the directory when it was listed.</param>
+    /// <param name="FileNames">Names of the verified files, in their case.</param>
+    /// <param name="ActualFileNames">
+    /// Names of the actual files, whatever their case. The engine's own changes to actual files do not drop the cache, so
+    /// it does not have the actual files written since the directory was listed: see <see cref="WrittenActualFiles" />.
+    /// </param>
     /// <param name="FilesByName">Verified files, by name without the <c>_&lt;index&gt;</c> suffix, whatever its case.</param>
     /// <param name="FilesByHash">Verified files whose name may end with a hash, by hash. See <see cref="SnapshotHashedName" />.</param>
     /// <param name="NamesWithCallOrdinals">Names that have files with a <c>~&lt;ordinal&gt;</c> suffix, without the suffix.</param>
     private readonly record struct VerifiedSnapshotFileCache(
         DateTime LastWriteTimeUtc,
+        HashSet<string> FileNames,
+        HashSet<string> ActualFileNames,
         Dictionary<string, List<VerifiedSnapshotFile>> FilesByName,
         Dictionary<string, List<HashedSnapshotFile>> FilesByHash,
         HashSet<string> NamesWithCallOrdinals);
+
+    private readonly record struct ListedVerifiedFiles(FullPath Directory, VerifiedSnapshotFileCache Files)
+    {
+        // The paths are compared as text, so that the check does not allocate. A path spelled differently is not listed,
+        // and the caller asks the file system instead.
+        public bool IsInDirectory(FullPath path) => Path.GetDirectoryName(path.Value.AsSpan()).Equals(Directory.Value, StringComparison.Ordinal);
+
+        public static bool HasFileName(HashSet<string> fileNames, FullPath path) => fileNames.GetAlternateLookup<ReadOnlySpan<char>>().Contains(Path.GetFileName(path.Value.AsSpan()));
+    }
 
     private readonly record struct HashedSnapshotFile(VerifiedSnapshotFile File, SnapshotHashedName Name);
 }

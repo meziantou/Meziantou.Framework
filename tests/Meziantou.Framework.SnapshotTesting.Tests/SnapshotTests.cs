@@ -4734,6 +4734,38 @@ public sealed partial class SnapshotTests
         Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
     }
 
+    // The engine caches the listing of the directory, and checks for an actual file only when the listing has one.
+    [Fact]
+    public void Validate_DeletesTheActualFileLeftByAnEarlierRun_WhenItAppearsAfterTheDirectoryWasListed()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = CreateDeterministicSnapshotSettings(directory, "correct");
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "correct");
+        Snapshot.Validate("sample", settings);
+
+        File.WriteAllText(directory.GetFullPath("snapshot.actual.txt"), "wrong");
+        File.SetLastWriteTimeUtc(directory.GetFullPath("snapshot.actual.txt"), DateTime.UtcNow.AddDays(-1));
+        Snapshot.Validate("sample", settings);
+
+        Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
+    }
+
+    [Fact]
+    public void Validate_DeletesTheActualFileThisProcessWrote_AfterAnUpdatePromotedAnEarlierOne()
+    {
+        using var directory = TemporaryDirectory.Create();
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "old");
+        Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "new") with { SnapshotUpdateStrategy = SnapshotUpdateStrategy.OverwriteWithoutFailure });
+        Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
+
+        Assert.Throws<SnapshotAssertionException>(() => Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "wrong")));
+        Assert.Equal("wrong", File.ReadAllText(directory.GetFullPath("snapshot.actual.txt")));
+
+        Snapshot.Validate("sample", CreateDeterministicSnapshotSettings(directory, "new"));
+
+        Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
+    }
+
     // A test project that targets several frameworks runs one test process per framework. When the output differs by
     // framework, the process whose snapshot matches must not delete the actual file the other one just wrote.
     [Fact]

@@ -119,4 +119,7 @@ public sealed record SnapshotPathContext
     /// not belong to an assertion and is always the first one.
     /// </summary>
     internal int CallOrdinal => _callerContext?.CallOrdinal ?? 1;
+
+    /// <summary>Assertion the context belongs to, or <see langword="null" /> for a context created through the public constructor.</summary>
+    internal SnapshotCallerContext? CallerContext => _callerContext;
 }

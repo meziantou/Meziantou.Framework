@@ -738,7 +738,9 @@ public static partial class VersioningFuzzTargets
     [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?<left>" + NpmVersion + @")" + NpmWhiteSpace + @"+-" + NpmWhiteSpace + @"+(?<right>" + NpmVersion + @")" + NpmWhiteSpace + @"*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmHyphenRangeRegex();
 
-    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?:(?<op>[<>]=?|[=~^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    // A comparator ends at whitespace or at the end of the text, which its version cannot contain: each one is matched once
+    // (atomic), else a text that does not match tries every way of matching the versions before (fuzz regression: a timeout)
+    [GeneratedRegex(@"^" + NpmWhiteSpace + @"*(?>(?<op>[<>]=?|[=~^]?)" + NpmWhiteSpace + @"*(?<version>" + NpmVersion + @")(?>" + NpmWhiteSpace + @"+|\z))*\z", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex NpmComparatorSetRegex();
 
     [GeneratedRegex(@"(?:(?:[<>]=?|[=~^])" + NpmWhiteSpace + @"*)?(?:(?!" + NpmWhiteSpace + @").)+", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]

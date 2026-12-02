@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Data;
+using System.Data.Common;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -1183,7 +1184,7 @@ public sealed class TdsServerProtocolTests
             0x01, 0x02, 0x03, 0x04,
             0x00,
         ];
-        Assert.Equal(0x12, packetType);
+        Assert.Equal(0x04, packetType); // tabular result
         Assert.Equal(expected, payload);
     }
 
@@ -2360,7 +2361,7 @@ public sealed class TdsServerProtocolTests
         // The PRELOGIN exchange happens inside the TLS session, and the server does not offer a second TLS upgrade
         await sslStream.WriteAsync(RawTdsClient.CreateTdsMessage(0x12, [0x01, 0x00, 0x06, 0x00, 0x01, 0xFF, 0x00]), cancellationTokenSource.Token);
         var (preLoginType, preLoginPayload) = await RawTdsClient.ReadTdsMessageAsync(sslStream, cancellationTokenSource.Token);
-        Assert.Equal(0x12, preLoginType);
+        Assert.Equal(0x04, preLoginType); // tabular result
         Assert.Equal(0x02, preLoginPayload[6]); // ENCRYPT_NOT_SUP
 
         await sslStream.WriteAsync(RawTdsClient.CreateTdsMessage(0x10, new byte[94]), cancellationTokenSource.Token);
@@ -4901,6 +4902,245 @@ public sealed class TdsServerProtocolTests
         Assert.Equal(10_000, reader.RecordsAffected);
     }
 
+    [Fact]
+    public async Task Documentation_StreamedResultSets()
+    {
+        using var dataSet = new DataSet();
+        var customers = dataSet.Tables.Add("Customers");
+        customers.Columns.Add("Id", typeof(int));
+        customers.Columns.Add("Name", typeof(string));
+        customers.Rows.Add(1, "Alice");
+        customers.Rows.Add(2, "Bob");
+        var orders = dataSet.Tables.Add("Orders");
+        orders.Columns.Add("Id", typeof(long));
+        orders.Columns.Add("Amount", typeof(decimal));
+        orders.Columns.Add("Date", typeof(DateTime));
+        orders.Rows.Add(10L, 12.5m, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Unspecified));
+        Func<CancellationToken, Task<DbDataReader>> executeReaderAsync = cancellationToken => Task.FromResult<DbDataReader>(dataSet.CreateDataReader());
+
+        #region TdsServer_StreamedResultSets
+        // executeReaderAsync runs the query on another server, and returns a DbDataReader, such as a SqlDataReader
+        TdsQueryDelegate query = (context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult { StreamedResultSets = ReadResultSetsAsync(executeReaderAsync, cancellationToken) };
+            return ValueTask.FromResult(result);
+        };
+
+        // Runs once the query handler returned. The next result set is requested once the rows of the previous one are sent.
+        static async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync(Func<CancellationToken, Task<DbDataReader>> executeReaderAsync, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await using var reader = await executeReaderAsync(cancellationToken);
+            do
+            {
+                // The columns of a result set are only known once the reader moved to it
+                var resultSet = new TdsResultSet { StreamedRows = ReadRowsAsync(reader, cancellationToken) };
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    var columnType = Type.GetTypeCode(reader.GetFieldType(i)) switch
+                    {
+                        TypeCode.Int32 => TdsColumnType.Int32,
+                        TypeCode.Int64 => TdsColumnType.Int64,
+                        TypeCode.Decimal => TdsColumnType.Decimal,
+                        TypeCode.DateTime => TdsColumnType.DateTime2,
+                        _ => TdsColumnType.NVarChar,
+                    };
+                    resultSet.Columns.Add(new TdsColumn(reader.GetName(i), columnType) { Scale = columnType is TdsColumnType.Decimal ? 2 : null });
+                }
+
+                yield return resultSet;
+            }
+            while (await reader.NextResultAsync(cancellationToken));
+        }
+
+        static async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync(DbDataReader reader, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var values = new object?[reader.FieldCount];
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
+
+                yield return values;
+            }
+        }
+        #endregion
+
+        await using var connection = await OpenConnectionAsync(query);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "EXEC dbo.GetCustomersAndOrders";
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.Equal(["Id", "Name"], Enumerable.Range(0, reader.FieldCount).Select(reader.GetName));
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal((1, "Alice"), (reader.GetInt32(0), reader.GetString(1)));
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal((2, "Bob"), (reader.GetInt32(0), reader.GetString(1)));
+        Assert.False(await reader.ReadAsync());
+
+        Assert.True(await reader.NextResultAsync());
+        Assert.Equal(["Id", "Amount", "Date"], Enumerable.Range(0, reader.FieldCount).Select(reader.GetName));
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal((10L, 12.5m, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Unspecified)), (reader.GetInt64(0), reader.GetDecimal(1), reader.GetDateTime(2)));
+        Assert.False(await reader.ReadAsync());
+        Assert.False(await reader.NextResultAsync());
+    }
+
+    [Fact]
+    public async Task StreamedResultSets_AreRequestedOnceThePreviousOneIsSent()
+    {
+        var events = new ConcurrentQueue<string>();
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult();
+            result.ResultSets.Add(CreateResultSet("first", rowCount: 1));
+            result.StreamedResultSets = ReadResultSetsAsync();
+            return ValueTask.FromResult(result);
+
+            async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync()
+            {
+                // The number of result sets is decided while they are sent
+                for (var i = 2; i <= 4; i++)
+                {
+                    await Task.Yield();
+                    events.Enqueue($"result set {i}");
+                    var resultSet = CreateResultSet(string.Create(CultureInfo.InvariantCulture, $"column{i}"), rowCount: 0);
+                    resultSet.StreamedRows = ReadRowsAsync(i);
+                    yield return resultSet;
+                }
+
+                result.RecordsAffected = 42;
+                events.Enqueue("end");
+            }
+
+            async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync(int resultSetIndex)
+            {
+                for (var i = 0; i < resultSetIndex; i++)
+                {
+                    await Task.Yield();
+                    yield return [i];
+                }
+
+                events.Enqueue($"rows {resultSetIndex}");
+            }
+        });
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+        await using var reader = await command.ExecuteReaderAsync();
+        var resultSets = new List<(string Column, int RowCount)>();
+        do
+        {
+            var rowCount = 0;
+            while (await reader.ReadAsync())
+            {
+                Assert.Equal(rowCount, reader.GetInt32(0));
+                rowCount++;
+            }
+
+            resultSets.Add((reader.GetName(0), rowCount));
+        }
+        while (await reader.NextResultAsync());
+
+        await reader.CloseAsync();
+        Assert.Equal([("first", 1), ("column2", 2), ("column3", 3), ("column4", 4)], resultSets);
+        Assert.Equal(["result set 2", "rows 2", "result set 3", "rows 3", "result set 4", "rows 4", "end"], events);
+        Assert.Equal(42, reader.RecordsAffected);
+
+        static TdsResultSet CreateResultSet(string columnName, int rowCount)
+        {
+            var resultSet = new TdsResultSet();
+            resultSet.Columns.Add(new TdsColumn(columnName, TdsColumnType.Int32, isNullable: false));
+            for (var i = 0; i < rowCount; i++)
+            {
+                resultSet.Rows.Add([i]);
+            }
+
+            return resultSet;
+        }
+    }
+
+    [Fact]
+    public async Task StreamedResultSets_Empty_SendsNoResultSet()
+    {
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult { StreamedResultSets = AsyncEnumerable.Empty<TdsResultSet>() };
+            return ValueTask.FromResult(result);
+        });
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+        await using (var reader = await command.ExecuteReaderAsync())
+        {
+            Assert.Equal(0, reader.FieldCount);
+            Assert.False(await reader.NextResultAsync());
+        }
+
+        Assert.Equal(-1, await command.ExecuteNonQueryAsync());
+    }
+
+    [Theory]
+    [InlineData("error", 208)]
+    [InlineData("exception", 50002)]
+    [InlineData("dispose", 50002)]
+    public async Task StreamedResultSets_Failure_EndsTheResponseWithAnError(string failure, int expectedNumber)
+    {
+        var isDisposed = false;
+        await using var connection = await OpenConnectionAsync((context, cancellationToken) =>
+        {
+            var result = new TdsQueryResult();
+            result.StreamedResultSets = ReadResultSetsAsync();
+            return ValueTask.FromResult(result);
+
+            async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync()
+            {
+                try
+                {
+                    var resultSet = new TdsResultSet();
+                    resultSet.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32, isNullable: false));
+                    resultSet.Rows.Add([1]);
+                    yield return resultSet;
+
+                    await Task.Yield();
+                    switch (failure)
+                    {
+                        case "error":
+                            result.Error = new TdsQueryError { Number = 208, Class = 16, Message = "Invalid object name 'missing'." };
+                            yield break;
+
+                        case "exception":
+                            throw new InvalidOperationException("The source failed");
+                    }
+                }
+                finally
+                {
+                    isDisposed = true;
+                    if (failure is "dispose")
+                    {
+#pragma warning disable CA2219, MA0072 // The disposal of the iterator fails, as when closing the source of the result sets fails
+                        throw new InvalidOperationException("The source failed to close");
+#pragma warning restore CA2219, MA0072
+                    }
+                }
+            }
+        });
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1";
+        var exception = await Assert.ThrowsAsync<SqlException>(async () =>
+        {
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal(1, reader.GetInt32(0));
+            Assert.False(await reader.ReadAsync());
+            await reader.NextResultAsync();
+        });
+
+        Assert.Equal(expectedNumber, exception.Number);
+        Assert.True(isDisposed);
+    }
+
     [Theory]
     [InlineData(false, "Optional", false)]
     [InlineData(false, "Optional", true)]
@@ -5977,12 +6217,16 @@ public sealed class TdsServerProtocolTests
             builder.AddTdsServer(hostedOptions =>
             {
                 hostedOptions.AddTcpListener(0, IPAddress.Loopback);
-                hostedOptions.TransactionHandler = options.TransactionHandler;
                 hostedOptions.TcpKeepAliveTime = options.TcpKeepAliveTime;
             });
 
             var app = builder.Build();
             app.MapTdsHandlers(authenticate, query);
+            if (options.TransactionHandler is { } transactionHandler)
+            {
+                app.MapTdsTransactionHandler(transactionHandler);
+            }
+
             if (options.ConnectionClosedHandler is { } connectionClosedHandler)
             {
                 app.MapTdsConnectionClosedHandler(connectionClosedHandler);

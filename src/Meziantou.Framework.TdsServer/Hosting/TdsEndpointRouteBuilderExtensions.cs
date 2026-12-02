@@ -39,6 +39,17 @@ public static class TdsEndpointRouteBuilderExtensions
         return endpoints;
     }
 
+    /// <summary>Registers the callback invoked when a client begins, commits or rolls back a transaction, or creates a savepoint.</summary>
+    /// <remarks>This sets <see cref="TdsServerOptions.TransactionHandler"/>.</remarks>
+    public static IEndpointRouteBuilder MapTdsTransactionHandler(this IEndpointRouteBuilder endpoints, TdsTransactionDelegate handler)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        endpoints.ServiceProvider.GetRequiredService<TdsServerOptions>().TransactionHandler = handler;
+        return endpoints;
+    }
+
     /// <summary>Registers the callback invoked when an authenticated connection closes.</summary>
     /// <remarks>This sets <see cref="TdsServerOptions.ConnectionClosedHandler"/>.</remarks>
     public static IEndpointRouteBuilder MapTdsConnectionClosedHandler(this IEndpointRouteBuilder endpoints, TdsConnectionClosedDelegate handler)

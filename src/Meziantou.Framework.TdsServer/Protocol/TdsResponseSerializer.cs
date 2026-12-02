@@ -101,7 +101,7 @@ internal static class TdsResponseSerializer
     }
 
     /// <summary>Creates the whole response of a query.</summary>
-    /// <param name="result">The result, without streamed rows.</param>
+    /// <param name="result">The result, without streamed rows or result sets.</param>
     /// <param name="payloadSizePerPacket">The number of payload bytes each TDS packet can carry.</param>
     /// <param name="isRpc">Whether the request is an RPC.</param>
     /// <param name="rowEnds">
@@ -140,10 +140,10 @@ internal static class TdsResponseSerializer
                 }
             }
 
-            WriteResultSetDone(writer, result, i, (ulong)resultSet.Rows.Count, isRpc);
+            WriteResultSetDone(writer, result, hasNextResultSet: i + 1 < result.ResultSets.Count, (ulong)resultSet.Rows.Count, isRpc);
         }
 
-        WriteTrailer(writer, result, payloadSizePerPacket, isRpc);
+        WriteTrailer(writer, result, hasResultSets: result.ResultSets.Count > 0, payloadSizePerPacket, isRpc);
         writer.Flush();
         return stream.ToArray();
     }
@@ -214,17 +214,20 @@ internal static class TdsResponseSerializer
         }
     }
 
-    public static void WriteResultSetDone(BinaryWriter writer, TdsQueryResult result, int resultSetIndex, ulong rowCount, bool isRpc)
+    /// <summary>Writes the token that ends a result set.</summary>
+    /// <param name="hasNextResultSet">Whether another result set follows this one.</param>
+    public static void WriteResultSetDone(BinaryWriter writer, TdsQueryResult result, bool hasNextResultSet, ulong rowCount, bool isRpc)
     {
-        var hasMoreResults = resultSetIndex + 1 < result.ResultSets.Count || HasTrailer(result, isRpc);
+        var hasMoreResults = hasNextResultSet || HasTrailer(result, hasResultSets: true, isRpc);
         var status = (ushort)((hasMoreResults ? DoneMore : DoneFinal) | DoneCount);
         WriteDoneToken(writer, isRpc ? DoneInProcToken : DoneToken, status, CurCmdSelect, rowCount);
     }
 
     /// <summary>Writes what follows the result sets, if anything: the return value, the output parameters and the row count.</summary>
-    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, int payloadSizePerPacket, bool isRpc)
+    /// <param name="hasResultSets">Whether the response has at least one result set.</param>
+    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, bool hasResultSets, int payloadSizePerPacket, bool isRpc)
     {
-        if (!HasTrailer(result, isRpc))
+        if (!HasTrailer(result, hasResultSets, isRpc))
         {
             return;
         }
@@ -249,13 +252,13 @@ internal static class TdsResponseSerializer
     /// Without a row count, output parameters or a return value, the DONE token of the last result set ends the response.
     /// Otherwise, they follow the result sets and a final DONE token carries the row count.
     /// </summary>
-    private static bool HasTrailer(TdsQueryResult result, bool isRpc)
+    private static bool HasTrailer(TdsQueryResult result, bool hasResultSets, bool isRpc)
     {
         return isRpc
             || result.RecordsAffected is not null
             || result.ReturnValue is not null
             || result.OutputParameters.Count > 0
-            || result.ResultSets.Count == 0;
+            || !hasResultSets;
     }
 
     /// <summary>Creates the response of a transaction manager request.</summary>

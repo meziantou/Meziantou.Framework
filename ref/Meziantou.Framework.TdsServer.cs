@@ -242,6 +242,7 @@ namespace Meziantou.Framework.Tds.Handler
         public long? RecordsAffected { get => throw null; set { } }
         public System.Collections.ObjectModel.Collection<Meziantou.Framework.Tds.Handler.TdsResultSet> ResultSets { get => throw null; }
         public int? ReturnValue { get => throw null; set { } }
+        public System.Collections.Generic.IAsyncEnumerable<Meziantou.Framework.Tds.Handler.TdsResultSet>? StreamedResultSets { get => throw null; set { } }
         public static Meziantou.Framework.Tds.Handler.TdsQueryResult FromError(Meziantou.Framework.Tds.Handler.TdsQueryError error) => throw null;
     }
 
@@ -287,6 +288,7 @@ namespace Meziantou.Framework.Tds.Hosting
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("The query engine translates SQL into LINQ expression trees and reads the members of the query roots and stored procedures with reflection.")]
         public static Microsoft.AspNetCore.Routing.IEndpointRouteBuilder MapTdsQueryEngine(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, Meziantou.Framework.Tds.QueryEngine.TdsQueryEngineOptions options) => throw null;
         public static Microsoft.AspNetCore.Routing.IEndpointRouteBuilder MapTdsQueryHandler(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, Meziantou.Framework.Tds.Handler.TdsQueryDelegate handler) => throw null;
+        public static Microsoft.AspNetCore.Routing.IEndpointRouteBuilder MapTdsTransactionHandler(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, Meziantou.Framework.Tds.Handler.TdsTransactionDelegate handler) => throw null;
     }
 
     public static class TdsServerBuilderExtensions

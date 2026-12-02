@@ -134,7 +134,39 @@ public static partial class TdsServerFuzzTargets
         }
 
         CheckLogs(logger);
-        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
+        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: AnswersPreLogin(data));
+    }
+
+    /// <summary>Gets whether the server answers the first message of <paramref name="input"/> with a PRELOGIN response.</summary>
+    private static bool AnswersPreLogin(ReadOnlySpan<byte> input)
+    {
+        TdsPacket? packet;
+        try
+        {
+            using var stream = new MemoryStream(input.ToArray());
+            packet = TdsPacketReader.ReadAsync(stream, new TdsServerOptions().MaxMessageSize, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            return false;
+        }
+
+        if (packet is null || packet.Type is not TdsPacketType.PreLogin)
+        {
+            return false;
+        }
+
+        try
+        {
+            // The server has no certificate, so it answers NOT_SUPPORTED whatever the client asks
+            _ = TdsPreLoginMessage.ParseEncryptionMode(packet.Payload);
+            _ = TdsPreLoginMessage.CreateResponse(packet.Payload, TdsPreLoginEncryptionMode.NotSupported);
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -190,9 +222,8 @@ public static partial class TdsServerFuzzTargets
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
         RunConnection(options, logger, [.. input], output);
         CheckLogs(logger);
-        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096));
+        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true);
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
-        FuzzAssert.Equal(TdsWire.PreLogin, responses[0].Type, "The first response must answer PRELOGIN");
         FuzzAssert.False(IsError(responses[1].Payload), "The login must succeed");
         var loginResponse = TdsWire.ReadTabularResult(responses[1].Payload);
         CheckNegotiatedPacketSize(loginResponse.PacketSize, options.PacketSize, clientPacketSize);
@@ -622,7 +653,8 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// The first bytes select how the response is interrupted, where, and after which rows a packet that is not full is
     /// sent. The rest describes a result, as for the serializer, whose rows are streamed: a client must read the rows
-    /// sent before the interruption, then the acknowledgment of its attention or the error.
+    /// sent before the interruption, then the acknowledgment of its attention or the error. When a bit is set, the result
+    /// sets after the first one are streamed too, and must be requested only once the rows of the previous one are sent.
     /// </summary>
     private static void StreamedResponse(ReadOnlySpan<byte> data)
     {
@@ -645,6 +677,11 @@ public static partial class TdsServerFuzzTargets
         var result = new TdsQueryResult();
         result.InfoMessages.Add("message");
         expected.InfoMessages.Add("message");
+        var streamResultSets = (interruptionByte & 0x40) != 0;
+        var completedRows = 0;
+        var resultSets = new TdsResultSet[source.ResultSets.Count];
+        var isResultSetEnumerationStarted = false;
+        var isResultSetEnumerationDisposed = false;
         for (var i = 0; i < source.ResultSets.Count; i++)
         {
             var resultSet = new TdsResultSet { StreamedRows = ReadRowsAsync(i) };
@@ -653,7 +690,16 @@ public static partial class TdsServerFuzzTargets
                 resultSet.Columns.Add(CreateStreamedColumn(source.ResultSets[i], column, declareMaxLength: (maxLengthMask & (1 << column)) != 0));
             }
 
-            result.ResultSets.Add(resultSet);
+            resultSets[i] = resultSet;
+            if (i == 0 || !streamResultSets)
+            {
+                result.ResultSets.Add(resultSet);
+            }
+        }
+
+        if (streamResultSets)
+        {
+            result.StreamedResultSets = ReadResultSetsAsync();
         }
 
         var hasOverflow = source.ResultSets.Any(HasDecimalOverflow);
@@ -665,6 +711,8 @@ public static partial class TdsServerFuzzTargets
         catch (OperationCanceledException) when (cancellationTokenSource.IsCancellationRequested)
         {
         }
+
+        FuzzAssert.Equal(isResultSetEnumerationStarted, isResultSetEnumerationDisposed, "The enumeration of the result sets must be disposed");
 
         // A chunk of a PLP value ends with its packet, whose length is only known when every packet but the last one is full
         var messages = CheckResponses(output.ToArray(), payloadSizePerPacket + 8, checkChunks: sendMask == 0);
@@ -712,13 +760,31 @@ public static partial class TdsServerFuzzTargets
 
         CheckDecodedResult(expected, decoded);
 
+        async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync()
+        {
+            isResultSetEnumerationStarted = true;
+            try
+            {
+                for (var i = 1; i < resultSets.Length; i++)
+                {
+                    FuzzAssert.Equal(i, completedRows, "A result set must be requested once the rows of the previous one are sent");
+                    await Task.CompletedTask.ConfigureAwait(false);
+                    yield return resultSets[i];
+                }
+            }
+            finally
+            {
+                isResultSetEnumerationDisposed = true;
+            }
+        }
+
         async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync(int resultSetIndex)
         {
             var sourceResultSet = source.ResultSets[resultSetIndex];
             var expectedResultSet = new TdsResultSet();
             for (var i = 0; i < sourceResultSet.Columns.Count; i++)
             {
-                expectedResultSet.Columns.Add(result.ResultSets[resultSetIndex].Columns[i]);
+                expectedResultSet.Columns.Add(resultSets[resultSetIndex].Columns[i]);
             }
 
             expected.ResultSets.Add(expectedResultSet);
@@ -744,7 +810,10 @@ public static partial class TdsServerFuzzTargets
                 }
 
                 if (i == sourceResultSet.Rows.Count)
+                {
+                    completedRows++;
                     break;
+                }
 
                 if (!cancellationTokenSource.IsCancellationRequested)
                 {
@@ -1152,9 +1221,10 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// Splits the server output into messages, checking the framing of every packet and the DONE token that ends a tabular
     /// result. The packets have at most <paramref name="packetSize"/> bytes, until a message announces another size, which
-    /// applies to the messages that follow it.
+    /// applies to the messages that follow it. When <paramref name="answersPreLogin"/> is <see langword="true"/>, the first
+    /// message is the PRELOGIN response.
     /// </summary>
-    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true)
+    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true, bool answersPreLogin = false)
     {
         var messages = new List<(byte Type, byte[] Payload)>();
         var payload = new List<byte>();
@@ -1166,7 +1236,7 @@ public static partial class TdsServerFuzzTargets
             var type = output[position];
             var status = output[position + 1];
             var length = BinaryPrimitives.ReadUInt16BigEndian(output.AsSpan(position + 2, 2));
-            FuzzAssert.True(type is TdsWire.TabularResult or TdsWire.PreLogin, $"Unexpected response packet type 0x{type:X2}");
+            FuzzAssert.Equal(TdsWire.TabularResult, type, "Every response must be a tabular result");
             FuzzAssert.True(messageType is null || messageType == type, "The packets of a response message must share their type");
             FuzzAssert.True(length >= 8 && length <= packetSize, $"Invalid response packet length {length} (packet size {packetSize})");
             FuzzAssert.True(position + length <= output.Length, "The output ends with a truncated packet");
@@ -1176,7 +1246,7 @@ public static partial class TdsServerFuzzTargets
             if ((status & 0x01) != 0)
             {
                 var message = payload.ToArray();
-                if (type is TdsWire.PreLogin)
+                if (answersPreLogin && messages.Count == 0)
                 {
                     // The server has no certificate, so it answers NOT_SUPPORTED, in a copy of the options of the request
                     FuzzAssert.Equal(TdsPreLoginEncryptionMode.NotSupported, TdsPreLoginMessage.ParseEncryptionMode(message), "The PRELOGIN response must advertise NOT_SUPPORTED");
@@ -1568,6 +1638,7 @@ public static partial class TdsServerFuzzTargets
                 var name = interruption.ToString().ToLowerInvariant();
                 yield return Seed($"{seed.Name}-{name}", [(byte)interruption, (byte)(index % 4), 0, 0, .. seed.Data.Span]);
                 yield return Seed($"{seed.Name}-{name}-partial-packets", [(byte)((int)interruption | 0x80), (byte)(index % 3), (byte)(index * 37), 0xFF, .. seed.Data.Span]);
+                yield return Seed($"{seed.Name}-{name}-streamed-result-sets", [(byte)((int)interruption | 0x40 | ((index % 4) << 2)), (byte)(index % 3), 0, 0, .. seed.Data.Span]);
             }
         }
     }

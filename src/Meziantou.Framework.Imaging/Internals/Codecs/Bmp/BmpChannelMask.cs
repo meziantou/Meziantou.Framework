@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// A mask must be a single contiguous run of bits inside the pixel. For a channel of 1 to 8 bits, <see cref="Scale"/> holds
 /// the exact expansion of every encoded value to 8 bits (<c>round(value * 255 / max)</c>), so a 5-bit channel maps 0 to 0
 /// and 31 to 255 without a multiplication per sample. A layout with a channel wider than 8 bits is expanded to 16 bits
-/// instead (<see cref="ReadWide"/>, <c>round(value * 65535 / max)</c>), every channel of it included.
+/// instead (<see cref="ReadWide"/>, <c>round(value * 65535 / max)</c>), every channel of it included, and a layout with a
+/// channel wider than 16 bits to single-precision numbers (<see cref="ReadFloat"/>, <c>value / max</c>).
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 internal readonly struct BmpChannelMask
@@ -79,5 +80,15 @@ internal readonly struct BmpChannelMask
         var max = Bits == 32 ? uint.MaxValue : (1u << Bits) - 1;
         var value = (ulong)((pixel & Mask) >> Shift);
         return (ushort)(((value * 65535) + (max / 2)) / max);
+    }
+
+    /// <summary>
+    /// Extracts a channel of a pixel as a single-precision number: <c>value / max</c>, which gives the value back when
+    /// multiplied by <c>max</c> for a channel of up to 24 bits.
+    /// </summary>
+    public float ReadFloat(uint pixel)
+    {
+        var max = Bits == 32 ? uint.MaxValue : (1u << Bits) - 1;
+        return (float)((double)((pixel & Mask) >> Shift) / max);
     }
 }

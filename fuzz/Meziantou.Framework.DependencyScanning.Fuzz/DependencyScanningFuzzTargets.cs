@@ -556,6 +556,12 @@ public static partial class DependencyScanningFuzzTargets
         };
 
         var result = string.Concat(value.AsSpan(0, index), [replacement], value.AsSpan(index + 1));
+
+        // The python key of the Poetry dependencies is the version of Python, not a package: a package renamed to it is no longer
+        // a dependency (fuzz regression: pythol renamed to pythom, then to python)
+        if (result.Equals("python", StringComparison.OrdinalIgnoreCase))
+            return null;
+
         return values.Contains(result) ? null : result;
     }
 

@@ -3868,6 +3868,10 @@ its user space to CSS px), by the classes of `Svg/`:
   innermost element of the character, with its own `pointer-events` and `visibility`), the bounding box of an `image` and of
   the elements with `pointer-events: bounding-box`, the content referenced by a `use` (the `use` element is hit), the
   `clipPath` of the element and of its containers, and the fragments of a `foreignObject` (`PaintOrder.CollectStackingContext`).
+  As in Chromium, a `use` whose referenced element is an ancestor of its element instance (the `use` itself, or a `use` whose
+  referenced content is being tested) is a reference cycle and has no content (`SvgBoundingBox.UseChain.IsCycle`, also for
+  `getBBox()`): the expansion stops at the first element referenced again, so the groups that reference each other through
+  many `use` elements are not expanded in every order of their `use` elements.
 - **foreignObject** (`Css/Layout/Replaced/SvgForeignObjectLayout.cs`): after the sizing of the replaced box of an outermost
   `svg`, its `foreignObject` boxes are laid out as block formatting context roots with the fixed size of their `width` and
   `height` (zoomed); their fragments are children of the `svg` fragment at its content box, with

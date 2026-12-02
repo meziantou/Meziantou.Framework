@@ -10,7 +10,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// <c>:has()</c> with a sibling combinator), whose indexes are cached for the large parents: each character of the input
 /// appends a child to a parent (<c>p</c>, <c>s</c> for a span, <c>i</c>, <c>b</c>, or a space for a text node), removes one
 /// (<c>-</c>) or moves the last one first (<c>&lt;</c>). The matching is compared with the siblings counted one by one before
-/// each mutation and at the end.
+/// each mutation and at the end, and the queries (whose elements share the results of their siblings) with the elements
+/// matched one by one.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
@@ -97,7 +98,7 @@ public static partial class WebPlatformFuzzTargets
         }
 
         // The queries match the same elements as the elements one by one
-        foreach (var selector in (string[])["p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type"])
+        foreach (var selector in (string[])["p:last-of-type", "span:nth-of-type(odd)", "div > :has(~ b)", ":only-of-type", "p ~ span", "i ~ b ~ p", ":nth-child(odd of p, i)", ":nth-last-child(2 of span)", ":has(~ p)", ":has(~ b ~ i)", ":not(:has(~ span))"])
         {
             var expected = children.Where(e => e.Matches(selector));
             FuzzAssert.True(expected.SequenceEqual(parent.QuerySelectorAll(selector).Cast<Element>()), $"The query {selector} does not match the elements that match it");

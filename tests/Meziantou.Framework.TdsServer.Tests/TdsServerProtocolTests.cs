@@ -5391,6 +5391,9 @@ public sealed class TdsServerProtocolTests
 
         using var client = await RawTdsConnection.LoginAsync(server.Port);
         await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("large"));
+
+        // The server sent a packet, so it acknowledges the attention after the rows instead of discarding them
+        await client.WaitForDataAsync();
         await Task.Delay(200); // the server fills the buffers of the sockets
         await client.SendMessageAsync(0x06, []);
         await Task.Delay(200); // the server receives the attention

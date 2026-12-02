@@ -93,6 +93,15 @@ internal sealed class RawTdsConnection : IDisposable
         return data;
     }
 
+    /// <summary>Waits until the server sent some data, without reading it.</summary>
+    public async Task WaitForDataAsync()
+    {
+        while (_client.Available is 0)
+        {
+            await Task.Delay(10, _timeout.Token);
+        }
+    }
+
     /// <summary>Closes the sending side of the connection.</summary>
     public void ShutdownSend() => _client.Client.Shutdown(SocketShutdown.Send);
 

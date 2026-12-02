@@ -13,6 +13,19 @@ public sealed class YamlStreamPreservingFormattingTests
     }
 
     [Fact]
+    public void SequenceItemAfterATab_ReplacedByABlockMapping_IsSeparatedByASpace()
+    {
+        // A block mapping cannot follow a tab after the '-' of the item: the separation is replaced
+        var stream = YamlStream.Load(new StringReader("- a # first\n- \t b\n"));
+        var sequence = (YamlSequence)stream[0].Contents!;
+        sequence[1] = new YamlMapping { { new YamlValue("k"), new YamlValue("v") }, { new YamlValue("l"), new YamlValue("w") } };
+        var text = stream.ToStringPreservingFormatting().ReplaceLineEndings("\n");
+        Assert.Equal("- a # first\n- k: v\n  l: w\n", text);
+        var reloaded = (YamlSequence)YamlStream.Load(new StringReader(text))[0].Contents!;
+        Assert.HasCount(2, Assert.IsType<YamlMapping>(reloaded[1]));
+    }
+
+    [Fact]
     public void ChangedTagDirectives_AreWritten()
     {
         const string Yaml = "---\nkey:   value # comment\n";

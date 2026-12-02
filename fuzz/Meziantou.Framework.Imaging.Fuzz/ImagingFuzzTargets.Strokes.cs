@@ -49,7 +49,11 @@ public static partial class ImagingFuzzTargets
     /// (at least 1.5 pixels), so that a point is not under more than a few dozen caps (fuzz regression: square caps of a pen
     /// of 9.5 pixels on dashes of 0.125 pixels without gaps, 76 caps over each point of the curves, took 23 seconds). Each dash
     /// adds two caps: the dash patterns are then at least 2 pixels long (fuzz regression: a pattern of 1.375 pixels with round
-    /// caps of a pen of 9.5 pixels took 24 seconds).
+    /// caps of a pen of 9.5 pixels took 24 seconds). On the plane seen nearly edge-on, the caps near the horizon are cut into
+    /// thousands of edges whatever the length of the dashes, and those of a path that passes many times at the same place all
+    /// cross each other: the pens are at most 2 pixels wide there and the paths have at most 8 commands (fuzz regressions:
+    /// 26 ellipses with round caps of a pen of 9.5 pixels took 12 seconds, 11 of them for the pieces kept apart, and 60 curves
+    /// with those of a pen of 3.75 pixels took 26 seconds, 25 of them for the pieces kept apart).
     /// </remarks>
     private static void StrokeTarget(ReadOnlySpan<byte> data)
     {
@@ -66,7 +70,7 @@ public static partial class ImagingFuzzTargets
 
         var view = FuzzInput.ReadByte(ref data) % (StrokeScales.Length + StrokePerspectives.Length);
         var center = new PointD(width / 2.0, height / 2.0);
-        var isInPerspective = view >= StrokeScales.Length;
+        var isSeenEdgeOn = view - StrokeScales.Length == 2;
         var transform = (view - StrokeScales.Length) switch
         {
             < 0 => (ProjectiveTransform)AffineTransform.CreateScale(StrokeScales[view], StrokeScales[view], center),
@@ -76,7 +80,9 @@ public static partial class ImagingFuzzTargets
 
         var builder = new VectorPathBuilder();
         var started = false;
-        for (var commands = 0; !data.IsEmpty && commands < 64; commands++)
+        var cap = (LineCap)((style / 3) % 3);
+        var maxCommands = isSeenEdgeOn && dashes.Length != 0 && cap != LineCap.Butt ? 8 : 64;
+        for (var commands = 0; !data.IsEmpty && commands < maxCommands; commands++)
         {
             var command = FuzzInput.ReadByte(ref data) % 6;
             switch (command)
@@ -109,12 +115,11 @@ public static partial class ImagingFuzzTargets
         }
 
         var path = builder.Build();
-        var cap = (LineCap)((style / 3) % 3);
         if (dashes.Length != 0)
         {
             if (cap != LineCap.Butt)
             {
-                penWidth = Math.Min(penWidth, Math.Min(9.5, Math.Max(1.5, 8 * dashes.Sum())));
+                penWidth = Math.Min(penWidth, Math.Min(isSeenEdgeOn ? 2 : 9.5, Math.Max(1.5, 8 * dashes.Sum())));
             }
 
             // (a pattern of at least 2 pixels: each dash adds two caps, and the time of a dashed stroke grows with its number

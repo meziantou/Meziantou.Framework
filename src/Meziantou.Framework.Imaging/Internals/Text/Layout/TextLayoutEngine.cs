@@ -43,6 +43,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed partial class TextLayoutEngine
 {
     private const int SoftHyphen = 0x00AD;
+    private const int ZeroWidthJoiner = 0x200D;
 
     // The line breaks that are paragraph separators of the bidirectional algorithm (class B, rule P1): a line feed, a
     // carriage return, a next line and a paragraph separator.
@@ -808,7 +809,6 @@ internal sealed partial class TextLayoutEngine
     {
         const int TextSelector = 0xFE0E;
         const int EmojiSelector = 0xFE0F;
-        const int ZeroWidthJoiner = 0x200D;
         if (Rune.DecodeFromUtf16(cluster, out var first, out var consumed) != System.Buffers.OperationStatus.Done || !UnicodeEmoji.IsEmoji(first))
             return EmojiPresentation.None;
 
@@ -1012,7 +1012,6 @@ internal sealed partial class TextLayoutEngine
     /// </remarks>
     private void FillBuffer(Item item, string? suffix)
     {
-        const int ZeroWidthJoiner = 0x200D;
         const int ZeroWidthNonJoiner = 0x200C;
         _buffer.Clear();
         var text = _text.AsSpan(item.Start, item.End - item.Start);
@@ -1340,10 +1339,11 @@ internal sealed partial class TextLayoutEngine
             AddHyphenationPoints(paragraph, start, candidates, isHyphenation);
         }
 
-        // The cost of the best lines up to each position, the line before it and how that line ends
+        // The cost of the best lines up to each position, the number of these lines, the line before it and how that line ends
         var costs = new double[length + 1];
         costs.AsSpan().Fill(double.PositiveInfinity);
         costs[0] = 0;
+        var lineCounts = new int[length + 1];
         var previous = new int[length + 1];
         var hyphenated = new bool[length + 1];
         var forced = new bool[length + 1];
@@ -1406,16 +1406,21 @@ internal sealed partial class TextLayoutEngine
         plan.Reverse();
         return plan;
 
-        // Of two ways to reach a position that cost the same, the one whose last line starts later is kept: the lines before
-        // hold more of the text, as greedy breaking chooses. Two breaks can measure the same: before and after a mark that the
+        // Of two ways to reach a position that cost the same, the one with fewer lines is kept, so that a mark that adds
+        // nothing to the measure is not left alone on a line that the line before it has room for. Of as many lines, the
+        // one whose last line starts later is kept: the lines before hold more of the text, as greedy breaking chooses. Two breaks can measure the same: before and after a mark that the
         // paragraph shapes with the character before it (a virama after a symbol), whose advance is in the measure of both,
         // and the line that ends before the mark is narrower once it is shaped alone.
         void Relax(int from, int to, double cost, bool isHyphenated, bool isForced)
         {
             var total = costs[from - start] + cost;
-            if (total < costs[to - start] || (total == costs[to - start] && from > previous[to - start]))
+            var lineCount = lineCounts[from - start] + 1;
+            var bestLineCount = lineCounts[to - start];
+            if (total < costs[to - start] ||
+                (total == costs[to - start] && (lineCount < bestLineCount || (lineCount == bestLineCount && from > previous[to - start]))))
             {
                 costs[to - start] = total;
+                lineCounts[to - start] = lineCount;
                 previous[to - start] = from;
                 hyphenated[to - start] = isHyphenated;
                 forced[to - start] = isForced;
@@ -2195,10 +2200,18 @@ internal sealed partial class TextLayoutEngine
     /// <param name="item">The item, which becomes the part before the position.</param>
     /// <param name="second">The part after the position, which has no glyph yet.</param>
     /// <param name="position">The position, inside the item.</param>
-    private static void CutGlyphs(Paragraph paragraph, Item item, Item second, int position)
+    private void CutGlyphs(Paragraph paragraph, Item item, Item second, int position)
     {
         if (item.Shaping == 0)
             return;
+
+        // The glyph of a control character after a zero width joiner is there because of the joiner (FillBuffer): the part
+        // after the position, shaped alone, does not have it.
+        if (_text[position - 1] == ZeroWidthJoiner && IsControl(_text[position]))
+        {
+            item.Shaping = 0;
+            return;
+        }
 
         // The glyphs of a right-to-left item are in display order: the part after the position comes first.
         var glyphs = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(paragraph.Glyphs).Slice(item.GlyphStart, item.GlyphCount);

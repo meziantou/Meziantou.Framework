@@ -17,6 +17,12 @@ internal sealed class FillSink : PathSink
         _edges = edges;
     }
 
+    /// <summary>
+    /// Forgets the contour that an interrupted call (a resource limit, a cancellation) left open, so that the next path does
+    /// not close it.
+    /// </summary>
+    public void Reset() => _open = false;
+
     public override void MoveTo(double x, double y)
     {
         End();

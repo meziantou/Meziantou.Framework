@@ -100,6 +100,21 @@ public sealed class FuzzTargetTests
         Assert.True(campaignsPerNight.Max() - campaignsPerNight.Min() <= 1, $"Fuzz campaigns per night, from Sunday: {string.Join(", ", campaignsPerNight)}");
     }
 
+    [Fact]
+    public void FuzzJobsFitInTheirTimeLimit()
+    {
+        // A job fuzzes each target of its shard for 5 minutes, and is cancelled after 180 minutes: 30 targets leave 30
+        // minutes to build the project and to minimize the corpus. A project with more targets needs more shards.
+        const int MaxTargetsPerJob = 30;
+        var sharpFuzz = GetFuzzWorkflows().Single(workflow => workflow.Name is SharpFuzzWorkflow).Text;
+        var shards = GetSharpFuzzProjects(sharpFuzz).ToDictionary(project => project.Project, project => project.Shards, StringComparer.Ordinal);
+        var tooLong = FuzzProjects.All
+            .Where(project => project.Targets.Count > MaxTargetsPerJob * shards[project.Project])
+            .Select(project => $"{project.Project}: {project.Targets.Count} targets, {shards[project.Project]} shard(s)")
+            .ToList();
+        Assert.Empty(tooLong);
+    }
+
     private const string SharpFuzzWorkflow = "fuzz-sharpfuzz.yml";
 
     private static List<(string Name, string Text)> GetFuzzWorkflows()
@@ -108,7 +123,7 @@ public sealed class FuzzTargetTests
     }
 
     // The FUZZ_PROJECTS JSON array of the SharpFuzz workflow
-    private static List<(string Project, string Component, int Day)> GetSharpFuzzProjects(string workflow)
+    private static List<(string Project, string Component, int Day, int Shards)> GetSharpFuzzProjects(string workflow)
     {
         const string Start = "\n  FUZZ_PROJECTS: |\n";
         const string End = "\n    ]\n";
@@ -118,7 +133,7 @@ public sealed class FuzzTargetTests
         Assert.True(end >= 0, "End of FUZZ_PROJECTS not found");
 
         using var document = JsonDocument.Parse(workflow[(start + Start.Length)..(end + End.Length)]);
-        return [.. document.RootElement.EnumerateArray().Select(project => (project.GetProperty("project").GetString()!, project.GetProperty("component").GetString()!, project.GetProperty("day").GetInt32()))];
+        return [.. document.RootElement.EnumerateArray().Select(project => (project.GetProperty("project").GetString()!, project.GetProperty("component").GetString()!, project.GetProperty("day").GetInt32(), project.TryGetProperty("shards", out var shards) ? shards.GetInt32() : 1))];
     }
 
     // The days of the week of the schedules, at 3:00 in Toronto

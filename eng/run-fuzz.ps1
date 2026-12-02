@@ -22,6 +22,9 @@ param(
     # The targets to fuzz (default: every target of the project)
     [string[]]$Targets,
 
+    # 'index/count': the targets whose position modulo count is index, to split a project across jobs
+    [string]$Shard,
+
     # Time budget of each target
     [int]$DurationSeconds = 300,
 
@@ -83,6 +86,19 @@ if ($Targets.Count -eq 0) {
 
 foreach ($target in $Targets | Where-Object { $_ -cnotin $allTargets }) {
     throw "$projectName has no target '$target' (targets: $($allTargets -join ', '))"
+}
+
+if ($Shard) {
+    if ($Shard -notmatch '^(\d+)/(\d+)$' -or [int]$Matches[2] -lt 1 -or [int]$Matches[1] -ge [int]$Matches[2]) {
+        throw "-Shard must be 'index/count' with 0 <= index < count, not '$Shard'"
+    }
+
+    $shardIndex = [int]$Matches[1]
+    $shardCount = [int]$Matches[2]
+    $Targets = @(for ($i = $shardIndex; $i -lt $Targets.Count; $i += $shardCount) { $Targets[$i] })
+    if ($Targets.Count -eq 0) {
+        throw "The shard $Shard of $projectName has no target"
+    }
 }
 
 # The seeds and the dictionaries are written before the instrumentation: the instrumented code needs the memory that

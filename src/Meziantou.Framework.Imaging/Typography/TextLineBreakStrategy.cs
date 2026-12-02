@@ -33,8 +33,9 @@ public enum TextLineBreakStrategy
     /// <para>
     /// The work is bounded: choosing the breaks may measure 256 characters per character of the paragraph, plus a
     /// million. A paragraph whose lines hold so many break opportunities that it would measure more, such as a long
-    /// paragraph in a very wide layout, is broken greedily from there. Among breaks of the same cost, the earliest ones
-    /// are kept: the result is deterministic.
+    /// paragraph in a very wide layout, is broken greedily from there. Among breaks of the same cost, those
+    /// that make the fewest lines are kept, then those that put the most text on the lines before the last one: the
+    /// result is deterministic.
     /// </para>
     /// </remarks>
     Optimal = 1,

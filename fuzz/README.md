@@ -13,7 +13,8 @@ They run weekly, on x64 and on arm64. `.github/workflows/fuzz-sharpfuzz.yml` fuz
 `FUZZ_PROJECTS` table gives the component label of each project and the night of its campaign, and a manual run fuzzes
 one component or all of them. `.github/workflows/fuzz-imaging.yml` and `.github/workflows/fuzz-pdf.yml` run the Imaging
 and the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
-with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). `eng/run-fuzz.ps1` (SharpFuzz) and `eng/run-fuzz-tests.ps1`
+with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
+more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test checks it too). `eng/run-fuzz.ps1` (SharpFuzz) and `eng/run-fuzz-tests.ps1`
 (fuzz test projects) write a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
 `eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project.
 
@@ -88,7 +89,8 @@ coverage, and `eng/run-fuzz.ps1` minimizes it after a campaign that passes. Each
 the previous one reached:
 
 - Every run of `fuzz-sharpfuzz.yml` uploads the corpus of every project as its `fuzz-corpus` artifact, laid out as
-  `<project>/<arch>/<target>`. Its `save-corpus` job takes the `fuzz-corpus` artifact of the previous run and replaces
+  `<project>/<arch>/<target>.tar.gz` (`eng/archive-fuzz-corpus.ps1`): hundreds of thousands of separate files take too
+  long to upload. Its `save-corpus` job takes the `fuzz-corpus` artifact of the previous run and replaces
   the corpus of the projects the run fuzzed.
 - Before fuzzing, `eng/restore-fuzz-corpus.ps1` downloads the most recent `fuzz-corpus` artifact, from the runs of the
   current branch, else from the runs of `main`, and extracts the corpus of the project: the corpus of the same
@@ -97,9 +99,9 @@ the previous one reached:
 
 The corpus is an artifact, not a cache. The other caches of the repository fill its 10 GB cache storage in about a
 day, and GitHub evicts the least recently used caches first, so a corpus cache was evicted long before the next weekly
-campaign. Artifacts are not evicted, but they expire after 7 days (the retention of the repository), the interval
-between two campaigns of a project. Carrying the corpus of every project over to every run, one run each night, keeps
-it alive: it is lost only when the workflow does not complete a run for 7 days.
+campaign. Artifacts are not evicted, but they expire after 30 days (the retention of the repository). Carrying the
+corpus of every project over to every run, one run each night, keeps it alive: it is lost only when the workflow does not
+complete a run for 30 days.
 
 To fuzz locally from the corpus of the weekly campaigns (needs an authenticated GitHub CLI):
 

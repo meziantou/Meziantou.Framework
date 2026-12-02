@@ -40,10 +40,14 @@ internal sealed class RawTdsConnection : IDisposable
         }
     }
 
-    /// <summary>Creates a LOGIN7 payload with empty variable-length fields, and with the SSPI data when one is given.</summary>
-    public static byte[] CreateLogin7(byte[]? sspi = null, uint packetSize = 0)
+    /// <summary>
+    /// Creates a LOGIN7 payload with empty variable-length fields, with the SSPI data when one is given, and with the
+    /// FEATUREEXT block (the features and their terminator) when one is given.
+    /// </summary>
+    public static byte[] CreateLogin7(byte[]? sspi = null, uint packetSize = 0, byte[]? featureExtension = null)
     {
-        var payload = new byte[94 + (sspi?.Length ?? 0)];
+        var sspiLength = sspi?.Length ?? 0;
+        var payload = new byte[94 + sspiLength + (featureExtension is null ? 0 : 4 + featureExtension.Length)];
         BinaryPrimitives.WriteUInt32LittleEndian(payload, (uint)payload.Length);
         BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(8), packetSize);
         if (sspi is not null)
@@ -52,6 +56,17 @@ internal sealed class RawTdsConnection : IDisposable
             BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(78), 94); // ibSSPI
             BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(80), (ushort)sspi.Length); // cbSSPI
             sspi.CopyTo(payload, 94);
+        }
+
+        if (featureExtension is not null)
+        {
+            // ibExtension points to a DWORD that holds the offset of the FEATUREEXT block
+            var extensionOffset = 94 + sspiLength;
+            payload[27] = 0x10; // OptionFlags3: fExtension
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(56), (ushort)extensionOffset); // ibExtension
+            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(58), 4); // cbExtension
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(extensionOffset), (uint)(extensionOffset + 4));
+            featureExtension.CopyTo(payload, extensionOffset + 4);
         }
 
         return payload;

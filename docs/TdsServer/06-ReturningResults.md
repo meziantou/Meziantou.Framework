@@ -91,14 +91,17 @@ The type of a column sets the SQL Server type the client receives, and how the v
 | [DateTime2](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTime2) | `datetime2(7)` | A `DateTime`, a `DateOnly` or a `DateTimeOffset` |
 | `DateTimeOffset` | `datetimeoffset(7)` | A `DateTimeOffset`; a `DateTime` gets the offset 0 |
 | [Xml](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Xml) | `xml` | The text of the value (`ToString()`), for instance a `string` or an `XDocument` |
-| [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) | `json` | A JSON `string`, a `JsonNode`, a `JsonElement`, a `JsonDocument`, or any object, serialized with `System.Text.Json` (not in [trimmed applications](03-HostingTheServer.md#trimming-and-native-aot)) |
+| [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) | `json`, or `nvarchar(max)` (see below) | A JSON `string`, a `JsonNode`, a `JsonElement`, a `JsonDocument`, or any object, serialized with `System.Text.Json` (not in [trimmed applications](03-HostingTheServer.md#trimming-and-native-aot)) |
 | [Variant](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Variant), [UserDefined](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.UserDefined), `Table` | `nvarchar` | The text of the value (`ToString()`) |
 
 - Unless the column sets its [Scale](cref:Meziantou.Framework.Tds.Handler.TdsColumn.Scale), the scale of a [Decimal](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Decimal) column is the largest scale of its values, so `49.90m` and `19.5m` are sent with two
   decimals. A value that does not fit in 38 digits at that scale makes the whole response an error (50005).
 - Text and binary values of any length are sent in full, including values longer than 8,000 bytes, unless the column sets
   its [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength).
-- `json` is a recent SQL Server type: the client must support it to read a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column.
+- `json` is a recent SQL Server type. As SQL Server does, the server sends a [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json) column, or a `Json`
+  output parameter, as `json` only to the clients that ask for it when they log in (the JSONSUPPORT feature of LOGIN7),
+  such as `Microsoft.Data.SqlClient` 6.1 and later. The other clients, such as `Microsoft.Data.SqlClient` 5.x or tedious
+  (Node.js), get the same text as `nvarchar(max)`.
 
 A value that cannot be converted to the type of its column (a text in an [Int32](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Int32) column, for instance) makes the
 server return the error 50005 "Failed to build the query response" instead of the result sets (after the previous rows

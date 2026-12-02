@@ -43,6 +43,12 @@ internal static class TdsResponseSerializer
     private const byte EnvChangeCommitTransaction = 9;
     private const byte EnvChangeRollbackTransaction = 10;
 
+    // FEATUREEXTACK (MS-TDS 2.2.7.11) and the JSONSUPPORT feature: the server acknowledges the highest version it supports
+    private const byte FeatureExtAckToken = 0xAE;
+    private const byte FeatureJsonSupport = 0x0D;
+    private const byte FeatureTerminator = 0xFF;
+    private const byte MaxJsonSupportVersion = 1;
+
     // A token's length field is 16 bits, so a message has to leave room for the rest of the token body.
     private const int MaxTokenMessageLength = 32000;
 
@@ -50,7 +56,8 @@ internal static class TdsResponseSerializer
     private static readonly DateTime SqlEpoch = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
-    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize)
+    /// <param name="jsonSupportVersion">The version of JSONSUPPORT that the client asks for, or 0 when it does not ask for it.</param>
+    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize, byte jsonSupportVersion)
     {
         ArgumentNullException.ThrowIfNull(authenticationResult);
 
@@ -58,6 +65,11 @@ internal static class TdsResponseSerializer
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
 
         WriteLoginAckToken(writer, programName, serverVersion);
+        if (jsonSupportVersion > 0)
+        {
+            WriteFeatureExtAckToken(writer, Math.Min(jsonSupportVersion, MaxJsonSupportVersion));
+        }
+
         if (!string.IsNullOrEmpty(authenticationResult.Database))
         {
             WriteEnvironmentChangeToken(writer, environmentType: 1, authenticationResult.Database, oldValue: string.Empty);
@@ -103,12 +115,13 @@ internal static class TdsResponseSerializer
     /// <summary>Creates the whole response of a query.</summary>
     /// <param name="result">The result, without streamed rows or result sets.</param>
     /// <param name="payloadSizePerPacket">The number of payload bytes each TDS packet can carry.</param>
+    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
     /// <param name="isRpc">Whether the request is an RPC.</param>
     /// <param name="rowEnds">
     /// When not <see langword="null"/>, receives positions in the response that follow a row, at least a packet apart, where
     /// the response can be interrupted.
     /// </param>
-    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, bool isRpc = false, List<int>? rowEnds = null)
+    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, bool isJsonSupported, bool isRpc = false, List<int>? rowEnds = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -128,7 +141,7 @@ internal static class TdsResponseSerializer
         for (var i = 0; i < result.ResultSets.Count; i++)
         {
             var resultSet = result.ResultSets[i];
-            var columns = GetColumns(resultSet);
+            var columns = GetColumns(resultSet, isJsonSupported);
             WriteColumnMetadata(writer, columns);
             foreach (var row in resultSet.Rows)
             {
@@ -143,7 +156,7 @@ internal static class TdsResponseSerializer
             WriteResultSetDone(writer, result, hasNextResultSet: i + 1 < result.ResultSets.Count, (ulong)resultSet.Rows.Count, isRpc);
         }
 
-        WriteTrailer(writer, result, hasResultSets: result.ResultSets.Count > 0, payloadSizePerPacket, isRpc);
+        WriteTrailer(writer, result, hasResultSets: result.ResultSets.Count > 0, payloadSizePerPacket, isJsonSupported, isRpc);
         writer.Flush();
         return stream.ToArray();
     }
@@ -170,7 +183,8 @@ internal static class TdsResponseSerializer
     }
 
     /// <summary>Gets the columns of a result set and how their values are sent, which depends on the rows unless they are streamed.</summary>
-    public static EncodedColumn[] GetColumns(TdsResultSet resultSet)
+    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
+    public static EncodedColumn[] GetColumns(TdsResultSet resultSet, bool isJsonSupported)
     {
         if (resultSet.StreamedRows is not null && resultSet.Rows.Count > 0)
         {
@@ -183,7 +197,7 @@ internal static class TdsResponseSerializer
             var columnIndex = i;
             var column = resultSet.Columns[i];
             var values = resultSet.StreamedRows is null ? resultSet.Rows.Select(row => columnIndex < row.Count ? row[columnIndex] : null) : null;
-            result[i] = new EncodedColumn(column, GetColumnEncoding(column, values));
+            result[i] = new EncodedColumn(column, GetColumnEncoding(column, values, isJsonSupported));
         }
 
         return result;
@@ -225,7 +239,8 @@ internal static class TdsResponseSerializer
 
     /// <summary>Writes what follows the result sets, if anything: the return value, the output parameters and the row count.</summary>
     /// <param name="hasResultSets">Whether the response has at least one result set.</param>
-    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, bool hasResultSets, int payloadSizePerPacket, bool isRpc)
+    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
+    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, bool hasResultSets, int payloadSizePerPacket, bool isJsonSupported, bool isRpc)
     {
         if (!HasTrailer(result, hasResultSets, isRpc))
         {
@@ -240,7 +255,7 @@ internal static class TdsResponseSerializer
 
         for (var i = 0; i < result.OutputParameters.Count; i++)
         {
-            WriteReturnValueToken(writer, result.OutputParameters[i], ordinal: (ushort)i, payloadSizePerPacket);
+            WriteReturnValueToken(writer, result.OutputParameters[i], ordinal: (ushort)i, payloadSizePerPacket, isJsonSupported);
         }
 
         var status = result.RecordsAffected is not null ? DoneCount : DoneFinal;
@@ -320,14 +335,14 @@ internal static class TdsResponseSerializer
         }
     }
 
-    private static void WriteReturnValueToken(BinaryWriter writer, TdsOutputParameter parameter, ushort ordinal, int payloadSizePerPacket)
+    private static void WriteReturnValueToken(BinaryWriter writer, TdsOutputParameter parameter, ushort ordinal, int payloadSizePerPacket, bool isJsonSupported)
     {
         var name = parameter.Name.StartsWith('@', StringComparison.Ordinal) ? parameter.Name : "@" + parameter.Name;
         var value = parameter.Value is DBNull ? null : parameter.Value;
 
         // Output parameters are always nullable, so they use the nullable variants of the types.
         var column = new TdsColumn(name, parameter.Type, isNullable: true);
-        var encoding = GetColumnEncoding(column, value is null ? [] : [value]);
+        var encoding = GetColumnEncoding(column, value is null ? [] : [value], isJsonSupported);
 
         writer.Write((byte)0xAC); // RETURNVALUE
         writer.Write(ordinal);
@@ -354,8 +369,17 @@ internal static class TdsResponseSerializer
     /// exceeds what a fixed-length column can carry, and the scale of decimals. Short columns keep the cheaper 2-byte
     /// framing. When <paramref name="values"/> is <see langword="null"/>, the values are not known yet.
     /// </summary>
-    private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values)
+    /// <remarks>
+    /// A client that did not negotiate JSONSUPPORT cannot read the json type (0xF4), so JSON is sent as nvarchar(max), as
+    /// SQL Server does.
+    /// </remarks>
+    private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values, bool isJsonSupported)
     {
+        if (column.ColumnType is TdsColumnType.Json && !isJsonSupported)
+        {
+            return new ColumnEncoding(UsePartialLength: true, Scale: 0, PartiallyLengthPrefixedMarker, IsJsonSentAsText: true);
+        }
+
         if (column.ColumnType is TdsColumnType.Decimal)
         {
             var scale = column.Scale ?? (values is not null ? GetDecimalScale(values) : throw new InvalidOperationException($"The decimal column '{column.Name}' of a streamed result set needs a scale. Set {nameof(TdsColumn)}.{nameof(TdsColumn.Scale)}."));
@@ -444,6 +468,19 @@ internal static class TdsResponseSerializer
         bodyWriter.Flush();
 
         WriteToken(writer, token: 0xAD, bodyStream);
+    }
+
+    /// <summary>
+    /// Acknowledges JSONSUPPORT, the only feature of FEATUREEXT that the server answers. SqlClient rejects a version that
+    /// is not between 1 and the one it asked for.
+    /// </summary>
+    private static void WriteFeatureExtAckToken(BinaryWriter writer, byte jsonSupportVersion)
+    {
+        writer.Write(FeatureExtAckToken);
+        writer.Write(FeatureJsonSupport);
+        writer.Write((uint)1); // FeatureAckDataLen
+        writer.Write(jsonSupportVersion);
+        writer.Write(FeatureTerminator);
     }
 
     private static void WriteEnvironmentChangeToken(BinaryWriter writer, byte environmentType, string newValue, string oldValue)
@@ -650,7 +687,7 @@ internal static class TdsResponseSerializer
                 writer.Write((byte)0xA5); // VARBINARY
                 writer.Write(encoding.DeclaredLength);
                 break;
-            case TdsColumnType.Json:
+            case TdsColumnType.Json when !encoding.IsJsonSentAsText:
                 writer.Write((byte)0xF4); // JSON
                 break;
             default:
@@ -797,8 +834,9 @@ internal static class TdsResponseSerializer
 
                 break;
             case TdsColumnType.Json:
+                // The json type carries UTF-8, and nvarchar(max) UTF-16
                 var json = ConvertToSqlText(value, column.ColumnType);
-                WritePartiallyLengthPrefixed(writer, Encoding.UTF8.GetBytes(json), payloadSizePerPacket);
+                WritePartiallyLengthPrefixed(writer, (encoding.IsJsonSentAsText ? Encoding.Unicode : Encoding.UTF8).GetBytes(json), payloadSizePerPacket);
                 break;
             default:
                 var text = ConvertToSqlText(value, column.ColumnType);
@@ -1207,5 +1245,6 @@ internal static class TdsResponseSerializer
     /// <summary>A column, and how its values are sent.</summary>
     public readonly record struct EncodedColumn(TdsColumn Column, ColumnEncoding Encoding);
 
-    public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength);
+    /// <param name="IsJsonSentAsText">Whether a json column is sent as nvarchar(max), because the client cannot read the json type.</param>
+    public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength, bool IsJsonSentAsText = false);
 }

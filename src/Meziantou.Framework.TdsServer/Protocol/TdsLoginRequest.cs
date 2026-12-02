@@ -18,6 +18,12 @@ internal sealed class TdsLoginRequest
     /// <summary>Gets a value indicating whether the client asked for integrated security (fIntSecurity).</summary>
     public bool IsIntegratedSecurity { get; init; }
 
+    /// <summary>
+    /// Gets the version of JSONSUPPORT that the client asks for in the FEATUREEXT block of LOGIN7, or 0 when it does not
+    /// ask for it. Only such a client can read the json type (0xF4).
+    /// </summary>
+    public byte JsonSupportVersion { get; init; }
+
     public string? AuthenticationToken =>
         Sspi.Length > 0 ? Convert.ToBase64String(Sspi) : null;
 }

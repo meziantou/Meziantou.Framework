@@ -533,7 +533,7 @@ public sealed class TdsServerProtocolTests
         for (var paddingLength = 0; paddingLength < Math.Min(payloadSizePerPacket, 8000); paddingLength++)
         {
             var result = CreatePaddedLongTextResult(paddingLength, expected);
-            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket).AsSpan();
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, isJsonSupported: true).AsSpan();
 
             var position = LongTextOffset + paddingLength;
             Assert.Equal(expected.Length * 2, (int)BinaryPrimitives.ReadInt64LittleEndian(response[position..]));
@@ -737,6 +737,95 @@ public sealed class TdsServerProtocolTests
         using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
         await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: 32767));
         Assert.HasCount(4096 - 8, await client.ReadPacketAsync());
+    }
+
+    [Fact]
+    public async Task RawClient_Json_WithoutJsonSupport_IsSentAsNVarCharMax()
+    {
+        // A client that does not ask for JSONSUPPORT, such as tedious, cannot read the json type (0xF4)
+        var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension: null);
+        var afterLoginAck = 3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1));
+        Assert.Equal(0xAD, loginResponse[0]);
+        Assert.Equal(0xE3, loginResponse[afterLoginAck]); // ENVCHANGE, no FEATUREEXTACK
+
+        var typeInfo = response.AsSpan(9); // COLMETADATA, column count, user type and flags
+        Assert.Equal([0xE7, 0xFF, 0xFF, 0x09, 0x04, 0xD0, 0x00, 0x34], typeInfo[..8].ToArray());
+        Assert.Equal(JsonTestValue, ReadPartiallyLengthPrefixedValue(typeInfo[8..], Encoding.Unicode));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)] // The server acknowledges the highest version it supports
+    public async Task RawClient_Json_WithJsonSupport_IsAcknowledgedAndSentAsJson(byte version)
+    {
+        // UTF8_SUPPORT comes first, as SqlClient sends it, so the server skips the features it does not answer
+        var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension: [0x0A, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x00, 0x00, version, 0xFF]);
+        var afterLoginAck = 3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1));
+        Assert.Equal(0xAD, loginResponse[0]);
+        Assert.Equal([0xAE, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF], loginResponse.AsSpan(afterLoginAck, 8).ToArray());
+
+        var typeInfo = response.AsSpan(9);
+        Assert.Equal(0xF4, typeInfo[0]);
+        Assert.Equal(JsonTestValue, ReadPartiallyLengthPrefixedValue(typeInfo[1..], Encoding.UTF8));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x0D, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF })] // version 0
+    [InlineData(new byte[] { 0x0D, 0x00, 0x00, 0x00, 0x00, 0xFF })] // no version
+    [InlineData(new byte[] { 0x0A, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF })] // after the terminator
+    [InlineData(new byte[] { 0x0A, 0xFF, 0x00, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF })] // the previous feature overruns the payload
+    public async Task RawClient_Json_WithInvalidJsonSupport_IsSentAsNVarCharMax(byte[] featureExtension)
+    {
+        var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension);
+        Assert.Equal(0xE3, loginResponse[3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1))]);
+        Assert.Equal(0xE7, response[9]);
+    }
+
+    private const string JsonTestValue = "{\"name\":\"caf\u00E9 \U0001F600\"}";
+
+    /// <summary>Logs in with a raw LOGIN7, then runs a query whose result is a json column, and returns both responses.</summary>
+    private static async Task<(byte[] LoginResponse, byte[] Response)> LoginAndSelectJsonAsync(byte[]? featureExtension)
+    {
+        var result = new TdsQueryResult();
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Data", TdsColumnType.Json));
+        resultSet.Rows.Add([JsonTestValue]);
+        result.ResultSets.Add(resultSet);
+
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(featureExtension: featureExtension));
+        var (_, loginResponse) = await client.ReadMessageAsync();
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("SELECT Data"));
+        var (_, response) = await client.ReadMessageAsync();
+        Assert.Equal(0x81, response[0]);
+        return (loginResponse, response);
+    }
+
+    /// <summary>Reads the value of a ROW token whose single column is sent partially-length-prefixed, after the column name.</summary>
+    private static string ReadPartiallyLengthPrefixedValue(ReadOnlySpan<byte> columnNameAndRow, Encoding encoding)
+    {
+        var position = 1 + (columnNameAndRow[0] * 2);
+        Assert.Equal(0xD1, columnNameAndRow[position++]);
+        var totalLength = BinaryPrimitives.ReadInt64LittleEndian(columnNameAndRow[position..]);
+        position += sizeof(long);
+        var value = new List<byte>();
+        while (BinaryPrimitives.ReadInt32LittleEndian(columnNameAndRow[position..]) is var chunkLength and not 0)
+        {
+            position += sizeof(int);
+            value.AddRange(columnNameAndRow.Slice(position, chunkLength));
+            position += chunkLength;
+        }
+
+        Assert.Equal(totalLength, value.Count);
+        return encoding.GetString([.. value]);
     }
 
     [Theory]

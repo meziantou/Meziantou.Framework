@@ -34,7 +34,7 @@ internal sealed partial class TdsConnectionProcessor
         if (TdsBulkCopyCommandParser.TryParseInsertBulk(commandText, out var insertTableName, out var options))
         {
             session.PendingBulkLoad = new TdsPendingBulkLoad(insertTableName, options);
-            return TdsResponseSerializer.CreateQueryResponse(new TdsQueryResult(), payloadSizePerPacket);
+            return TdsResponseSerializer.CreateQueryResponse(new TdsQueryResult(), payloadSizePerPacket, _isJsonSupported);
         }
 
         if (!TdsBulkCopyCommandParser.TryParseMetadataQuery(commandText, out var tableName, out var readsColumnAliases))
@@ -72,7 +72,7 @@ internal sealed partial class TdsConnectionProcessor
             return CreateErrorResponse(208, $"Invalid object name '{string.Join('.', tableName)}'.", payloadSizePerPacket);
         }
 
-        return CreateTableMetadataResponse(columns, readsColumnAliases, transactionCount: queryContext.TransactionId is null ? 0 : 1, payloadSizePerPacket);
+        return CreateTableMetadataResponse(columns, readsColumnAliases, transactionCount: queryContext.TransactionId is null ? 0 : 1, payloadSizePerPacket, _isJsonSupported);
     }
 
     private async Task<byte[]> ExecuteBulkLoadAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, int payloadSizePerPacket, CancellationToken cancellationToken)
@@ -130,7 +130,7 @@ internal sealed partial class TdsConnectionProcessor
 
         if (result.Error is not null)
         {
-            return TdsResponseSerializer.CreateQueryResponse(TdsQueryResult.FromError(result.Error), payloadSizePerPacket);
+            return TdsResponseSerializer.CreateQueryResponse(TdsQueryResult.FromError(result.Error), payloadSizePerPacket, _isJsonSupported);
         }
 
         // DONE with DONE_COUNT: the number of rows copied
@@ -146,7 +146,7 @@ internal sealed partial class TdsConnectionProcessor
     /// (an empty result set, as <c>SET FMTONLY ON</c> returns), the output of <c>sp_tablecollations_100</c>, and the
     /// column aliases of graph tables for SqlClient 7 and later.
     /// </summary>
-    private static byte[] CreateTableMetadataResponse(IReadOnlyList<TdsColumn> columns, bool readsColumnAliases, int transactionCount, int payloadSizePerPacket)
+    private static byte[] CreateTableMetadataResponse(IReadOnlyList<TdsColumn> columns, bool readsColumnAliases, int transactionCount, int payloadSizePerPacket, bool isJsonSupported)
     {
         var transactionCountResultSet = new TdsResultSet();
         transactionCountResultSet.Columns.Add(new TdsColumn("TranCount", TdsColumnType.Int32));
@@ -179,16 +179,16 @@ internal sealed partial class TdsConnectionProcessor
             otherResults.ResultSets.Add(aliases);
         }
 
-        var transactionCountResponse = CreateSingleResultResponse(transactionCountResultSet, payloadSizePerPacket);
-        var tableColumnsResponse = CreateSingleResultResponse(tableColumns, payloadSizePerPacket);
+        var transactionCountResponse = CreateSingleResultResponse(transactionCountResultSet, payloadSizePerPacket, isJsonSupported);
+        var tableColumnsResponse = CreateSingleResultResponse(tableColumns, payloadSizePerPacket, isJsonSupported);
         WidenColumnMetadata(tableColumnsResponse, columns);
-        return [.. transactionCountResponse, .. tableColumnsResponse, .. TdsResponseSerializer.CreateQueryResponse(otherResults, payloadSizePerPacket)];
+        return [.. transactionCountResponse, .. tableColumnsResponse, .. TdsResponseSerializer.CreateQueryResponse(otherResults, payloadSizePerPacket, isJsonSupported)];
 
-        static byte[] CreateSingleResultResponse(TdsResultSet resultSet, int payloadSizePerPacket)
+        static byte[] CreateSingleResultResponse(TdsResultSet resultSet, int payloadSizePerPacket, bool isJsonSupported)
         {
             var result = new TdsQueryResult();
             result.ResultSets.Add(resultSet);
-            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket);
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, isJsonSupported);
 
             // Other result sets follow: set DONE_MORE on the DONE token that ends the response
             response[^12] |= DoneMore;
@@ -265,7 +265,8 @@ internal sealed partial class TdsConnectionProcessor
                 Class = 16,
                 Message = message,
             }),
-            payloadSizePerPacket);
+            payloadSizePerPacket,
+            isJsonSupported: false); // An error has no column
     }
 
     /// <summary>The state of one session, the connection or a MARS session, between its requests.</summary>

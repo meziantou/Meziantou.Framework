@@ -3672,6 +3672,28 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_XmlMethod_Nodes_OrderByTheXmlNodeIsAnError()
+    {
+        // As SQL Server, an xml value cannot be sorted (error 305)
+        var queryEngineOptions = CreateQueryEngineOptions();
+
+        await ExecuteQueryExpectingServerError(
+            queryEngineOptions,
+            command =>
+            {
+                command.CommandText = """
+                    SELECT n.Item.value('(@id)[1]', 'int') AS ItemId
+                    FROM xml_docs
+                    CROSS APPLY Payload.nodes('/root/item') AS n(Item)
+                    WHERE Id = 1
+                    ORDER BY n.Item
+                    """;
+            },
+            expectedErrorNumber: 305,
+            expectedMessageContains: "cannot be compared or sorted");
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_XmlSchemaCollection_FromOptions_ValidatesTypedXmlCast()
     {
         var queryEngineOptions = CreateQueryEngineOptions();

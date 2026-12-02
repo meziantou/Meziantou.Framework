@@ -968,6 +968,11 @@ internal sealed partial class TdsQueryEngineExecutor
         {
             var parameter = Expression.Parameter(source.RowType, "row");
             var key = BuildScalar(item.Expression, source.Aliases, parameter, parameters, cteRoots, queryExecutionContext);
+
+            // As SQL Server (error 305), an xml value cannot be sorted: it is not comparable
+            if (key.Type == typeof(SqlXmlValue))
+                throw new TdsQueryEngineException("The XML data type cannot be compared or sorted, except when using the IS NULL operator.", errorNumber: 305);
+
             var methodName = (first, item.SortOrder) switch
             {
                 (true, SqlSortOrder.Descending) => nameof(Queryable.OrderByDescending),

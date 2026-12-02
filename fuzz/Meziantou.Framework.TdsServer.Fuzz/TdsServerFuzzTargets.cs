@@ -229,7 +229,8 @@ public static partial class TdsServerFuzzTargets
         CheckNegotiatedPacketSize(loginResponse.PacketSize, options.PacketSize, clientPacketSize);
         var loginAck = loginResponse.LoginAck;
         FuzzAssert.True(loginAck is not null, "The login response must contain a LOGINACK token");
-        FuzzAssert.Equal(options.ProgramName, loginAck.Value.ProgramName, "The LOGINACK token must contain the program name");
+        var expectedProgramName = (options.ProgramName + "\0\0")[..Math.Min(options.ProgramName.Length + 2, byte.MaxValue)];
+        FuzzAssert.Equal(expectedProgramName, loginAck.Value.ProgramName, "The LOGINACK token must contain the program name, followed by the NUL characters that fit");
         FuzzAssert.Equal(options.ServerVersion, loginAck.Value.Version, "The LOGINACK token must contain the server version");
         for (var i = 0; i < expectedResponses.Count; i++)
         {

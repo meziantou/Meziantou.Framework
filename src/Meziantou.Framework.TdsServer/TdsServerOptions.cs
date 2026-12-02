@@ -40,7 +40,10 @@ public sealed class TdsServerOptions
     public static Version DefaultServerVersion { get; } = new(16, 0, 1000, 6);
 
     /// <summary>Gets or sets the program name the server sends to the clients when they log in.</summary>
-    /// <remarks>Must contain between 1 and 255 characters.</remarks>
+    /// <remarks>
+    /// Must contain between 1 and 255 characters. As SQL Server does, the server follows the name with two NUL characters,
+    /// or as many as fit in 255 characters.
+    /// </remarks>
     /// <exception cref="ArgumentException">The value is empty.</exception>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is longer than 255 characters.</exception>

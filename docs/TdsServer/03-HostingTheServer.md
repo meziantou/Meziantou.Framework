@@ -168,7 +168,6 @@ builder.AddTdsServer(options =>
 | [SqlServerBrowser](cref:Meziantou.Framework.Tds.TdsServerOptions.SqlServerBrowser) | none | Answers the SQL Server Browser requests, so clients can connect with an instance name. See [Connect with an instance name](10-ConnectingClients.md#connect-with-an-instance-name). |
 | [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) | `16.0.1000.6` ([DefaultServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultServerVersion)) | The version the server reports to the clients, SQL Server 2022 by default. |
 | [ProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.ProgramName) | `Microsoft SQL Server` ([DefaultProgramName](cref:Meziantou.Framework.Tds.TdsServerOptions.DefaultProgramName)) | The program name the server reports to the clients when they log in, from 1 to 255 characters. |
-
 | [ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) | none | The callback called when an authenticated connection closes. See [Connection lifetime](#connection-lifetime). |
 | [TcpKeepAliveTime](cref:Meziantou.Framework.Tds.TdsServerOptions.TcpKeepAliveTime) | 30 seconds | How long a connection stays idle before the server checks that the client is still there; `null` to leave the sockets unchanged. See [Detect the clients that vanish](#detect-the-clients-that-vanish). |
 
@@ -181,6 +180,11 @@ that reports an old version, so the server reports the version of SQL Server 202
 [ServerVersion](cref:Meziantou.Framework.Tds.TdsServerOptions.ServerVersion) to mimic another version. The login response only contains the major, minor and build numbers,
 which must be at most 255, 255 and 65535: `SqlConnection.ServerVersion` reports `16.00.1000` for the default value. The
 [SQL Server Browser responder](10-ConnectingClients.md#connect-with-an-instance-name) advertises the four parts of the version.
+
+The login response has the layout of the one of SQL Server: the database and the collation, the program name followed
+by two NUL characters, and then the packet size. Some clients and proxies depend on it. For instance, TDSProxy skips
+extra bytes after the program name, as many as the name has characters. As with SQL Server, these bytes are exactly the
+packet size only with the default program name and a packet size of 4 digits, such as 4096 or 8000.
 
 The TLS certificate is loaded when the server starts ([AddTdsServer](cref:Meziantou.Framework.Tds.Hosting.TdsServerBuilderExtensions.AddTdsServer) or [StartAsync](cref:Meziantou.Framework.Tds.TdsServer.StartAsync)): a missing file or an invalid
 combination of options throws there, not on the first connection.

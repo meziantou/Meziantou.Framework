@@ -20,6 +20,16 @@ internal class NodeRareData
     /// </summary>
     public int ChildrenVersion;
 
+    /// <summary>
+    /// For each element child, by its element index: the number of its previous siblings of the same type, then the number of
+    /// element children of its type. It is cached for the :*-of-type() pseudo-classes, and valid when
+    /// <see cref="ChildTypeIndexesStamp"/> is <see cref="ChildrenVersion"/> plus one.
+    /// </summary>
+    public int[]? ChildTypeIndexes;
+
+    /// <summary><see cref="ChildrenVersion"/> plus one when <see cref="ChildTypeIndexes"/> was computed, or 0.</summary>
+    public int ChildTypeIndexesStamp;
+
     private NodeCollectionCache? _collections;
 
     /// <summary>Returns the live collection of a <c>getElementsBy*()</c> method of the node (see <see cref="NodeCollectionCache"/>).</summary>

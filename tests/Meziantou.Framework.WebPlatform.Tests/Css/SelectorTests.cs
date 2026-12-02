@@ -295,6 +295,76 @@ public sealed class SelectorTests
         Assert.True(ul.LastElementChild!.Matches(":nth-child(100)"));
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(100)]
+    public void QuerySelectorAll_OfType(int count)
+    {
+        // The children of a large parent are indexed by type once (see SelectorMatcher.GetCachedTypeIndexes)
+        var document = Parse("<!DOCTYPE html><div>" + string.Concat(Enumerable.Range(0, count).Select(i => (i % 3) switch { 0 => $"<p>{i}</p>", 1 => $"<span>{i}</span>", _ => $"<i>{i}</i> " })) + "<b>b</b></div>");
+        var div = document.QuerySelector("div")!;
+        AssertOfType(div);
+
+        // The indexes follow the mutations of the children
+        div.RemoveChild(div.FirstElementChild!);
+        AssertOfType(div);
+        div.InsertBefore(document.CreateElement("span"), div.FirstChild);
+        div.AppendChild(document.CreateElement("p"));
+        AssertOfType(div);
+
+        // The cached indexes of a moved element are not used in its new parent
+        var other = document.CreateElement("section");
+        document.Body!.AppendChild(other);
+        other.AppendChild(div.QuerySelector("b")!);
+        AssertOfType(div);
+        Assert.True(other.FirstElementChild!.Matches(":only-of-type"));
+
+        static void AssertOfType(Element parent)
+        {
+            var children = parent.Children.Cast<Element>().ToArray();
+            foreach (var (child, index) in children.Select((child, index) => (child, index)))
+            {
+                var before = children.Take(index).Count(e => e.LocalName == child.LocalName);
+                var after = children.Skip(index + 1).Count(e => e.LocalName == child.LocalName);
+                Assert.Equal(before == 0, child.Matches(":first-of-type"));
+                Assert.Equal(after == 0, child.Matches(":last-of-type"));
+                Assert.Equal(before == 0 && after == 0, child.Matches(":only-of-type"));
+                Assert.Equal(before % 2 == 0, child.Matches(":nth-of-type(odd)"));
+                Assert.Equal(after == 2, child.Matches(":nth-last-of-type(3)"));
+            }
+
+            Assert.Equal(children.Where(e => e.LocalName == "p").Take(1), parent.QuerySelectorAll("p:first-of-type"));
+            Assert.Equal(children.Where(e => e.LocalName == "span").TakeLast(1), parent.QuerySelectorAll("span:last-of-type"));
+        }
+    }
+
+    [Fact]
+    public void QuerySelectorAll_OfType_RootElement()
+    {
+        // The root element has no siblings: it is the first, last and only element of its type (https://drafts.csswg.org/selectors-4/#child-index)
+        var document = Parse("<!DOCTYPE html><p></p>");
+        Assert.True(document.DocumentElement!.Matches(":first-of-type:last-of-type:only-of-type:only-child"));
+        Assert.Equal(["html", "head", "body", "p"], document.QuerySelectorAll("*:last-of-type").Select(n => ((Element)n).LocalName));
+    }
+
+    [Fact]
+    public void QuerySelectorAll_HasSiblings()
+    {
+        var document = Parse("<!DOCTYPE html><div><a id=a1></a><a id=a2></a><p id=p1><a id=a3></a></p><a id=a4></a><span id=s1><p id=p2></p></span><a id=a5></a></div>");
+        string[] Ids(string selector) => [.. document.QuerySelectorAll(selector).Select(n => ((Element)n).Id)];
+
+        Assert.Equal(["a1", "a2"], Ids("a:has(~ p)"));
+        Assert.Equal(["a2"], Ids("a:has(+ p)"));
+        Assert.Equal(["a1"], Ids("a:has(+ a + p)"));
+        Assert.Equal(["a1", "a2", "p1"], Ids("div > :has(~ a + span)"));
+        Assert.Equal(["a1", "a2", "p1"], Ids("div > :has(~ a ~ span)"));
+        Assert.Equal(["a1", "a2", "p1", "a4"], Ids("div > :has(~ span > p)"));
+        Assert.Equal(["a1", "a2", "p1", "a4"], Ids("div > :has(~ * p)"));
+        Assert.Equal(["a4"], Ids("div > :has(+ span p)"));
+        Assert.Empty(Ids("a:has(+ a + a + p)"));
+        Assert.Empty(Ids("#a5:has(~ *)"));
+    }
+
     [Fact]
     public void QuerySelectorAll_Combinators()
     {

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -523,7 +524,7 @@ internal static class SelectorMatcher
                 if (type.LocalName is null)
                     return true;
 
-                return IsHtmlElementInHtmlDocument(element) ? type.LowercaseLocalName == element.LocalName : type.LocalName == element.LocalName;
+                return IsHtmlElementInHtmlDocument(element) ? MatchesHtmlLocalName(type, element) : type.LocalName == element.LocalName;
 
             case NestingSelector nesting:
                 // Outside of a style rule, & represents the scoping root (https://drafts.csswg.org/css-nesting/#nest-selector)
@@ -592,7 +593,7 @@ internal static class SelectorMatcher
         {
             var matches = simple switch
             {
-                TypeSelector type => type.Namespace.Matches(element.NamespaceUri) && (type.LocalName is null || (isHtml ? type.LowercaseLocalName : type.LocalName) == element.LocalName),
+                TypeSelector type => type.Namespace.Matches(element.NamespaceUri) && (type.LocalName is null || (isHtml ? MatchesHtmlLocalName(type, element) : type.LocalName == element.LocalName)),
                 IdSelector id => element.IdValue == id.Id,
                 ClassSelector classSelector => element.GetClassNames().Contains(classSelector.ClassName),
                 AttributeSelector attribute => MatchesAttribute(attribute, element, isHtml),
@@ -605,6 +606,9 @@ internal static class SelectorMatcher
 
         return true;
     }
+
+    /// <summary>Matches the local name of a type selector against an HTML element of an HTML document: comparing the tag ids costs less than comparing the names.</summary>
+    private static bool MatchesHtmlLocalName(TypeSelector type, Element element) => type.LowercaseTagId != Html.TagId.Unknown ? element.TagId == type.LowercaseTagId : type.LowercaseLocalName == element.LocalName;
 
     private static bool MatchesAttribute(AttributeSelector selector, Element element) => MatchesAttribute(selector, element, IsHtmlElementInHtmlDocument(element));
 
@@ -745,7 +749,7 @@ internal static class SelectorMatcher
                 return CountSiblings(element, forward: true, sameType: true, filter: null, context) == 0;
 
             case PseudoClass.OnlyOfType:
-                return CountSiblings(element, forward: false, sameType: true, filter: null, context) == 0 && CountSiblings(element, forward: true, sameType: true, filter: null, context) == 0;
+                return CountSameTypeSiblings(element, context) == 0;
 
             case PseudoClass.NthChild or PseudoClass.NthLastChild:
                 // With "of S", only the elements matching S are counted, and the element must match S
@@ -1009,10 +1013,16 @@ internal static class SelectorMatcher
             return 0;
 
         // Counting the siblings of each child is quadratic: the indexes of the children are cached
-        if (!sameType && filter is null && element.ParentNode is { } parent)
+        if (filter is null && element.ParentNode is { } parent)
         {
-            var index = GetElementIndex(element, parent);
-            return forward ? GetElementIndex(LastElementChild(parent), parent) - index : index;
+            if (!sameType)
+            {
+                var index = GetElementIndex(element, parent);
+                return forward ? GetElementIndex(LastElementChild(parent), parent) - index : index;
+            }
+
+            if (GetCachedTypeIndexes(element, parent) is { } typeIndexes)
+                return forward ? typeIndexes.Count - 1 - typeIndexes.Index : typeIndexes.Index;
         }
 
         var count = 0;
@@ -1061,6 +1071,88 @@ internal static class SelectorMatcher
         }
 
         return element.ElementIndex;
+    }
+
+    /// <summary>Counts the element siblings of the same type as the element (for :only-of-type).</summary>
+    private static int CountSameTypeSiblings(Element element, in SelectorContext context)
+    {
+        if (context.IsUseInstanceRoot(element))
+            return 0;
+
+        if (element.ParentNode is { } parent && GetCachedTypeIndexes(element, parent) is { } typeIndexes)
+            return typeIndexes.Count - 1;
+
+        return CountSiblings(element, forward: false, sameType: true, filter: null, context) + CountSiblings(element, forward: true, sameType: true, filter: null, context);
+    }
+
+    [ThreadStatic]
+    private static Dictionary<(string LocalName, string? Namespace), int>? s_typeCounts;
+
+    /// <summary>
+    /// Returns the number of previous siblings of the same type as the element, and the number of element children of its type,
+    /// or null when the parent is small or its children cannot be stamped (see <see cref="GetElementIndex"/>): the indexes of all
+    /// the children are computed together, and cached in the parent until its children change.
+    /// </summary>
+    private static (int Index, int Count)? GetCachedTypeIndexes(Element element, Node parent)
+    {
+        if (parent.ChildCount < MinCachedElementIndexChildCount)
+            return null;
+
+        var stamp = unchecked(parent.ChildrenVersion + 1);
+        if (stamp == 0)
+            return null;
+
+        var rareData = parent.RareData;
+        var typeIndexes = rareData.ChildTypeIndexes;
+        if (rareData.ChildTypeIndexesStamp != stamp || typeIndexes is null)
+        {
+            typeIndexes = ComputeTypeIndexes(parent, stamp);
+            rareData.ChildTypeIndexes = typeIndexes;
+            rareData.ChildTypeIndexesStamp = stamp;
+        }
+
+        var index = GetElementIndex(element, parent) * 2;
+        return (typeIndexes[index], typeIndexes[index + 1]);
+    }
+
+    private static int[] ComputeTypeIndexes(Node parent, int stamp)
+    {
+        var counts = s_typeCounts ??= [];
+        var elementCount = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } childElement)
+            {
+                // (the element indexes are cached at the same time)
+                childElement.ElementIndex = elementCount++;
+                childElement.ElementIndexStamp = stamp;
+            }
+        }
+
+        var result = new int[elementCount * 2];
+        var i = 0;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } childElement)
+            {
+                ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, (childElement.LocalName, childElement.NamespaceUri), out _);
+                result[i] = count++;
+                i += 2;
+            }
+        }
+
+        i = 1;
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child.AsElement is { } childElement)
+            {
+                result[i] = counts[(childElement.LocalName, childElement.NamespaceUri)];
+                i += 2;
+            }
+        }
+
+        counts.Clear();
+        return result;
     }
 
     /// <summary>Counts the preceding element siblings (when the version of the children of the parent cannot stamp the cached indexes).</summary>
@@ -1121,7 +1213,31 @@ internal static class SelectorMatcher
             }
             else if (!isHost)
             {
-                // The candidates are the following siblings of the anchor, and their descendants
+                // The candidates are the following siblings of the anchor, and their descendants. Without child nor descendant
+                // combinator (e.g. :has(~ p)), the subject is a sibling; with only next-sibling combinators (e.g. :has(+ p)), it
+                // is the n-th next element sibling.
+                var siblingsOnly = true;
+                var nextSiblingsOnly = combinator == Combinator.NextSibling;
+                foreach (var selectorCombinator in selector.Combinators)
+                {
+                    siblingsOnly &= selectorCombinator is Combinator.NextSibling or Combinator.SubsequentSibling;
+                    nextSiblingsOnly &= selectorCombinator == Combinator.NextSibling;
+                }
+
+                if (nextSiblingsOnly)
+                {
+                    Element? subject = anchor;
+                    for (var i = 0; i < selector.Compounds.Length && subject is not null; i++)
+                    {
+                        subject = NextElementSibling(subject);
+                    }
+
+                    if (subject is not null && MatchesFrom(selector, last, subject, context, anchor))
+                        return true;
+
+                    continue;
+                }
+
                 for (var sibling = anchor.NextSibling; sibling is not null; sibling = sibling.NextSibling)
                 {
                     if (sibling.AsElement is not { } siblingElement)
@@ -1129,6 +1245,9 @@ internal static class SelectorMatcher
 
                     if (MatchesFrom(selector, last, siblingElement, context, anchor))
                         return true;
+
+                    if (siblingsOnly)
+                        continue;
 
                     for (var node = siblingElement.FirstChild; node is not null; node = node.GetNextInTreeOrder(siblingElement))
                     {

@@ -58,7 +58,11 @@ public static partial class ImagingFuzzTargets
     /// same place are nearly parallel and cross each other again and again: the time grows with the square of the number of
     /// commands, so the other paths have at most 16 commands there (fuzz regressions: a hairline, a pixel of the canvas wide
     /// everywhere, on 25 times the same ellipse took 2.6 seconds, and 5.3 more for the pieces kept apart; a pen of 64 pixels
-    /// on 60 times the same ellipse took 0.7 and 4.6 seconds; with 16 commands, both take less than 0.4 seconds in all).
+    /// on 60 times the same ellipse took 0.7 and 4.6 seconds; with 16 commands, both take less than 0.4 seconds in all). A hairline
+    /// stays a pixel of the canvas wide where the plane squeezes even one thin ellipse into a band, whose pieces then cross each
+    /// other whatever the number of commands: on that plane, a hairline is a pen of 1 pixel of the plane, which the perspective
+    /// narrows with the curves, and the hairlines are fuzzed on the other views (fuzz regression: a hairline on two thin
+    /// ellipses and three curves took 1.5 seconds, and 1.6 more for the pieces kept apart).
     /// </remarks>
     private static void StrokeTarget(ReadOnlySpan<byte> data)
     {
@@ -76,6 +80,12 @@ public static partial class ImagingFuzzTargets
         var view = FuzzInput.ReadByte(ref data) % (StrokeScales.Length + StrokePerspectives.Length);
         var center = new PointD(width / 2.0, height / 2.0);
         var isSeenEdgeOn = view - StrokeScales.Length == 2;
+        if (isSeenEdgeOn && penWidth == 0)
+        {
+            // A hairline of that plane is a pen of 1 pixel of the plane, which the perspective narrows with the curves
+            penWidth = 1;
+        }
+
         var transform = (view - StrokeScales.Length) switch
         {
             < 0 => (ProjectiveTransform)AffineTransform.CreateScale(StrokeScales[view], StrokeScales[view], center),

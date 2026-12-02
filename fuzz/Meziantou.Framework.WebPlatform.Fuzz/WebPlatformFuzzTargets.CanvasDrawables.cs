@@ -104,7 +104,12 @@ public static partial class WebPlatformFuzzTargets
             // snapshot does not cover (and a drawable block is placed by its own canvas transform): its geometry is not checked
             var style = document.DefaultView!.GetComputedStyle(element);
             var isSplitInline = document.GetLayoutEngine().BoxTree?.GetPrincipalBox(element) is Css.Layout.ContainerBox { Continuation: not null };
-            if (!IsTransformed(style) && checksGeometry && !isSplitInline)
+
+            // The layout is not clamped as in the browsers (about 3.3e7 px): far from the origin of the element (e.g. the lines of
+            // an inline box with a line height of 1e20 px), the doubles cannot represent the size of a client rect, which rounds to
+            // an empty rect that its bounding rect ignores. The geometry is checked while it is precise to 0.01 px.
+            var isPrecise = scaleX * size.Width < 1e12 && scaleY * size.Height < 1e12;
+            if (!IsTransformed(style) && checksGeometry && !isSplitInline && isPrecise)
             {
                 var rect = element.GetBoundingClientRect();
                 var (x, y) = (contentLeft + (scaleX * offset), contentTop + (scaleY * (offset + 1)));

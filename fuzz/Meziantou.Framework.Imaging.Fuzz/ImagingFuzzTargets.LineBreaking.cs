@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Internals;
@@ -30,8 +32,8 @@ public static partial class ImagingFuzzTargets
     /// breaking: the lines cover the text in order, the same layout is found twice and keeping the glyphs of the parts of
     /// the text cut into lines gives the layout shaping them again gives, every caret position is finite, the
     /// lines fit the width whenever greedy breaking makes them fit, and, for text aligned at the start without
-    /// hyphenation, the sum of the squares of the room left at the end of the lines but the last one is never more than
-    /// with greedy breaking. The input is a byte of width (8 to 263 pixels, 16 pixels per em), a byte of options (bit 0:
+    /// hyphenation and without a line that starts with a mark (shaped alone once the line is cut), the sum of the squares
+    /// of the room left at the end of the lines but the last one is never more than with greedy breaking. The input is a byte of width (8 to 263 pixels, 16 pixels per em), a byte of options (bit 0:
     /// justified, bit 1: soft hyphens break, bit 2: words are cut anywhere, bit 3: right to left, bit 4: a first line
     /// indent, bit 5: the words alternate between two sizes, bit 6: the first word is a ruby base), then the text.
     /// </summary>
@@ -107,6 +109,11 @@ public static partial class ImagingFuzzTargets
         if (isJustified || hyphenation != TextHyphenation.None || indent != 0 || text.Contains('\t', StringComparison.Ordinal))
             return;
 
+        // The breaks are chosen from the advances of the paragraph shaped as a whole: a mark that starts a line is shaped
+        // alone once the line is cut, and can take room it did not take after the character before it
+        if (optimal.Lines.Any(StartsWithMark) || greedy.Lines.Any(StartsWithMark))
+            return;
+
         // A paragraph costs the sum of the squares of the room at the end of its lines but the last one
         FuzzAssert.True(GetRoom(optimal) <= GetRoom(greedy) * (1 + 1e-9) + 1e-6, "Optimal line breaking leaves more room at the end of the lines than greedy breaking");
 
@@ -124,6 +131,14 @@ public static partial class ImagingFuzzTargets
             }
 
             return room;
+        }
+
+        bool StartsWithMark(TextLine line)
+        {
+            if (line.Length == 0 || Rune.DecodeFromUtf16(text.AsSpan(line.Start, line.Length), out var rune, out _) != System.Buffers.OperationStatus.Done)
+                return false;
+
+            return Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
         }
 
         // The white space that ends a wrapped line hangs, but not the one that ends a paragraph: it is in the width of

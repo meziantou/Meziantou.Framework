@@ -54,10 +54,10 @@ internal sealed class BmpDibLayout
 
     /// <summary>
     /// Gets the reported precision of the encoded samples: the index width for indexed layouts, the widest channel for a
-    /// layout with a channel wider than 8 bits, otherwise 8 (the channels of a 16-bit layout are 5 or 6 bits wide and are
-    /// expanded to 8).
+    /// layout with a channel wider than 8 bits, up to 16 (a wider channel is reduced to the 16 bits it is decoded to),
+    /// otherwise 8 (the channels of a 16-bit layout are 5 or 6 bits wide and are expanded to 8).
     /// </summary>
-    public int BitsPerComponent => Header.IsIndexed ? Header.BitsPerPixel : IsWide ? Math.Max(Math.Max(_red.Bits, _green.Bits), Math.Max(_blue.Bits, _alpha.Bits)) : 8;
+    public int BitsPerComponent => Header.IsIndexed ? Header.BitsPerPixel : IsWide ? Math.Min(16, Math.Max(Math.Max(_red.Bits, _green.Bits), Math.Max(_blue.Bits, _alpha.Bits))) : 8;
 
     /// <summary>Resolves and validates the channel masks of a DIB header.</summary>
     /// <param name="header">The parsed header, including any mask bytes that followed it.</param>

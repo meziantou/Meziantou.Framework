@@ -106,7 +106,7 @@ lossless, but can be larger than uncompressed output.
   ([ImageIdentifyMode.FullScan](cref:Meziantou.Framework.Imaging.ImageIdentifyMode.FullScan)) or a load reports it.
 - A file whose bit fields have a channel wider than 8 bits (10-10-10-2) loads as [Rgb48](cref:Meziantou.Framework.Imaging.Rgb48), or [Rgba64](cref:Meziantou.Framework.Imaging.Rgba64) with
   alpha: the largest value of each channel is its full value, where some viewers shift the samples and show a 2-bit alpha
-  of 3 as 75 % opaque.
+  of 3 as 75 % opaque. A channel wider than 16 bits is reduced to 16 bits, and [BitsPerComponent](cref:Meziantou.Framework.Imaging.ImageInfo.BitsPerComponent) reports 16.
 - The decoder rejects embedded JPEG or PNG payloads and OS/2 Huffman compression
   with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). Run-length data is read strictly: a run past its row or a missing
   end-of-bitmap marker is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException).

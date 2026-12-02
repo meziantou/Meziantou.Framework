@@ -70,24 +70,6 @@
     ]
   },
   {
-    "reason": "Chromium deviation: an ignored <head> start tag in the 'in head noscript' insertion mode closes the noscript element, so the following comments and meta, link, noscript elements are inserted after it instead of in it (processed with the 'in head' rules, they are inserted in the current node)",
-    "differences": [
-      "noscript01.dat#13"
-    ],
-    "reproductions": [
-      {
-        "mode": "",
-        "input": "<noscript><head><noscript>"
-      }
-    ],
-    "patterns": [
-      {
-        "mode": "",
-        "pattern": "(?i).*<noscript\\b.*<head\\b.*"
-      }
-    ]
-  },
-  {
     "reason": "Chromium deviation: a U+FFFD character (e.g. a character reference to U+0000) does not set the frameset-ok flag to \"not ok\", so the frameset start tag replaces the body (TreeConstructionTests.ParseWhereChromiumDiffers)",
     "differences": [
       "plain-text-unsafe.dat#24",
@@ -232,28 +214,6 @@
       {
         "mode": "fragment(template)",
         "pattern": "(?i).*</?form\\b.*"
-      }
-    ]
-  },
-  {
-    "reason": "Chromium deviation: in a fragment whose context element is colgroup, the characters in a table row or a table section of a template element are ignored (the 'in column group' insertion mode ignores them when the current node is not a colgroup element, but the insertion mode is the one of the template contents), as in Firefox and WebKit",
-    "differences": [
-      "template.dat#99 fragment(colgroup)"
-    ],
-    "reproductions": [
-      {
-        "mode": "fragment(colgroup)",
-        "input": "<template><tr>y"
-      },
-      {
-        "mode": "fragment(colgroup)",
-        "input": "<template><tr> "
-      }
-    ],
-    "patterns": [
-      {
-        "mode": "fragment(colgroup)",
-        "pattern": "(?i).*<template\\b.*"
       }
     ]
   },

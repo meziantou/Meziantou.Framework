@@ -243,7 +243,7 @@ public sealed class TreeConstructionTests
     // An end tag in foreign content is ignored when the stack of open elements has only the html element, so the a element stays
     // in the list of active formatting elements (Chromium and WebKit run the adoption agency algorithm)
     [InlineData("math math", "<strong><a></strong></a><big>", "| <strong>\n|   <a>\n| <a>\n|   <big>\n")]
-    // The characters in a table row of a template are inserted in the template contents (Chromium ignores them in a colgroup context)
+    // The characters in a table row of a template are inserted in the template contents, also in a colgroup context
     [InlineData("colgroup", "<template><tr>y", "| <template>\n|   content\n|     <tr>\n|     \"y\"\n")]
     // The 'in template' insertion mode inserts the table elements after an element processed with the 'in head' rules
     // (Chromium and WebKit ignore them)

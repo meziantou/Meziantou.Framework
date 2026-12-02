@@ -212,7 +212,7 @@ internal ref partial struct Av1TileCoder
         {
             for (var j = Math.Min(i, onscreenWidth - 1); j >= Math.Max(0, i - onscreenHeight + 1); j--)
             {
-                var hash = GetPaletteColorContext(colorMap, i - j, j, paletteSize, colorOrder);
+                var hash = GetPaletteColorContext(colorMap, i - j, j, colorOrder);
                 var ctx = Av1Tables.PaletteColorContext[hash];
                 var index = colorOrder[..paletteSize].IndexOf(colorMap[((i - j) * ColorMapStride) + j]);
                 Debug.Assert(index >= 0);

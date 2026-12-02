@@ -254,6 +254,26 @@ internal static class Av1Simd
         return Sse.Shuffle(first.AsSingle(), second.AsSingle(), 0b11_01_11_01).AsInt32();
     }
 
+    /// <summary>The lanes 0 and 1 of <paramref name="first"/> and <paramref name="second"/>, interleaved: first 0, second 0, first 1, second 1.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<int> ZipLow(Vector128<int> first, Vector128<int> second)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipLow(first, second);
+
+        return Sse2.UnpackLow(first, second);
+    }
+
+    /// <summary>The lanes 2 and 3 of <paramref name="first"/> and <paramref name="second"/>, interleaved: first 2, second 2, first 3, second 3.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<int> ZipHigh(Vector128<int> first, Vector128<int> second)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.ZipHigh(first, second);
+
+        return Sse2.UnpackHigh(first, second);
+    }
+
     /// <summary>A 4x4 transposition: the lane i of the output j is the lane j of the input i.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Transpose(Vector128<int> v0, Vector128<int> v1, Vector128<int> v2, Vector128<int> v3, out Vector128<int> r0, out Vector128<int> r1, out Vector128<int> r2, out Vector128<int> r3)

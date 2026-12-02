@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -1356,16 +1357,7 @@ internal sealed class Vp8Encoder : IDisposable
         ref var costs = ref unsafe(MemoryMarshal.GetArrayDataReference(BitCosts));
         var bands = Vp8Tables.Bands;
         var zigzag = Vp8Tables.Zigzag;
-        var last = -1;
-        for (var i = 15; i >= first; i--)
-        {
-            if (levels[zigzag[i]] != 0)
-            {
-                last = i;
-                break;
-            }
-        }
-
+        var last = GetLastLevel(levels, first);
         var bits = 0.0;
         var previousWasZero = false;
         for (var i = first; i < 16; i++)
@@ -1379,8 +1371,10 @@ internal sealed class Vp8Encoder : IDisposable
                 bits += Cost(ref costs, p, true);
             }
 
+            // The magnitude without a branch on the sign (a level is a short)
             var level = (int)levels[zigzag[i]];
-            var value = Math.Abs(level);
+            var sign = level >> 31;
+            var value = (level ^ sign) - sign;
             if (value == 0)
             {
                 bits += Cost(ref costs, unsafe(Unsafe.Add(ref p, 1)), false);
@@ -1414,6 +1408,37 @@ internal sealed class Vp8Encoder : IDisposable
         static double Cost(ref double costs, int probability, bool value) => unsafe(Unsafe.Add(ref costs, value ? 256 - probability : probability));
     }
 
+    /// <summary>
+    /// Returns the zigzag position of the last level of a block (raster-order levels) that is not zero, from position
+    /// <paramref name="first"/>, or -1 when they are all zero.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int GetLastLevel(ReadOnlySpan<short> levels, int first)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+            return GetLastLevelScalar(levels, first);
+
+        // A byte per level, 0xFF when it is not zero, in zigzag order: the bits of the positions from first
+        levels = levels[..16];
+        var nonZero = Vector128.Narrow(~Vector128.Equals(Vector128.Create(levels), Vector128<short>.Zero), ~Vector128.Equals(Vector128.Create(levels[8..]), Vector128<short>.Zero)).AsByte();
+        var zigzag = Vector128.Shuffle(nonZero, Vector128.Create((byte)0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15));
+        var mask = zigzag.ExtractMostSignificantBits() & (0xFFFFu << first);
+        return mask is 0 ? -1 : BitOperations.Log2(mask);
+    }
+
+    /// <summary>The scalar reference of <see cref="GetLastLevel"/>.</summary>
+    internal static int GetLastLevelScalar(ReadOnlySpan<short> levels, int first)
+    {
+        var zigzag = Vp8Tables.Zigzag;
+        for (var i = 15; i >= first; i--)
+        {
+            if (levels[zigzag[i]] != 0)
+                return i;
+        }
+
+        return -1;
+    }
+
     private static double[] CreateBitCosts()
     {
         // BitCosts[p] = -log2(p / 256), the cost of a boolean coded with probability p / 256 (p = 0 never occurs)
@@ -1439,16 +1464,7 @@ internal sealed class Vp8Encoder : IDisposable
         var probabilities = _probabilities.AsSpan(typeOffset, 8 * 3 * Vp8Tables.TokenNodes);
         var bands = Vp8Tables.Bands;
         var zigzag = Vp8Tables.Zigzag;
-        var last = -1;
-        for (var i = 15; i >= first; i--)
-        {
-            if (levels[zigzag[i]] != 0)
-            {
-                last = i;
-                break;
-            }
-        }
-
+        var last = GetLastLevel(levels, first);
         var previousWasZero = false;
         for (var i = first; i < 16; i++)
         {

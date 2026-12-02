@@ -1816,13 +1816,15 @@ internal ref partial struct Av1TileCoder
             var error = Av1Quantizer.GetQuantizationError(coefficients, levels, dcQuantizer, acQuantizer, denominator, _bitDepth);
 
             var scan = GetScan(txSz, txType);
+
+            // The end of block without a branch on the levels, which do not follow a pattern
             var eob = 0;
             for (var i = 0; i < count; i++)
             {
                 var level = levels[scan[i]];
                 ordered[i] = level;
-                if (level is not 0)
-                    eob = i + 1;
+                var isNonZero = (level | -level) >> 31;
+                eob = ((i + 1) & isNonZero) | (eob & ~isNonZero);
             }
 
             _rate = 0;

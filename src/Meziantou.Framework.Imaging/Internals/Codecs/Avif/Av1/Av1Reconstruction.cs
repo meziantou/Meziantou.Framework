@@ -75,26 +75,32 @@ internal static class Av1Reconstruction
 
         dequant.Clear();
         var log2Tw = Math.Min(5, (int)log2W);
-        var lastRow = 0;
-        var lastColumn = 0;
+        var positions = DequantizeScan(quant, scan, eob, dequant, dcQuantizer, acQuantizer, useMatrix ? quantizerMatrix : default, dqDenom, min, max);
+
+        // The OR of the positions bounds their rows and their columns, as the decoder does: the transform is the same for
+        // any bound of the coefficients that are not zero
+        Av1InverseTransform.Transform(dequant, residual, txSz, txType, lossless, bitDepth, (positions >> log2Tw) + 1, (positions & (tw - 1)) + 1);
+        AddResidualBlock(plane, stride, x, y, residual, w, h, txType, maxSample);
+    }
+
+    // Dequantizes the coefficients of the eob first positions of the scan order into dequant (a zero dequantizes to zero),
+    // without a branch on their values: a method of its own, whose few live values stay in registers. Returns the OR of
+    // the positions
+    private static int DequantizeScan(ReadOnlySpan<int> quant, Av1Scan scan, int eob, Span<int> dequant, int dcQuantizer, int acQuantizer, ReadOnlySpan<byte> quantizerMatrix, int dqDenom, int min, int max)
+    {
+        var positions = 0;
         for (var c = 0; c < eob; c++)
         {
             var i = scan[c];
-            var coefficient = quant[i];
-            if (coefficient is 0)
-                continue;
-
             long q = i is 0 ? dcQuantizer : acQuantizer;
-            if (useMatrix)
+            if (!quantizerMatrix.IsEmpty)
                 q = ((q * quantizerMatrix[i]) + 16) >> 5;
 
-            dequant[i] = Dequantize(coefficient, q, dqDenom, min, max);
-            lastRow = Math.Max(lastRow, i >> log2Tw);
-            lastColumn = Math.Max(lastColumn, i & (tw - 1));
+            dequant[i] = Dequantize(quant[i], q, dqDenom, min, max);
+            positions |= i;
         }
 
-        Av1InverseTransform.Transform(dequant, residual, txSz, txType, lossless, bitDepth, lastRow + 1, lastColumn + 1);
-        AddResidualBlock(plane, stride, x, y, residual, w, h, txType, maxSample);
+        return positions;
     }
 
     /// <summary>
@@ -198,10 +204,12 @@ internal static class Av1Reconstruction
     private static int Dequantize(int coefficient, long q, int dqDenom, int min, int max)
     {
         var dq = coefficient * q;
-        // dqDenom is 1, 2 or 4, and the masked value is not negative
-        var dq2 = (Math.Abs(dq) & 0xFFFFFF) >> BitOperations.Log2((uint)dqDenom);
-        if (dq < 0)
-            dq2 = -dq2;
+
+        // dqDenom is 1, 2 or 4, and the masked value is not negative. The magnitude and the sign without branches (the product
+        // of an int and a quantizer is far from long.MinValue)
+        var sign = dq >> 63;
+        var dq2 = (((dq ^ sign) - sign) & 0xFFFFFF) >> BitOperations.Log2((uint)dqDenom);
+        dq2 = (dq2 ^ sign) - sign;
 
         return (int)Math.Clamp(dq2, min, max);
     }

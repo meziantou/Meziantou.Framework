@@ -7845,6 +7845,25 @@ public sealed class VectorizedKernelTests
     }
 
     [Fact]
+    public void WebPLastLevelMatchesTheScalarReference()
+    {
+        // Every set of non-zero positions, with levels of both signs and of the extremes
+        var levels = new short[16];
+        for (var pattern = 0; pattern < 1 << 16; pattern++)
+        {
+            for (var i = 0; i < levels.Length; i++)
+            {
+                levels[i] = (pattern & (1 << i)) is 0 ? (short)0 : (i % 3) switch { 0 => (short)1, 1 => short.MinValue, _ => short.MaxValue };
+            }
+
+            foreach (var first in new[] { 0, 1 })
+            {
+                Assert.Equal(Vp8Encoder.GetLastLevelScalar(levels, first), Vp8Encoder.GetLastLevel(levels, first));
+            }
+        }
+    }
+
+    [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void WebPEncoderBlockKernelsMatchTheScalarReference()
     {
@@ -9097,6 +9116,48 @@ public sealed class VectorizedKernelTests
     [InlineData(8)]
     [InlineData(10)]
     [InlineData(12)]
+    public void Av1QuantizationIsExactAroundEveryMultipleOfTheQuantizer(int bitDepth)
+    {
+        // The lanes divide by a reciprocal and correct the quotient: every quantizer, with numerators ( |c| * denominator +
+        // offset ) on each side of multiples of the quantizer up to 2^24, where the lanes stop
+        var coefficients = new int[64];
+        var expected = new int[coefficients.Length];
+        var actual = new int[coefficients.Length];
+        for (var qIndex = 0; qIndex < 256; qIndex++)
+        {
+            var quantizer = Av1Reconstruction.GetAcQuantizer(qIndex, bitDepth);
+            foreach (var denominator in new[] { 1, 2, 4 })
+            {
+                foreach (var rounding in new[] { 0, 64, 128, 256 })
+                {
+                    long offset = quantizer * rounding / Av1Quantizer.RoundingScale;
+                    var maxLevel = Math.Min(0xFFFFFF, (((1L << (7 + bitDepth)) - 1) * denominator) + denominator - 1) / quantizer;
+                    var multiple = 1L;
+                    while (multiple * quantizer < 1 << 24)
+                    {
+                        for (var i = 0; i < coefficients.Length; i++)
+                        {
+                            // The coefficient whose numerator is closest to the multiple, plus or minus up to 2, of either sign
+                            var magnitude = Math.Max(0, (((multiple * quantizer) - offset) / denominator) + (i % 5) - 2);
+                            coefficients[i] = (int)(i % 2 is 0 ? magnitude : -magnitude);
+                            var product = magnitude * denominator;
+                            var level = product < quantizer - offset ? 0 : Math.Min((product + offset) / quantizer, maxLevel);
+                            expected[i] = coefficients[i] < 0 ? -(int)level : (int)level;
+                        }
+
+                        Av1Quantizer.Quantize(coefficients, actual, quantizer, quantizer, denominator, bitDepth, rounding);
+                        Assert.Equal(expected, actual);
+                        multiple = (multiple * 5 / 4) + 1;
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void Av1QuantizationErrorMatchesTheScalarReference(int bitDepth)
     {
@@ -9981,6 +10042,10 @@ public sealed class VectorizedKernelTests
                             // with an 8-bit alpha plane
                             Assert.True(converter.HasVectorPath, $"{layout} {bitDepth}-bit, matrix {matrix}, full range {fullRange}, {alphaBitDepth}-bit alpha");
                         }
+
+                        // The planes of the identity matrix are converted as monochrome images: 8-bit samples to 8-bit pixels
+                        if (matrix is Av1Constants.McIdentity && bitDepth is 8 && layout is PixelFormat.Rgb24 or PixelFormat.Rgba32 && alphaBitDepth is 0 or 8)
+                            Assert.True(converter.HasVectorPath, $"{layout}, identity matrix, full range {fullRange}, {alphaBitDepth}-bit alpha");
 
                         foreach (var width in new[] { 1, 7, 8, 9, 10, 11, 15, 16, 17, 18, 19, 31, 33, 64, 101 })
                         {

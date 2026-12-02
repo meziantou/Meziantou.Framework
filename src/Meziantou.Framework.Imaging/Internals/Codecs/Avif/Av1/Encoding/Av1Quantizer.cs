@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -45,41 +47,123 @@ internal static class Av1Quantizer
         // |c| < ceil( threshold / denominator ), and the magnitude of int.MinValue as an unsigned value is above every
         // threshold); the coefficients of the other groups are quantized one at a time. The coefficients can be the levels
         var threshold = quantizer - offset;
+        var reciprocal = GetReciprocal(quantizer);
         var i = 0;
         if (Vector128.IsHardwareAccelerated)
         {
             var zeros = Vector128.Create(threshold > 0 ? (uint)((threshold + denominator - 1) / denominator) : 0u);
+
+            // The other groups are quantized in the lanes when every numerator ( |c| * denominator + offset ) is below 2^24
+            // (the quotient of QuantizeLanes is exact), one coefficient at a time otherwise
+            var lanes = new QuantizerLanes(quantizer, denominator, offset, threshold, maxLevel);
             for (; i <= coefficients.Length - Vector128<int>.Count; i += Vector128<int>.Count)
             {
-                if (Vector128.LessThanAll(Vector128.Abs(Vector128.Create(coefficients[i..])).AsUInt32(), zeros))
+                var coefficient = Vector128.Create(coefficients[i..]);
+                var magnitude = Vector128.Abs(coefficient).AsUInt32();
+                if (Vector128.LessThanAll(magnitude, zeros))
                 {
                     Vector128<int>.Zero.CopyTo(levels[i..]);
                     continue;
                 }
 
+                if (Vector128.LessThanAll(magnitude, lanes.Limit))
+                {
+                    QuantizeLanes(coefficient, magnitude.AsInt32(), lanes).CopyTo(levels[i..]);
+                    continue;
+                }
+
                 for (var k = i; k < i + Vector128<int>.Count; k++)
                 {
-                    levels[k] = Quantize(coefficients[k], quantizer, denominator, offset, threshold, maxLevel);
+                    levels[k] = Quantize(coefficients[k], quantizer, reciprocal, denominator, offset, threshold, maxLevel);
                 }
             }
         }
 
         for (; i < coefficients.Length; i++)
         {
-            levels[i] = Quantize(coefficients[i], quantizer, denominator, offset, threshold, maxLevel);
+            levels[i] = Quantize(coefficients[i], quantizer, reciprocal, denominator, offset, threshold, maxLevel);
         }
     }
 
+    // Quantize on 4 coefficients whose magnitudes are below QuantizerLanes.Limit: the numerators are below 2^24, exact in single
+    // precision. Their product by the single-precision reciprocal of the quantizer is the quotient with a relative error of
+    // at most 2^-23, below 2 / quantizer in absolute value (0 for a quantizer of 1 or 2, whose reciprocal is exact): its
+    // truncation is the quotient, or one more or one less, which the remainder corrects
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int Quantize(int coefficient, long quantizer, int denominator, long offset, long threshold, long maxLevel)
+    private static Vector128<int> QuantizeLanes(Vector128<int> coefficient, Vector128<int> magnitude, in QuantizerLanes lanes)
     {
-        var magnitude = (long)Math.Abs(coefficient) * denominator;
+        var product = magnitude * lanes.Denominator;
+        var numerator = product + lanes.Offset;
+        var quotient = Vector128.ConvertToInt32(Vector128.ConvertToSingle(numerator) * lanes.Reciprocal);
+        var remainder = numerator - (quotient * lanes.Quantizer);
+        quotient += Vector128.LessThan(remainder, Vector128<int>.Zero);
+        remainder = numerator - (quotient * lanes.Quantizer);
+        quotient -= Vector128.GreaterThanOrEqual(remainder, lanes.Quantizer);
+        var level = Vector128.Min(quotient, lanes.MaxLevel) & ~Vector128.LessThan(product, lanes.Threshold);
+        var sign = coefficient >> 31;
+        return (level ^ sign) - sign;
+    }
+
+    // The values of QuantizeLanes in the lanes of vectors
+    [StructLayout(LayoutKind.Auto)]
+    private readonly struct QuantizerLanes
+    {
+        public QuantizerLanes(long quantizer, int denominator, long offset, long threshold, long maxLevel)
+        {
+            Quantizer = Vector128.Create((int)quantizer);
+            Reciprocal = Vector128.Create(1f / quantizer);
+            Denominator = Vector128.Create(denominator);
+            Offset = Vector128.Create((int)offset);
+            Threshold = Vector128.Create((int)Math.Clamp(threshold, int.MinValue, int.MaxValue));
+            MaxLevel = Vector128.Create((int)maxLevel);
+
+            // The magnitudes whose numerator is below 2^24
+            Limit = Vector128.Create((uint)Math.Max(0, ((1L << 24) - offset) / denominator));
+        }
+
+        public Vector128<int> Quantizer { get; }
+
+        public Vector128<float> Reciprocal { get; }
+
+        public Vector128<int> Denominator { get; }
+
+        public Vector128<int> Offset { get; }
+
+        public Vector128<int> Threshold { get; }
+
+        public Vector128<int> MaxLevel { get; }
+
+        public Vector128<uint> Limit { get; }
+    }
+
+    // The reciprocal of a quantizer above 1 for GetQuotient: floor( 2^64 / quantizer ) + 1, 0 for a quantizer of 1
+    private static ulong GetReciprocal(long quantizer) => quantizer > 1 ? (ulong.MaxValue / (ulong)quantizer) + 1 : 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Quantize(int coefficient, long quantizer, ulong reciprocal, int denominator, long offset, long threshold, long maxLevel)
+    {
+        if (coefficient is int.MinValue)
+            ThrowOverflow();
+
+        // The magnitude and the sign without branches: the signs of the coefficients do not follow a pattern
+        var sign = coefficient >> 31;
+        var magnitude = (long)((coefficient ^ sign) - sign) * denominator;
         if (magnitude < threshold)
             return 0;
 
-        var level = Math.Min((magnitude + offset) / quantizer, maxLevel);
-        return coefficient < 0 ? -(int)level : (int)level;
+        var level = (int)Math.Min(GetQuotient((ulong)(magnitude + offset), quantizer, reciprocal), maxLevel);
+        return (level ^ sign) - sign;
     }
+
+    // The quotient of a non-negative value by the quantizer: the high half of its product by the reciprocal, which is the
+    // quotient for every value below 2^32 and every divisor above 1 (Lemire, Kaser and Kurz, "Faster Remainder by Direct
+    // Computation", 2019), a division otherwise
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static long GetQuotient(ulong value, long quantizer, ulong reciprocal)
+        => (long)(value <= uint.MaxValue && reciprocal is not 0 ? Math.BigMul(value, reciprocal, out _) : value / (ulong)quantizer);
+
+    [DoesNotReturn]
+    private static void ThrowOverflow() => throw new OverflowException("Negating the minimum value of a twos complement number is invalid.");
 
     /// <summary>Returns the value that the reconstruction process dequantizes a level to.</summary>
     public static int Dequantize(int level, int quantizer, int denominator, int bitDepth)

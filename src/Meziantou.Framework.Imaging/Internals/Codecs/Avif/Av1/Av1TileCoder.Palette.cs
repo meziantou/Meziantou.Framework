@@ -227,7 +227,7 @@ internal ref partial struct Av1TileCoder
         {
             for (var j = Math.Min(i, onscreenWidth - 1); j >= Math.Max(0, i - onscreenHeight + 1); j--)
             {
-                var hash = GetPaletteColorContext(colorMap, i - j, j, paletteSize, colorOrder);
+                var hash = GetPaletteColorContext(colorMap, i - j, j, colorOrder);
                 var ctx = Av1Tables.PaletteColorContext[hash];
                 var index = ReadSymbol(cdfOffset + (ctx * cdfSize), cdfSize);
                 colorMap[((i - j) * ColorMapStride) + j] = colorOrder[index];
@@ -298,56 +298,90 @@ internal ref partial struct Av1TileCoder
         _ => Av1CdfLayout.PaletteSize8UvColor,
     };
 
-    // Section 5.11.50 "Palette color context function": returns ColorContextHash and fills ColorOrder
-    private static int GetPaletteColorContext(ReadOnlySpan<byte> colorMap, int r, int c, int n, Span<byte> colorOrder)
+    // Section 5.11.50 "Palette color context function": returns ColorContextHash and fills ColorOrder. The scores are those of
+    // the left (2), above (2) and above left (1) neighbors, so at most 3 colors have one: the sort of the specification moves
+    // them to the front by decreasing score, the lower color first for equal scores, and leaves the other colors in their order.
+    // The cases of the neighbors give the order and the hash ( score0 + 2 * score1 + 2 * score2 ) directly
+    internal static int GetPaletteColorContext(ReadOnlySpan<byte> colorMap, int r, int c, Span<byte> colorOrder)
     {
-        Span<int> scores = stackalloc int[Av1Constants.PaletteColors];
+        int first;
+        var second = -1;
+        var third = -1;
+        int hash;
+        if (r > 0 && c > 0)
+        {
+            int left = colorMap[(r * ColorMapStride) + c - 1];
+            int above = colorMap[((r - 1) * ColorMapStride) + c];
+            int aboveLeft = colorMap[((r - 1) * ColorMapStride) + c - 1];
+            if (left == above)
+            {
+                first = left;
+                if (aboveLeft == left)
+                {
+                    // 5
+                    hash = 5;
+                }
+                else
+                {
+                    // 4, 1
+                    second = aboveLeft;
+                    hash = 4 + (2 * 1);
+                }
+            }
+            else if (aboveLeft == above)
+            {
+                // 3, 2
+                first = above;
+                second = left;
+                hash = 3 + (2 * 2);
+            }
+            else if (aboveLeft == left)
+            {
+                // 3, 2
+                first = left;
+                second = above;
+                hash = 3 + (2 * 2);
+            }
+            else
+            {
+                // 2, 2, 1
+                first = Math.Min(left, above);
+                second = Math.Max(left, above);
+                third = aboveLeft;
+                hash = 2 + (2 * 2) + (2 * 1);
+            }
+        }
+        else if (c > 0)
+        {
+            first = colorMap[(r * ColorMapStride) + c - 1];
+            hash = 2;
+        }
+        else if (r > 0)
+        {
+            first = colorMap[((r - 1) * ColorMapStride) + c];
+            hash = 2;
+        }
+        else
+        {
+            first = -1;
+            hash = 0;
+        }
+
+        // The colors with a score, then the others in increasing order
+        var count = 0;
+        if (first >= 0)
+            colorOrder[count++] = (byte)first;
+
+        if (second >= 0)
+            colorOrder[count++] = (byte)second;
+
+        if (third >= 0)
+            colorOrder[count++] = (byte)third;
+
         for (var i = 0; i < Av1Constants.PaletteColors; i++)
         {
-            colorOrder[i] = (byte)i;
-        }
-
-        if (c > 0)
-            scores[colorMap[(r * ColorMapStride) + c - 1]] += 2;
-
-        if (r > 0 && c > 0)
-            scores[colorMap[((r - 1) * ColorMapStride) + c - 1]] += 1;
-
-        if (r > 0)
-            scores[colorMap[((r - 1) * ColorMapStride) + c]] += 2;
-
-        for (var i = 0; i < Av1Constants.PaletteNumNeighbors; i++)
-        {
-            var maxScore = scores[i];
-            var maxIdx = i;
-            for (var j = i + 1; j < n; j++)
-            {
-                if (scores[j] > maxScore)
-                {
-                    maxScore = scores[j];
-                    maxIdx = j;
-                }
-            }
-
-            if (maxIdx != i)
-            {
-                maxScore = scores[maxIdx];
-                var maxColorOrder = colorOrder[maxIdx];
-                for (var k = maxIdx; k > i; k--)
-                {
-                    scores[k] = scores[k - 1];
-                    colorOrder[k] = colorOrder[k - 1];
-                }
-
-                scores[i] = maxScore;
-                colorOrder[i] = maxColorOrder;
-            }
-        }
-
-        var hash = 0;
-        for (var i = 0; i < Av1Constants.PaletteNumNeighbors; i++)
-        {
-            hash += scores[i] * Av1Tables.PaletteColorHashMultipliers[i];
+            if (i != first && i != second && i != third)
+                colorOrder[count++] = (byte)i;
         }
 
         return hash;

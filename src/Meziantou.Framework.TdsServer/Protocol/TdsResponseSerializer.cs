@@ -57,13 +57,17 @@ internal static class TdsResponseSerializer
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
 
-        WriteLoginAckToken(writer, programName, serverVersion);
+        // The tokens follow the order of SQL Server: the database and the collation, LOGINACK, and the packet size.
+        // Some clients and proxies depend on it, such as TDSProxy, which skips more bytes after LOGINACK than the
+        // token has, as many as the characters of the program name. With SQL Server, it skips the packet size and
+        // lands on DONE.
         if (!string.IsNullOrEmpty(authenticationResult.Database))
         {
             WriteEnvironmentChangeToken(writer, environmentType: 1, authenticationResult.Database, oldValue: string.Empty);
         }
 
         WriteCollationEnvironmentChangeToken(writer, DefaultCollation);
+        WriteLoginAckToken(writer, programName, serverVersion);
         WriteEnvironmentChangeToken(writer, EnvChangePacketSize, packetSize.ToString(CultureInfo.InvariantCulture), oldValue: DefaultPacketSize);
         WriteDoneToken(writer, status: DoneFinal, rowCount: 0);
         writer.Flush();
@@ -435,7 +439,9 @@ internal static class TdsResponseSerializer
         using var bodyWriter = new BinaryWriter(bodyStream, Encoding.Unicode, leaveOpen: true);
         bodyWriter.Write((byte)0x01); // SQL_DFLT
         WriteUInt32BigEndian(bodyWriter, 0x74000004u);
-        WriteBVarChar(bodyWriter, programName);
+
+        // SQL Server follows the program name with two NUL characters (MS-TDS 4.4), which are dropped when they do not fit
+        WriteBVarChar(bodyWriter, programName + "\0\0");
 
         // ProgVersion (MS-TDS 2.2.7.14): MajorVer, MinorVer, BuildNumHi, BuildNumLow
         bodyWriter.Write(checked((byte)serverVersion.Major));

@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.InlineSnapshotTesting;
@@ -32,6 +33,9 @@ public abstract class SnapshotComparer
 
     private sealed class DefaultSnapshotComparer : SnapshotComparer
     {
+        // The tabs, and the line breaks other than \n, as StringUtils.EnumerateLines splits the lines
+        private static readonly SearchValues<char> NonNormalizedCharacters = SearchValues.Create("\t\r\f\u0085\u2028\u2029");
+
         public override string? NormalizeValue(string? value)
         {
             if (value is null)
@@ -85,19 +89,23 @@ public abstract class SnapshotComparer
         /// </summary>
         private static bool IsAlreadyNormalized(string value)
         {
-            foreach (var (line, eol) in StringUtils.EnumerateLines(value))
-            {
-                if (line.Contains('\t'))
-                    return false;
+            var remaining = value.AsSpan();
+            if (remaining.ContainsAny(NonNormalizedCharacters))
+                return false;
 
+            // Without any other line break, the lines are separated by \n only
+            while (true)
+            {
+                var endOfLine = remaining.IndexOf('\n');
+                var line = endOfLine < 0 ? remaining : remaining[..endOfLine];
                 if (!line.IsEmpty && line.IsWhiteSpace())
                     return false;
 
-                if (!eol.IsEmpty && !eol.SequenceEqual("\n"))
-                    return false;
-            }
+                if (endOfLine < 0)
+                    return true;
 
-            return true;
+                remaining = remaining[(endOfLine + 1)..];
+            }
         }
     }
 }

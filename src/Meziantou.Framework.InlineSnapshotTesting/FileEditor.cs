@@ -131,7 +131,8 @@ internal static class FileEditor
 
             // Reformatting a snapshot that is already written the preferred way changes nothing. Rewriting the file would
             // still trigger a rebuild and the file watchers, and a merge tool strategy would open a diff with no difference.
-            if (oldNode.ToFullString() == newNode.ToFullString())
+            var newNodeText = newNode.ToFullString();
+            if (oldNode.ToFullString() == newNodeText)
                 return;
 
             var newRoot = root.ReplaceNode(oldNode, newNode);
@@ -152,12 +153,18 @@ internal static class FileEditor
                 tempFileInfo.TrySetReadOnly(false);
             }
 
+            // The tree holds the text it was parsed from, so the new text is the old one with the node replaced. Building it
+            // from the new tree would visit every token of the file.
+            var newSourceText = sourceText.WithChanges(new TextChange(oldNode.FullSpan, newNodeText));
             using (var outputStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             using (var textWriter = new StreamWriter(outputStream, encoding))
             {
-                newRoot.WriteTo(textWriter);
+                newSourceText.Write(textWriter, cancellationToken);
             }
 
+            // The attributes were read before the file was written, when it may not have existed. Adding the read-only flag
+            // to those would also set Hidden, System and the other flags, and Windows then refuses to overwrite the file.
+            tempFileInfo.Refresh();
             tempFileInfo.TrySetReadOnly(true);
 
             settings.SnapshotUpdateStrategy.UpdateFile(settings, context.FilePath, tempPath);
@@ -176,9 +183,12 @@ internal static class FileEditor
 
             // Track the changes
             // note: Diff tools allow partial merge or custom edits => we need to reload the document to find the new expression
+            // The file usually holds what was written: the overwrite strategies copy it, and a merge tool may keep the whole
+            // change. Parsing it again would then build the tree that was written, which costs as much as the first parse.
             var mergedSourceText = GetSourceText(settings, filePath);
-            var mergedTree = CSharpSyntaxTree.ParseText(mergedSourceText, options, filePath, cancellationToken);
-            var mergedRoot = mergedTree.GetRoot(cancellationToken);
+            var mergedRoot = mergedSourceText.ContentEquals(newSourceText)
+                ? newRoot
+                : CSharpSyntaxTree.ParseText(mergedSourceText, options, filePath, cancellationToken).GetRoot(cancellationToken);
 
             // Only the argument list is edited, so the updated call still has its argument list where it was. Looking for
             // the largest call around that position instead would find the enclosing call when the snapshot is validated
@@ -196,7 +206,9 @@ internal static class FileEditor
                 return;
             }
 
-            AddFileEdit(context, invocationExpression, mergedInvocation);
+            // The positions in the merged tree are the positions in the merged text. Asking the tree built by ReplaceNode for
+            // them would build its text again, visiting every token of the file.
+            AddFileEdit(context, sourceText.Lines.GetLinePositionSpan(invocationExpression.Span), mergedSourceText.Lines.GetLinePositionSpan(mergedInvocation.Span));
         }
     }
 
@@ -293,13 +305,15 @@ internal static class FileEditor
 
     private static void AddFileEdit(CallerContext context, SyntaxNode oldNode, SyntaxNode newNode)
     {
-        var oldSpan = oldNode.GetLocation().GetLineSpan();
-        var newSpan = newNode.GetLocation().GetLineSpan();
+        AddFileEdit(context, oldNode.GetLocation().GetLineSpan().Span, newNode.GetLocation().GetLineSpan().Span);
+    }
 
+    private static void AddFileEdit(CallerContext context, LinePositionSpan oldSpan, LinePositionSpan newSpan)
+    {
         var fileEdit = new FileEdit(
             context.LineNumber,
-            oldSpan.EndLinePosition.Line - oldSpan.StartLinePosition.Line,
-            newSpan.EndLinePosition.Line - newSpan.StartLinePosition.Line);
+            oldSpan.End.Line - oldSpan.Start.Line,
+            newSpan.End.Line - newSpan.Start.Line);
         var fileEdits = Changes.GetOrAdd(context.FilePath, _ => []);
 
         fileEdits.Add(fileEdit);
@@ -308,11 +322,9 @@ internal static class FileEditor
     /// <summary>Finds the call to update, and reports whether its snapshot already holds <paramref name="newValue"/>.</summary>
     private static (InvocationExpressionSyntax Invocation, ExpressionSyntax? Argument, bool IsUpToDate) FindInvocationToUpdate(CallerContext context, SourceText sourceText, SyntaxNode root, string? existingValue, string? newValue)
     {
-        var invocations = root.DescendantNodes().OfType<InvocationExpressionSyntax>().Where(invocation => IsInvocationOf(invocation, context.MethodName)).ToArray();
-
         // The line comes from the build, while the file may have been edited since. The line may now hold a call of
         // another member with the same snapshot, so only the calls of the member that made the call are candidates.
-        var callerMembers = FindCallerMembers(context, root);
+        var (invocations, callerMembers) = FindInvocationsAndCallerMembers(context, root);
 
         // [CallerLineNumber] reports the line of the method name, which is not the first line of a multi-line call
         var lineIndex = GetActualLine(context.FilePath, context.LineNumber) - 1;
@@ -364,16 +376,31 @@ internal static class FileEditor
     }
 
     /// <summary>
-    /// Returns the declarations of the members that may have made the call, or <see langword="null"/> when the caller
-    /// member is unknown, such as a constructor or top-level statements. Several members match when the name, the type
-    /// and the number of parameters do not tell them apart, such as overloads with as many parameters.
+    /// Returns the calls of the method, and the declarations of the members that may have made the call, or
+    /// <see langword="null"/> when the caller member is unknown, such as a constructor or top-level statements. Several
+    /// members match when the name, the type and the number of parameters do not tell them apart, such as overloads with
+    /// as many parameters. Both are found in a single walk of the tree.
     /// </summary>
-    private static HashSet<SyntaxNode>? FindCallerMembers(CallerContext context, SyntaxNode root)
+    private static (List<InvocationExpressionSyntax> Invocations, HashSet<SyntaxNode>? CallerMembers) FindInvocationsAndCallerMembers(CallerContext context, SyntaxNode root)
     {
-        if (context.CallerMemberName is null)
-            return null;
+        var invocations = new List<InvocationExpressionSyntax>();
+        var callerMembers = context.CallerMemberName is null ? null : new HashSet<SyntaxNode>();
+        foreach (var node in root.DescendantNodes())
+        {
+            if (node is InvocationExpressionSyntax invocation)
+            {
+                if (IsInvocationOf(invocation, context.MethodName))
+                {
+                    invocations.Add(invocation);
+                }
+            }
+            else if (callerMembers is not null && IsCallerMember(context, node))
+            {
+                callerMembers.Add(node);
+            }
+        }
 
-        return root.DescendantNodes().Where(node => IsCallerMember(context, node)).ToHashSet();
+        return (invocations, callerMembers);
     }
 
     /// <summary>
@@ -390,7 +417,7 @@ internal static class FileEditor
     /// The recorded line only identifies the call when no other member that may have made the call holds a matching
     /// snapshot. Otherwise, a stale line would update a call of the wrong member, so the update is refused.
     /// </summary>
-    private static void EnsureCallerMemberIsUnambiguous(CallerContext context, HashSet<SyntaxNode>? callerMembers, InvocationExpressionSyntax[] invocations, InvocationExpressionSyntax match, string? value)
+    private static void EnsureCallerMemberIsUnambiguous(CallerContext context, HashSet<SyntaxNode>? callerMembers, List<InvocationExpressionSyntax> invocations, InvocationExpressionSyntax match, string? value)
     {
         if (callerMembers is not { Count: > 1 })
             return;

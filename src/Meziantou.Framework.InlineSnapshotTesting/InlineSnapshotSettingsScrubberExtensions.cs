@@ -25,7 +25,11 @@ public static class InlineSnapshotSettingsScrubberExtensions
     }
 
     /// <summary>Adds a scrubber that removes lines matching the specified regular expression.</summary>
-    public static void ScrubLinesMatching(this InlineSnapshotSettings settings, Regex regex) => settings.Scrubbers.Add(new LineFilterScrubber(regex.IsMatch));
+    public static void ScrubLinesMatching(this InlineSnapshotSettings settings, Regex regex)
+    {
+        // A type deriving from Regex may come from Regex.CompileToAssembly, whose runner cannot match a span
+        settings.Scrubbers.Add(regex.GetType() == typeof(Regex) ? new RegexLineScrubber(regex) : new LineFilterScrubber(regex.IsMatch));
+    }
 
     /// <summary>Adds a scrubber that removes lines matching the specified regular expression pattern.</summary>
     public static void ScrubLinesMatching(this InlineSnapshotSettings settings, [StringSyntax(StringSyntaxAttribute.Regex)] string pattern)
@@ -61,6 +65,9 @@ public static class InlineSnapshotSettingsScrubberExtensions
         if (string.IsNullOrEmpty(value))
             return;
 
-        settings.Scrubbers.Add(new LineReplaceScrubber(line => ScrubberUtilities.ReplaceWholeWord(line, value, replacement)));
+        // An occurrence spanning two lines is never replaced, as the lines are scrubbed one by one
+        settings.Scrubbers.Add(value.AsSpan().ContainsAny('\r', '\n')
+            ? new LineReplaceScrubber(line => ScrubberUtilities.ReplaceWholeWord(line, value, replacement))
+            : new WholeWordScrubber(value, replacement));
     }
 }

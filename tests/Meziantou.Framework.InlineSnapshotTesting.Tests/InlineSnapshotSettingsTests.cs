@@ -79,6 +79,47 @@ public sealed class InlineSnapshotSettingsTests
         Assert.Equal(expected, Assert.Single(settings.Scrubbers).Scrub(text));
     }
 
+    [Theory]
+    [InlineData("ru")]
+    [InlineData("r.u")]
+    [InlineData("u\nr")]
+    public void WholeWordScrubber_MatchesLineByLineReplacementForAllShortTexts(string value)
+    {
+        var settings = new InlineSnapshotSettings();
+        InlineSnapshotSettingsScrubberExtensions.AddWholeWordScrubber(settings, value, "X");
+        var scrubber = Assert.Single(settings.Scrubbers);
+        var reference = new LineReplaceScrubber(line => ScrubberUtilities.ReplaceWholeWord(line, value, "X"));
+
+        // Letters of the value in both cases, the characters that continue a word only before a letter, and line breaks
+        const string Alphabet = "rRu.-\n\r ";
+        var buffer = new char[6];
+        for (var length = 0; length <= buffer.Length; length++)
+        {
+            var count = (int)Math.Pow(Alphabet.Length, length);
+            for (var i = 0; i < count; i++)
+            {
+                var n = i;
+                for (var j = 0; j < length; j++)
+                {
+                    buffer[j] = Alphabet[n % Alphabet.Length];
+                    n /= Alphabet.Length;
+                }
+
+                var text = new string(buffer, 0, length);
+                Assert.Equal(reference.Scrub(text), scrubber.Scrub(text));
+            }
+        }
+    }
+
+    [Fact]
+    public void ScrubLinesMatching_MatchesEachLine()
+    {
+        var settings = new InlineSnapshotSettings();
+        settings.ScrubLinesMatching("^b|c$");
+
+        Assert.Equal("a\r\nd", Assert.Single(settings.Scrubbers).Scrub("a\r\nb1\n2c\r\nd\nc"));
+    }
+
     [Fact]
     public void AssertSnapshot_ShouldContainResolutionGuidance()
     {

@@ -40,6 +40,41 @@ public sealed class FileEditorTests
     }
 
     [Fact]
+    public void UpdateFile_MergeToolChangesTheFile_TracksTheLineShift()
+    {
+        // The second and third calls hold the same snapshot, so the second one is only found from its line, which the
+        // first update moved down. The merge tool also changes the file, so it is parsed again to find the updated call.
+        // The temporary file is kept between the updates, so the second update also overwrites it.
+        using var directory = TemporaryDirectory.Create();
+        var path = directory.CreateTextFile("Sample.cs", "InlineSnapshot.Validate(1, \"\");\nInlineSnapshot.Validate(2, \"\");\nInlineSnapshot.Validate(3, \"\");\n");
+        var settings = new InlineSnapshotSettings
+        {
+            SnapshotUpdateStrategy = new AppendingMergeStrategy(),
+            AllowedStringFormats = CSharpStringFormats.Raw,
+            Indentation = "    ",
+            EndOfLine = "\n",
+        };
+
+        FileEditor.UpdateFile(CreateContext(path), settings, existingValue: "", newValue: "a\nb");
+        FileEditor.UpdateFile(CreateContext(path) with { LineNumber = 2 }, settings, existingValue: "", newValue: "c\nd");
+
+        Assert.Equal(""""
+            InlineSnapshot.Validate(1, """
+                a
+                b
+                """);
+            InlineSnapshot.Validate(2, """
+                c
+                d
+                """);
+            InlineSnapshot.Validate(3, "");
+            // merged
+            // merged
+
+            """".ReplaceLineEndings("\n"), File.ReadAllText(path));
+    }
+
+    [Fact]
     public void UpdateFile_SnapshotAlreadyHoldsTheNewValue_DoesNotUpdateTheFile()
     {
         // Another test process, or a previous execution of the same call, already updated the snapshot. This used to throw.
@@ -295,6 +330,21 @@ public sealed class FileEditorTests
 
         void IDisposable.Dispose()
         {
+        }
+    }
+
+    /// <summary>Writes the new file, and adds a line to its end, like a merge tool where the user also edits the file.</summary>
+    private sealed class AppendingMergeStrategy : SnapshotUpdateStrategy
+    {
+        public override bool ReuseTemporaryFile => false;
+
+        public override bool CanUpdateSnapshot(InlineSnapshotSettings settings, string path, string? expectedSnapshot, string? actualSnapshot) => true;
+
+        public override bool MustReportError(InlineSnapshotSettings settings, string path) => false;
+
+        public override void UpdateFile(InlineSnapshotSettings settings, string targetFile, string tempFile)
+        {
+            File.WriteAllText(targetFile, File.ReadAllText(tempFile) + "// merged\n");
         }
     }
 

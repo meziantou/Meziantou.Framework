@@ -120,11 +120,21 @@ public static class InlineSnapshot
             }
         }
 
-        var normalizedActual = settings.SnapshotComparer.NormalizeValue(actual);
-        var normalizedExpected = settings.SnapshotComparer.NormalizeValue(expected);
         CallerContext GetCallerContext() => CallerContext.Get(settings, filePath, lineNumber);
 
-        if (!settings.SnapshotComparer.AreEqual(normalizedActual, normalizedExpected))
+        // The default comparer normalizes both values the same way, so identical values are equal. Normalizing them
+        // scans both values, which costs as much as serializing a large snapshot, for the most common case.
+        string? normalizedActual = null;
+        string? normalizedExpected = null;
+        var areEqual = settings.SnapshotComparer == SnapshotComparer.Default && string.Equals(actual, expected, StringComparison.Ordinal);
+        if (!areEqual)
+        {
+            normalizedActual = settings.SnapshotComparer.NormalizeValue(actual);
+            normalizedExpected = settings.SnapshotComparer.NormalizeValue(expected);
+            areEqual = settings.SnapshotComparer.AreEqual(normalizedActual, normalizedExpected);
+        }
+
+        if (!areEqual)
         {
             // Locating the call can fail, for instance without a PDB. That must not hide the snapshot difference when
             // the environment does not allow updating the snapshot anyway.

@@ -19,5 +19,8 @@ public class InlineSnapshotBenchmark
     }
 
     [Benchmark]
+    public string? Serialize() => _settings.SnapshotSerializer.Serialize(_value);
+
+    [Benchmark]
     public void Validate() => InlineSnapshot.Validate(_value, _settings, _expected, filePath: "Benchmark.cs", lineNumber: 1);
 }

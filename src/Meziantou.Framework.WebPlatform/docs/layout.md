@@ -2790,7 +2790,8 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
     ordered as in the content (`BreakCandidate.Sequence`, `FragmentationFlow.GetEmptyOrdinal`), the latest break that fits is
     taken, and a box without block size at the end of a fragmentainer stays in it (`FlowMap.MapEmpty`), also the items
     without block size of a container of parallel flows that start at a break after the container in the content (a grid
-    without block size, the last row of a grid: `ParallelGroup.Sequence`, `ColumnBreaker.IsBeforeBreakAt`). The break after
+    without block size, the last row of a grid: `ParallelGroup.Sequence`, `ColumnBreaker.IsBeforeBreakAt`; such an item at
+    the end of the fragmentainer is started in it, so that the break decides its side, `ColumnBreaker.PlaceTracks`). The break after
     the content of a flow whose parallel flows continue is after the boxes without block size at its position: the contents
     that overflow them (a box with `height: 0`) start in that fragmentainer and are broken there.
   - A forced break at the start of a fragmentainer is taken when it is at a class A break point (after a box without block

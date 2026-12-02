@@ -1687,6 +1687,28 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<div style='display: grid; grid-template-columns: 1fr 1fr'><div></div><div id=i style='contain: size; width: 0; height: 0'></div></div>")]
+    [InlineData("<div style='display: flex'><div></div><div id=i style='contain: size; width: 0; height: 0'></div></div>")]
+    public void Pages_ItemsWithoutBlockSizeAtTheEndOfAPageStayInItWithTheirContainer(string container)
+    {
+        // The monolithic box fills 3 pages: the container, its items and the paragraph without block size are at the end of the
+        // third page, before the break that the next box needs. The items are in that page with their container and the paragraph
+        // that follows it (they were in the next page, after the paragraph, fuzz regression)
+        var document = Parse($$"""
+            <style>@page { size: 100px 25px; margin: 0 }</style>
+            <div style='contain: size; height: 75px'></div>
+            {{container}}
+            <p id=e style='margin: 0'></p>
+            <div id=n style='contain: size; height: 50px'></div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(2, 25d, 0d)], GetPageRects(pages, document.GetElementById("i")!).Select(rect => (rect.Page, rect.Rect.Y, rect.Rect.Height)));
+        Assert.Equal([(2, 25d)], GetPageRects(pages, document.GetElementById("e")!).Select(rect => (rect.Page, rect.Rect.Y)));
+        Assert.Equal(3, GetPageRects(pages, document.GetElementById("n")!)[0].Page);
+    }
+
+    [Theory]
     [InlineData(100)]
     [InlineData(300)]
     public void Pages_GridItemThatSpansTheRowBeforeTheBreakIsLaidOutInAPageOfAnotherInlineSize(int firstRowHeight)

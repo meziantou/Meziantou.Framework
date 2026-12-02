@@ -199,7 +199,9 @@ internal static class InternetCalendarParser
 
         var result = new Event();
         string? timeZoneId = null;
+        ContentLine? dtStart = null;
         ContentLine? dtEnd = null;
+        var isEndDate = false;
         ContentLine? duration = null;
         List<ContentLine>? unknownProperties = null;
         while (index < lines.Count)
@@ -224,6 +226,16 @@ internal static class InternetCalendarParser
                 }
 
                 index++;
+
+                // RFC 5545 section 3.8.2.2: DTEND has the value type of DTSTART. The model holds a single IsAllDay for both,
+                // so an all-day event cannot keep the time of its end, nor a timed event write its end as a date.
+                if (dtStart is not null && dtEnd is not null && result.IsAllDay != isEndDate)
+                {
+                    error = result.IsAllDay
+                        ? $"The DTEND value '{dtEnd.Value}' of an event starting on a date is not a date"
+                        : $"The DTEND value '{dtEnd.Value}' of an event starting at a date-time is not a date-time";
+                    return false;
+                }
 
                 // A DATE value denotes a day wherever the reader is, so no time zone applies to it (RFC 5545 section 3.3.4).
                 if (timeZoneId is not null && !result.IsAllDay)
@@ -315,11 +327,12 @@ internal static class InternetCalendarParser
 
                     result.Start = start;
                     result.IsAllDay = isStartDate;
+                    dtStart = line;
                     SetParameters(result.StartParameters, line, IsDateTimeParameterSetByTheWriter);
                     break;
 
                 case "DTEND":
-                    if (!TryParseDateOrDateTimeProperty(line, ref timeZoneId, out var end, out _, out error))
+                    if (!TryParseDateOrDateTimeProperty(line, ref timeZoneId, out var end, out isEndDate, out error))
                         return false;
 
                     result.End = end;

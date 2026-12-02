@@ -134,6 +134,8 @@ An event with a `DURATION` rather than a `DTEND` gets its [End](cref:Meziantou.F
 weeks are added to the wall-clock time of the start, while hours, minutes and seconds are added to the instant. So `P1D`
 from 10:00 in New York on March 9, 2024 ends at 10:00 the next day, although that day lasts 23 hours, while `PT24H` ends
 at 11:00. An event with both `DURATION` and `DTEND` is rejected.
+As RFC 5545 requires, `DTEND` has the value type of `DTSTART`: an event whose start is a date and whose end is a
+date-time, or the other way around, is rejected.
 
 ## Other properties
 

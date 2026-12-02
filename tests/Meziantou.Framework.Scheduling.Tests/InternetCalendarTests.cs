@@ -2079,6 +2079,19 @@ public sealed class InternetCalendarTests
         Assert.Equal(DateTimeKind.Unspecified, @event.Start.Kind);
     }
 
+    [Theory]
+    [InlineData("DTSTART;VALUE=DATE:20240101", "DTEND:20240102T120000")]
+    [InlineData("DTEND:20240102T120000", "DTSTART;VALUE=DATE:20240101")]
+    [InlineData("DTSTART:20240101", "DTEND;TZID=UTC:20240102T120000")]
+    [InlineData("DTSTART:20240101T080000", "DTEND;VALUE=DATE:20240102")]
+    [InlineData("DTSTART;TZID=UTC:20240101T080000", "DTEND:20240102")]
+    public void Parse_RejectsAnEndWhoseValueTypeDiffersFromTheStart(params string[] contentLines)
+    {
+        Assert.False(InternetCalendar.TryParse(CreateIcs(contentLines), out var calendar, out var error));
+        Assert.Null(calendar);
+        Assert.Contains("DTEND", error);
+    }
+
     [Fact]
     public void Parse_RejectsADateValueThatIsNotADate()
     {

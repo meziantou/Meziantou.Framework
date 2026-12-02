@@ -744,9 +744,7 @@ public sealed class TdsServerProtocolTests
     {
         // A client that does not ask for JSONSUPPORT, such as tedious, cannot read the json type (0xF4)
         var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension: null);
-        var afterLoginAck = 3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1));
-        Assert.Equal(0xAD, loginResponse[0]);
-        Assert.Equal(0xE3, loginResponse[afterLoginAck]); // ENVCHANGE, no FEATUREEXTACK
+        Assert.DoesNotContain(ReadLoginResponseTokens(loginResponse), token => token.Token is 0xAE);
 
         var typeInfo = response.AsSpan(9); // COLMETADATA, column count, user type and flags
         Assert.Equal([0xE7, 0xFF, 0xFF, 0x09, 0x04, 0xD0, 0x00, 0x34], typeInfo[..8].ToArray());
@@ -760,9 +758,16 @@ public sealed class TdsServerProtocolTests
     {
         // UTF8_SUPPORT comes first, as SqlClient sends it, so the server skips the features it does not answer
         var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension: [0x0A, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x00, 0x00, version, 0xFF]);
-        var afterLoginAck = 3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1));
-        Assert.Equal(0xAD, loginResponse[0]);
-        Assert.Equal([0xAE, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF], loginResponse.AsSpan(afterLoginAck, 8).ToArray());
+        Assert.Equal(
+            [
+                new LoginResponseToken(0xE3, 1, "master"),
+                new LoginResponseToken(0xE3, 7, "0904D00034"),
+                new LoginResponseToken(0xAD, 0, "Microsoft SQL Server\0\0"),
+                new LoginResponseToken(0xAE, 0, "0D0100000001FF"), // JSONSUPPORT version 1
+                new LoginResponseToken(0xE3, 4, "4096"),
+                new LoginResponseToken(0xFD, 0, null),
+            ],
+            ReadLoginResponseTokens(loginResponse));
 
         var typeInfo = response.AsSpan(9);
         Assert.Equal(0xF4, typeInfo[0]);
@@ -777,7 +782,7 @@ public sealed class TdsServerProtocolTests
     public async Task RawClient_Json_WithInvalidJsonSupport_IsSentAsNVarCharMax(byte[] featureExtension)
     {
         var (loginResponse, response) = await LoginAndSelectJsonAsync(featureExtension);
-        Assert.Equal(0xE3, loginResponse[3 + BinaryPrimitives.ReadUInt16LittleEndian(loginResponse.AsSpan(1))]);
+        Assert.DoesNotContain(ReadLoginResponseTokens(loginResponse), token => token.Token is 0xAE);
         Assert.Equal(0xE7, response[9]);
     }
 
@@ -928,6 +933,174 @@ public sealed class TdsServerProtocolTests
         }
 
         return result;
+    }
+
+    [Fact]
+    public async Task RawClient_Login_SendsTheTokensInTheOrderOfSqlServer()
+    {
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: 4096));
+        var (_, loginResponse) = await client.ReadMessageAsync();
+
+        // The same tokens as the login response of MS-TDS 4.4, without the INFO tokens and the language
+        Assert.Equal(
+            [
+                new LoginResponseToken(0xE3, 1, "master"),
+                new LoginResponseToken(0xE3, 7, "0904D00034"),
+                new LoginResponseToken(0xAD, 0, "Microsoft SQL Server\0\0"),
+                new LoginResponseToken(0xE3, 4, "4096"),
+                new LoginResponseToken(0xFD, 0, null),
+            ],
+            ReadLoginResponseTokens(loginResponse));
+    }
+
+    [Theory]
+    [InlineData(1, "\0\0")]
+    [InlineData(253, "\0\0")]
+    [InlineData(254, "\0")]
+    [InlineData(255, "")]
+    public async Task RawClient_Login_PadsTheProgramNameWhenItFits(int programNameLength, string padding)
+    {
+        var options = new TdsServerOptions { ProgramName = new string('p', programNameLength) };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success()),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7());
+        var (_, loginResponse) = await client.ReadMessageAsync();
+
+        var loginAck = Assert.Single(ReadLoginResponseTokens(loginResponse), token => token.Token is 0xAD);
+        Assert.Equal(options.ProgramName + padding, loginAck.Value);
+    }
+
+    [Theory]
+    [InlineData(null, 4096u)]
+    [InlineData("master", 4096u)]
+    [InlineData("master", 1000u)]
+    [InlineData("master", 8000u)]
+    public async Task RawClient_Login_CanBeReadByTdsProxy(string? database, uint packetSize)
+    {
+        // https://github.com/meziantou/Meziantou.Framework/issues/5962
+        // As with SQL Server, TDSProxy reads the response only when the packet size has 4 digits: the ENVCHANGE token
+        // that follows LOGINACK is then as long as the bytes that TDSProxy skips.
+        var options = new TdsServerOptions { PacketSize = 8000 };
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success(database)),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+
+        await server.StartAsync();
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7(packetSize: packetSize));
+        var (_, loginResponse) = await client.ReadMessageAsync();
+
+        var tokens = ReadLoginResponseTokensAsTdsProxy(loginResponse);
+        Assert.Contains((byte)0xAD, tokens);
+        Assert.Equal(0xFD, tokens[^1]);
+    }
+
+    private sealed record LoginResponseToken(byte Token, byte EnvironmentChangeType, string? Value);
+
+    /// <summary>
+    /// Reads the tokens of a login response, and checks that each one is as long as its fields. The value of a token is
+    /// the program name of LOGINACK, the new value of ENVCHANGE, in hexadecimal for the collation, or the features of
+    /// FEATUREEXTACK in hexadecimal, with their terminator.
+    /// </summary>
+    private static List<LoginResponseToken> ReadLoginResponseTokens(ReadOnlySpan<byte> response)
+    {
+        var tokens = new List<LoginResponseToken>();
+        while (true)
+        {
+            var token = response[0];
+            if (token is 0xFD)
+            {
+                Assert.HasCount(13, response); // DONE is the last token
+                tokens.Add(new LoginResponseToken(token, 0, null));
+                return tokens;
+            }
+
+            if (token is 0xAE)
+            {
+                // FEATUREEXTACK has no length: FeatureId, FeatureAckDataLen and FeatureAckData, until 0xFF
+                var length = 1;
+                while (response[length] is not 0xFF)
+                {
+                    length += 5 + (int)BinaryPrimitives.ReadUInt32LittleEndian(response[(length + 1)..]);
+                }
+
+                tokens.Add(new LoginResponseToken(token, 0, Convert.ToHexString(response[1..(length + 1)])));
+                response = response[(length + 1)..];
+                continue;
+            }
+
+            var body = response.Slice(3, BinaryPrimitives.ReadUInt16LittleEndian(response[1..]));
+            switch (token)
+            {
+                case 0xAD:
+                    // Interface, TDS version, ProgName (B_VARCHAR) and ProgVersion
+                    Assert.Equal(1, body[0]);
+                    Assert.HasCount(10 + (body[5] * 2), body);
+                    tokens.Add(new LoginResponseToken(token, 0, Encoding.Unicode.GetString(body.Slice(6, body[5] * 2))));
+                    break;
+
+                case 0xE3:
+                    // The new and old values are B_VARCHAR, or B_VARBYTE for the collation
+                    var type = body[0];
+                    var unitSize = type is 7 ? 1 : 2;
+                    var newValue = body.Slice(2, body[1] * unitSize);
+                    var oldValueLength = body[2 + newValue.Length] * unitSize;
+                    Assert.HasCount(3 + newValue.Length + oldValueLength, body);
+                    tokens.Add(new LoginResponseToken(token, type, type is 7 ? Convert.ToHexString(newValue) : Encoding.Unicode.GetString(newValue)));
+                    break;
+
+                default:
+                    Assert.Fail($"Unexpected token 0x{token:X2} in the login response");
+                    break;
+            }
+
+            response = response[(3 + body.Length)..];
+        }
+    }
+
+    /// <summary>
+    /// Returns the tokens of a login response as TDSProxy (https://github.com/tech-software/TDSProxy) reads them. It
+    /// computes the length of LOGINACK from the characters of the program name instead of its bytes, and skips the
+    /// difference after the token: as many bytes as the program name has characters. It fails on unknown tokens.
+    /// </summary>
+    private static List<byte> ReadLoginResponseTokensAsTdsProxy(ReadOnlySpan<byte> response)
+    {
+        var tokens = new List<byte>();
+        while (true)
+        {
+            var token = response[0];
+            Assert.Contains(token, (byte[])[0xAA, 0xAB, 0xAD, 0xAE, 0xE3, 0xFD]);
+            tokens.Add(token);
+            if (token is 0xFD)
+            {
+                return tokens;
+            }
+
+            var length = 3 + BinaryPrimitives.ReadUInt16LittleEndian(response[1..]);
+            if (token is 0xAD)
+            {
+                length += response[8]; // the number of characters of ProgName
+            }
+
+            response = response[length..];
+        }
     }
 
     /// <summary>The position of the second column in the result of <see cref="CreatePaddedLongTextResult"/> when the padding is empty.</summary>
@@ -4421,7 +4594,7 @@ public sealed class TdsServerProtocolTests
         await client.SendMessageAsync(0x11, "authenticate"u8.ToArray());
         var (_, loginResponse) = await client.ReadMessageAsync();
         Assert.Equal([0xED, 5, 0, .. "final"u8], loginResponse[..8]);
-        Assert.Equal(0xAD, loginResponse[8]); // LOGINACK follows the last token
+        Assert.Equal(0xE3, loginResponse[8]); // the login response follows the last token
         Assert.Equal([(true, "negotiate"), (true, "authenticate")], receivedTokens);
         Assert.True(state.IsDisposed);
 

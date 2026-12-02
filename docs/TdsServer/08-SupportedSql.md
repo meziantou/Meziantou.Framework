@@ -142,6 +142,9 @@ error.
 Typed XML casts validate against schema collections registered with `AddXmlSchemaCollection(name, xsd)` on the query
 engine options.
 
+As in SQL Server, an `xml` value cannot be sorted: `ORDER BY` an `xml` value, such as a node of `nodes()`, returns error 305.
+Sort by a value extracted with `.value()` instead.
+
 ## Not supported
 
 - `SELECT` without `FROM`.

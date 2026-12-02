@@ -1341,6 +1341,27 @@ public sealed class PdfNavigationTests
     }
 
     [Fact]
+    public void Revision_AnObjectAppendedAtTheWrongOffsetOfAnEntryOfThePreviousRevisionIsAModification()
+    {
+        // The entry of the page in the first revision is past the end of the file (the page is found by scanning it). The
+        // update appends the new page at that offset: the entries have the same offset, but not the same object
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ToArray();
+        var text = Encoding.Latin1.GetString(original);
+        var pageOffset = text.IndexOf("3 0 obj", StringComparison.Ordinal).ToString("D10", CultureInfo.InvariantCulture);
+        original = Encoding.Latin1.GetBytes(text.Replace(pageOffset + " 00000 n", original.Length.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n", StringComparison.Ordinal));
+        var bytes = HandWrittenPdf.AppendUpdate(original, [(3, "<< /Type /Page /Parent 2 0 R /Rotate 90 >>")], "<< /Size 4 /Root 1 0 R /Prev {prev} >>");
+
+        var revisions = PdfDocument.Open(bytes).Revisions;
+
+        Assert.Equal(0, revisions[0].Open().Pages[0].Rotation);
+        Assert.Contains(revisions[0].GetModifications(), modification => modification.ObjectNumber == 3);
+    }
+
+    [Fact]
     public void ALinearizedFileIsOneRevision()
     {
         var document = new PdfDocument();

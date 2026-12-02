@@ -53,7 +53,11 @@ public static partial class ImagingFuzzTargets
     /// thousands of edges whatever the length of the dashes, and those of a path that passes many times at the same place all
     /// cross each other: the pens are at most 2 pixels wide there and the paths have at most 8 commands (fuzz regressions:
     /// 26 ellipses with round caps of a pen of 9.5 pixels took 12 seconds, 11 of them for the pieces kept apart, and 60 curves
-    /// with those of a pen of 3.75 pixels took 26 seconds, 25 of them for the pieces kept apart).
+    /// with those of a pen of 3.75 pixels took 26 seconds, 25 of them for the pieces kept apart). A hairline is a pixel of the
+    /// canvas wide everywhere, also where the plane seen nearly edge-on squeezes a curve into a thin band: the edges of a
+    /// path that passes many times at the same place are then nearly parallel and cross each other again and again, so
+    /// its paths have at most 8 commands there too (fuzz regression: 25 times the same ellipse took 2.6 seconds, and 5.3
+    /// more for the pieces kept apart, where a pen of 0.05 pixels took 11 milliseconds).
     /// </remarks>
     private static void StrokeTarget(ReadOnlySpan<byte> data)
     {
@@ -81,7 +85,7 @@ public static partial class ImagingFuzzTargets
         var builder = new VectorPathBuilder();
         var started = false;
         var cap = (LineCap)((style / 3) % 3);
-        var maxCommands = isSeenEdgeOn && dashes.Length != 0 && cap != LineCap.Butt ? 8 : 64;
+        var maxCommands = isSeenEdgeOn && ((dashes.Length != 0 && cap != LineCap.Butt) || penWidth == 0) ? 8 : 64;
         for (var commands = 0; !data.IsEmpty && commands < maxCommands; commands++)
         {
             var command = FuzzInput.ReadByte(ref data) % 6;

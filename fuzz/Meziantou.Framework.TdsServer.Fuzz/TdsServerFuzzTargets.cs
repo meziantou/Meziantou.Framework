@@ -62,7 +62,14 @@ public static partial class TdsServerFuzzTargets
     [
         "\u005E\u0000", "\u0000\u0000", "\u0001\u0000", "\u0004\u0000\u0000\u0074", "s\u0000a\u0000", "\u0000\u0000\u0000\u0000",
         "\u0000\u0000\u000B\u0000\u0006", "\u0001\u0000\u0011\u0000\u0001", "\u0001\u0000\u0006\u0000\u0001\u007F", "\u0002", "\u0003", "\u007F",
+
+        // FEATUREEXT: fExtension, cbExtension, JSONSUPPORT version 1, UTF8_SUPPORT
+        "\u0010", "\u0004\u0000", "\u000D\u0001\u0000\u0000\u0000\u0001", "\u000A\u0000\u0000\u0000\u0000",
     ];
+
+    // The FEATUREEXT block of SqlClient, reduced to the features that do not depend on the connection: UTF8_SUPPORT,
+    // then JSONSUPPORT version 1
+    private static readonly byte[] JsonSupportFeatureExtension = [0x0A, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF];
 
     private const string DeniedProcedureName = "denied_customers";
 
@@ -172,8 +179,8 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// The harness logs in, then the input is a sequence of messages the harness frames correctly: a byte for the type
     /// and the packet split, two bytes for the length, then the payload. So mutations reach the request parsers instead
-    /// of breaking the framing. The first byte selects the packet sizes of the server and of the client, and the version of
-    /// the server.
+    /// of breaking the framing. The first byte selects the packet sizes of the server and of the client, the version of
+    /// the server, and whether the client negotiates JSONSUPPORT.
     /// </summary>
     private static void Messages(ReadOnlySpan<byte> data)
     {
@@ -187,7 +194,8 @@ public static partial class TdsServerFuzzTargets
         var input = new List<byte>();
         TdsWire.WriteMessage(input, TdsWire.PreLogin, TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
         var clientPacketSize = FuzzInput.Pick(ClientPacketSizes, (byte)(optionsByte / PacketSizes.Length));
-        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master", packetSize: clientPacketSize));
+        var isJsonSupported = optionsByte / (PacketSizes.Length * ClientPacketSizes.Length) % 2 == 1;
+        TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master", packetSize: clientPacketSize, featureExtension: isJsonSupported ? JsonSupportFeatureExtension : null));
 
         var expectedResponses = new List<byte>();
         while (!data.IsEmpty)
@@ -222,7 +230,7 @@ public static partial class TdsServerFuzzTargets
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
         RunConnection(options, logger, [.. input], output);
         CheckLogs(logger);
-        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true);
+        var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true, isJsonSupported: isJsonSupported);
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
         FuzzAssert.False(IsError(responses[1].Payload), "The login must succeed");
         var loginResponse = TdsWire.ReadTabularResult(responses[1].Payload);
@@ -232,6 +240,15 @@ public static partial class TdsServerFuzzTargets
         var expectedProgramName = (options.ProgramName + "\0\0")[..Math.Min(options.ProgramName.Length + 2, byte.MaxValue)];
         FuzzAssert.Equal(expectedProgramName, loginAck.Value.ProgramName, "The LOGINACK token must contain the program name, followed by the NUL characters that fit");
         FuzzAssert.Equal(options.ServerVersion, loginAck.Value.Version, "The LOGINACK token must contain the server version");
+        if (isJsonSupported)
+        {
+            FuzzAssert.True(loginResponse.FeatureAcks is { Count: 1 } featureAcks && featureAcks.TryGetValue(0x0D, out var jsonSupportVersion) && jsonSupportVersion is [1], "The login response must acknowledge JSONSUPPORT version 1, and only it");
+        }
+        else
+        {
+            FuzzAssert.True(loginResponse.FeatureAcks is null, "A login without FEATUREEXT must not get a FEATUREEXTACK token");
+        }
+
         for (var i = 0; i < expectedResponses.Count; i++)
         {
             var response = responses[i + 2].Payload;
@@ -258,10 +275,15 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    /// <summary>The first byte selects SQLBatch or RPC, the rest is the payload of the message.</summary>
+    /// <summary>
+    /// The first byte selects SQLBatch or RPC, and whether the client negotiated JSONSUPPORT. The rest is the payload of
+    /// the message.
+    /// </summary>
     private static void RequestParser(ReadOnlySpan<byte> data)
     {
-        var isRpc = (FuzzInput.ReadByte(ref data) & 1) != 0;
+        var header = FuzzInput.ReadByte(ref data);
+        var isRpc = (header & 1) != 0;
+        var isJsonSupported = (header & 2) == 0;
         var packet = new TdsPacket { Type = isRpc ? TdsPacketType.Rpc : TdsPacketType.SqlBatch, Payload = data.ToArray() };
 
         // RPC parsing reports what it cannot decode through HasCompleteParameters, it never throws
@@ -284,8 +306,8 @@ public static partial class TdsServerFuzzTargets
         // The echo holds the parameters in columns of their own type: the serializer accepts every value the parser decodes,
         // and a client reads back the values
         var echo = Echo(context);
-        var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(echo, PayloadSizePerPacket), PayloadSizePerPacket);
-        CheckDecodedResult(echo, decoded);
+        var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(echo, PayloadSizePerPacket, isJsonSupported), PayloadSizePerPacket, isJsonSupported);
+        CheckDecodedResult(echo, decoded, isJsonSupported);
     }
 
     /// <summary>
@@ -371,11 +393,43 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.Equal(Math.Min(packetSize, 16368), packetSizeOverTlsWithMars, "A packet and its SMP header must fit in a TLS record");
         }
 
+        FuzzAssert.Equal(GetJsonSupportVersion(data), login.JsonSupportVersion, "The version of JSONSUPPORT must be the one of the FEATUREEXT block");
+        FuzzAssert.True(login.JsonSupportVersion is 0 || (data[27] & 0x10) != 0, "JSONSUPPORT can only be requested with fExtension");
         FuzzAssert.True(login.Sspi.Length <= data.Length, "The SSPI blob is longer than the payload");
         if (login.AuthenticationToken is { } token)
         {
             FuzzAssert.True(Convert.FromBase64String(token).AsSpan().SequenceEqual(login.Sspi), "The authentication token must be the SSPI blob");
         }
+    }
+
+    /// <summary>
+    /// A reference reader of the FEATUREEXT block: the version of the first JSONSUPPORT feature, or 0 when the block does
+    /// not reach a complete one.
+    /// </summary>
+    private static byte GetJsonSupportVersion(ReadOnlySpan<byte> login)
+    {
+        if ((login[27] & 0x10) == 0 || BinaryPrimitives.ReadUInt16LittleEndian(login[58..]) < 4)
+            return 0;
+
+        long extensionOffset = BinaryPrimitives.ReadUInt16LittleEndian(login[56..]);
+        if (extensionOffset + 4 > login.Length)
+            return 0;
+
+        long position = BinaryPrimitives.ReadUInt32LittleEndian(login[(int)extensionOffset..]);
+        while (position + 5 <= login.Length && login[(int)position] is var featureId and not 0xFF)
+        {
+            long length = BinaryPrimitives.ReadUInt32LittleEndian(login[(int)(position + 1)..]);
+            position += 5;
+            if (position + length > login.Length)
+                return 0;
+
+            if (featureId is 0x0D)
+                return length is 0 ? (byte)0 : login[(int)position];
+
+            position += length;
+        }
+
+        return 0;
     }
 
     /// <summary>Checks the packet size of a connection without TLS.</summary>
@@ -508,7 +562,7 @@ public static partial class TdsServerFuzzTargets
         }
 
         // The engine builds the result sets from the query, so the serializer must accept them
-        _ = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket), PayloadSizePerPacket);
+        _ = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket, isJsonSupported: true), PayloadSizePerPacket);
     }
 
     /// <summary>
@@ -561,11 +615,11 @@ public static partial class TdsServerFuzzTargets
 
         // Unsupported SQL, unknown procedures, and parameters that do not convert are error results
         var result = QueryEngineRpcHandlers[(int)authorization](context, CancellationToken.None).AsTask().GetAwaiter().GetResult();
-        var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket), PayloadSizePerPacket);
+        var decoded = TdsWire.ReadTabularResult(TdsResponseSerializer.CreateQueryResponse(result, PayloadSizePerPacket, isJsonSupported: true), PayloadSizePerPacket);
         FuzzAssert.Equal(result.Error is null ? 0 : 1, decoded.Errors.Count, "An error result must be serialized as one ERROR token");
         if (result.Error is null)
         {
-            CheckDecodedResult(result, decoded);
+            CheckDecodedResult(result, decoded, isJsonSupported: true);
         }
 
         if (!context.HasCompleteParameters)
@@ -595,17 +649,17 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>
-    /// The input describes a result: the packet size, the columns and their types, then the rows. A value of each type
-    /// is either the CLR type the column maps to or another one it converts from without loss. The serializer must accept
-    /// them, and a client must read back the same values.
+    /// The input describes a result: the packet size and whether the client negotiated JSONSUPPORT, the columns and their
+    /// types, then the rows. A value of each type is either the CLR type the column maps to or another one it converts
+    /// from without loss. The serializer must accept them, and a client must read back the same values.
     /// </summary>
     private static void ResponseSerializer(ReadOnlySpan<byte> data)
     {
-        var (payloadSizePerPacket, result) = ReadResult(ref data);
+        var (payloadSizePerPacket, isJsonSupported, result) = ReadResult(ref data);
         byte[] response;
         try
         {
-            response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket);
+            response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, isJsonSupported);
         }
         catch (OverflowException) when (result.ResultSets.Any(HasDecimalOverflow))
         {
@@ -615,12 +669,14 @@ public static partial class TdsServerFuzzTargets
         }
 
         FuzzAssert.False(result.ResultSets.Any(HasDecimalOverflow), "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
-        CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket));
+        CheckDecodedResult(result, TdsWire.ReadTabularResult(response, payloadSizePerPacket, isJsonSupported), isJsonSupported);
     }
 
-    private static (int PayloadSizePerPacket, TdsQueryResult Result) ReadResult(ref ReadOnlySpan<byte> data)
+    private static (int PayloadSizePerPacket, bool IsJsonSupported, TdsQueryResult Result) ReadResult(ref ReadOnlySpan<byte> data)
     {
-        var payloadSizePerPacket = FuzzInput.Pick(PacketSizes, FuzzInput.ReadByte(ref data)) - 8;
+        var packetSizeByte = FuzzInput.ReadByte(ref data);
+        var payloadSizePerPacket = FuzzInput.Pick(PacketSizes, packetSizeByte) - 8;
+        var isJsonSupported = packetSizeByte / PacketSizes.Length % 2 == 0;
         var result = new TdsQueryResult();
         var resultSetCount = (FuzzInput.ReadByte(ref data) % 3) + 1;
         for (var resultSetIndex = 0; resultSetIndex < resultSetCount && !data.IsEmpty; resultSetIndex++)
@@ -648,7 +704,7 @@ public static partial class TdsServerFuzzTargets
             result.ResultSets.Add(resultSet);
         }
 
-        return (payloadSizePerPacket, result);
+        return (payloadSizePerPacket, isJsonSupported, result);
     }
 
     /// <summary>
@@ -664,7 +720,7 @@ public static partial class TdsServerFuzzTargets
         var interruptedRow = FuzzInput.ReadByte(ref data) % 16;
         var sendMask = FuzzInput.ReadByte(ref data);
         var maxLengthMask = FuzzInput.ReadByte(ref data);
-        var (payloadSizePerPacket, source) = ReadResult(ref data);
+        var (payloadSizePerPacket, isJsonSupported, source) = ReadResult(ref data);
         if (source.ResultSets.Count == 0)
             return;
 
@@ -706,7 +762,7 @@ public static partial class TdsServerFuzzTargets
         var hasOverflow = source.ResultSets.Any(HasDecimalOverflow);
         try
         {
-            TdsStreamedResponse.WriteAsync(response, result, isRpc: (interruptionByte & 0x80) != 0, logger, cancellationTokenSource.Token).GetAwaiter().GetResult();
+            TdsStreamedResponse.WriteAsync(response, result, isRpc: (interruptionByte & 0x80) != 0, isJsonSupported, logger, cancellationTokenSource.Token).GetAwaiter().GetResult();
             FuzzAssert.False(cancellationTokenSource.IsCancellationRequested, "A response interrupted by an attention must not complete");
         }
         catch (OperationCanceledException) when (cancellationTokenSource.IsCancellationRequested)
@@ -716,10 +772,10 @@ public static partial class TdsServerFuzzTargets
         FuzzAssert.Equal(isResultSetEnumerationStarted, isResultSetEnumerationDisposed, "The enumeration of the result sets must be disposed");
 
         // A chunk of a PLP value ends with its packet, whose length is only known when every packet but the last one is full
-        var messages = CheckResponses(output.ToArray(), payloadSizePerPacket + 8, checkChunks: sendMask == 0);
+        var messages = CheckResponses(output.ToArray(), payloadSizePerPacket + 8, checkChunks: sendMask == 0, isJsonSupported: isJsonSupported);
         FuzzAssert.Equal(1, messages.Count, "The response must be one message");
         var message = messages[0].Payload;
-        var decoded = TdsWire.ReadTabularResult(message);
+        var decoded = TdsWire.ReadTabularResult(message, isJsonSupported: isJsonSupported);
         var isInterrupted = expected.ResultSets.Count - 1 == interruptedResultSet && interruption is not StreamInterruption.None && expected.ResultSets[interruptedResultSet].Rows.Count == interruptedRow;
         if (cancellationTokenSource.IsCancellationRequested)
         {
@@ -731,7 +787,7 @@ public static partial class TdsServerFuzzTargets
                 return;
             }
 
-            CheckDecodedResult(expected, decoded);
+            CheckDecodedResult(expected, decoded, isJsonSupported);
             return;
         }
 
@@ -740,7 +796,7 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.False(hasOverflow, "A decimal column whose values do not fit in decimal(38, scale) must be rejected");
             FuzzAssert.False(isInterrupted, "The error of the rows must be sent");
             FuzzAssert.Equal(source.ResultSets.Count, expected.ResultSets.Count, "Every result set must be enumerated");
-            CheckDecodedResult(expected, decoded);
+            CheckDecodedResult(expected, decoded, isJsonSupported);
             return;
         }
 
@@ -759,7 +815,7 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.Equal(interruption is StreamInterruption.Throws ? 50002u : 208u, error, "The error must be the one of the rows");
         }
 
-        CheckDecodedResult(expected, decoded);
+        CheckDecodedResult(expected, decoded, isJsonSupported);
 
         async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync()
         {
@@ -975,7 +1031,8 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>Checks that the decoded tokens hold the info messages, the columns and the values of the result.</summary>
-    private static void CheckDecodedResult(TdsQueryResult result, TdsWire.DecodedTabularResult decoded)
+    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT: otherwise, JSON is sent as nvarchar(max).</param>
+    private static void CheckDecodedResult(TdsQueryResult result, TdsWire.DecodedTabularResult decoded, bool isJsonSupported)
     {
         if (result.Error is not null)
             return;
@@ -994,11 +1051,17 @@ public static partial class TdsServerFuzzTargets
                 var decodedColumn = decodedResultSet.Columns[column];
                 FuzzAssert.Equal(expectedColumn.Name, decodedColumn.Name, "The column name must be in COLMETADATA");
                 FuzzAssert.Equal(expectedColumn.IsNullable, decodedColumn.IsNullable, $"The nullability of the column {expectedColumn.Name} must be in COLMETADATA");
+                if (expectedColumn.ColumnType is TdsColumnType.Json)
+                {
+                    FuzzAssert.Equal(isJsonSupported ? (byte)0xF4 : (byte)0xE7, decodedColumn.Type, $"The json column {expectedColumn.Name} must be sent as json only when the client negotiated JSONSUPPORT");
+                    FuzzAssert.Equal(0xFFFF, decodedColumn.Length, $"The json column {expectedColumn.Name} must be a (max) column");
+                }
+
                 var scale = expectedColumn.ColumnType is TdsColumnType.Decimal ? expectedColumn.Scale ?? GetDecimalScale(resultSet, column) : (byte)0;
                 for (var row = 0; row < resultSet.Rows.Count; row++)
                 {
                     var value = column < resultSet.Rows[row].Count ? resultSet.Rows[row][column] : null;
-                    var expected = value is null ? null : GetWireValue(expectedColumn.ColumnType, value, scale);
+                    var expected = value is null ? null : GetWireValue(expectedColumn.ColumnType, value, scale, isJsonSupported);
                     var actual = decodedResultSet.Rows[row][column];
                     var isEqual = (expected, actual) switch
                     {
@@ -1013,7 +1076,7 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>Gets the value a client decodes from a column of the type, as <see cref="TdsWire.ReadTabularResult"/> represents it.</summary>
-    private static object GetWireValue(TdsColumnType columnType, object value, byte scale)
+    private static object GetWireValue(TdsColumnType columnType, object value, byte scale, bool isJsonSupported)
     {
         return columnType switch
         {
@@ -1037,18 +1100,21 @@ public static partial class TdsServerFuzzTargets
             TdsColumnType.DateTime2 => ToDateTime(value),
             TdsColumnType.DateTimeOffset => value as DateTimeOffset? ?? new DateTimeOffset((DateTime)value, TimeSpan.Zero),
 
-            // JSON is sent as UTF-8, which cannot carry an unpaired surrogate
-            TdsColumnType.Json => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(value switch
+            // JSON is sent as UTF-8, or as UTF-16 (nvarchar(max)) to a client that did not negotiate JSONSUPPORT. Neither
+            // carries an unpaired surrogate.
+            TdsColumnType.Json => RoundTrip(isJsonSupported ? Encoding.UTF8 : Encoding.Unicode, value switch
             {
                 string text => text,
                 JsonNode node => node.ToJsonString(),
                 _ => JsonSerializer.Serialize(value),
-            })),
+            }),
 
             // The other types are sent as UTF-16 text. The encoder replaces an unpaired surrogate with U+FFFD, which is
             // what SqlClient decodes it to anyway.
             _ => Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(columnType is TdsColumnType.NVarChar ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : value.ToString() ?? "")),
         };
+
+        static string RoundTrip(Encoding encoding, string text) => encoding.GetString(encoding.GetBytes(text));
 
         static DateTime ToDateTime(object value) => value switch
         {
@@ -1225,7 +1291,7 @@ public static partial class TdsServerFuzzTargets
     /// applies to the messages that follow it. When <paramref name="answersPreLogin"/> is <see langword="true"/>, the first
     /// message is the PRELOGIN response.
     /// </summary>
-    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true, bool answersPreLogin = false)
+    private static List<(byte Type, byte[] Payload)> CheckResponses(byte[] output, int packetSize, bool checkChunks = true, bool answersPreLogin = false, bool isJsonSupported = true)
     {
         var messages = new List<(byte Type, byte[] Payload)>();
         var payload = new List<byte>();
@@ -1256,7 +1322,7 @@ public static partial class TdsServerFuzzTargets
                 {
                     // RPC responses end with DONEPROC, the others with DONE.
                     FuzzAssert.True(message.Length >= 13 && message[^13] is 0xFD or 0xFE, "A tabular result must end with a DONE or DONEPROC token");
-                    packetSize = TdsWire.ReadTabularResult(message, checkChunks ? packetSize - 8 : null).PacketSize ?? packetSize;
+                    packetSize = TdsWire.ReadTabularResult(message, checkChunks ? packetSize - 8 : null, isJsonSupported).PacketSize ?? packetSize;
                 }
 
                 messages.Add((type, message));
@@ -1379,6 +1445,8 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("rpc-split-attention", CreateMessagesInput(1, (0x85, CreateExecuteSqlPayload())));
         yield return Seed("rpc-by-name", CreateMessagesInput(2, (0x01, TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(4, 1)), TdsWire.Parameter("@name", TdsWire.NVarChar("Alice"), status: 1)))));
         yield return Seed("all-types", CreateMessagesInput(6, (0x01, CreateAllTypesPayload())));
+        yield return Seed("all-types-json-support", CreateMessagesInput((byte)(6 + (PacketSizes.Length * ClientPacketSizes.Length)), (0x01, CreateAllTypesPayload())));
+        yield return Seed("nulls-json-support", CreateMessagesInput((byte)(3 + (PacketSizes.Length * ClientPacketSizes.Length)), (0x01, CreateNullsPayload())));
         for (var i = 0; i < PacketSizes.Length * ClientPacketSizes.Length; i++)
         {
             yield return Seed($"packet-size-{i}", CreateMessagesInput((byte)i, (0x00, TdsWire.SqlBatchPayload(new string('x', 9000)))));
@@ -1417,7 +1485,9 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("sql-batch-without-headers", [0, .. TdsWire.SqlBatchPayload("SELECT @@VERSION", withAllHeaders: false)]);
         yield return Seed("rpc-sp-executesql", [1, .. CreateExecuteSqlPayload()]);
         yield return Seed("rpc-all-types", [1, .. CreateAllTypesPayload()]);
+        yield return Seed("rpc-all-types-without-json-support", [3, .. CreateAllTypesPayload()]);
         yield return Seed("rpc-nulls", [1, .. CreateNullsPayload()]);
+        yield return Seed("rpc-nulls-without-json-support", [3, .. CreateNullsPayload()]);
         yield return Seed("rpc-by-name", [1, .. TdsWire.RpcPayload("dbo.GetCustomer", TdsWire.Parameter("@id", TdsWire.IntN(8, long.MinValue)))]);
         yield return Seed("rpc-prepare", [1, .. TdsWire.RpcPayload(11, TdsWire.Parameter("@handle", TdsWire.IntN(4, null), status: 1), TdsWire.Parameter("@params", TdsWire.NVarChar("@p0 int")), TdsWire.Parameter("@stmt", TdsWire.NVarChar("SELECT @p0")))]);
         yield return Seed("rpc-varchar-collations", [1, .. CreateVarCharPayload()]);
@@ -1451,6 +1521,15 @@ public static partial class TdsServerFuzzTargets
         }
 
         yield return Seed("sspi", TdsWire.Login7Payload(null, null, "app", null, [0x4E, 0x54, 0x4C, 0x4D, 0x53, 0x53, 0x50, 0x00, 0x01, 0x00, 0x00, 0x00]));
+        yield return Seed("json-support", TdsWire.Login7Payload("sa", "Password123!", "app", "master", featureExtension: JsonSupportFeatureExtension));
+        yield return Seed("json-support-after-sspi", TdsWire.Login7Payload(null, null, "app", null, [0x4E, 0x54, 0x4C, 0x4D], featureExtension: [0x0D, 0x01, 0x00, 0x00, 0x00, 0x02, 0xFF]));
+        yield return Seed("json-support-version-0", TdsWire.Login7Payload("sa", null, null, null, featureExtension: [0x0D, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF]));
+        yield return Seed("json-support-without-data", TdsWire.Login7Payload("sa", null, null, null, featureExtension: [0x0D, 0x00, 0x00, 0x00, 0x00, 0xFF]));
+        yield return Seed("feature-ext-without-terminator", TdsWire.Login7Payload("sa", null, null, null, featureExtension: [0x0A, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01]));
+        yield return Seed("feature-ext-overrun", TdsWire.Login7Payload("sa", null, null, null, featureExtension: [0x0A, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF]));
+        var truncated = TdsWire.Login7Payload("sa", null, null, null, featureExtension: JsonSupportFeatureExtension);
+        yield return Seed("feature-ext-truncated", truncated[..^3]);
+        yield return Seed("feature-ext-offset-out-of-range", [.. truncated[..^(4 + JsonSupportFeatureExtension.Length)], 0xFF, 0xFF, 0xFF, 0xFF]);
     }
 
     private static IEnumerable<FuzzSeed> GetPreLoginSeeds()
@@ -1615,6 +1694,13 @@ public static partial class TdsServerFuzzTargets
             yield return Seed(name, [3, 0, 0, (byte)type, 4, .. filler]);
             yield return Seed($"{name}-nullable", [5, 0, 0, (byte)(type | 0x80), 8, .. filler.Reverse()]);
             yield return Seed($"{name}-other", [0, 0, 0, (byte)type, 2, 0x09, .. filler[..64], 0x0B, .. filler[64..]]);
+            if (ColumnTypes[type] is TdsColumnType.Json)
+            {
+                // The first byte selects the packet size, and whether the client negotiated JSONSUPPORT
+                yield return Seed($"{name}-without-json-support", [(byte)(3 + PacketSizes.Length), 0, 0, (byte)type, 4, .. filler]);
+                yield return Seed($"{name}-nullable-without-json-support", [(byte)(5 + PacketSizes.Length), 0, 0, (byte)(type | 0x80), 8, .. filler.Reverse()]);
+                yield return Seed($"{name}-other-without-json-support", [(byte)(0 + PacketSizes.Length), 0, 0, (byte)type, 2, 0x09, .. filler[..64], 0x0B, .. filler[64..]]);
+            }
         }
 
         yield return Seed("all-columns", [4, 2, 7, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 3, .. filler, 7, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 3, .. filler]);

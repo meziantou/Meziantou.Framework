@@ -8,6 +8,13 @@ internal static class TdsLoginParser
     private const int PacketSizeOffset = 8;
     private const int OptionFlags2Offset = 25;
     private const byte IntegratedSecurityFlag = 0x80;
+    private const int OptionFlags3Offset = 27;
+    private const byte ExtensionFlag = 0x10; // fExtension
+    private const int ExtensionOffset = 56; // ibExtension, cbExtension
+
+    // FEATUREEXT (MS-TDS 2.2.6.4)
+    private const byte FeatureJsonSupport = 0x0D;
+    private const byte FeatureTerminator = 0xFF;
 
     public static TdsLoginRequest Parse(ReadOnlySpan<byte> payload)
     {
@@ -31,7 +38,56 @@ internal static class TdsLoginParser
             Sspi = sspi,
             PacketSize = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(PacketSizeOffset, 4)),
             IsIntegratedSecurity = (payload[OptionFlags2Offset] & IntegratedSecurityFlag) != 0,
+            JsonSupportVersion = ReadJsonSupportVersion(payload),
         };
+    }
+
+    /// <summary>
+    /// Reads the version of JSONSUPPORT in the FEATUREEXT block, or 0 when the client does not ask for it. With fExtension,
+    /// ibExtension points to a DWORD that holds the offset of the block: a list of FeatureId (BYTE), FeatureDataLen (DWORD)
+    /// and FeatureData, ended by 0xFF. A malformed block is ignored from the first feature that does not fit.
+    /// </summary>
+    private static byte ReadJsonSupportVersion(ReadOnlySpan<byte> payload)
+    {
+        if ((payload[OptionFlags3Offset] & ExtensionFlag) == 0)
+        {
+            return 0;
+        }
+
+        var extensionOffset = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(ExtensionOffset, 2));
+        var extensionLength = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(ExtensionOffset + 2, 2));
+        if (extensionLength < 4 || extensionOffset > payload.Length - 4)
+        {
+            return 0;
+        }
+
+        var featureOffset = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(extensionOffset, 4));
+        if (featureOffset >= (uint)payload.Length)
+        {
+            return 0;
+        }
+
+        var features = payload[(int)featureOffset..];
+        while (features.Length >= 5 && features[0] is not FeatureTerminator)
+        {
+            var featureId = features[0];
+            var dataLength = BinaryPrimitives.ReadUInt32LittleEndian(features.Slice(1, 4));
+            features = features[5..];
+            if (dataLength > (uint)features.Length)
+            {
+                return 0;
+            }
+
+            var data = features[..(int)dataLength];
+            if (featureId is FeatureJsonSupport)
+            {
+                return data.IsEmpty ? (byte)0 : data[0];
+            }
+
+            features = features[(int)dataLength..];
+        }
+
+        return 0;
     }
 
     private static string? ReadUnicodeString(ReadOnlySpan<byte> payload, int offsetIndex)

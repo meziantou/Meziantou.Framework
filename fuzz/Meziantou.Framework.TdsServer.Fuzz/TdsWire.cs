@@ -72,8 +72,12 @@ internal static class TdsWire
         ];
     }
 
-    /// <summary>A LOGIN7 payload: the 94-byte fixed part, then the variable-length fields it points to.</summary>
-    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096)
+    /// <summary>
+    /// A LOGIN7 payload: the 94-byte fixed part, then the variable-length fields it points to. With
+    /// <paramref name="featureExtension"/> (the features and their terminator), ibExtension points to the offset of the
+    /// FEATUREEXT block, which ends the payload.
+    /// </summary>
+    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096, byte[]? featureExtension = null)
     {
         var fixedPart = new byte[94];
         var data = new List<byte>();
@@ -88,6 +92,16 @@ internal static class TdsWire
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(78), (ushort)(94 + data.Count));
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(80), (ushort)sspi.Length);
             data.AddRange(sspi);
+        }
+
+        if (featureExtension is not null)
+        {
+            var extensionOffset = 94 + data.Count;
+            fixedPart[27] = 0x10; // OptionFlags3: fExtension
+            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(56), (ushort)extensionOffset);
+            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(58), 4);
+            AddUInt32(data, (uint)(extensionOffset + 4));
+            data.AddRange(featureExtension);
         }
 
         var result = (byte[])[.. fixedPart, .. data];
@@ -350,9 +364,10 @@ internal static class TdsWire
     /// Decodes the tokens of a tabular result as a client reads them, failing on anything a client could not read:
     /// an unknown token, a length that overruns the token or the message, a value that does not match its TYPE_INFO.
     /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets, and those
-    /// that start a packet hold a single byte.
+    /// that start a packet hold a single byte. When <paramref name="isJsonSupported"/> is <see langword="false"/>, the
+    /// client did not negotiate JSONSUPPORT, so it cannot read the json type.
     /// </summary>
-    public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null)
+    public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null, bool isJsonSupported = true)
     {
         var result = new DecodedTabularResult();
         var reader = new Reader(message);
@@ -395,6 +410,19 @@ internal static class TdsWire
                     result.LoginAck = (programName, new Version(major, minor, build));
                     break;
 
+                case 0xAE:
+                    // FEATUREEXTACK: FeatureId, FeatureAckDataLen and FeatureAckData, until 0xFF. It has no length of its own.
+                    FuzzAssert.True(result.LoginAck is not null, "The FEATUREEXTACK token must follow the LOGINACK token");
+                    FuzzAssert.True(result.FeatureAcks is null, "The features must be acknowledged once");
+                    result.FeatureAcks = [];
+                    while (reader.ReadByte() is var featureId and not 0xFF)
+                    {
+                        var featureData = reader.ReadBytes((int)reader.ReadUInt32()).ToArray();
+                        FuzzAssert.True(result.FeatureAcks.TryAdd(featureId, featureData), $"The feature 0x{featureId:X2} is acknowledged twice");
+                    }
+
+                    break;
+
                 case 0xE3:
                     // ENVCHANGE
                     var environmentChange = new Reader(reader.ReadBytes(reader.ReadUInt16()));
@@ -416,7 +444,7 @@ internal static class TdsWire
                     {
                         _ = reader.ReadUInt32(); // user type
                         var flags = reader.ReadUInt16();
-                        var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0);
+                        var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0, isJsonSupported);
                         column.Name = reader.ReadUtf16(reader.ReadByte() * 2);
                         resultSet.Columns.Add(column);
                     }
@@ -446,7 +474,7 @@ internal static class TdsWire
                     _ = reader.ReadByte(); // status
                     _ = reader.ReadUInt32(); // user type
                     var returnValueFlags = reader.ReadUInt16();
-                    var returnValueColumn = ReadTypeInfo(ref reader, (returnValueFlags & 0x0001) != 0);
+                    var returnValueColumn = ReadTypeInfo(ref reader, (returnValueFlags & 0x0001) != 0, isJsonSupported);
                     _ = ReadValue(ref reader, returnValueColumn, payloadSizePerPacket);
                     break;
 
@@ -475,7 +503,7 @@ internal static class TdsWire
         return result;
     }
 
-    private static DecodedColumn ReadTypeInfo(ref Reader reader, bool isNullable)
+    private static DecodedColumn ReadTypeInfo(ref Reader reader, bool isNullable, bool isJsonSupported)
     {
         var type = reader.ReadByte();
         var column = new DecodedColumn { Type = type, IsNullable = isNullable };
@@ -520,6 +548,7 @@ internal static class TdsWire
                 column.Length = 0xFFFF;
                 break;
             case 0xF4:
+                FuzzAssert.True(isJsonSupported, "The json type must not be sent to a client that did not negotiate JSONSUPPORT");
                 column.Length = 0xFFFF;
                 break;
             case 0xA5:
@@ -741,6 +770,12 @@ internal static class TdsWire
         result.Add((byte)(value >> 8));
     }
 
+    private static void AddUInt32(List<byte> result, uint value)
+    {
+        AddUInt16(result, (ushort)value);
+        AddUInt16(result, (ushort)(value >> 16));
+    }
+
     private ref struct Reader(ReadOnlySpan<byte> data)
     {
         private readonly ReadOnlySpan<byte> _data = data;
@@ -783,6 +818,9 @@ internal static class TdsWire
 
         /// <summary>The packet size that the login response announces.</summary>
         public int? PacketSize { get; set; }
+
+        /// <summary>The data of the features that the FEATUREEXTACK token acknowledges, by feature id, if the response has one.</summary>
+        public Dictionary<byte, byte[]>? FeatureAcks { get; set; }
     }
 
     public sealed class DecodedResultSet

@@ -19,10 +19,11 @@ internal static class TdsStreamedResponse
     }
 
     /// <summary>Writes the whole response. The exceptions of the rows end it with an error; the others are the ones of the connection.</summary>
+    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
     /// <exception cref="OperationCanceledException">The request is canceled, or the connection ended the response.</exception>
-    public static async Task WriteAsync(TdsResponseWriter response, TdsQueryResult result, bool isRpc, ILogger logger, CancellationToken cancellationToken)
+    public static async Task WriteAsync(TdsResponseWriter response, TdsQueryResult result, bool isRpc, bool isJsonSupported, ILogger logger, CancellationToken cancellationToken)
     {
-        var error = await WriteTokensAsync(response, result, isRpc, logger, cancellationToken).ConfigureAwait(false);
+        var error = await WriteTokensAsync(response, result, isRpc, isJsonSupported, logger, cancellationToken).ConfigureAwait(false);
         if (error is not null)
         {
             await response.AppendAsync(error, TdsResponseSerializer.WriteError).ConfigureAwait(false);
@@ -32,7 +33,7 @@ internal static class TdsStreamedResponse
     }
 
     /// <summary>Writes the tokens of the response, and returns the error that interrupts it, if any.</summary>
-    private static async Task<TdsQueryError?> WriteTokensAsync(TdsResponseWriter response, TdsQueryResult result, bool isRpc, ILogger logger, CancellationToken cancellationToken)
+    private static async Task<TdsQueryError?> WriteTokensAsync(TdsResponseWriter response, TdsQueryResult result, bool isRpc, bool isJsonSupported, ILogger logger, CancellationToken cancellationToken)
     {
         var error = await TryAppendAsync(response, result, TdsResponseSerializer.WriteInfoMessages, logger, cancellationToken).ConfigureAwait(false);
         if (error is not null)
@@ -43,7 +44,7 @@ internal static class TdsStreamedResponse
         var resultSets = new ResultSetEnumerator(response, result, logger, cancellationToken);
         try
         {
-            error = await WriteResultSetsAsync(response, result, resultSets, isRpc, logger, cancellationToken).ConfigureAwait(false);
+            error = await WriteResultSetsAsync(response, result, resultSets, isRpc, isJsonSupported, logger, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -54,7 +55,7 @@ internal static class TdsStreamedResponse
         return error;
     }
 
-    private static async Task<TdsQueryError?> WriteResultSetsAsync(TdsResponseWriter response, TdsQueryResult result, ResultSetEnumerator resultSets, bool isRpc, ILogger logger, CancellationToken cancellationToken)
+    private static async Task<TdsQueryError?> WriteResultSetsAsync(TdsResponseWriter response, TdsQueryResult result, ResultSetEnumerator resultSets, bool isRpc, bool isJsonSupported, ILogger logger, CancellationToken cancellationToken)
     {
         // The next result set is only requested once the previous one is sent, as its DONE token tells whether another
         // result set follows
@@ -65,7 +66,7 @@ internal static class TdsStreamedResponse
             TdsResponseSerializer.EncodedColumn[] columns;
             try
             {
-                columns = TdsResponseSerializer.GetColumns(resultSet);
+                columns = TdsResponseSerializer.GetColumns(resultSet, isJsonSupported);
             }
             catch (Exception ex)
             {
@@ -101,7 +102,7 @@ internal static class TdsStreamedResponse
             return error;
         }
 
-        return await TryAppendAsync(response, (result, hasResultSets, response.PayloadSizePerPacket, isRpc), (writer, state) => TdsResponseSerializer.WriteTrailer(writer, state.result, state.hasResultSets, state.PayloadSizePerPacket, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
+        return await TryAppendAsync(response, (result, hasResultSets, response.PayloadSizePerPacket, isJsonSupported, isRpc), (writer, state) => TdsResponseSerializer.WriteTrailer(writer, state.result, state.hasResultSets, state.PayloadSizePerPacket, state.isJsonSupported, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<(ulong RowCount, TdsQueryError? Error)> WriteRowsAsync(TdsResponseWriter response, TdsResponseSerializer.EncodedColumn[] columns, Collection<IReadOnlyList<object?>> rows, ILogger logger, CancellationToken cancellationToken)

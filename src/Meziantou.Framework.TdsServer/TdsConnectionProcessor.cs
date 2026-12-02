@@ -29,6 +29,9 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     private TdsTransactionManager? _transactions;
     private TdsConnectionClosedContext? _connectionClosedContext;
 
+    // Whether the client negotiated JSONSUPPORT in LOGIN7, so it can read the json type. Set before the login response.
+    private bool _isJsonSupported;
+
     public TdsConnectionProcessor(
         TdsServerOptions options,
         TdsAuthenticationDelegate authenticationHandler,
@@ -218,7 +221,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             // The packet size that the login response announces applies to the messages that follow it
             var usesMars = TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload);
             var packetSize = TdsPacketSize.Negotiate(_options.PacketSize, login.PacketSize, usingTls, usesMars);
-            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize), cancellationToken).ConfigureAwait(false);
+            _isJsonSupported = login.JsonSupportVersion > 0;
+            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize, login.JsonSupportVersion), cancellationToken).ConfigureAwait(false);
 
             if (usesMars)
             {
@@ -453,7 +457,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             // Rows that complete synchronously, sent to a client that reads them fast enough, would keep the connection
             // from reading the packets of the client
             await Task.Yield();
-            await TdsStreamedResponse.WriteAsync(response, streamedResult, isRpc: packet.Type == TdsPacketType.Rpc, _logger, cancellationToken).ConfigureAwait(false);
+            await TdsStreamedResponse.WriteAsync(response, streamedResult, isRpc: packet.Type == TdsPacketType.Rpc, _isJsonSupported, _logger, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -502,7 +506,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             return TdsStreamedResponse.IsStreamed(queryResult)
                 ? ([], queryResult)
-                : (TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, isRpc, rowEnds), null);
+                : (TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, _isJsonSupported, isRpc, rowEnds), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

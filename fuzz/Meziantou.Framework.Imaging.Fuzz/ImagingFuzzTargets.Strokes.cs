@@ -53,11 +53,16 @@ public static partial class ImagingFuzzTargets
     /// thousands of edges whatever the length of the dashes, and those of a path that passes many times at the same place all
     /// cross each other: the pens are at most 2 pixels wide there and the paths have at most 8 commands (fuzz regressions:
     /// 26 ellipses with round caps of a pen of 9.5 pixels took 12 seconds, 11 of them for the pieces kept apart, and 60 curves
-    /// with those of a pen of 3.75 pixels took 26 seconds, 25 of them for the pieces kept apart). A hairline is a pixel of the
-    /// canvas wide everywhere, also where the plane seen nearly edge-on squeezes a curve into a thin band: the edges of a
-    /// path that passes many times at the same place are then nearly parallel and cross each other again and again, so
-    /// its paths have at most 8 commands there too (fuzz regression: 25 times the same ellipse took 2.6 seconds, and 5.3
-    /// more for the pieces kept apart, where a pen of 0.05 pixels took 11 milliseconds).
+    /// with those of a pen of 3.75 pixels took 26 seconds, 25 of them for the pieces kept apart). Without dashes too, that plane
+    /// squeezes the curves of a path into thin bands near its horizon, where the edges of a path that passes many times at the
+    /// same place are nearly parallel and cross each other again and again: the time grows with the square of the number of
+    /// commands, so the other paths have at most 16 commands there (fuzz regressions: a hairline, a pixel of the canvas wide
+    /// everywhere, on 25 times the same ellipse took 2.6 seconds, and 5.3 more for the pieces kept apart; a pen of 64 pixels
+    /// on 60 times the same ellipse took 0.7 and 4.6 seconds; with 16 commands, both take less than 0.4 seconds in all). A hairline
+    /// stays a pixel of the canvas wide where the plane squeezes even one thin ellipse into a band, whose pieces then cross each
+    /// other whatever the number of commands: on that plane, a hairline is a pen of 1 pixel of the plane, which the perspective
+    /// narrows with the curves, and the hairlines are fuzzed on the other views (fuzz regression: a hairline on two thin
+    /// ellipses and three curves took 1.5 seconds, and 1.6 more for the pieces kept apart).
     /// </remarks>
     private static void StrokeTarget(ReadOnlySpan<byte> data)
     {
@@ -75,6 +80,12 @@ public static partial class ImagingFuzzTargets
         var view = FuzzInput.ReadByte(ref data) % (StrokeScales.Length + StrokePerspectives.Length);
         var center = new PointD(width / 2.0, height / 2.0);
         var isSeenEdgeOn = view - StrokeScales.Length == 2;
+        if (isSeenEdgeOn && penWidth == 0)
+        {
+            // A hairline of that plane is a pen of 1 pixel of the plane, which the perspective narrows with the curves
+            penWidth = 1;
+        }
+
         var transform = (view - StrokeScales.Length) switch
         {
             < 0 => (ProjectiveTransform)AffineTransform.CreateScale(StrokeScales[view], StrokeScales[view], center),
@@ -85,7 +96,7 @@ public static partial class ImagingFuzzTargets
         var builder = new VectorPathBuilder();
         var started = false;
         var cap = (LineCap)((style / 3) % 3);
-        var maxCommands = isSeenEdgeOn && ((dashes.Length != 0 && cap != LineCap.Butt) || penWidth == 0) ? 8 : 64;
+        var maxCommands = !isSeenEdgeOn ? 64 : dashes.Length != 0 && cap != LineCap.Butt ? 8 : 16;
         for (var commands = 0; !data.IsEmpty && commands < maxCommands; commands++)
         {
             var command = FuzzInput.ReadByte(ref data) % 6;

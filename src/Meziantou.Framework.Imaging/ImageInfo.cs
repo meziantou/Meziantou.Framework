@@ -47,7 +47,8 @@ public sealed class ImageInfo
             throw new ArgumentOutOfRangeException(nameof(colorModel), colorModel, "The color model is not valid.");
 
         // More than 16 bits are the floating-point samples of TIFF and JPEG XL, the integer samples of JPEG XL of up to 24
-        // bits, and the FLOAT and UINT samples of OpenEXR, which only the single-precision formats hold
+        // bits, the bit fields of BMP of up to 30 bits, and the FLOAT and UINT samples of OpenEXR, which only the
+        // single-precision formats hold
         if (bitsPerComponent is < 1 or > 32 || (bitsPerComponent > 16 && pixelFormat is not (PixelFormat.RgbaFloat or PixelFormat.GrayFloat or PixelFormat.LaFloat)))
             throw new ArgumentOutOfRangeException(nameof(bitsPerComponent), bitsPerComponent, "The bits per component must be between 1 and 16, or between 17 and 32 for a single-precision floating-point format.");
 
@@ -140,7 +141,8 @@ public sealed class ImageInfo
     /// floating-point samples, whose <see cref="PixelFormat"/> is a single-precision format above 16 bits (or a
     /// half-precision one for half-precision samples); 16, 24 or 32 for the floating-point samples of TIFF, whose
     /// <see cref="PixelFormat"/> is a half-precision or single-precision format; 16 (HALF) or 32 (FLOAT or UINT) for
-    /// OpenEXR). The single-precision formats are <see cref="PixelFormat.RgbaFloat"/>, <see cref="PixelFormat.GrayFloat"/>
+    /// OpenEXR; 1 to 30 for the bit fields of BMP, whose <see cref="PixelFormat"/> is <see cref="PixelFormat.RgbaFloat"/>
+    /// above 16 bits). The single-precision formats are <see cref="PixelFormat.RgbaFloat"/>, <see cref="PixelFormat.GrayFloat"/>
     /// and <see cref="PixelFormat.LaFloat"/>, the half-precision ones <see cref="PixelFormat.RgbaHalf"/>,
     /// <see cref="PixelFormat.GrayHalf"/> and <see cref="PixelFormat.LaHalf"/>.
     /// </summary>

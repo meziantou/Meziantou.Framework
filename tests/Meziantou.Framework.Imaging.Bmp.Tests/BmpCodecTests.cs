@@ -147,13 +147,25 @@ public sealed class BmpCodecTests
             Assert.Equal([new Rgb48(65535, 65535, 65535), new Rgb48(0, 0, 21845)], GetPixels(((Image<Rgb48>)image).Frames[0]));
         }
 
-        // A 24-bit channel is reduced to the 16 bits it is decoded to, and reported as 16 bits
+        // A channel wider than 16 bits loads as single-precision numbers, as the integer samples of 17 to 24 bits of JPEG XL:
+        // each value divided by the largest value of its channel, which gives the value back, in the sRGB of the file
         var wide = Bmp(2, 1, 32, [[0xFF, 0x00, 0x00, 0x80, 0x00, 0xFF, 0xFF, 0xFF]], compression: BiBitFields, masks: [0xFFFFFF00, 0x000000F0, 0x0000000F]);
-        Assert.Equal(16, Image.Identify(wide).BitsPerComponent);
+        var wideInfo = Image.Identify(wide);
+        Assert.Equal(PixelFormat.RgbaFloat, wideInfo.PixelFormat);
+        Assert.Equal(24, wideInfo.BitsPerComponent);
         using (var image = Image.Load(wide))
         {
-            Assert.Equal(PixelFormat.Rgb48, image.PixelFormat);
-            Assert.Equal([new Rgb48(32768, 65535, 65535), new Rgb48(65535, 0, 0)], GetPixels(((Image<Rgb48>)image).Frames[0]));
+            Assert.Equal(PixelFormat.RgbaFloat, image.PixelFormat);
+            Assert.Equal(ColorTransferFunction.Srgb, image.Metadata.TransferFunction);
+            var pixels = GetPixels(((Image<RgbaFloat>)image).Frames[0]);
+            Assert.Equal(0x800000, pixels[0].R * 0xFFFFFF);
+            Assert.Equal([1f, 1f, 1f], [pixels[0].G, pixels[0].B, pixels[0].A]);
+            Assert.Equal([1f, 0f, 0f, 1f], [pixels[1].R, pixels[1].G, pixels[1].B, pixels[1].A]);
+        }
+
+        using (var image = Image.Load<Rgb24>(wide))
+        {
+            Assert.Equal([new Rgb24(128, 255, 255), new Rgb24(255, 0, 0)], GetPixels(image.Frames[0]));
         }
     }
 

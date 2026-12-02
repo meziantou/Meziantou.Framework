@@ -40,11 +40,20 @@ internal sealed class BmpDibLayout
     /// <summary>Gets a value indicating whether the layout defines a real (non-padding) alpha channel.</summary>
     public bool HasAlpha => _alpha.IsPresent;
 
-    /// <summary>Gets a value indicating whether a channel is wider than 8 bits: the samples are then expanded to 16 bits.</summary>
+    /// <summary>Gets a value indicating whether a channel is wider than 8 bits: the samples are then expanded to 16 bits, or to single-precision numbers.</summary>
     public bool IsWide => _red.Bits > 8 || _green.Bits > 8 || _blue.Bits > 8 || _alpha.Bits > 8;
 
-    /// <summary>Gets the decoded representation: 8-bit samples, or 16-bit samples when a channel is wider than 8 bits.</summary>
-    public PixelFormat DefaultPixelFormat => IsWide ? (HasAlpha ? PixelFormat.Rgba64 : PixelFormat.Rgb48) : DefaultPixelFormats.ForBmp(HasAlpha);
+    /// <summary>
+    /// Gets a value indicating whether a channel is wider than 16 bits: the samples are then single-precision numbers, each
+    /// value divided by the largest value of its channel, as JPEG XL does for its integer samples of 17 to 24 bits.
+    /// </summary>
+    public bool IsFloat => WidestChannel > 16;
+
+    /// <summary>
+    /// Gets the decoded representation: 8-bit samples, 16-bit samples when a channel is wider than 8 bits, or
+    /// <see cref="PixelFormat.RgbaFloat"/> when a channel is wider than 16 bits.
+    /// </summary>
+    public PixelFormat DefaultPixelFormat => IsFloat ? PixelFormat.RgbaFloat : IsWide ? (HasAlpha ? PixelFormat.Rgba64 : PixelFormat.Rgb48) : DefaultPixelFormats.ForBmp(HasAlpha);
 
     /// <summary>Gets the layout of the rows produced by <see cref="ExpandRow"/>.</summary>
     public PixelFormat SourcePixelFormat => PixelFormatWidening.GetWidenedFormat(DefaultPixelFormat);
@@ -54,10 +63,12 @@ internal sealed class BmpDibLayout
 
     /// <summary>
     /// Gets the reported precision of the encoded samples: the index width for indexed layouts, the widest channel for a
-    /// layout with a channel wider than 8 bits, up to 16 (a wider channel is reduced to the 16 bits it is decoded to),
+    /// layout with a channel wider than 8 bits (more than 16 bits are decoded to <see cref="PixelFormat.RgbaFloat"/>),
     /// otherwise 8 (the channels of a 16-bit layout are 5 or 6 bits wide and are expanded to 8).
     /// </summary>
-    public int BitsPerComponent => Header.IsIndexed ? Header.BitsPerPixel : IsWide ? Math.Min(16, Math.Max(Math.Max(_red.Bits, _green.Bits), Math.Max(_blue.Bits, _alpha.Bits))) : 8;
+    public int BitsPerComponent => Header.IsIndexed ? Header.BitsPerPixel : IsWide ? WidestChannel : 8;
+
+    private int WidestChannel => Math.Max(Math.Max(_red.Bits, _green.Bits), Math.Max(_blue.Bits, _alpha.Bits));
 
     /// <summary>Resolves and validates the channel masks of a DIB header.</summary>
     /// <param name="header">The parsed header, including any mask bytes that followed it.</param>
@@ -141,6 +152,12 @@ internal sealed class BmpDibLayout
     public void ExpandRow(ReadOnlySpan<byte> source, Span<byte> destination)
     {
         var width = Header.Width;
+        if (IsFloat)
+        {
+            ExpandFloatRow(source, destination, width);
+            return;
+        }
+
         if (IsWide)
         {
             ExpandWideRow(source, destination, width);
@@ -242,6 +259,21 @@ internal sealed class BmpDibLayout
             samples[(x * 4) + 1] = _green.ReadWide(pixel);
             samples[(x * 4) + 2] = _blue.ReadWide(pixel);
             samples[(x * 4) + 3] = hasAlpha ? _alpha.ReadWide(pixel) : ushort.MaxValue;
+        }
+    }
+
+    /// <summary>Expands a row of 32-bit pixels to <see cref="PixelFormat.RgbaFloat"/>, opaque when the layout has no alpha.</summary>
+    private void ExpandFloatRow(ReadOnlySpan<byte> source, Span<byte> destination, int width)
+    {
+        var samples = unsafe(MemoryMarshal.Cast<byte, float>(destination[..(width * 16)]));
+        var hasAlpha = HasAlpha;
+        for (var x = 0; x < width; x++)
+        {
+            var pixel = BinaryPrimitives.ReadUInt32LittleEndian(source[(x * 4)..]);
+            samples[x * 4] = _red.ReadFloat(pixel);
+            samples[(x * 4) + 1] = _green.ReadFloat(pixel);
+            samples[(x * 4) + 2] = _blue.ReadFloat(pixel);
+            samples[(x * 4) + 3] = hasAlpha ? _alpha.ReadFloat(pixel) : 1f;
         }
     }
 

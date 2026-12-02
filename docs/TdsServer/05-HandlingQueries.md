@@ -195,6 +195,9 @@ options.TransactionHandler = (context, cancellationToken) =>
 ```
 <!-- endref -->
 
+In an ASP.NET Core application, `app.MapTdsTransactionHandler(handler)` sets the same option. See
+[Hosting the server](03-HostingTheServer.md).
+
 The [TdsTransactionContext](cref:Meziantou.Framework.Tds.Handler.TdsTransactionContext) gives the request:
 
 | Property | Value |

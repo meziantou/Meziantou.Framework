@@ -15,7 +15,7 @@ internal static class TdsStreamedResponse
 
     public static bool IsStreamed(TdsQueryResult result)
     {
-        return result.Error is null && result.ResultSets.Any(resultSet => resultSet.StreamedRows is not null);
+        return result.Error is null && (result.StreamedResultSets is not null || result.ResultSets.Any(resultSet => resultSet.StreamedRows is not null));
     }
 
     /// <summary>Writes the whole response. The exceptions of the rows end it with an error; the others are the ones of the connection.</summary>
@@ -40,9 +40,28 @@ internal static class TdsStreamedResponse
             return error;
         }
 
-        for (var i = 0; i < result.ResultSets.Count; i++)
+        var resultSets = new ResultSetEnumerator(response, result, logger, cancellationToken);
+        try
         {
-            var resultSet = result.ResultSets[i];
+            error = await WriteResultSetsAsync(response, result, resultSets, isRpc, logger, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            var disposeError = await resultSets.DisposeAsync().ConfigureAwait(false);
+            error ??= disposeError;
+        }
+
+        return error;
+    }
+
+    private static async Task<TdsQueryError?> WriteResultSetsAsync(TdsResponseWriter response, TdsQueryResult result, ResultSetEnumerator resultSets, bool isRpc, ILogger logger, CancellationToken cancellationToken)
+    {
+        // The next result set is only requested once the previous one is sent, as its DONE token tells whether another
+        // result set follows
+        var (resultSet, error) = await resultSets.MoveNextAsync().ConfigureAwait(false);
+        var hasResultSets = resultSet is not null;
+        while (error is null && resultSet is not null)
+        {
             TdsResponseSerializer.EncodedColumn[] columns;
             try
             {
@@ -66,14 +85,23 @@ internal static class TdsStreamedResponse
 
             // The enumeration can set the error of the result
             error ??= result.Error;
-            error ??= await TryAppendAsync(response, (result, i, rowCount, isRpc), (writer, state) => TdsResponseSerializer.WriteResultSetDone(writer, state.result, state.i, state.rowCount, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
             if (error is not null)
             {
                 return error;
             }
+
+            (resultSet, error) = await resultSets.MoveNextAsync().ConfigureAwait(false);
+            error ??= result.Error;
+            error ??= await TryAppendAsync(response, (result, HasNext: resultSet is not null, rowCount, isRpc), (writer, state) => TdsResponseSerializer.WriteResultSetDone(writer, state.result, state.HasNext, state.rowCount, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
         }
 
-        return await TryAppendAsync(response, (result, response.PayloadSizePerPacket, isRpc), (writer, state) => TdsResponseSerializer.WriteTrailer(writer, state.result, state.PayloadSizePerPacket, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
+        error ??= result.Error;
+        if (error is not null)
+        {
+            return error;
+        }
+
+        return await TryAppendAsync(response, (result, hasResultSets, response.PayloadSizePerPacket, isRpc), (writer, state) => TdsResponseSerializer.WriteTrailer(writer, state.result, state.hasResultSets, state.PayloadSizePerPacket, state.isRpc), logger, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<(ulong RowCount, TdsQueryError? Error)> WriteRowsAsync(TdsResponseWriter response, TdsResponseSerializer.EncodedColumn[] columns, Collection<IReadOnlyList<object?>> rows, ILogger logger, CancellationToken cancellationToken)
@@ -153,8 +181,8 @@ internal static class TdsStreamedResponse
         return (rowCount, error);
     }
 
-    /// <summary>Moves to the next row, and sends the rows that do not fill a packet unless it comes soon enough.</summary>
-    private static async ValueTask<bool> MoveNextAsync(TdsResponseWriter response, IAsyncEnumerator<IReadOnlyList<object?>> enumerator)
+    /// <summary>Moves to the next item, and sends the rows that do not fill a packet unless it comes soon enough.</summary>
+    private static async ValueTask<bool> MoveNextAsync<T>(TdsResponseWriter response, IAsyncEnumerator<T> enumerator)
     {
         var moveNext = enumerator.MoveNextAsync();
         if (moveNext.IsCompleted || !response.HasUnsentTokens)
@@ -212,7 +240,7 @@ internal static class TdsStreamedResponse
 
     private static TdsQueryError CreateHandlerError(Exception exception, ILogger logger)
     {
-        logger.LogError(exception, "Unhandled exception while enumerating the streamed rows of a query");
+        logger.LogError(exception, "Unhandled exception while enumerating the streamed rows or result sets of a query");
         return new TdsQueryError
         {
             Number = 50002,
@@ -232,5 +260,69 @@ internal static class TdsStreamedResponse
             Class = 16,
             Message = "Failed to build the query response",
         };
+    }
+
+    /// <summary>Enumerates <see cref="TdsQueryResult.ResultSets"/>, then <see cref="TdsQueryResult.StreamedResultSets"/>.</summary>
+    private sealed class ResultSetEnumerator(TdsResponseWriter response, TdsQueryResult result, ILogger logger, CancellationToken cancellationToken)
+    {
+        private int _index;
+        private IAsyncEnumerator<TdsResultSet>? _enumerator;
+        private bool _completed;
+
+        /// <summary>Gets the next result set, or <see langword="null"/> when there is none, and the error that ends the enumeration, if any.</summary>
+        public async ValueTask<(TdsResultSet? ResultSet, TdsQueryError? Error)> MoveNextAsync()
+        {
+            if (_index < result.ResultSets.Count)
+            {
+                return (result.ResultSets[_index++], null);
+            }
+
+            if (_completed || result.StreamedResultSets is not { } streamedResultSets)
+            {
+                return (null, null);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                _enumerator ??= streamedResultSets.GetAsyncEnumerator(cancellationToken);
+                if (!await TdsStreamedResponse.MoveNextAsync(response, _enumerator).ConfigureAwait(false))
+                {
+                    // Disposed before the DONE token of the last result set, so its exception can still end the response
+                    _completed = true;
+                    return (null, await DisposeAsync().ConfigureAwait(false));
+                }
+
+                return _enumerator.Current is { } resultSet
+                    ? (resultSet, null)
+                    : throw new InvalidOperationException($"{nameof(TdsQueryResult.StreamedResultSets)} cannot contain a null result set.");
+            }
+            catch (Exception ex) when (!response.IsFaulted && !IsCancellation(ex, cancellationToken))
+            {
+                _completed = true;
+                return (null, CreateHandlerError(ex, logger));
+            }
+        }
+
+        /// <summary>Disposes the enumerator of the streamed result sets, and returns the error it throws, if any.</summary>
+        public async ValueTask<TdsQueryError?> DisposeAsync()
+        {
+            if (_enumerator is not { } enumerator)
+            {
+                return null;
+            }
+
+            _enumerator = null;
+            try
+            {
+                await enumerator.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!IsCancellation(ex, cancellationToken))
+            {
+                return CreateHandlerError(ex, logger);
+            }
+
+            return null;
+        }
     }
 }

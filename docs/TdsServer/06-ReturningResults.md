@@ -174,6 +174,71 @@ An error ends the response after the rows already sent. The client reads these r
 - An exception of the iterator is logged and sent as the error 50002.
 - A value that cannot be sent is the error 50005. No part of its row is sent.
 
+### Discover the result sets while they are sent
+
+When the number of result sets or their columns are only known while the response is sent, as when the handler
+forwards the result sets of a `SqlDataReader` read with `NextResultAsync`, set
+[StreamedResultSets](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.StreamedResultSets) instead of adding the result sets to [ResultSets](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.ResultSets):
+
+<!-- ref:../../tests/Meziantou.Framework.TdsServer.Tests/TdsServerProtocolTests.cs;region=TdsServer_StreamedResultSets;format=md-fenced-code-block;dedent=true -->
+```csharp
+// executeReaderAsync runs the query on another server, and returns a DbDataReader, such as a SqlDataReader
+TdsQueryDelegate query = (context, cancellationToken) =>
+{
+    var result = new TdsQueryResult { StreamedResultSets = ReadResultSetsAsync(executeReaderAsync, cancellationToken) };
+    return ValueTask.FromResult(result);
+};
+
+// Runs once the query handler returned. The next result set is requested once the rows of the previous one are sent.
+static async IAsyncEnumerable<TdsResultSet> ReadResultSetsAsync(Func<CancellationToken, Task<DbDataReader>> executeReaderAsync, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+{
+    await using var reader = await executeReaderAsync(cancellationToken);
+    do
+    {
+        // The columns of a result set are only known once the reader moved to it
+        var resultSet = new TdsResultSet { StreamedRows = ReadRowsAsync(reader, cancellationToken) };
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            var columnType = Type.GetTypeCode(reader.GetFieldType(i)) switch
+            {
+                TypeCode.Int32 => TdsColumnType.Int32,
+                TypeCode.Int64 => TdsColumnType.Int64,
+                TypeCode.Decimal => TdsColumnType.Decimal,
+                TypeCode.DateTime => TdsColumnType.DateTime2,
+                _ => TdsColumnType.NVarChar,
+            };
+            resultSet.Columns.Add(new TdsColumn(reader.GetName(i), columnType) { Scale = columnType is TdsColumnType.Decimal ? 2 : null });
+        }
+
+        yield return resultSet;
+    }
+    while (await reader.NextResultAsync(cancellationToken));
+}
+
+static async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync(DbDataReader reader, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+{
+    var values = new object?[reader.FieldCount];
+    while (await reader.ReadAsync(cancellationToken))
+    {
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+        }
+
+        yield return values;
+    }
+}
+```
+<!-- endref -->
+
+- The server requests the next result set once the rows of the previous one are sent, so the iterator can move a
+  reader to its next result set, and read its columns, only when it is needed.
+- The columns of a result set are set before it is returned. Its rows can be [Rows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.Rows) or
+  [StreamedRows](cref:Meziantou.Framework.Tds.Handler.TdsResultSet.StreamedRows), which can read the same reader.
+- The result sets of [ResultSets](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.ResultSets) are sent first.
+- Errors and cancellation work as for the rows: an exception of the iterator is sent as the error 50002 after the
+  result sets already sent, and [Error](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.Error) set in the iterator is sent instead.
+
 ## Return a row count
 
 Set [RecordsAffected](cref:Meziantou.Framework.Tds.Handler.TdsQueryResult.RecordsAffected) to the number of rows an `INSERT`, `UPDATE` or `DELETE` changed:

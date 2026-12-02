@@ -133,7 +133,9 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 return;
             }
 
-            await writer.WriteAsync(TdsPacketType.PreLogin, preLoginResponse, cancellationToken).ConfigureAwait(false);
+            // The server answers PRELOGIN with a tabular result message ([MS-TDS] 2.2.6.5). The packets of the TLS handshake
+            // that may follow are PRELOGIN packets.
+            await writer.WriteAsync(TdsPacketType.TabularResult, preLoginResponse, cancellationToken).ConfigureAwait(false);
             if (negotiationResult.Value.RejectConnection)
             {
                 _logger.LogDebug("PRELOGIN encryption negotiation failed. ClientMode={ClientMode}, ServerResponse={ServerResponse}", clientEncryptionMode, negotiationResult.Value.ResponseEncryptionMode);

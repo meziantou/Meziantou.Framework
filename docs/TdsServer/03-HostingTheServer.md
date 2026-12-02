@@ -67,6 +67,8 @@ The callbacks are registered with:
 | `MapTdsQueryHandler(handler)` | The query callback |
 | `MapTdsQueryEngine(options)` | The [query engine](07-QueryEngine.md) as the query callback |
 | `MapTdsBulkLoadHandler(handler)` | The [bulk load](11-BulkLoads.md) callbacks, in [TdsServerOptions.BulkLoadHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.BulkLoadHandler) |
+| `MapTdsTransactionHandler(handler)` | The [transaction](05-HandlingQueries.md#transactions) callback, in [TdsServerOptions.TransactionHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.TransactionHandler) |
+| `MapTdsConnectionClosedHandler(handler)` | The callback invoked when an authenticated connection closes, in [TdsServerOptions.ConnectionClosedHandler](cref:Meziantou.Framework.Tds.TdsServerOptions.ConnectionClosedHandler) |
 
 Without an authentication callback, every login fails with "No authentication handler configured"; without a query
 callback, every request returns the error 50003 "No query handler configured".

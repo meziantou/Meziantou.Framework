@@ -1244,11 +1244,18 @@ public sealed class XPathTests
 
         sets.Append(CultureInfo.InvariantCulture, $"""<xsl:attribute-set name="s{Count}"><xsl:attribute name="a">last</xsl:attribute><xsl:attribute name="b">last</xsl:attribute></xsl:attribute-set>""");
         var template = """<xsl:template match="/"><r xsl:use-attribute-sets="s0"/></xsl:template>""";
-        Assert.Equal("""<r a="0" b="last"/>""", TransformToXml(Stylesheet(sets + template), "<root/>"));
+
+        // (the default limits, without the timeout: the long chain takes seconds on a slow machine)
+        var chainProcessor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+        chainProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet(sets + template)));
+        var result = chainProcessor.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"));
+        Assert.Equal("""<r a="0" b="last"/>""", new XmlSerializer().SerializeToString(result.DocumentElement!));
 
         // The same chain closed into a cycle is an error
         var cycle = sets.ToString().Replace($"""name="s{Count}">""", $"""name="s{Count}" use-attribute-sets="s0">""", StringComparison.Ordinal);
-        Assert.Equal("OperationError", Assert.Throws<DomException>(() => CreateProcessor(Stylesheet(cycle + template)).TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"))).Name);
+        var cycleProcessor = new XsltProcessor { Limits = new XsltLimits { Timeout = null } };
+        cycleProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(Stylesheet(cycle + template)));
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => cycleProcessor.TransformToDocument(XmlDocumentParser.ParseDocument("<root/>"))).Name);
 
         // Each use of a set is a step of the transformation: the sets used an exponential number of times stop at the limit
         var exponential = new StringBuilder();

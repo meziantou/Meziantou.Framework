@@ -296,7 +296,7 @@ internal static class JsonPathEvaluator
 
             case JsonPathNodeKind.Object:
                 ApplyChildSegment(segment.Selectors, node, path, in context, result, strictFailure: false);
-                foreach (var property in navigator.GetProperties(node))
+                foreach (var property in EnumerateProperties(navigator, node))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -381,7 +381,7 @@ internal static class JsonPathEvaluator
 
         // The last property with a name wins, as it does for TryGetPropertyValue
         var navigator = context.Navigator;
-        foreach (var property in navigator.GetProperties(node))
+        foreach (var property in EnumerateProperties(navigator, node))
         {
             var slot = names.GetSlot(property.Name);
             if (slot >= 0)
@@ -474,7 +474,7 @@ internal static class JsonPathEvaluator
         switch (navigator.GetKind(node))
         {
             case JsonPathNodeKind.Object:
-                foreach (var property in navigator.GetProperties(node))
+                foreach (var property in EnumerateProperties(navigator, node))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -722,7 +722,7 @@ internal static class JsonPathEvaluator
         switch (navigator.GetKind(node))
         {
             case JsonPathNodeKind.Object:
-                foreach (var property in navigator.GetProperties(node))
+                foreach (var property in EnumerateProperties(navigator, node))
                 {
                     if (result.IsComplete(context.Limit))
                     {
@@ -1211,7 +1211,7 @@ internal static class JsonPathEvaluator
         if (navigator.HasConstantTimePropertyLookup)
         {
             var leftCount = 0;
-            foreach (var property in navigator.GetProperties(left))
+            foreach (var property in EnumerateProperties(navigator, left))
             {
                 leftCount++;
                 if (!navigator.TryGetPropertyValue(right, property.Name, out var rightValue))
@@ -1229,13 +1229,13 @@ internal static class JsonPathEvaluator
         }
 
         var leftProperties = new Dictionary<string, TValue?>(StringComparer.Ordinal);
-        foreach (var property in navigator.GetProperties(left))
+        foreach (var property in EnumerateProperties(navigator, left))
         {
             leftProperties[property.Name] = property.Value;
         }
 
         var rightProperties = new Dictionary<string, TValue?>(StringComparer.Ordinal);
-        foreach (var property in navigator.GetProperties(right))
+        foreach (var property in EnumerateProperties(navigator, right))
         {
             rightProperties[property.Name] = property.Value;
         }
@@ -1943,7 +1943,7 @@ internal static class JsonPathEvaluator
     private static int CountProperties<TValue>(TValue? value, EvaluationNavigator<TValue> navigator)
     {
         var count = 0;
-        foreach (var property in navigator.GetProperties(value))
+        foreach (var property in EnumerateProperties(navigator, value))
         {
             _ = property;
             count++;
@@ -2067,6 +2067,54 @@ internal static class JsonPathEvaluator
             }
         }
 
+    }
+
+    /// <summary>Enumerates the properties of an object, by index when the navigator can, so that no enumerator is allocated.</summary>
+    private static PropertyEnumerator<TValue> EnumerateProperties<TValue>(EvaluationNavigator<TValue> navigator, TValue? value) => new(navigator, value);
+
+    /// <summary>The properties of an object, read by index when the navigator can, or from <see cref="JsonPathNavigator{TValue}.GetProperties"/>.</summary>
+    private struct PropertyEnumerator<TValue> : IDisposable
+    {
+        private readonly EvaluationNavigator<TValue> _navigator;
+        private readonly TValue? _object;
+        private readonly IEnumerator<JsonPathProperty<TValue>>? _enumerator;
+        private int _index;
+
+        public PropertyEnumerator(EvaluationNavigator<TValue> navigator, TValue? value)
+        {
+            _navigator = navigator;
+            _object = value;
+            _index = -1;
+            if (!navigator.HasIndexedProperties(value))
+            {
+                _enumerator = navigator.GetProperties(value).GetEnumerator();
+            }
+        }
+
+        public JsonPathProperty<TValue> Current { get; private set; }
+
+        public readonly PropertyEnumerator<TValue> GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            if (_enumerator is not null)
+            {
+                if (!_enumerator.MoveNext())
+                    return false;
+
+                Current = _enumerator.Current;
+                return true;
+            }
+
+            if (!_navigator.TryGetPropertyAt(_object, _index + 1, out var property))
+                return false;
+
+            _index++;
+            Current = property;
+            return true;
+        }
+
+        public readonly void Dispose() => _enumerator?.Dispose();
     }
 
     /// <summary>The properties of an object, in a pooled buffer that the caller must return by disposing this instance.</summary>

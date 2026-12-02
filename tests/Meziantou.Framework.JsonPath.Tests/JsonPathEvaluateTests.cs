@@ -509,6 +509,35 @@ public sealed class JsonPathEvaluateTests
         Assert.Single(path.Evaluate(JsonNode.Parse("[[1,2,3,4,5]]"), new JsonPathEvaluationOptions { MaximumWork = 20 }));
     }
 
+    [Theory]
+    [InlineData("$.*", 15)]
+    [InlineData("$..*", 141)]
+    [InlineData("$..a", 73)]
+    [InlineData("$[?@.a]", 24)]
+    [InlineData("$[?@.b == $.x.b]", 108)]
+    [InlineData("$[?length(@) == 2]", 28)]
+    public void MaximumWork_CountsEveryPropertyOfAnObject(string expression, long expectedWork)
+    {
+        // Pins the work that walking the members of objects consumes, so that a faster walk keeps the same budget
+        var path = JsonPath.Parse(expression);
+        var document = JsonNode.Parse("""{"x":{"a":1,"b":{"c":[1,2]}},"y":{"a":1,"b":{"c":[1,2]}},"z":[{"a":{"b":2}},3]}""");
+        var minimumWork = 0L;
+        while (true)
+        {
+            try
+            {
+                _ = path.Evaluate(document, new JsonPathEvaluationOptions { MaximumWork = minimumWork });
+                break;
+            }
+            catch (JsonPathEvaluationException)
+            {
+                minimumWork++;
+            }
+        }
+
+        Assert.Equal(expectedWork, minimumWork);
+    }
+
     [Fact]
     public async Task CustomFunctions_ReuseAcrossThreadsAndDocuments()
     {

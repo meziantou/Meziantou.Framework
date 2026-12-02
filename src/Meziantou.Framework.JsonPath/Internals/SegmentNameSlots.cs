@@ -36,7 +36,10 @@ internal sealed class SegmentNameSlots
     /// <returns>The slots, or <see langword="null"/> when no selector is a name selector.</returns>
     public static SegmentNameSlots? Create(Selector[] selectors)
     {
-        List<string>? names = null;
+        // Most descendant segments have a single selector, such as $..name, so the names are collected in an array of
+        // the right size rather than in a list
+        string[]? names = null;
+        var nameCount = 0;
         var selectorSlots = new int[selectors.Length];
         for (var i = 0; i < selectors.Length; i++)
         {
@@ -46,18 +49,26 @@ internal sealed class SegmentNameSlots
                 continue;
             }
 
-            names ??= [];
-            var slot = names.IndexOf(nameSelector.Name);
+            names ??= new string[selectors.Length - i];
+            var slot = Array.IndexOf(names, nameSelector.Name, 0, nameCount);
             if (slot < 0)
             {
-                slot = names.Count;
-                names.Add(nameSelector.Name);
+                slot = nameCount;
+                names[nameCount++] = nameSelector.Name;
             }
 
             selectorSlots[i] = slot;
         }
 
-        return names is null ? null : new SegmentNameSlots([.. names], selectorSlots);
+        if (names is null)
+            return null;
+
+        if (nameCount != names.Length)
+        {
+            Array.Resize(ref names, nameCount);
+        }
+
+        return new SegmentNameSlots(names, selectorSlots);
     }
 
     /// <summary>Gets the slot of a name.</summary>

@@ -13,7 +13,6 @@ internal sealed class PathNode
         Parent = parent;
         Name = name;
         Index = index;
-        Depth = parent is null ? 1 : parent.Depth + 1;
     }
 
     public PathNode? Parent { get; }
@@ -22,9 +21,6 @@ internal sealed class PathNode
     public string? Name { get; }
 
     public long Index { get; }
-
-    /// <summary>Gets the number of steps from the root to this one.</summary>
-    public int Depth { get; }
 
     /// <summary>Gets the normalized path, building it on first access.</summary>
     /// <remarks>

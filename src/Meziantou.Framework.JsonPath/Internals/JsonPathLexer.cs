@@ -16,6 +16,9 @@ internal ref struct JsonPathLexer
 
     public int InputLength => _input.Length;
 
+    /// <summary>Gets the text of a number literal.</summary>
+    public readonly string GetText(JsonPathToken token) => _input.Slice(token.Position, token.Length).ToString();
+
     /// <summary>
     /// Gets why the input is not a valid sequence of tokens, or <see langword="null"/> when no invalid token has been read.
     /// </summary>
@@ -510,7 +513,7 @@ internal ref struct JsonPathLexer
             // Try to parse as long for integer values (index/slice selectors need exact integers)
             if (long.TryParse(numberSpan, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var longValue))
             {
-                return new JsonPathToken(JsonPathTokenKind.NumberLiteral, pos, longValue, isIntegerLiteral: true, numberSpan.ToString());
+                return new JsonPathToken(JsonPathTokenKind.NumberLiteral, pos, longValue, isIntegerLiteral: true, numberSpan.Length);
             }
         }
 
@@ -519,13 +522,20 @@ internal ref struct JsonPathLexer
             return Fail($"Invalid number '{numberSpan}' at position {pos}.");
         }
 
-        return new JsonPathToken(JsonPathTokenKind.NumberLiteral, pos, doubleValue, isIntegerLiteral: false, numberSpan.ToString());
+        return new JsonPathToken(JsonPathTokenKind.NumberLiteral, pos, doubleValue, isIntegerLiteral: false, numberSpan.Length);
     }
 
     private JsonPathToken ReadIdentifierOrKeyword(int pos, int firstLength)
     {
         var start = _position;
         _position += firstLength;
+
+        // Most names are ASCII, whose characters need no decoding
+        while (_position < _input.Length && (char.IsAsciiLetterOrDigit(_input[_position]) || _input[_position] is '_'))
+        {
+            _position++;
+        }
+
         while (TryReadNameCodePoint(_position, isFirst: false, out _, out var length))
         {
             _position += length;

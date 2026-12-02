@@ -6225,7 +6225,7 @@ public sealed class HostDeviceApisTests : IDisposable
             recorder.onstop = async () => {
               const bytes = new Uint8Array(await blobs[0].arrayBuffer());
               let binary = '';
-              for (const b of bytes) binary += String.fromCharCode(b);
+              for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
               document.title = log.join('|') + '|' + btoa(binary);
             };
             recorder.stop();
@@ -6266,7 +6266,7 @@ public sealed class HostDeviceApisTests : IDisposable
             recorder.onstop = async () => {
               const bytes = new Uint8Array(await blobs[0].arrayBuffer());
               let binary = '';
-              for (const b of bytes) binary += String.fromCharCode(b);
+              for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
               document.title = btoa(binary);
             };
             recorder.stop();
@@ -6311,7 +6311,7 @@ public sealed class HostDeviceApisTests : IDisposable
             recorder.onstop = async () => {
               const bytes = new Uint8Array(await blobs[0].arrayBuffer());
               let binary = '';
-              for (const b of bytes) binary += String.fromCharCode(b);
+              for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
               document.title = btoa(binary);
             };
             recorder.stop();

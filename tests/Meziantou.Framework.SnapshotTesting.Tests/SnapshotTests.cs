@@ -4750,6 +4750,25 @@ public sealed partial class SnapshotTests
         Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
     }
 
+    // The clock the file system reads only advances every few milliseconds, so adding a file just after the directory was
+    // listed may leave the timestamp of the directory unchanged.
+    [Fact]
+    public void Validate_DeletesTheActualFileLeftByAnEarlierRun_WhenItAppearsWithoutChangingTheDirectoryTimestamp()
+    {
+        using var directory = TemporaryDirectory.Create();
+        var settings = CreateDeterministicSnapshotSettings(directory, "correct");
+        File.WriteAllText(directory.GetFullPath("snapshot.verified.txt"), "correct");
+        Snapshot.Validate("sample", settings);
+
+        var directoryTimestamp = Directory.GetLastWriteTimeUtc(directory.FullPath);
+        File.WriteAllText(directory.GetFullPath("snapshot.actual.txt"), "wrong");
+        File.SetLastWriteTimeUtc(directory.GetFullPath("snapshot.actual.txt"), DateTime.UtcNow.AddDays(-1));
+        Directory.SetLastWriteTimeUtc(directory.FullPath, directoryTimestamp);
+        Snapshot.Validate("sample", settings);
+
+        Assert.False(File.Exists(directory.GetFullPath("snapshot.actual.txt")));
+    }
+
     [Fact]
     public void Validate_DeletesTheActualFileThisProcessWrote_AfterAnUpdatePromotedAnEarlierOne()
     {

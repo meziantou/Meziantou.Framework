@@ -11,6 +11,10 @@ internal static class SnapshotEngine
     private static readonly UTF8Encoding Utf8WithoutBomExceptionFallback = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly ConcurrentDictionary<FullPath, VerifiedSnapshotFileCache> VerifiedSnapshotFiles = new();
 
+    // The precision of a directory timestamp: see GetVerifiedSnapshotFiles. FAT stores timestamps with a 2-second precision,
+    // and the other file systems take them from a clock that only advances every few milliseconds.
+    private static readonly TimeSpan DirectoryTimestampPrecision = TimeSpan.FromSeconds(2);
+
     // The actual files this process wrote, so it can tell its own leftovers from the files another process just wrote.
     private static readonly ConcurrentDictionary<FullPath, WrittenActualFile> WrittenActualFiles = new();
     private static readonly DateTime StaleActualFileTimeLimitUtc = GetStaleActualFileTimeLimitUtc();
@@ -1015,11 +1019,20 @@ internal static class SnapshotEngine
     /// removing a directory entry updates that timestamp; editing the content of a file does not, which
     /// is what we want since only the set of file names is cached. The engine's own changes to actual files update
     /// the timestamp too, but not the set of verified files: see <see cref="CaptureVerifiedSnapshotFilesTimestamp" />.
+    /// <para>
+    /// A directory timestamp is not precise: the clock the file system reads only advances every few milliseconds (every
+    /// 15.6 ms by default on Windows), and FAT stores it with a 2-second precision. A file added just after the directory
+    /// was listed may leave its timestamp unchanged, so a listing made while the timestamp was that recent is not reused.
+    /// The directory is listed again until its timestamp is old enough for a later change to give it a new one.
+    /// </para>
     /// </remarks>
     private static VerifiedSnapshotFileCache GetVerifiedSnapshotFiles(FullPath directory, DateTime lastWriteTimeUtc)
     {
-        if (VerifiedSnapshotFiles.TryGetValue(directory, out var cache) && cache.LastWriteTimeUtc == lastWriteTimeUtc)
+        if (VerifiedSnapshotFiles.TryGetValue(directory, out var cache) && !cache.IsRacy && cache.LastWriteTimeUtc == lastWriteTimeUtc)
             return cache;
+
+        // Read before listing the directory: a file added during the listing must make the listing racy.
+        var isRacy = lastWriteTimeUtc > DateTime.UtcNow - DirectoryTimestampPrecision;
 
         var filesByName = new Dictionary<string, List<VerifiedSnapshotFile>>(StringComparer.OrdinalIgnoreCase);
         var filesByHash = new Dictionary<string, List<HashedSnapshotFile>>(StringComparer.Ordinal);
@@ -1078,7 +1091,7 @@ internal static class SnapshotEngine
             }
         }
 
-        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, fileNames, actualFileNames, filesByName, filesByHash, namesWithCallOrdinals);
+        var result = new VerifiedSnapshotFileCache(lastWriteTimeUtc, isRacy, fileNames,actualFileNames, filesByName, filesByHash, namesWithCallOrdinals);
         VerifiedSnapshotFiles[directory] = result;
         return result;
     }
@@ -1421,6 +1434,10 @@ internal static class SnapshotEngine
     private readonly record struct VerifiedSnapshotFile(string FileName, string BaseName, string Extension);
 
     /// <param name="LastWriteTimeUtc">Timestamp of the directory when it was listed.</param>
+    /// <param name="IsRacy">
+    /// Whether the timestamp was too recent, when the directory was listed, for a later change to update it. Such a listing
+    /// is not reused: see <see cref="GetVerifiedSnapshotFiles" />.
+    /// </param>
     /// <param name="FileNames">Names of the verified files, in their case.</param>
     /// <param name="ActualFileNames">
     /// Names of the actual files, whatever their case. The engine's own changes to actual files do not drop the cache, so
@@ -1431,6 +1448,7 @@ internal static class SnapshotEngine
     /// <param name="NamesWithCallOrdinals">Names that have files with a <c>~&lt;ordinal&gt;</c> suffix, without the suffix.</param>
     private readonly record struct VerifiedSnapshotFileCache(
         DateTime LastWriteTimeUtc,
+        bool IsRacy,
         HashSet<string> FileNames,
         HashSet<string> ActualFileNames,
         Dictionary<string, List<VerifiedSnapshotFile>> FilesByName,

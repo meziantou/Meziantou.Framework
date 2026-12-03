@@ -312,7 +312,7 @@ internal static partial class Accessibility
     {
         var alt = element.GetAttributeValue("alt");
         var hasAriaName = !string.IsNullOrWhiteSpace(element.GetAttributeValue("aria-label"))
-            || GetLabelledByElements(element).Exists(labelledBy => !string.IsNullOrWhiteSpace(labelledBy.TextContent));
+            || GetLabelledByElements(element).Any(labelledBy => !string.IsNullOrWhiteSpace(labelledBy.TextContent));
         if (alt is not null && string.IsNullOrWhiteSpace(alt))
             return hasAriaName ? "image" : "none";
 
@@ -440,6 +440,10 @@ internal static partial class Accessibility
 
     private static string Flatten(string value)
     {
+        // A value without white space to collapse or trim is its own result (e.g. the name of most elements)
+        if (value.AsSpan().IndexOfAny("\t\n\r\f") < 0 && (value.Length == 0 || (value[0] != ' ' && value[^1] != ' ')) && !value.Contains("  ", StringComparison.Ordinal))
+            return value;
+
         var builder = new StringBuilder(value.Length);
         var pendingSpace = false;
         foreach (var c in value)
@@ -462,7 +466,7 @@ internal static partial class Accessibility
         return builder.ToString();
     }
 
-    private static List<Element> GetLabelledByElements(Element element)
+    private static IReadOnlyList<Element> GetLabelledByElements(Element element)
     {
         if (element.AriaLabelledByElements is { Count: > 0 } elements)
             return [.. elements];
@@ -480,7 +484,7 @@ internal static partial class Accessibility
     private sealed class NameComputation(Element root, ComputationCache cache)
     {
         // The elements already part of the name: a node referenced twice (e.g. by aria-labelledby, then as content) is used once
-        private readonly HashSet<Element> _visited = [];
+        private HashSet<Element>? _visited;
 
         public string Compute(Node node, Traversal traversal)
         {
@@ -503,7 +507,7 @@ internal static partial class Accessibility
             if (traversal.InContent && ReferenceEquals(element, root))
                 return "";
 
-            if (!ReferenceEquals(element, root) && !_visited.Add(element))
+            if (!ReferenceEquals(element, root) && !(_visited ??= []).Add(element))
                 return "";
 
             // 2A: the hidden nodes are ignored, except in a traversal whose root is hidden (the name of the element itself is

@@ -135,6 +135,11 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<style>div { counter-reset: n 3 } button::before { counter-increment: n; content: '' / counter(n, upper-roman) }</style><div><button>a</button><button id=target>b</button></div>", "V b")]
     [InlineData("<div id=target role=dialog><div><h2>Title</h2></div><h3>Other</h3></div>", "Title")]
     [InlineData("<div id=target role=group><h2>Title</h2></div>", "")]
+    [InlineData("<button id=target aria-label='  Save\t\n  now  '>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save  now'>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save&#xC;now'>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save&#xA0; now'>x</button>", "Save\u00A0 now")]
+    [InlineData("<button id=target aria-label=' '>Edit</button>", "Edit")]
     public void ComputedName(string html, string expected) => Assert.Equal(expected, Get(html).ComputedName);
 
     [Fact]

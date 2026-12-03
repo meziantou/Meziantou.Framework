@@ -330,7 +330,7 @@
     ],
     "reproductions": [
       {
-        "mode": "document",
+        "mode": "",
         "input": "<select multiple><button><selectedcontent></selectedcontent></button><option>a"
       }
     ],

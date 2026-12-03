@@ -24,6 +24,10 @@ internal sealed unsafe partial class Machine
     private int _nativeDepth;
     private int _top;
 
+    // The number of frames when the running loop of the interpreter started: it returns when it ends the frame above (a
+    // field instead of a parameter of Execute, so that the loop has one more register)
+    private int _entryFrames;
+
     // The end of the slots used since the outermost call started: they are cleared when it returns, so that the frames
     // of the finished calls do not keep their references alive
     private int _highWater;
@@ -419,14 +423,17 @@ internal sealed unsafe partial class Machine
             throw Traps.StackOverflow();
 
         var entryFrames = _frameCount;
+        var savedEntryFrames = _entryFrames;
         var savedTop = _top;
+        _entryFrames = entryFrames;
         try
         {
-            Execute(function, fp, entryFrames);
+            Execute(function, fp);
         }
         finally
         {
             _frameCount = entryFrames;
+            _entryFrames = savedEntryFrames;
             _top = savedTop;
         }
     }

@@ -9,7 +9,7 @@ internal sealed unsafe partial class Machine
     // The temporaries of the instructions make a large frame: zeroing it at each call of the interpreter (from .NET, from a
     // host function or from compiled code) cost more than running a short function
     [SkipLocalsInit]
-    private void Execute(CodeFunction function, int fp, int entryFrames)
+    private void Execute(CodeFunction function, int fp)
     {
         // The code of the function is read from the function when needed: a local would take a register from the loop
         var instrs = function.Code.Interpreted;
@@ -1096,9 +1096,19 @@ internal sealed unsafe partial class Machine
             }
 
         DoReturn:
-            CopySlots(stack, sp - arity, fp, arity);
+            // Most functions return one value: a copy of the slot, instead of Array.Copy (which copies the references with the
+            // write barrier of the GC)
+            if (arity == 1)
+            {
+                CopySlot(ref stack[sp - 1], ref stack[fp]);
+            }
+            else
+            {
+                CopySlots(stack, sp - arity, fp, arity);
+            }
+
             sp = fp + arity;
-            if (_frameCount == entryFrames)
+            if (_frameCount == _entryFrames)
                 return;
 
             {
@@ -1141,7 +1151,7 @@ internal sealed unsafe partial class Machine
                 }
 
                 unwindCurrentFrame = false;
-                if (_frameCount == entryFrames)
+                if (_frameCount == _entryFrames)
                     throw new WasmThrowException(exception!);
 
                 ref var frame = ref _frames[--_frameCount];

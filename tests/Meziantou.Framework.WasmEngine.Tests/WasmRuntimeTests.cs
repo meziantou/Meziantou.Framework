@@ -1517,6 +1517,46 @@ public sealed class WasmRuntimeTests
         Assert.Equal(WasmTrapKind.StackOverflow, exception.TrapKind);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void HostFunction_CallsWebAssembly_TheCallersContinue(int threshold)
+    {
+        // The nested loop of the interpreter returns to the host function, then the outer loop continues its frames
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        WasmFunction? inner = null;
+        var host = store.CreateFunction(
+            new WasmFunctionType([WasmValueType.I32], [WasmValueType.I32]),
+            (arguments, results) => results[0] = WasmValue.FromI32(inner!.Call(arguments[0])[0].I32 + 1000));
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "host" (func $host (param i32) (result i32)))
+              (tag $e (param i32))
+              (func $double (param i32) (result i32) (i32.mul (local.get 0) (i32.const 2)))
+              (func $add1 (param i32) (result i32) (i32.add (call $double (local.get 0)) (i32.const 1)))
+              (func (export "inner") (param i32) (result i32)
+                (if (i32.eqz (local.get 0)) (then (throw $e (i32.const 7))))
+                (call $add1 (local.get 0)))
+              (func $middle (param i32) (result i32) (i32.add (call $host (local.get 0)) (call $add1 (i32.const 10))))
+              (func (export "outer") (param i32) (result i32)
+                (block $caught (result i32)
+                  (try_table (catch $e $caught)
+                    (return (i32.add (call $middle (local.get 0)) (i32.const 100))))
+                  (unreachable))))
+            """));
+        var instance = store.Instantiate(module, [host]);
+        inner = instance.GetFunction("inner");
+        var outer = instance.GetFunction("outer")!;
+
+        // inner(5) = 11, host = 1011, add1(10) = 21, middle = 1032, outer = 1132
+        Assert.Equal(1132, outer.Call(WasmValue.FromI32(5))[0].I32);
+
+        // inner(0) throws through the host function: the handler of outer catches the exception
+        Assert.Equal(7, outer.Call(WasmValue.FromI32(0))[0].I32);
+        Assert.Equal(1132, outer.Call(WasmValue.FromI32(5))[0].I32);
+    }
+
     [Fact]
     public void Memory_GrowBeyondMaximum_Throws()
     {

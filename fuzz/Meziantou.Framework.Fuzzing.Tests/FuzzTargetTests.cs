@@ -62,6 +62,16 @@ public sealed class FuzzTargetTests
     }
 
     [Fact]
+    public void DictionariesCanBeWritten()
+    {
+        // A binary token can only hold characters up to U+00FF
+        foreach (var target in FuzzProjects.All.SelectMany(project => project.Targets))
+        {
+            Assert.NotNull(FuzzProgram.GetDictionary(target));
+        }
+    }
+
+    [Fact]
     public void EveryFuzzProjectIsTestedAndFuzzedWeekly()
     {
         var projects = Directory.EnumerateDirectories(RepositoryRoot / "fuzz", "*.Fuzz").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();

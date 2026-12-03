@@ -38,7 +38,7 @@ public static class GeoMapsFuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("geo-maps-metadata", MetadataTarget) { Seeds = GetMetadataSeeds, Dictionary = JsonTokens },
-        new("geo-maps-geopackage", GeoPackageTarget) { Seeds = GetGeoPackageSeeds, Dictionary = [.. GeoPackageTokens, .. JsonTokens] },
+        new("geo-maps-geopackage", GeoPackageTarget) { Seeds = GetGeoPackageSeeds, Dictionary = [.. GeoPackageTokens, .. JsonTokens], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

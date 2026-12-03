@@ -13,19 +13,23 @@ public static partial class ImagingFuzzTargets
 {
     private static string[] PngDecoderTokens =>
     [
-        "IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "bKGD", "hIST", "pHYs", "sPLT", "tIME",
+        "\u0089PNG\r\n\u001A\n", "IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "bKGD", "hIST", "pHYs", "sPLT", "tIME",
         "tEXt", "zTXt", "iTXt", "eXIf", "cICP", "mDCV", "cLLI", "acTL", "fcTL", "fdAT", "\r\n\u001A\n", "\0\0\0\r", "\0\0\0\0",
         "x\u0001", "x^", "XML:com.adobe.xmp", "\b\u0006\0\0\0", "\b\u0002\0\0\0", "\u0010\u0006\0\0\0", "\b\u0003\0\0\0",
     ];
 
     private static string[] GifDecoderTokens =>
     [
-        "GIF87a", "GIF89a", "\u000BNETSCAPE2.0", "\u000BXMP DataXMP", "\u000BICCRGBG1012", "!\u0001", ",\0\0\0\0", ";", "\0",
-        "\u0003\u0001\0\0\0", "\u0004", "\u0002", "\u0008",
+        "GIF87a", "GIF89a", "!ù\u0004", "!ÿ\u000BNETSCAPE2.0", "!ÿ\u000BXMP DataXMP", "!ÿ\u000BICCRGBG1012", "!þ",
+        "!\u0001", ",\0\0\0\0", ";", "\0", "\u0003\u0001\0\0\0", "\u0004", "\u0002", "\u0008", "\u0080", "÷",
     ];
 
     private static string[] JpegDecoderTokens =>
     [
+        // Markers: start and end of image, frames (baseline, extended, progressive, lossless, arithmetic), tables, scans, restart, application segments, comments
+        "ÿØ", "ÿÙ", "ÿÀ", "ÿÁ", "ÿÂ", "ÿÃ", "ÿÉ", "ÿÊ", "ÿË",
+        "ÿÄ", "ÿÌ", "ÿÛ", "ÿÝ", "ÿÚ", "ÿÐ", "ÿ×", "ÿà", "ÿá",
+        "ÿâ", "ÿî", "ÿþ", "ÿÜ", "ÿÞ", "ÿß", "ÿ\u0000", "ÿÿ",
         "JFIF\0", "JFXX\0", "Exif\0\0", "ICC_PROFILE\0", "Adobe", "http://ns.adobe.com/xap/1.0/\0", "http://ns.adobe.com/xmp/extension/\0",
         "MPF\0", "II*\0", "MM\0*", "\0\u0010", "\0\u0011", "\u0008", "\u000C", "\u0001\u0011\0", "\u0002\u0011\u0001", "\u0003\u0011\u0001",
         "\u0001\"\0", "\u0004", "\0\u0004",
@@ -33,7 +37,7 @@ public static partial class ImagingFuzzTargets
 
     private static string[] WebPDecoderTokens =>
     [
-        "RIFF", "WEBP", "VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF", "ICCP", "EXIF", "XMP ", "/","\0\0\0\0",
+        "RIFF", "WEBP", "VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF", "ICCP", "EXIF", "XMP ", "\u009D\u0001*", "/", "\0\0\0\0",
         "\u0010\0\0\0", "\u0002\0\0\0", "\u0004\0\0\0",
     ];
 
@@ -58,7 +62,7 @@ public static partial class ImagingFuzzTargets
     private static string[] IconDecoderTokens =>
     [
         "\0\0\u0001\0", "\0\0\u0002\0", "\u0001\0", "\u0002\0", "(\0\0\0", "\u0001\0 \0", "\u0001\0\u0018\0", "\u0001\0\u0008\0",
-        "\u0001\0\u0004\0", "\u0001\0\u0001\0", "PNG\r\n", "IHDR", "IDAT", "IEND", "RIFF", "ACON", "anih", "rate", "seq ", "LIST",
+        "\u0001\0\u0004\0", "\u0001\0\u0001\0", "\u0089PNG\r\n\u001A\n", "IHDR", "IDAT", "IEND", "RIFF", "ACON", "anih", "rate", "seq ", "LIST",
         "fram", "icon", "INFO", "INAM", "IART", "$\0\0\0", "\0\0\0\0", "\u0001\0\0\0", "\u0003\0\0\0",
     ];
 
@@ -73,12 +77,15 @@ public static partial class ImagingFuzzTargets
 
     private static string[] JpegXlDecoderTokens =>
     [
-        "\0\0\0\u000CJXL \r\n", "ftyp", "jxl ", "jxlc", "jxlp", "jxll", "jbrd", "Exif", "xml ", "jumb", "brob", "jxli", "\0\0\0\0", "\u0001\0\0\0",
+        "\0\0\0\u000CJXL \r\n\u0087\n", "ÿ\n", "ftyp", "jxl ", "jxlc", "jxlp", "jxll", "jbrd", "Exif", "xml ", "jumb", "brob", "jxli", "\0\0\0\0", "\u0001\0\0\0",
     ];
 
     private static string[] Jpeg2000DecoderTokens =>
     [
-        "\0\0\0\u000CjP  \r\n", "ftyp", "jp2 ", "jph ", "jp2h", "ihdr", "colr", "bpcc", "pclr", "cmap", "cdef", "res ",
+        // The signature box, then the markers of the codestream: SOC, SIZ, COD, COC, QCD, QCC, RGN, POC, CAP, TLM, SOT, SOP, EPH, SOD, EOC
+        "\0\0\0\u000CjP  \r\n\u0087\n", "ÿOÿQ", "ÿO", "ÿQ", "ÿR", "ÿS", "ÿ\\",
+        "ÿ]", "ÿ^", "ÿ_", "ÿP", "ÿU", "ÿ\u0090", "ÿ\u0091", "ÿ\u0092", "ÿ\u0093",
+        "ÿÙ", "ftyp", "jp2 ", "jph ", "jp2h", "ihdr", "colr", "bpcc", "pclr", "cmap", "cdef", "res ",
         "resc", "resd", "jp2c", "uuid", "xml ", "asoc", "lbl ", "\0\0\0\0", "\u0001\0\0\0", "\u0001\u0001", "\0\u0001", "\u0007\u0001\u0001",
     ];
 
@@ -120,6 +127,7 @@ public static partial class ImagingFuzzTargets
         {
             Seeds = () => [.. embeddedSeeds is null ? [] : GetEmbeddedSeeds($"Seeds/decoders/{embeddedSeeds}/"), .. generated?.Invoke() ?? []],
             Dictionary = tokens,
+            DictionaryEncoding = FuzzDictionaryEncoding.Binary,
         };
 
     private static IEnumerable<FuzzSeed> GetTiffDecoderSeeds()

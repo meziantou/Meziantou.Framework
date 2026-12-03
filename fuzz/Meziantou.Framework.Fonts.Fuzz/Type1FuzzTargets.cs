@@ -56,7 +56,7 @@ public static class Type1FuzzTargets
     // The tokens of the font programs: the keys, the operators of their layout, the signatures of PFA and PFB files
     private static readonly string[] FileTokens =
     [
-        "%!PS-AdobeFont-1.0", "%!FontType1", "\uDC80\x01", "\uDC80\x02", "\uDC80\x03",
+        "%!PS-AdobeFont-1.0", "%!FontType1", "\u0080\x01", "\u0080\x02", "\u0080\x03",
         "/FontType", "/FontName", "/FontInfo", "/FontMatrix", "/FontBBox", "/Encoding", "StandardEncoding", "/PaintType",
         "/ItalicAngle", "/isFixedPitch", "/UnderlinePosition", "/BlendDesignPositions", "/CIDFontType",
         "/Private", "/Subrs", "/CharStrings", "/lenIV", "/BlueValues", "/OtherSubrs",
@@ -88,7 +88,7 @@ public static class Type1FuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("fonts-type1", LoadFile) { Seeds = GetFileSeeds, Dictionary = FileTokens },
+        new("fonts-type1", LoadFile) { Seeds = GetFileSeeds, Dictionary = FileTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("fonts-type1-charstrings", LoadCharstrings) { Seeds = GetCharstringSeeds, Dictionary = CharstringTokens },
         new("fonts-glyph-names", GlyphNames) { Seeds = GetGlyphNameSeeds, Dictionary = GlyphNameTokens },
     ];

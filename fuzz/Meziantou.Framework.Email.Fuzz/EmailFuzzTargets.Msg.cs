@@ -24,9 +24,9 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> MsgTargets { get; } =
     [
-        new("msg-read", MsgRead) { Seeds = GetMsgSeeds, Dictionary = MsgTokens },
-        new("msg-roundtrip", MsgRoundTrip) { Seeds = GetMsgSeeds, Dictionary = MsgTokens },
-        new("cfb-write", CompoundFileWrite) { Seeds = GetCompoundFileWriteSeeds, Dictionary = MsgTokens },
+        new("msg-read", MsgRead) { Seeds = GetMsgSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("msg-roundtrip", MsgRoundTrip) { Seeds = GetMsgSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("cfb-write", CompoundFileWrite) { Seeds = GetCompoundFileWriteSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void MsgRead(ReadOnlySpan<byte> data)

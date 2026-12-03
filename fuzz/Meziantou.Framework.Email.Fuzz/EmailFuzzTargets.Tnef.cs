@@ -26,8 +26,8 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> TnefTargets { get; } =
     [
-        new("tnef-read", TnefRead) { Seeds = GetTnefSeeds, Dictionary = TnefTokens },
-        new("tnef-roundtrip", TnefRoundTrip) { Seeds = GetTnefSeeds, Dictionary = TnefTokens },
+        new("tnef-read", TnefRead) { Seeds = GetTnefSeeds, Dictionary = TnefTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("tnef-roundtrip", TnefRoundTrip) { Seeds = GetTnefSeeds, Dictionary = TnefTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void TnefRead(ReadOnlySpan<byte> data)

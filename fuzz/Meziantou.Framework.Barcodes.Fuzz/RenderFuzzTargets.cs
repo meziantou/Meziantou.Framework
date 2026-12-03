@@ -73,7 +73,7 @@ internal static class RenderFuzzTargets
     [
         new("barcodes-scene", SceneTarget) { Seeds = GetSceneSeeds, Dictionary = Tokens },
         new("barcodes-console", ConsoleTarget) { Seeds = GetConsoleSeeds, Dictionary = Tokens },
-        new("barcodes-logo-size", LogoSizeTarget) { Seeds = GetLogoSizeSeeds, Dictionary = LogoSizeTokens },
+        new("barcodes-logo-size", LogoSizeTarget) { Seeds = GetLogoSizeSeeds, Dictionary = LogoSizeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
 

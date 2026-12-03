@@ -21,7 +21,7 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> OabTargets { get; } =
     [
-        new("oab-read", OabRead) { Seeds = GetOabSeeds, Dictionary = OabTokens },
+        new("oab-read", OabRead) { Seeds = GetOabSeeds, Dictionary = OabTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void OabRead(ReadOnlySpan<byte> data)

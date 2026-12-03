@@ -446,6 +446,198 @@ internal sealed unsafe partial class Machine
                 break;
             }
 
+            // The cold instructions of the main loop: the main loop is smaller, the JIT keeps more of its values in registers
+            case Op.TableGet:
+            {
+                var table = instance.Tables[ins.I0];
+                ref var slot = ref stack[sp - 1];
+                var index = Address(table, slot.A);
+                if (index >= table.Size)
+                    throw Traps.OutOfBoundsTable();
+
+                slot.R = table.Elements[(int)index];
+                break;
+            }
+
+            case Op.TableSet:
+            {
+                sp -= 2;
+                var table = instance.Tables[ins.I0];
+                var index = Address(table, stack[sp].A);
+                if (index >= table.Size)
+                    throw Traps.OutOfBoundsTable();
+
+                table.Elements[(int)index] = stack[sp + 1].R;
+                break;
+            }
+
+            case Op.MemorySize:
+                stack[sp++] = new Slot { A = (long)instance.Memories[ins.I0].Size };
+                break;
+
+            case Op.MemoryGrow:
+            {
+                var memory = instance.Memories[ins.I0];
+                ref var slot = ref stack[sp - 1];
+                var result = memory.TryGrow(Address(memory, slot.A));
+                slot.A = memory.Is64 ? result : (int)result;
+                break;
+            }
+
+            case Op.F32Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F32(stack[sp - 1].A))); break;
+
+            case Op.F32Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F32(stack[sp - 1].A))); break;
+
+            case Op.F32Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F32(stack[sp - 1].A))); break;
+
+            case Op.F32Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F32(stack[sp - 1].A))); break;
+
+            case Op.F32Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
+
+            case Op.F32Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
+
+            case Op.F64Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F64(stack[sp - 1].A))); break;
+
+            case Op.F64Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F64(stack[sp - 1].A))); break;
+
+            case Op.F64Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F64(stack[sp - 1].A))); break;
+
+            case Op.F64Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F64(stack[sp - 1].A))); break;
+
+            case Op.F64Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
+
+            case Op.F64Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
+
+            case Op.I32TruncF32S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I32TruncF32U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I32TruncF64S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I32TruncF64U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I64TruncF32S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I64TruncF32U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I64TruncF64S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I64TruncF64U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I32TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I32TruncSatF32U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I32TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I32TruncSatF64U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I64TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I64TruncSatF32U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F32(stack[sp - 1].A)); break;
+
+            case Op.I64TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I64TruncSatF64U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F64(stack[sp - 1].A)); break;
+
+            case Op.I64Add128:
+            {
+                sp -= 2;
+                var (low, high) = Numerics.Add128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
+                stack[sp - 2].A = low;
+                stack[sp - 1].A = high;
+                break;
+            }
+
+            case Op.I64Sub128:
+            {
+                sp -= 2;
+                var (low, high) = Numerics.Sub128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
+                stack[sp - 2].A = low;
+                stack[sp - 1].A = high;
+                break;
+            }
+
+            case Op.I64MulWideS:
+            {
+                var (low, high) = Numerics.MulWideS(stack[sp - 2].A, stack[sp - 1].A);
+                stack[sp - 2].A = low;
+                stack[sp - 1].A = high;
+                break;
+            }
+
+            case Op.I64MulWideU:
+            {
+                var (low, high) = Numerics.MulWideU(stack[sp - 2].A, stack[sp - 1].A);
+                stack[sp - 2].A = low;
+                stack[sp - 1].A = high;
+                break;
+            }
+
+            case Op.RefNull:
+                stack[sp++] = default;
+                break;
+
+            case Op.RefIsNull:
+            {
+                ref var slot = ref stack[sp - 1];
+                slot.A = slot.R is null ? 1 : 0;
+                slot.R = null;
+                break;
+            }
+
+            case Op.RefFunc:
+                stack[sp++] = new Slot { R = instance.Functions[ins.I0] };
+                break;
+
+            case Op.RefEq:
+                sp--;
+                stack[sp - 1] = new Slot { A = RuntimeTypes.RefEquals(stack[sp - 1].R, stack[sp].R) ? 1 : 0 };
+                break;
+
+            case Op.RefAsNonNull:
+                if (stack[sp - 1].R is null)
+                    throw Traps.NullReference();
+
+                break;
+
+            case Op.RefTest:
+            case Op.RefTestNull:
+            {
+                ref var slot = ref stack[sp - 1];
+                slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0) ? 1 : 0;
+                slot.R = null;
+                break;
+            }
+
+            case Op.RefCast:
+            case Op.RefCastNull:
+                if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0))
+                    throw Traps.CastFailure();
+
+                break;
+
+            case Op.AnyConvertExtern:
+            case Op.ExternConvertAny:
+                break;
+
+            case Op.RefI31:
+            {
+                ref var slot = ref stack[sp - 1];
+                slot.R = new WasmI31Reference((int)(slot.A << 33 >> 33));
+                break;
+            }
+
+            case Op.I31GetS:
+            case Op.I31GetU:
+            {
+                ref var slot = ref stack[sp - 1];
+                var value = ((WasmI31Reference?)slot.R ?? throw Traps.NullI31Reference()).Value;
+                slot.A = ins.Op == Op.I31GetS ? value : value & 0x7FFF_FFFF;
+                slot.R = null;
+                break;
+            }
+
             default:
                 if (Op.IsSimd(ins.Op))
                 {

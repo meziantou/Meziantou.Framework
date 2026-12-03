@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -221,7 +222,11 @@ public partial class Event
 
     internal IReadOnlyList<EventTarget?> TouchTargetList { get; set; } = [];
 
-    internal List<EventPathItem> Path { get; } = [];
+    /// <summary>
+    /// The event path (https://dom.spec.whatwg.org/#event-path): empty, except while the event is dispatched, which uses a list of
+    /// its thread (see <see cref="EventDispatcher"/>), so that the events do not each allocate a list.
+    /// </summary>
+    internal List<EventPathItem> Path { get; set; } = EventPathItem.EmptyPath;
 
     internal bool StopPropagationFlag { get; set; }
 
@@ -402,8 +407,12 @@ public partial class Event
 }
 
 /// <summary>An event path item (https://dom.spec.whatwg.org/#concept-event-path).</summary>
-internal sealed class EventPathItem
+[StructLayout(LayoutKind.Auto)]
+internal readonly struct EventPathItem
 {
+    /// <summary>The path of the events that are not being dispatched (nothing is added to it).</summary>
+    public static readonly List<EventPathItem> EmptyPath = [];
+
     public required EventTarget InvocationTarget { get; init; }
 
     public bool InvocationTargetInShadowTree { get; init; }

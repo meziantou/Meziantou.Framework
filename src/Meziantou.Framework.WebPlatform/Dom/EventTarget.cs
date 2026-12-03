@@ -537,6 +537,8 @@ internal static class EventDispatcher
         }
 
         @event.DispatchFlag = true;
+        @event.Path = RentEventPath();
+
         // The legacy target override flag is only used for events fired at a Window: the target is its associated Document
         var targetOverride = legacyTargetOverride && target is Window window ? window.Document : target;
 
@@ -628,17 +630,17 @@ internal static class EventDispatcher
                 slotInClosedTree = false;
             }
 
-            EventPathItem? clearTargetsItem = null;
+            var clearTargetsIndex = -1;
             for (var i = @event.Path.Count - 1; i >= 0; i--)
             {
                 if (@event.Path[i].ShadowAdjustedTarget is not null)
                 {
-                    clearTargetsItem = @event.Path[i];
+                    clearTargetsIndex = i;
                     break;
                 }
             }
 
-            if (clearTargetsItem is not null &&
+            if (clearTargetsIndex >= 0 && @event.Path[clearTargetsIndex] is var clearTargetsItem &&
                 (IsNodeInShadowTree(clearTargetsItem.ShadowAdjustedTarget) || IsNodeInShadowTree(clearTargetsItem.RelatedTarget) || clearTargetsItem.TouchTargetList.Any(IsNodeInShadowTree)))
             {
                 clearTargets = true;
@@ -688,7 +690,8 @@ internal static class EventDispatcher
 
         @event.EventPhase = Event.None;
         @event.CurrentTarget = null;
-        @event.Path.Clear();
+        ReturnEventPath(@event.Path);
+        @event.Path = EventPathItem.EmptyPath;
         @event.DispatchFlag = false;
         @event.StopPropagationFlag = false;
         @event.StopImmediatePropagationFlag = false;
@@ -777,6 +780,28 @@ internal static class EventDispatcher
         (element.TagId is TagId.Button or TagId.Input or TagId.Select or TagId.Textarea || element.IsCustomizedFormAssociatedCustomElement) &&
         Css.Selectors.HtmlElementStates.IsActuallyDisabled(element);
 
+    /// <summary>The list of the path of the next event dispatched by the thread (a dispatch from a listener uses another list).</summary>
+    [ThreadStatic]
+    private static List<EventPathItem>? s_spareEventPath;
+
+    private static List<EventPathItem> RentEventPath()
+    {
+        var path = s_spareEventPath ?? new List<EventPathItem>();
+        s_spareEventPath = null;
+        return path;
+    }
+
+    private static void ReturnEventPath(List<EventPathItem> path)
+    {
+        // (a list grown by a deep tree is not kept)
+        const int MaxKeptCapacity = 256;
+        path.Clear();
+        if (path.Capacity <= MaxKeptCapacity)
+        {
+            s_spareEventPath = path;
+        }
+    }
+
     /// <summary>https://dom.spec.whatwg.org/#concept-event-path-append</summary>
     private static void AppendToEventPath(Event @event, EventTarget invocationTarget, EventTarget? shadowAdjustedTarget, EventTarget? relatedTarget, IReadOnlyList<EventTarget?> touchTargets, bool slotInClosedTree)
     {
@@ -793,7 +818,7 @@ internal static class EventDispatcher
     }
 
     /// <summary>https://dom.spec.whatwg.org/#concept-event-listener-invoke</summary>
-    private static void Invoke(EventPathItem pathItem, int pathIndex, Event @event, bool capturing)
+    private static void Invoke(in EventPathItem pathItem, int pathIndex, Event @event, bool capturing)
     {
         var targetIndex = pathIndex;
         while (@event.Path[targetIndex].ShadowAdjustedTarget is null)

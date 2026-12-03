@@ -249,7 +249,7 @@ internal sealed partial class ComputedStyle
     /// Returns whether a property that is not inherited may have a value other than its initial value (see <see cref="MayHaveCascadedValue"/>);
     /// the values of a highlight pseudo-element and of a visited style may come from another style.
     /// </summary>
-    private bool MayHaveNonInheritedValue(string property) => IsHighlight || UnvisitedStyle is not null || MayHaveCascadedValue(property);
+    internal bool MayHaveNonInheritedValue(string property) => IsHighlight || UnvisitedStyle is not null || MayHaveCascadedValue(property);
 
     /// <summary>The computed font size in pixels.</summary>
     public double FontSize => double.IsNaN(_fontSize) ? _fontSize = CssValueComputer.ParsePixels(GetComputedValue("font-size")) ?? CssValueComputer.MediumFontSize : _fontSize;

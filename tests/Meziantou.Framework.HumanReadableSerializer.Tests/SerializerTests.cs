@@ -2079,6 +2079,174 @@ public sealed partial class SerializerTests : SerializerTestsBase
     }
 
     [Fact]
+    public void Cycle_SelfReference()
+    {
+        var node = new CycleNode { Name = "a" };
+        node.Next = node;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(node));
+        Assert.Equal("Cycle detected: $.Next refers to $ (CycleNode).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughSeveralObjects()
+    {
+        var a = new CycleNode { Name = "a" };
+        var b = new CycleNode { Name = "b" };
+        var c = new CycleNode { Name = "c" };
+        a.Next = b;
+        b.Next = c;
+        c.Next = a;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(a));
+        Assert.Equal("Cycle detected: $.Next.Next.Next refers to $ (CycleNode).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_NotIncludingTheRoot()
+    {
+        var root = new CycleNode { Name = "root" };
+        var a = new CycleNode { Name = "a" };
+        var b = new CycleNode { Name = "b" };
+        root.Next = a;
+        a.Next = b;
+        b.Next = a;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(root));
+        Assert.Equal("Cycle detected: $.Next.Next.Next refers to $.Next (CycleNode).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughCollection()
+    {
+        var customer = new CycleCustomer { Name = "John" };
+        for (var i = 0; i < 4; i++)
+        {
+            customer.Orders.Add(new CycleOrder { Id = i });
+        }
+
+        customer.Orders[3].Customer = customer;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(customer));
+        Assert.Equal("Cycle detected: $.Orders[3].Customer refers to $ (CycleCustomer).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_CollectionContainingItself()
+    {
+        var value = new List<object> { "a" };
+        value.Add(value);
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal("Cycle detected: $[1] refers to $ (List<object>).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughDictionaryValue()
+    {
+        var value = new Dictionary<string, object> { ["a"] = 1 };
+        value["my key"] = new CycleNode { Next = new CycleNode() };
+        ((CycleNode)value["my key"]).Next!.Next = (CycleNode)value["my key"];
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal("""Cycle detected: $["my key"].Next.Next refers to $["my key"] (CycleNode).""", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughNonGenericDictionaryValue()
+    {
+        var value = new Hashtable();
+        value["self"] = value;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal("Cycle detected: $[0].Value refers to $ (Hashtable).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughStruct()
+    {
+        var holder = new CycleHolder();
+        holder.Pair = new CyclePair { Owner = holder };
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(holder));
+        Assert.Equal("Cycle detected: $.Pair.Owner refers to $ (CycleHolder).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ConverterCallingAnotherConverterDirectly()
+    {
+        var node = new CycleNode { Name = "a" };
+        node.Next = node;
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add(new CycleNodeDirectConverter());
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(node, options));
+        Assert.Equal("Cycle detected: $.Next refers to $ (CycleNode).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_WriteMarker()
+    {
+        var customer = new CycleCustomer { Name = "John" };
+        customer.Orders.Add(new CycleOrder { Id = 1, Customer = customer });
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+
+        AssertSerialization(customer, options, """
+            Name: John
+            Orders:
+              - Id: 1
+                Customer: <cycle: $>
+            """);
+    }
+
+    [Fact]
+    public void Cycle_WriteMarker_CollectionContainingItself()
+    {
+        var value = new List<object> { "a" };
+        value.Add(value);
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+
+        AssertSerialization(value, options, """
+            - a
+            - <cycle: $>
+            """);
+    }
+
+    [Fact]
+    public void SharedInstanceWithoutCycle_IsWrittenEachTime()
+    {
+        var customer = new CycleCustomer { Name = "John" };
+        var order = new CycleOrder { Id = 1, Customer = customer, Invoice = new CycleInvoice { Customer = customer } };
+
+        AssertSerialization(order, """
+            Id: 1
+            Customer:
+              Name: John
+              Orders: []
+            Invoice:
+              Customer:
+                Name: John
+                Orders: []
+            """);
+    }
+
+    [Fact]
+    public void SharedInstanceInStructsWithoutCycle_IsWrittenEachTime()
+    {
+        var holder = new CycleHolder();
+        var value = new[] { new CyclePair { Owner = holder }, new CyclePair { Owner = holder } };
+
+        AssertSerialization(value, """
+            - Owner:
+                Pair:
+                  Owner: <null>
+            - Owner:
+                Pair:
+                  Owner: <null>
+            """);
+    }
+
+    [Fact]
     public void NestedCollectionsWithinMaxDepthAreSerialized()
     {
         object value = 1;
@@ -3789,5 +3957,54 @@ public sealed partial class SerializerTests : SerializerTestsBase
         protected override void WriteValue(HumanReadableTextWriter writer, SelfReferencingBox? value, HumanReadableSerializerOptions options)
             => HumanReadableSerializer.Serialize(writer, value!.Inner, options);
     }
-}
 
+    private sealed class CycleNode
+    {
+        public string? Name { get; set; }
+        public CycleNode? Next { get; set; }
+    }
+
+    private sealed class CycleCustomer
+    {
+        public string? Name { get; set; }
+        public List<CycleOrder> Orders { get; } = [];
+    }
+
+    private sealed class CycleOrder
+    {
+        public int Id { get; set; }
+
+        [HumanReadableIgnore(Condition = HumanReadableIgnoreCondition.WhenWritingNull)]
+        public CycleCustomer? Customer { get; set; }
+
+        [HumanReadableIgnore(Condition = HumanReadableIgnoreCondition.WhenWritingNull)]
+        public CycleInvoice? Invoice { get; set; }
+    }
+
+    private sealed class CycleInvoice
+    {
+        public CycleCustomer? Customer { get; set; }
+    }
+
+    private sealed class CycleHolder
+    {
+        public CyclePair Pair { get; set; }
+    }
+
+    private struct CyclePair
+    {
+        public CycleHolder? Owner { get; set; }
+    }
+
+    // Writes the members without going through HumanReadableSerializer.Serialize
+    private sealed class CycleNodeDirectConverter : HumanReadableConverter<CycleNode>
+    {
+        protected override void WriteValue(HumanReadableTextWriter writer, CycleNode? value, HumanReadableSerializerOptions options)
+        {
+            writer.StartObject();
+            writer.WritePropertyName("Next");
+            WriteValue(writer, value!.Next, typeof(CycleNode), options);
+            writer.EndObject();
+        }
+    }
+}

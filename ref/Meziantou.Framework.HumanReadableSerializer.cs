@@ -43,6 +43,12 @@ namespace Meziantou.Framework.HumanReadable
         public sealed override void WriteValue(Meziantou.Framework.HumanReadable.HumanReadableTextWriter writer, object? value, System.Type valueType, Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) { }
     }
 
+    public enum HumanReadableCycleHandling
+    {
+        Throw = 0,
+        WriteMarker = 1,
+    }
+
     [System.AttributeUsage(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
     public sealed class HumanReadableDefaultValueAttribute : Meziantou.Framework.HumanReadable.HumanReadableAttribute
     {
@@ -110,6 +116,7 @@ namespace Meziantou.Framework.HumanReadable
     public sealed class HumanReadableSerializerOptions : System.IEquatable<Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions>
     {
         public System.Collections.Generic.IList<Meziantou.Framework.HumanReadable.HumanReadableConverter> Converters { get => throw null; }
+        public Meziantou.Framework.HumanReadable.HumanReadableCycleHandling CycleHandling { get => throw null; set { } }
         public Meziantou.Framework.HumanReadable.HumanReadableIgnoreCondition DefaultIgnoreCondition { get => throw null; set { } }
         public System.Collections.Generic.IComparer<string>? DictionaryKeyOrder { get => throw null; set { } }
         public bool IncludeFields { get => throw null; set { } }

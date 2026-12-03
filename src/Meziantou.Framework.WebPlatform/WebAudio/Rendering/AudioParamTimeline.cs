@@ -292,9 +292,27 @@ internal sealed class AudioParamTimeline
             else
             {
                 constant = false;
-                for (var i = k; i < end; i++)
+                if (TryGetLinearRamp(_cursor, out var ramp))
                 {
-                    values[i] = (float)EvaluateInterval(_cursor, (startFrame + i) / _sampleRate);
+                    // The values of EvaluateInterval, with the start of the ramp computed once
+                    var (t0, t1) = (ramp.T0, ramp.T1);
+                    var start = (float)ramp.V0;
+                    var end1 = (float)ramp.V1;
+                    var difference = end1 - start;
+                    var duration = t1 - t0;
+                    var sampleRate = _sampleRate;
+                    for (var i = k; i < end; i++)
+                    {
+                        var t = (startFrame + i) / sampleRate;
+                        values[i] = t >= t1 || t1 <= t0 ? end1 : start + (float)(difference * ((t - t0) / duration));
+                    }
+                }
+                else
+                {
+                    for (var i = k; i < end; i++)
+                    {
+                        values[i] = (float)EvaluateInterval(_cursor, (startFrame + i) / _sampleRate);
+                    }
                 }
             }
 
@@ -405,6 +423,28 @@ internal sealed class AudioParamTimeline
                 return current.Value;
         }
     }
+
+    /// <summary>
+    /// Returns the linear ramp of the interval of an event (see <see cref="EvaluateInterval"/>) when its start value does not depend
+    /// on the time: not after a value curve, which is evaluated until it ends.
+    /// </summary>
+    private bool TryGetLinearRamp(int index, out LinearRamp ramp)
+    {
+        if (index < 0 || index + 1 >= _events.Count || _events[index + 1] is not { Type: AutomationEventType.LinearRamp } next || _events[index].Type == AutomationEventType.SetValueCurve)
+        {
+            ramp = default;
+            return false;
+        }
+
+        var current = _events[index];
+        var v0 = current.Type == AutomationEventType.SetTarget ? GetStartValue(index) : current.Value;
+        ramp = new LinearRamp(current.Time, v0, next.Time, next.Value);
+        return true;
+    }
+
+    /// <summary>A linear ramp from (<paramref name="T0"/>, <paramref name="V0"/>) to (<paramref name="T1"/>, <paramref name="V1"/>).</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly record struct LinearRamp(double T0, double V0, double T1, double V1);
 
     /// <summary>The value of a curve at a time (https://webaudio.github.io/web-audio-api/#dom-audioparam-setvaluecurveattime).</summary>
     private static double EvaluateCurve(AutomationEvent curveEvent, double t)

@@ -1035,4 +1035,38 @@ public sealed class WebAudioTests : IDisposable
             Assert.True(Math.Abs(expected - AudioVectors.Dot(dx, dy)) <= 1e-12, $"length {length}");
         }
     }
+
+    [Fact]
+    public async Task AudioParam_LinearRampValues()
+    {
+        // The value of a ramp is computed in single precision, from the value of the previous event
+        foreach (var setTarget in new[] { false, true })
+        {
+            const float SampleRate = 8000;
+            var context = new OfflineAudioContext(1, 4000, SampleRate);
+            var source = new ConstantSourceNode(context);
+            if (setTarget)
+            {
+                source.Offset.SetTargetAtTime(0.3f, 0, 0.01f);
+            }
+            else
+            {
+                source.Offset.SetValueAtTime(0.3f, 0);
+            }
+
+            source.Offset.LinearRampToValueAtTime(-0.7f, 0.4);
+            source.Connect(context.Destination);
+            source.Start();
+            var data = (await context.StartRendering()).GetChannelData(0);
+
+            // The ramp starts from the value at the time of the previous event: the default value before a target
+            var start = setTarget ? 1f : 0.3f;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var t = i / (double)SampleRate;
+                var expected = t >= 0.4 ? -0.7f : start + (float)((float)(-0.7f - start) * ((t - 0) / (0.4 - 0)));
+                Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(data[i]));
+            }
+        }
+    }
 }

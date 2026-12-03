@@ -1,6 +1,9 @@
 namespace Meziantou.Framework.Csv.Fuzz;
 
-/// <summary>A reader over a text whose reads return the number of characters a <see cref="ChunkSizer"/> gives, and complete synchronously.</summary>
+/// <summary>
+/// A reader over a text whose reads return the number of characters a <see cref="ChunkSizer"/> gives. The synchronous reads complete
+/// synchronously, and the asynchronous reads complete asynchronously when the <see cref="ChunkSizer"/> says so.
+/// </summary>
 internal sealed class ChunkedTextReader(string text, ChunkSizer sizer) : TextReader
 {
     private int _position;
@@ -19,7 +22,18 @@ internal sealed class ChunkedTextReader(string text, ChunkSizer sizer) : TextRea
         return count;
     }
 
-    public override Task<int> ReadAsync(char[] buffer, int index, int count) => Task.FromResult(Read(buffer.AsSpan(index, count)));
+    public override Task<int> ReadAsync(char[] buffer, int index, int count) => ReadAsync(buffer.AsMemory(index, count)).AsTask();
 
-    public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default) => ValueTask.FromResult(Read(buffer.Span));
+    public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+    {
+        var count = Read(buffer.Span);
+        return sizer.CompletesAsynchronously ? Yield(count) : ValueTask.FromResult(count);
+    }
+
+    // The caller awaits the read: its continuation runs on another thread, after the data is copied
+    private static async ValueTask<int> Yield(int count)
+    {
+        await Task.Yield();
+        return count;
+    }
 }

@@ -704,6 +704,52 @@ public sealed class JpegXlDecoderTests
         }
     }
 
+    /// <summary>
+    /// The encoding of a profile is at most 65,536 bytes longer than the profile: an encoding longer than that plus the
+    /// metadata limit fails at this bound, whatever size it declares, instead of decoding all of it. The stream here stops
+    /// shortly after the bound, so a decoder that read on would find it truncated.
+    /// </summary>
+    [Fact]
+    public void AnIccProfileLargerThanTheLimitFailsBeforeItsWholeEncodingIsDecoded()
+    {
+        const int MaxLength = 1000;
+        const int EncodedSize = 200_000;
+        const int OutputSize = 150_000;
+        const int WrittenSize = MaxLength + 65536 + 1000;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AnIccProfileLargerThanTheLimitFailsBeforeItsWholeEncodingIsDecoded));
+        var encoded = new byte[WrittenSize];
+        encoded[0] = (OutputSize & 0x7F) | 0x80;
+        encoded[1] = ((OutputSize >> 7) & 0x7F) | 0x80;
+        encoded[2] = OutputSize >> 14;
+        encoded[3] = 0; // No command
+        for (var i = 4; i < encoded.Length; i++)
+        {
+            encoded[i] = (byte)i;
+        }
+
+        using var writer = new LsbBitWriter(scope);
+        writer.WriteU64(EncodedSize);
+        using (var stream = new JpegXlEntropyEncoder(JpegXlIccDecoder.ContextCount, new JpegXlHybridUintConfig(8, 0, 0), scope))
+        {
+            byte previous = 0;
+            byte beforePrevious = 0;
+            for (var i = 0; i < encoded.Length; i++)
+            {
+                stream.Add(JpegXlIccDecoder.GetContext(i, previous, beforePrevious), encoded[i]);
+                beforePrevious = previous;
+                previous = encoded[i];
+            }
+
+            stream.Write(writer);
+        }
+
+        writer.Finish();
+        var data = writer.WrittenSpan.ToArray();
+        var limits = new ImageResourceLimits { MaxMetadataBytes = MaxLength };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => JpegXlIccDecoder.Read(new JpegXlBitReader(data, 0, data.Length), scope, MaxLength, limits));
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
+    }
+
     private static ReadOnlySpan<byte> GetIccTag(IccProfile profile, string signature)
     {
         var data = profile.Data.Span;

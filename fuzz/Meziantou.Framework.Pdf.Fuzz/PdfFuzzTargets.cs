@@ -1480,7 +1480,18 @@ public static partial class PdfFuzzTargets
             return;
         }
 
-        var read = PdfDocument.Open(document.ToByteArray(), new PdfReadOptions { MaxDecodedStreamLength = 1 << 20 });
+        byte[] saved;
+        try
+        {
+            saved = document.ToByteArray();
+        }
+        catch (PdfResourceLimitException)
+        {
+            // The save reads the objects that were not used yet: one of them can exceed a limit of the read options
+            return;
+        }
+
+        var read = PdfDocument.Open(saved, new PdfReadOptions { MaxDecodedStreamLength = 1 << 20 });
         FuzzAssert.True(read.StructureTree.Exists, "The tagged document has no structure tree");
         var figures = new Stack<PdfStructureElement>(read.StructureTree.Elements);
         var figureCount = 0;

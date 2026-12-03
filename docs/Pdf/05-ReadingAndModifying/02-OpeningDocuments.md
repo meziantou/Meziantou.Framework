@@ -119,7 +119,9 @@ var text = document.Pages[0].ExtractText();
 | [AllowFullDownload](cref:Meziantou.Framework.Pdf.PdfReadOptions.AllowFullDownload) | `true` | Whether a file opened over HTTP can be downloaded whole, to be repaired |
 | [LoadAllObjects](cref:Meziantou.Framework.Pdf.PdfReadOptions.LoadAllObjects) | `false` | Read every object and stream when the file is opened, so that [Diagnostics](cref:Meziantou.Framework.Pdf.PdfDocument.Diagnostics) is complete |
 
-A file beyond a limit throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). Lower the limits for the files of untrusted users: see
+A file beyond a limit throws [PdfResourceLimitException](cref:Meziantou.Framework.Pdf.PdfResourceLimitException). The objects are read when they are first used, so the
+exception can come after the document is opened: from the method that first uses the object, or from a save, which
+reads the objects the application did not use. Lower the limits for the files of untrusted users: see
 [Errors and limits](06-ErrorsAndLimits.md).
 
 ## Repaired files

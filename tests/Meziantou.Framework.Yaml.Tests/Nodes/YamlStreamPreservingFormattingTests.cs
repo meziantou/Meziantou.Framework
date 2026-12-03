@@ -834,6 +834,22 @@ public sealed class YamlStreamPreservingFormattingTests
         Assert.Equal(expected, written);
     }
 
+    // A tab cannot indent the first comment after a block scalar
+    [Theory]
+    [InlineData("k: x\n\t# c\n", "k: |\n     a\n     b\n# c\n")]
+    [InlineData("k:\n x\r\t# c\n", "k:\n |\n   a\n   b\r# c\n")]
+    [InlineData("k: x\n \t # c\nz: 1\n", "k: |\n     a\n     b\n# c\nz: 1\n")]
+    [InlineData("k:\n  x\n  \t# c\n", "k:\n  |\n    a\n    b\n  # c\n")]
+    public void ToStringPreservingFormatting_BlockScalarReplacesAValueBeforeACommentIndentedWithATab(string yaml, string expected)
+    {
+        var stream = Load(yaml);
+        Root(stream)["k"] = new YamlValue("a\nb\n") { Style = ScalarStyle.Literal };
+
+        var written = stream.ToStringPreservingFormatting();
+        Assert.Equal("a\nb\n", ((YamlValue)Root(Load(written))["k"]!).Value);
+        Assert.Equal(expected, written);
+    }
+
     [Theory]
     [InlineData("k: x # c\nz: 1\n", false)]
     [InlineData("k: x # c", false)]

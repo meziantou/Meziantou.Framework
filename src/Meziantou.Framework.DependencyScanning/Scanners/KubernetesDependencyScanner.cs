@@ -22,7 +22,7 @@ public sealed class KubernetesDependencyScanner : DependencyScanner
             return false;
 
         // Files owned by other scanners are not Kubernetes manifests
-        if (context.RelativeDirectory is ".github/workflows" or ".github\\workflows")
+        if (context.IsInRepositoryDirectory(".github/workflows"))
             return false;
 
         return !DockerComposeDependencyScanner.IsComposeFile(context);

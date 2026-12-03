@@ -259,13 +259,13 @@ public sealed class PngIdentifyTests
     }
 
     [Theory]
-    [InlineData("zTXt", 100_007)]
-    [InlineData("iTXt", 100_007)]
+    [InlineData("zTXt", 100_071)]
+    [InlineData("iTXt", 100_071)]
     [InlineData("iTXt XMP", 100_000)]
     [InlineData("iCCP", 100_000)]
     public void DecompressedMetadataIsChargedBeforeItIsRetained(string kind, int chargedBytes)
     {
-        // 100,000 decompressed bytes from a few hundred compressed bytes, plus the 7-byte keyword of a text entry (the
+        // 100,000 decompressed bytes from a few hundred compressed bytes, plus the 7-byte keyword and the 64-byte cost of a text entry (the
         // keyword of an XMP packet and the name of a profile are not retained)
         var data = CreateCompressedMetadataImage(kind, new byte[100_000]);
         var metadata = Image.Identify(data, CreateOptions(new ImageResourceLimits { MaxMetadataBytes = chargedBytes }, ImageIdentifyMode.Header)).Metadata;
@@ -326,15 +326,15 @@ public sealed class PngIdentifyTests
     [Fact]
     public void MetadataChunksAreBoundedByWhatIsLeftOfTheBudget()
     {
-        // The second chunk is checked against what the first one left (4096 - 3008), before it is buffered
+        // The second chunk is checked against what the first one left (4096 - 3072), before it is buffered
         var data = new SyntheticImages.PngBuilder().Header(2, 2).Text("Comment", new string('a', 3000)).Chunk("tEXt", CreateMetadataPayload("tEXt", 1_000_000)).ImageData(2, 2).End().ToArray();
         var options = CreateOptions(new ImageResourceLimits { MaxMetadataBytes = 4096 }, ImageIdentifyMode.Header);
-        AssertMetadataLimit(4096, 3008 + 1_000_008, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, options)));
+        AssertMetadataLimit(4096, 3072 + 1_000_008, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, options)));
 
         // A small compressed chunk is buffered, then bounded while it is inflated
         var compressed = new SyntheticImages.PngBuilder().Header(2, 2).Text("Comment", new string('a', 3000)).CompressedText("Comment", new byte[2000]).ImageData(2, 2).End().ToArray();
-        AssertMetadataLimit(4096, 3008 + 2000, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(compressed, options)));
-        Assert.HasCount(2, Image.Identify(compressed, CreateOptions(new ImageResourceLimits { MaxMetadataBytes = 3008 + 2000 + 7 }, ImageIdentifyMode.Header)).Metadata.TextEntries);
+        AssertMetadataLimit(4096, 3072 + 2000, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(compressed, options)));
+        Assert.HasCount(2, Image.Identify(compressed, CreateOptions(new ImageResourceLimits { MaxMetadataBytes = 3072 + 2000 + 7 + 64 }, ImageIdentifyMode.Header)).Metadata.TextEntries);
     }
 
     [Fact]

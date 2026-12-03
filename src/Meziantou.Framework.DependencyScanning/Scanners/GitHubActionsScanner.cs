@@ -19,7 +19,7 @@ public sealed class GitHubActionsScanner : DependencyScanner
         // https://docs.github.com/en/free-pro-team@latest/actions/reference/workflow-syntax-for-github-actions#about-yaml-syntax-for-workflows
         if (context.HasExtension([".yml", ".yaml"], ignoreCase: false))
         {
-            return context.RelativeDirectory is ".github/workflows" or ".github\\workflows";
+            return context.IsInRepositoryDirectory(".github/workflows");
         }
 
         return false;

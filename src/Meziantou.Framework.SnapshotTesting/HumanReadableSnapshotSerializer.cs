@@ -19,6 +19,7 @@ internal sealed class HumanReadableSnapshotSerializer : ISnapshotSerializer
             IncludeObsoleteMembers = false,
         };
 
+        options.AddExceptionConverter();
         options.AddHttpConverters(new HumanReadableHttpOptions());
         options.AddJsonFormatter(new() { WriteIndented = true });
         options.AddXmlFormatter(new() { WriteIndented = true, OrderAttributes = true });

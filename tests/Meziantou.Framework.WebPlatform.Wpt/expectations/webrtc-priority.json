@@ -10,8 +10,6 @@
     "total": 7,
     "failures": {
       "sender.getParameters() should return sendEncodings set by addTransceiver()": "FAIL",
-      "setParameters() with modified encoding.active should succeed with RTCRtpTransceiverInit": "FAIL",
-      "setParameters() with modified encoding.active should succeed without RTCRtpTransceiverInit": "FAIL",
       "setParameters() with modified encoding.networkPriority should succeed with RTCRtpTransceiverInit": "FAIL",
       "setParameters() with modified encoding.networkPriority should succeed without RTCRtpTransceiverInit": "FAIL",
       "setParameters() with modified encoding.priority should succeed with RTCRtpTransceiverInit": "FAIL",

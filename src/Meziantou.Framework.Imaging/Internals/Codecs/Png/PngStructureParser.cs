@@ -652,9 +652,8 @@ internal sealed class PngStructureParser : ImageParser<ImageInfo>
 
             default:
                 // An unknown ancillary chunk (OnChunkHeader streams the others)
-                _metadata.Charge(data.Length);
                 var position = _seenIdat ? PngChunkPosition.AfterImageData : Palette.IsEmpty ? PngChunkPosition.BeforePalette : PngChunkPosition.BeforeImageData;
-                _metadata.Metadata.PngChunks.Add(new PngChunk(ChunkName(type), new MetadataBlob(data), position));
+                _metadata.AddPngChunk(ChunkName(type), data, position);
                 break;
         }
     }

@@ -122,6 +122,7 @@ public static partial class DependencyScanningFuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("dependency-scan", Scan) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("repository-directory", IsInRepositoryDirectory) { Seeds = GetRepositoryDirectorySeeds, Dictionary = RepositoryDirectoryTokens },
     ];
 
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>

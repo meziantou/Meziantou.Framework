@@ -35,8 +35,20 @@ public static class HumanReadableSerializerFuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("human-readable-serializer-text", SerializeText) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("human-readable-serializer-dictionary-keys", SerializeDictionaryKeys) { Seeds = GetSeeds, Dictionary = Tokens },
+        new("human-readable-serializer-exception", SerializeException) { Seeds = GetSeeds, Dictionary = Tokens },
         .. HumanReadableSerializerGraphFuzzTargets.All,
     ];
+
+    private static readonly HumanReadableSerializerOptions ExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: false);
+    private static readonly HumanReadableSerializerOptions ShowInvisibleCharactersExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: true);
+
+    private static HumanReadableSerializerOptions CreateExceptionOptions(bool showInvisibleCharacters)
+    {
+        var options = new HumanReadableSerializerOptions { ShowInvisibleCharactersInValues = showInvisibleCharacters }.AddExceptionConverter();
+        options.MakeReadOnly();
+        return options;
+    }
 
     private static HumanReadableSerializerOptions CreateOptions(bool showInvisibleCharacters)
     {
@@ -83,6 +95,67 @@ public static class HumanReadableSerializerFuzzTargets
         {
             FuzzAssert.True(nestedOutput.Contains("- " + text, StringComparison.Ordinal), "A single-line array item is not written after its marker");
         }
+    }
+
+    /// <summary>
+    /// The input is an option byte (bit 0: show the invisible characters) followed by a text. The characters of the text are the keys of dictionaries.
+    /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, unless a key is written on several lines.
+    /// </summary>
+    private static void SerializeDictionaryKeys(ReadOnlySpan<byte> data)
+    {
+        var showInvisibleCharacters = (FuzzInput.ReadByte(ref data) & 1) != 0;
+        var text = FuzzInput.ReadText(data);
+        var options = showInvisibleCharacters ? ShowInvisibleCharactersOptions : DefaultOptions;
+
+        // Sorted, so the Hashtable, whose keys are sorted, is written in the same order
+        var keys = text.Distinct().Order().ToArray();
+        var charDictionary = new Dictionary<char, int>();
+        var stringDictionary = new Dictionary<string, int>(StringComparer.Ordinal);
+        var hashtable = new System.Collections.Hashtable();
+        for (var i = 0; i < keys.Length; i++)
+        {
+            charDictionary[keys[i]] = i;
+            stringDictionary[keys[i].ToString()] = i;
+            hashtable[keys[i]] = i;
+        }
+
+        var output = HumanReadableSerializer.Serialize(charDictionary, options);
+        FuzzAssert.Equal(output, HumanReadableSerializer.Serialize(hashtable, options), "A Hashtable is not written as the generic dictionary with the same keys");
+
+        var isMultiLine = keys.Any(key => key is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029');
+        if (isMultiLine)
+        {
+            FuzzAssert.True(output.StartsWith("- Key:", StringComparison.Ordinal), "A dictionary with a multi-line key is not written as a list of key-value pairs");
+        }
+        else
+        {
+            FuzzAssert.Equal(HumanReadableSerializer.Serialize(stringDictionary, options), output, "A dictionary with scalar keys is not written as the dictionary with the same string keys");
+        }
+    }
+
+    /// <summary>
+    /// The input is an option byte (bit 0: show the invisible characters) followed by a text, used as the message of an exception and the key of its data.
+    /// The exception is written as an object with the same members.
+    /// </summary>
+    private static void SerializeException(ReadOnlySpan<byte> data)
+    {
+        var showInvisibleCharacters = (FuzzInput.ReadByte(ref data) & 1) != 0;
+        var text = FuzzInput.ReadText(data);
+        var options = showInvisibleCharacters ? ShowInvisibleCharactersExceptionOptions : ExceptionOptions;
+
+        var exception = new InvalidOperationException(text, new ArgumentException(text, text));
+        exception.Data[text] = 1;
+        var output = HumanReadableSerializer.Serialize(exception, options);
+
+        var innerMessage = new ArgumentException(text, text).Message;
+        var expected = HumanReadableSerializer.Serialize(new
+        {
+            Type = "System.InvalidOperationException",
+            Message = text,
+            Data = new Dictionary<string, int>(StringComparer.Ordinal) { [text] = 1 },
+            InnerException = new { Type = "System.ArgumentException", Message = innerMessage, ParamName = text },
+        }, options);
+        FuzzAssert.Equal(expected, output, "An exception is not written as an object with the same members");
     }
 
     // The spaces at the edges of a value are replaced. An indented line starts with spaces, but no line ends with one.

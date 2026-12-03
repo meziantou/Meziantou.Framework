@@ -203,8 +203,9 @@ Assert.Equal("""
   and an entry whose key is empty (a line that starts with `:`), a `?` line is added before that entry, so that its `:`
   is not read as the value indicator of the explicit key.
 - The lines after a change that would become part of the block scalar before them, such as the ones after a removed
-  item, are adjusted: the empty lines are removed and the comments are moved left. A block scalar that starts with a
-  space or a line break is written in double quotes when it is written again by itself.
+  item, are adjusted: the empty lines are removed and the comments are moved left, without the tabs that indent them.
+  A block scalar that starts with a space or a line break is written in double quotes when it is written again by
+  itself.
 - A change the text cannot take in place, such as entries in a new order or a change in a flow collection, rewrites the
   smallest node that contains it, in the style of [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlStream.WriteTo).
 - A node written again uses the `%TAG` handles of its document. A new tag that needs a directive the document does

@@ -524,6 +524,10 @@ public static partial class JavaScriptEngineFuzzTargets
         options.Timeout = TimeSpan.FromSeconds(10);
         options.RegExpTimeout = TimeSpan.FromSeconds(1);
         options.MemoryLimit = 128 * 1024 * 1024;
+
+        // The statements do not bound the work of one BigInt operation: under the default limit (2^30 bits),
+        // 6n ** 30n ** 5n computes 63 million bits for seconds. The limit of SpiderMonkey bounds it to milliseconds.
+        options.MaxBigIntBitLength = 1 << 20;
         options.RecursionLimit = 1_000;
         options.TimeZone = "UTC";
         options.ModuleLoader = loader;

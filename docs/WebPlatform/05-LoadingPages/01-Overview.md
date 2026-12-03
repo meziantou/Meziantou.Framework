@@ -150,3 +150,5 @@ requests are canceled, and the pending tasks and timers are dropped. No event is
 - [User agent UI](09-UserAgentUI.md): answer the prompts of the user agent: the credential and account choosers, the payment sheet and the wallet.
 - [Audio and video codecs](10-AudioAndVideoCodecs.md): plug the codecs of WebCodecs and `MediaRecorder`, create video
   frames and audio data, parse codec strings, and record streams.
+- [Peer connections](11-PeerConnections.md): connect the WebRTC connections of the pages to each other, and exchange
+  data channel messages and tracks.

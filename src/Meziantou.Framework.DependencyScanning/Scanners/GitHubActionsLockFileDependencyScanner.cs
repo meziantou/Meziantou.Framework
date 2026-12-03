@@ -19,7 +19,7 @@ public sealed class GitHubActionsLockFileDependencyScanner : DependencyScanner
     {
         // https://github.com/github/actions-lockfile
         return context.HasFileName("actions.lock", ignoreCase: false)
-            && context.RelativeDirectory is ".github/workflows" or ".github\\workflows";
+            && context.IsInRepositoryDirectory(".github/workflows");
     }
 
     public override ValueTask ScanAsync(ScanFileContext context)

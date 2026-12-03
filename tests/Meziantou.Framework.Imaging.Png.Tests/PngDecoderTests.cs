@@ -391,14 +391,37 @@ public sealed class PngDecoderTests
             Assert.Null(reader.ReadFrame());
         }
 
-        // Decompressed text counts toward MaxMetadataBytes: the tEXt data (20 bytes), keyword "Long" + 5000 inflated bytes
-        var limit = 20 + 4 + 5000;
+        // Decompressed text counts toward MaxMetadataBytes: the tEXt data (20 bytes), keyword "Long" + 5000 inflated bytes,
+        // and 64 bytes per text entry
+        var limit = 20 + 4 + 5000 + (2 * 64);
         using (var atLimit = Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = limit } } }))
         {
             Assert.HasCount(2, atLimit.Metadata.TextEntries);
         }
 
         var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = limit - 1 } } }));
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
+    }
+
+    [Fact]
+    public void EmptyUnknownChunksAreChargedToTheMetadataLimit()
+    {
+        // A zero-length unknown ancillary chunk is 12 bytes but is still kept: each chunk costs 64 bytes of the limit, so a
+        // small file cannot retain millions of them
+        const int Count = 50;
+        var builder = new SyntheticImages.PngBuilder().Header(2, 2);
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Chunk("teSt", []);
+        }
+
+        var data = builder.ImageData(2, 2).End().ToArray();
+        using (var atLimit = Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = Count * 64 } } }))
+        {
+            Assert.HasCount(Count, atLimit.Metadata.PngChunks);
+        }
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = (Count * 64) - 1 } } }));
         Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
     }
 

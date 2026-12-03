@@ -432,6 +432,37 @@ public sealed class IcoCodecTests
         await InputVariants.AssertEncodedByteLimitBoundaryAsync(variant, ThreeSizes(), ImageFormat.Ico, XunitCancellationToken);
     }
 
+    [Theory]
+    [InlineData(InputVariant.Span)]
+    [InlineData(InputVariant.SeekableStream)]
+    public async Task EntriesSharingAPayloadAreBoundedByTheEncodedByteLimit(InputVariant variant)
+    {
+        // Every entry points at the same PNG, whose chunk headers are probed again for each entry: a buffered input bounds
+        // these repeated reads too, instead of reading the payload once per entry for free
+        var png = new SyntheticImages.PngBuilder().Header(4, 4);
+        for (var i = 0; i < 200; i++)
+        {
+            png.Chunk("teSt", []);
+        }
+
+        var payload = png.ImageData(4, 4).End().ToArray();
+        const int Entries = 50;
+        var directoryLength = 6 + (Entries * 16);
+        var builder = new IcoFileBuilder().Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = payload });
+        for (var i = 1; i < Entries; i++)
+        {
+            builder.Add(new IcoEntrySpec { Width = 4, Height = 4, Payload = [], LengthOverride = (uint)payload.Length, OffsetOverride = (uint)directoryLength });
+        }
+
+        var data = builder.Build();
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = data.Length } } };
+        var exception = await Assert.ThrowsAsync<ImageResourceLimitException>(() => InputVariants.LoadAsync(variant, data, ImageFormat.Ico, options, XunitCancellationToken));
+        Assert.Equal(ImageResourceLimitKind.EncodedBytes, exception.Kind);
+
+        using var image = await InputVariants.LoadAsync(variant, data, ImageFormat.Ico, options: null, XunitCancellationToken);
+        Assert.Equal(new Size(4, 4), image.Size);
+    }
+
     [Fact]
     public void ASequentialReaderRejectsIconsExplicitly()
     {

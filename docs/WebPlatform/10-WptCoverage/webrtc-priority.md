@@ -25,5 +25,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`RTCPeerConnection-ondatachannel.html`](https://wpt.fyi/results/webrtc-priority/RTCPeerConnection-ondatachannel.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebRTC |
-| [`RTCRtpParameters-encodings.html`](https://wpt.fyi/results/webrtc-priority/RTCRtpParameters-encodings.html) | Fail | 0 / 7 | NOT IMPLEMENTED | WebRTC |
+| [`RTCPeerConnection-ondatachannel.html`](https://wpt.fyi/results/webrtc-priority/RTCPeerConnection-ondatachannel.html) | Fail | 0 / 2 | NOT IMPLEMENTED | the `priority` and `networkPriority` of the encodings and of the data channels (https://w3c.github.io/webrtc-priority/) |
+| [`RTCRtpParameters-encodings.html`](https://wpt.fyi/results/webrtc-priority/RTCRtpParameters-encodings.html) | Fail | 2 / 7 | NOT IMPLEMENTED | the `priority` and `networkPriority` of the encodings and of the data channels (https://w3c.github.io/webrtc-priority/) |

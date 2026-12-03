@@ -309,8 +309,8 @@ public sealed class JpegIdentifyTests
     {
         var comment = new byte[60_000];
         var data = new SyntheticImages.JpegBuilder().StartOfImage().Segment(0xFE, comment).Segment(0xFE, comment).Frame(0xC0, 8, 8, 8, 1).Scan(1).EndOfImage().ToArray();
-        Assert.HasCount(2, Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 120_000 } } }).Metadata.TextEntries);
-        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 119_999 } } }));
+        Assert.HasCount(2, Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 120_128 } } }).Metadata.TextEntries);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 120_127 } } }));
         Assert.Equal(ImageResourceLimitKind.MetadataBytes, exception.Kind);
     }
 

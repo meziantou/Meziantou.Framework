@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of webcodecs, and why the te
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 60 | 93 | 0 | 65% |
+| [Stable](#stable-tests) | 61 | 93 | 0 | 66% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **64** | **97** | **0** | **66%** |
+| **All** | **65** | **97** | **0** | **67%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3
-- **NOT IMPLEMENTED**: 32
+- **NOT IMPLEMENTED**: 31
 
 ## Stable tests
 
@@ -105,7 +105,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`videoFrame-encode-preserves-input.crossOrigin.https.html`](https://wpt.fyi/results/webcodecs/videoFrame-encode-preserves-input.crossOrigin.https.html) | Fail | 3 / 6 | NOT IMPLEMENTED | the H.264 (AVC) encoder: the encoders of the WPT runner (`WptMediaCodecBackend`: Opus and VP8 key frames) have no managed implementation of it |
 | [`videoFrame-encode-preserves-input.https.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-encode-preserves-input.https.any.js) | Fail | 6 / 12 | NOT IMPLEMENTED | the H.264 (AVC) encoder: the encoders of the WPT runner (`WptMediaCodecBackend`: Opus and VP8 key frames) have no managed implementation of it |
 | [`videoFrame-imageBitmap-crop.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-imageBitmap-crop.any.js) | Pass | 29 / 29 |  |  |
-| [`videoFrame-metadata-rtpTimestamp.https.html`](https://wpt.fyi/results/webcodecs/videoFrame-metadata-rtpTimestamp.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) |
+| [`videoFrame-metadata-rtpTimestamp.https.html`](https://wpt.fyi/results/webcodecs/videoFrame-metadata-rtpTimestamp.https.html) | Pass | 1 / 1 |  |  |
 | [`videoFrame-odd-size.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-odd-size.any.js) | Pass | 4 / 4 |  |  |
 | [`videoFrame-orientation-drawImage.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-drawImage.any.js) | Pass | 28 / 28 |  |  |
 | [`videoFrame-orientation-imageBitmap.any.js`](https://wpt.fyi/results/webcodecs/videoFrame-orientation-imageBitmap.any.js) | Pass | 16 / 16 |  |  |

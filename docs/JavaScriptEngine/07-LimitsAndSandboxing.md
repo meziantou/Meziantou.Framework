@@ -40,8 +40,9 @@ Assert.Equal("RangeError", realm.Execute("function f() { return 1 + f(); } try {
 | `MemoryLimit` | The bytes allocated by the thread during an entry (`GC.GetAllocatedBytesForCurrentThread`). | [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), [Reason](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException.Reason) is `MemoryLimit` |
 | [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout) | The duration of one regular expression match. | [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException), [Reason](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException.Reason) is `Timeout` |
 | [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit) | The depth of the calls, 10,000 by default. | A `RangeError`, which the script can catch |
+| [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) | The size of a BigInt value, 2^30 bits (the limit of V8) by default and at most. | A `RangeError`, which the script can catch |
 
-- The limits are off by default, except [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit).
+- The limits are off by default, except [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit) and [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength).
 - A [JsTerminationException](cref:Meziantou.Framework.JavaScriptEngine.JsTerminationException) cannot be caught by JavaScript code: neither the `catch` nor the `finally` blocks of the
   script run. The realm can still run code afterwards, but the state that the stopped script left may be incomplete:
   discard the realm when the script is not trusted. The generators, async functions and modules that it stopped are
@@ -54,8 +55,15 @@ Assert.Equal("RangeError", realm.Execute("function f() { return 1 + f(); } try {
   some strings. The matcher checks the limits and the cancellation while it backtracks and while it scans the string
   for the position where a match can start, so `Timeout`, [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout) and the [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken) stop a long
   match, even one that never backtracks.
-- A BigInt has at most 2^30 bits: a larger result is a `RangeError`. The operations on large BigInt values check the
-  limits too. The multiplications, the exponentiations and the conversions from and to strings are split into parts of
+- A BigInt has at most [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) bits, 2^30 by default as in V8: a larger result is a `RangeError`,
+  thrown before the result is computed (`**`, `*`, `<<`, `+`, `-`, `BigInt.asUintN`, and the conversion of a string,
+  such as `BigInt("123...")`). The powers of `0n`, `1n` and `-1n` are exact whatever the exponent. A large value takes
+  seconds to compute: `6n ** 30n ** 5n` has 63 million bits, within the default limit. Set a lower limit, such
+  as the 2^20 bits of SpiderMonkey, to bound the work of every BigInt operation to a few milliseconds instead of
+  relying on `Timeout` to stop it. The BigInt literals of the source code are not limited: the size of the source
+  bounds them.
+- The operations on large BigInt values check the limits too. The multiplications, the exponentiations and the
+  conversions from and to strings are split into parts of
   about 100 ms, and the limits are checked between the parts. The other operations take a time proportional to the size
   of the values, except a division or a remainder, which runs at once: a division of two numbers of hundreds of
   millions of bits can exceed `Timeout` by minutes. A large multiplication allocates temporary values, which count
@@ -147,8 +155,8 @@ Assert.Equal(2, realm.Execute("1 + 1").AsNumber());
 The engine copies its options when it is created: an instance of [JsEngineOptions](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions) can configure several engines,
 and changing it afterwards does not change them. `engine.Options` is the copy of the engine:
 
-- The limits ([Timeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Timeout), [MaxStatements](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxStatements), [MemoryLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MemoryLimit), [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit), [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout) and
-  [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken)) can be changed on `engine.Options`, between two entries or from a .NET function: the change
+- The limits ([Timeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Timeout), [MaxStatements](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxStatements), [MemoryLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MemoryLimit), [RecursionLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RecursionLimit), [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout),
+  [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) and [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken)) can be changed on `engine.Options`, between two entries or from a .NET function: the change
   applies from the next check of the limits.
 - [CanBlock](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CanBlock) can be changed on `engine.Options` too: it applies to the next `Atomics.wait`.
 - The [Debugger](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Debugger) can be changed on `engine.Options` too: the code compiled
@@ -278,6 +286,8 @@ The limits are cooperative, not an isolation of the process:
 To run code you do not trust:
 
 - Set [Timeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.Timeout), [MaxStatements](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxStatements), [MemoryLimit](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MemoryLimit) and [RegExpTimeout](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.RegExpTimeout), and a [CancellationToken](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.CancellationToken) tied to the request.
+- Lower [MaxBigIntBitLength](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.MaxBigIntBitLength) (2^20 bits, the limit of SpiderMonkey, is enough for most scripts), so that one
+  BigInt operation cannot run for seconds.
 - Set [AllowStringCompilation](cref:Meziantou.Framework.JavaScriptEngine.JsEngineOptions.AllowStringCompilation) to false, unless the scripts need `eval`.
 - Expose the smallest API you can, and validate every argument of your .NET functions as you would validate the input
   of a web API.

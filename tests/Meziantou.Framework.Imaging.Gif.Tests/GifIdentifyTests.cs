@@ -115,6 +115,27 @@ public sealed class GifIdentifyTests
     }
 
     [Fact]
+    public void EmptyCommentsAreChargedToTheMetadataLimit()
+    {
+        // An empty comment is 3 bytes (21 FE 00) but still becomes a text entry: each entry costs 64 bytes of the limit, so a
+        // small file cannot retain millions of them
+        const int Count = 100;
+        var builder = new SyntheticImages.GifBuilder().Header(2, 2);
+        for (var i = 0; i < Count; i++)
+        {
+            builder.Comment("");
+        }
+
+        var data = builder.Image(0, 0, 2, 2).Trailer().ToArray();
+        var atLimit = Image.Identify(data, new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = Count * 64 } } });
+        Assert.HasCount(Count, atLimit.Metadata.TextEntries);
+
+        var limited = new ImageIdentifyOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = (Count * 64) - 1 } } };
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Identify(data, limited)).Kind);
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = limited.Configuration })).Kind);
+    }
+
+    [Fact]
     public void TheMemoryOfACommentDoesNotDependOnItsDataSubBlocks()
     {
         // GIF89a section 15: a data sub-block has 0 to 255 bytes, and a comment (section 24) has any number of them
@@ -141,8 +162,8 @@ public sealed class GifIdentifyTests
 
             Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = limits } })).Kind);
 
-            // The metadata limit counts the bytes of the comment, whatever its sub-blocks
-            foreach (var (limit, accepted) in new[] { (Length, true), (Length - 1, false) })
+            // The metadata limit counts the bytes of the comment, whatever its sub-blocks, and 64 bytes for its text entry
+            foreach (var (limit, accepted) in new[] { (Length + 64, true), (Length + 63, false) })
             {
                 var allocator = new OutstandingAllocator();
                 var options = new ImageIdentifyOptions { Configuration = new ImageConfiguration { BufferAllocator = allocator, Limits = new ImageResourceLimits { MaxMetadataBytes = limit } } };

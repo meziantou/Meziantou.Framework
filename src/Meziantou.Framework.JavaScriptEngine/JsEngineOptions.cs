@@ -9,7 +9,7 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// </para>
 /// <para>
 /// The limits (<see cref="RecursionLimit"/>, <see cref="Timeout"/>, <see cref="MemoryLimit"/>, <see cref="MaxStatements"/>,
-/// <see cref="RegExpTimeout"/> and <see cref="CancellationToken"/>) can be changed through <see cref="JsEngine.Options"/>
+/// <see cref="RegExpTimeout"/>, <see cref="MaxBigIntBitLength"/> and <see cref="CancellationToken"/>) can be changed through <see cref="JsEngine.Options"/>
 /// on the thread of the engine: the change applies from the next check of the limits. So can <see cref="CanBlock"/> and
 /// <see cref="Debugger"/>. The other options configure the engine for its whole life: setting them on
 /// <see cref="JsEngine.Options"/> throws an <see cref="InvalidOperationException"/>.
@@ -28,6 +28,13 @@ public sealed class JsEngineOptions
     private string _defaultLocale = "en-US";
     private string? _timeZone;
     private TimeProvider _timeProvider = TimeProvider.System;
+    private long _maxBigIntBitLength = DefaultMaxBigIntBitLength;
+
+    /// <summary>The default value of <see cref="MaxBigIntBitLength"/>, and its maximum: 2^30 bits, the limit of V8.</summary>
+    internal const long DefaultMaxBigIntBitLength = 1L << 30;
+
+    /// <summary>The minimum value of <see cref="MaxBigIntBitLength"/>: the values of a <c>BigInt64Array</c> must fit.</summary>
+    internal const long MinMaxBigIntBitLength = 64;
 
     /// <summary>Gets or sets the maximum depth of the calls (JavaScript functions and re-entries from .NET); a deeper call throws a RangeError.</summary>
     public int RecursionLimit { get; set; } = 10_000;
@@ -52,6 +59,28 @@ public sealed class JsEngineOptions
     /// by <see cref="Timeout"/>). A match that exceeds it stops the script (<see cref="JsTerminationReason.Timeout"/>).
     /// </summary>
     public TimeSpan? RegExpTimeout { get; set; }
+
+    /// <summary>
+    /// Gets or sets the maximum number of bits of a BigInt value computed by a script. An operation whose result would be
+    /// larger (<c>**</c>, <c>*</c>, <c>&lt;&lt;</c>, <c>+</c>, <c>-</c>, <c>BigInt.asUintN</c>, the conversion of a string such as
+    /// <c>BigInt("123...")</c>) throws a RangeError, as in V8 and SpiderMonkey; the size of the result is checked before
+    /// it is computed. The default, which is also the maximum, is 2^30 bits (the limit of V8); SpiderMonkey limits the
+    /// values to 2^20 bits. The cost of the multiplication, the exponentiation and the conversions from and to strings grows
+    /// faster than the size of the values: a lower limit bounds the work of every operation, where <see cref="Timeout"/>
+    /// and <see cref="MemoryLimit"/> only stop it. The BigInt literals of the source code are not limited, as the size of
+    /// the code bounds them.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 64 or greater than 2^30.</exception>
+    public long MaxBigIntBitLength
+    {
+        get => _maxBigIntBitLength;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinMaxBigIntBitLength);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, DefaultMaxBigIntBitLength);
+            _maxBigIntBitLength = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets whether the scripts can block the thread with <c>Atomics.wait</c> (the [[CanBlock]] field of the agent).
@@ -231,6 +260,7 @@ public sealed class JsEngineOptions
             MemoryLimit = MemoryLimit,
             MaxStatements = MaxStatements,
             RegExpTimeout = RegExpTimeout,
+            MaxBigIntBitLength = MaxBigIntBitLength,
             CanBlock = CanBlock,
             CancellationToken = CancellationToken,
             TimeProvider = TimeProvider,

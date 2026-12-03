@@ -45,9 +45,12 @@ var allDependencies = await DependencyScanner.ScanFilesAsync(
 ```
 <!-- endref -->
 
-The root directory matters: some scanners only read files at a given place relative to it, such as the workflows of
-`.github/workflows`. The root directory and the file paths can be relative or contain `.` and `..` segments: they are
-made absolute before the scanners check them.
+The root directory matters: some scanners only read files at a given place in a repository, such as the workflows of
+`.github/workflows` or the Renovate configuration at the root. This place is relative to the root directory, or to the
+root of a git working tree: a directory that contains a `.git` directory, or the `.git` file of a worktree or a
+submodule. A scan can therefore start from a folder that contains several repositories, and still find the workflows of
+each of them. The root directory and the file paths can be relative or contain `.` and `..` segments: they are made
+absolute before the scanners check them.
 
 ## Scan content held in memory
 

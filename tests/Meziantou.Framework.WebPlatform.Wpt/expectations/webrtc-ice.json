@@ -1,10 +1,16 @@
 {
   "webrtc-ice/RTCIceTransport-extension.https.html": {
-    "harness": "ERROR",
-    "total": 20,
+    "total": 31,
     "failures": {
       "RTCIceTransport constructor does not throw": "FAIL",
       "RTCIceTransport initial properties are set": "FAIL",
+      "Selected candidate pair changes once the RTCIceTransports connect.": "FAIL",
+      "Two RTCIceTransports configured with the controlled role resolve the conflict in band and still connect.": "FAIL",
+      "Two RTCIceTransports configured with the controlling role resolve the conflict in band and still connect.": "FAIL",
+      "Two RTCIceTransports connect to each other": "FAIL",
+      "addRemoteCandidate() throws if closed": "FAIL",
+      "addRemoteCandidate() throws on invalid candidate": "FAIL",
+      "addRemoteCandidate() transitions state to 'checking' if start() had been called before": "FAIL",
       "eventually transition gatheringState to 'complete'": "FAIL",
       "gather() returns at least one host candidate": "FAIL",
       "gather() returns no candidates with { gatherPolicy: 'relay'} and no turn servers": "FAIL",
@@ -15,13 +21,17 @@
       "gather() with one turns server, one turn server, username, credential should succeed": "FAIL",
       "gather() with { iceServers: null } should throw TypeError": "FAIL",
       "gather() with { iceServers: undefined } should succeed": "FAIL",
+      "getSelectedCandidatePair() returns null once the RTCIceTransport is stopped.": "FAIL",
       "onicecandidate fires with null candidate before gatheringState transitions to 'complete'": "FAIL",
       "start() does not transition state to 'checking' if no remote candidates added": "FAIL",
+      "start() flushes remote candidates and transitions state to 'new' if later called with different remote parameters": "FAIL",
       "start() sets role attribute to 'controlling'": "FAIL",
       "start() throws if closed": "FAIL",
+      "start() throws if later called with a different role": "FAIL",
       "start() throws if password does not conform to syntax": "FAIL",
       "start() throws if usernameFragment does not conform to syntax": "FAIL",
       "start() throws if usernameFragment or password not set": "FAIL",
+      "start() transitions state to 'checking' if one remote candidate had been added": "FAIL",
       "start() with default role sets role attribute to 'controlled'": "FAIL"
     }
   }

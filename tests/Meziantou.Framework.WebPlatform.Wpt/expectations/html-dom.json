@@ -2410,9 +2410,6 @@
     "total": 11
   },
   "html/dom/usvstring-reflection.https.html": {
-    "total": 19,
-    "failures": {
-      "RTCDataChannel.send: unpaired surrogate codepoint should be replaced with U+FFFD.": "FAIL"
-    }
+    "total": 19
   }
 }

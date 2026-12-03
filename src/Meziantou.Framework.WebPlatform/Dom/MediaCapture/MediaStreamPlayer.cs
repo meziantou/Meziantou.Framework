@@ -66,7 +66,7 @@ internal sealed class MediaStreamPlayer : MediaPlayer
     public override MediaVideoFrame? GetVideoFrame() => _isVideoElement ? GetVideoTrack()?.GetVideoFrame() : null;
 
     /// <summary>Whether the stream has data for the element: a video element whose stream has a live video track needs its first frame.</summary>
-    public bool HasData => !_isVideoElement || GetVideoTrack() is not { ReadyState: MediaStreamTrackState.Live } track || track.GetVideoFrame() is not null || track.Muted || !track.Enabled;
+    public bool HasData => !_isVideoElement || GetVideoTrack() is not { ReadyState: MediaStreamTrackState.Live } track || track.GetVideoFrame() is not null || (track.Muted && track.Source.HasMediaWhenMuted) || !track.Enabled;
 
     /// <summary>The number of frames of the video track played: its frame rate times the playback position.</summary>
     public override long TotalVideoFrames => GetVideoTrack()?.Settings.GetValueOrDefault("frameRate") is double frameRate && frameRate > 0 ? (long)(CurrentTime * frameRate) : 0;

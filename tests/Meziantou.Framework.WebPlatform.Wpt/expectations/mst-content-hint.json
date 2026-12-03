@@ -13,8 +13,6 @@
     "failures": {
       "setParameters with degradationPreference set should succeed on audio transceiver": "FAIL",
       "setParameters with degradationPreference set should succeed on video transceiver": "FAIL",
-      "setParameters with degradationPreference unset should succeed on audio transceiver": "FAIL",
-      "setParameters with degradationPreference unset should succeed on video transceiver": "FAIL",
       "setParameters with invalid degradationPreference should throw TypeError on audio transceiver": "FAIL",
       "setParameters with invalid degradationPreference should throw TypeError on video transceiver": "FAIL"
     }

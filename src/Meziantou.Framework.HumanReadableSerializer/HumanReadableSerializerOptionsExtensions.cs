@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Meziantou.Framework.HumanReadable.Converters;
 
 namespace Meziantou.Framework.HumanReadable;
 
@@ -119,5 +120,50 @@ public static class HumanReadableSerializerOptionsExtensions
     {
         options.AddPropertyAttribute(property => type.IsAssignableFrom(property.PropertyType), new HumanReadableIgnoreAttribute());
         options.AddFieldAttribute(field => type.IsAssignableFrom(field.FieldType), new HumanReadableIgnoreAttribute());
+    }
+
+    /// <summary>Configures the options to write exceptions without the members that depend on the machine.</summary>
+    /// <param name="options">The serialization options.</param>
+    /// <returns>The serialization options.</returns>
+    /// <remarks>
+    /// <para>
+    /// An exception is written as its <c>Type</c>, its <see cref="Exception.Message"/>, the members declared by the derived types (for example <see cref="ArgumentException.ParamName"/>
+    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, and its <see cref="Exception.InnerException"/>.
+    /// </para>
+    /// <para>
+    /// The stack trace is not written: its frames change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version.
+    /// Use <see cref="AddExceptionConverter(HumanReadableSerializerOptions, bool)"/> to write it. <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>,
+    /// <see cref="Exception.HResult"/> and <see cref="Exception.HelpLink"/> are not written.
+    /// </para>
+    /// <para>A later call replaces the configuration of the previous calls.</para>
+    /// </remarks>
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options) => AddExceptionConverter(options, includeStackTrace: false);
+
+    /// <summary>Configures the options to write exceptions without the members that depend on the machine.</summary>
+    /// <param name="options">The serialization options.</param>
+    /// <param name="includeStackTrace">Whether to write the stack trace, without the file paths and line numbers of its frames.</param>
+    /// <returns>The serialization options.</returns>
+    /// <remarks>
+    /// <para>
+    /// The frames of the stack trace are written without their file path and line number, so the output does not depend on the machine.
+    /// They still depend on the build configuration, as the JIT inlines methods in Release builds, and on the runtime version.
+    /// </para>
+    /// <para>A later call replaces the configuration of the previous calls.</para>
+    /// </remarks>
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options, bool includeStackTrace)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.VerifyMutable();
+        for (var i = options.Converters.Count - 1; i >= 0; i--)
+        {
+            if (options.Converters[i] is ExceptionConverter)
+            {
+                options.Converters.RemoveAt(i);
+            }
+        }
+
+        options.Converters.Add(new ExceptionConverter(includeStackTrace));
+        return options;
     }
 }

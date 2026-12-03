@@ -9,7 +9,6 @@
       "alwaysNegotiateDataChannels is returned by getConfiguration": "FAIL",
       "alwaysNegotiateDataChannels puts the datachannel m-line before other new m-lines in a reoffer": "FAIL",
       "alwaysNegotiateDataChannels puts the datachannel m-line first when createDataChannel is called after addTransceiver": "FAIL",
-      "alwaysNegotiateDataChannels requires negotiation when a datachannel is created after negotiating without one": "FAIL",
       "setConfiguration cannot modify alwaysNegotiateDataChannels from false to true": "FAIL",
       "setConfiguration cannot modify alwaysNegotiateDataChannels from true to false": "FAIL",
       "setConfiguration with an unchanged alwaysNegotiateDataChannels is allowed": "FAIL"
@@ -22,16 +21,12 @@
       "media flows between \"negotiate\" and \"disable\" rtpHeaderEncryptionPolicy endpoints": "FAIL",
       "media flows between \"negotiate\" and \"negotiate\" rtpHeaderEncryptionPolicy endpoints": "FAIL",
       "media flows between \"require\" and \"require\" rtpHeaderEncryptionPolicy endpoints": "FAIL",
-      "rtpHeaderEncryptionPolicy \"disable\" does not include a=cryptex in the answer to an offer with a=cryptex": "FAIL",
-      "rtpHeaderEncryptionPolicy \"disable\" does not include a=cryptex in the offer": "FAIL",
       "rtpHeaderEncryptionPolicy \"disable\" ignores a=cryptex in the answer": "FAIL",
       "rtpHeaderEncryptionPolicy \"disable\" is returned by getConfiguration": "FAIL",
-      "rtpHeaderEncryptionPolicy \"negotiate\" accepts an answer without a=cryptex": "FAIL",
       "rtpHeaderEncryptionPolicy \"negotiate\" includes a=cryptex in the answer to an offer with a=cryptex": "FAIL",
       "rtpHeaderEncryptionPolicy \"negotiate\" includes a=cryptex in the offer for all RTP m= sections": "FAIL",
       "rtpHeaderEncryptionPolicy \"negotiate\" is returned by getConfiguration": "FAIL",
       "rtpHeaderEncryptionPolicy \"require\" accepts an offer with media-level a=cryptex": "FAIL",
-      "rtpHeaderEncryptionPolicy \"require\" does not require datachannels to have a cryptex line": "FAIL",
       "rtpHeaderEncryptionPolicy \"require\" drops RTP packets not encrypted with cryptex": "FAIL",
       "rtpHeaderEncryptionPolicy \"require\" fails if cryptex is not negotiated": "FAIL",
       "rtpHeaderEncryptionPolicy \"require\" includes a=cryptex in the answer to an offer with a=cryptex": "FAIL",
@@ -52,6 +47,7 @@
     }
   },
   "webrtc-extensions/RTCRtpCorruptionDetection-headerExtensionControl.html": {
+    "harness": "ERROR",
     "total": 4,
     "failures": {
       "Corruption metrics must not exists for audio.": "FAIL",
@@ -72,7 +68,6 @@
       "scaleResolutionDownTo does not change aspect ratio": "FAIL",
       "scaleResolutionDownTo is orientation agnostic": "FAIL",
       "scaleResolutionDownTo with simulcast": "FAIL",
-      "setParameters: Invalid scaling throws": "FAIL",
       "setParameters: Modify scaleResolutionDownTo while sending": "FAIL",
       "setParameters: Specifying scaling on a subset of active encodings throws": "FAIL",
       "setParameters: Specifying scaling on inactive encodings is optional": "FAIL",
@@ -95,7 +90,6 @@
   "webrtc-extensions/RTCRtpParameters-encodingComplexity.html": {
     "total": 11,
     "failures": {
-      "Audio transceiver ignores valid encodingComplexity in addTransceiver and setParameters": "FAIL",
       "addTransceiver('video') preserves encodingComplexity 'high'": "FAIL",
       "addTransceiver('video') preserves encodingComplexity 'low'": "FAIL",
       "addTransceiver('video') preserves encodingComplexity 'maximum'": "FAIL",
@@ -103,7 +97,6 @@
       "addTransceiver('video') preserves encodingComplexity 'very-high'": "FAIL",
       "addTransceiver() with invalid encodingComplexity throws TypeError": "FAIL",
       "encodingComplexity can be configured independently per simulcast encoding": "FAIL",
-      "encodingComplexity is omitted by default": "FAIL",
       "setParameters() can set, update, and clear encodingComplexity on video sender": "FAIL",
       "setParameters() with invalid encodingComplexity rejects with TypeError": "FAIL"
     }
@@ -111,35 +104,31 @@
   "webrtc-extensions/RTCRtpSender-setParameters-keyFrame.html": {
     "total": 5,
     "failures": {
-      "setParameters() accepts empty encodingOptions regardless of encodings length": "FAIL",
-      "setParameters() ignores encodingOptions for audio": "FAIL",
       "setParameters() rejects when encodingOptions length does not match encodings": "FAIL",
       "setParameters() second argument can be used to trigger keyFrame generation": "FAIL",
       "setParameters() second argument can be used to trigger keyFrame generation (simulcast)": "FAIL"
     }
   },
   "webrtc-extensions/RTCRtpSynchronizationSource-captureTimestamp.html": {
+    "harness": "ERROR",
     "total": 7,
     "failures": {
-      "Audio and video RTCRtpSynchronizationSource.captureTimestamp are comparable": "FAIL",
-      "[audio] getSynchronizationSources() should contain captureTimestamp if absolute capture time RTP header extension is negotiated": "FAIL",
-      "[audio] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is not offered": "FAIL",
-      "[audio] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is offered, but not answered": "FAIL",
-      "[video] getSynchronizationSources() should contain captureTimestamp if absolute capture time RTP header extension is negotiated": "FAIL",
-      "[video] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is not offered": "FAIL",
-      "[video] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is offered, but not answered": "FAIL"
+      "Audio and video RTCRtpSynchronizationSource.captureTimestamp are comparable": "NOTRUN",
+      "[audio] getSynchronizationSources() should contain captureTimestamp if absolute capture time RTP header extension is negotiated": "TIMEOUT",
+      "[video] getSynchronizationSources() should contain captureTimestamp if absolute capture time RTP header extension is negotiated": "NOTRUN",
+      "[video] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is not offered": "NOTRUN",
+      "[video] getSynchronizationSources() should not contain captureTimestamp if absolute capture time RTP header extension is offered, but not answered": "NOTRUN"
     }
   },
   "webrtc-extensions/RTCRtpSynchronizationSource-senderCaptureTimeOffset.html": {
+    "harness": "ERROR",
     "total": 7,
     "failures": {
-      "Audio and video RTCRtpSynchronizationSource.senderCaptureTimeOffset must be zero": "FAIL",
-      "[audio] getSynchronizationSources() should contain senderCaptureTimeOffset if absolute capture time RTP header extension is negotiated": "FAIL",
-      "[audio] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is not offered": "FAIL",
-      "[audio] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is offered, but not answered": "FAIL",
-      "[video] getSynchronizationSources() should contain senderCaptureTimeOffset if absolute capture time RTP header extension is negotiated": "FAIL",
-      "[video] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is not offered": "FAIL",
-      "[video] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is offered, but not answered": "FAIL"
+      "Audio and video RTCRtpSynchronizationSource.senderCaptureTimeOffset must be zero": "NOTRUN",
+      "[audio] getSynchronizationSources() should contain senderCaptureTimeOffset if absolute capture time RTP header extension is negotiated": "TIMEOUT",
+      "[video] getSynchronizationSources() should contain senderCaptureTimeOffset if absolute capture time RTP header extension is negotiated": "NOTRUN",
+      "[video] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is not offered": "NOTRUN",
+      "[video] getSynchronizationSources() should not contain senderCaptureTimeOffset if absolute capture time RTP header extension is offered, but not answered": "NOTRUN"
     }
   },
   "webrtc-extensions/RTCRtpTransceiver-headerExtensionControl.html": {

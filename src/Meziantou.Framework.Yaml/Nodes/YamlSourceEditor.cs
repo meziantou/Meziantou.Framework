@@ -297,7 +297,7 @@ internal static class YamlSourceEditor
         // Appends the lines of spaces and the comments that follow an edit, and returns the start of the first other line.
         // A line of spaces keeps only its line break, and a comment is moved left to the column of the next line with
         // content, or to the indentation of the edited line when no such line follows: no block scalar of the edit is that far
-        // left.
+        // left. The indentation of a comment keeps only the spaces before its first tab.
         static int AppendLinesAfterEdit(TextBuilder builder, string source, int position, int limit, int column, BlockEnd blockEnd, bool isAtLineStart)
         {
             var lines = new List<(int Start, int Content, int End)>();
@@ -357,7 +357,9 @@ internal static class YamlSourceEditor
                 isInKeptScalar &= !isComment;
                 if (isComment)
                 {
-                    builder.Append(source, start, Math.Min(content - start, target));
+                    // A tab cannot indent the first comment after a block scalar: only the spaces before the first tab are kept
+                    var tab = source.AsSpan(start, content - start).IndexOf('\t');
+                    builder.Append(source, start, Math.Min(tab < 0 ? content - start : tab, target));
                 }
 
                 builder.Append(source, content, end - content);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Signing;
 
 namespace Meziantou.Framework.Pdf.Tests;
 
@@ -1359,6 +1360,25 @@ public sealed class PdfNavigationTests
 
         Assert.Equal(0, revisions[0].Open().Pages[0].Rotation);
         Assert.Contains(revisions[0].GetModifications(), modification => modification.ObjectNumber == 3);
+    }
+
+    [Fact]
+    public void Revision_TheContentOfAPageThatDeclaresTheTypeOfACrossReferenceStreamIsAModification()
+    {
+        // The content of the page declares the type of a cross-reference stream: it is still the content of the page, and the
+        // update that replaces it by another stream of this type changes what the page shows
+        var original = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Add(4, HandWrittenPdf.Stream("0 0 m 10 10 l S", " /Type /XRef"))
+            .ToArray();
+        var bytes = HandWrittenPdf.AppendUpdate(original, [(4, HandWrittenPdf.Stream("n", " /Type /XRef"))], "<< /Size 5 /Root 1 0 R /Prev {prev} >>");
+
+        var modifications = PdfDocument.Open(bytes).Revisions[0].GetModifications();
+
+        var modification = Assert.Single(modifications, modification => modification.ObjectNumber == 4);
+        Assert.Equal(PdfModificationKind.Other, modification.Kind);
     }
 
     [Fact]

@@ -303,6 +303,28 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.RouterSourceDict Defaults_Dom_RouterSourceDict = new();
 
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit Defaults_Dom_RtcDataChannelInit = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit Defaults_Dom_RtcErrorInit = new() { ErrorDetail = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer Defaults_Dom_RtcIceServer = new() { Urls = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit Defaults_Dom_RtcLocalSessionDescriptionInit = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions Defaults_Dom_RtcOfferOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit Defaults_Dom_RtcPeerConnectionIceErrorEventInit = new() { ErrorCode = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit Defaults_Dom_RtcPeerConnectionIceEventInit = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters Defaults_Dom_RtcRtcpParameters = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec Defaults_Dom_RtcRtpCodec = new() { MimeType = default!, ClockRate = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters Defaults_Dom_RtcRtpCodecParameters = new() { PayloadType = default!, MimeType = default!, ClockRate = default! };
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters Defaults_Dom_RtcRtpEncodingParameters = new();
+
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.SanitizerConfig Defaults_Dom_SanitizerConfig = new();
 
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.SanitizerElementNamespaceWithAttributes Defaults_Dom_SanitizerElementNamespaceWithAttributes = new() { Name = default! };
@@ -642,6 +664,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_PresentationStyle_Values = new[] { "unspecified", "inline", "attachment" };
 
     internal static readonly string[] Enum_PressureSource_Values = new[] { "cpu" };
+
+    internal static readonly string[] Enum_RTCBundlePolicy_Values = new[] { "balanced", "max-compat", "max-bundle" };
+
+    internal static readonly string[] Enum_RTCErrorDetailType_Values = new[] { "data-channel-failure", "dtls-failure", "fingerprint-failure", "sctp-failure", "sdp-syntax-error", "hardware-encoder-not-available", "hardware-encoder-error" };
+
+    internal static readonly string[] Enum_RTCIceServerTransportProtocol_Values = new[] { "udp", "tcp", "tls" };
+
+    internal static readonly string[] Enum_RTCIceTransportPolicy_Values = new[] { "relay", "all" };
+
+    internal static readonly string[] Enum_RTCRtcpMuxPolicy_Values = new[] { "require" };
+
+    internal static readonly string[] Enum_RTCRtpTransceiverDirection_Values = new[] { "sendrecv", "sendonly", "recvonly", "inactive", "stopped" };
+
+    internal static readonly string[] Enum_RTCSdpType_Values = new[] { "offer", "pranswer", "answer", "rollback" };
 
     internal static readonly string[] Enum_RequestCredentials_Values = new[] { "omit", "same-origin", "include" };
 
@@ -4370,6 +4406,326 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return result;
     }
 
+    internal static TValue FromDictionary_Dom_RtcAnswerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcAnswerOptions value)
+    {
+        var result = r.CreateObject();
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcCertificateExpiration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcCertificateExpiration value)
+    {
+        var result = r.CreateObject();
+        if (value.Expires is not null) r.SetMember(result, "expires", (value.Expires.HasValue ? r.FromNumber((double)value.Expires.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bundlePolicy", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcBundlePolicy(value.BundlePolicy)));
+        r.SetMember(result, "certificates", r.FromSequence(value.Certificates, static (r, e) => r.Wrap(e)));
+        r.SetMember(result, "iceCandidatePoolSize", r.FromNumber((double)value.IceCandidatePoolSize));
+        r.SetMember(result, "iceServers", r.FromSequence(value.IceServers, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcIceServer(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "iceTransportPolicy", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceTransportPolicy(value.IceTransportPolicy)));
+        r.SetMember(result, "rtcpMuxPolicy", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtcpMuxPolicy(value.RtcpMuxPolicy)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcDataChannelEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "channel", r.Wrap(value.Channel));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcDataChannelInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit value)
+    {
+        var result = r.CreateObject();
+        if (value.Id is not null) r.SetMember(result, "id", (value.Id.HasValue ? r.FromNumber((double)value.Id.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.MaxPacketLifeTime is not null) r.SetMember(result, "maxPacketLifeTime", (value.MaxPacketLifeTime.HasValue ? r.FromNumber((double)value.MaxPacketLifeTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.MaxRetransmits is not null) r.SetMember(result, "maxRetransmits", (value.MaxRetransmits.HasValue ? r.FromNumber((double)value.MaxRetransmits.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "negotiated", r.FromBoolean(value.Negotiated));
+        r.SetMember(result, "ordered", r.FromBoolean(value.Ordered));
+        r.SetMember(result, "protocol", r.FromString(value.Protocol));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcDtlsFingerprint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsFingerprint value)
+    {
+        var result = r.CreateObject();
+        if (value.Algorithm is not null) r.SetMember(result, "algorithm", r.FromString(value.Algorithm));
+        if (value.Value is not null) r.SetMember(result, "value", r.FromString(value.Value));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "error", r.Wrap(value.Error));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcErrorInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "errorDetail", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcErrorDetailType(value.ErrorDetail)));
+        if (value.ReceivedAlert is not null) r.SetMember(result, "receivedAlert", (value.ReceivedAlert.HasValue ? r.FromNumber((double)value.ReceivedAlert.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SctpCauseCode is not null) r.SetMember(result, "sctpCauseCode", (value.SctpCauseCode.HasValue ? r.FromNumber((double)value.SctpCauseCode.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SdpLineNumber is not null) r.SetMember(result, "sdpLineNumber", (value.SdpLineNumber.HasValue ? r.FromNumber((double)value.SdpLineNumber.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SentAlert is not null) r.SetMember(result, "sentAlert", (value.SentAlert.HasValue ? r.FromNumber((double)value.SentAlert.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcIceCandidateInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "candidate", r.FromString(value.Candidate));
+        r.SetMember(result, "sdpMLineIndex", (value.SdpMLineIndex.HasValue ? r.FromNumber((double)value.SdpMLineIndex.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "sdpMid", r.FromString(value.SdpMid));
+        r.SetMember(result, "usernameFragment", r.FromString(value.UsernameFragment));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcIceParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcIceParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Password is not null) r.SetMember(result, "password", r.FromString(value.Password));
+        if (value.UsernameFragment is not null) r.SetMember(result, "usernameFragment", r.FromString(value.UsernameFragment));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcIceServer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer value)
+    {
+        var result = r.CreateObject();
+        if (value.Credential is not null) r.SetMember(result, "credential", r.FromString(value.Credential));
+        r.SetMember(result, "urls", r.ToJs((object?)value.Urls));
+        if (value.Username is not null) r.SetMember(result, "username", r.FromString(value.Username));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcLocalIceCandidateInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcLocalIceCandidateInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "candidate", r.FromString(value.Candidate));
+        r.SetMember(result, "sdpMLineIndex", (value.SdpMLineIndex.HasValue ? r.FromNumber((double)value.SdpMLineIndex.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "sdpMid", r.FromString(value.SdpMid));
+        r.SetMember(result, "usernameFragment", r.FromString(value.UsernameFragment));
+        r.SetMember(result, "relayProtocol", (value.RelayProtocol.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceServerTransportProtocol(value.RelayProtocol.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "url", r.FromString(value.Url));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcLocalSessionDescriptionInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "sdp", r.FromString(value.Sdp));
+        if (value.Type is not null) r.SetMember(result, "type", (value.Type.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSdpType(value.Type.GetValueOrDefault())) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcOfferAnswerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcOfferAnswerOptions value)
+    {
+        var result = r.CreateObject();
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcOfferOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "iceRestart", r.FromBoolean(value.IceRestart));
+        if (value.OfferToReceiveAudio is not null) r.SetMember(result, "offerToReceiveAudio", r.FromBoolean(value.OfferToReceiveAudio));
+        if (value.OfferToReceiveVideo is not null) r.SetMember(result, "offerToReceiveVideo", r.FromBoolean(value.OfferToReceiveVideo));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcPeerConnectionIceErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "address", r.FromString(value.Address));
+        r.SetMember(result, "errorCode", r.FromNumber((double)value.ErrorCode));
+        if (value.ErrorText is not null) r.SetMember(result, "errorText", r.FromString(value.ErrorText));
+        r.SetMember(result, "port", (value.Port.HasValue ? r.FromNumber((double)value.Port.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Url is not null) r.SetMember(result, "url", r.FromString(value.Url));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcPeerConnectionIceEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "candidate", r.Wrap(value.Candidate));
+        r.SetMember(result, "url", r.FromString(value.Url));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtcpParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Cname is not null) r.SetMember(result, "cname", r.FromString(value.Cname));
+        if (value.ReducedSize is not null) r.SetMember(result, "reducedSize", r.FromBoolean(value.ReducedSize));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpCapabilities(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "codecs", r.FromSequence(value.Codecs, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodec(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "headerExtensions", r.FromSequence(value.HeaderExtensions, static (r, e) => (e is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionCapability(r, dictionaryValue2) : r.Adapter.Null)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpCodec(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec value)
+    {
+        var result = r.CreateObject();
+        if (value.Channels is not null) r.SetMember(result, "channels", (value.Channels.HasValue ? r.FromNumber((double)value.Channels.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "clockRate", r.FromNumber((double)value.ClockRate));
+        r.SetMember(result, "mimeType", r.FromString(value.MimeType));
+        if (value.SdpFmtpLine is not null) r.SetMember(result, "sdpFmtpLine", r.FromString(value.SdpFmtpLine));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpCodecParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Channels is not null) r.SetMember(result, "channels", (value.Channels.HasValue ? r.FromNumber((double)value.Channels.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "clockRate", r.FromNumber((double)value.ClockRate));
+        r.SetMember(result, "mimeType", r.FromString(value.MimeType));
+        if (value.SdpFmtpLine is not null) r.SetMember(result, "sdpFmtpLine", r.FromString(value.SdpFmtpLine));
+        r.SetMember(result, "payloadType", r.FromNumber((double)value.PayloadType));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpCodingParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodingParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Rid is not null) r.SetMember(result, "rid", r.FromString(value.Rid));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpContributingSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpContributingSource value)
+    {
+        var result = r.CreateObject();
+        if (value.AudioLevel is not null) r.SetMember(result, "audioLevel", (value.AudioLevel.HasValue ? r.FromNumber((double)value.AudioLevel.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "rtpTimestamp", r.FromNumber((double)value.RtpTimestamp));
+        r.SetMember(result, "source", r.FromNumber((double)value.Source));
+        r.SetMember(result, "timestamp", r.FromNumber((double)value.Timestamp));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpEncodingParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Rid is not null) r.SetMember(result, "rid", r.FromString(value.Rid));
+        r.SetMember(result, "active", r.FromBoolean(value.Active));
+        if (value.Codec is not null) r.SetMember(result, "codec", (value.Codec is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodec(r, dictionaryValue) : r.Adapter.Null));
+        if (value.MaxBitrate is not null) r.SetMember(result, "maxBitrate", (value.MaxBitrate.HasValue ? r.FromNumber((double)value.MaxBitrate.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.MaxFramerate is not null) r.SetMember(result, "maxFramerate", (value.MaxFramerate.HasValue ? r.FromNumber((double)value.MaxFramerate.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ScaleResolutionDownBy is not null) r.SetMember(result, "scaleResolutionDownBy", (value.ScaleResolutionDownBy.HasValue ? r.FromNumber((double)value.ScaleResolutionDownBy.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpHeaderExtensionCapability(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionCapability value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "uri", r.FromString(value.Uri));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpHeaderExtensionParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "encrypted", r.FromBoolean(value.Encrypted));
+        r.SetMember(result, "id", r.FromNumber((double)value.Id));
+        r.SetMember(result, "uri", r.FromString(value.Uri));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpParameters value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "codecs", r.FromSequence(value.Codecs, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodecParameters(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "headerExtensions", r.FromSequence(value.HeaderExtensions, static (r, e) => (e is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionParameters(r, dictionaryValue2) : r.Adapter.Null)));
+        r.SetMember(result, "rtcp", (value.Rtcp is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtcpParameters(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpReceiveParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiveParameters value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "codecs", r.FromSequence(value.Codecs, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodecParameters(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "headerExtensions", r.FromSequence(value.HeaderExtensions, static (r, e) => (e is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionParameters(r, dictionaryValue2) : r.Adapter.Null)));
+        r.SetMember(result, "rtcp", (value.Rtcp is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtcpParameters(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpSendParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "codecs", r.FromSequence(value.Codecs, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodecParameters(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "headerExtensions", r.FromSequence(value.HeaderExtensions, static (r, e) => (e is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionParameters(r, dictionaryValue2) : r.Adapter.Null)));
+        r.SetMember(result, "rtcp", (value.Rtcp is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtcpParameters(r, dictionaryValue3) : r.Adapter.Null));
+        r.SetMember(result, "encodings", r.FromSequence(value.Encodings, static (r, e) => (e is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpEncodingParameters(r, dictionaryValue4) : r.Adapter.Null)));
+        r.SetMember(result, "transactionId", r.FromString(value.TransactionId));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpSynchronizationSource(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSynchronizationSource value)
+    {
+        var result = r.CreateObject();
+        if (value.AudioLevel is not null) r.SetMember(result, "audioLevel", (value.AudioLevel.HasValue ? r.FromNumber((double)value.AudioLevel.GetValueOrDefault()) : r.Adapter.Null));
+        r.SetMember(result, "rtpTimestamp", r.FromNumber((double)value.RtpTimestamp));
+        r.SetMember(result, "source", r.FromNumber((double)value.Source));
+        r.SetMember(result, "timestamp", r.FromNumber((double)value.Timestamp));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcRtpTransceiverInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "direction", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpTransceiverDirection(value.Direction)));
+        r.SetMember(result, "sendEncodings", r.FromSequence(value.SendEncodings, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpEncodingParameters(r, dictionaryValue) : r.Adapter.Null)));
+        r.SetMember(result, "streams", r.FromSequence(value.Streams, static (r, e) => r.Wrap(e)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcSessionDescriptionInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "sdp", r.FromString(value.Sdp));
+        r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSdpType(value.Type)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcSetParameterOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions value)
+    {
+        var result = r.CreateObject();
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcTrackEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcTrackEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "receiver", r.Wrap(value.Receiver));
+        r.SetMember(result, "streams", r.FromSequence(value.Streams, static (r, e) => r.Wrap(e)));
+        r.SetMember(result, "track", r.Wrap(value.Track));
+        r.SetMember(result, "transceiver", r.Wrap(value.Transceiver));
+        return result;
+    }
+
     internal static TValue FromDictionary_Dom_SanitizerAttributeNamespace(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SanitizerAttributeNamespace value)
     {
         var result = r.CreateObject();
@@ -7007,6 +7363,194 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => value.ToString(),
     };
 
+    internal static string FromEnum_Dom_RtcBundlePolicy(global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.Balanced => "balanced",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.MaxCompat => "max-compat",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.MaxBundle => "max-bundle",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcDataChannelState(global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState.Connecting => "connecting",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState.Open => "open",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState.Closing => "closing",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState.Closed => "closed",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcDtlsTransportState(global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState.Connecting => "connecting",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState.Connected => "connected",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState.Closed => "closed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState.Failed => "failed",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcErrorDetailType(global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.DataChannelFailure => "data-channel-failure",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.DtlsFailure => "dtls-failure",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.FingerprintFailure => "fingerprint-failure",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.SctpFailure => "sctp-failure",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.SdpSyntaxError => "sdp-syntax-error",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.HardwareEncoderNotAvailable => "hardware-encoder-not-available",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.HardwareEncoderError => "hardware-encoder-error",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceCandidateType(global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType.Host => "host",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType.Srflx => "srflx",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType.Prflx => "prflx",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType.Relay => "relay",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceComponent(global::Meziantou.Framework.WebPlatform.Dom.RtcIceComponent value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceComponent.Rtp => "rtp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceComponent.Rtcp => "rtcp",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceConnectionState(global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Closed => "closed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Failed => "failed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Disconnected => "disconnected",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Checking => "checking",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Completed => "completed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState.Connected => "connected",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceGathererState(global::Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState.Gathering => "gathering",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState.Complete => "complete",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceGatheringState(global::Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState.Gathering => "gathering",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState.Complete => "complete",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceProtocol(global::Meziantou.Framework.WebPlatform.Dom.RtcIceProtocol value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceProtocol.Udp => "udp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceProtocol.Tcp => "tcp",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceRole(global::Meziantou.Framework.WebPlatform.Dom.RtcIceRole value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceRole.Unknown => "unknown",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceRole.Controlling => "controlling",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceRole.Controlled => "controlled",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceServerTransportProtocol(global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Udp => "udp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Tcp => "tcp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Tls => "tls",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceTcpCandidateType(global::Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType.Active => "active",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType.Passive => "passive",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType.So => "so",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceTransportPolicy(global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy.Relay => "relay",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy.All => "all",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcIceTransportState(global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Closed => "closed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Failed => "failed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Disconnected => "disconnected",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Checking => "checking",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Completed => "completed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState.Connected => "connected",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcPeerConnectionState(global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.Closed => "closed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.Failed => "failed",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.Disconnected => "disconnected",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.New => "new",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.Connecting => "connecting",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState.Connected => "connected",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcRtcpMuxPolicy(global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy.Require => "require",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcRtpTransceiverDirection(global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.SendRecv => "sendrecv",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.SendOnly => "sendonly",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.RecvOnly => "recvonly",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.Inactive => "inactive",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.Stopped => "stopped",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcSctpTransportState(global::Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState.Connecting => "connecting",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState.Connected => "connected",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState.Closed => "closed",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcSdpType(global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Offer => "offer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Pranswer => "pranswer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Answer => "answer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Rollback => "rollback",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcSignalingState(global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.Stable => "stable",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveLocalOffer => "have-local-offer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveRemoteOffer => "have-remote-offer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveLocalPranswer => "have-local-pranswer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveRemotePranswer => "have-remote-pranswer",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.Closed => "closed",
+        _ => value.ToString(),
+    };
+
     internal static string FromEnum_Dom_RunningStatus(global::Meziantou.Framework.WebPlatform.Dom.RunningStatus value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.RunningStatus.Running => "running",
@@ -7622,6 +8166,10 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.ReportingObserverCallback ToDelegate_Dom_ReportingObserverCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.Dom.ReportingObserverCallback((p0, p1) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.FromSequence(p0, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_Report(r, dictionaryValue) : r.Adapter.Null))); arguments.Add(r.Wrap(p1)); r.InvokeCallback(function, r.ToJs(p1), global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "ReportingObserverCallback"); }));
 
     internal static global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverCallback ToDelegate_Dom_ResizeObserverCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.Dom.ResizeObserverCallback((p0, p1) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.FromSequence(p0, static (r, e) => r.Wrap(e))); arguments.Add(r.Wrap(p1)); r.InvokeCallback(function, r.ToJs(p1), global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.ReportExceptions, "ResizeObserverCallback"); }));
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback ToDelegate_Dom_RtcPeerConnectionErrorCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionErrorCallback((p0) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.Wrap(p0)); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "RTCPeerConnectionErrorCallback"); }));
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionCallback ToDelegate_Dom_RtcSessionDescriptionCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionCallback((p0) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add((p0 is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSessionDescriptionInit(r, dictionaryValue) : r.Adapter.Null)); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "RTCSessionDescriptionCallback"); }));
 
     internal static global::Meziantou.Framework.WebPlatform.Dom.SchedulerPostTaskCallback ToDelegate_Dom_SchedulerPostTaskCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.Dom.SchedulerPostTaskCallback(() => { var arguments = new global::System.Collections.Generic.List<TValue>(); var result = r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "SchedulerPostTaskCallback"); return result; }));
 
@@ -14187,6 +14735,519 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         };
     }
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcAnswerOptions ToDictionary_Dom_RtcAnswerOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCAnswerOptions");
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcAnswerOptions
+        {
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration ToDictionary_Dom_RtcConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCConfiguration");
+        var m0_value = r.GetDictionaryMember(value, "bundlePolicy");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"balanced" : r.ToEnumerationValue(m0_value, "RTCBundlePolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCBundlePolicy_Values);
+        var m1_value = r.GetDictionaryMember(value, "certificates");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(m1_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(e, "RTCCertificate"));
+        var m2_value = r.GetDictionaryMember(value, "iceCandidatePoolSize");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (byte)(byte)(0d) : r.ToOctet(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m3_value = r.GetDictionaryMember(value, "iceServers");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>(m3_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcIceServer(r, e));
+        var m4_value = r.GetDictionaryMember(value, "iceTransportPolicy");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (string)"all" : r.ToEnumerationValue(m4_value, "RTCIceTransportPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCIceTransportPolicy_Values);
+        var m5_value = r.GetDictionaryMember(value, "rtcpMuxPolicy");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"require" : r.ToEnumerationValue(m5_value, "RTCRtcpMuxPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtcpMuxPolicy_Values);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration
+        {
+            BundlePolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcBundlePolicy(m0),
+            Certificates = m1,
+            IceCandidatePoolSize = m2,
+            IceServers = m3,
+            IceTransportPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcIceTransportPolicy(m4),
+            RtcpMuxPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtcpMuxPolicy(m5),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit ToDictionary_Dom_RtcDataChannelEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCDataChannelEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "channel");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("RTCDataChannelEventInit", "channel");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannel>(m3_value, "RTCDataChannel");
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Channel = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit ToDictionary_Dom_RtcDataChannelInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCDataChannelInit");
+        var m0_value = r.GetDictionaryMember(value, "id");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (ushort?)r.ToUnsignedShort(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m1_value = r.GetDictionaryMember(value, "maxPacketLifeTime");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (ushort?)r.ToUnsignedShort(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m2_value = r.GetDictionaryMember(value, "maxRetransmits");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (ushort?)r.ToUnsignedShort(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange) : default;
+        var m3_value = r.GetDictionaryMember(value, "negotiated");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        var m4_value = r.GetDictionaryMember(value, "ordered");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)true : r.ToBoolean(m4_value);
+        var m5_value = r.GetDictionaryMember(value, "protocol");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"" : r.ToUsvString(m5_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit
+        {
+            Id = m0_present ? m0 : Defaults_Dom_RtcDataChannelInit.Id,
+            MaxPacketLifeTime = m1_present ? m1 : Defaults_Dom_RtcDataChannelInit.MaxPacketLifeTime,
+            MaxRetransmits = m2_present ? m2 : Defaults_Dom_RtcDataChannelInit.MaxRetransmits,
+            Negotiated = m3,
+            Ordered = m4,
+            Protocol = m5,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit ToDictionary_Dom_RtcErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCErrorEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "error");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("RTCErrorEventInit", "error");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcError>(m3_value, "RTCError");
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Error = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit ToDictionary_Dom_RtcErrorInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCErrorInit");
+        var m0_value = r.GetDictionaryMember(value, "errorDetail");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("RTCErrorInit", "errorDetail");
+        var m0 = r.ToEnumerationValue(m0_value, "RTCErrorDetailType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCErrorDetailType_Values);
+        var m1_value = r.GetDictionaryMember(value, "receivedAlert");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (uint?)r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m2_value = r.GetDictionaryMember(value, "sctpCauseCode");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (int?)r.ToLong(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m3_value = r.GetDictionaryMember(value, "sdpLineNumber");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (int?)r.ToLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m4_value = r.GetDictionaryMember(value, "sentAlert");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (uint?)r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit
+        {
+            ErrorDetail = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcErrorDetailType(m0),
+            ReceivedAlert = m1_present ? m1 : Defaults_Dom_RtcErrorInit.ReceivedAlert,
+            SctpCauseCode = m2_present ? m2 : Defaults_Dom_RtcErrorInit.SctpCauseCode,
+            SdpLineNumber = m3_present ? m3 : Defaults_Dom_RtcErrorInit.SdpLineNumber,
+            SentAlert = m4_present ? m4 : Defaults_Dom_RtcErrorInit.SentAlert,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit ToDictionary_Dom_RtcIceCandidateInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCIceCandidateInit");
+        var m0_value = r.GetDictionaryMember(value, "candidate");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "sdpMLineIndex");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ushort?)(ushort?)null : (r.IsNullOrUndefined(m1_value) ? (ushort?)null : r.ToUnsignedShort(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
+        var m2_value = r.GetDictionaryMember(value, "sdpMid");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m2_value) ? (string?)null : r.ToDomString(m2_value));
+        var m3_value = r.GetDictionaryMember(value, "usernameFragment");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m3_value) ? (string?)null : r.ToDomString(m3_value));
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit
+        {
+            Candidate = m0,
+            SdpMLineIndex = m1,
+            SdpMid = m2,
+            UsernameFragment = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer ToDictionary_Dom_RtcIceServer(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCIceServer");
+        var m0_value = r.GetDictionaryMember(value, "credential");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (string?)r.ToDomString(m0_value) : default;
+        var m1_value = r.GetDictionaryMember(value, "urls");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCIceServer", "urls");
+        var m1 = WebIdlHelpers<TAdapter, TValue>.ToUnion_2a1de2a6(r, m1_value);
+        var m2_value = r.GetDictionaryMember(value, "username");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToDomString(m2_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer
+        {
+            Credential = m0_present ? m0 : Defaults_Dom_RtcIceServer.Credential,
+            Urls = WebIdlHelpers<TAdapter, TValue>.ToUnionStruct_Dom_StringOrStringList(r, m1),
+            Username = m2_present ? m2 : Defaults_Dom_RtcIceServer.Username,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcLocalIceCandidateInit ToDictionary_Dom_RtcLocalIceCandidateInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCLocalIceCandidateInit");
+        var m0_value = r.GetDictionaryMember(value, "candidate");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "sdpMLineIndex");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (ushort?)(ushort?)null : (r.IsNullOrUndefined(m1_value) ? (ushort?)null : r.ToUnsignedShort(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
+        var m2_value = r.GetDictionaryMember(value, "sdpMid");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m2_value) ? (string?)null : r.ToDomString(m2_value));
+        var m3_value = r.GetDictionaryMember(value, "usernameFragment");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m3_value) ? (string?)null : r.ToDomString(m3_value));
+        var m4_value = r.GetDictionaryMember(value, "relayProtocol");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m4_value) ? (string?)null : r.ToEnumerationValue(m4_value, "RTCIceServerTransportProtocol", WebIdlHelpers<TAdapter, TValue>.Enum_RTCIceServerTransportProtocol_Values));
+        var m5_value = r.GetDictionaryMember(value, "url");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string?)(string?)null : (r.IsNullOrUndefined(m5_value) ? (string?)null : r.ToUsvString(m5_value));
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcLocalIceCandidateInit
+        {
+            Candidate = m0,
+            SdpMLineIndex = m1,
+            SdpMid = m2,
+            UsernameFragment = m3,
+            RelayProtocol = (m4 is { } enumValue_m4 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcIceServerTransportProtocol(enumValue_m4) : (global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol?)null),
+            Url = m5,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit ToDictionary_Dom_RtcLocalSessionDescriptionInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCLocalSessionDescriptionInit");
+        var m0_value = r.GetDictionaryMember(value, "sdp");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "type");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (string?)r.ToEnumerationValue(m1_value, "RTCSdpType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCSdpType_Values) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit
+        {
+            Sdp = m0,
+            Type = m1_present ? (m1 is { } enumValue_m1 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcSdpType(enumValue_m1) : (global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType?)null) : Defaults_Dom_RtcLocalSessionDescriptionInit.Type,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions ToDictionary_Dom_RtcOfferOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCOfferOptions");
+        var m0_value = r.GetDictionaryMember(value, "iceRestart");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "offerToReceiveAudio");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (bool?)r.ToBoolean(m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "offerToReceiveVideo");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (bool?)r.ToBoolean(m2_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions
+        {
+            IceRestart = m0,
+            OfferToReceiveAudio = m1_present ? m1 : Defaults_Dom_RtcOfferOptions.OfferToReceiveAudio,
+            OfferToReceiveVideo = m2_present ? m2 : Defaults_Dom_RtcOfferOptions.OfferToReceiveVideo,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit ToDictionary_Dom_RtcPeerConnectionIceErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCPeerConnectionIceErrorEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "address");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (string?)(r.IsNullOrUndefined(m3_value) ? (string?)null : r.ToDomString(m3_value)) : default;
+        var m4_value = r.GetDictionaryMember(value, "errorCode");
+        if (r.Adapter.IsUndefined(m4_value)) throw r.MissingRequiredDictionaryMember("RTCPeerConnectionIceErrorEventInit", "errorCode");
+        var m4 = r.ToUnsignedShort(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m5_value = r.GetDictionaryMember(value, "errorText");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (string?)r.ToUsvString(m5_value) : default;
+        var m6_value = r.GetDictionaryMember(value, "port");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (ushort?)(r.IsNullOrUndefined(m6_value) ? (ushort?)null : r.ToUnsignedShort(m6_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None)) : default;
+        var m7_value = r.GetDictionaryMember(value, "url");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (string?)r.ToUsvString(m7_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Address = m3_present ? m3 : Defaults_Dom_RtcPeerConnectionIceErrorEventInit.Address,
+            ErrorCode = m4,
+            ErrorText = m5_present ? m5 : Defaults_Dom_RtcPeerConnectionIceErrorEventInit.ErrorText,
+            Port = m6_present ? m6 : Defaults_Dom_RtcPeerConnectionIceErrorEventInit.Port,
+            Url = m7_present ? m7 : Defaults_Dom_RtcPeerConnectionIceErrorEventInit.Url,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit ToDictionary_Dom_RtcPeerConnectionIceEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCPeerConnectionIceEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "candidate");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate?)(r.IsNullOrUndefined(m3_value) ? (global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidate>(m3_value, "RTCIceCandidate")) : default;
+        var m4_value = r.GetDictionaryMember(value, "url");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (string?)(r.IsNullOrUndefined(m4_value) ? (string?)null : r.ToUsvString(m4_value)) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Candidate = m3_present ? m3 : Defaults_Dom_RtcPeerConnectionIceEventInit.Candidate,
+            Url = m4_present ? m4 : Defaults_Dom_RtcPeerConnectionIceEventInit.Url,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters ToDictionary_Dom_RtcRtcpParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtcpParameters");
+        var m0_value = r.GetDictionaryMember(value, "cname");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (string?)r.ToDomString(m0_value) : default;
+        var m1_value = r.GetDictionaryMember(value, "reducedSize");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (bool?)r.ToBoolean(m1_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters
+        {
+            Cname = m0_present ? m0 : Defaults_Dom_RtcRtcpParameters.Cname,
+            ReducedSize = m1_present ? m1 : Defaults_Dom_RtcRtcpParameters.ReducedSize,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec ToDictionary_Dom_RtcRtpCodec(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpCodec");
+        var m0_value = r.GetDictionaryMember(value, "channels");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (ushort?)r.ToUnsignedShort(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m1_value = r.GetDictionaryMember(value, "clockRate");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCRtpCodec", "clockRate");
+        var m1 = r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m2_value = r.GetDictionaryMember(value, "mimeType");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("RTCRtpCodec", "mimeType");
+        var m2 = r.ToDomString(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "sdpFmtpLine");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (string?)r.ToDomString(m3_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec
+        {
+            Channels = m0_present ? m0 : Defaults_Dom_RtcRtpCodec.Channels,
+            ClockRate = m1,
+            MimeType = m2,
+            SdpFmtpLine = m3_present ? m3 : Defaults_Dom_RtcRtpCodec.SdpFmtpLine,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters ToDictionary_Dom_RtcRtpCodecParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpCodecParameters");
+        var m0_value = r.GetDictionaryMember(value, "channels");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (ushort?)r.ToUnsignedShort(m0_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m1_value = r.GetDictionaryMember(value, "clockRate");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCRtpCodecParameters", "clockRate");
+        var m1 = r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m2_value = r.GetDictionaryMember(value, "mimeType");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("RTCRtpCodecParameters", "mimeType");
+        var m2 = r.ToDomString(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "sdpFmtpLine");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (string?)r.ToDomString(m3_value) : default;
+        var m4_value = r.GetDictionaryMember(value, "payloadType");
+        if (r.Adapter.IsUndefined(m4_value)) throw r.MissingRequiredDictionaryMember("RTCRtpCodecParameters", "payloadType");
+        var m4 = r.ToOctet(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters
+        {
+            Channels = m0_present ? m0 : Defaults_Dom_RtcRtpCodecParameters.Channels,
+            ClockRate = m1,
+            MimeType = m2,
+            SdpFmtpLine = m3_present ? m3 : Defaults_Dom_RtcRtpCodecParameters.SdpFmtpLine,
+            PayloadType = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters ToDictionary_Dom_RtcRtpEncodingParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpEncodingParameters");
+        var m0_value = r.GetDictionaryMember(value, "rid");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (string?)r.ToDomString(m0_value) : default;
+        var m1_value = r.GetDictionaryMember(value, "active");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)true : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "codec");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtpCodec(r, m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "maxBitrate");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (uint?)r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m4_value = r.GetDictionaryMember(value, "maxFramerate");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (double?)r.ToDouble(m4_value, restricted: true) : default;
+        var m5_value = r.GetDictionaryMember(value, "scaleResolutionDownBy");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (double?)r.ToDouble(m5_value, restricted: true) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters
+        {
+            Rid = m0_present ? m0 : Defaults_Dom_RtcRtpEncodingParameters.Rid,
+            Active = m1,
+            Codec = m2_present ? m2 : Defaults_Dom_RtcRtpEncodingParameters.Codec,
+            MaxBitrate = m3_present ? m3 : Defaults_Dom_RtcRtpEncodingParameters.MaxBitrate,
+            MaxFramerate = m4_present ? m4 : Defaults_Dom_RtcRtpEncodingParameters.MaxFramerate,
+            ScaleResolutionDownBy = m5_present ? m5 : Defaults_Dom_RtcRtpEncodingParameters.ScaleResolutionDownBy,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters ToDictionary_Dom_RtcRtpHeaderExtensionParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpHeaderExtensionParameters");
+        var m0_value = r.GetDictionaryMember(value, "encrypted");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "id");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCRtpHeaderExtensionParameters", "id");
+        var m1 = r.ToUnsignedShort(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m2_value = r.GetDictionaryMember(value, "uri");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("RTCRtpHeaderExtensionParameters", "uri");
+        var m2 = r.ToDomString(m2_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters
+        {
+            Encrypted = m0,
+            Id = m1,
+            Uri = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters ToDictionary_Dom_RtcRtpSendParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpSendParameters");
+        var m0_value = r.GetDictionaryMember(value, "codecs");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("RTCRtpSendParameters", "codecs");
+        var m0 = r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters>(m0_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtpCodecParameters(r, e));
+        var m1_value = r.GetDictionaryMember(value, "headerExtensions");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCRtpSendParameters", "headerExtensions");
+        var m1 = r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters>(m1_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtpHeaderExtensionParameters(r, e));
+        var m2_value = r.GetDictionaryMember(value, "rtcp");
+        if (r.Adapter.IsUndefined(m2_value)) throw r.MissingRequiredDictionaryMember("RTCRtpSendParameters", "rtcp");
+        var m2 = WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtcpParameters(r, m2_value);
+        var m3_value = r.GetDictionaryMember(value, "encodings");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("RTCRtpSendParameters", "encodings");
+        var m3 = r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters>(m3_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtpEncodingParameters(r, e));
+        var m4_value = r.GetDictionaryMember(value, "transactionId");
+        if (r.Adapter.IsUndefined(m4_value)) throw r.MissingRequiredDictionaryMember("RTCRtpSendParameters", "transactionId");
+        var m4 = r.ToDomString(m4_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters
+        {
+            Codecs = m0,
+            HeaderExtensions = m1,
+            Rtcp = m2,
+            Encodings = m3,
+            TransactionId = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverInit ToDictionary_Dom_RtcRtpTransceiverInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCRtpTransceiverInit");
+        var m0_value = r.GetDictionaryMember(value, "direction");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"sendrecv" : r.ToEnumerationValue(m0_value, "RTCRtpTransceiverDirection", WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtpTransceiverDirection_Values);
+        var m1_value = r.GetDictionaryMember(value, "sendEncodings");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters>(m1_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcRtpEncodingParameters(r, e));
+        var m2_value = r.GetDictionaryMember(value, "streams");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(m2_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(e, "MediaStream"));
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverInit
+        {
+            Direction = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtpTransceiverDirection(m0),
+            SendEncodings = m1,
+            Streams = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit ToDictionary_Dom_RtcSessionDescriptionInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCSessionDescriptionInit");
+        var m0_value = r.GetDictionaryMember(value, "sdp");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToDomString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "type");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("RTCSessionDescriptionInit", "type");
+        var m1 = r.ToEnumerationValue(m1_value, "RTCSdpType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCSdpType_Values);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit
+        {
+            Sdp = m0,
+            Type = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcSdpType(m1),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions ToDictionary_Dom_RtcSetParameterOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCSetParameterOptions");
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions
+        {
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcTrackEventInit ToDictionary_Dom_RtcTrackEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCTrackEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "receiver");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("RTCTrackEventInit", "receiver");
+        var m3 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(m3_value, "RTCRtpReceiver");
+        var m4_value = r.GetDictionaryMember(value, "streams");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(m4_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(e, "MediaStream"));
+        var m5_value = r.GetDictionaryMember(value, "track");
+        if (r.Adapter.IsUndefined(m5_value)) throw r.MissingRequiredDictionaryMember("RTCTrackEventInit", "track");
+        var m5 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(m5_value, "MediaStreamTrack");
+        var m6_value = r.GetDictionaryMember(value, "transceiver");
+        if (r.Adapter.IsUndefined(m6_value)) throw r.MissingRequiredDictionaryMember("RTCTrackEventInit", "transceiver");
+        var m6 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(m6_value, "RTCRtpTransceiver");
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcTrackEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Receiver = m3,
+            Streams = m4,
+            Track = m5,
+            Transceiver = m6,
+        };
+    }
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.SanitizerAttributeNamespace ToDictionary_Dom_SanitizerAttributeNamespace(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "SanitizerAttributeNamespace");
@@ -17973,6 +19034,66 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy ToEnum_Dom_RtcBundlePolicy(string value) => value switch
+    {
+        "balanced" => global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.Balanced,
+        "max-compat" => global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.MaxCompat,
+        "max-bundle" => global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy.MaxBundle,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType ToEnum_Dom_RtcErrorDetailType(string value) => value switch
+    {
+        "data-channel-failure" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.DataChannelFailure,
+        "dtls-failure" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.DtlsFailure,
+        "fingerprint-failure" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.FingerprintFailure,
+        "sctp-failure" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.SctpFailure,
+        "sdp-syntax-error" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.SdpSyntaxError,
+        "hardware-encoder-not-available" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.HardwareEncoderNotAvailable,
+        "hardware-encoder-error" => global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType.HardwareEncoderError,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol ToEnum_Dom_RtcIceServerTransportProtocol(string value) => value switch
+    {
+        "udp" => global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Udp,
+        "tcp" => global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Tcp,
+        "tls" => global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol.Tls,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy ToEnum_Dom_RtcIceTransportPolicy(string value) => value switch
+    {
+        "relay" => global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy.Relay,
+        "all" => global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy.All,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy ToEnum_Dom_RtcRtcpMuxPolicy(string value) => value switch
+    {
+        "require" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy.Require,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection ToEnum_Dom_RtcRtpTransceiverDirection(string value) => value switch
+    {
+        "sendrecv" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.SendRecv,
+        "sendonly" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.SendOnly,
+        "recvonly" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.RecvOnly,
+        "inactive" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.Inactive,
+        "stopped" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection.Stopped,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType ToEnum_Dom_RtcSdpType(string value) => value switch
+    {
+        "offer" => global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Offer,
+        "pranswer" => global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Pranswer,
+        "answer" => global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Answer,
+        "rollback" => global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType.Rollback,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.RunningStatus ToEnum_Dom_RunningStatus(string value) => value switch
     {
         "running" => global::Meziantou.Framework.WebPlatform.Dom.RunningStatus.Running,
@@ -18721,6 +19842,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.InvalidCastException("The value cannot be converted to LineAndPositionSetting"),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrackOrString ToUnionStruct_Dom_MediaStreamTrackOrString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack v => v,
+        string v => v,
+        _ => throw new global::System.InvalidCastException("The value cannot be converted to MediaStreamTrackOrString"),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.NodeOrString ToUnionStruct_Dom_NodeOrString(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.Node v => v,
@@ -19181,6 +20309,16 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDouble(value, restricted: true);
     }
 
+    /// <summary>(USVString or sequence&lt;USVString&gt;)</summary>
+    internal static object? ToUnion_2a1de2a6(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<string>(value, static (r, e) => r.ToUsvString(e));
+        }
+        return r.ToUsvString(value);
+    }
+
     /// <summary>(DOMString or CanvasFilter)</summary>
     internal static object? ToUnion_2c1b817c(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -19255,6 +20393,19 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         return r.ToEnumerationValue(value, "TaskPriority", WebIdlHelpers<TAdapter, TValue>.Enum_TaskPriority_Values);
+    }
+
+    /// <summary>(MediaStreamTrack or DOMString)</summary>
+    internal static object? ToUnion_454a631a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        return r.ToDomString(value);
     }
 
     /// <summary>(Node or DOMString)</summary>
@@ -19332,6 +20483,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         throw r.CreateTypeError("The value cannot be converted to (Text or Element or CSSPseudoElement or Document)");
+    }
+
+    /// <summary>(object or DOMString)</summary>
+    internal static object? ToUnion_4e47d65c(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            return value;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+            return value;
+        }
+        return r.ToDomString(value);
     }
 
     /// <summary>(USVString or CSSVariableReferenceValue)</summary>

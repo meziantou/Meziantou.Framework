@@ -136,6 +136,22 @@ public partial class Document : Node
     /// </summary>
     internal bool HasAriaOwns { get; set; }
 
+    /// <summary>
+    /// Incremented when an aria-owns attribute is set on an element or on the <see cref="ElementInternals"/> of a custom element
+    /// (which does not change <see cref="DomVersion"/>): with <see cref="DomVersion"/>, it invalidates <see cref="AriaOwnsCandidates"/>.
+    /// </summary>
+    internal int AriaOwnsVersion { get; private set; }
+
+    /// <summary>The elements of the document tree that can own elements (aria-owns), in the order of their relocations.</summary>
+    internal Html.Accessibility.AriaOwnsCandidateList? AriaOwnsCandidates { get; set; }
+
+    /// <summary>An aria-owns attribute was set on an element of the document or on the <see cref="ElementInternals"/> of a custom element.</summary>
+    internal void OnAriaOwnsSet()
+    {
+        HasAriaOwns = true;
+        AriaOwnsVersion++;
+    }
+
     /// <summary>The named elements of the document tree by name, created on the first property access once the document has candidate elements.</summary>
     internal DocumentNamedItemMap? NamedItemMap { get; set; }
 

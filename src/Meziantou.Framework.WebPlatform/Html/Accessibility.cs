@@ -1024,6 +1024,9 @@ internal static partial class Accessibility
         return false;
     }
 
+    /// <summary>The elements of a document that can own elements, for a version of the document (see <see cref="Document.AriaOwnsCandidates"/>).</summary>
+    internal sealed record AriaOwnsCandidateList(int DomVersion, int AriaOwnsVersion, List<Element> Elements);
+
     /// <summary>
     /// The relocations of aria-owns (https://w3c.github.io/aria/#aria-owns): an element is owned by the first element that
     /// references it. aria-owns is ignored on a hidden element, and when it references an element hidden from all users,
@@ -1053,15 +1056,53 @@ internal static partial class Accessibility
         private static AriaOwns ComputeFromTree(Element element)
         {
             var result = new AriaOwns();
+            foreach (var owner in GetCandidates(element.GetShadowIncludingRoot()))
+            {
+                result.Add(owner);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// The elements of a tree that can own elements: the elements with an aria-owns attribute and the custom elements with
+        /// <see cref="ElementInternals"/>, in the order of the relocations. The other elements own nothing (see <see cref="Add"/>).
+        /// The candidates of a document are cached: they only change with its tree and its attributes (<see cref="Document.DomVersion"/>)
+        /// and with the aria-owns of the internals (<see cref="Document.AriaOwnsVersion"/>). Whether a candidate owns elements
+        /// (its targets, the styles) is computed each time.
+        /// </summary>
+        private static List<Element> GetCandidates(Node root)
+        {
+            if (root is Document document)
+            {
+                if (document.AriaOwnsCandidates is { } cached && cached.DomVersion == document.DomVersion && cached.AriaOwnsVersion == document.AriaOwnsVersion)
+                    return cached.Elements;
+
+                var elements = CollectCandidates(document);
+                document.AriaOwnsCandidates = new AriaOwnsCandidateList(document.DomVersion, document.AriaOwnsVersion, elements);
+                return elements;
+            }
+
+            return CollectCandidates(root);
+        }
+
+        private static List<Element> CollectCandidates(Node root)
+        {
+            // The elements of the light tree of a shadow host come before the elements of its shadow tree
+            var result = new List<Element>();
             var stack = new Stack<Node>();
-            stack.Push(element.GetShadowIncludingRoot());
+            stack.Push(root);
             while (stack.Count > 0)
             {
                 var node = stack.Pop();
-                if (node is Element owner)
+                if (node is Element element)
                 {
-                    result.Add(owner);
-                    if (owner.AttachedShadowRoot is { } shadowRoot)
+                    if (element.HasAttribute("aria-owns") || GetInternals(element) is not null)
+                    {
+                        result.Add(element);
+                    }
+
+                    if (element.AttachedShadowRoot is { } shadowRoot)
                     {
                         stack.Push(shadowRoot);
                     }

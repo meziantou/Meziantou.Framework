@@ -842,7 +842,7 @@ public partial class Element : Node
             case "aria-owns":
                 if (value is not null)
                 {
-                    NodeDocument.HasAriaOwns = true;
+                    NodeDocument.OnAriaOwnsSet();
                 }
 
                 break;

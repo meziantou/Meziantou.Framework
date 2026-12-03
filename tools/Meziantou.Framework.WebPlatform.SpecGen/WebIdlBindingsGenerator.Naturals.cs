@@ -228,8 +228,9 @@ internal sealed partial class WebIdlBindingsGenerator
 
                 if (clrType is null)
                 {
-                    // An interface that is not implemented: no value can be converted
-                    return (new Natural(NaturalKind.Any, "object?"), $"throw r.CreateTypeError({Literal($"The value is not of type '{idlDefinition.Name}'")})");
+                    // An interface that is not implemented: no value can be converted. The throw expression is the operand of a
+                    // coalescing so it can initialize a variable.
+                    return (new Natural(NaturalKind.Any, "object?"), $"((object?)null ?? throw r.CreateTypeError({Literal($"The value is not of type '{idlDefinition.Name}'")}))");
                 }
 
                 return (Natural.FromClr(clrType), $"r.ToInterface<{TypeName(clrType)}>({value}, {Literal(idlDefinition.Name)})");

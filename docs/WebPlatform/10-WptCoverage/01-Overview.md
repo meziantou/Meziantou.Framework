@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,308 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,456 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,213** | **65,315** | **321** | **94%** |
+| **All** | **61,361** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,146
-- **NOT IMPLEMENTED**: 2,642
+- **NOT IMPLEMENTED**: 2,494
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
@@ -396,7 +396,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webmcp`](webmcp.md) | 43 | 81 | 26 | 78% |
 | [`webmessaging`](webmessaging.md) | 135 | 135 | 0 | 100% |
 | [`webmidi`](webmidi.md) | 1 | 1 | 0 | 100% |
-| [`webnn`](webnn.md) | 1 | 192 | 0 | 0.5% |
+| [`webnn`](webnn.md) | 149 | 192 | 0 | 78% |
 | [`webrtc`](webrtc.md) | 1 | 234 | 0 | 0.4% |
 | [`webrtc-encoded-transform`](webrtc-encoded-transform.md) | 0 | 23 | 0 | 0% |
 | [`webrtc-extensions`](webrtc-extensions.md) | 0 | 14 | 0 | 0% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,308** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,456** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 

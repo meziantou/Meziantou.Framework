@@ -437,6 +437,12 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["MIDIOutput"] = Binding_MIDIOutput<TAdapter, TValue>.Binding,
             ["MIDIOutputMap"] = Binding_MIDIOutputMap<TAdapter, TValue>.Binding,
             ["MIDIPort"] = Binding_MIDIPort<TAdapter, TValue>.Binding,
+            ["ML"] = Binding_ML<TAdapter, TValue>.Binding,
+            ["MLContext"] = Binding_MLContext<TAdapter, TValue>.Binding,
+            ["MLGraph"] = Binding_MLGraph<TAdapter, TValue>.Binding,
+            ["MLGraphBuilder"] = Binding_MLGraphBuilder<TAdapter, TValue>.Binding,
+            ["MLOperand"] = Binding_MLOperand<TAdapter, TValue>.Binding,
+            ["MLTensor"] = Binding_MLTensor<TAdapter, TValue>.Binding,
             ["Magnetometer"] = Binding_Magnetometer<TAdapter, TValue>.Binding,
             ["ManagedMediaSource"] = Binding_ManagedMediaSource<TAdapter, TValue>.Binding,
             ["ManagedSourceBuffer"] = Binding_ManagedSourceBuffer<TAdapter, TValue>.Binding,
@@ -1250,6 +1256,57 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.WebAudio.WaveShaperOptions dictionaryWebAudio_WaveShaperOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebAudio_WaveShaperOptions(r, dictionaryWebAudio_WaveShaperOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions dictionaryWebNN_MLArgMinMaxOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLArgMinMaxOptions(r, dictionaryWebNN_MLArgMinMaxOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLClampOptions dictionaryWebNN_MLClampOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLClampOptions(r, dictionaryWebNN_MLClampOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLCumulativeSumOptions dictionaryWebNN_MLCumulativeSumOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLCumulativeSumOptions(r, dictionaryWebNN_MLCumulativeSumOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLEluOptions dictionaryWebNN_MLEluOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLEluOptions(r, dictionaryWebNN_MLEluOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions dictionaryWebNN_MLGatherOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGatherOptions(r, dictionaryWebNN_MLGatherOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions dictionaryWebNN_MLGemmOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGemmOptions(r, dictionaryWebNN_MLGemmOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLHardSigmoidOptions dictionaryWebNN_MLHardSigmoidOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLHardSigmoidOptions(r, dictionaryWebNN_MLHardSigmoidOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLLeakyReluOptions dictionaryWebNN_MLLeakyReluOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLeakyReluOptions(r, dictionaryWebNN_MLLeakyReluOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLLinearOptions dictionaryWebNN_MLLinearOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLinearOptions(r, dictionaryWebNN_MLLinearOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLPadOptions dictionaryWebNN_MLPadOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLPadOptions(r, dictionaryWebNN_MLPadOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions dictionaryWebNN_MLReduceOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLReduceOptions(r, dictionaryWebNN_MLReduceOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions dictionaryWebNN_MLReverseOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLReverseOptions(r, dictionaryWebNN_MLReverseOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions dictionaryWebNN_MLSliceOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSliceOptions(r, dictionaryWebNN_MLSliceOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLSplitOptions dictionaryWebNN_MLSplitOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSplitOptions(r, dictionaryWebNN_MLSplitOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLTensorDescriptor dictionaryWebNN_MLTensorDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorDescriptor(r, dictionaryWebNN_MLTensorDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions dictionaryWebNN_MLTransposeOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTransposeOptions(r, dictionaryWebNN_MLTransposeOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLTriangularOptions dictionaryWebNN_MLTriangularOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTriangularOptions(r, dictionaryWebNN_MLTriangularOptions);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Animations.DocumentTimelineOptions dictionaryAnimations_DocumentTimelineOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Animations_DocumentTimelineOptions(r, dictionaryAnimations_DocumentTimelineOptions);
@@ -2277,6 +2334,54 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrameMetadata dictionaryWebCodecs_VideoFrameMetadata:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoFrameMetadata(r, dictionaryWebCodecs_VideoFrameMetadata);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits dictionaryWebNN_MLBinarySupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryWebNN_MLBinarySupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLConcatSupportLimits dictionaryWebNN_MLConcatSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLConcatSupportLimits(r, dictionaryWebNN_MLConcatSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLContextLostInfo dictionaryWebNN_MLContextLostInfo:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLContextLostInfo(r, dictionaryWebNN_MLContextLostInfo);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLContextOptions dictionaryWebNN_MLContextOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLContextOptions(r, dictionaryWebNN_MLContextOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLGatherSupportLimits dictionaryWebNN_MLGatherSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGatherSupportLimits(r, dictionaryWebNN_MLGatherSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLGemmSupportLimits dictionaryWebNN_MLGemmSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGemmSupportLimits(r, dictionaryWebNN_MLGemmSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLLogicalNotSupportLimits dictionaryWebNN_MLLogicalNotSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLogicalNotSupportLimits(r, dictionaryWebNN_MLLogicalNotSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLOpSupportLimits dictionaryWebNN_MLOpSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLOpSupportLimits(r, dictionaryWebNN_MLOpSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor dictionaryWebNN_MLOperandDescriptor:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLOperandDescriptor(r, dictionaryWebNN_MLOperandDescriptor);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions dictionaryWebNN_MLOperatorOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLOperatorOptions(r, dictionaryWebNN_MLOperatorOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLPreluSupportLimits dictionaryWebNN_MLPreluSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLPreluSupportLimits(r, dictionaryWebNN_MLPreluSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLRankRange dictionaryWebNN_MLRankRange:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLRankRange(r, dictionaryWebNN_MLRankRange);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits dictionaryWebNN_MLSingleInputSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryWebNN_MLSingleInputSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLSplitSupportLimits dictionaryWebNN_MLSplitSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSplitSupportLimits(r, dictionaryWebNN_MLSplitSupportLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits dictionaryWebNN_MLTensorLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryWebNN_MLTensorLimits);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLWhereSupportLimits dictionaryWebNN_MLWhereSupportLimits:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLWhereSupportLimits(r, dictionaryWebNN_MLWhereSupportLimits);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState enumAnimations_AnimationPlayState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Animations_AnimationPlayState(enumAnimations_AnimationPlayState));
                 return true;
@@ -2853,6 +2958,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics enumWebCodecs_VideoTransferCharacteristics:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebCodecs_VideoTransferCharacteristics(enumWebCodecs_VideoTransferCharacteristics));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType enumWebNN_MLOperandDataType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLOperandDataType(enumWebNN_MLOperandDataType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode enumWebNN_MLPaddingMode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLPaddingMode(enumWebNN_MLPaddingMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference enumWebNN_MLPowerPreference:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLPowerPreference(enumWebNN_MLPowerPreference));
+                return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Animations.Animation> taskSystem_Threading_Tasks_Task_Animations_Animation_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Animations_Animation_, static (r, v) => r.Wrap(v));
                 return true;
@@ -3083,6 +3197,18 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebCodecs.VideoEncoderSupport> taskSystem_Threading_Tasks_Task_WebCodecs_VideoEncoderSupport_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebCodecs_VideoEncoderSupport_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebCodecs_VideoEncoderSupport(r, dictionaryValue) : r.Adapter.Null));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebNN.MLContext> taskSystem_Threading_Tasks_Task_WebNN_MLContext_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebNN_MLContext_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebNN.MLContextLostInfo> taskSystem_Threading_Tasks_Task_WebNN_MLContextLostInfo_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebNN_MLContextLostInfo_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLContextLostInfo(r, dictionaryValue) : r.Adapter.Null));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebNN.MLGraph> taskSystem_Threading_Tasks_Task_WebNN_MLGraph_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebNN_MLGraph_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.WebNN.MLTensor> taskSystem_Threading_Tasks_Task_WebNN_MLTensor_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_WebNN_MLTensor_, static (r, v) => r.Wrap(v));
                 return true;
             case global::System.Threading.Tasks.Task<bool> taskSystem_Threading_Tasks_Task_bool_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_bool_, static (r, v) => r.FromBoolean(v));

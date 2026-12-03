@@ -139,6 +139,9 @@ internal sealed partial class PolicyControlledFeature
 
     public static PolicyControlledFeature WebShare { get; } = new("web-share", isAllowedForAllByDefault: false);
 
+    /// <summary>https://webmachinelearning.github.io/webnn/#permissions-policy-integration: its default allowlist is 'self'.</summary>
+    public static PolicyControlledFeature WebNN { get; } = new("webnn", isAllowedForAllByDefault: false);
+
     /// <summary>https://serial.spec.whatwg.org/#permissions-policy</summary>
     public static PolicyControlledFeature Serial { get; } = new("serial", isAllowedForAllByDefault: false);
 
@@ -210,6 +213,7 @@ internal sealed partial class PolicyControlledFeature
         Unload,
         new("usb", isAllowedForAllByDefault: false),
         WebShare,
+        WebNN,
         WindowManagement,
         new("xr-spatial-tracking", isAllowedForAllByDefault: false),
     ];

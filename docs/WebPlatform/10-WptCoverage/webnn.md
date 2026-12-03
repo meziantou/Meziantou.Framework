@@ -9,211 +9,211 @@ description: "The results of the web-platform-tests of webnn, and why the tests 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1 | 192 | 0 | 0.5% |
+| [Stable](#stable-tests) | 149 | 192 | 0 | 78% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1** | **192** | **0** | **0.5%** |
+| **All** | **149** | **192** | **0** | **78%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 191
+- **NOT IMPLEMENTED**: 43
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`conformance_tests/abs.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/abs.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/add.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/add.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/arg_min_max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/arg_min_max.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/averagePool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/averagePool2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/batch_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/batch_normalization.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/batch_normalization_constant.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/batch_normalization_constant.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/byob_readtensor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/byob_readtensor.https.any.js) | Error | 0 / 45 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/cast-storage.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast-storage.https.any.js) | Fail | 0 / 54 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/cast.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/cast_rounding.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast_rounding.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/ceil.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/ceil.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/clamp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/clamp.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/comparison-select.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/comparison-select.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/concat.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/concat.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/constant-reshape-optimization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/constant-reshape-optimization.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/conv2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/conv2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/conv_transpose2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/conv_transpose2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/cos.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cos.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/cumulative_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cumulative_sum.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/dequantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/dequantizeLinear.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/div.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/div.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/elu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/elu.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/equal.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/erf.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/erf.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/exp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/exp.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/expand.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/expand.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/float16-transport.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/float16-transport.https.any.js) | Fail | 0 / 15 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/float32-underflow.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/float32-underflow.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/floor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/floor.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gather-cast-int8-table.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gather-cast-int8-table.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gather.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gather.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gatherElements.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gatherElements.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gatherND.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gatherND.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gelu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gelu.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gemm.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gemm.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/graph_devices.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/graph_devices.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/greater.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/greater.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/greater_or_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/greater_or_equal.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gru.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gru.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/gru_cell.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gru_cell.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/hard_sigmoid.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/hard_sigmoid.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/hard_swish.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/hard_swish.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/identity.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/identity.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/inputs-are-not-modified.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/inputs-are-not-modified.https.any.js) | Error | 0 / 6 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/inputs-with-special-names.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/inputs-with-special-names.https.any.js) | Error | 0 / 27 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/instance-normalization-affine-layout.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance-normalization-affine-layout.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/instance-normalization-zero-epsilon.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance-normalization-zero-epsilon.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/instance_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance_normalization.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/int32-full-range.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/int32-full-range.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/is_infinite.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/is_infinite.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/is_nan.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/is_nan.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/l2Pool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/l2Pool2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/layer_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/layer_normalization.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/leaky_relu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/leaky_relu.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/lesser.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lesser.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/lesser_or_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lesser_or_equal.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/linear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/linear.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/log.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/log.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/logical_and.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_and.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/logical_not.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_not.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/logical_or.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_or.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/logical_xor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_xor.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/lstm.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lstm.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/lstm_cell.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lstm_cell.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/matmul.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/matmul.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/max.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/maxPool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/maxPool2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/min.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/min.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/mlNumber.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/mlNumber.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/mul.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/mul.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/neg.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/neg.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/not_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/not_equal.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/operations-with-special-names.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/operations-with-special-names.https.any.js) | Error | 0 / 15 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/pad.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/pad.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/parallel-dispatch.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/parallel-dispatch.https.any.js) | Error | 0 / 27 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/pow.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/pow.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/prelu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/prelu.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/qdq_subgraph.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/qdq_subgraph.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/quantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/quantizeLinear.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reciprocal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reciprocal.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce-log-sum-small-values.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce-log-sum-small-values.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_l1.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_l1.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_l2.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_l2.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_log_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_log_sum.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_log_sum_exp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_log_sum_exp.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_max.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_mean.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_mean.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_min.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_min.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_product.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_product.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_sum.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reduce_sum_square.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_sum_square.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/relu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/relu.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/resample2d-gather-shape-divergence.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d-gather-shape-divergence.https.any.js) | Error | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/resample2d-nearest-half-pixel.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d-nearest-half-pixel.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/resample2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reshape.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reshape.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/reverse.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reverse.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/round_even.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/round_even.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/scalars.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scalars.https.any.js) | Error | 0 / 18 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/scatterElements.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scatterElements.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/scatterND.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scatterND.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/shared_arraybuffer_constant.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/shared_arraybuffer_constant.https.any.js) | Error | 0 / 9 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/sigmoid.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sigmoid.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/sign.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sign.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/sin.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sin.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/slice.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/slice.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/softmax.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softmax.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/softplus.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softplus.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/softsign.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softsign.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/split.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/split.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/sqrt.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sqrt.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/sub.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sub.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/subgraph.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/subgraph.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/tan.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tan.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/tanh.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tanh.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/tensor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tensor.https.any.js) | Error | 0 / 6 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/tile.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tile.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/transpose.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/transpose.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/triangular.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/triangular.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`conformance_tests/where.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/where.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
+| [`conformance_tests/abs.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/abs.https.any.js) | Pass | 54 / 54 |  |  |
+| [`conformance_tests/add.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/add.https.any.js) | Pass | 75 / 75 |  |  |
+| [`conformance_tests/arg_min_max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/arg_min_max.https.any.js) | Pass | 183 / 183 |  |  |
+| [`conformance_tests/averagePool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/averagePool2d.https.any.js) | Fail | 3 / 120 | NOT IMPLEMENTED | the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`) |
+| [`conformance_tests/batch_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/batch_normalization.https.any.js) | Fail | 3 / 57 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/batch_normalization_constant.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/batch_normalization_constant.https.any.js) | Pass | 3 / 3 |  |  |
+| [`conformance_tests/byob_readtensor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/byob_readtensor.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/cast-storage.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast-storage.https.any.js) | Pass | 54 / 54 |  |  |
+| [`conformance_tests/cast.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast.https.any.js) | Pass | 153 / 153 |  |  |
+| [`conformance_tests/cast_rounding.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cast_rounding.https.any.js) | Pass | 75 / 75 |  |  |
+| [`conformance_tests/ceil.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/ceil.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/clamp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/clamp.https.any.js) | Pass | 135 / 135 |  |  |
+| [`conformance_tests/comparison-select.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/comparison-select.https.any.js) | Pass | 75 / 75 |  |  |
+| [`conformance_tests/concat.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/concat.https.any.js) | Pass | 150 / 150 |  |  |
+| [`conformance_tests/constant-reshape-optimization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/constant-reshape-optimization.https.any.js) | Fail | 3 / 6 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/conv2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/conv2d.https.any.js) | Fail | 3 / 123 | NOT IMPLEMENTED | the WebNN convolution operators (`conv2d`, `convTranspose2d`) |
+| [`conformance_tests/conv_transpose2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/conv_transpose2d.https.any.js) | Fail | 3 / 129 | NOT IMPLEMENTED | the WebNN convolution operators (`conv2d`, `convTranspose2d`) |
+| [`conformance_tests/cos.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cos.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/cumulative_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/cumulative_sum.https.any.js) | Pass | 24 / 24 |  |  |
+| [`conformance_tests/dequantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/dequantizeLinear.https.any.js) | Fail | 3 / 54 | NOT IMPLEMENTED | the WebNN quantization operators (`quantizeLinear`, `dequantizeLinear`) |
+| [`conformance_tests/div.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/div.https.any.js) | Pass | 66 / 66 |  |  |
+| [`conformance_tests/elu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/elu.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/equal.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/erf.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/erf.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/exp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/exp.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/expand.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/expand.https.any.js) | Pass | 141 / 141 |  |  |
+| [`conformance_tests/float16-transport.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/float16-transport.https.any.js) | Fail | 81 / 87 | NOT IMPLEMENTED | the WebNN scatter operators (`scatterElements`, `scatterND`) |
+| [`conformance_tests/float32-underflow.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/float32-underflow.https.any.js) | Pass | 51 / 51 |  |  |
+| [`conformance_tests/floor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/floor.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/gather-cast-int8-table.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gather-cast-int8-table.https.any.js) | Pass | 27 / 27 |  |  |
+| [`conformance_tests/gather.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gather.https.any.js) | Pass | 141 / 141 |  |  |
+| [`conformance_tests/gatherElements.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gatherElements.https.any.js) | Pass | 120 / 120 |  |  |
+| [`conformance_tests/gatherND.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gatherND.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/gelu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gelu.https.any.js) | Pass | 42 / 42 |  |  |
+| [`conformance_tests/gemm.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gemm.https.any.js) | Pass | 156 / 156 |  |  |
+| [`conformance_tests/graph_devices.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/graph_devices.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | `MLGraph.devices`, a proposed member of the WebNN graphs that is not in the specification |
+| [`conformance_tests/greater.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/greater.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/greater_or_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/greater_or_equal.https.any.js) | Pass | 111 / 111 |  |  |
+| [`conformance_tests/gru.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gru.https.any.js) | Fail | 3 / 75 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`conformance_tests/gru_cell.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/gru_cell.https.any.js) | Fail | 3 / 27 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`conformance_tests/hard_sigmoid.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/hard_sigmoid.https.any.js) | Pass | 93 / 93 |  |  |
+| [`conformance_tests/hard_swish.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/hard_swish.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/identity.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/identity.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/inputs-are-not-modified.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/inputs-are-not-modified.https.any.js) | Pass | 6 / 6 |  |  |
+| [`conformance_tests/inputs-with-special-names.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/inputs-with-special-names.https.any.js) | Pass | 27 / 27 |  |  |
+| [`conformance_tests/instance-normalization-affine-layout.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance-normalization-affine-layout.https.any.js) | Fail | 3 / 36 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/instance-normalization-zero-epsilon.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance-normalization-zero-epsilon.https.any.js) | Fail | 3 / 27 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/instance_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/instance_normalization.https.any.js) | Fail | 3 / 45 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/int32-full-range.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/int32-full-range.https.any.js) | Pass | 36 / 36 |  |  |
+| [`conformance_tests/is_infinite.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/is_infinite.https.any.js) | Pass | 54 / 54 |  |  |
+| [`conformance_tests/is_nan.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/is_nan.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/l2Pool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/l2Pool2d.https.any.js) | Fail | 3 / 90 | NOT IMPLEMENTED | the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`) |
+| [`conformance_tests/layer_normalization.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/layer_normalization.https.any.js) | Fail | 3 / 78 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`conformance_tests/leaky_relu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/leaky_relu.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/lesser.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lesser.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/lesser_or_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lesser_or_equal.https.any.js) | Pass | 111 / 111 |  |  |
+| [`conformance_tests/linear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/linear.https.any.js) | Pass | 81 / 81 |  |  |
+| [`conformance_tests/log.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/log.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/logical_and.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_and.https.any.js) | Pass | 51 / 51 |  |  |
+| [`conformance_tests/logical_not.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_not.https.any.js) | Pass | 24 / 24 |  |  |
+| [`conformance_tests/logical_or.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_or.https.any.js) | Pass | 51 / 51 |  |  |
+| [`conformance_tests/logical_xor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/logical_xor.https.any.js) | Pass | 51 / 51 |  |  |
+| [`conformance_tests/lstm.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lstm.https.any.js) | Fail | 3 / 87 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`conformance_tests/lstm_cell.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/lstm_cell.https.any.js) | Fail | 3 / 39 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`conformance_tests/matmul.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/matmul.https.any.js) | Pass | 69 / 69 |  |  |
+| [`conformance_tests/max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/max.https.any.js) | Pass | 66 / 66 |  |  |
+| [`conformance_tests/maxPool2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/maxPool2d.https.any.js) | Fail | 3 / 87 | NOT IMPLEMENTED | the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`) |
+| [`conformance_tests/min.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/min.https.any.js) | Pass | 66 / 66 |  |  |
+| [`conformance_tests/mlNumber.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/mlNumber.https.any.js) | Pass | 3 / 3 |  |  |
+| [`conformance_tests/mul.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/mul.https.any.js) | Pass | 66 / 66 |  |  |
+| [`conformance_tests/neg.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/neg.https.any.js) | Pass | 54 / 54 |  |  |
+| [`conformance_tests/not_equal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/not_equal.https.any.js) | Pass | 111 / 111 |  |  |
+| [`conformance_tests/operations-with-special-names.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/operations-with-special-names.https.any.js) | Pass | 15 / 15 |  |  |
+| [`conformance_tests/pad.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/pad.https.any.js) | Pass | 75 / 75 |  |  |
+| [`conformance_tests/parallel-dispatch.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/parallel-dispatch.https.any.js) | Pass | 27 / 27 |  |  |
+| [`conformance_tests/pow.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/pow.https.any.js) | Pass | 99 / 99 |  |  |
+| [`conformance_tests/prelu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/prelu.https.any.js) | Pass | 96 / 96 |  |  |
+| [`conformance_tests/qdq_subgraph.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/qdq_subgraph.https.any.js) | Fail | 3 / 117 | NOT IMPLEMENTED | the WebNN quantization operators (`quantizeLinear`, `dequantizeLinear`) |
+| [`conformance_tests/quantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/quantizeLinear.https.any.js) | Fail | 3 / 45 | NOT IMPLEMENTED | the WebNN quantization operators (`quantizeLinear`, `dequantizeLinear`) |
+| [`conformance_tests/reciprocal.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reciprocal.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/reduce-log-sum-small-values.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce-log-sum-small-values.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/reduce_l1.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_l1.https.any.js) | Pass | 135 / 135 |  |  |
+| [`conformance_tests/reduce_l2.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_l2.https.any.js) | Pass | 132 / 132 |  |  |
+| [`conformance_tests/reduce_log_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_log_sum.https.any.js) | Pass | 120 / 120 |  |  |
+| [`conformance_tests/reduce_log_sum_exp.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_log_sum_exp.https.any.js) | Pass | 138 / 138 |  |  |
+| [`conformance_tests/reduce_max.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_max.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/reduce_mean.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_mean.https.any.js) | Pass | 132 / 132 |  |  |
+| [`conformance_tests/reduce_min.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_min.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/reduce_product.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_product.https.any.js) | Pass | 114 / 114 |  |  |
+| [`conformance_tests/reduce_sum.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_sum.https.any.js) | Pass | 138 / 138 |  |  |
+| [`conformance_tests/reduce_sum_square.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reduce_sum_square.https.any.js) | Pass | 135 / 135 |  |  |
+| [`conformance_tests/relu.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/relu.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/resample2d-gather-shape-divergence.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d-gather-shape-divergence.https.any.js) | Fail | 0 / 3 | NOT IMPLEMENTED | the WebNN `resample2d` operator |
+| [`conformance_tests/resample2d-nearest-half-pixel.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d-nearest-half-pixel.https.any.js) | Fail | 3 / 51 | NOT IMPLEMENTED | the WebNN `resample2d` operator |
+| [`conformance_tests/resample2d.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/resample2d.https.any.js) | Fail | 3 / 42 | NOT IMPLEMENTED | the WebNN `resample2d` operator |
+| [`conformance_tests/reshape.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reshape.https.any.js) | Pass | 195 / 195 |  |  |
+| [`conformance_tests/reverse.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/reverse.https.any.js) | Pass | 27 / 27 |  |  |
+| [`conformance_tests/round_even.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/round_even.https.any.js) | Pass | 33 / 33 |  |  |
+| [`conformance_tests/scalars.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scalars.https.any.js) | Pass | 18 / 18 |  |  |
+| [`conformance_tests/scatterElements.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scatterElements.https.any.js) | Fail | 3 / 111 | NOT IMPLEMENTED | the WebNN scatter operators (`scatterElements`, `scatterND`) |
+| [`conformance_tests/scatterND.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/scatterND.https.any.js) | Fail | 3 / 81 | NOT IMPLEMENTED | the WebNN scatter operators (`scatterElements`, `scatterND`) |
+| [`conformance_tests/shared_arraybuffer_constant.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/shared_arraybuffer_constant.https.any.js) | Pass | 9 / 9 |  |  |
+| [`conformance_tests/sigmoid.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sigmoid.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/sign.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sign.https.any.js) | Pass | 18 / 18 |  |  |
+| [`conformance_tests/sin.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sin.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/slice.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/slice.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/softmax.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softmax.https.any.js) | Pass | 30 / 30 |  |  |
+| [`conformance_tests/softplus.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softplus.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/softsign.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/softsign.https.any.js) | Pass | 57 / 57 |  |  |
+| [`conformance_tests/split.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/split.https.any.js) | Pass | 63 / 63 |  |  |
+| [`conformance_tests/sqrt.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sqrt.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/sub.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/sub.https.any.js) | Pass | 66 / 66 |  |  |
+| [`conformance_tests/subgraph.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/subgraph.https.any.js) | Fail | 21 / 126 | NOT IMPLEMENTED | the WebNN convolution operators (`conv2d`, `convTranspose2d`); the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`); the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`); the WebNN `resample2d` operator |
+| [`conformance_tests/tan.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tan.https.any.js) | Pass | 45 / 45 |  |  |
+| [`conformance_tests/tanh.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tanh.https.any.js) | Pass | 39 / 39 |  |  |
+| [`conformance_tests/tensor.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tensor.https.any.js) | Pass | 324 / 324 |  |  |
+| [`conformance_tests/tile.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/tile.https.any.js) | Pass | 24 / 24 |  |  |
+| [`conformance_tests/transpose.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/transpose.https.any.js) | Pass | 60 / 60 |  |  |
+| [`conformance_tests/triangular.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/triangular.https.any.js) | Pass | 117 / 117 |  |  |
+| [`conformance_tests/where.https.any.js`](https://wpt.fyi/results/webnn/conformance_tests/where.https.any.js) | Pass | 108 / 108 |  |  |
 | [`helper-validation.window.js`](https://wpt.fyi/results/webnn/helper-validation.window.js) | Pass | 19 / 19 |  |  |
-| [`idlharness.https.any.js`](https://wpt.fyi/results/webnn/idlharness.https.any.js) | Fail | 452 / 1,282 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html) | Timeout | 0 / 2 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html) | Timeout | 0 / 2 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-allowed-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy.https.html) | Timeout | 1 / 4 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-allowed-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-on-self-origin-by-permissions-policy.https.html) | Timeout | 1 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-default-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-default-permissions-policy.https.html) | Timeout | 0 / 2 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-disabled-by-permissions-policy.https.html) | Timeout | 0 / 5 | NOT IMPLEMENTED | Web Neural Network API |
-| [`permissions-policy/webnn-supported-by-permissions-policy.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-supported-by-permissions-policy.html) | Fail | 0 / 1 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/argMinMax.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/argMinMax.https.any.js) | Fail | 0 / 75 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/batchNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/batchNormalization.https.any.js) | Fail | 0 / 78 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/build-more-than-once.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/build-more-than-once.https.any.js) | Fail | 0 / 27 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/cast.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/cast.https.any.js) | Fail | 0 / 18 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/clamp.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/clamp.https.any.js) | Fail | 0 / 39 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/concat.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/concat.https.any.js) | Fail | 0 / 54 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/constant-changed-buffer.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/constant-changed-buffer.https.any.js) | Fail | 0 / 12 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/constant.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/constant.https.any.js) | Fail | 0 / 132 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/conv2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/conv2d.https.any.js) | Fail | 0 / 189 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/convTranspose2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/convTranspose2d.https.any.js) | Fail | 0 / 180 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/createContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/createContext.https.any.js) | Fail | 3 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/cumulativeSum.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/cumulativeSum.https.any.js) | Fail | 0 / 36 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/dequantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/dequantizeLinear.https.any.js) | Fail | 0 / 48 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/destroyContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/destroyContext.https.any.js) | Fail | 0 / 33 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/destroyGraph.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/destroyGraph.https.any.js) | Error | 0 / 12 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/elementwise-binary.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-binary.https.any.js) | Fail | 0 / 273 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/elementwise-logical.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-logical.https.any.js) | Fail | 0 / 261 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/elementwise-unary.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-unary.https.any.js) | Fail | 0 / 273 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/elu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elu.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/expand.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/expand.https.any.js) | Fail | 0 / 45 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gather.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gather.https.any.js) | Fail | 0 / 51 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gatherElements.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gatherElements.https.any.js) | Fail | 0 / 45 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gatherND.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gatherND.https.any.js) | Fail | 0 / 42 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gelu.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gemm.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gemm.https.any.js) | Fail | 0 / 75 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gru.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gru.https.any.js) | Fail | 0 / 87 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/gruCell.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gruCell.https.any.js) | Fail | 0 / 99 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/hardSigmoid.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/hardSigmoid.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/hardSwish.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/hardSwish.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/input.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/input.https.any.js) | Fail | 0 / 27 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/instanceNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/instanceNormalization.https.any.js) | Fail | 0 / 66 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/invalid-rank.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/invalid-rank.https.any.js) | Fail | 0 / 6 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/layerNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/layerNormalization.https.any.js) | Fail | 0 / 63 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/leakyRelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/leakyRelu.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/linear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/linear.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/lstm.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/lstm.https.any.js) | Fail | 0 / 87 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/lstmCell.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/lstmCell.https.any.js) | Fail | 0 / 123 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/matmul.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/matmul.https.any.js) | Fail | 0 / 57 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/opSupportLimits.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/opSupportLimits.https.any.js) | Fail | 0 / 15 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/pad.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pad.https.any.js) | Fail | 0 / 45 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/pooling-and-reduction-keep-dims.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pooling-and-reduction-keep-dims.https.any.js) | Fail | 0 / 9 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/pooling.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pooling.https.any.js) | Fail | 0 / 171 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/prelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/prelu.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/quantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/quantizeLinear.https.any.js) | Fail | 0 / 45 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/reduction.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reduction.https.any.js) | Fail | 0 / 273 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/relu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/relu.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/resample2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/resample2d.https.any.js) | Fail | 0 / 84 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/reshape.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reshape.https.any.js) | Fail | 0 / 42 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/reverse.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reverse.https.any.js) | Fail | 0 / 27 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/scatterElements.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/scatterElements.https.any.js) | Fail | 0 / 60 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/scatterND.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/scatterND.https.any.js) | Fail | 0 / 39 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/sigmoid.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/sigmoid.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/slice.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/slice.https.any.js) | Fail | 0 / 48 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/softmax.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softmax.https.any.js) | Fail | 0 / 30 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/softplus.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softplus.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/softsign.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softsign.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/split.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/split.https.any.js) | Fail | 0 / 48 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/tanh.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/tanh.https.any.js) | Fail | 0 / 21 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/tile.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/tile.https.any.js) | Fail | 0 / 36 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/transpose.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/transpose.https.any.js) | Fail | 0 / 33 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/triangular.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/triangular.https.any.js) | Fail | 0 / 18 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/unprintableNames.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/unprintableNames.https.any.js) | Error | 0 / 3 | NOT IMPLEMENTED | Web Neural Network API |
-| [`validation_tests/where.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/where.https.any.js) | Fail | 0 / 60 | NOT IMPLEMENTED | Web Neural Network API |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/webnn/idlharness.https.any.js) | Fail | 1,168 / 1,282 | NOT IMPLEMENTED | the WebNN convolution, pooling, normalization, recurrent, `resample2d`, scatter and quantization operators, and the interoperability with WebGPU (`createContext(GPUDevice)`, `createExportableTensor`, `exportToGPU`) |
+| [`permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute-redirect-on-load.https.html) | Pass | 2 / 2 |  |  |
+| [`permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy-attribute.https.html) | Pass | 2 / 2 |  |  |
+| [`permissions-policy/webnn-allowed-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-by-permissions-policy.https.html) | Pass | 4 / 4 |  |  |
+| [`permissions-policy/webnn-allowed-on-self-origin-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-allowed-on-self-origin-by-permissions-policy.https.html) | Pass | 3 / 3 |  |  |
+| [`permissions-policy/webnn-default-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-default-permissions-policy.https.html) | Pass | 2 / 2 |  |  |
+| [`permissions-policy/webnn-disabled-by-permissions-policy.https.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-disabled-by-permissions-policy.https.html) | Pass | 5 / 5 |  |  |
+| [`permissions-policy/webnn-supported-by-permissions-policy.html`](https://wpt.fyi/results/webnn/permissions-policy/webnn-supported-by-permissions-policy.html) | Pass | 1 / 1 |  |  |
+| [`validation_tests/argMinMax.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/argMinMax.https.any.js) | Pass | 75 / 75 |  |  |
+| [`validation_tests/batchNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/batchNormalization.https.any.js) | Fail | 27 / 78 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`validation_tests/build-more-than-once.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/build-more-than-once.https.any.js) | Pass | 27 / 27 |  |  |
+| [`validation_tests/cast.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/cast.https.any.js) | Pass | 18 / 18 |  |  |
+| [`validation_tests/clamp.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/clamp.https.any.js) | Pass | 39 / 39 |  |  |
+| [`validation_tests/concat.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/concat.https.any.js) | Pass | 54 / 54 |  |  |
+| [`validation_tests/constant-changed-buffer.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/constant-changed-buffer.https.any.js) | Pass | 12 / 12 |  |  |
+| [`validation_tests/constant.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/constant.https.any.js) | Pass | 132 / 132 |  |  |
+| [`validation_tests/conv2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/conv2d.https.any.js) | Fail | 21 / 189 | NOT IMPLEMENTED | the WebNN convolution operators (`conv2d`, `convTranspose2d`) |
+| [`validation_tests/convTranspose2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/convTranspose2d.https.any.js) | Fail | 21 / 180 | NOT IMPLEMENTED | the WebNN convolution operators (`conv2d`, `convTranspose2d`) |
+| [`validation_tests/createContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/createContext.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/cumulativeSum.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/cumulativeSum.https.any.js) | Pass | 36 / 36 |  |  |
+| [`validation_tests/dequantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/dequantizeLinear.https.any.js) | Fail | 12 / 48 | NOT IMPLEMENTED | the WebNN quantization operators (`quantizeLinear`, `dequantizeLinear`) |
+| [`validation_tests/destroyContext.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/destroyContext.https.any.js) | Pass | 33 / 33 |  |  |
+| [`validation_tests/destroyGraph.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/destroyGraph.https.any.js) | Pass | 12 / 12 |  |  |
+| [`validation_tests/elementwise-binary.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-binary.https.any.js) | Pass | 336 / 336 |  |  |
+| [`validation_tests/elementwise-logical.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-logical.https.any.js) | Pass | 315 / 315 |  |  |
+| [`validation_tests/elementwise-unary.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elementwise-unary.https.any.js) | Pass | 273 / 273 |  |  |
+| [`validation_tests/elu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/elu.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/expand.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/expand.https.any.js) | Pass | 45 / 45 |  |  |
+| [`validation_tests/gather.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gather.https.any.js) | Pass | 51 / 51 |  |  |
+| [`validation_tests/gatherElements.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gatherElements.https.any.js) | Pass | 45 / 45 |  |  |
+| [`validation_tests/gatherND.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gatherND.https.any.js) | Pass | 42 / 42 |  |  |
+| [`validation_tests/gelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gelu.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/gemm.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gemm.https.any.js) | Pass | 78 / 78 |  |  |
+| [`validation_tests/gru.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gru.https.any.js) | Fail | 30 / 87 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`validation_tests/gruCell.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/gruCell.https.any.js) | Fail | 30 / 99 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`validation_tests/hardSigmoid.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/hardSigmoid.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/hardSwish.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/hardSwish.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/input.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/input.https.any.js) | Pass | 27 / 27 |  |  |
+| [`validation_tests/instanceNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/instanceNormalization.https.any.js) | Fail | 21 / 66 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`validation_tests/invalid-rank.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/invalid-rank.https.any.js) | Pass | 6 / 6 |  |  |
+| [`validation_tests/layerNormalization.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/layerNormalization.https.any.js) | Fail | 9 / 63 | NOT IMPLEMENTED | the WebNN normalization operators (`batchNormalization`, `instanceNormalization`, `layerNormalization`) |
+| [`validation_tests/leakyRelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/leakyRelu.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/linear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/linear.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/lstm.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/lstm.https.any.js) | Fail | 36 / 87 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`validation_tests/lstmCell.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/lstmCell.https.any.js) | Fail | 36 / 123 | NOT IMPLEMENTED | the WebNN recurrent operators (`gru`, `gruCell`, `lstm`, `lstmCell`) |
+| [`validation_tests/matmul.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/matmul.https.any.js) | Pass | 60 / 60 |  |  |
+| [`validation_tests/opSupportLimits.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/opSupportLimits.https.any.js) | Pass | 15 / 15 |  |  |
+| [`validation_tests/pad.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pad.https.any.js) | Pass | 45 / 45 |  |  |
+| [`validation_tests/pooling-and-reduction-keep-dims.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pooling-and-reduction-keep-dims.https.any.js) | Fail | 3 / 9 | NOT IMPLEMENTED | the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`); the WebNN convolution operators (`conv2d`, `convTranspose2d`) |
+| [`validation_tests/pooling.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/pooling.https.any.js) | Fail | 36 / 171 | NOT IMPLEMENTED | the WebNN pooling operators (`averagePool2d`, `l2Pool2d`, `maxPool2d`) |
+| [`validation_tests/prelu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/prelu.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/quantizeLinear.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/quantizeLinear.https.any.js) | Fail | 12 / 45 | NOT IMPLEMENTED | the WebNN quantization operators (`quantizeLinear`, `dequantizeLinear`) |
+| [`validation_tests/reduction.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reduction.https.any.js) | Pass | 273 / 273 |  |  |
+| [`validation_tests/relu.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/relu.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/resample2d.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/resample2d.https.any.js) | Fail | 12 / 84 | NOT IMPLEMENTED | the WebNN `resample2d` operator |
+| [`validation_tests/reshape.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reshape.https.any.js) | Pass | 42 / 42 |  |  |
+| [`validation_tests/reverse.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/reverse.https.any.js) | Pass | 27 / 27 |  |  |
+| [`validation_tests/scatterElements.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/scatterElements.https.any.js) | Fail | 27 / 60 | NOT IMPLEMENTED | the WebNN scatter operators (`scatterElements`, `scatterND`) |
+| [`validation_tests/scatterND.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/scatterND.https.any.js) | Fail | 21 / 39 | NOT IMPLEMENTED | the WebNN scatter operators (`scatterElements`, `scatterND`) |
+| [`validation_tests/sigmoid.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/sigmoid.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/slice.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/slice.https.any.js) | Pass | 48 / 48 |  |  |
+| [`validation_tests/softmax.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softmax.https.any.js) | Pass | 30 / 30 |  |  |
+| [`validation_tests/softplus.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softplus.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/softsign.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/softsign.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/split.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/split.https.any.js) | Pass | 48 / 48 |  |  |
+| [`validation_tests/tanh.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/tanh.https.any.js) | Pass | 21 / 21 |  |  |
+| [`validation_tests/tile.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/tile.https.any.js) | Pass | 36 / 36 |  |  |
+| [`validation_tests/transpose.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/transpose.https.any.js) | Pass | 33 / 33 |  |  |
+| [`validation_tests/triangular.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/triangular.https.any.js) | Pass | 18 / 18 |  |  |
+| [`validation_tests/unprintableNames.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/unprintableNames.https.any.js) | Pass | 3 / 3 |  |  |
+| [`validation_tests/where.https.any.js`](https://wpt.fyi/results/webnn/validation_tests/where.https.any.js) | Pass | 60 / 60 |  |  |

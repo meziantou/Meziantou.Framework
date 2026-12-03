@@ -619,6 +619,9 @@ internal sealed partial class WebIdlBindingsGenerator
         if (types.Find(t => t.Name == "boolean") is { } booleanType)
             code.Append($"    if (r.Adapter.IsBoolean(value)) return {Convert(booleanType)};\n");
 
+        if (types.Find(t => t.Name == "bigint") is { } bigintType)
+            code.Append($"    if (r.Adapter.IsBigInt(value)) return {Convert(bigintType)};\n");
+
         if (types.Find(IsNumericIdlType) is { } numberType)
             code.Append($"    if (r.Adapter.IsNumber(value)) return {Convert(numberType)};\n");
 

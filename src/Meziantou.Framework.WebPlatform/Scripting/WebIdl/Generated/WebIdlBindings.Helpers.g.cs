@@ -423,6 +423,18 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     private static readonly global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrameInit Defaults_WebCodecs_VideoFrameInit = new();
 
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLClampOptions Defaults_WebNN_MLClampOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions Defaults_WebNN_MLGemmOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions Defaults_WebNN_MLReduceOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions Defaults_WebNN_MLReverseOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions Defaults_WebNN_MLSliceOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions Defaults_WebNN_MLTransposeOptions = new();
+
     internal static readonly string[] Enum_AacBitstreamFormat_Values = new[] { "aac", "adts" };
 
     internal static readonly string[] Enum_AccelerometerLocalCoordinateSystem_Values = new[] { "device", "screen" };
@@ -572,6 +584,12 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_LockMode_Values = new[] { "shared", "exclusive" };
 
     internal static readonly string[] Enum_LoginStatus_Values = new[] { "logged-in", "logged-out" };
+
+    internal static readonly string[] Enum_MLOperandDataType_Values = new[] { "float32", "float16", "int32", "uint32", "int64", "uint64", "int8", "uint8", "bfloat16", "float8e4m3" };
+
+    internal static readonly string[] Enum_MLPaddingMode_Values = new[] { "constant", "edge", "reflection" };
+
+    internal static readonly string[] Enum_MLPowerPreference_Values = new[] { "default", "high-performance", "low-power" };
 
     internal static readonly string[] Enum_MagnetometerLocalCoordinateSystem_Values = new[] { "device", "screen" };
 
@@ -5928,6 +5946,369 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return result;
     }
 
+    internal static TValue FromDictionary_WebNN_MLArgMinMaxOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "keepDimensions", r.FromBoolean(value.KeepDimensions));
+        r.SetMember(result, "outputDataType", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLOperandDataType(value.OutputDataType)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLBinarySupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.A is not null) r.SetMember(result, "a", (value.A is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.B is not null) r.SetMember(result, "b", (value.B is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLClampOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLClampOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.MaxValue is not null) r.SetMember(result, "maxValue", r.ToJs((object?)value.MaxValue));
+        if (value.MinValue is not null) r.SetMember(result, "minValue", r.ToJs((object?)value.MinValue));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLConcatSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLConcatSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Inputs is not null) r.SetMember(result, "inputs", (value.Inputs is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLContextLostInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLContextLostInfo value)
+    {
+        var result = r.CreateObject();
+        if (value.Message is not null) r.SetMember(result, "message", r.FromString(value.Message));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLContextOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLContextOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "accelerated", r.FromBoolean(value.Accelerated));
+        r.SetMember(result, "powerPreference", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLPowerPreference(value.PowerPreference)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLCumulativeSumOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLCumulativeSumOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "exclusive", r.FromBoolean(value.Exclusive));
+        r.SetMember(result, "reversed", r.FromBoolean(value.Reversed));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLEluOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLEluOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "alpha", r.FromNumber((double)value.Alpha));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLGatherOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "axis", r.FromNumber((double)value.Axis));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLGatherSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLGatherSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Indices is not null) r.SetMember(result, "indices", (value.Indices is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Input is not null) r.SetMember(result, "input", (value.Input is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLGemmOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "aTranspose", r.FromBoolean(value.ATranspose));
+        r.SetMember(result, "alpha", r.FromNumber((double)value.Alpha));
+        r.SetMember(result, "bTranspose", r.FromBoolean(value.BTranspose));
+        r.SetMember(result, "beta", r.FromNumber((double)value.Beta));
+        if (value.C is not null) r.SetMember(result, "c", r.Wrap(value.C));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLGemmSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLGemmSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.A is not null) r.SetMember(result, "a", (value.A is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.B is not null) r.SetMember(result, "b", (value.B is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.C is not null) r.SetMember(result, "c", (value.C is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue3) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue4) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLHardSigmoidOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLHardSigmoidOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "alpha", r.FromNumber((double)value.Alpha));
+        r.SetMember(result, "beta", r.FromNumber((double)value.Beta));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLLeakyReluOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLLeakyReluOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "alpha", r.FromNumber((double)value.Alpha));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLLinearOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLLinearOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "alpha", r.FromNumber((double)value.Alpha));
+        r.SetMember(result, "beta", r.FromNumber((double)value.Beta));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLLogicalNotSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLLogicalNotSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.A is not null) r.SetMember(result, "a", (value.A is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLOpSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLOpSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Abs is not null) r.SetMember(result, "abs", (value.Abs is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Add is not null) r.SetMember(result, "add", (value.Add is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.ArgMax is not null) r.SetMember(result, "argMax", (value.ArgMax is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue3) : r.Adapter.Null));
+        if (value.ArgMin is not null) r.SetMember(result, "argMin", (value.ArgMin is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue4) : r.Adapter.Null));
+        if (value.Cast is not null) r.SetMember(result, "cast", (value.Cast is { } dictionaryValue5 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue5) : r.Adapter.Null));
+        if (value.Ceil is not null) r.SetMember(result, "ceil", (value.Ceil is { } dictionaryValue6 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue6) : r.Adapter.Null));
+        if (value.Clamp is not null) r.SetMember(result, "clamp", (value.Clamp is { } dictionaryValue7 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue7) : r.Adapter.Null));
+        if (value.Concat is not null) r.SetMember(result, "concat", (value.Concat is { } dictionaryValue8 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLConcatSupportLimits(r, dictionaryValue8) : r.Adapter.Null));
+        if (value.Constant is not null) r.SetMember(result, "constant", (value.Constant is { } dictionaryValue9 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue9) : r.Adapter.Null));
+        if (value.Cos is not null) r.SetMember(result, "cos", (value.Cos is { } dictionaryValue10 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue10) : r.Adapter.Null));
+        if (value.CumulativeSum is not null) r.SetMember(result, "cumulativeSum", (value.CumulativeSum is { } dictionaryValue11 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue11) : r.Adapter.Null));
+        if (value.Div is not null) r.SetMember(result, "div", (value.Div is { } dictionaryValue12 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue12) : r.Adapter.Null));
+        if (value.Elu is not null) r.SetMember(result, "elu", (value.Elu is { } dictionaryValue13 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue13) : r.Adapter.Null));
+        if (value.Equal is not null) r.SetMember(result, "equal", (value.Equal is { } dictionaryValue14 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue14) : r.Adapter.Null));
+        if (value.Erf is not null) r.SetMember(result, "erf", (value.Erf is { } dictionaryValue15 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue15) : r.Adapter.Null));
+        if (value.Exp is not null) r.SetMember(result, "exp", (value.Exp is { } dictionaryValue16 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue16) : r.Adapter.Null));
+        if (value.Expand is not null) r.SetMember(result, "expand", (value.Expand is { } dictionaryValue17 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue17) : r.Adapter.Null));
+        if (value.Floor is not null) r.SetMember(result, "floor", (value.Floor is { } dictionaryValue18 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue18) : r.Adapter.Null));
+        if (value.Gather is not null) r.SetMember(result, "gather", (value.Gather is { } dictionaryValue19 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGatherSupportLimits(r, dictionaryValue19) : r.Adapter.Null));
+        if (value.GatherElements is not null) r.SetMember(result, "gatherElements", (value.GatherElements is { } dictionaryValue20 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGatherSupportLimits(r, dictionaryValue20) : r.Adapter.Null));
+        if (value.GatherND is not null) r.SetMember(result, "gatherND", (value.GatherND is { } dictionaryValue21 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGatherSupportLimits(r, dictionaryValue21) : r.Adapter.Null));
+        if (value.Gelu is not null) r.SetMember(result, "gelu", (value.Gelu is { } dictionaryValue22 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue22) : r.Adapter.Null));
+        if (value.Gemm is not null) r.SetMember(result, "gemm", (value.Gemm is { } dictionaryValue23 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLGemmSupportLimits(r, dictionaryValue23) : r.Adapter.Null));
+        if (value.Greater is not null) r.SetMember(result, "greater", (value.Greater is { } dictionaryValue24 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue24) : r.Adapter.Null));
+        if (value.GreaterOrEqual is not null) r.SetMember(result, "greaterOrEqual", (value.GreaterOrEqual is { } dictionaryValue25 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue25) : r.Adapter.Null));
+        if (value.HardSigmoid is not null) r.SetMember(result, "hardSigmoid", (value.HardSigmoid is { } dictionaryValue26 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue26) : r.Adapter.Null));
+        if (value.HardSwish is not null) r.SetMember(result, "hardSwish", (value.HardSwish is { } dictionaryValue27 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue27) : r.Adapter.Null));
+        if (value.Identity is not null) r.SetMember(result, "identity", (value.Identity is { } dictionaryValue28 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue28) : r.Adapter.Null));
+        if (value.Input is not null) r.SetMember(result, "input", (value.Input is { } dictionaryValue29 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue29) : r.Adapter.Null));
+        if (value.IsInfinite is not null) r.SetMember(result, "isInfinite", (value.IsInfinite is { } dictionaryValue30 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLogicalNotSupportLimits(r, dictionaryValue30) : r.Adapter.Null));
+        if (value.IsNaN is not null) r.SetMember(result, "isNaN", (value.IsNaN is { } dictionaryValue31 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLogicalNotSupportLimits(r, dictionaryValue31) : r.Adapter.Null));
+        if (value.LeakyRelu is not null) r.SetMember(result, "leakyRelu", (value.LeakyRelu is { } dictionaryValue32 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue32) : r.Adapter.Null));
+        if (value.Lesser is not null) r.SetMember(result, "lesser", (value.Lesser is { } dictionaryValue33 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue33) : r.Adapter.Null));
+        if (value.LesserOrEqual is not null) r.SetMember(result, "lesserOrEqual", (value.LesserOrEqual is { } dictionaryValue34 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue34) : r.Adapter.Null));
+        if (value.Linear is not null) r.SetMember(result, "linear", (value.Linear is { } dictionaryValue35 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue35) : r.Adapter.Null));
+        if (value.Log is not null) r.SetMember(result, "log", (value.Log is { } dictionaryValue36 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue36) : r.Adapter.Null));
+        if (value.LogicalAnd is not null) r.SetMember(result, "logicalAnd", (value.LogicalAnd is { } dictionaryValue37 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue37) : r.Adapter.Null));
+        if (value.LogicalNot is not null) r.SetMember(result, "logicalNot", (value.LogicalNot is { } dictionaryValue38 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLLogicalNotSupportLimits(r, dictionaryValue38) : r.Adapter.Null));
+        if (value.LogicalOr is not null) r.SetMember(result, "logicalOr", (value.LogicalOr is { } dictionaryValue39 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue39) : r.Adapter.Null));
+        if (value.LogicalXor is not null) r.SetMember(result, "logicalXor", (value.LogicalXor is { } dictionaryValue40 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue40) : r.Adapter.Null));
+        if (value.Matmul is not null) r.SetMember(result, "matmul", (value.Matmul is { } dictionaryValue41 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue41) : r.Adapter.Null));
+        if (value.Max is not null) r.SetMember(result, "max", (value.Max is { } dictionaryValue42 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue42) : r.Adapter.Null));
+        r.SetMember(result, "maxTensorByteLength", r.FromNumber((double)value.MaxTensorByteLength));
+        if (value.Min is not null) r.SetMember(result, "min", (value.Min is { } dictionaryValue43 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue43) : r.Adapter.Null));
+        if (value.Mul is not null) r.SetMember(result, "mul", (value.Mul is { } dictionaryValue44 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue44) : r.Adapter.Null));
+        if (value.Neg is not null) r.SetMember(result, "neg", (value.Neg is { } dictionaryValue45 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue45) : r.Adapter.Null));
+        if (value.NotEqual is not null) r.SetMember(result, "notEqual", (value.NotEqual is { } dictionaryValue46 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue46) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue47 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue47) : r.Adapter.Null));
+        if (value.Pad is not null) r.SetMember(result, "pad", (value.Pad is { } dictionaryValue48 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue48) : r.Adapter.Null));
+        if (value.Pow is not null) r.SetMember(result, "pow", (value.Pow is { } dictionaryValue49 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue49) : r.Adapter.Null));
+        if (value.Prelu is not null) r.SetMember(result, "prelu", (value.Prelu is { } dictionaryValue50 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLPreluSupportLimits(r, dictionaryValue50) : r.Adapter.Null));
+        if (value.Reciprocal is not null) r.SetMember(result, "reciprocal", (value.Reciprocal is { } dictionaryValue51 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue51) : r.Adapter.Null));
+        if (value.ReduceL1 is not null) r.SetMember(result, "reduceL1", (value.ReduceL1 is { } dictionaryValue52 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue52) : r.Adapter.Null));
+        if (value.ReduceL2 is not null) r.SetMember(result, "reduceL2", (value.ReduceL2 is { } dictionaryValue53 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue53) : r.Adapter.Null));
+        if (value.ReduceLogSum is not null) r.SetMember(result, "reduceLogSum", (value.ReduceLogSum is { } dictionaryValue54 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue54) : r.Adapter.Null));
+        if (value.ReduceLogSumExp is not null) r.SetMember(result, "reduceLogSumExp", (value.ReduceLogSumExp is { } dictionaryValue55 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue55) : r.Adapter.Null));
+        if (value.ReduceMax is not null) r.SetMember(result, "reduceMax", (value.ReduceMax is { } dictionaryValue56 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue56) : r.Adapter.Null));
+        if (value.ReduceMean is not null) r.SetMember(result, "reduceMean", (value.ReduceMean is { } dictionaryValue57 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue57) : r.Adapter.Null));
+        if (value.ReduceMin is not null) r.SetMember(result, "reduceMin", (value.ReduceMin is { } dictionaryValue58 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue58) : r.Adapter.Null));
+        if (value.ReduceProduct is not null) r.SetMember(result, "reduceProduct", (value.ReduceProduct is { } dictionaryValue59 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue59) : r.Adapter.Null));
+        if (value.ReduceSum is not null) r.SetMember(result, "reduceSum", (value.ReduceSum is { } dictionaryValue60 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue60) : r.Adapter.Null));
+        if (value.ReduceSumSquare is not null) r.SetMember(result, "reduceSumSquare", (value.ReduceSumSquare is { } dictionaryValue61 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue61) : r.Adapter.Null));
+        if (value.Relu is not null) r.SetMember(result, "relu", (value.Relu is { } dictionaryValue62 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue62) : r.Adapter.Null));
+        if (value.Reshape is not null) r.SetMember(result, "reshape", (value.Reshape is { } dictionaryValue63 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue63) : r.Adapter.Null));
+        if (value.Reverse is not null) r.SetMember(result, "reverse", (value.Reverse is { } dictionaryValue64 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue64) : r.Adapter.Null));
+        if (value.RoundEven is not null) r.SetMember(result, "roundEven", (value.RoundEven is { } dictionaryValue65 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue65) : r.Adapter.Null));
+        if (value.Sigmoid is not null) r.SetMember(result, "sigmoid", (value.Sigmoid is { } dictionaryValue66 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue66) : r.Adapter.Null));
+        if (value.Sign is not null) r.SetMember(result, "sign", (value.Sign is { } dictionaryValue67 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue67) : r.Adapter.Null));
+        if (value.Sin is not null) r.SetMember(result, "sin", (value.Sin is { } dictionaryValue68 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue68) : r.Adapter.Null));
+        if (value.Slice is not null) r.SetMember(result, "slice", (value.Slice is { } dictionaryValue69 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue69) : r.Adapter.Null));
+        if (value.Softmax is not null) r.SetMember(result, "softmax", (value.Softmax is { } dictionaryValue70 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue70) : r.Adapter.Null));
+        if (value.Softplus is not null) r.SetMember(result, "softplus", (value.Softplus is { } dictionaryValue71 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue71) : r.Adapter.Null));
+        if (value.Softsign is not null) r.SetMember(result, "softsign", (value.Softsign is { } dictionaryValue72 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue72) : r.Adapter.Null));
+        if (value.Split is not null) r.SetMember(result, "split", (value.Split is { } dictionaryValue73 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSplitSupportLimits(r, dictionaryValue73) : r.Adapter.Null));
+        if (value.Sqrt is not null) r.SetMember(result, "sqrt", (value.Sqrt is { } dictionaryValue74 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue74) : r.Adapter.Null));
+        if (value.Sub is not null) r.SetMember(result, "sub", (value.Sub is { } dictionaryValue75 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLBinarySupportLimits(r, dictionaryValue75) : r.Adapter.Null));
+        if (value.Tan is not null) r.SetMember(result, "tan", (value.Tan is { } dictionaryValue76 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue76) : r.Adapter.Null));
+        if (value.Tanh is not null) r.SetMember(result, "tanh", (value.Tanh is { } dictionaryValue77 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue77) : r.Adapter.Null));
+        if (value.Tile is not null) r.SetMember(result, "tile", (value.Tile is { } dictionaryValue78 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue78) : r.Adapter.Null));
+        if (value.Transpose is not null) r.SetMember(result, "transpose", (value.Transpose is { } dictionaryValue79 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue79) : r.Adapter.Null));
+        if (value.Triangular is not null) r.SetMember(result, "triangular", (value.Triangular is { } dictionaryValue80 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLSingleInputSupportLimits(r, dictionaryValue80) : r.Adapter.Null));
+        if (value.Where is not null) r.SetMember(result, "where", (value.Where is { } dictionaryValue81 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLWhereSupportLimits(r, dictionaryValue81) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLOperandDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "dataType", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLOperandDataType(value.DataType)));
+        r.SetMember(result, "shape", r.FromSequence(value.Shape, static (r, e) => r.FromNumber((double)e)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLOperatorOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLPadOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLPadOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "mode", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLPaddingMode(value.Mode)));
+        r.SetMember(result, "value", r.ToJs((object?)value.Value));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLPreluSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLPreluSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Input is not null) r.SetMember(result, "input", (value.Input is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.Slope is not null) r.SetMember(result, "slope", (value.Slope is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue3) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLRankRange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLRankRange value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "max", r.FromNumber((double)value.Max));
+        r.SetMember(result, "min", r.FromNumber((double)value.Min));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLReduceOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.Axes is not null) r.SetMember(result, "axes", r.FromSequence(value.Axes, static (r, e) => r.FromNumber((double)e)));
+        r.SetMember(result, "keepDimensions", r.FromBoolean(value.KeepDimensions));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLReverseOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.Axes is not null) r.SetMember(result, "axes", r.FromSequence(value.Axes, static (r, e) => r.FromNumber((double)e)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLSingleInputSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Input is not null) r.SetMember(result, "input", (value.Input is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLSliceOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.Strides is not null) r.SetMember(result, "strides", r.FromSequence(value.Strides, static (r, e) => r.FromNumber((double)e)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLSplitOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLSplitOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "axis", r.FromNumber((double)value.Axis));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLSplitSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLSplitSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Input is not null) r.SetMember(result, "input", (value.Input is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.Outputs is not null) r.SetMember(result, "outputs", (value.Outputs is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLTensorDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLTensorDescriptor value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "dataType", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLOperandDataType(value.DataType)));
+        r.SetMember(result, "shape", r.FromSequence(value.Shape, static (r, e) => r.FromNumber((double)e)));
+        r.SetMember(result, "readable", r.FromBoolean(value.Readable));
+        r.SetMember(result, "writable", r.FromBoolean(value.Writable));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLTensorLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.DataTypes is not null) r.SetMember(result, "dataTypes", r.FromSequence(value.DataTypes, static (r, e) => r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_WebNN_MLOperandDataType(e))));
+        if (value.RankRange is not null) r.SetMember(result, "rankRange", (value.RankRange is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLRankRange(r, dictionaryValue) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLTransposeOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        if (value.Permutation is not null) r.SetMember(result, "permutation", r.FromSequence(value.Permutation, static (r, e) => r.FromNumber((double)e)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLTriangularOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLTriangularOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "label", r.FromString(value.Label));
+        r.SetMember(result, "diagonal", r.FromNumber((double)value.Diagonal));
+        r.SetMember(result, "upper", r.FromBoolean(value.Upper));
+        return result;
+    }
+
+    internal static TValue FromDictionary_WebNN_MLWhereSupportLimits(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.WebNN.MLWhereSupportLimits value)
+    {
+        var result = r.CreateObject();
+        if (value.Condition is not null) r.SetMember(result, "condition", (value.Condition is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue) : r.Adapter.Null));
+        if (value.FalseValue is not null) r.SetMember(result, "falseValue", (value.FalseValue is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue2) : r.Adapter.Null));
+        if (value.Output is not null) r.SetMember(result, "output", (value.Output is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue3) : r.Adapter.Null));
+        if (value.TrueValue is not null) r.SetMember(result, "trueValue", (value.TrueValue is { } dictionaryValue4 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebNN_MLTensorLimits(r, dictionaryValue4) : r.Adapter.Null));
+        return result;
+    }
+
     internal static string FromEnum_Animations_AnimationPlayState(global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Animations.AnimationPlayState.Idle => "idle",
@@ -7532,6 +7913,37 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Linear => "linear",
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Pq => "pq",
         global::Meziantou.Framework.WebPlatform.WebCodecs.VideoTransferCharacteristics.Hlg => "hlg",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebNN_MLOperandDataType(global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float32 => "float32",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float16 => "float16",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int32 => "int32",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint32 => "uint32",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int64 => "int64",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint64 => "uint64",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int8 => "int8",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint8 => "uint8",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Bfloat16 => "bfloat16",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float8e4m3 => "float8e4m3",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebNN_MLPaddingMode(global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Constant => "constant",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Edge => "edge",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Reflection => "reflection",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_WebNN_MLPowerPreference(global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.Default => "default",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.HighPerformance => "high-performance",
+        global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.LowPower => "low-power",
         _ => value.ToString(),
     };
 
@@ -17156,6 +17568,336 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         };
     }
 
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions ToDictionary_WebNN_MLArgMinMaxOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLArgMinMaxOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "keepDimensions");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "outputDataType");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"int32" : r.ToEnumerationValue(m2_value, "MLOperandDataType", WebIdlHelpers<TAdapter, TValue>.Enum_MLOperandDataType_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions
+        {
+            Label = m0,
+            KeepDimensions = m1,
+            OutputDataType = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebNN_MLOperandDataType(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLClampOptions ToDictionary_WebNN_MLClampOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLClampOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "maxValue");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_b355a60a(r, m1_value) : default;
+        var m2_value = r.GetDictionaryMember(value, "minValue");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (object?)WebIdlHelpers<TAdapter, TValue>.ToUnion_b355a60a(r, m2_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLClampOptions
+        {
+            Label = m0,
+            MaxValue = m1_present ? m1 : Defaults_WebNN_MLClampOptions.MaxValue,
+            MinValue = m2_present ? m2 : Defaults_WebNN_MLClampOptions.MinValue,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLContextOptions ToDictionary_WebNN_MLContextOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLContextOptions");
+        var m0_value = r.GetDictionaryMember(value, "accelerated");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)true : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "powerPreference");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"default" : r.ToEnumerationValue(m1_value, "MLPowerPreference", WebIdlHelpers<TAdapter, TValue>.Enum_MLPowerPreference_Values);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLContextOptions
+        {
+            Accelerated = m0,
+            PowerPreference = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebNN_MLPowerPreference(m1),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLCumulativeSumOptions ToDictionary_WebNN_MLCumulativeSumOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLCumulativeSumOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "exclusive");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "reversed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLCumulativeSumOptions
+        {
+            Label = m0,
+            Exclusive = m1,
+            Reversed = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLEluOptions ToDictionary_WebNN_MLEluOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLEluOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "alpha");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (double)(double)(1d) : r.ToDouble(m1_value, restricted: true);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLEluOptions
+        {
+            Label = m0,
+            Alpha = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions ToDictionary_WebNN_MLGatherOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLGatherOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "axis");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions
+        {
+            Label = m0,
+            Axis = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions ToDictionary_WebNN_MLGemmOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLGemmOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "aTranspose");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "alpha");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (double)(double)(1d) : r.ToDouble(m2_value, restricted: true);
+        var m3_value = r.GetDictionaryMember(value, "bTranspose");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        var m4_value = r.GetDictionaryMember(value, "beta");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (double)(double)(1d) : r.ToDouble(m4_value, restricted: true);
+        var m5_value = r.GetDictionaryMember(value, "c");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (global::Meziantou.Framework.WebPlatform.WebNN.MLOperand?)r.ToInterface<global::Meziantou.Framework.WebPlatform.WebNN.MLOperand>(m5_value, "MLOperand") : default;
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions
+        {
+            Label = m0,
+            ATranspose = m1,
+            Alpha = m2,
+            BTranspose = m3,
+            Beta = m4,
+            C = m5_present ? m5 : Defaults_WebNN_MLGemmOptions.C,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLHardSigmoidOptions ToDictionary_WebNN_MLHardSigmoidOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLHardSigmoidOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "alpha");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (double)(double)(0.2d) : r.ToDouble(m1_value, restricted: true);
+        var m2_value = r.GetDictionaryMember(value, "beta");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (double)(double)(0.5d) : r.ToDouble(m2_value, restricted: true);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLHardSigmoidOptions
+        {
+            Label = m0,
+            Alpha = m1,
+            Beta = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLLeakyReluOptions ToDictionary_WebNN_MLLeakyReluOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLLeakyReluOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "alpha");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (double)(double)(0.01d) : r.ToDouble(m1_value, restricted: true);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLLeakyReluOptions
+        {
+            Label = m0,
+            Alpha = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLLinearOptions ToDictionary_WebNN_MLLinearOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLLinearOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "alpha");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (double)(double)(1d) : r.ToDouble(m1_value, restricted: true);
+        var m2_value = r.GetDictionaryMember(value, "beta");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (double)(double)(0d) : r.ToDouble(m2_value, restricted: true);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLLinearOptions
+        {
+            Label = m0,
+            Alpha = m1,
+            Beta = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor ToDictionary_WebNN_MLOperandDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLOperandDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "dataType");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("MLOperandDescriptor", "dataType");
+        var m0 = r.ToEnumerationValue(m0_value, "MLOperandDataType", WebIdlHelpers<TAdapter, TValue>.Enum_MLOperandDataType_Values);
+        var m1_value = r.GetDictionaryMember(value, "shape");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("MLOperandDescriptor", "shape");
+        var m1 = r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor
+        {
+            DataType = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebNN_MLOperandDataType(m0),
+            Shape = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions ToDictionary_WebNN_MLOperatorOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLOperatorOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+        {
+            Label = m0,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLPadOptions ToDictionary_WebNN_MLPadOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLPadOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "mode");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"constant" : r.ToEnumerationValue(m1_value, "MLPaddingMode", WebIdlHelpers<TAdapter, TValue>.Enum_MLPaddingMode_Values);
+        var m2_value = r.GetDictionaryMember(value, "value");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (object?)(object)(0d) : WebIdlHelpers<TAdapter, TValue>.ToUnion_b355a60a(r, m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLPadOptions
+        {
+            Label = m0,
+            Mode = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebNN_MLPaddingMode(m1),
+            Value = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions ToDictionary_WebNN_MLReduceOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLReduceOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "axes");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange)) : default;
+        var m2_value = r.GetDictionaryMember(value, "keepDimensions");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions
+        {
+            Label = m0,
+            Axes = m1_present ? m1 : Defaults_WebNN_MLReduceOptions.Axes,
+            KeepDimensions = m2,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions ToDictionary_WebNN_MLReverseOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLReverseOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "axes");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange)) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions
+        {
+            Label = m0,
+            Axes = m1_present ? m1 : Defaults_WebNN_MLReverseOptions.Axes,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions ToDictionary_WebNN_MLSliceOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLSliceOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "strides");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange)) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions
+        {
+            Label = m0,
+            Strides = m1_present ? m1 : Defaults_WebNN_MLSliceOptions.Strides,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLSplitOptions ToDictionary_WebNN_MLSplitOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLSplitOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "axis");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLSplitOptions
+        {
+            Label = m0,
+            Axis = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLTensorDescriptor ToDictionary_WebNN_MLTensorDescriptor(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLTensorDescriptor");
+        var m0_value = r.GetDictionaryMember(value, "dataType");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("MLTensorDescriptor", "dataType");
+        var m0 = r.ToEnumerationValue(m0_value, "MLOperandDataType", WebIdlHelpers<TAdapter, TValue>.Enum_MLOperandDataType_Values);
+        var m1_value = r.GetDictionaryMember(value, "shape");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("MLTensorDescriptor", "shape");
+        var m1 = r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+        var m2_value = r.GetDictionaryMember(value, "readable");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "writable");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLTensorDescriptor
+        {
+            DataType = WebIdlHelpers<TAdapter, TValue>.ToEnum_WebNN_MLOperandDataType(m0),
+            Shape = m1,
+            Readable = m2,
+            Writable = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions ToDictionary_WebNN_MLTransposeOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLTransposeOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "permutation");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange)) : default;
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions
+        {
+            Label = m0,
+            Permutation = m1_present ? m1 : Defaults_WebNN_MLTransposeOptions.Permutation,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLTriangularOptions ToDictionary_WebNN_MLTriangularOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "MLTriangularOptions");
+        var m0_value = r.GetDictionaryMember(value, "label");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"" : r.ToUsvString(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "diagonal");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (int)(int)(0d) : r.ToLong(m1_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m2_value = r.GetDictionaryMember(value, "upper");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)true : r.ToBoolean(m2_value);
+        return new global::Meziantou.Framework.WebPlatform.WebNN.MLTriangularOptions
+        {
+            Label = m0,
+            Diagonal = m1,
+            Upper = m2,
+        };
+    }
+
     internal static global::Meziantou.Framework.WebPlatform.Animations.CompositeOperation ToEnum_Animations_CompositeOperation(string value) => value switch
     {
         "replace" => global::Meziantou.Framework.WebPlatform.Animations.CompositeOperation.Replace,
@@ -18354,6 +19096,37 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType ToEnum_WebNN_MLOperandDataType(string value) => value switch
+    {
+        "float32" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float32,
+        "float16" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float16,
+        "int32" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int32,
+        "uint32" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint32,
+        "int64" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int64,
+        "uint64" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint64,
+        "int8" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Int8,
+        "uint8" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Uint8,
+        "bfloat16" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Bfloat16,
+        "float8e4m3" => global::Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType.Float8e4m3,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode ToEnum_WebNN_MLPaddingMode(string value) => value switch
+    {
+        "constant" => global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Constant,
+        "edge" => global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Edge,
+        "reflection" => global::Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode.Reflection,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference ToEnum_WebNN_MLPowerPreference(string value) => value switch
+    {
+        "default" => global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.Default,
+        "high-performance" => global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.HighPerformance,
+        "low-power" => global::Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference.LowPower,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Animations.EffectDuration ToUnionStruct_Animations_EffectDuration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, object? value) => value switch
     {
         double v => v,
@@ -19289,6 +20062,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToUnsignedLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.Clamp);
     }
 
+    /// <summary>(unsigned long or sequence&lt;unsigned long&gt;)</summary>
+    internal static object? ToUnion_53cd16e0(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.HasIterator(value)) return r.ToSequence<uint>(value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange));
+        }
+        if (r.Adapter.IsNumber(value)) return r.ToUnsignedLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        return r.ToUnsignedLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+    }
+
     /// <summary>(sequence&lt;Point2D&gt; or ConstrainPoint2DParameters)</summary>
     internal static object? ToUnion_55ffb53a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -19684,6 +20468,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         throw r.CreateTypeError("The value cannot be converted to ((HTMLImageElement or SVGImageElement) or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame or CSSImageValue)");
+    }
+
+    /// <summary>(bigint or unrestricted double)</summary>
+    internal static object? ToUnion_b355a60a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        if (r.Adapter.IsBigInt(value)) return r.ToBigInt(value);
+        if (r.Adapter.IsNumber(value)) return r.ToDouble(value, restricted: false);
+        return r.ToDouble(value, restricted: false);
     }
 
     /// <summary>(TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString)</summary>

@@ -575,6 +575,17 @@ public sealed class PdfFontTests
         Assert.Throws<ArgumentException>(() => builder.DrawInvisibleText([new("a", double.NaN, 0, 1)], 12, PdfMatrix.Identity));
     }
 
+    [Fact]
+    public void InvisibleTextKeepsTheBracketsOfRightToLeftText()
+    {
+        // The clusters of "(א) ⧑" in logical order, at their place in the line displayed from right to left
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawInvisibleText([new("(", 40, 0, 10), new("א", 30, 0, 10), new(")", 20, 0, 10), new("⧑", 0, 0, 10)], 10, PdfMatrix.CreateTranslation(50, 700));
+
+        Assert.Equal("(א) ⧑", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
+    }
+
     private sealed class OutlineRecorder : OutlineSink
     {
         public System.Text.StringBuilder Operators { get; } = new();

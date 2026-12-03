@@ -163,7 +163,8 @@ Bidirectional Algorithm (UAX #9):
 
 - The words and the glyphs of the [text layout](cref:Meziantou.Framework.Pdf.PdfTextLayout) are in the order of the text too.
 - The numbers and the left-to-right words in a right-to-left line keep their order, and the brackets of right-to-left
-  text get their mirrored character: `(` and `)` are swapped, as when the text is displayed.
+  text get their mirrored character: `(` and `)` are swapped, as when the text is displayed. A replacement text
+  (`/ActualText`) is not mirrored: it is the text in logical order, not a glyph.
 - The direction of a line is the direction of most of its strong characters. A line without right-to-left characters
   keeps the order of the content.
 

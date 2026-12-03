@@ -303,7 +303,7 @@ internal sealed partial class TextExtractor : IDisposable
             var bounds = _bounds is null ? default : Union(_bounds.AsSpan()[_actualTextStart..]);
             _glyphs.RemoveFrom(_actualTextStart);
             _bounds?.RemoveFrom(_actualTextStart);
-            AddGlyph(first with { Text = text, EndX = last.EndX, EndY = last.EndY }, bounds);
+            AddGlyph(first with { Text = text, EndX = last.EndX, EndY = last.EndY, IsReplacement = true }, bounds);
             return;
         }
 
@@ -312,7 +312,7 @@ internal sealed partial class TextExtractor : IDisposable
         var (x, y) = matrix.Transform(0, state.Rise);
         var (sizeX, sizeY) = matrix.TransformVector(0, state.FontSize);
         var (directionX, directionY) = matrix.TransformVector(1, 0);
-        AddGlyph(new TextGlyph(text, x, y, x, y, Math.Sqrt((sizeX * sizeX) + (sizeY * sizeY)), Math.Atan2(directionY, directionX), state.Font, _operationIndex), new PdfRectangle(x, y, x, y));
+        AddGlyph(new TextGlyph(text, x, y, x, y, Math.Sqrt((sizeX * sizeX) + (sizeY * sizeY)), Math.Atan2(directionY, directionX), state.Font, _operationIndex) { IsReplacement = true }, new PdfRectangle(x, y, x, y));
     }
 
     private void RunForm(PdfDictionary? resources, PdfName name, TextGraphicsState state, int depth)
@@ -705,7 +705,8 @@ internal sealed partial class TextExtractor : IDisposable
     /// Orders a line that has right-to-left text: its glyphs are sorted from left to right along the baseline, with a
     /// space where a gap is wider than a fraction of the font size, which gives the line as it is displayed. The rule L2
     /// of the Unicode Bidirectional Algorithm (UAX #9) applied to the display order gives back the order of the text, as
-    /// it reverses the same runs; the brackets of the right-to-left runs get their mirrored character (rule L4). The
+    /// it reverses the same runs; the brackets of the right-to-left runs get their mirrored character (rule L4), except in
+    /// a replacement text (<c>ActualText</c>), which is the text and not a glyph. The
     /// direction of the paragraph is the direction of most of the strong characters of the line.
     /// </summary>
     private List<(int Index, string Text)> OrderRightToLeftLine(List<int> line)
@@ -770,7 +771,8 @@ internal sealed partial class TextExtractor : IDisposable
         foreach (var index in order)
         {
             var (glyph, itemText) = items[index];
-            if ((itemLevels[index] & 1) != 0 && itemText.Length == 1 && UnicodeProperties.IsBidiMirrored(itemText[0]) && UnicodeProperties.TryGetBidiMirroringGlyph(itemText[0], out var mirrored) && mirrored <= char.MaxValue)
+            // A replacement text is the text in logical order, not the glyph that is displayed: it is not mirrored
+            if ((itemLevels[index] & 1) != 0 && itemText.Length == 1 && !(glyph >= 0 && _glyphs[glyph].IsReplacement) && UnicodeProperties.IsBidiMirrored(itemText[0]) && UnicodeProperties.TryGetBidiMirroringGlyph(itemText[0], out var mirrored) && mirrored <= char.MaxValue)
             {
                 itemText = ((char)mirrored).ToString();
             }
@@ -802,5 +804,9 @@ internal sealed partial class TextExtractor : IDisposable
 
 
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct TextGlyph(string? Text, double X, double Y, double EndX, double EndY, double Size, double Angle, PdfFontDecoder? Font, int Operation);
+    private readonly record struct TextGlyph(string? Text, double X, double Y, double EndX, double EndY, double Size, double Angle, PdfFontDecoder? Font, int Operation)
+    {
+        /// <summary>Gets a value indicating whether the text is a replacement text (<c>ActualText</c>): the text in logical order, not a glyph.</summary>
+        public bool IsReplacement { get; init; }
+    }
 }

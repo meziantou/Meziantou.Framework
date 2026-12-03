@@ -542,6 +542,16 @@ public sealed class PdfTextExtractionTests
     }
 
     [Fact]
+    public void RightToLeftLinesDoNotMirrorTheReplacementTexts()
+    {
+        // The replacement text is the text in logical order: only the bracket glyph is mirrored
+        var page = OpenWithHebrewLetters("BT /F1 10 Tf 150 700 Td (\\() Tj /Span << /ActualText (\\() >> BDC (b) Tj EMC (a) Tj ET");
+
+        Assert.Equal(Alef + "(" + ")", page.ExtractText());
+        Assert.Equal(Alef + "(" + ")", page.ExtractTextLayout().Text);
+    }
+
+    [Fact]
     public void RightToLeftLinesWithAnEmptyReplacementText()
     {
         // An empty replacement text after a Hebrew glyph, on the same line

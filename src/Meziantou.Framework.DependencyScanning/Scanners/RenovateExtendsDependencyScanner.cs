@@ -41,7 +41,7 @@ public sealed class RenovateExtendsDependencyScanner : DependencyScanner
 
         static bool IsInExpectedDirectory(CandidateFileContext context)
         {
-            return context.RelativeDirectory is "" or ".github" or ".gitlab";
+            return context.IsInRepositoryDirectory("") || context.IsInRepositoryDirectory(".github") || context.IsInRepositoryDirectory(".gitlab");
         }
     }
 

@@ -76,4 +76,73 @@ public readonly ref struct CandidateFileContext
             return directory[(root.Length + 1)..];
         }
     }
+
+    /// <summary>Determines whether the file is in the directory at <paramref name="relativeDirectory"/> from the root of the scan or from the root of a git working tree.</summary>
+    /// <param name="relativeDirectory">The directory, relative to the root, such as <c>.github/workflows</c>, or an empty string for the root itself. Both directory separators are accepted.</param>
+    /// <returns><see langword="true"/> if the file is in this directory; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// A scan can start above several repositories, such as a folder that contains all of them, or inside one. The
+    /// directory that ends with <paramref name="relativeDirectory"/> is then at the root of a working tree when the
+    /// directory above it contains a <c>.git</c> directory, or the <c>.git</c> file of a worktree or a submodule. The
+    /// physical disk is only checked when the path ends with <paramref name="relativeDirectory"/>, and the check ignores
+    /// <see cref="ScannerOptions.FileSystem"/>. The names are compared case-sensitively.
+    /// </remarks>
+    public bool IsInRepositoryDirectory(string relativeDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(relativeDirectory);
+
+        var expected = relativeDirectory.AsSpan().Trim(['/', '\\']);
+        if (PathEquals(RelativeDirectory, expected))
+            return true;
+
+        var directory = Directory.TrimEnd(DirectorySeparators);
+        if (!TryGetBaseDirectory(directory, expected, out var baseDirectory))
+            return false;
+
+        return Path.Exists(Path.Join(baseDirectory, ".git"));
+    }
+
+    private static bool PathEquals(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
+    {
+        if (left.Length != right.Length)
+            return false;
+
+        for (var i = 0; i < left.Length; i++)
+        {
+            if (!CharEquals(left[i], right[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool CharEquals(char left, char right)
+    {
+        return left == right || (IsDirectorySeparator(left) && IsDirectorySeparator(right));
+    }
+
+    // The scanners have always accepted both separators on every platform
+    private static bool IsDirectorySeparator(char c) => c is '/' or '\\';
+
+    // Gets the directory that contains the relative directory when the directory ends with it
+    private static bool TryGetBaseDirectory(ReadOnlySpan<char> directory, ReadOnlySpan<char> relativeDirectory, out ReadOnlySpan<char> baseDirectory)
+    {
+        baseDirectory = default;
+        if (directory.IsEmpty)
+            return false;
+
+        if (relativeDirectory.IsEmpty)
+        {
+            baseDirectory = directory;
+            return true;
+        }
+
+        var separatorIndex = directory.Length - relativeDirectory.Length - 1;
+        if (separatorIndex < 0 || !IsDirectorySeparator(directory[separatorIndex]) || !PathEquals(directory[(separatorIndex + 1)..], relativeDirectory))
+            return false;
+
+        // The parent of "/.github" is the root of the file system, which keeps its separator
+        baseDirectory = separatorIndex is 0 ? directory[..1] : directory[..separatorIndex];
+        return true;
+    }
 }

@@ -75,8 +75,10 @@ public sealed partial class CssMinifyFormatter
                 position = token.End;
 
                 // The newline ends a bad string (an unclosed string followed by a newline): without it, or with a space instead,
-                // the string would go on to the next newline (fuzz regression)
-                if (i > 0 && tokens[i - 1].Type == CssTokenType.BadString)
+                // the string would go on to the next newline (fuzz regression). A "\" delimiter is only produced before a
+                // newline, which keeps it from escaping the next code point: without the newline, "\)" would be an
+                // identifier and the parenthesis would not close the function (fuzz regression)
+                if (i > 0 && (tokens[i - 1].Type == CssTokenType.BadString || tokens[i - 1].IsDelim('\\')))
                 {
                     output.Write('\n');
                     lastChar = '\n';

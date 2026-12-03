@@ -14,6 +14,12 @@ public static class HumanReadableSerializer
     // caches. The instance is read-only and its caches are concurrent, so it is safe to share.
     private static readonly HumanReadableSerializerOptions DefaultOptions = CreateDefaultOptions();
 
+    // A text longer than this is rare, and renting a large buffer for every later call would waste memory
+    private const int MaxInitialCapacity = 1024 * 1024;
+
+    [ThreadStatic]
+    private static int s_previousLength;
+
     private static HumanReadableSerializerOptions CreateDefaultOptions()
     {
         var options = new HumanReadableSerializerOptions();
@@ -27,10 +33,7 @@ public static class HumanReadableSerializer
     /// <returns>A human-readable string representation of the value.</returns>
     public static string Serialize(object? value, HumanReadableSerializerOptions? options = null)
     {
-        options ??= DefaultOptions;
-        var writer = new HumanReadableTextWriter(options);
-        Serialize(writer, value, value?.GetType() ?? typeof(object), options);
-        return writer.ToString();
+        return SerializeToString(value, value?.GetType() ?? typeof(object), options ?? DefaultOptions);
     }
 
     /// <summary>Serializes the specified value as the specified type to a human-readable string.</summary>
@@ -43,10 +46,25 @@ public static class HumanReadableSerializer
         if (value is null ? type.IsValueType && Nullable.GetUnderlyingType(type) is null : !type.IsAssignableFrom(value.GetType()))
             throw new ArgumentException($"The provided value cannot be assigned to type '{type.AssemblyQualifiedName}'", nameof(value));
 
-        options ??= DefaultOptions;
-        var writer = new HumanReadableTextWriter(options);
-        Serialize(writer, value, type, options);
-        return writer.ToString();
+        return SerializeToString(value, type, options ?? DefaultOptions);
+    }
+
+    private static string SerializeToString(object? value, Type type, HumanReadableSerializerOptions options)
+    {
+        // The writer is not visible outside this method, so its buffer can go back to the pool.
+        // Successive calls on a thread often produce texts of similar lengths (e.g. the tests of a class), so the buffer
+        // starts with the length of the previous text: growing it would copy the text written so far each time.
+        var writer = new HumanReadableTextWriter(options, s_previousLength);
+        try
+        {
+            Serialize(writer, value, type, options);
+            return writer.ToString();
+        }
+        finally
+        {
+            s_previousLength = Math.Min(writer.Length, MaxInitialCapacity);
+            writer.ReturnBuffer();
+        }
     }
 
     /// <summary>Serializes the specified value to the provided writer.</summary>

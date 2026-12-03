@@ -717,6 +717,7 @@ public sealed record HumanReadableSerializerOptions
             new AsyncEnumerableConverterFactory(),
             new GroupingConverterFactory(),
             new EnumerableKeyValuePairConverterFactory(),
+            new ScalarKeyDictionaryConverterFactory(),
             new EnumerableConverterFactory(),
             new DictionaryConverter(),
             new EnumerableConverter(),

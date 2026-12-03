@@ -78,15 +78,11 @@ public sealed class SnapshotSerializerTests
               - 0
               - 1
             IDictionary:
-              - Key: 1
-                Value: 2
-              - Key: 3
-                Value: 4
+              1: 2
+              3: 4
             IReadOnlyDictionary:
-              - Key: 1
-                Value: 2
-              - Key: 3
-                Value: 4
+              1: 2
+              3: 4
             Enum: Tuesday
             Enum_NotDefined: 100
             FlagsEnum: ReadWrite, Delete

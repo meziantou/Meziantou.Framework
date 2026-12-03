@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using Meziantou.Framework.HumanReadable.Converters;
 
 namespace Meziantou.Framework.HumanReadable;
 
@@ -119,5 +120,32 @@ public static class HumanReadableSerializerOptionsExtensions
     {
         options.AddPropertyAttribute(property => type.IsAssignableFrom(property.PropertyType), new HumanReadableIgnoreAttribute());
         options.AddFieldAttribute(field => type.IsAssignableFrom(field.FieldType), new HumanReadableIgnoreAttribute());
+    }
+
+    /// <summary>Configures the options to write exceptions without the members that depend on the machine, the build or the runtime.</summary>
+    /// <param name="options">The serialization options.</param>
+    /// <returns>The serialization options.</returns>
+    /// <remarks>
+    /// <para>
+    /// An exception is written as its <c>Type</c>, its <see cref="Exception.Message"/>, the members declared by the derived types (for example <see cref="ArgumentException.ParamName"/>
+    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, and its <see cref="Exception.InnerException"/>.
+    /// </para>
+    /// <para>
+    /// The stack trace is not written: it contains file paths and line numbers, and its frames change with the build configuration (inlining) and the runtime version.
+    /// <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>, <see cref="Exception.HResult"/> and <see cref="Exception.HelpLink"/> are not written either.
+    /// </para>
+    /// <para>Calling this method several times has no additional effect.</para>
+    /// </remarks>
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.VerifyMutable();
+        if (!options.Converters.Any(converter => converter is ExceptionConverter))
+        {
+            options.Converters.Add(new ExceptionConverter());
+        }
+
+        return options;
     }
 }

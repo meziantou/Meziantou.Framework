@@ -14,7 +14,12 @@ the *comparers* decide whether each file matches its verified file. Both are con
   (<NuGetReference Id="Meziantou.Framework.HumanReadableSerializer" />).
   Properties with a default value (`null`, `0`, `false`) are omitted and obsolete members are skipped. JSON and XML
   values are indented, the attributes of XML elements are ordered, and the converters for HTTP messages and their
-  headers are registered.
+  headers are registered. Exceptions are written with their type, message, the properties of their derived type, their
+  non-empty `Data` and their inner exceptions, but without their stack trace, `TargetSite`, `Source` and `HResult`, so
+  the snapshot does not depend on the machine or the build configuration
+  ([AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)).
+  Dictionaries whose keys are strings or scalar values, such as numbers, enums or `Guid`, are written as one
+  `key: value` line per entry.
 - **`byte[]`** values are stored as their bytes.
 - **`Stream`** values are stored as their bytes, read from the current position of the stream to its end. Use
   [Snapshot.ValidateAsync](cref:Meziantou.Framework.SnapshotTesting.Snapshot.ValidateAsync) to read the stream asynchronously (see

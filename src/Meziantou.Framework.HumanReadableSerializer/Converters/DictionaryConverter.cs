@@ -20,8 +20,21 @@ internal sealed class DictionaryConverter : HumanReadableConverter<IDictionary>
             entries = entries.OrderBy(entry => GetKeyText(entry.Key), keyOrder);
         }
 
+        var entryArray = entries.ToArray();
+
+        // The keys are written as property names when they all are scalar values of the same type, so two keys cannot be written the same way (e.g. 1 and "1")
+        if (HaveScalarKeysOfSameType(entryArray))
+        {
+            var keys = DictionaryKeyFormatter.FormatKeys(Array.ConvertAll(entryArray, entry => entry.Key), typeof(object), options);
+            if (keys is not null)
+            {
+                DictionaryKeyFormatter.WriteMap(writer, keys, Array.ConvertAll(entryArray, entry => entry.Value), options);
+                return;
+            }
+        }
+
         var hasItem = false;
-        foreach (var entry in entries)
+        foreach (var entry in entryArray)
         {
             if (!hasItem)
             {
@@ -42,6 +55,24 @@ internal sealed class DictionaryConverter : HumanReadableConverter<IDictionary>
         {
             writer.WriteEmptyArray();
         }
+    }
+
+    private static bool HaveScalarKeysOfSameType(DictionaryEntry[] entries)
+    {
+        if (entries.Length is 0)
+            return true;
+
+        var keyType = entries[0].Key.GetType();
+        if (!DictionaryKeyFormatter.IsScalarKeyType(keyType))
+            return false;
+
+        foreach (var entry in entries)
+        {
+            if (entry.Key.GetType() != keyType)
+                return false;
+        }
+
+        return true;
     }
 
     private static string GetKeyText(object key)

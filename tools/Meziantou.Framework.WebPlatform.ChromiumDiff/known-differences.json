@@ -309,7 +309,7 @@
     ]
   },
   {
-    "reason": "Library deviation: an option element in a selectedcontent element is not an option of the select element (see whatwg/html#13038), so it is not replaced by the clone of the selected option; Chromium replaces the contents of the selectedcontent element",
+    "reason": "Chromium deviation: an option element in a selectedcontent element is not an option of the select element (whatwg/html#12430, which fixed whatwg/html#13038), so it is not replaced by the clone of the selected option; Chromium replaces the contents of the selectedcontent element",
     "reproductions": [
       {
         "mode": "",
@@ -320,6 +320,24 @@
       {
         "mode": "",
         "pattern": "(?i).*<selectedcontent\\b.*<option\\b.*"
+      }
+    ]
+  },
+  {
+    "reason": "Chromium deviation: Chromium does not clone the options of a select element that has the multiple attribute into its selectedcontent elements (whatwg/html#12430, https://issues.chromium.org/issues/483769482): they stay empty",
+    "differences": [
+      "seeds/5.html"
+    ],
+    "reproductions": [
+      {
+        "mode": "",
+        "input": "<select multiple><button><selectedcontent></selectedcontent></button><option>a"
+      }
+    ],
+    "patterns": [
+      {
+        "mode": "",
+        "pattern": "(?i).*<select\\b[^>]*\\bmultiple\\b.*<selectedcontent\\b.*<option\\b.*"
       }
     ]
   }

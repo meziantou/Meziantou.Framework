@@ -8,17 +8,19 @@ internal static partial class LayeredLayout
     /// </summary>
     private static void Order(LayoutGraph graph)
     {
-        var maxRank = graph.MaxRank;
+        var maxRank = Math.Max(0, graph.MaxRank);
+        var inLayers = BuildLayerGraphs(graph, maxRank, useInEdges: true);
         var downLayers = new List<LayerGraph>();
         for (var rank = 1; rank <= maxRank; rank++)
         {
-            downLayers.Add(BuildLayerGraph(graph, rank, useInEdges: true));
+            downLayers.Add(inLayers[rank]);
         }
 
+        var outLayers = BuildLayerGraphs(graph, maxRank, useInEdges: false);
         var upLayers = new List<LayerGraph>();
         for (var rank = maxRank - 1; rank >= 0; rank--)
         {
-            upLayers.Add(BuildLayerGraph(graph, rank, useInEdges: false));
+            upLayers.Add(outLayers[rank]);
         }
 
         var layering = InitOrder(graph);
@@ -113,57 +115,77 @@ internal static partial class LayeredLayout
         public List<LayoutNode> GetChildren(LayoutNode? node) => node is null ? RootChildren : Children.TryGetValue(node, out var children) ? children : [];
     }
 
-    private static LayerGraph BuildLayerGraph(LayoutGraph graph, int rank, bool useInEdges)
+    /// <summary>Builds the layer graph of each rank, from 0 to <paramref name="maxRank"/>, in a single pass over the nodes.</summary>
+    private static LayerGraph[] BuildLayerGraphs(LayoutGraph graph, int maxRank, bool useInEdges)
     {
-        var result = new LayerGraph();
+        var result = new LayerGraph[maxRank + 1];
+        for (var rank = 0; rank <= maxRank; rank++)
+        {
+            result[rank] = new LayerGraph();
+        }
+
         foreach (var node in graph.Nodes)
         {
-            var inRank = node.IsCluster ? node.HasRankRange && node.MinRank <= rank && rank <= node.MaxRank : node.Rank == rank;
-            if (!inRank)
-                continue;
+            if (node.IsCluster)
+            {
+                if (!node.HasRankRange)
+                    continue;
 
-            result.Parents[node] = node.Parent;
-            if (node.Parent is null)
-            {
-                result.RootChildren.Add(node);
-            }
-            else
-            {
-                if (!result.Children.TryGetValue(node.Parent, out var siblings))
+                for (var rank = Math.Max(0, node.MinRank); rank <= Math.Min(maxRank, node.MaxRank); rank++)
                 {
-                    result.Children[node.Parent] = siblings = [];
+                    AddToLayerGraph(result[rank], node, rank, useInEdges);
                 }
-
-                siblings.Add(node);
             }
-
-            if (!node.IsCluster)
+            else if (node.Rank >= 0 && node.Rank <= maxRank)
             {
-                var weights = new List<(LayoutNode Node, double Weight)>();
-                foreach (var edge in useInEdges ? node.InEdges : node.OutEdges)
-                {
-                    var other = useInEdges ? edge.V : edge.W;
-                    var index = weights.FindIndex(item => item.Node == other);
-                    if (index >= 0)
-                    {
-                        weights[index] = (other, weights[index].Weight + edge.Weight);
-                    }
-                    else
-                    {
-                        weights.Add((other, edge.Weight));
-                    }
-                }
-
-                result.InEdges[node] = weights;
-            }
-
-            if (node.HasRankRange && node.BorderLeft!.TryGetValue(rank, out var left) && node.BorderRight!.TryGetValue(rank, out var right))
-            {
-                result.Borders[node] = (left, right);
+                AddToLayerGraph(result[node.Rank], node, node.Rank, useInEdges);
             }
         }
 
         return result;
+    }
+
+    private static void AddToLayerGraph(LayerGraph result, LayoutNode node, int rank, bool useInEdges)
+    {
+        result.Parents[node] = node.Parent;
+        if (node.Parent is null)
+        {
+            result.RootChildren.Add(node);
+        }
+        else
+        {
+            if (!result.Children.TryGetValue(node.Parent, out var siblings))
+            {
+                result.Children[node.Parent] = siblings = [];
+            }
+
+            siblings.Add(node);
+        }
+
+        if (!node.IsCluster)
+        {
+            var weights = new List<(LayoutNode Node, double Weight)>();
+            foreach (var edge in useInEdges ? node.InEdges : node.OutEdges)
+            {
+                var other = useInEdges ? edge.V : edge.W;
+                var index = weights.FindIndex(item => item.Node == other);
+                if (index >= 0)
+                {
+                    weights[index] = (other, weights[index].Weight + edge.Weight);
+                }
+                else
+                {
+                    weights.Add((other, edge.Weight));
+                }
+            }
+
+            result.InEdges[node] = weights;
+        }
+
+        if (node.HasRankRange && node.BorderLeft!.TryGetValue(rank, out var left) && node.BorderRight!.TryGetValue(rank, out var right))
+        {
+            result.Borders[node] = (left, right);
+        }
     }
 
     private static void SweepLayerGraphs(List<LayerGraph> layerGraphs, bool biasRight)
@@ -181,18 +203,57 @@ internal static partial class LayeredLayout
         }
     }
 
+    /// <summary>The constraints between the nodes of a rank, in the order they were added, indexed by their first node.</summary>
     private sealed class ConstraintGraph
     {
-        public List<(LayoutNode V, LayoutNode W)> Edges { get; } = [];
-
+        private readonly List<(LayoutNode V, LayoutNode W)> _edges = [];
         private readonly HashSet<(LayoutNode, LayoutNode)> _set = [];
+        private readonly Dictionary<LayoutNode, List<int>> _edgesFrom = [];
 
         public void Add(LayoutNode v, LayoutNode w)
         {
             if (_set.Add((v, w)))
             {
-                Edges.Add((v, w));
+                if (!_edgesFrom.TryGetValue(v, out var indices))
+                {
+                    _edgesFrom[v] = indices = [];
+                }
+
+                indices.Add(_edges.Count);
+                _edges.Add((v, w));
             }
+        }
+
+        /// <summary>Gets the constraints between the given nodes, in the order they were added.</summary>
+        /// <remarks>The time depends on the number of constraints from these nodes, not on the size of the constraint graph, which grows with each rank of a sweep.</remarks>
+        public List<(LayoutNode V, LayoutNode W)> GetEdgesBetween(Dictionary<LayoutNode, Entry> nodes)
+        {
+            List<int>? indices = null;
+            foreach (var node in nodes.Keys)
+            {
+                if (!_edgesFrom.TryGetValue(node, out var from))
+                    continue;
+
+                foreach (var index in from)
+                {
+                    if (nodes.ContainsKey(_edges[index].W))
+                    {
+                        (indices ??= []).Add(index);
+                    }
+                }
+            }
+
+            if (indices is null)
+                return [];
+
+            indices.Sort();
+            var result = new List<(LayoutNode V, LayoutNode W)>(indices.Count);
+            foreach (var index in indices)
+            {
+                result.Add(_edges[index]);
+            }
+
+            return result;
         }
     }
 
@@ -310,9 +371,12 @@ internal static partial class LayeredLayout
         }
 
         var resolved = ResolveConflicts(entries, constraints);
-        foreach (var entry in resolved)
+        if (subgraphs.Count > 0)
         {
-            entry.Nodes = [.. entry.Nodes.SelectMany(node => subgraphs.TryGetValue(node, out var sub) ? sub.Nodes : [node])];
+            foreach (var entry in resolved)
+            {
+                entry.Nodes = [.. entry.Nodes.SelectMany(node => subgraphs.TryGetValue(node, out var sub) ? sub.Nodes : [node])];
+            }
         }
 
         var result = Sort(resolved, biasRight);
@@ -341,7 +405,7 @@ internal static partial class LayeredLayout
             mapped[entry.Node] = entry;
         }
 
-        foreach (var (v, w) in constraints.Edges)
+        foreach (var (v, w) in constraints.GetEdgesBetween(mapped))
         {
             if (mapped.TryGetValue(v, out var entryV) && mapped.TryGetValue(w, out var entryW))
             {
@@ -469,6 +533,8 @@ internal static partial class LayeredLayout
         return index;
     }
 
+    private static readonly Comparer<(int Position, double Weight)> CrossingEntryComparer = Comparer<(int Position, double Weight)>.Create((a, b) => a.Position.CompareTo(b.Position));
+
     /// <summary>Counts the weighted crossings between each pair of adjacent ranks, with the accumulator tree of Barth et al.</summary>
     private static long CrossCount(List<List<LayoutNode>> layering)
     {
@@ -501,7 +567,7 @@ internal static partial class LayeredLayout
                 }
             }
 
-            entries.Sort(start, entries.Count - start, Comparer<(int Position, double Weight)>.Create((a, b) => a.Position.CompareTo(b.Position)));
+            entries.Sort(start, entries.Count - start, CrossingEntryComparer);
         }
 
         var firstIndex = 1;

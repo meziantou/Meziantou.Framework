@@ -864,6 +864,16 @@ public sealed class InlineFormattingContextTests : IDisposable
     }
 
     [Fact]
+    public void Bidi_OneLevelInEveryItem()
+    {
+        // The override gives the level 1 to all the characters: no item is split, the items of the line are reversed
+        var document = Parse("<div id=d dir=rtl style='width: 300px; unicode-bidi: bidi-override'>XX<span id=s>XX</span>XX</div>");
+        Assert.Equal(new PhysicalRect(260, 0, 20, 10), GetRect(document, "s"));
+        var fragments = GetTextFragments(document, "d");
+        Assert.Equal([280, 260, 240], fragments.Select(fragment => fragment.GetRectInRoot().X));
+    }
+
+    [Fact]
     public void InlineBox_LargerFont()
     {
         var document = Parse("<div id=d>X<span id=s style='font-size: 20px'>Y</span></div>");

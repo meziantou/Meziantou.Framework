@@ -57,9 +57,12 @@ internal static class CssSubstitution
     public static string? Substitute(string text, SubstitutionContext context, out List<(int Start, int End)>? taintedRanges)
     {
         taintedRanges = null;
-        var values = CssParser.ParseListOfComponentValues(text, out var source);
-        if (!ValueMatcher.ContainsSubstitutionFunction(values))
+        var parsed = ParseText(text);
+        if (!parsed.ContainsSubstitutionFunction)
             return text;
+
+        var values = parsed.Values;
+        var source = parsed.Source;
 
         var builder = new SubstitutionBuilder();
         if (!Append(builder, values, source, context))
@@ -81,6 +84,49 @@ internal static class CssSubstitution
 
         return trimmed;
     }
+
+    /// <summary>The maximum length of the texts whose parsed values are cached (see <see cref="ParseText"/>).</summary>
+    private const int MaxParsedTextLength = 256;
+
+    /// <summary>The maximum number of parsed texts (see <see cref="ParseText"/>): the cache is cleared when it is full.</summary>
+    private const int MaxParsedTextCount = 1024;
+
+    /// <summary>The parsed texts substituted on this thread, by text (see <see cref="ParseText"/>).</summary>
+    [ThreadStatic]
+    private static Dictionary<string, ParsedText>? s_parsedTexts;
+
+    /// <summary>
+    /// Returns the parsed component values of a text to substitute. The elements that use the same declaration substitute the
+    /// same text (e.g. color: var(--color-base) for every element): it is parsed once. The parsed values only depend on the
+    /// text, and the substitution never modifies them, so they are shared.
+    /// </summary>
+    private static ParsedText ParseText(string text)
+    {
+        if (text.Length > MaxParsedTextLength)
+            return Parse(text);
+
+        var cache = s_parsedTexts ??= new(StringComparer.Ordinal);
+        if (cache.TryGetValue(text, out var parsed))
+            return parsed;
+
+        if (cache.Count >= MaxParsedTextCount)
+        {
+            cache.Clear();
+        }
+
+        parsed = Parse(text);
+        cache.Add(text, parsed);
+        return parsed;
+
+        static ParsedText Parse(string text)
+        {
+            var values = CssParser.ParseListOfComponentValues(text, out var source);
+            return new ParsedText(values, source, ValueMatcher.ContainsSubstitutionFunction(values));
+        }
+    }
+
+    /// <summary>The component values of a text to substitute, the preprocessed text their positions are relative to, and whether they contain a substitution function.</summary>
+    private sealed record ParsedText(List<CssComponentValue> Values, string Source, bool ContainsSubstitutionFunction);
 
     /// <summary>
     /// Returns whether an attr()-tainted range of the value is used as or in a &lt;url&gt;: a url(), a src(), or a string

@@ -252,12 +252,15 @@ public sealed class ConvolverNode : AudioNode
         private readonly double[]? _history;
         private int _historyPosition;
 
-        // Partitioned convolution: the spectra of the partitions of the response, and the spectra of the last input windows
+        // Partitioned convolution: the spectra of the partitions of the response (shared by the clones), and the spectra of
+        // the last input windows. The bins are stored by chunks of _chunkSize bins: for each chunk, the real parts then the
+        // imaginary parts of the bins of the chunk, for each partition (or input window) in turn. So, the multiply-accumulate
+        // of a chunk reads contiguous memory, and keeps its sums in registers.
         private readonly int _fftSize;
-        private readonly double[][]? _partitionReal;
-        private readonly double[][]? _partitionImaginary;
-        private readonly double[][]? _inputReal;
-        private readonly double[][]? _inputImaginary;
+        private readonly int _partitions;
+        private readonly int _chunkSize;
+        private readonly double[]? _responseSpectra;
+        private readonly double[]? _inputSpectra;
         private readonly double[]? _window;
         private readonly double[]? _real;
         private readonly double[]? _imaginary;
@@ -284,40 +287,62 @@ public sealed class ConvolverNode : AudioNode
             }
 
             _fftSize = (int)BitOperations.RoundUpToPowerOf2((uint)(2 * blockSize));
-            var partitions = (response.Length + blockSize - 1) / blockSize;
-            var fft = Fft.Get(_fftSize);
-            _partitionReal = new double[partitions][];
-            _partitionImaginary = new double[partitions][];
-            _inputReal = new double[partitions][];
-            _inputImaginary = new double[partitions][];
-            for (var p = 0; p < partitions; p++)
-            {
-                var real = new double[_fftSize];
-                var imaginary = new double[_fftSize];
-                var count = Math.Min(blockSize, response.Length - (p * blockSize));
-                for (var i = 0; i < count; i++)
-                {
-                    real[i] = response[(p * blockSize) + i] * scale;
-                }
-
-                fft.Transform(real, imaginary, inverse: false);
-                _partitionReal[p] = real;
-                _partitionImaginary[p] = imaginary;
-                _inputReal[p] = new double[_fftSize];
-                _inputImaginary[p] = new double[_fftSize];
-            }
-
+            _partitions = (response.Length + blockSize - 1) / blockSize;
+            _chunkSize = Math.Min(2 * Vector<double>.Count, _fftSize);
             _window = new double[_fftSize];
             _real = new double[_fftSize];
             _imaginary = new double[_fftSize];
-            _blockMaxima = new double[partitions + 1];
+            _blockMaxima = new double[_partitions + 1];
+            _inputSpectra = new double[2 * _partitions * _fftSize];
+
+            _responseSpectra = new double[2 * _partitions * _fftSize];
+            var fft = Fft.Get(_fftSize);
+            for (var p = 0; p < _partitions; p++)
+            {
+                Array.Clear(_real);
+                Array.Clear(_imaginary);
+                var count = Math.Min(blockSize, response.Length - (p * blockSize));
+                for (var i = 0; i < count; i++)
+                {
+                    _real[i] = response[(p * blockSize) + i] * scale;
+                }
+
+                fft.Transform(_real, _imaginary, inverse: false);
+                StoreSpectrum(_responseSpectra, p);
+            }
+
             foreach (var sample in response)
             {
                 _responseSum += Math.Abs(sample * scale);
             }
         }
 
-        public Convolver CloneResponse() => new(_response, _scale, _blockSize);
+        /// <summary>Creates a convolver with the response of another one (shared), and its own input history.</summary>
+        private Convolver(Convolver source)
+        {
+            _response = source._response;
+            _scale = source._scale;
+            _blockSize = source._blockSize;
+            if (source._history is not null)
+            {
+                _reversedResponse = source._reversedResponse;
+                _history = new double[source._history.Length];
+                return;
+            }
+
+            _fftSize = source._fftSize;
+            _partitions = source._partitions;
+            _chunkSize = source._chunkSize;
+            _responseSpectra = source._responseSpectra;
+            _responseSum = source._responseSum;
+            _window = new double[_fftSize];
+            _real = new double[_fftSize];
+            _imaginary = new double[_fftSize];
+            _blockMaxima = new double[_partitions + 1];
+            _inputSpectra = new double[2 * _partitions * _fftSize];
+        }
+
+        public Convolver CloneResponse() => new(this);
 
         public void Reset()
         {
@@ -329,15 +354,7 @@ public sealed class ConvolverNode : AudioNode
 
             Array.Clear(_window!);
             Array.Clear(_blockMaxima!);
-            foreach (var spectrum in _inputReal!)
-            {
-                Array.Clear(spectrum);
-            }
-
-            foreach (var spectrum in _inputImaginary!)
-            {
-                Array.Clear(spectrum);
-            }
+            Array.Clear(_inputSpectra!);
         }
 
         public void Process(ReadOnlySpan<float> input, Span<float> output, bool accumulate)
@@ -387,52 +404,34 @@ public sealed class ConvolverNode : AudioNode
                 blockMaximum = Math.Max(blockMaximum, Math.Abs(sample));
             }
 
-            var partitions = _partitionReal!.Length;
+            var partitions = _partitions;
             _inputPosition = (_inputPosition + 1) % partitions;
             // The maxima of the input blocks that contribute to the output (the partitions and the block before them)
             var maxima = _blockMaxima!;
             maxima[_blockCount % maxima.Length] = blockMaximum;
             _blockCount++;
-            var inputReal = _inputReal![_inputPosition];
-            var inputImaginary = _inputImaginary![_inputPosition];
-            window.CopyTo(inputReal, 0);
-            Array.Clear(inputImaginary);
-            var fft = Fft.Get(fftSize);
-            fft.Transform(inputReal, inputImaginary, inverse: false);
-
-            // Y = sum X[n - p] H[p], vectorized (the operations are not fused, so the result is the same as the scalar loop)
             var real = _real!;
             var imaginary = _imaginary!;
-            Array.Clear(real);
+            window.CopyTo(real, 0);
             Array.Clear(imaginary);
-            for (var p = 0; p < partitions; p++)
-            {
-                var index = (_inputPosition - p + partitions) % partitions;
-                var xr = _inputReal[index];
-                var xi = _inputImaginary[index];
-                var hr = _partitionReal[p];
-                var hi = _partitionImaginary![p];
-                var k = 0;
-                for (; k <= fftSize - Vector<double>.Count; k += Vector<double>.Count)
-                {
-                    // Every array has fftSize elements: the loads and stores stay within the arrays
-                    var vxr = unsafe(Vector.LoadUnsafe(ref xr[0], (nuint)k));
-                    var vxi = unsafe(Vector.LoadUnsafe(ref xi[0], (nuint)k));
-                    var vhr = unsafe(Vector.LoadUnsafe(ref hr[0], (nuint)k));
-                    var vhi = unsafe(Vector.LoadUnsafe(ref hi[0], (nuint)k));
-                    var vreal = unsafe(Vector.LoadUnsafe(ref real[0], (nuint)k)) + ((vxr * vhr) - (vxi * vhi));
-                    var vimaginary = unsafe(Vector.LoadUnsafe(ref imaginary[0], (nuint)k)) + ((vxr * vhi) + (vxi * vhr));
-                    unsafe
-                    {
-                        vreal.StoreUnsafe(ref real[0], (nuint)k);
-                        vimaginary.StoreUnsafe(ref imaginary[0], (nuint)k);
-                    }
-                }
+            var fft = Fft.Get(fftSize);
+            fft.Transform(real, imaginary, inverse: false);
+            StoreSpectrum(_inputSpectra!, _inputPosition);
 
-                for (; k < fftSize; k++)
+            // Y = sum X[n - p] H[p], chunk by chunk
+            var chunkSize = _chunkSize;
+            var chunkLength = 2 * chunkSize * partitions;
+            for (var chunk = 0; chunk < fftSize / chunkSize; chunk++)
+            {
+                var chunkReal = real.AsSpan(chunk * chunkSize, chunkSize);
+                var chunkImaginary = imaginary.AsSpan(chunk * chunkSize, chunkSize);
+                if (chunkSize == 2 * Vector<double>.Count)
                 {
-                    real[k] += (xr[k] * hr[k]) - (xi[k] * hi[k]);
-                    imaginary[k] += (xr[k] * hi[k]) + (xi[k] * hr[k]);
+                    MultiplyAccumulate(_inputSpectra!, _responseSpectra!, chunk * chunkLength, partitions, _inputPosition, chunkReal, chunkImaginary);
+                }
+                else
+                {
+                    MultiplyAccumulateScalar(_inputSpectra.AsSpan(chunk * chunkLength, chunkLength), _responseSpectra.AsSpan(chunk * chunkLength, chunkLength), _inputPosition, chunkReal, chunkImaginary);
                 }
             }
 
@@ -454,6 +453,80 @@ public sealed class ConvolverNode : AudioNode
                 var sum = real[fftSize - blockSize + i] / fftSize;
                 var value = Math.Abs(sum) <= threshold ? 0f : (float)sum;
                 output[i] = accumulate ? output[i] + value : value;
+            }
+        }
+
+        /// <summary>Copies the spectrum in <see cref="_real"/> and <see cref="_imaginary"/> to a slot of the chunked spectra.</summary>
+        private void StoreSpectrum(double[] spectra, int slot)
+        {
+            var chunkSize = _chunkSize;
+            for (var chunk = 0; chunk < _fftSize / chunkSize; chunk++)
+            {
+                var offset = 2 * chunkSize * ((chunk * _partitions) + slot);
+                _real.AsSpan(chunk * chunkSize, chunkSize).CopyTo(spectra.AsSpan(offset));
+                _imaginary.AsSpan(chunk * chunkSize, chunkSize).CopyTo(spectra.AsSpan(offset + chunkSize));
+            }
+        }
+
+        /// <summary>
+        /// Computes the bins of a chunk (two vectors) of <c>sum X[position - p] H[p]</c>, adding the partitions in ascending
+        /// order to 0. The operations are not fused: the result is the one of <see cref="MultiplyAccumulateScalar"/>.
+        /// </summary>
+        private static void MultiplyAccumulate(double[] inputSpectra, double[] responseSpectra, int offset, int partitions, int position, Span<double> real, Span<double> imaginary)
+        {
+            var count = Vector<double>.Count;
+            var chunkSize = 2 * count;
+            ref var x = ref inputSpectra[offset];
+            ref var h = ref responseSpectra[offset];
+            var real0 = Vector<double>.Zero;
+            var real1 = Vector<double>.Zero;
+            var imaginary0 = Vector<double>.Zero;
+            var imaginary1 = Vector<double>.Zero;
+            var slot = position;
+            for (var p = 0; p < partitions; p++)
+            {
+                // The arrays hold the 2 * chunkSize values of the chunk of each partition from offset: the loads stay within the arrays
+                var hOffset = (nuint)(p * 2 * chunkSize);
+                var xOffset = (nuint)(slot * 2 * chunkSize);
+                var hr0 = unsafe(Vector.LoadUnsafe(ref h, hOffset));
+                var hr1 = unsafe(Vector.LoadUnsafe(ref h, hOffset + (nuint)count));
+                var hi0 = unsafe(Vector.LoadUnsafe(ref h, hOffset + (nuint)chunkSize));
+                var hi1 = unsafe(Vector.LoadUnsafe(ref h, hOffset + (nuint)(chunkSize + count)));
+                var xr0 = unsafe(Vector.LoadUnsafe(ref x, xOffset));
+                var xr1 = unsafe(Vector.LoadUnsafe(ref x, xOffset + (nuint)count));
+                var xi0 = unsafe(Vector.LoadUnsafe(ref x, xOffset + (nuint)chunkSize));
+                var xi1 = unsafe(Vector.LoadUnsafe(ref x, xOffset + (nuint)(chunkSize + count)));
+                real0 += (xr0 * hr0) - (xi0 * hi0);
+                real1 += (xr1 * hr1) - (xi1 * hi1);
+                imaginary0 += (xr0 * hi0) + (xi0 * hr0);
+                imaginary1 += (xr1 * hi1) + (xi1 * hr1);
+                slot = slot == 0 ? partitions - 1 : slot - 1;
+            }
+
+            real0.CopyTo(real);
+            real1.CopyTo(real[count..]);
+            imaginary0.CopyTo(imaginary);
+            imaginary1.CopyTo(imaginary[count..]);
+        }
+
+        private static void MultiplyAccumulateScalar(ReadOnlySpan<double> inputSpectra, ReadOnlySpan<double> responseSpectra, int position, Span<double> real, Span<double> imaginary)
+        {
+            var chunkSize = real.Length;
+            var partitions = responseSpectra.Length / (2 * chunkSize);
+            real.Clear();
+            imaginary.Clear();
+            var slot = position;
+            for (var p = 0; p < partitions; p++)
+            {
+                var h = responseSpectra.Slice(p * 2 * chunkSize, 2 * chunkSize);
+                var x = inputSpectra.Slice(slot * 2 * chunkSize, 2 * chunkSize);
+                for (var k = 0; k < chunkSize; k++)
+                {
+                    real[k] += (x[k] * h[k]) - (x[chunkSize + k] * h[chunkSize + k]);
+                    imaginary[k] += (x[k] * h[chunkSize + k]) + (x[chunkSize + k] * h[k]);
+                }
+
+                slot = slot == 0 ? partitions - 1 : slot - 1;
             }
         }
     }

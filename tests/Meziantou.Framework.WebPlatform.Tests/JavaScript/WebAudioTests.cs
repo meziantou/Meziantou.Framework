@@ -1037,6 +1037,25 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void AudioVectors_ClampMatchesTheScalarComparisons()
+    {
+        float[] samples = [float.NaN, -0f, 0f, -1f, 1f, 0.5f, -0.5f, 2f, -2f, float.PositiveInfinity, float.NegativeInfinity, float.Epsilon, -float.Epsilon, 1.0000001f, -1.0000001f, 0.25f, float.MaxValue, float.MinValue];
+        foreach (var (min, max) in new[] { (-1f, 1f), (0f, 1f), (float.MinValue, float.MaxValue), (0f, 0f) })
+        {
+            for (var length = 0; length <= 40; length++)
+            {
+                for (var offset = 0; offset < 3; offset++)
+                {
+                    var values = Enumerable.Range(0, length).Select(i => samples[(i * 7 + offset) % samples.Length]).ToArray();
+                    var expected = values.Select(value => float.IsNaN(value) ? 0.75f : value < min ? min : value > max ? max : value).ToArray();
+                    AudioVectors.Clamp(values, min, max, 0.75f);
+                    Assert.Equal(expected.Select(BitConverter.SingleToInt32Bits), values.Select(BitConverter.SingleToInt32Bits));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task AudioParam_LinearRampValues()
     {
         // The value of a ramp is computed in single precision, from the value of the previous event

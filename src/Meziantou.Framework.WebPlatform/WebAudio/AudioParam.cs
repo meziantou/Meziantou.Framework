@@ -307,15 +307,7 @@ public sealed class AudioParam
             return;
         }
 
-        var min = MinValue;
-        var max = MaxValue;
-        var defaultValue = DefaultValue;
-        for (var i = 0; i < values.Length; i++)
-        {
-            var value = values[i];
-            values[i] = float.IsNaN(value) ? defaultValue : value < min ? min : value > max ? max : value;
-        }
-
+        AudioVectors.Clamp(values, MinValue, MaxValue, DefaultValue);
         FinalValue = values[0];
         IsConstant = false;
     }

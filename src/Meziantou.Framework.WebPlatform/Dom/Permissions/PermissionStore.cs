@@ -16,6 +16,14 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </remarks>
 public sealed class PermissionStore
 {
+    /// <summary>
+    /// The name, in the store, of the permission to control the pan, the tilt and the zoom of a camera: the descriptor
+    /// <c>{ name: "camera", panTiltZoom: true }</c> (https://w3c.github.io/mediacapture-image/#permission-integration). The
+    /// <c>pan</c>, <c>tilt</c> and <c>zoom</c> of a camera are exposed to the tracks created while it is
+    /// <see cref="PermissionState.Granted"/> (and the <c>camera</c> permission is not denied).
+    /// </summary>
+    public const string CameraPanTiltZoom = "camera-pan-tilt-zoom";
+
     private readonly Lock _lock = new();
     private readonly Dictionary<(string Name, string? Origin), PermissionState> _states = [];
     private readonly List<WeakReference<PermissionStatus>> _statuses = [];

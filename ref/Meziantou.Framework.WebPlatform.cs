@@ -3971,6 +3971,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.HstsOptions? Hsts { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.HttpsUpgradeOptions? HttpsUpgrades { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.IdleDetectionOptions? IdleDetection { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.ImageCaptureOptions? ImageCapture { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.IndexedDBBackend? IndexedDB { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardLockOptions? KeyboardLock { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardMapOptions? KeyboardMap { get => throw null; init { } }
@@ -9597,6 +9598,32 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.FileApi.Blob> TakePhoto(Meziantou.Framework.WebPlatform.Dom.PhotoSettings? photoSettings = null) => throw null;
     }
 
+    public sealed class ImageCaptureOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.ImageCaptureProvider? Provider { get => throw null; init { } }
+    }
+
+    public sealed class ImageCapturePhoto : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto>
+    {
+        public System.ReadOnlyMemory<byte> Data { get => throw null; init { } }
+        public string MimeType { get => throw null; init { } }
+        public ImageCapturePhoto(System.ReadOnlyMemory<byte> Data, string MimeType) { }
+        public void Deconstruct(out System.ReadOnlyMemory<byte> Data, out string MimeType) => throw null;
+        public bool Equals(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? other) => throw null;
+        public override bool Equals(object? obj) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? left, Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? left, Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? right) => throw null;
+    }
+
+    public abstract class ImageCaptureProvider
+    {
+        public abstract Meziantou.Framework.WebPlatform.Dom.PhotoCapabilities? GetPhotoCapabilities(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track);
+        public abstract Meziantou.Framework.WebPlatform.Dom.PhotoSettings GetPhotoSettings(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track);
+        public abstract System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto> TakePhotoAsync(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track, Meziantou.Framework.WebPlatform.Dom.PhotoSettings photoSettings);
+    }
+
     public sealed class ImageData
     {
         public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; }
@@ -13073,6 +13100,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class PermissionStore
     {
+        public const string CameraPanTiltZoom = "camera-pan-tilt-zoom";
         public Meziantou.Framework.WebPlatform.Dom.PermissionState GetState(string name, string origin) => throw null;
         public void SetState(string name, Meziantou.Framework.WebPlatform.Dom.PermissionState state) { }
         public void SetState(string name, string origin, Meziantou.Framework.WebPlatform.Dom.PermissionState state) { }

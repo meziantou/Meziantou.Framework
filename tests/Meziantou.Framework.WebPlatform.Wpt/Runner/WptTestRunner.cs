@@ -87,6 +87,7 @@ internal sealed partial class WptTestRunner
     [
         ("battery-status/", "mock-battery-monitor.js"),
         ("idle-detection/", "mock-idle-detection.js"),
+        ("mediacapture-image/", "mock-imagecapture.js"),
     ];
 
     /// <summary>The testdriver vendor implementation of the runner (Runner/testdriver-vendor.js).</summary>
@@ -167,6 +168,9 @@ internal sealed partial class WptTestRunner
 
     /// <summary>The idle state of the Idle Detection tests, set by the handlers of expect(addMonitor) (Runner/mock-idle-detection.js).</summary>
     private readonly IdleStateProvider _idle = new();
+
+    /// <summary>The platform image capture of the Image Capture tests, driven by ImageCaptureTest (Runner/mock-imagecapture.js).</summary>
+    private readonly WptImageCapture _imageCapture = new();
 
     /// <summary>The overrides of the viewport set by the WebDriver BiDi commands of the test driver.</summary>
     private readonly WptViewportOverrides _viewportOverrides = new();
@@ -393,7 +397,10 @@ internal sealed partial class WptTestRunner
                 MediaBackend = WptMediaBackend.Instance,
 
                 // The fake capture devices: a camera, a microphone and the display surfaces of getDisplayMedia()
-                MediaCapture = new WptMediaCaptureBackend(),
+                MediaCapture = new WptMediaCaptureBackend(_test.RelativePath.StartsWith("mediacapture-image/", StringComparison.Ordinal) ? _imageCapture : null),
+
+                // The platform image capture of the Image Capture tests (Runner/mock-imagecapture.js)
+                ImageCapture = _test.RelativePath.StartsWith("mediacapture-image/", StringComparison.Ordinal) ? new ImageCaptureOptions { Provider = _imageCapture } : null,
                 MediaCodecs = new WptMediaCodecBackend(),
 
                 // The values of the client hints: a desktop user agent on Linux, with the memory and the network of a
@@ -1965,6 +1972,20 @@ internal sealed partial class WptTestRunner
             };
             return adapter.Undefined;
         });
+
+        // Runner/mock-imagecapture.js: the state of the mock and the options of setPhotoOptions(), as JSON
+        Define("__wpt_imagecapture_reset", 1, (_, args) =>
+        {
+            _imageCapture.Reset(realm.IsNullOrUndefined(args[0]) ? null : adapter.ToString(args[0]));
+            return adapter.Undefined;
+        });
+        Define("__wpt_imagecapture_state", 0, (_, _) => adapter.FromString(_imageCapture.GetState()));
+        Define("__wpt_imagecapture_set", 2, (_, args) =>
+        {
+            _imageCapture.SetStateMember(adapter.ToString(args[0]), realm.IsNullOrUndefined(args[1]) ? null : adapter.ToString(args[1]));
+            return adapter.Undefined;
+        });
+        Define("__wpt_imagecapture_options", 0, (_, _) => _imageCapture.GetOptions() is { } options ? adapter.FromString(options) : adapter.Null);
     }
 
     /// <summary>Initializes the global object of a realm with the functions the test runner provides (it runs in the realm).</summary>

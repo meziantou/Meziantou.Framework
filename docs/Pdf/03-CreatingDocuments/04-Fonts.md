@@ -94,3 +94,6 @@ page.CreateContentBuilder()
     .DrawInvisibleText([new PdfTextCluster(Family, X: 0, Y: 0, Width: 20), new PdfTextCluster("ok", X: 20, Y: 0, Width: 15)], fontSize: 16, PdfMatrix.CreateTranslation(50, 700));
 ```
 <!-- endref -->
+
+The texts of the clusters are in logical order, at their place on the page. A cluster of a single mirrored character,
+such as a bracket, gets a replacement text (`/ActualText`), so that it is not read as its mirror in a right-to-left line.

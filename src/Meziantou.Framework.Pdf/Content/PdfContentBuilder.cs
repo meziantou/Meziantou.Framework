@@ -660,6 +660,8 @@ public sealed class PdfContentBuilder
     /// <remarks>
     /// The text is shown in the invisible text rendering mode, with a font of blank glyphs. The control characters and
     /// the characters a <c>ToUnicode</c> CMap cannot have (U+FEFF, U+FFFE, U+FFFF, the unpaired surrogates) are left out.
+    /// A cluster of a single mirrored character, such as a bracket, has a replacement text (<c>ActualText</c>), so that it
+    /// is not read as its mirror in a right-to-left text.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not a positive number.</exception>
     /// <exception cref="ArgumentException">A position or a width is not a finite number, or a width is negative.</exception>
@@ -703,8 +705,10 @@ public sealed class PdfContentBuilder
             SetTextMatrix(new PdfMatrix(Math.Max(part.Width / fontSize, 0.001), 0, 0, 1, part.X, part.Y) * textMatrix);
 
             // The characters of the private use areas have no meaning outside their font: PDF/A needs a replacement
-            // text for them (ISO 19005-2, 6.2.11.7.3)
-            var needsActualText = part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
+            // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
+            // its mirror in a right-to-left text (UAX #9, rule L4), but the text of a cluster is in logical order: the
+            // replacement text keeps it.
+            var needsActualText = (part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
             if (needsActualText)
             {
                 WriteName("Span");

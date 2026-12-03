@@ -28,6 +28,9 @@ there is no TURN server:
 The connections can be in different pages or browsing contexts of the process. A connection of a page cannot connect to
 a peer outside of the process.
 
+As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by
+`notRestoredReasons` is `rtc`.
+
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcDataChannel;format=md-fenced-code-block;dedent=true -->
 ```csharp
 using var engine = new JavaScriptScriptEngine();

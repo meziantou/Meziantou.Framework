@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -17,6 +18,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 public sealed partial class RtcPeerConnection : EventTarget
 {
     private const int MaxUsernameLength = 509;
+
+    /// <summary>The connections of each global object that are not closed, for the back/forward cache.</summary>
+    private static readonly ConditionalWeakTable<GlobalScope, List<RtcPeerConnection>> OpenConnections = [];
 
     private readonly GlobalScope _global;
     private readonly Queue<Action> _operations = new();
@@ -52,6 +56,19 @@ public sealed partial class RtcPeerConnection : EventTarget
         SessionId = (ulong)RandomNumberGenerator.GetInt32(1, int.MaxValue) << 31 | (uint)RandomNumberGenerator.GetInt32(int.MaxValue);
         Cname = CreateRandomString(16);
         (LocalUsernameFragment, LocalPassword) = CreateIceCredentials();
+        lock (OpenConnections)
+        {
+            OpenConnections.GetOrCreateValue(_global).Add(this);
+        }
+    }
+
+    /// <summary>Whether a connection of the global object is not closed: as in Chromium, its document is not kept in the back/forward cache (<c>rtc</c>).</summary>
+    internal static bool HasOpenConnections(GlobalScope global)
+    {
+        lock (OpenConnections)
+        {
+            return OpenConnections.TryGetValue(global, out var connections) && connections.Count > 0;
+        }
     }
 
     internal override GlobalScope? RelevantGlobal => _global;
@@ -1136,6 +1153,14 @@ public sealed partial class RtcPeerConnection : EventTarget
             return;
 
         IsClosed = true;
+        lock (OpenConnections)
+        {
+            if (OpenConnections.TryGetValue(_global, out var connections))
+            {
+                connections.Remove(this);
+            }
+        }
+
         SignalingState = RtcSignalingState.Closed;
         foreach (var transceiver in _transceivers)
         {

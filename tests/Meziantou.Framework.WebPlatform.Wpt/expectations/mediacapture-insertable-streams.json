@@ -23,7 +23,6 @@
   "mediacapture-insertable-streams/VideoTrackGenerator-with-window-tracks.https.html": {
     "total": 3,
     "failures": {
-      "Tests that frames are actually rendered correctly in a stream sent over a peer connection.": "FAIL",
       "Tests that frames are sent correctly with RTCRtpEncodingParameters.scaleResolutionDownBy.": "FAIL"
     }
   },
@@ -64,7 +63,6 @@
   "mediacapture-insertable-streams/legacy/MediaStreamTrackGenerator-video.https.html": {
     "total": 7,
     "failures": {
-      "Tests that frames are actually rendered correctly in a stream sent over a peer connection.": "FAIL",
       "Tests that frames are sent correctly with RTCRtpEncodingParameters.scaleResolutionDownBy.": "FAIL"
     }
   },
@@ -83,7 +81,6 @@
   "mediacapture-insertable-streams/tentative/VideoTrackGenerator.https.html": {
     "total": 8,
     "failures": {
-      "Tests that frames are actually rendered correctly in a stream sent over a peer connection.": "FAIL",
       "Tests that frames are sent correctly with RTCRtpEncodingParameters.scaleResolutionDownBy.": "FAIL"
     }
   }

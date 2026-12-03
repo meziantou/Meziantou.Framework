@@ -2127,10 +2127,7 @@
     "total": 14
   },
   "webcodecs/videoFrame-metadata-rtpTimestamp.https.html": {
-    "total": 1,
-    "failures": {
-      "Check VideoFrame.metadata.rtpTimestamp only when feature is enabled": "FAIL"
-    }
+    "total": 1
   },
   "webcodecs/videoFrame-odd-size.any.js": {
     "total": 2

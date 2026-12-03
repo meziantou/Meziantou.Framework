@@ -259,4 +259,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`value-not-exposed-in-worker.tentative.html`](https://wpt.fyi/results/IndexedDB/value-not-exposed-in-worker.tentative.html) | Error | 0 / 4 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`, used to create an `RTCCertificate`) |
+| [`value-not-exposed-in-worker.tentative.html`](https://wpt.fyi/results/IndexedDB/value-not-exposed-in-worker.tentative.html) | Error | 0 / 4 | NOT IMPLEMENTED | the serialization of `RTCCertificate`: the certificate cannot be cloned, so it is not stored |

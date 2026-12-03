@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,440 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,445 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,784 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,347** | **65,315** | **321** | **94%** |
+| **All** | **61,352** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
@@ -61,7 +61,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 105
 - **TEST BUG**: 1,148
-- **NOT IMPLEMENTED**: 2,515
+- **NOT IMPLEMENTED**: 2,510
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
@@ -242,7 +242,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/canvas`](html/canvas.md) | 3,155 | 3,182 | 0 | 99% |
 | [`html/cross-origin-embedder-policy`](html/cross-origin-embedder-policy.md) | 69 | 75 | 0 | 92% |
 | [`html/cross-origin-opener-policy`](html/cross-origin-opener-policy.md) | 115 | 115 | 0 | 100% |
-| [`html/dom`](html/dom.md) | 214 | 218 | 0 | 98% |
+| [`html/dom`](html/dom.md) | 215 | 218 | 0 | 99% |
 | [`html/editing`](html/editing.md) | 133 | 139 | 0 | 96% |
 | [`html/infrastructure`](html/infrastructure.md) | 68 | 69 | 0 | 99% |
 | [`html/interaction`](html/interaction.md) | 57 | 59 | 0 | 97% |
@@ -289,7 +289,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediacapture-handle`](mediacapture-handle.md) | 1 | 1 | 0 | 100% |
 | [`mediacapture-image`](mediacapture-image.md) | 21 | 23 | 0 | 91% |
 | [`mediacapture-insertable-streams`](mediacapture-insertable-streams.md) | 12 | 18 | 0 | 67% |
-| [`mediacapture-record`](mediacapture-record.md) | 18 | 21 | 0 | 86% |
+| [`mediacapture-record`](mediacapture-record.md) | 20 | 21 | 0 | 95% |
 | [`mediacapture-region`](mediacapture-region.md) | 1 | 1 | 0 | 100% |
 | [`mediacapture-streams`](mediacapture-streams.md) | 52 | 59 | 0 | 88% |
 | [`mediasession`](mediasession.md) | 8 | 9 | 0 | 89% |
@@ -387,7 +387,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`web-share`](web-share.md) | 14 | 14 | 0 | 100% |
 | [`webaudio`](webaudio.md) | 289 | 299 | 0 | 97% |
 | [`webauthn`](webauthn.md) | 47 | 54 | 0 | 87% |
-| [`webcodecs`](webcodecs.md) | 56 | 93 | 0 | 60% |
+| [`webcodecs`](webcodecs.md) | 57 | 93 | 0 | 61% |
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 138 | 138 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 0 | 1 | 0 | 0% |
 | [`webgl`](webgl.md) | 0 | 25 | 0 | 0% |
@@ -397,7 +397,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webmessaging`](webmessaging.md) | 135 | 135 | 0 | 100% |
 | [`webmidi`](webmidi.md) | 1 | 1 | 0 | 100% |
 | [`webnn`](webnn.md) | 1 | 192 | 0 | 0.5% |
-| [`webrtc`](webrtc.md) | 120 | 234 | 0 | 51% |
+| [`webrtc`](webrtc.md) | 121 | 234 | 1 | 52% |
 | [`webrtc-encoded-transform`](webrtc-encoded-transform.md) | 0 | 23 | 0 | 0% |
 | [`webrtc-extensions`](webrtc-extensions.md) | 0 | 14 | 0 | 0% |
 | [`webrtc-ice`](webrtc-ice.md) | 0 | 1 | 0 | 0% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,440** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,445** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

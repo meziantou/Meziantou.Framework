@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of html/dom, and why the tes
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 214 | 218 | 0 | 98% |
+| [Stable](#stable-tests) | 215 | 218 | 0 | 99% |
 | [Tentative](#tentative-tests) | 13 | 25 | 0 | 52% |
 | [Reftests](#reftests) | 127 | 127 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **358** | **374** | **0** | **96%** |
+| **All** | **359** | **374** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5
-- **NOT IMPLEMENTED**: 11
+- **NOT IMPLEMENTED**: 10
 - **REQUIRES**: 1
   - `layout`: 1
 
@@ -245,7 +245,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`render-blocking/stylesheet-link-href-change-keeps-blocking.html`](https://wpt.fyi/results/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html) | Pass | 1 / 1 |  |  |
 | [`self-origin.any.js`](https://wpt.fyi/results/html/dom/self-origin.any.js) | Pass | 2 / 2 |  |  |
 | [`self-origin.sub.html`](https://wpt.fyi/results/html/dom/self-origin.sub.html) | Pass | 11 / 11 |  |  |
-| [`usvstring-reflection.https.html`](https://wpt.fyi/results/html/dom/usvstring-reflection.https.html) | Fail | 18 / 19 | NOT IMPLEMENTED | WebRTC (`RTCDataChannel.send()`) |
+| [`usvstring-reflection.https.html`](https://wpt.fyi/results/html/dom/usvstring-reflection.https.html) | Pass | 19 / 19 |  |  |
 
 ## Tentative tests
 

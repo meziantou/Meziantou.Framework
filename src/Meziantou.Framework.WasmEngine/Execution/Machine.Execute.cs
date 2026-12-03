@@ -189,30 +189,6 @@ internal sealed unsafe partial class Machine
                     instance.Globals[ins.I0].Value = stack[--sp];
                     break;
 
-                case Op.TableGet:
-                {
-                    var table = instance.Tables[ins.I0];
-                    ref var slot = ref stack[sp - 1];
-                    var index = Address(table, slot.A);
-                    if (index >= table.Size)
-                        throw Traps.OutOfBoundsTable();
-
-                    slot.R = table.Elements[(int)index];
-                    break;
-                }
-
-                case Op.TableSet:
-                {
-                    sp -= 2;
-                    var table = instance.Tables[ins.I0];
-                    var index = Address(table, stack[sp].A);
-                    if (index >= table.Size)
-                        throw Traps.OutOfBoundsTable();
-
-                    table.Elements[(int)index] = stack[sp + 1].R;
-                    break;
-                }
-
                 // ------------------------------------------------------------------------------------------------
                 // Memory
                 // ------------------------------------------------------------------------------------------------
@@ -330,19 +306,6 @@ internal sealed unsafe partial class Machine
                     break;
                 }
 
-                case Op.MemorySize:
-                    stack[sp++] = new Slot { A = (long)instance.Memories[ins.I0].Size };
-                    break;
-
-                case Op.MemoryGrow:
-                {
-                    var memory = instance.Memories[ins.I0];
-                    ref var slot = ref stack[sp - 1];
-                    var result = memory.TryGrow(Address(memory, slot.A));
-                    slot.A = memory.Is64 ? result : (int)result;
-                    break;
-                }
-
                 // ------------------------------------------------------------------------------------------------
                 // Constants and numbers
                 // ------------------------------------------------------------------------------------------------
@@ -427,44 +390,24 @@ internal sealed unsafe partial class Machine
 
                 case Op.F32Abs: stack[sp - 1].A = (int)((uint)stack[sp - 1].A & 0x7FFF_FFFF); break;
                 case Op.F32Neg: stack[sp - 1].A = (int)((uint)stack[sp - 1].A ^ 0x8000_0000); break;
-                case Op.F32Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F32(stack[sp - 1].A))); break;
-                case Op.F32Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F32(stack[sp - 1].A))); break;
                 case Op.F32Sqrt: stack[sp - 1].A = Numerics.Bits(MathF.Sqrt(Numerics.F32(stack[sp - 1].A))); break;
                 case Op.F32Add: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) + Numerics.F32(stack[sp].A)); break;
                 case Op.F32Sub: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) - Numerics.F32(stack[sp].A)); break;
                 case Op.F32Mul: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) * Numerics.F32(stack[sp].A)); break;
                 case Op.F32Div: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F32(stack[sp - 1].A) / Numerics.F32(stack[sp].A)); break;
-                case Op.F32Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
-                case Op.F32Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F32(stack[sp - 1].A), Numerics.F32(stack[sp].A))); break;
                 case Op.F32Copysign: sp--; stack[sp - 1].A = (int)(((uint)stack[sp - 1].A & 0x7FFF_FFFF) | ((uint)stack[sp].A & 0x8000_0000)); break;
                 case Op.F64Abs: stack[sp - 1].A &= 0x7FFF_FFFF_FFFF_FFFF; break;
                 case Op.F64Neg: stack[sp - 1].A ^= unchecked((long)0x8000_0000_0000_0000); break;
-                case Op.F64Ceil: stack[sp - 1].A = Numerics.Bits(Numerics.Ceil(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Floor: stack[sp - 1].A = Numerics.Bits(Numerics.Floor(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Trunc: stack[sp - 1].A = Numerics.Bits(Numerics.Trunc(Numerics.F64(stack[sp - 1].A))); break;
-                case Op.F64Nearest: stack[sp - 1].A = Numerics.Bits(Numerics.Nearest(Numerics.F64(stack[sp - 1].A))); break;
                 case Op.F64Sqrt: stack[sp - 1].A = Numerics.Bits(Math.Sqrt(Numerics.F64(stack[sp - 1].A))); break;
                 case Op.F64Add: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) + Numerics.F64(stack[sp].A)); break;
                 case Op.F64Sub: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) - Numerics.F64(stack[sp].A)); break;
                 case Op.F64Mul: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) * Numerics.F64(stack[sp].A)); break;
                 case Op.F64Div: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.F64(stack[sp - 1].A) / Numerics.F64(stack[sp].A)); break;
-                case Op.F64Min: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Min(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
-                case Op.F64Max: sp--; stack[sp - 1].A = Numerics.Bits(Numerics.Max(Numerics.F64(stack[sp - 1].A), Numerics.F64(stack[sp].A))); break;
                 case Op.F64Copysign: sp--; stack[sp - 1].A = (stack[sp - 1].A & 0x7FFF_FFFF_FFFF_FFFF) | (stack[sp].A & unchecked((long)0x8000_0000_0000_0000)); break;
 
                 case Op.I32WrapI64: stack[sp - 1].A = (int)stack[sp - 1].A; break;
-                case Op.I32TruncF32S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncF32U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncF64S: stack[sp - 1].A = Numerics.TruncI32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I32TruncF64U: stack[sp - 1].A = (int)Numerics.TruncU32(Numerics.F64(stack[sp - 1].A)); break;
                 case Op.I64ExtendI32S: stack[sp - 1].A = (int)stack[sp - 1].A; break;
                 case Op.I64ExtendI32U: stack[sp - 1].A = (uint)stack[sp - 1].A; break;
-                case Op.I64TruncF32S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncF32U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncF64S: stack[sp - 1].A = Numerics.TruncI64(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncF64U: stack[sp - 1].A = (long)Numerics.TruncU64(Numerics.F64(stack[sp - 1].A)); break;
                 case Op.F32ConvertI32S: stack[sp - 1].A = Numerics.Bits((float)(int)stack[sp - 1].A); break;
                 case Op.F32ConvertI32U: stack[sp - 1].A = Numerics.Bits((float)(uint)stack[sp - 1].A); break;
                 case Op.F32ConvertI64S: stack[sp - 1].A = Numerics.Bits(Numerics.ConvertI64ToF32(stack[sp - 1].A)); break;
@@ -488,78 +431,9 @@ internal sealed unsafe partial class Machine
                 case Op.I64Extend16S: stack[sp - 1].A = (short)stack[sp - 1].A; break;
                 case Op.I64Extend32S: stack[sp - 1].A = (int)stack[sp - 1].A; break;
 
-                case Op.I32TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF32U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I32TruncSatF64U: stack[sp - 1].A = (int)Numerics.TruncSatU32(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF32S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF32U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F32(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF64S: stack[sp - 1].A = Numerics.TruncSatI64(Numerics.F64(stack[sp - 1].A)); break;
-                case Op.I64TruncSatF64U: stack[sp - 1].A = (long)Numerics.TruncSatU64(Numerics.F64(stack[sp - 1].A)); break;
-
-                case Op.I64Add128:
-                {
-                    sp -= 2;
-                    var (low, high) = Numerics.Add128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64Sub128:
-                {
-                    sp -= 2;
-                    var (low, high) = Numerics.Sub128(stack[sp - 2].A, stack[sp - 1].A, stack[sp].A, stack[sp + 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64MulWideS:
-                {
-                    var (low, high) = Numerics.MulWideS(stack[sp - 2].A, stack[sp - 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
-                case Op.I64MulWideU:
-                {
-                    var (low, high) = Numerics.MulWideU(stack[sp - 2].A, stack[sp - 1].A);
-                    stack[sp - 2].A = low;
-                    stack[sp - 1].A = high;
-                    break;
-                }
-
                 // ------------------------------------------------------------------------------------------------
                 // References
                 // ------------------------------------------------------------------------------------------------
-                case Op.RefNull:
-                    stack[sp++] = default;
-                    break;
-
-                case Op.RefIsNull:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.A = slot.R is null ? 1 : 0;
-                    slot.R = null;
-                    break;
-                }
-
-                case Op.RefFunc:
-                    stack[sp++] = new Slot { R = instance.Functions[ins.I0] };
-                    break;
-
-                case Op.RefEq:
-                    sp--;
-                    stack[sp - 1] = new Slot { A = RuntimeTypes.RefEquals(stack[sp - 1].R, stack[sp].R) ? 1 : 0 };
-                    break;
-
-                case Op.RefAsNonNull:
-                    if (stack[sp - 1].R is null)
-                        throw Traps.NullReference();
-
-                    break;
 
                 case Op.BrOnNull:
                     sp--;
@@ -628,43 +502,6 @@ internal sealed unsafe partial class Machine
                         pc = ins.I0;
                     }
 
-                    break;
-                }
-
-                case Op.RefTest:
-                case Op.RefTestNull:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0) ? 1 : 0;
-                    slot.R = null;
-                    break;
-                }
-
-                case Op.RefCast:
-                case Op.RefCastNull:
-                    if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0))
-                        throw Traps.CastFailure();
-
-                    break;
-
-                case Op.AnyConvertExtern:
-                case Op.ExternConvertAny:
-                    break;
-
-                case Op.RefI31:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    slot.R = new WasmI31Reference((int)(slot.A << 33 >> 33));
-                    break;
-                }
-
-                case Op.I31GetS:
-                case Op.I31GetU:
-                {
-                    ref var slot = ref stack[sp - 1];
-                    var value = ((WasmI31Reference?)slot.R ?? throw Traps.NullI31Reference()).Value;
-                    slot.A = ins.Op == Op.I31GetS ? value : value & 0x7FFF_FFFF;
-                    slot.R = null;
                     break;
                 }
 

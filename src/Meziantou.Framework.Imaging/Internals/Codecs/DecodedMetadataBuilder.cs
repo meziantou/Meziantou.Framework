@@ -10,6 +10,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class DecodedMetadataBuilder
 {
+    /// <summary>
+    /// The number of metadata bytes charged for each retained text entry or PNG chunk, on top of its own bytes: the managed
+    /// objects that hold an entry cost memory even when its content is empty, so a file made of empty entries (an empty GIF
+    /// comment is 3 bytes) cannot retain an unbounded number of them.
+    /// </summary>
+    internal const int EntryOverheadBytes = 64;
+
     private readonly InputResourceTracker _tracker;
 
     public DecodedMetadataBuilder(InputResourceTracker tracker, ImageFormat format)
@@ -107,7 +114,22 @@ internal sealed class DecodedMetadataBuilder
         }
     }
 
-    /// <summary>Adds a text entry, in file order. The caller charges its bytes first.</summary>
+    /// <summary>Adds a text entry, in file order. The caller charges its bytes first; this method charges <see cref="EntryOverheadBytes"/>.</summary>
+    /// <exception cref="ImageResourceLimitException">The metadata limit is exceeded.</exception>
     public void AddText(string keyword, string value, string? languageTag = null, string? translatedKeyword = null)
-        => Metadata.TextEntries.Add(new ImageTextEntry(keyword, value, languageTag, translatedKeyword));
+    {
+        Charge(EntryOverheadBytes);
+        Metadata.TextEntries.Add(new ImageTextEntry(keyword, value, languageTag, translatedKeyword));
+    }
+
+    /// <summary>Adds an unknown PNG chunk, in file order, charging its bytes and <see cref="EntryOverheadBytes"/>.</summary>
+    /// <param name="name">The chunk type.</param>
+    /// <param name="data">The chunk data.</param>
+    /// <param name="position">The position of the chunk relative to the critical chunks.</param>
+    /// <exception cref="ImageResourceLimitException">The metadata limit is exceeded.</exception>
+    public void AddPngChunk(string name, ReadOnlySpan<byte> data, PngChunkPosition position)
+    {
+        Charge(data.Length + (long)EntryOverheadBytes);
+        Metadata.PngChunks.Add(new PngChunk(name, new MetadataBlob(data), position));
+    }
 }

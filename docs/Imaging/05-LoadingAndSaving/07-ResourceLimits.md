@@ -73,7 +73,10 @@ fonts and text layouts: see [Fonts](../08-Text/02-Fonts.md).
 - TIFF, ICO, CUR and ANI loads from a synchronous path or seekable stream charge the cumulative bytes read, including
   repeated reads of the same range. They can succeed with a limit below the input length or require more than that length.
   Span, non-seekable and asynchronous loads instead parse the whole input in memory and charge its length once, so the
-  input length is exactly enough for this limit.
+  input length is exactly enough for this limit. The bytes these loads read beyond the input length, such as icon
+  entries that share a payload, are bounded by the same limit, counted separately.
+- Each text entry (a PNG text chunk, a GIF or JPEG comment, ...) and each unknown PNG chunk that the metadata keeps
+  also costs 64 bytes of [MaxMetadataBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxMetadataBytes), even when it is empty, so a small file cannot keep millions of them.
 
 ## When a limit is exceeded
 

@@ -47,7 +47,7 @@ Assert.Equal("""
 | `null` | `<null>` |
 | Object | One `Name: value` line per member, indented below its parent. An object without members is `{}` |
 | Collection | One `- item` line per item. An empty collection is `[]` |
-| Dictionary | One `key: value` line per entry |
+| Dictionary | One `key: value` line per entry when the keys are strings or scalar values; otherwise one `- Key:` / `Value:` item per entry |
 | Multi-line string | Below its name, one line per line, indented |
 | Number | Invariant culture: `12.5`, never `12,5` |
 | `DateTime`, `DateTimeOffset` | ISO 8601 (`2024-06-15T12:30:00+02:00`), with the fractional seconds when there are any |
@@ -71,6 +71,77 @@ The keys of a `Dictionary<TKey, TValue>` are written in enumeration order. The k
 have no meaningful order, `Hashtable`, `HybridDictionary` and `StringDictionary`, are always sorted, so the output does
 not change from one process to the next. Set [DictionaryKeyOrder](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.DictionaryKeyOrder) to sort the keys of every dictionary; see
 [Members](04-Members.md#order-members-and-dictionary-keys).
+
+A dictionary is written as a map, one `key: value` line per entry, when its keys are strings or scalar values: numbers,
+enums, `bool`, `char`, `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan`, `Uri`, `Version` and
+`IPAddress`. Each key is written the way the same value would be, so the converters you register apply to the keys too.
+This covers the types that implement `IDictionary<TKey, TValue>` or `IReadOnlyDictionary<TKey, TValue>`, wherever they
+are in the graph, and the non-generic dictionaries whose keys are all scalar values of the same type:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/SerializerTests.cs;region=HumanReadableSerializer_ScalarKeyDictionary;format=md-fenced-code-block;dedent=true -->
+```csharp
+var value = new
+{
+    Ports = new Dictionary<int, string> { [80] = "http", [443] = "https" },
+    Schedule = new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "Office" },
+    Owners = new Dictionary<Version, string> { [new Version(1, 0)] = "Ada" },
+};
+
+Assert.Equal("""
+    Ports:
+      80: http
+      443: https
+    Schedule:
+      Monday: Office
+    Owners:
+      1.0: Ada
+    """, HumanReadableSerializer.Serialize(value));
+```
+<!-- endref -->
+
+The other dictionaries are written as a list of entries, each with a `Key` and a `Value`: those whose keys are objects,
+those whose keys have different types (`1` and `"1"` would look the same), and those with a key written on several lines.
+
+## Exceptions
+
+By default, an exception is written as any other object, with all its public properties, including its stack trace.
+[AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter) writes only what does not depend on the machine: the type of the exception, its message, the
+properties of the derived type (such as `ParamName`), its `Data` when it is not empty, its inner exception, or the
+`InnerExceptions` of an `AggregateException`:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/SerializerTests.cs;region=HumanReadableSerializer_ExceptionConverter;format=md-fenced-code-block;dedent=true -->
+```csharp
+var options = new HumanReadableSerializerOptions();
+options.AddExceptionConverter();
+
+Exception exception;
+try
+{
+    throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+}
+catch (InvalidOperationException ex)
+{
+    exception = ex;
+}
+
+var output = HumanReadableSerializer.Serialize(exception, options);
+Assert.Equal("""
+    Type: System.InvalidOperationException
+    Message: Something failed
+    InnerException:
+      Type: System.ArgumentException
+      Message: bad arg (Parameter 'name')
+      ParamName: name
+    """, output);
+```
+<!-- endref -->
+
+The stack trace is not written by default: its frames change with the build configuration, as the JIT inlines methods
+in Release builds, and with the runtime version. Call `AddExceptionConverter(includeStackTrace: true)` to write it. Each
+frame is then written as `at Namespace.Type.Method(parameters)`, without the path of the source file and the line
+number, so editing the file or building on another machine does not change the output. `TargetSite`, `Source`,
+`HResult` and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with
+or without this converter.
 
 ## Invisible characters and line endings
 
@@ -175,8 +246,8 @@ Assert.Equal("""
 <!-- endref -->
 
 - A path is made of property names (`.Manager`, or `["my key"]` when the name is not an identifier, such as a
-  dictionary key with a space) and item indexes (`[0]`). The entries of a non-generic dictionary, such as a
-  `Hashtable`, are items with a `Key` and a `Value`: `$[0].Value`.
+  dictionary key with a space) and item indexes (`[0]`). The entries of a dictionary written as a list of entries
+  (see [Dictionaries and sets](#dictionaries-and-sets)) are items with a `Key` and a `Value`: `$[0].Value`.
 - Strings and values written on one line are never part of a cycle. Structs are not tracked, but the objects they
   reference are: `$.Pair.Owner refers to $`.
 - A converter takes part in the detection when it writes the nested values with `HumanReadableSerializer.Serialize`

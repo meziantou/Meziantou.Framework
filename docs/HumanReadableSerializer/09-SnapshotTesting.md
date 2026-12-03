@@ -76,6 +76,9 @@ internal static class SnapshotConfiguration
   ([Members](04-Members.md#order-members-and-dictionary-keys)).
 - Skip the members that change on every run, such as ids and timestamps, with [IgnoreMember](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMember), or write them with a
   converter ([Members](04-Members.md#configure-types-you-do-not-own), [Converters](05-Converters.md)).
+- Write exceptions without their stack trace with [AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)
+  ([Output format](03-OutputFormat.md#exceptions)). The default serializers of `Meziantou.Framework.SnapshotTesting`
+  and `Meziantou.Framework.InlineSnapshotTesting` already do.
 - Exclude or rewrite the HTTP headers that change ([HTTP messages](07-HttpMessages.md#hide-or-rewrite-headers)).
 - Set [CycleHandling](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.CycleHandling) to [WriteMarker](cref:Meziantou.Framework.HumanReadable.HumanReadableCycleHandling.WriteMarker) to snapshot an object graph with cycles, such as
   entities with navigation properties in both directions ([Output format](03-OutputFormat.md#depth-and-cycles)).

@@ -18,6 +18,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Xml;
 using Meziantou.Framework.HumanReadable.Converters;
 using Meziantou.Framework.HumanReadableSerializer.FSharp.Tests;
@@ -284,10 +285,8 @@ public sealed partial class SerializerTests : SerializerTestsBase
                 [2] = "20",
             },
             Expected = """
-                - Key: 1
-                  Value: 10
-                - Key: 2
-                  Value: 20
+                1: 10
+                2: 20
                 """,
         });
     }
@@ -801,10 +800,8 @@ public sealed partial class SerializerTests : SerializerTestsBase
         {
             Subject = collection,
             Expected = """
-                - Key: 1
-                  Value: a
-                - Key: 2
-                  Value: b
+                1: a
+                2: b
                 """,
         });
     }
@@ -2159,7 +2156,18 @@ public sealed partial class SerializerTests : SerializerTestsBase
         value["self"] = value;
 
         var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
-        Assert.Equal("Cycle detected: $[0].Value refers to $ (Hashtable).", exception.Message);
+        Assert.Equal("Cycle detected: $.self refers to $ (Hashtable).", exception.Message);
+    }
+
+    [Fact]
+    public void Cycle_ThroughNonGenericDictionaryValue_KeysOfDifferentTypes()
+    {
+        var value = new Hashtable();
+        value["self"] = value;
+        value[1] = 1;
+
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(value));
+        Assert.Equal("Cycle detected: $[1].Value refers to $ (Hashtable).", exception.Message);
     }
 
     [Fact]
@@ -2784,7 +2792,7 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Subject = new Exception("test"),
             Options = options,
             Expected = """
-                Data: []
+                Data: {}
                 HResult: -2146233088
                 HelpLink: <null>
                 InnerException: <null>
@@ -2808,7 +2816,7 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Subject = new Exception("test"),
             Options = options,
             Expected = """
-                Data: []
+                Data: {}
                 HResult: -2146233088
                 HelpLink: <null>
                 InnerException: <null>
@@ -2830,7 +2838,7 @@ public sealed partial class SerializerTests : SerializerTestsBase
             Subject = new Exception("test"),
             Options = options,
             Expected = """
-                Data: []
+                Data: {}
                 HResult: -2146233088
                 HelpLink: <null>
                 InnerException: <null>
@@ -3526,14 +3534,406 @@ public sealed partial class SerializerTests : SerializerTestsBase
             value["key" + i.ToString("D2", CultureInfo.InvariantCulture)] = i;
         }
 
-        var expected = string.Join('\n', Enumerable.Range(0, 20).Select(i => FormattableString.Invariant($"- Key: key{i:D2}\n  Value: {i}")));
+        var expected = string.Join('\n', Enumerable.Range(0, 20).Select(i => FormattableString.Invariant($"key{i:D2}: {i}")));
         AssertSerialization(value, expected);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys()
+    {
+        AssertSerialization(new Dictionary<DayOfWeek, int> { [DayOfWeek.Monday] = 1, [DayOfWeek.Friday] = 5 }, "Monday: 1\nFriday: 5");
+        AssertSerialization(new Dictionary<Guid, string> { [new Guid("4871547b-835b-4c06-ab0e-10931af0cd8d")] = "a" }, "4871547b-835b-4c06-ab0e-10931af0cd8d: a");
+        AssertSerialization(new Dictionary<DateTime, string> { [new DateTime(2000, 1, 2, 3, 4, 5, DateTimeKind.Utc)] = "a" }, "2000-01-02T03:04:05Z: a");
+        AssertSerialization(new Dictionary<char, int> { ['a'] = 1 }, "a: 1");
+        AssertSerialization(new Dictionary<bool, int> { [true] = 1, [false] = 0 }, "true: 1\nfalse: 0");
+        AssertSerialization(new Dictionary<double, int> { [1.5] = 1 }, "1.5: 1");
+        AssertSerialization(new SortedDictionary<long, string> { [2] = "b", [1] = "a" }, "1: a\n2: b");
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_Empty()
+    {
+        AssertSerialization(new Dictionary<int, string>(), "{}");
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_ComplexValues()
+    {
+        AssertSerialization(new Dictionary<int, int[]> { [1] = [1, 2] }, """
+            1:
+              - 1
+              - 2
+            """);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_NestedInCollection()
+    {
+        AssertSerialization(new { Items = new List<Dictionary<int, string>> { new() { [1] = "one" } } }, """
+            Items:
+              - 1: one
+            """);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_ReadOnlyDictionaryImplementation()
+    {
+        AssertSerialization(new ReadOnlyIntDictionary(), "1: one\n2: two");
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_InterfaceMember()
+    {
+        AssertSerialization(new { Value = (IDictionary<int, string>)new Dictionary<int, string> { [1] = "one" } }, """
+            Value:
+              1: one
+            """);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_UseKeyConverter()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<int>(value => "#" + value.ToString(CultureInfo.InvariantCulture));
+
+        AssertSerialization(new Dictionary<int, int> { [1] = 2 }, options, "#1: #2");
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_MultiLineKeyFallsBackToList()
+    {
+        var options = new HumanReadableSerializerOptions();
+        options.Converters.Add<DayOfWeek>(value => "a\nb");
+
+        AssertSerialization(new Dictionary<DayOfWeek, int> { [DayOfWeek.Monday] = 1 }, options, """
+            - Key:
+                a
+                b
+              Value: 1
+            """);
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_DictionaryKeyOrder()
+    {
+        var options = new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new Dictionary<int, string> { [2] = "b", [10] = "c", [1] = "a" }, options, "1: a\n10: c\n2: b");
+    }
+
+    [Fact]
+    public void Dictionary_ComplexKeys_KeepKeyValueList()
+    {
+        AssertSerialization(new Dictionary<ComplexDictionaryKey, int> { [new ComplexDictionaryKey(1)] = 2 }, """
+            - Key:
+                Id: 1
+              Value: 2
+            """);
+    }
+
+    [Fact]
+    public void Hashtable_ScalarKeys()
+    {
+        AssertSerialization(new Hashtable { [2] = "b", [1] = "a" }, "1: a\n2: b");
+    }
+
+    [Fact]
+    public void Hashtable_ScalarKeysOfDifferentTypes_KeepKeyValueList()
+    {
+        AssertSerialization(new Hashtable { [1] = "a", [1L] = "b" }, """
+            - Key: 1
+              Value: a
+            - Key: 1
+              Value: b
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void Exception_DefaultConverter_WritesAllMembers()
+    {
+        var options = new HumanReadableSerializerOptions { PropertyOrder = StringComparer.Ordinal };
+
+        AssertSerialization(new ArgumentException("bad arg", "name"), options, """
+            Data: {}
+            HResult: -2147024809
+            HelpLink: <null>
+            InnerException: <null>
+            Message: bad arg (Parameter 'name')
+            ParamName: name
+            Source: <null>
+            StackTrace: <null>
+            TargetSite: <null>
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            InnerException:
+              Type: System.ArgumentException
+              Message: bad arg (Parameter 'name')
+              ParamName: name
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_WithStackTrace()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true);
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            StackTrace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_WithStackTrace()
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_StackTraceOfSeveralFrames()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true);
+
+        var output = HumanReadableSerializer.Serialize(exception, options);
+
+        Assert.StartsWith("""
+            Type: System.InvalidOperationException
+            Message: nested
+            StackTrace:
+              at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ThrowFromNestedMethod()
+            """, output, StringComparison.Ordinal);
+        Assert.DoesNotContain(":line ", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(".cs", output, StringComparison.Ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowFromNestedMethod() => throw new InvalidOperationException("nested");
+
+    [Fact]
+    public void ExceptionConverter_IgnoreStackTraceMember()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true);
+        options.IgnoreMember<Exception>(exception => exception.StackTrace!);
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_DocumentationExample()
+    {
+        #region HumanReadableSerializer_ExceptionConverter
+        var options = new HumanReadableSerializerOptions();
+        options.AddExceptionConverter();
+
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var output = HumanReadableSerializer.Serialize(exception, options);
+        Assert.Equal("""
+            Type: System.InvalidOperationException
+            Message: Something failed
+            InnerException:
+              Type: System.ArgumentException
+              Message: bad arg (Parameter 'name')
+              ParamName: name
+            """, output);
+        #endregion
+    }
+
+    [Fact]
+    public void Dictionary_ScalarKeys_DocumentationExample()
+    {
+        #region HumanReadableSerializer_ScalarKeyDictionary
+        var value = new
+        {
+            Ports = new Dictionary<int, string> { [80] = "http", [443] = "https" },
+            Schedule = new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "Office" },
+            Owners = new Dictionary<Version, string> { [new Version(1, 0)] = "Ada" },
+        };
+
+        Assert.Equal("""
+            Ports:
+              80: http
+              443: https
+            Schedule:
+              Monday: Office
+            Owners:
+              1.0: Ada
+            """, HumanReadableSerializer.Serialize(value));
+        #endregion
+    }
+
+    [Fact]
+    public void ExceptionConverter_Data()
+    {
+        var exception = new InvalidOperationException("Something failed");
+        exception.Data["key"] = "value";
+        exception.Data[1] = 2;
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            Data:
+              - Key: key
+                Value: value
+              - Key: 1
+                Value: 2
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_DataWithStringKeys()
+    {
+        var exception = new InvalidOperationException("Something failed");
+        exception.Data["key"] = "value";
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            Data:
+              key: value
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_AggregateException()
+    {
+        var exception = new AggregateException("Several errors", new InvalidOperationException("first"), new ArgumentNullException("arg"));
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(exception, options, """
+            Type: System.AggregateException
+            Message: Several errors (first) (Value cannot be null. (Parameter 'arg'))
+            InnerExceptions:
+              - Type: System.InvalidOperationException
+                Message: first
+              - Type: System.ArgumentNullException
+                Message: Value cannot be null. (Parameter 'arg')
+                ParamName: arg
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_TargetInvocationException_IsUnwrapped()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        AssertSerialization(new TargetInvocationException(new InvalidOperationException("inner")), options, """
+            Type: System.InvalidOperationException
+            Message: inner
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_Member()
+    {
+        var options = new HumanReadableSerializerOptions { DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingNull }.AddExceptionConverter();
+
+        AssertSerialization(new { Error = (Exception)new ArgumentNullException() }, options, """
+            Error:
+              Type: System.ArgumentNullException
+              Message: Value cannot be null.
+            """);
+    }
+
+    [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void ExceptionConverter_IgnoreMember()
+    {
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.IgnoreMember<ArgumentException>(exception => exception.ParamName!);
+
+        AssertSerialization(new ArgumentException("bad arg", "name"), options, """
+            Type: System.ArgumentException
+            Message: bad arg (Parameter 'name')
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_AddSeveralTimes()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: true).AddExceptionConverter();
+
+        Assert.Single(options.Converters);
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: nested
+            """);
+    }
+
+    private sealed record ComplexDictionaryKey(int Id);
+
+    private sealed class ReadOnlyIntDictionary : IReadOnlyDictionary<int, string>
+    {
+        private readonly Dictionary<int, string> _items = new() { [1] = "one", [2] = "two" };
+
+        public string this[int key] => _items[key];
+        public IEnumerable<int> Keys => _items.Keys;
+        public IEnumerable<string> Values => _items.Values;
+        public int Count => _items.Count;
+        public bool ContainsKey(int key) => _items.ContainsKey(key);
+        public bool TryGetValue(int key, [MaybeNullWhen(false)] out string value) => _items.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<int, string>> GetEnumerator() => _items.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]
     public void Hashtable_Empty()
     {
-        AssertSerialization(new Hashtable(), "[]");
+        AssertSerialization(new Hashtable(), "{}");
     }
 
     [Fact]
@@ -3542,10 +3942,8 @@ public sealed partial class SerializerTests : SerializerTestsBase
         var value = new ListDictionary { ["b"] = 1, ["a"] = 2 };
 
         AssertSerialization(value, """
-            - Key: b
-              Value: 1
-            - Key: a
-              Value: 2
+            b: 1
+            a: 2
             """);
     }
 
@@ -3555,10 +3953,8 @@ public sealed partial class SerializerTests : SerializerTestsBase
         var value = new ListDictionary { ["b"] = 1, ["a"] = 2 };
 
         AssertSerialization(value, new HumanReadableSerializerOptions { DictionaryKeyOrder = StringComparer.Ordinal }, """
-            - Key: a
-              Value: 2
-            - Key: b
-              Value: 1
+            a: 2
+            b: 1
             """);
     }
 

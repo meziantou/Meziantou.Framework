@@ -148,6 +148,8 @@ namespace Meziantou.Framework.HumanReadable
 
     public static class HumanReadableSerializerOptionsExtensions
     {
+        public static Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions AddExceptionConverter(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options) => throw null;
+        public static Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions AddExceptionConverter(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options, bool includeStackTrace) => throw null;
         public static void IgnoreMember(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options, System.Reflection.FieldInfo fieldInfo) { }
         public static void IgnoreMember(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options, System.Reflection.PropertyInfo propertyInfo) { }
         public static void IgnoreMember(this Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions options, System.Type type, string memberName) { }

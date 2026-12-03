@@ -2660,6 +2660,71 @@ public sealed partial class SnapshotTests
     }
 
     [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void DefaultSerializer_Exception()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var snapshot = Assert.Single(SnapshotSettings.Default.Serializers.Serialize(SnapshotType.Default, exception).Data);
+        Assert.Equal("""
+            Type: System.InvalidOperationException
+            Message: Something failed
+            InnerException:
+              Type: System.ArgumentException
+              Message: bad arg (Parameter 'name')
+              ParamName: name
+            """, Encoding.UTF8.GetString(snapshot.Data));
+    }
+
+    [Fact]
+    public void DefaultSerializer_ExceptionMember()
+    {
+        var exception = new AggregateException(new InvalidOperationException("first"));
+        exception.Data["RequestId"] = 42;
+
+        var snapshot = Assert.Single(SnapshotSettings.Default.Serializers.Serialize(SnapshotType.Default, new { Error = exception }).Data);
+        Assert.Equal("""
+            Error:
+              Type: System.AggregateException
+              Message: One or more errors occurred. (first)
+              InnerExceptions:
+                - Type: System.InvalidOperationException
+                  Message: first
+              Data:
+                RequestId: 42
+            """, Encoding.UTF8.GetString(snapshot.Data));
+    }
+
+    [Fact]
+    public void DefaultSerializer_DictionaryWithScalarKeys()
+    {
+        var value = new
+        {
+            Numbers = new Dictionary<int, string> { [1] = "one" },
+            Days = (IReadOnlyDictionary<DayOfWeek, int>)new Dictionary<DayOfWeek, int> { [DayOfWeek.Monday] = 1 },
+            Nested = new[] { new Dictionary<Guid, int> { [Guid.Empty] = 0 } },
+        };
+
+        var snapshot = Assert.Single(SnapshotSettings.Default.Serializers.Serialize(SnapshotType.Default, value).Data);
+        Assert.Equal("""
+            Numbers:
+              1: one
+            Days:
+              Monday: 1
+            Nested:
+              - 00000000-0000-0000-0000-000000000000: 0
+            """, Encoding.UTF8.GetString(snapshot.Data));
+    }
+
+    [Fact]
     public void ConfigureHumanReadableSerializer_ReplacesTheSerializerInPlace()
     {
         var settings = new SnapshotSettings();

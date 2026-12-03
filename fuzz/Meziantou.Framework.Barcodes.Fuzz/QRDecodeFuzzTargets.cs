@@ -25,14 +25,14 @@ internal static class QRDecodeFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("barcodes-decode-qrcode", DecodeTarget) { Seeds = GetSeeds, Dictionary = ModuleTokens },
-        new("barcodes-decode-2d", Decode2DTarget) { Seeds = Get2DSeeds, Dictionary = ModuleTokens },
-        new("barcodes-read-qrcode-image", ReadQRCodeImageTarget) { Seeds = GetImageSeeds, Dictionary = ModuleTokens },
+        new("barcodes-decode-qrcode", DecodeTarget) { Seeds = GetSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-decode-2d", Decode2DTarget) { Seeds = Get2DSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-read-qrcode-image", ReadQRCodeImageTarget) { Seeds = GetImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("barcodes-read-qrcode-roundtrip", ReadQRCodeRoundTripTarget) { Seeds = () => SeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-{index}", [(byte)index, (byte)(index * 37)], text)), Dictionary = ["HELLO", "0123456789", "https://", "日本"] },
-        new("barcodes-read-2d-image", Read2DImageTarget) { Seeds = Get2DImageSeeds, Dictionary = ModuleTokens },
+        new("barcodes-read-2d-image", Read2DImageTarget) { Seeds = Get2DImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("barcodes-read-2d-roundtrip", Read2DRoundTripTarget) { Seeds = () => Barcode2DSeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-2d-{index}", [(byte)index, (byte)(index * 37)], text)), Dictionary = ["HELLO", "0123456789", "abc", "*>\r", "@^_"] },
-        new("barcodes-read-photo-roundtrip", ReadPhotoRoundTripTarget) { Seeds = GetPhotoSeeds, Dictionary = ["HELLO", "0123456789", "https://", "\x00\x00\x00\x00", "\xFF\xFF\xFF\xFF"] },
-        new("barcodes-read-linear-image", ReadLinearImageTarget) { Seeds = GetLinearImageSeeds, Dictionary = ModuleTokens },
+        new("barcodes-read-photo-roundtrip", ReadPhotoRoundTripTarget) { Seeds = GetPhotoSeeds, Dictionary = ["HELLO", "0123456789", "https://", "\x00\x00\x00\x00", "\xFF\xFF\xFF\xFF"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("barcodes-read-linear-image", ReadLinearImageTarget) { Seeds = GetLinearImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("barcodes-read-linear-roundtrip", ReadLinearRoundTripTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => FuzzSeed.FromText($"roundtrip-linear-{index}", [(byte)index, (byte)(index * 37)], index % 2 == 0 ? "590123412345" : "SKU-123")), Dictionary = ["0123456789", "ABC", "abc", "-. $/+%"] },
         new("barcodes-decode-linear", DecodeLinearTarget) { Seeds = GetLinearSeeds, Dictionary = ["\x01\x01\x01", "\x02\x02", "\x03", "\x04", "\x0A", "\x00"] },
     ];

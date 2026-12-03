@@ -21,15 +21,15 @@ public static partial class CompressionFuzzTargets
     // Written as FuzzText encodes bytes: a byte from 0x80 that is not part of UTF-8 is the unpaired surrogate U+DC00 + byte
     private static string[] ArchiveTokens =>
     [
-        "PK\u0003\u0004", "PK\u0005\u0006", "7z\uDCBC\uDCAF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
-        "\uDCFD7zXZ\u0000", "(\uDCB5/\uDCFD", "LZIP", "\u001F\uDC8B", "\u001F\uDC9D", "ustar\u0000", "ustar  \u0000", "MZ",
+        "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
+        "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
         "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=",
     ];
 
     private static FuzzTarget[] ArchiveTargets =>
     [
-        new("archive-detect", ArchiveDetectTarget) { Seeds = GetArchiveDetectSeeds, Dictionary = ArchiveTokens },
-        new("archive-reader", ArchiveReaderTarget) { Seeds = GetArchiveReaderSeeds, Dictionary = ArchiveTokens },
+        new("archive-detect", ArchiveDetectTarget) { Seeds = GetArchiveDetectSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("archive-reader", ArchiveReaderTarget) { Seeds = GetArchiveReaderSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

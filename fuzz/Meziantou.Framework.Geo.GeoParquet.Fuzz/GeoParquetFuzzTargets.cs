@@ -33,9 +33,9 @@ public static class GeoParquetFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("geo-geoparquet", GeoParquetTarget) { Seeds = GetGeoParquetSeeds, Dictionary = ParquetTokens },
-        new("geo-parquet-compression", ParquetCompressionTarget) { Seeds = GetParquetCompressionSeeds, Dictionary = ParquetTokens },
-        new("geo-parquet-encodings", ParquetEncodingsTarget) { Seeds = GetParquetEncodingsSeeds, Dictionary = ParquetTokens },
+        new("geo-geoparquet", GeoParquetTarget) { Seeds = GetGeoParquetSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("geo-parquet-compression", ParquetCompressionTarget) { Seeds = GetParquetCompressionSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("geo-parquet-encodings", ParquetEncodingsTarget) { Seeds = GetParquetEncodingsSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("geo-parquet-values", ParquetValuesTarget) { Seeds = GetParquetValuesSeeds },
     ];
 

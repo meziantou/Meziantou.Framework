@@ -29,8 +29,8 @@ public static class GeoPackageFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("geo-geopackage", FileTarget) { Seeds = GetFileSeeds, Dictionary = Tokens },
-        new("geo-geopackage-geometry", GeometryTarget) { Seeds = GetGeometrySeeds, Dictionary = Tokens },
+        new("geo-geopackage", FileTarget) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("geo-geopackage-geometry", GeometryTarget) { Seeds = GetGeometrySeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

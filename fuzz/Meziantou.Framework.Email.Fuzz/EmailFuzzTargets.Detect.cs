@@ -16,7 +16,7 @@ public static partial class EmailFuzzTargets
 
     private static IReadOnlyList<FuzzTarget> DetectTargets { get; } =
     [
-        new("email-detect", Detect) { Seeds = GetDetectSeeds, Dictionary = DetectTokens },
+        new("email-detect", Detect) { Seeds = GetDetectSeeds, Dictionary = DetectTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     private static void Detect(ReadOnlySpan<byte> data)

@@ -16,17 +16,17 @@ public static partial class CompressionFuzzTargets
     // The invalid UTF-8 bytes are written as U+DC00 + byte (FuzzText)
     private static string[] SevenZipTokens =>
     [
-        "7z\uDCBC\uDCAF'\u001C", "\u0000\u0004", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A",
+        "7z\u00BC\u00AF'\u001C", "\u0000\u0004", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A",
         "\u000B", "\u000C", "\u000D", "\u000E", "\u000F", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", "\u0018", "\u0019",
         "\u0003\u0001\u0001", "!", "\u0003\u0004\u0001", "\u0004\u0002\u0002", "\u0004\u0001\u0008", "\u0004\u0001\u0009", "\u0003\u0003\u0001\u001B",
         "\u0003\u0003\u0001\u0003", "\u0003\u0003\u0002\u0005", "\u0003\u0003\u0004\u0001", "\u0003\u0003\u0005\u0001", "\u0003\u0003\u0007\u0001",
-        "\u0003\u0003\u0008\u0005", "\u0006\uDCF1\u0007\u0001", "\u0013", "#", "$", "D", "\uDCFF\uDCFF\uDCFF\uDCFF",
+        "\u0003\u0003\u0008\u0005", "\u0006\u00F1\u0007\u0001", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
     ];
 
     private static FuzzTarget[] SevenZipTargets =>
     [
-        new("7z-read", SevenZipReadTarget) { Seeds = GetSevenZipReadSeeds, Dictionary = SevenZipTokens },
-        new("7z-roundtrip", SevenZipRoundTripTarget) { Seeds = GetSevenZipRoundTripSeeds, Dictionary = SevenZipTokens },
+        new("7z-read", SevenZipReadTarget) { Seeds = GetSevenZipReadSeeds, Dictionary = SevenZipTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("7z-roundtrip", SevenZipRoundTripTarget) { Seeds = GetSevenZipRoundTripSeeds, Dictionary = SevenZipTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary>

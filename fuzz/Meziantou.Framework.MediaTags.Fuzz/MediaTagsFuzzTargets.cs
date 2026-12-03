@@ -54,11 +54,11 @@ public static partial class MediaTagsFuzzTargets
 
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
-        new("mediatags-read", Read) { Seeds = GetReadSeeds, Dictionary = Tokens },
-        new("mediatags-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens },
+        new("mediatags-read", Read) { Seeds = GetReadSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("mediatags-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("mediatags-write-values", WriteValues) { Seeds = GetWriteValuesSeeds, Dictionary = ValueTokens },
-        new("mediatags-native-fields", NativeFields) { Seeds = GetNativeFieldsSeeds, Dictionary = Tokens },
-        new("mediatags-vorbis-comments", VorbisComments) { Seeds = GetVorbisCommentsSeeds, Dictionary = [.. Tokens, "\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26"] },
+        new("mediatags-native-fields", NativeFields) { Seeds = GetNativeFieldsSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("mediatags-vorbis-comments", VorbisComments) { Seeds = GetVorbisCommentsSeeds, Dictionary = [.. Tokens, "\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("mediatags-mp4-items", Mp4Items) { Seeds = GetMp4ItemsSeeds, Dictionary = [.. Mp4ItemTypes, "com.apple.iTunes", "org.example", ":", "ISRC", "REPLAYGAIN_TRACK_GAIN", "-1.00 dB", "2024-07-26"] },
         new("mediatags-id3v2-values", Id3v2Values) { Seeds = GetId3v2ValuesSeeds, Dictionary = ["\0", "\n", "(", ")", "((", "(17)", "17", "RX", "CR", "(RX)", "2024", "2024-07-26T14:30", "Rock"] },
     ];
@@ -219,7 +219,7 @@ public static partial class MediaTagsFuzzTargets
     }
 
     /// <summary>Gets the token of bytes that are not text: <see cref="FuzzText"/> encodes U+DC00 + b as the byte b.</summary>
-    private static string BinaryToken(byte[] bytes) => string.Concat(bytes.Select(b => b < 0x80 ? ((char)b).ToString() : ((char)(0xDC00 + b)).ToString()));
+    private static string BinaryToken(byte[] bytes) => FuzzTarget.BinaryToken(bytes);
 
     private static MediaTagResult WriteTags(Stream input, Stream output, MediaTagInfo tags, MediaFormat format, MediaTagWriteOptions options, bool remove)
         => remove ? MediaFile.RemoveTags(input, output, format) : MediaFile.WriteTags(input, output, tags, format, options);

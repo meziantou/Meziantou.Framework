@@ -30,14 +30,14 @@ public static partial class CompressionFuzzTargets
     // A property computed on each access: the initializer of All, in another file, may run before the initializers of this file
     private static IReadOnlyList<FuzzTarget> LzmaTargets =>
     [
-        new("xz-decode", XzDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".xz"), Dictionary = LzmaTokens },
-        new("lzma-decode", LzmaDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".lzma"), Dictionary = LzmaTokens },
-        new("lzip-decode", LZipDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".lz"), Dictionary = LzmaTokens },
-        new("lzma-raw-decode", LzmaRawDecodeTarget) { Seeds = GetLzmaRawSeeds, Dictionary = LzmaTokens },
-        new("bcj2-decode", Bcj2DecodeTarget) { Seeds = GetBcj2Seeds, Dictionary = LzmaTokens },
-        new("xz-roundtrip", XzRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens },
-        new("lzma-roundtrip", LzmaRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens },
-        new("lzip-roundtrip", LZipRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens },
+        new("xz-decode", XzDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".xz"), Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzma-decode", LzmaDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".lzma"), Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzip-decode", LZipDecodeTarget) { Seeds = () => GetLzmaFileSeeds(".lz"), Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzma-raw-decode", LzmaRawDecodeTarget) { Seeds = GetLzmaRawSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("bcj2-decode", Bcj2DecodeTarget) { Seeds = GetBcj2Seeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("xz-roundtrip", XzRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzma-roundtrip", LzmaRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzip-roundtrip", LZipRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
     /// <summary><c>data</c>: an XZ file.</summary>

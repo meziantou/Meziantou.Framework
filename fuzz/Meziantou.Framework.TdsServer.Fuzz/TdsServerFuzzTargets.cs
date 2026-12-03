@@ -147,7 +147,36 @@ public static partial class TdsServerFuzzTargets
         }
 
         CheckLogs(logger);
-        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: AnswersPreLogin(data));
+        var answersPreLogin = AnswersPreLogin(data);
+        _ = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: answersPreLogin, protocol: answersPreLogin ? GetLoginProtocol(data) : null);
+    }
+
+    /// <summary>
+    /// Gets the protocol the server negotiates with the LOGIN7 message that follows the PRELOGIN message of
+    /// <paramref name="input"/>. The server answers a LOGIN7 message it rejects, such as a failed login, in the TDS version
+    /// of the client, which may be older than the one it uses before reading LOGIN7.
+    /// </summary>
+    private static TdsClientProtocol? GetLoginProtocol(ReadOnlySpan<byte> input)
+    {
+        try
+        {
+            using var stream = new MemoryStream(input.ToArray());
+            var maxMessageSize = new TdsServerOptions().MaxMessageSize;
+            _ = TdsPacketReader.ReadAsync(stream, maxMessageSize, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            var packet = TdsPacketReader.ReadAsync(stream, maxMessageSize, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+            if (packet is null || packet.Type is not TdsPacketType.Login7)
+            {
+                return null;
+            }
+
+            var login = TdsLoginParser.Parse(packet.Payload);
+            var tdsVersion = TdsClientProtocol.Negotiate(login.TdsVersion);
+            return new TdsClientProtocol(tdsVersion, IsJsonSupported: login.JsonSupportVersion > 0 && tdsVersion >= TdsClientProtocol.Tds74);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Gets whether the server answers the first message of <paramref name="input"/> with a PRELOGIN response.</summary>
@@ -1492,6 +1521,7 @@ public static partial class TdsServerFuzzTargets
         // The SQL Server ODBC driver of Windows speaks TDS 7.1: its LOGIN7 has no ibChangePassword and cbSSPILong
         var tds71Login = TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds71));
         yield return Seed("tds71-sql-batch", [.. preLogin, .. tds71Login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1", withAllHeaders: false))]);
+        yield return Seed("tds71-login-denied", [.. preLogin, .. TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("guest", "deny", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds71))]);
         yield return Seed("tds71-rpc", [.. preLogin, .. tds71Login, .. TdsWire.Message(TdsWire.Rpc, TdsWire.RpcPayload("dbo.GetTotal", TdsWire.Parameter("", TdsWire.NVarChar("West")), TdsWire.Parameter("", TdsWire.IntN(4, null), status: 1)))]);
         yield return Seed("tds72-sql-batch", [.. preLogin, .. TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds72)), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))]);
     }

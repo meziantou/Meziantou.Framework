@@ -669,7 +669,10 @@ namespace Meziantou.Framework.Imaging
         public string? Title { get => throw null; }
         public static Meziantou.Framework.Imaging.CubeLut Load(System.IO.Stream stream) => throw null;
         public static Meziantou.Framework.Imaging.CubeLut Load(string path) => throw null;
+        public static Meziantou.Framework.Imaging.CubeLut Load(System.IO.Stream stream, Meziantou.Framework.Imaging.ImageConfiguration? configuration) => throw null;
+        public static Meziantou.Framework.Imaging.CubeLut Load(string path, Meziantou.Framework.Imaging.ImageConfiguration? configuration) => throw null;
         public static Meziantou.Framework.Imaging.CubeLut Parse(string text) => throw null;
+        public static Meziantou.Framework.Imaging.CubeLut Parse(string text, Meziantou.Framework.Imaging.ImageConfiguration? configuration) => throw null;
     }
 
     public enum CubeMapFace

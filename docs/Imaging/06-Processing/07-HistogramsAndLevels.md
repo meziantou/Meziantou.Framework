@@ -150,3 +150,11 @@ three-dimensional table gives each color a new one, interpolated between the poi
 maps each channel on its own. The colors are clamped to the domain of the table on input. A malformed file throws a
 `FormatException` that gives the line.
 
+A table takes 12 bytes per point of its lattice: 3.1 MiB for the common 65 points per axis, 192 MiB for the largest the
+format allows, 256. The table grows with the lines it reads, and a text or a seekable stream too short for the lines its
+size gives is rejected before anything is allocated, so a small file that declares a large table cannot make the parser
+allocate it. The overloads that take an [ImageConfiguration](cref:Meziantou.Framework.Imaging.ImageConfiguration) reject
+a table larger than its [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes)
+with an [ImageResourceLimitException](cref:Meziantou.Framework.Imaging.ImageResourceLimitException); the others use the
+default limits (512 MiB), which hold every table of the format. Lower the limit when the files come from users.
+

@@ -27,15 +27,17 @@ internal static class Id3v2TagLocator
             if (contentEndOffset > stream.Length)
                 return false;
 
-            if (header.FooterPresent)
+            // The data follows the footer only when the footer is there. When the header declares a footer that the file
+            // does not have, the data starts right after the tag: preferring the offset 10 bytes further would detect what
+            // the data holds there, such as the content of a FLAC metadata block, as the format of the file.
+            if (HasMatchingFooterAt(stream, contentEndOffset, header))
             {
                 primaryOffset = contentEndOffset + 10;
-                secondaryOffset = contentEndOffset;
             }
             else
             {
                 primaryOffset = contentEndOffset;
-                if (HasMatchingFooterAt(stream, contentEndOffset, header))
+                if (header.FooterPresent)
                 {
                     secondaryOffset = contentEndOffset + 10;
                 }

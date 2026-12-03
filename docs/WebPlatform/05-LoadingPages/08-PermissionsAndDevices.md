@@ -42,6 +42,7 @@ the device in a test, or to connect the API to your application.
 | [Midi](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Midi) | `navigator.requestMIDIAccess()` (Web MIDI) | There is no MIDI port |
 | [Presentation](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Presentation) | `navigator.presentation` and `PresentationRequest` (Presentation API) | There is no presentation display |
 | [Contacts](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Contacts) | `navigator.contacts` (Contact Picker) | No contact property is supported |
+| [Nfc](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Nfc) | `NDEFReader` (Web NFC) | There is no NFC adapter: `scan()`, `write()` and `makeReadOnly()` fail with a `NotSupportedError` |
 | [WebAuthentication](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WebAuthentication) | `navigator.credentials.create()`, `navigator.credentials.get()` and `PublicKeyCredential` (passkeys and security keys) | There is no authenticator: the ceremonies fail with a `NotAllowedError` |
 | [KeyboardMap](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.KeyboardMap) | `navigator.keyboard.getLayoutMap()` | A US QWERTY keyboard |
 | [MediaSession](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaSession) | `navigator.mediaSession` | The media session is shown nowhere |
@@ -1474,9 +1475,61 @@ var options = new BrowsingContextOptions
 
 ## NFC
 
-The library has no NFC adapter, as a device without NFC: `new NDEFReader()` works, but `scan()`, `write()` and
-`makeReadOnly()` are rejected with a `NotSupportedError` once the `nfc` permission is granted (with a `NotAllowedError`
-before, and with an `InvalidStateError` in a frame).
+`NDEFReader` reads and writes the NFC tags through the NFC adapter of an
+[NfcProvider](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider). The readers need the `nfc` permission:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_Nfc;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The NFC adapter of the device: the scans, writes and make read-only operations of the pages succeed
+var nfc = new NfcProvider();
+
+var permissions = new PermissionStore();
+permissions.SetState("nfc", PermissionState.Granted);
+var options = new BrowsingContextOptions
+{
+    Permissions = permissions,
+    Nfc = new WebNfcOptions { Provider = nfc },
+};
+```
+<!-- endref -->
+
+Once a page calls `scan()`, deliver the tags that come in proximity: the readers that are scanning fire their events,
+until the signal of the scan is aborted. They ignore the tags while their document is hidden:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_NfcReadTag;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A tag comes in proximity: the readers that are scanning fire a reading event with its message
+nfc.ReadTag("04:a2:3b:1c", new NdefMessage(new NdefMessageInit
+{
+    Records = [new NdefRecordInit { RecordType = "text", Data = "Hello" }],
+}));
+
+// A tag that cannot be read: the readers fire a readingerror event
+nfc.ReadTagFailed();
+```
+<!-- endref -->
+
+By default, `write()` and `makeReadOnly()` succeed, and the message is written nowhere. Override the methods of the
+provider to use a real adapter, or to simulate a tag:
+
+- [StartScanAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.StartScanAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext,System.Threading.CancellationToken))
+  starts the scan of a reader. Its token is canceled when the scan stops.
+- [WriteAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.WriteAsync(Meziantou.Framework.WebPlatform.Dom.NfcWriteRequest,System.Threading.CancellationToken))
+  receives the validated message of `write()` (a string is a `text` record, bytes are a `mime` record), and whether it
+  may replace the message of the tag (`Overwrite`). Complete the task once the message is written.
+- [MakeReadOnlyAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.MakeReadOnlyAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext,System.Threading.CancellationToken))
+  makes the next tag read-only.
+
+A new `write()` or `makeReadOnly()` of the window aborts the pending one, whose token is canceled, as is the token of
+an operation whose signal is aborted. To fail an operation, fail the task with a
+[DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is the error of the page:
+`NotReadableError` (NFC is disabled), `NotSupportedError` (the tag does not support NDEF), `NotAllowedError` (the tag
+has a message that may not be replaced), `NetworkError` (the transfer failed). Another exception is a
+`NotReadableError` for a scan, and a `NetworkError` for the other operations.
+
+Without provider, the device has no NFC adapter: `scan()`, `write()` and `makeReadOnly()` are rejected with a
+`NotSupportedError` once the `nfc` permission is granted. In all cases, they are rejected with a `NotAllowedError`
+without the permission, and with an `InvalidStateError` in a frame.
 
 The NDEF messages and records themselves work, in the pages and in .NET:
 [NdefMessage](cref:Meziantou.Framework.WebPlatform.Dom.NdefMessage) and

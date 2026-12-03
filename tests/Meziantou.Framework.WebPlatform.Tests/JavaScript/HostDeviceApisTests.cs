@@ -77,6 +77,7 @@ public sealed class HostDeviceApisTests : IDisposable
             Midi = options.Midi,
             Presentation = options.Presentation,
             Contacts = options.Contacts,
+            Nfc = options.Nfc,
             WebAuthentication = options.WebAuthentication,
             UserAgentUI = options.UserAgentUI,
             Sensors = options.Sensors,
@@ -2862,6 +2863,216 @@ public sealed class HostDeviceApisTests : IDisposable
         var document = Load("<script>new NDEFReader().write('text', { signal: AbortSignal.abort('stop') }).then(() => document.title = 'written', e => document.title = e);</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc") });
 
         Assert.Equal("stop", Run(document));
+    }
+
+    private const string NfcScanScript = """
+        <script>
+        window.reader = new NDEFReader();
+        window.controller = new AbortController();
+        reader.onreading = e => document.title += `|${e.serialNumber}:${e.message.records.map(r => r.recordType + '=' + new TextDecoder().decode(r.data)).join(',')}`;
+        reader.onreadingerror = () => document.title += '|error';
+        reader.scan({ signal: controller.signal }).then(() => document.title = 'scanning', e => document.title = e.name);
+        </script>
+        """;
+
+    [Fact]
+    public void NdefReader_Scan_FiresTheReadingsOfTheProvider()
+    {
+        #region WebPlatform_Nfc
+        // The NFC adapter of the device: the scans, writes and make read-only operations of the pages succeed
+        var nfc = new NfcProvider();
+
+        var permissions = new PermissionStore();
+        permissions.SetState("nfc", PermissionState.Granted);
+        var options = new BrowsingContextOptions
+        {
+            Permissions = permissions,
+            Nfc = new WebNfcOptions { Provider = nfc },
+        };
+        #endregion
+
+        var document = Load(NfcScanScript, options);
+        Assert.Equal("scanning", Run(document));
+
+        #region WebPlatform_NfcReadTag
+        // A tag comes in proximity: the readers that are scanning fire a reading event with its message
+        nfc.ReadTag("04:a2:3b:1c", new NdefMessage(new NdefMessageInit
+        {
+            Records = [new NdefRecordInit { RecordType = "text", Data = "Hello" }],
+        }));
+
+        // A tag that cannot be read: the readers fire a readingerror event
+        nfc.ReadTagFailed();
+        #endregion
+
+        // An unformatted tag has an empty message
+        nfc.ReadTag("", new NdefMessage([]));
+        Assert.Equal("scanning|04:a2:3b:1c:text=Hello|error|:", Run(document));
+
+        // The scan stops once its signal is aborted, and another one can start
+        Run(document, "controller.abort(); document.title = 'aborted'");
+        nfc.ReadTag("01", new NdefMessage([]));
+        Assert.Equal("aborted", Run(document));
+        Assert.Equal("scanning again", Run(document, "reader.scan().then(() => document.title = 'scanning again')"));
+    }
+
+    [Fact]
+    public void NdefReader_Scan_SecondScanIsRejected()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("scanning", Run(document));
+        Assert.Equal("InvalidStateError", Run(document, "reader.scan().catch(e => document.title = e.name)"));
+        Assert.False(provider.ScanToken.IsCancellationRequested);
+
+        Run(document, "controller.abort()");
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_Write_SendsTheMessageToTheProvider()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            reader.write('Hello')
+              .then(() => reader.write(new Uint8Array([1, 2, 3]), { overwrite: false }))
+              .then(() => reader.write({ records: [{ recordType: 'url', data: 'https://example.com/a b' }, { recordType: 'example.com:product', data: { records: [{ recordType: 'empty' }] } }] }))
+              .then(() => document.title = 'written', e => document.title = e.name);
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("written", Run(document));
+        Assert.Equal(3, provider.Writes.Count);
+
+        var text = Assert.Single(provider.Writes[0].Message.Records);
+        Assert.Equal("text", text.RecordType);
+        Assert.Equal("Hello", Encoding.UTF8.GetString(text.Data!.Value.Span));
+        Assert.True(provider.Writes[0].Overwrite);
+
+        var mime = Assert.Single(provider.Writes[1].Message.Records);
+        Assert.Equal("application/octet-stream", mime.MediaType);
+        Assert.Equal([1, 2, 3], mime.Data!.Value.ToArray());
+        Assert.False(provider.Writes[1].Overwrite);
+
+        Assert.Equal("https://example.com/a%20b", Encoding.UTF8.GetString(provider.Writes[2].Message.Records[0].Data!.Value.Span));
+        Assert.Equal("empty", Assert.Single(provider.Writes[2].Message.Records[1].ToRecords()!).RecordType);
+    }
+
+    [Fact]
+    public void NdefReader_Write_InvalidMessageIsRejected()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            Promise.allSettled([reader.write({ records: [] }), reader.write({ records: [{ recordType: 'url', data: 'not a url' }] })])
+              .then(results => document.title = results.map(r => r.reason.name).join());
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("TypeError,SyntaxError", Run(document));
+        Assert.Empty(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_Write_ReplacesThePendingWrite()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            reader.write('first').then(() => document.title += '|first', e => document.title += '|first:' + e.name);
+            reader.write('second').then(() => document.title += '|second', e => document.title += '|second:' + e.name);
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("|first:AbortError", Run(document));
+        Assert.Equal(2, provider.Writes.Count);
+        Assert.True(provider.WriteTokens[0].IsCancellationRequested);
+        Assert.False(provider.WriteTokens[1].IsCancellationRequested);
+
+        provider.PendingWrite!.SetResult();
+        Assert.Equal("|first:AbortError|second", Run(document));
+    }
+
+    [Fact]
+    public void NdefReader_ProviderErrors_RejectThePromises()
+    {
+        var provider = new ManualNfcProvider { ScanError = new DomException("NFC is disabled", "NotReadableError"), WriteError = new InvalidOperationException("The tag moved away") };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            Promise.allSettled([reader.scan(), reader.write('text')])
+              .then(results => document.title = results.map(r => r.reason.name).join());
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("NotReadableError,NetworkError", Run(document));
+    }
+
+    [Fact]
+    public void NdefReader_MakeReadOnly_UsesTheProvider()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load("""
+            <script>
+            const controller = new AbortController();
+            new NDEFReader().makeReadOnly({ signal: controller.signal }).then(() => document.title = 'done', e => document.title = e.name);
+            window.abort = () => controller.abort();
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("", Run(document));
+        Assert.Equal("AbortError", Run(document, "abort()"));
+        Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
+    }
+
+    private sealed class ManualNfcProvider : NfcProvider
+    {
+        public bool CompleteWrites { get; init; }
+
+        public Exception? ScanError { get; init; }
+
+        public Exception? WriteError { get; init; }
+
+        public List<NfcWriteRequest> Writes { get; } = [];
+
+        public List<CancellationToken> WriteTokens { get; } = [];
+
+        public TaskCompletionSource? PendingWrite { get; private set; }
+
+        public CancellationToken ScanToken { get; private set; }
+
+        public CancellationToken MakeReadOnlyToken { get; private set; }
+
+        public override Task StartScanAsync(CallbackContext context, CancellationToken cancellationToken)
+        {
+            ScanToken = cancellationToken;
+            return ScanError is null ? Task.CompletedTask : Task.FromException(ScanError);
+        }
+
+        public override Task WriteAsync(NfcWriteRequest request, CancellationToken cancellationToken)
+        {
+            if (WriteError is not null)
+                throw WriteError;
+
+            Writes.Add(request);
+            WriteTokens.Add(cancellationToken);
+            if (CompleteWrites)
+                return Task.CompletedTask;
+
+            PendingWrite = new TaskCompletionSource();
+            return PendingWrite.Task;
+        }
+
+        public override Task MakeReadOnlyAsync(CallbackContext context, CancellationToken cancellationToken)
+        {
+            MakeReadOnlyToken = cancellationToken;
+            return new TaskCompletionSource().Task;
+        }
     }
 
     // Web Authentication

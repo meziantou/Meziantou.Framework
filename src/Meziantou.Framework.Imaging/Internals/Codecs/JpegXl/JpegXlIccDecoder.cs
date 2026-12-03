@@ -17,6 +17,9 @@ internal static class JpegXlIccDecoder
     /// <summary>The length of the header of a profile, whose bytes are predicted one by one.</summary>
     public const int HeaderSize = 128;
 
+    // The largest number of bytes an encoding has more than its profile
+    private const int MaxEncodingOverhead = 65536;
+
     // Commands of the tag list: the low 6 bits select the tag, the high bits tell that an offset or a size follows
     private const int TagUnknown = 1;
     private const int TagTrc = 2;
@@ -73,6 +76,11 @@ internal static class JpegXlIccDecoder
         decoder.Begin(reader);
 
         var length = (int)encodedSize;
+
+        // A valid encoding is at most 65,536 bytes longer than its profile (Unpredict), and the profile is at most maxLength
+        // bytes long: a longer encoding fails whatever its bytes, so it is not decoded past this bound, which the limit sets
+        // and not the size the file declares
+        var maxDecodedLength = Math.Min(Math.Max(0, maxLength), int.MaxValue) + MaxEncodingOverhead;
         var capacity = Math.Min(length, 1024);
         var encoded = scope.Rent(capacity, AllocationKind.Temporary, clear: false);
         try
@@ -82,6 +90,9 @@ internal static class JpegXlIccDecoder
             byte beforePrevious = 0;
             for (var i = 0; i < length; i++)
             {
+                if (i == maxDecodedLength)
+                    throw GetTooLongException(encoded.RawBuffer.AsSpan(0, i), length, reader, maxLength, limits);
+
                 if (i == capacity)
                 {
                     // The stream is checked before the buffer grows: a hostile size does not allocate more than what was decoded
@@ -153,17 +164,11 @@ internal static class JpegXlIccDecoder
             throw Invalid();
 
         // A profile is at most 65,536 bytes shorter than its encoding
-        if (outputSize + 65536 < (ulong)encoded.Length)
+        if (outputSize + MaxEncodingOverhead < (ulong)encoded.Length)
             throw Invalid();
 
         if (outputSize > (ulong)maxLength)
-        {
-            // A size read from bits that do not exist is not a size
-            if (reader.IsOverrun)
-                throw Invalid();
-
-            throw new ImageResourceLimitException(ImageResourceLimitKind.MetadataBytes, limits.MaxMetadataBytes, limits.MaxMetadataBytes - maxLength + (long)outputSize);
-        }
+            throw GetSizeException(outputSize, reader, maxLength, limits);
 
         var commandPosition = position;
         var commandsEnd = position + (int)commandsSize;
@@ -395,6 +400,33 @@ internal static class JpegXlIccDecoder
     }
 
     private static InvalidImageContentException Invalid() => JpegXlFormat.Invalid("the encoded ICC profile is not valid.");
+
+    /// <summary>Gets the exception of a profile longer than <paramref name="maxLength"/>.</summary>
+    private static ImageException GetSizeException(ulong outputSize, JpegXlBitReader reader, long maxLength, ImageResourceLimits limits)
+    {
+        // A size read from bits that do not exist is not a size
+        if (reader.IsOverrun)
+            return Invalid();
+
+        return new ImageResourceLimitException(ImageResourceLimitKind.MetadataBytes, limits.MaxMetadataBytes, limits.MaxMetadataBytes - maxLength + (long)outputSize);
+    }
+
+    /// <summary>
+    /// Gets the exception of an encoding of <paramref name="encodedLength"/> bytes, longer than a profile of
+    /// <paramref name="maxLength"/> bytes can have, from its first bytes: the one <see cref="Unpredict"/> throws, which reads
+    /// the sizes first.
+    /// </summary>
+    private static ImageException GetTooLongException(ReadOnlySpan<byte> prefix, int encodedLength, JpegXlBitReader reader, long maxLength, ImageResourceLimits limits)
+    {
+        var position = 0;
+        var outputSize = ReadVarInt(prefix, prefix.Length, ref position);
+        var commandsSize = ReadVarInt(prefix, prefix.Length, ref position);
+        if (outputSize > uint.MaxValue || commandsSize > (ulong)(encodedLength - position) || outputSize + MaxEncodingOverhead < (ulong)encodedLength)
+            return Invalid();
+
+        // The encoding is longer than the bound: the profile is longer than maxLength
+        return GetSizeException(outputSize, reader, maxLength, limits);
+    }
 
     /// <summary>Updates the prediction of the header from the bytes of the profile that precede <paramref name="position"/>.</summary>
     public static void PredictHeader(ReadOnlySpan<byte> profile, Span<byte> header, int position)

@@ -37,6 +37,7 @@ public static class HumanReadableSerializerFuzzTargets
         new("human-readable-serializer-text", SerializeText) { Seeds = GetSeeds, Dictionary = Tokens },
         new("human-readable-serializer-dictionary-keys", SerializeDictionaryKeys) { Seeds = GetSeeds, Dictionary = Tokens },
         new("human-readable-serializer-exception", SerializeException) { Seeds = GetSeeds, Dictionary = Tokens },
+        .. HumanReadableSerializerGraphFuzzTargets.All,
     ];
 
     private static readonly HumanReadableSerializerOptions ExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: false);

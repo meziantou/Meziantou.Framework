@@ -149,6 +149,59 @@ public sealed class LayoutTests
         Assert.Equal(Layout(), Layout());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating test inputs, and the fixed seed keeps the cases reproducible.")]
+    public void RemoveLeafNodesMatchesRemoveNode(int seed)
+    {
+        static (LayoutGraph Graph, LayoutNode[] Nodes) Create(int seed)
+        {
+            var random = new Random(seed);
+            var graph = new LayoutGraph();
+            var clusters = new[] { graph.AddCluster(), graph.AddCluster() };
+            LayoutGraph.SetParent(clusters[1], clusters[0]);
+            var nodes = new LayoutNode[40];
+            for (var i = 0; i < nodes.Length; i++)
+            {
+                nodes[i] = graph.AddNode(10, 10, i);
+                var parent = random.Next(3);
+                if (parent < 2)
+                {
+                    LayoutGraph.SetParent(nodes[i], clusters[parent]);
+                }
+            }
+
+            for (var i = 0; i < 100; i++)
+            {
+                graph.AddEdge(nodes[random.Next(nodes.Length)], nodes[random.Next(nodes.Length)], i);
+            }
+
+            return (graph, nodes);
+        }
+
+        static string Describe(LayoutGraph graph)
+        {
+            return string.Join(' ', graph.Nodes.Select(node => $"{node.Id}:[{string.Join(',', node.InEdges.Select(edge => edge.Tag))}][{string.Join(',', node.OutEdges.Select(edge => edge.Tag))}][{string.Join(',', node.Children.Select(child => child.Id))}]"))
+                + " | " + string.Join(',', graph.Edges.Select(edge => edge.Tag));
+        }
+
+        static bool IsRemoved(LayoutNode node) => node.Tag is int index && index % 3 == 0;
+
+        var (expected, expectedNodes) = Create(seed);
+        foreach (var node in expectedNodes.Where(IsRemoved))
+        {
+            expected.RemoveNode(node);
+        }
+
+        var (actual, actualNodes) = Create(seed);
+        actual.RemoveLeafNodes(IsRemoved);
+
+        Assert.Equal(Describe(expected), Describe(actual));
+        Assert.All(actualNodes.Where(IsRemoved), node => Assert.True(node.Parent is null && node.InEdges.Count is 0 && node.OutEdges.Count is 0));
+    }
+
     [Fact]
     public void CyclesAndSelfLoops()
     {

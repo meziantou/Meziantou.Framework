@@ -82,6 +82,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-selectors", data => Selectors(FuzzText.Decode(data))) { Seeds = () => GetSeeds("selectors") },
         new("webplatform-sibling-selectors", data => SiblingSelectors(FuzzText.Decode(data))) { Seeds = GetSiblingSelectorsSeeds, Dictionary = SiblingSelectorsTokens },
         new("webplatform-style", data => Style(FuzzText.Decode(data.Length > StyleMaxLength ? data[..StyleMaxLength] : data))) { Seeds = () => GetSeeds("style"), Dictionary = StyleTokens },
+        new("webplatform-layout-style-groups", data => LayoutStyleGroups(FuzzText.Decode(data.Length > LayoutStyleGroupsMaxLength ? data[..LayoutStyleGroupsMaxLength] : data))) { Seeds = GetLayoutStyleGroupsSeeds, Dictionary = LayoutStyleGroupsTokens },
         new("webplatform-link-parameters", data => LinkParameters(FuzzText.Decode(data.Length > LinkParametersMaxLength ? data[..LinkParametersMaxLength] : data))) { Seeds = () => GetSeeds("link-parameters"), Dictionary = LinkParametersTokens },
         new("webplatform-xpath", data => XPath(FuzzText.Decode(data.Length > XPathMaxLength ? data[..XPathMaxLength] : data))) { Seeds = () => GetSeeds("xpath") },
         new("webplatform-xslt", Xslt) { Seeds = GetXsltSeeds, Dictionary = XsltTokens },
@@ -124,6 +125,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-videoframe-copyto", VideoFrameCopyTo) { Seeds = GetVideoFrameCopyToSeeds },
         new("webplatform-videoframe-buffer", VideoFrameBuffer) { Seeds = GetVideoFrameBufferSeeds },
         new("webplatform-audiodata", AudioDataTarget) { Seeds = GetAudioDataSeeds },
+        new("webplatform-convolver", Convolver) { Seeds = GetConvolverSeeds },
         new("webplatform-media-codec-string", data => MediaCodecStringTarget(FuzzText.Decode(data))) { Seeds = GetMediaCodecStringSeeds, Dictionary = MediaCodecStringTokens },
         new("webplatform-webm-writer", WebMWriterTarget) { Seeds = GetWebMWriterSeeds },
         new("webplatform-integrity", data => Integrity(FuzzText.Decode(data))) { Seeds = GetIntegritySeeds, Dictionary = IntegrityTokens },
@@ -662,7 +664,19 @@ public static partial class WebPlatformFuzzTargets
                     break;
             }
 
-            _ = document.Evaluate(input, document, type: XPathResult.OrderedNodeSnapshotType).SnapshotLength;
+            var snapshot = document.Evaluate(input, document, type: XPathResult.OrderedNodeSnapshotType);
+
+            // The iterator, the snapshot and the first node of the same expression return the same nodes in the same order
+            var iterator = document.Evaluate(input, document, type: XPathResult.OrderedNodeIteratorType);
+            var first = document.Evaluate(input, document, type: XPathResult.FirstOrderedNodeType);
+            FuzzAssert.True(ReferenceEquals(first.SingleNodeValue, snapshot.SnapshotItem(0)), "The first ordered node is the first node of the snapshot");
+            for (var i = 0u; i < snapshot.SnapshotLength; i++)
+            {
+                FuzzAssert.True(ReferenceEquals(snapshot.SnapshotItem(i), iterator.IterateNext()), "The iterator and the snapshot return the same nodes");
+            }
+
+            FuzzAssert.True(snapshot.SnapshotItem(snapshot.SnapshotLength) is null, "The snapshot has no node past its length");
+            FuzzAssert.True(iterator.IterateNext() is null, "The iterator and the snapshot have the same length");
         }
         catch (DomException)
         {

@@ -75,6 +75,8 @@ internal sealed class HttpContentConverter : HumanReadableConverter<HttpContent>
         {
             if (_headers is null)
             {
+                // The parts are a view of the content that is being written, not a reference back to it
+                writer.SetPendingValue(collection);
                 options.GetConverter(typeof(IEnumerable<HttpContent>)).WriteValue(writer, collection, typeof(IEnumerable<HttpContent>), options);
             }
             else

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Xml;
 using System.Xml.XPath;
@@ -75,12 +76,12 @@ public sealed class XPathResult
     private readonly double _number;
     private readonly string _string = "";
     private readonly bool _boolean;
-    private readonly List<Node> _nodes = [];
+    private readonly XPathNodeList _nodes;
     private readonly Document? _document;
     private readonly int _documentVersion;
     private int _iteratorIndex;
 
-    internal XPathResult(ushort resultType, object value, Node contextNode)
+    internal XPathResult(ushort resultType, object value)
     {
         ResultType = resultType;
         switch (resultType)
@@ -95,11 +96,16 @@ public sealed class XPathResult
                 _boolean = (bool)value;
                 break;
             default:
-                _nodes = (List<Node>)value;
-                _document = contextNode as Document ?? contextNode.OwnerDocument;
-                _documentVersion = _document?.DomVersion ?? 0;
-                break;
+                throw new ArgumentOutOfRangeException(nameof(resultType));
         }
+    }
+
+    internal XPathResult(ushort resultType, XPathNodeList nodes, Node contextNode)
+    {
+        ResultType = resultType;
+        _nodes = nodes;
+        _document = contextNode as Document ?? contextNode.OwnerDocument;
+        _documentVersion = _document?.DomVersion ?? 0;
     }
 
     /// <summary>Gets the type of the result, one of the <c>*_TYPE</c> constants.</summary>
@@ -129,7 +135,7 @@ public sealed class XPathResult
     /// <seealso href="https://dom.spec.whatwg.org/#dom-xpathresult-singlenodevalue"/>
     [IdlMember("singleNodeValue", "https://dom.spec.whatwg.org/#dom-xpathresult-singlenodevalue")]
     public Node? SingleNodeValue => ResultType is AnyUnorderedNodeType or FirstOrderedNodeType
-        ? (_nodes.Count > 0 ? _nodes[0] : null)
+        ? _nodes.GetNodeOrDefault(0)
         : throw new TypeErrorException("The result is not a single node");
 
     /// <summary>Whether the document was modified since the result was created, which invalidates iterators.</summary>
@@ -160,7 +166,13 @@ public sealed class XPathResult
         if (InvalidIteratorState)
             throw DomException.InvalidState("The document has been mutated since the result was returned");
 
-        return _iteratorIndex < _nodes.Count ? _nodes[_iteratorIndex++] : null;
+        var node = _nodes.GetNodeOrDefault((uint)_iteratorIndex);
+        if (node is not null)
+        {
+            _iteratorIndex++;
+        }
+
+        return node;
     }
 
     /// <summary>Returns the node of the snapshot at the given index, or null when the index is out of range.</summary>
@@ -171,7 +183,7 @@ public sealed class XPathResult
         if (ResultType is not (UnorderedNodeSnapshotType or OrderedNodeSnapshotType))
             throw new TypeErrorException("The result is not a snapshot");
 
-        return index < (uint)_nodes.Count ? _nodes[(int)index] : null;
+        return _nodes.GetNodeOrDefault(index);
     }
 }
 
@@ -320,7 +332,7 @@ public sealed class XPathExpression
                     bool b => b ? 1d : 0d,
                     XPathNodeIterator iterator => XmlConvertToNumber(GetFirstNodeStringValue(iterator)),
                     _ => double.NaN,
-                }, contextNode);
+                });
 
             case XPathResult.StringType:
                 return new XPathResult(type, value switch
@@ -330,7 +342,7 @@ public sealed class XPathExpression
                     bool b => b ? "true" : "false",
                     XPathNodeIterator iterator => GetFirstNodeStringValue(iterator),
                     _ => "",
-                }, contextNode);
+                });
 
             case XPathResult.BooleanType:
                 return new XPathResult(type, value switch
@@ -340,7 +352,7 @@ public sealed class XPathExpression
                     bool b => b,
                     XPathNodeIterator iterator => iterator.MoveNext(),
                     _ => false,
-                }, contextNode);
+                });
 
             default:
                 if (value is not XPathNodeIterator nodeIterator)
@@ -355,33 +367,80 @@ public sealed class XPathExpression
     }
 
     /// <summary>Returns the DOM nodes of the node-set in XPath iterator order (namespace nodes are not DOM nodes).</summary>
-    private static List<Node> CollectNodes(XPathNodeIterator iterator)
+    private static XPathNodeList CollectNodes(XPathNodeIterator iterator)
     {
-        var nodes = new List<Node>();
-        while (iterator.MoveNext())
+        // The nodes are stored in chunks smaller than the large object heap threshold, so large results do not cause
+        // gen2 collections. The first chunk is collected in a pooled buffer and copied to an array of the exact size.
+        var buffer = ArrayPool<Node>.Shared.Rent(XPathNodeList.ChunkSize);
+        var count = 0;
+        Node[][]? chunks = null;
+        var chunkCount = 0;
+        Node[]? currentChunk = null;
+        var currentChunkCount = 0;
+        try
         {
-            if (iterator.Current is DomXPathNavigator navigator && navigator.CurrentNode is not null)
+            while (iterator.MoveNext())
             {
-                nodes.Add(navigator.CurrentNode);
-            }
-        }
+                if (iterator.Current is DomXPathNavigator { CurrentNode: { } node })
+                {
+                    if (currentChunk is null)
+                    {
+                        if (count < XPathNodeList.ChunkSize)
+                        {
+                            buffer[count++] = node;
+                            continue;
+                        }
 
-        return nodes;
+                        chunks = new Node[4][];
+                        chunks[0] = buffer.AsSpan(0, XPathNodeList.ChunkSize).ToArray();
+                        chunkCount = 1;
+                        currentChunk = new Node[XPathNodeList.ChunkSize];
+                        currentChunkCount = 0;
+                    }
+                    else if (currentChunkCount == XPathNodeList.ChunkSize)
+                    {
+                        if (chunkCount == chunks!.Length)
+                        {
+                            Array.Resize(ref chunks, chunkCount * 2);
+                        }
+
+                        chunks[chunkCount++] = currentChunk;
+                        currentChunk = new Node[XPathNodeList.ChunkSize];
+                        currentChunkCount = 0;
+                    }
+
+                    currentChunk[currentChunkCount++] = node;
+                    count++;
+                }
+            }
+
+            if (currentChunk is null)
+                return new XPathNodeList(count is 0 ? [] : buffer.AsSpan(0, count).ToArray());
+
+            if (chunkCount == chunks!.Length)
+            {
+                Array.Resize(ref chunks, chunkCount + 1);
+            }
+
+            chunks[chunkCount++] = currentChunk;
+            return new XPathNodeList(chunks, count);
+        }
+        finally
+        {
+            buffer.AsSpan(0, Math.Min(count, XPathNodeList.ChunkSize)).Clear();
+            ArrayPool<Node>.Shared.Return(buffer);
+        }
     }
 
-    private static List<Node> CollectSingleNode(XPathNodeIterator iterator)
+    private static XPathNodeList CollectSingleNode(XPathNodeIterator iterator)
     {
-        var nodes = new List<Node>(1);
         while (iterator.MoveNext())
         {
             if (iterator.Current is DomXPathNavigator { CurrentNode: { } node })
-            {
-                nodes.Add(node);
-                break;
-            }
+                return new XPathNodeList(node);
         }
 
-        return nodes;
+        return default;
     }
 
     private static string GetFirstNodeStringValue(XPathNodeIterator iterator)

@@ -1051,7 +1051,30 @@ internal sealed class LayoutStyle
     public InsetStyle Insets => _rare?.Insets ?? (Rare.Insets = Share(new InsetStyle(_style, EffectiveZoom)));
 
     /// <summary>The properties of the inline layout and of the line breaking.</summary>
-    public TextLayoutStyle Text => _text ??= Share(new TextLayoutStyle(_style, EffectiveZoom, FontSize));
+    public TextLayoutStyle Text => _text ??= GetTextOfParent() ?? Share(new TextLayoutStyle(_style, EffectiveZoom, FontSize));
+
+    /// <summary>
+    /// Returns the text style of the parent when it is the text style of this style (most inline boxes do not declare the text
+    /// properties): the properties have the computed values of the parent (see <see cref="LayoutStyleGroupProperties.HasValuesOfParent"/>),
+    /// and the zoom and the font size are the same (the lengths and the percentages of the spacings are resolved with them). The
+    /// values are not computed in this style, and the text style is not built and shared again.
+    /// </summary>
+    private TextLayoutStyle? GetTextOfParent()
+    {
+        // (the markers and the pseudo-elements of the first line or letter do not inherit some of the properties, see
+        // ComputedStyle.ComputeUnanimatedCascadedProperty; the emphasis marks depend on the language and on the writing mode)
+        if (_style.PseudoElement is not null || _style.Parent is not { PseudoElement: null } parent
+            || parent.Layout._text is not { EmphasisMarks: EmphasisMarksSide.None } parentText)
+        {
+            return null;
+        }
+
+        var parentLayout = parent.Layout;
+        if (!EffectiveZoom.Equals(parentLayout.EffectiveZoom) || !FontSize.Equals(parentLayout.FontSize) || !TextLayoutStyle.Properties.HasValuesOfParent(_style, parent))
+            return null;
+
+        return parentText;
+    }
 
     /// <summary>The properties of the font matching (https://drafts.csswg.org/css-fonts-4/#font-matching-algorithm).</summary>
     public FontLayoutStyle Font => _font ??= new FontLayoutStyle(_style);
@@ -1069,7 +1092,22 @@ internal sealed class LayoutStyle
     public TableLayoutStyle Table => _rare?.Table ?? (Rare.Table = new TableLayoutStyle(_style, EffectiveZoom));
 
     /// <summary>The properties of the multi-column layout and of the fragmentation.</summary>
-    public FragmentationStyle Fragmentation => _fragmentation ??= Share(new FragmentationStyle(_style, EffectiveZoom));
+    public FragmentationStyle Fragmentation => _fragmentation ??= GetFragmentationOfParent() ?? Share(new FragmentationStyle(_style, EffectiveZoom));
+
+    /// <summary>
+    /// Returns the fragmentation style of the parent when it is the fragmentation style of this style (see
+    /// <see cref="GetTextOfParent"/>): the properties have the computed values of the parent, and the zoom is the same.
+    /// </summary>
+    private FragmentationStyle? GetFragmentationOfParent()
+    {
+        if (_style.PseudoElement is not null || _style.Parent is not { PseudoElement: null } parent || parent.Layout._fragmentation is not { } parentFragmentation
+            || !EffectiveZoom.Equals(parent.Layout.EffectiveZoom) || !FragmentationStyle.Properties.HasValuesOfParent(_style, parent))
+        {
+            return null;
+        }
+
+        return parentFragmentation;
+    }
 
     /// <summary>The gap decoration properties (https://drafts.csswg.org/css-gaps-1/#gap-decorations).</summary>
     public GapDecorationStyle GapDecorations => _rare?.GapDecorations ?? (Rare.GapDecorations = new GapDecorationStyle(_style, EffectiveZoom));

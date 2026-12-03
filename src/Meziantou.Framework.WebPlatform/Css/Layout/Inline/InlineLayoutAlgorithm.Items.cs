@@ -1727,10 +1727,21 @@ internal sealed partial class InlineLayoutAlgorithm
 
         var levels = _bidi.Levels;
 
-        _splitItems.Clear();
-
         // The ruby columns reference their items by index: the new index of each item is recorded
         var remap = HasRuby;
+        if (!remap && !HasLevelChanges(levels))
+        {
+            // No item is split (e.g. a text that has one direction): the items get their level in place
+            foreach (ref var item in Items)
+            {
+                item.BidiLevel = item.HasText ? levels[item.Start] : item.Start < _length ? levels[item.Start] : GetParagraphLevel(_length - 1);
+            }
+
+            return;
+        }
+
+        _splitItems.Clear();
+        _splitItems.EnsureCapacity(_items.Count);
         if (remap)
         {
             EnsureItemRemap(_items.Count);
@@ -1789,6 +1800,18 @@ internal sealed partial class InlineLayoutAlgorithm
         {
             RemapRubyItems();
         }
+    }
+
+    /// <summary>Returns whether the bidi level changes inside an item (see <see cref="ResolveBidi"/>, which splits the items at the level changes).</summary>
+    private bool HasLevelChanges(ReadOnlySpan<byte> levels)
+    {
+        foreach (ref readonly var item in Items)
+        {
+            if (item.HasText && levels[item.Start..item.End].IndexOfAnyExcept(levels[item.Start]) >= 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -416,6 +416,23 @@ public sealed class BoxTreeTests : IDisposable
                 generated-text "3"
         """);
 
+    // A box that does not change the counters inherits them from its preceding sibling with the values of the box that precedes
+    // it in tree order (the increment of a descendant of the sibling)
+    [Fact]
+    public void Counters_ValueOfTheDescendantOfThePrecedingSibling() => AssertBody("<style>#a { counter-reset: c } #i { counter-increment: c 2 } #s::before { content: counter(c) } #t::before { content: counter(c) }</style><div id=a><section><div id=i></div></section><p id=s></p><p id=t></p></div><p id=u></p>", """
+        block <body> block-children
+          block <div#a> block-children
+            block <section> block-children
+              block <div#i>
+            block <p#s> inline-children
+              inline <p#s>::before
+                generated-text "2"
+            block <p#t> inline-children
+              inline <p#t>::before
+                generated-text "2"
+          block <p#u>
+        """);
+
     [Fact]
     public void FirstLetter() => AssertBody("<style>p::first-letter { color: red }</style><p id=p> \"Hello</p><p id=q><span>Wo</span>rld</p>", """
         block <body> block-children

@@ -104,6 +104,12 @@ Assert.Equal("""
 | [StartArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArray), [StartArrayItem()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArrayItem), [EndArrayItem()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.EndArrayItem), [EndArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.EndArray) | A list, one item at a time |
 | [WriteEmptyArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.WriteEmptyArray) | `[]` |
 
+Write the nested values with `HumanReadableSerializer.Serialize`, or with a converter derived from
+[HumanReadableConverter\<T\>](cref:Meziantou.Framework.HumanReadable.HumanReadableConverter{T}): the serializer then detects the cycles that go through your converter
+([Depth and cycles](03-OutputFormat.md#depth-and-cycles)). A converter that writes a value it has already started to write,
+as another type, after [StartObject()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartObject) or [StartArray()](cref:Meziantou.Framework.HumanReadable.HumanReadableTextWriter.StartArray), is reported as a cycle: write it before
+starting the object, or write its members instead.
+
 ## Converter factories
 
 To handle a family of types, such as every `Result<T>`, derive from [HumanReadableConverterFactory](cref:Meziantou.Framework.HumanReadable.HumanReadableConverterFactory): `CanConvert(type)`

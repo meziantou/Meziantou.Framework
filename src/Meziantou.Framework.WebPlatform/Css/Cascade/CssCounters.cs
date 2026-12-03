@@ -178,9 +178,7 @@ internal sealed class CssCounters
             return ProcessScrollButtons(element, parentSet, siblingSet);
         }
 
-        var set = Inherit(parentSet, siblingSet);
-        ApplyProperties(element, pseudoElement: null, style, set);
-        set = Store(element, pseudoElement: null, set, siblingSet ?? parentSet);
+        var set = InheritAndApplyProperties(element, pseudoElement: null, style, parentSet, siblingSet);
 
         // https://drafts.csswg.org/css-contain-2/#containment-style: the sub-tree of an element with style containment (not the
         // element itself) is a new scope ("no effect if the element does not generate a principal box": display: contents)
@@ -264,15 +262,46 @@ internal sealed class CssCounters
 
     private List<Counter> ProcessPseudoElement(Element element, string pseudoElement, List<Counter> parentSet, List<Counter>? siblingSet)
     {
-        var set = Inherit(parentSet, siblingSet);
         var style = _engine.GetStyle(element, pseudoElement);
         if (pseudoElement is not ("before" or "after") && !HasPseudoElementOperations)
         {
-            HasPseudoElementOperations = style.GetComputedValue("counter-reset") != "none" || style.GetComputedValue("counter-increment") != "none" || style.GetComputedValue("counter-set") != "none";
+            HasPseudoElementOperations = GetCounterProperty(style, "counter-reset") != "none" || GetCounterProperty(style, "counter-increment") != "none" || GetCounterProperty(style, "counter-set") != "none";
         }
 
-        ApplyProperties(element, pseudoElement, style, set);
-        return Store(element, pseudoElement, set, siblingSet ?? parentSet);
+        return InheritAndApplyProperties(element, pseudoElement, style, parentSet, siblingSet);
+    }
+
+    /// <summary>
+    /// Returns the computed value of counter-reset, counter-increment or counter-set: <c>none</c> (the initial value of these
+    /// properties, which are not inherited) when no declaration or animation may set it, without computing and storing it in the style.
+    /// </summary>
+    internal static string GetCounterProperty(ComputedStyle style, string property)
+        => style.MayHaveNonInheritedValue(property) ? style.GetComputedValue(property) : "none";
+
+    /// <summary>
+    /// Computes and stores the counters set of a box: the counters it inherits (see <see cref="Inherit"/>), changed by its
+    /// counter-reset, counter-increment and counter-set (see <see cref="ApplyProperties"/>).
+    /// </summary>
+    private List<Counter> InheritAndApplyProperties(Element element, string? pseudoElement, ComputedStyle style, List<Counter>? parentSet, List<Counter>? siblingSet)
+    {
+        var source = siblingSet ?? parentSet;
+        var reset = GetCounterProperty(style, "counter-reset");
+        var increment = GetCounterProperty(style, "counter-increment");
+        var counterSet = GetCounterProperty(style, "counter-set");
+        var isListItem = pseudoElement is null or "before" or "after" && style.GetComputedValue("display").Contains("list-item", StringComparison.Ordinal);
+        List<Counter> set;
+        if (reset is "none" or "" && increment is "none" or "" && counterSet is "none" or "" && !isListItem)
+        {
+            // Most boxes do not change the counters: they inherit the set of the source as is, unless a preceding box changed a value
+            set = HasNewerValues(source) ? Inherit(source) : source ?? NoCounters;
+        }
+        else
+        {
+            set = Inherit(source);
+            ApplyProperties(element, pseudoElement, set, reset, increment, counterSet, isListItem);
+        }
+
+        return Store(element, pseudoElement, set, source);
     }
 
     /// <summary>
@@ -295,14 +324,13 @@ internal sealed class CssCounters
     /// the parent that are still in scope), or of the parent when there is none, with the values of the box that precedes in
     /// tree order.
     /// </summary>
-    private List<Counter> Inherit(List<Counter>? parentSet, List<Counter>? siblingSet)
+    /// <param name="source">The counters set of the preceding sibling, or of the parent when there is none.</param>
+    private List<Counter> Inherit(List<Counter>? source)
     {
-        var source = siblingSet ?? parentSet;
         var set = source is null ? [] : new List<Counter>(source);
-
         for (var i = 0; i < set.Count; i++)
         {
-            var index = _previous.FindLastIndex(c => c.Name == set[i].Name && ReferenceEquals(c.Originator, set[i].Originator));
+            var index = FindPreviousValue(set[i]);
             if (index >= 0)
             {
                 set[i] = set[i] with { Value = _previous[index].Value };
@@ -312,6 +340,35 @@ internal sealed class CssCounters
         return set;
     }
 
+    /// <summary>Returns whether the box that precedes in tree order has a value of a counter of the set that differs from the one of the set (see <see cref="Inherit"/>).</summary>
+    private bool HasNewerValues(List<Counter>? source)
+    {
+        if (source is null)
+            return false;
+
+        foreach (var counter in source)
+        {
+            var index = FindPreviousValue(counter);
+            if (index >= 0 && _previous[index].Value != counter.Value)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Returns the index of the innermost counter of <see cref="_previous"/> that is the counter, or -1.</summary>
+    private int FindPreviousValue(Counter counter)
+    {
+        var previous = _previous;
+        for (var i = previous.Count - 1; i >= 0; i--)
+        {
+            if (previous[i].Name == counter.Name && ReferenceEquals(previous[i].Originator, counter.Originator))
+                return i;
+        }
+
+        return -1;
+    }
+
     /// <summary>Stores the counters set of a box, and returns it: the set it inherited when they are the same (most boxes do not change the counters).</summary>
     private List<Counter> Store(Element element, string? pseudoElement, List<Counter> set, List<Counter>? source)
     {
@@ -319,7 +376,7 @@ internal sealed class CssCounters
         {
             set = NoCounters;
         }
-        else if (source is not null && set.SequenceEqual(source))
+        else if (source is not null && (ReferenceEquals(set, source) || set.SequenceEqual(source)))
         {
             set = source;
         }
@@ -334,18 +391,19 @@ internal sealed class CssCounters
     /// and value attributes of the ol and li elements are presentational hints for these properties
     /// (https://html.spec.whatwg.org/multipage/rendering.html#lists).
     /// </summary>
-    private void ApplyProperties(Element element, string? pseudoElement, ComputedStyle style, List<Counter> set)
+    /// <param name="isListItem">Whether the box is a list item that increments the list-item counter (an element or a ::before or ::after pseudo-element).</param>
+    private void ApplyProperties(Element element, string? pseudoElement, List<Counter> set, string reset, string increment, string counterSet, bool isListItem)
     {
         var originator = new CounterOriginator(element, pseudoElement);
-        foreach (var counter in ParseCounters(style.GetComputedValue("counter-reset"), defaultValue: 0))
+        foreach (var counter in ParseCounters(reset, defaultValue: 0))
         {
             // https://drafts.csswg.org/css-lists-3/#instantiate-counter: a reversed counter without initial value
             var initialValue = counter.Reversed && !counter.HasValue ? ComputeReversedInitialValue(element, pseudoElement, counter.Name) : counter.Value;
             Instantiate(set, counter.Name, originator, initialValue, counter.Reversed, _scope);
         }
 
-        var increments = ParseCounters(style.GetComputedValue("counter-increment"), defaultValue: 1);
-        if (pseudoElement is null or "before" or "after" && !increments.Exists(c => c.Name == "list-item") && style.GetComputedValue("display").Contains("list-item", StringComparison.Ordinal))
+        var increments = ParseCounters(increment, defaultValue: 1);
+        if (isListItem && !increments.Exists(c => c.Name == "list-item"))
         {
             // https://drafts.csswg.org/css-lists-3/#list-item-counter: -1 when the counter is reversed (the counter that the
             // increment changes: a counter created outside of the style containment scope of the box is not, a new one is
@@ -366,7 +424,7 @@ internal sealed class CssCounters
             }
         }
 
-        foreach (var counter in ParseCounters(style.GetComputedValue("counter-set"), defaultValue: 0))
+        foreach (var counter in ParseCounters(counterSet, defaultValue: 0))
         {
             var index = GetOrInstantiate(set, counter.Name, originator);
             set[index] = set[index] with { Value = counter.Value };
@@ -415,11 +473,11 @@ internal sealed class CssCounters
             return ScopeWalk.Continue;
 
         // A nested counter of the same name: its scope is the box, its descendants and its following siblings
-        if (!isOriginator && ParseCounters(style.GetComputedValue("counter-reset"), defaultValue: 0).Exists(c => c.Name == state.Name))
+        if (!isOriginator && ParseCounters(GetCounterProperty(style, "counter-reset"), defaultValue: 0).Exists(c => c.Name == state.Name))
             return ScopeWalk.EndSiblings;
 
         var increment = 0;
-        var increments = ParseCounters(style.GetComputedValue("counter-increment"), defaultValue: 1);
+        var increments = ParseCounters(GetCounterProperty(style, "counter-increment"), defaultValue: 1);
         var explicitIncrement = increments.FindLastIndex(c => c.Name == state.Name);
         if (explicitIncrement >= 0)
         {
@@ -437,7 +495,7 @@ internal sealed class CssCounters
             state.LastNonZeroIncrementNegated = incrementNegated;
         }
 
-        var sets = ParseCounters(style.GetComputedValue("counter-set"), defaultValue: 0);
+        var sets = ParseCounters(GetCounterProperty(style, "counter-set"), defaultValue: 0);
         var set = sets.FindLastIndex(c => c.Name == state.Name);
         if (set >= 0)
         {

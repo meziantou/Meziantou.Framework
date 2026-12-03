@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<style>
+@layer { div { width: 1px; color: green } }
+@layer { .r { width: var(--u, revert-layer); color: var(--c, revert-layer) } }
+div { height: var(--h, 2px); margin-top: calc(var(--h, 1px) * 2) }
+.s { width: 3px } .s { width: var(--u, revert-rule) }
+.b { width: 4px; --h: 5px }
+</style>
+<div class=r></div>
+<div class=b><div class=r style="--v: 1"></div></div>
+<div class="r s"></div>
+<div class=b style="width: var(--h)"><div class=s></div></div>

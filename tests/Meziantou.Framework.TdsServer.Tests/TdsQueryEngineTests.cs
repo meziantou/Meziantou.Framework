@@ -4814,6 +4814,29 @@ public sealed class TdsQueryEngineTests
             expectedMaterializedQueries: null);
     }
 
+    [Theory]
+    [InlineData("SELECT Id FROM customers WHERE 1 = +NULL")]
+    [InlineData("SELECT Id FROM customers WHERE Id = +NULL")]
+    [InlineData("SELECT Id FROM customers WHERE Id <> -NULL")]
+    [InlineData("SELECT Id FROM customers WHERE Name <> +NULL")]
+    [InlineData("SELECT Id FROM customers WHERE ASIN(0) = ++++NULL")]
+    [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The query text comes from the test's own inline data.")]
+    public async Task SqlClient_QueryEngine_UnaryOperatorOnNullLiteral_MatchesNothing(string query)
+    {
+        // A unary operator applied to NULL is NULL: no row compares with it
+        var queryEngineOptions = CreateQueryEngineOptions();
+        await ExecuteQuery(
+            queryEngineOptions,
+            command =>
+            {
+                command.CommandText = query;
+            },
+            """
+            Id
+            """,
+            expectedMaterializedQueries: null);
+    }
+
     [Fact]
     public async Task SqlClient_QueryEngine_ScalarSubquery_ReturningSeveralRows_ReturnsError()
     {

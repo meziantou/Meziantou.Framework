@@ -1035,4 +1035,86 @@ public sealed class WebAudioTests : IDisposable
             Assert.True(Math.Abs(expected - AudioVectors.Dot(dx, dy)) <= 1e-12, $"length {length}");
         }
     }
+
+    [Fact]
+    public void AudioVectors_ClampMatchesTheScalarComparisons()
+    {
+        float[] samples = [float.NaN, -0f, 0f, -1f, 1f, 0.5f, -0.5f, 2f, -2f, float.PositiveInfinity, float.NegativeInfinity, float.Epsilon, -float.Epsilon, 1.0000001f, -1.0000001f, 0.25f, float.MaxValue, float.MinValue];
+        foreach (var (min, max) in new[] { (-1f, 1f), (0f, 1f), (float.MinValue, float.MaxValue), (0f, 0f) })
+        {
+            for (var length = 0; length <= 40; length++)
+            {
+                for (var offset = 0; offset < 3; offset++)
+                {
+                    var values = Enumerable.Range(0, length).Select(i => samples[(i * 7 + offset) % samples.Length]).ToArray();
+                    var expected = values.Select(value => float.IsNaN(value) ? 0.75f : value < min ? min : value > max ? max : value).ToArray();
+                    AudioVectors.Clamp(values, min, max, 0.75f);
+                    Assert.Equal(expected.Select(BitConverter.SingleToInt32Bits), values.Select(BitConverter.SingleToInt32Bits));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AudioParam_LinearRampValues()
+    {
+        // The value of a ramp is computed in single precision, from the value of the previous event
+        foreach (var setTarget in new[] { false, true })
+        {
+            const float SampleRate = 8000;
+            var context = new OfflineAudioContext(1, 4000, SampleRate);
+            var source = new ConstantSourceNode(context);
+            if (setTarget)
+            {
+                source.Offset.SetTargetAtTime(0.3f, 0, 0.01f);
+            }
+            else
+            {
+                source.Offset.SetValueAtTime(0.3f, 0);
+            }
+
+            source.Offset.LinearRampToValueAtTime(-0.7f, 0.4);
+            source.Connect(context.Destination);
+            source.Start();
+            var data = (await context.StartRendering()).GetChannelData(0);
+
+            // The ramp starts from the value at the time of the previous event: the default value before a target
+            var start = setTarget ? 1f : 0.3f;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var t = i / (double)SampleRate;
+                var expected = t >= 0.4 ? -0.7f : start + (float)((float)(-0.7f - start) * ((t - 0) / (0.4 - 0)));
+                Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(data[i]));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AudioBufferSourceNode_PlaysTheFramesOfTheBuffer()
+    {
+        // At the sample rate of the context, the frames of the buffer are played from the offset, until the end of the duration
+        // (the times are whole frames)
+        const float SampleRate = 8192;
+        var buffer = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = 3, Length = 1000, SampleRate = SampleRate });
+        for (var c = 0; c < 3; c++)
+        {
+            var samples = buffer.GetChannelData(c);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = MathF.Sin((i * 0.37f) + c);
+            }
+        }
+
+        var context = new OfflineAudioContext(3, 2000, SampleRate);
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = buffer });
+        source.Connect(context.Destination);
+        source.Start(when: 200 / SampleRate, offset: 30 / SampleRate, duration: 555 / SampleRate);
+        var rendered = await context.StartRendering();
+        for (var c = 0; c < 3; c++)
+        {
+            var expected = new float[2000];
+            buffer.GetChannelData(c).Slice(30, 555).CopyTo(expected.AsSpan(200));
+            Assert.Equal(expected, rendered.GetChannelData(c).ToArray());
+        }
+    }
 }

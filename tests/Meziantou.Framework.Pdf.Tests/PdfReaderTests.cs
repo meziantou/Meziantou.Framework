@@ -825,6 +825,24 @@ public sealed class PdfReaderTests
     }
 
     [Fact]
+    public void SavingThrowsForAnUnusedObjectOfAnObjectStreamNestedTooDeeply()
+    {
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R /Extra 10 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+            .Add(5, HandWrittenPdf.Stream("BT /F1 12 Tf 72 720 Td (Hello) Tj ET"))
+            .Add(10, new string('[', 50) + new string(']', 50));
+        file.Compress(10);
+        file.UseXrefStream = true;
+        var document = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxNestingDepth = 10 });
+
+        Assert.Equal("Hello", document.Pages[0].ExtractText().Trim());
+        Assert.Throws<PdfResourceLimitException>(() => document.ToByteArray());
+    }
+
+    [Fact]
     public void TheRepairsOfTheObjectsOfObjectStreamsAreReported()
     {
         var file = HandWrittenPdf.CreateSimple();

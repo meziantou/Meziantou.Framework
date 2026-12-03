@@ -220,6 +220,18 @@ public sealed class IncrementalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Layout_ReusesNestedBoxesWithCollapsingMargins()
+    {
+        // The margins of the nested boxes collapse through their parents: the changes of the block formatting context made by the
+        // layout of a reused box include the ones of its reused children, at several levels
+        var document = Parse("<style>div { margin: 7px 0 } p { margin: 10px 0 } .big { margin: 30px 0; padding-top: 1px }</style><div id=a><div><p>a</p><p>b</p></div><div><p id=p>c</p></div><p></p></div><div><p id=q>d</p></div>");
+        AssertLayoutReused(document, () => Find(document, "#q").ClassList.Add("big"));
+        AssertLayoutReused(document, () => Find(document, "#p").ClassList.Add("big"));
+        AssertLayoutReused(document, () => Find(document, "#q").ClassList.Remove("big"));
+        AssertLayoutReused(document, () => Find(document, "#p").ClassList.Remove("big"));
+    }
+
+    [Fact]
     public void Layout_FloatsAndClearance()
     {
         var document = Parse("<style>.f { float: left; width: 50px; height: 50px } .c { clear: both } .h { height: 80px }</style><p id=a>a</p><div class=f id=f></div><p id=b>b b b b b b b b b b</p><p class=c>c</p><p id=d>d</p>");

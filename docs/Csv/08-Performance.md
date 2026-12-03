@@ -94,10 +94,3 @@ strings), the writer (strings and formatted values), the serializer (generated m
 ```shell
 dotnet run -c Release --project benchmarks/Meziantou.Framework.Csv.Benchmarks -- --filter "*"
 ```
-
-The `SepReadComparisonBenchmark` and `SepWriteComparisonBenchmark` classes read and write the same data with
-[Sep](https://github.com/nietras/Sep), with values that are never quoted, sometimes quoted, or always quoted:
-
-```shell
-dotnet run -c Release --project benchmarks/Meziantou.Framework.Csv.Benchmarks -- --filter "*Sep*"
-```

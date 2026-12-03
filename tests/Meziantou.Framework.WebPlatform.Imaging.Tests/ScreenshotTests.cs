@@ -154,6 +154,39 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void Element_AfterALargerScreenshot()
+    {
+        // The pixels of each screenshot are only those of its area, whatever the size of the previous screenshots
+        var context = _pages.Load("""
+            <style>body { margin: 0; background: red } #target { margin: 7px; width: 13px; height: 5px; background: lime }</style>
+            <div id=target></div>
+            """);
+        var target = context.Document.GetElementById("target")!;
+        for (var i = 0; i < 2; i++)
+        {
+            using var viewport = context.TakeScreenshot();
+            Assert.Equal(Colors.Red, viewport.GetPixel(viewport.Width - 1, viewport.Height - 1));
+            _ = context.TakeScreenshotAsPng();
+
+            using var element = target.TakeScreenshot();
+            using var png = Image.Load<Rgba32>(target.TakeScreenshotAsPng());
+            using var jpeg = Image.Load<Rgba32>(target.TakeScreenshotAsJpeg(new ScreenshotOptions { Quality = 100 }));
+            Assert.Equal((13, 5), (element.Width, element.Height));
+            Assert.Equal((13, 5), (png.Width, png.Height));
+            Assert.Equal((13, 5), (jpeg.Width, jpeg.Height));
+            for (var y = 0; y < element.Height; y++)
+            {
+                for (var x = 0; x < element.Width; x++)
+                {
+                    Assert.Equal(Colors.Lime, element.GetPixel(x, y));
+                    Assert.Equal(Colors.Lime, png.GetPixel(x, y));
+                    Assert.Equal(Colors.Lime, jpeg.GetPixel(x, y), ColorComparer(8));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Element_NotRendered()
     {
         var context = _pages.Load("<div id=hidden style='display: none'></div>");

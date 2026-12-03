@@ -188,7 +188,7 @@ public sealed partial class ElementInternals
             InternalContentAttributeMap[name] = value;
             if (name == "aria-owns")
             {
-                Target.NodeDocument.HasAriaOwns = true;
+                Target.NodeDocument.OnAriaOwnsSet();
             }
         }
 

@@ -117,14 +117,15 @@ internal sealed class DomXPathNavigator : XPathNavigator
             if (_detachedAttributeRoot)
                 return XPathNodeType.Root;
 
-            return _node switch
+            // (the DOM node type rather than type tests, which walk the class hierarchy of the elements)
+            return _node.NodeType switch
             {
-                Document or DocumentFragment => XPathNodeType.Root,
-                Element => XPathNodeType.Element,
-                Text => XPathNodeType.Text,
-                Comment => XPathNodeType.Comment,
-                ProcessingInstruction => XPathNodeType.ProcessingInstruction,
-                Attr => XPathNodeType.Attribute, // An attribute without owner element
+                Node.DocumentNode or Node.DocumentFragmentNode => XPathNodeType.Root,
+                Node.ElementNode => XPathNodeType.Element,
+                Node.TextNode or Node.CDataSectionNode => XPathNodeType.Text,
+                Node.CommentNode => XPathNodeType.Comment,
+                Node.ProcessingInstructionNode => XPathNodeType.ProcessingInstruction,
+                Node.AttributeNode => XPathNodeType.Attribute, // An attribute without owner element
                 _ => XPathNodeType.All,
             };
         }

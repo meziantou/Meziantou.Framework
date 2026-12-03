@@ -314,6 +314,34 @@ public sealed class AudioBufferSourceNode : AudioScheduledSourceNode
                 break;
             }
 
+            if (!loop && step == 1 && _bufferPosition >= 0 && _bufferPosition == (int)_bufferPosition)
+            {
+                // The playhead is on a frame and moves by one frame per output frame: the output frames are the frames of the
+                // buffer (Interpolate returns the frame at an integral position), copied until the end of the buffer or of the
+                // duration, with the same updates of the playhead as the frames played one at a time
+                var start = (int)_bufferPosition;
+                var end = offset + count;
+                var run = 1;
+                var position = _bufferPosition + 1;
+                var elapsed = _bufferTimeElapsed + 1;
+                while (index + run < end && elapsed < durationFrames && position < bufferLength)
+                {
+                    run++;
+                    position++;
+                    elapsed++;
+                }
+
+                for (var c = 0; c < channels; c++)
+                {
+                    content[c].AsSpan(start, run).CopyTo(output.GetChannel(c).AsSpan(index, run));
+                }
+
+                _bufferPosition = position;
+                _bufferTimeElapsed = elapsed;
+                index += run - 1;
+                continue;
+            }
+
             if (_bufferPosition >= 0 && _bufferPosition < bufferLength)
             {
                 var useLoop = loop && _enteredLoop;

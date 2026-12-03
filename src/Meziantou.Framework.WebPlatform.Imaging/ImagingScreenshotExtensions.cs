@@ -29,6 +29,9 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 /// </remarks>
 public static class ImagingScreenshotExtensions
 {
+    /// <summary>The pool of the arrays of the pixels, which are copied to the image or encoded (they are only used by the call).</summary>
+    private static readonly System.Buffers.ArrayPool<byte> Pool = System.Buffers.ArrayPool<byte>.Shared;
+
     /// <summary>Renders the viewport of the active document of a browsing context.</summary>
     /// <param name="browsingContext">The browsing context.</param>
     /// <param name="options">The options, or null for the default options.</param>
@@ -47,8 +50,8 @@ public static class ImagingScreenshotExtensions
     /// <exception cref="InvalidOperationException">The document is not rendered (it has no browsing context).</exception>
     public static Image<Rgba32> TakeScreenshot(this Document document, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderViewport(document, options);
-        return ToImage(pixels, width, height);
+        var (pixels, width, height) = RenderViewport(document, options, Pool);
+        return ToImageAndReturn(pixels, width, height);
     }
 
     /// <summary>
@@ -61,8 +64,8 @@ public static class ImagingScreenshotExtensions
     /// <exception cref="InvalidOperationException">The document of the element is not rendered, or the element has no box or an empty box.</exception>
     public static Image<Rgba32> TakeScreenshot(this Element element, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderElement(element, options);
-        return ToImage(pixels, width, height);
+        var (pixels, width, height) = RenderElement(element, options, Pool);
+        return ToImageAndReturn(pixels, width, height);
     }
 
     /// <summary>Renders the viewport of the active document of a browsing context, encoded as PNG.</summary>
@@ -81,8 +84,8 @@ public static class ImagingScreenshotExtensions
     /// <returns>The bytes of the PNG image.</returns>
     public static byte[] TakeScreenshotAsPng(this Document document, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderViewport(document, options);
-        return PngEncoder.Encode(width, height, pixels);
+        var (pixels, width, height) = RenderViewport(document, options, Pool);
+        return EncodePngAndReturn(pixels, width, height);
     }
 
     /// <summary>Renders the area of an element (see <see cref="TakeScreenshot(Element, ScreenshotOptions?)"/>), encoded as PNG.</summary>
@@ -91,8 +94,8 @@ public static class ImagingScreenshotExtensions
     /// <returns>The bytes of the PNG image.</returns>
     public static byte[] TakeScreenshotAsPng(this Element element, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderElement(element, options);
-        return PngEncoder.Encode(width, height, pixels);
+        var (pixels, width, height) = RenderElement(element, options, Pool);
+        return EncodePngAndReturn(pixels, width, height);
     }
 
     /// <summary>Renders the viewport of the active document of a browsing context, encoded as JPEG (composited over white).</summary>
@@ -111,8 +114,8 @@ public static class ImagingScreenshotExtensions
     /// <returns>The bytes of the JPEG image, of the quality of <see cref="ScreenshotOptions.Quality"/>.</returns>
     public static byte[] TakeScreenshotAsJpeg(this Document document, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderViewport(document, WithoutTransparency(options));
-        return EncodeJpeg(pixels, width, height, options);
+        var (pixels, width, height) = RenderViewport(document, WithoutTransparency(options), Pool);
+        return EncodeJpegAndReturn(pixels, width, height, options);
     }
 
     /// <summary>Renders the area of an element (see <see cref="TakeScreenshot(Element, ScreenshotOptions?)"/>), encoded as JPEG (composited over white).</summary>
@@ -121,13 +124,25 @@ public static class ImagingScreenshotExtensions
     /// <returns>The bytes of the JPEG image, of the quality of <see cref="ScreenshotOptions.Quality"/>.</returns>
     public static byte[] TakeScreenshotAsJpeg(this Element element, ScreenshotOptions? options = null)
     {
-        var (pixels, width, height) = RenderElement(element, WithoutTransparency(options));
-        return EncodeJpeg(pixels, width, height, options);
+        var (pixels, width, height) = RenderElement(element, WithoutTransparency(options), Pool);
+        return EncodeJpegAndReturn(pixels, width, height, options);
     }
 
     /// <summary>The JPEG images have no alpha channel: the background of the canvas is not omitted.</summary>
     private static ScreenshotOptions? WithoutTransparency(ScreenshotOptions? options)
         => options is { OmitBackground: true } ? new ScreenshotOptions { DevicePixelRatio = options.DevicePixelRatio, FullPage = options.FullPage, Clip = options.Clip, Quality = options.Quality } : options;
+
+    private static byte[] EncodeJpegAndReturn(byte[] pixels, int width, int height, ScreenshotOptions? options)
+    {
+        try
+        {
+            return EncodeJpeg(pixels, width, height, options);
+        }
+        finally
+        {
+            Pool.Return(pixels);
+        }
+    }
 
     private static byte[] EncodeJpeg(byte[] pixels, int width, int height, ScreenshotOptions? options)
     {
@@ -202,7 +217,7 @@ public static class ImagingScreenshotExtensions
         return Render(document, displayList, area, options, pool, pageScale, roundSize);
     }
 
-    private static (byte[] Pixels, int Width, int Height) RenderElement(Element element, ScreenshotOptions? options)
+    private static (byte[] Pixels, int Width, int Height) RenderElement(Element element, ScreenshotOptions? options, System.Buffers.ArrayPool<byte>? pool)
     {
         ArgumentNullException.ThrowIfNull(element);
         var document = element.OwnerDocument ?? throw new InvalidOperationException("The element has no document.");
@@ -212,7 +227,7 @@ public static class ImagingScreenshotExtensions
         if (area.IsEmpty)
             throw new InvalidOperationException("The element is not rendered or its border box is empty.");
 
-        return Render(document, displayList, area, options, pageScale: document.GetPageScale());
+        return Render(document, displayList, area, options, pool, pageScale: document.GetPageScale());
     }
 
     private static DisplayList GetDisplayList(Document document, bool transparentCanvas, bool fullPage)
@@ -260,5 +275,30 @@ public static class ImagingScreenshotExtensions
         return (pixels, width, height);
     }
 
-    internal static Image<Rgba32> ToImage(byte[] pixels, int width, int height) => Image.ImportPixelBytes<Rgba32>(pixels, width, height, width * 4);
+    /// <summary>Copies the pixels to a new image (the array can be longer than the pixels: it can be rented).</summary>
+    internal static Image<Rgba32> ToImage(byte[] pixels, int width, int height) => Image.ImportPixelBytes<Rgba32>(pixels.AsSpan(0, width * height * 4), width, height, width * 4);
+
+    private static Image<Rgba32> ToImageAndReturn(byte[] pixels, int width, int height)
+    {
+        try
+        {
+            return ToImage(pixels, width, height);
+        }
+        finally
+        {
+            Pool.Return(pixels);
+        }
+    }
+
+    private static byte[] EncodePngAndReturn(byte[] pixels, int width, int height)
+    {
+        try
+        {
+            return PngEncoder.Encode(width, height, pixels.AsSpan(0, width * height * 4));
+        }
+        finally
+        {
+            Pool.Return(pixels);
+        }
+    }
 }

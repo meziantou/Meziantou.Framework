@@ -86,7 +86,7 @@ internal static partial class Accessibility
         return "";
     }
 
-    private static List<Element> GetDescribedByElements(Element element)
+    private static IReadOnlyList<Element> GetDescribedByElements(Element element)
     {
         if (element.AriaDescribedByElements is { Count: > 0 } elements)
             return [.. elements];

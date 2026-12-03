@@ -84,4 +84,37 @@ public sealed class ShadowDomTests : IDisposable
         Assert.Null(container.ShadowRoot);
         Assert.Equal("open", container.QuerySelector("template")!.GetAttribute("shadowrootmode"));
     }
+
+    [Fact]
+    public void ComposedPath_EventDispatchedByAListener()
+    {
+        var document = Load("<div id=host></div><p id=other></p>");
+        var host = document.GetElementById("host")!;
+        var other = document.GetElementById("other")!;
+        var shadowRoot = host.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        var inner = shadowRoot.AppendChild(document.CreateElement("span"));
+        var outer = new Event("outer", new EventInit { Bubbles = true, Composed = true });
+        var nested = new Event("nested", new EventInit { Bubbles = true });
+        var paths = new List<string>();
+        string Describe(Event e) => string.Join(",", e.ComposedPath().Select(target => target switch { Element element => element.LocalName, ShadowRoot => "#shadow-root", Document => "#document", _ => "window" }));
+        other.AddEventListener("nested", e => paths.Add("nested " + Describe(e) + " target " + ((Element)e.Target!).LocalName));
+        host.AddEventListener("outer", e =>
+        {
+            paths.Add("before " + Describe(e) + " target " + ((Element)e.Target!).LocalName);
+            other.DispatchEvent(nested);
+            paths.Add("after " + Describe(e) + " target " + ((Element)e.Target!).LocalName);
+        });
+
+        inner.DispatchEvent(outer);
+        Assert.Equal(
+            [
+                "before span,#shadow-root,div,body,html,#document,window target div",
+                "nested p,body,html,#document,window target p",
+                "after span,#shadow-root,div,body,html,#document,window target div",
+            ],
+            paths);
+        Assert.Empty(outer.ComposedPath());
+        Assert.Empty(nested.ComposedPath());
+        Assert.Same(host, outer.Target);
+    }
 }

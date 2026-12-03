@@ -44,6 +44,27 @@ public static partial class WebPlatformFuzzTargets
             return;
         }
 
+        // The message of NDEFReader.write() can also be a string (a text record) or bytes (a mime record)
+        switch (json)
+        {
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                var textRecords = NdefRecordFactory.ForCurrentGlobal().CreateMessageSource(text);
+                FuzzAssert.Equal(1, textRecords.Count, "A string is not written as one record");
+                var textRecord = textRecords[0];
+                FuzzAssert.Equal("text", textRecord.RecordType, "A string is not written as a text record");
+                FuzzAssert.True(textRecord.Data!.Value.Span.SequenceEqual(System.Text.Encoding.UTF8.GetBytes(text)), "The payload of a text record is not the UTF-8 of the string");
+                return;
+
+            case JsonArray array:
+                var bytes = array.Select(item => item is JsonValue value && value.TryGetValue<int>(out var number) ? (byte)number : (byte)0).ToArray();
+                var mimeRecords = NdefRecordFactory.ForCurrentGlobal().CreateMessageSource(bytes);
+                FuzzAssert.Equal(1, mimeRecords.Count, "Bytes are not written as one record");
+                var mimeRecord = mimeRecords[0];
+                FuzzAssert.Equal("application/octet-stream", mimeRecord.MediaType, "Bytes are not written as an application/octet-stream record");
+                FuzzAssert.True(mimeRecord.Data!.Value.Span.SequenceEqual(bytes), "The payload of a mime record is not the bytes");
+                return;
+        }
+
         if (ToNdefMessageInit(json) is not { } messageInit)
             return;
 
@@ -62,6 +83,11 @@ public static partial class WebPlatformFuzzTargets
         }
 
         FuzzAssert.Equal(messageInit.Records.Count, message.Records.Count, "The message does not have a record for each record of its description");
+
+        // NDEFReader.write() creates the same records as the constructor, and a message of a tag keeps its records
+        var written = NdefRecordFactory.ForCurrentGlobal().CreateMessageSource(messageInit);
+        FuzzAssert.True(written.Select(record => record.RecordType).SequenceEqual(message.Records.Select(record => record.RecordType), StringComparer.Ordinal), "The written message differs from the message of the constructor");
+        FuzzAssert.True(new NdefMessage(message.Records).Records.SequenceEqual(message.Records), "The message of a tag does not keep its records");
         for (var i = 0; i < message.Records.Count; i++)
         {
             FuzzAssert.Equal(messageInit.Records[i].RecordType, message.Records[i].RecordType, "The record type differs from the one of the description");
@@ -172,6 +198,8 @@ public static partial class WebPlatformFuzzTargets
             """{"records":[{"recordType":":xyz","data":[1]}]}""",
             """{"records":[{"recordType":"TeXt","data":"a"}]}""",
             """{"records":[]}""",
+            "\"Test text data.\"",
+            "[84,101,115,116]",
         ];
 
         for (var i = 0; i < seeds.Length; i++)

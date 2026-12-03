@@ -501,6 +501,81 @@ public sealed class WebAudioTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(64)]
+    [InlineData(256)]
+    [InlineData(2048)]
+    public void Fft_ComputesTheValuesOfTheRadix2Algorithm(int size)
+    {
+        // The vectorized butterflies do the operations of the scalar algorithm: the results are the same, bit for bit
+        var random = new Random(size);
+        foreach (var inverse in new[] { false, true })
+        {
+            var real = new double[size];
+            var imaginary = new double[size];
+            for (var i = 0; i < size; i++)
+            {
+                real[i] = random.NextDouble() - 0.5;
+                imaginary[i] = i % 3 == 0 ? 0 : random.NextDouble() - 0.5;
+            }
+
+            var expectedReal = real.ToArray();
+            var expectedImaginary = imaginary.ToArray();
+            ScalarFft(expectedReal, expectedImaginary, inverse);
+
+            Fft.Get(size).Transform(real, imaginary, inverse);
+
+            Assert.Equal(expectedReal.Select(BitConverter.DoubleToInt64Bits), real.Select(BitConverter.DoubleToInt64Bits));
+            Assert.Equal(expectedImaginary.Select(BitConverter.DoubleToInt64Bits), imaginary.Select(BitConverter.DoubleToInt64Bits));
+        }
+
+        static void ScalarFft(double[] real, double[] imaginary, bool inverse)
+        {
+            var n = real.Length;
+            var bits = System.Numerics.BitOperations.Log2((uint)n);
+            for (var i = 0; i < n; i++)
+            {
+                var j = 0;
+                for (var b = 0; b < bits; b++)
+                {
+                    j |= ((i >> b) & 1) << (bits - 1 - b);
+                }
+
+                if (j > i)
+                {
+                    (real[i], real[j]) = (real[j], real[i]);
+                    (imaginary[i], imaginary[j]) = (imaginary[j], imaginary[i]);
+                }
+            }
+
+            var sign = inverse ? 1.0 : -1.0;
+            for (var length = 2; length <= n; length <<= 1)
+            {
+                var half = length >> 1;
+                var step = n / length;
+                for (var start = 0; start < n; start += length)
+                {
+                    for (var k = 0; k < half; k++)
+                    {
+                        var wr = Math.Cos(2 * Math.PI * (k * step) / n);
+                        var wi = sign * Math.Sin(2 * Math.PI * (k * step) / n);
+                        var a = start + k;
+                        var b = a + half;
+                        var xr = (real[b] * wr) - (imaginary[b] * wi);
+                        var xi = (real[b] * wi) + (imaginary[b] * wr);
+                        real[b] = real[a] - xr;
+                        imaginary[b] = imaginary[a] - xi;
+                        real[a] += xr;
+                        imaginary[a] += xi;
+                    }
+                }
+            }
+        }
+    }
 #pragma warning restore CA5394
 
     [Fact]

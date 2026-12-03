@@ -151,23 +151,18 @@ internal static class Sandboxing
 
     /// <summary>
     /// The CSP-derived sandboxing flags (https://w3c.github.io/webappsec-csp/#sandbox-init) of the enforced policies of a
-    /// <c>Content-Security-Policy</c> header: the flags of its <c>sandbox</c> directives.
+    /// <c>Content-Security-Policy</c> header: the flags of the <c>sandbox</c> directive of each of its policies.
     /// </summary>
     public static SandboxingFlags ParseContentSecurityPolicy(string serializedPolicyList)
     {
         var flags = SandboxingFlags.None;
-        foreach (var policy in serializedPolicyList.Split(','))
+        foreach (var serializedPolicy in serializedPolicyList.Split(','))
         {
-            // https://w3c.github.io/webappsec-csp/#parse-serialized-policy: the directives are separated by ";", the name is the first token
-            foreach (var directive in policy.Split(';'))
+            // https://w3c.github.io/webappsec-csp/#parse-serialized-policy: the first sandbox directive of the policy is used,
+            // and a directive that is not ASCII is ignored
+            if (ContentSecurityPolicy.Parse(serializedPolicy, reportOnly: false, fromMeta: false).GetDirectiveValue("sandbox") is { } value)
             {
-                var trimmed = directive.Trim(' ', '\t', '\n', '\f', '\r');
-                var nameEnd = trimmed.IndexOfAny([' ', '\t', '\n', '\f', '\r']);
-                var name = nameEnd < 0 ? trimmed : trimmed[..nameEnd];
-                if (InfraAscii.EqualsIgnoreAsciiCase(name, "sandbox"))
-                {
-                    flags |= ParseSandboxingDirective(nameEnd < 0 ? "" : trimmed[nameEnd..]);
-                }
+                flags |= ParseSandboxingDirective(string.Join(' ', value));
             }
         }
 

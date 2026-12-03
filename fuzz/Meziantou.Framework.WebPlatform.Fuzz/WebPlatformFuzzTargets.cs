@@ -156,6 +156,8 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-nel-header", data => NetworkErrorLoggingHeader(FuzzText.Decode(data))) { Seeds = GetNetworkErrorLoggingSeeds, Dictionary = NetworkErrorLoggingTokens },
         new("webplatform-hsts-header", data => StrictTransportSecurityHeaderTarget(FuzzText.Decode(data))) { Seeds = GetStrictTransportSecuritySeeds, Dictionary = StrictTransportSecurityTokens },
         new("webplatform-hsts-preload", data => HstsPreloadTarget(FuzzText.Decode(data))) { Seeds = GetHstsPreloadSeeds, Dictionary = HstsPreloadTokens },
+        new("webplatform-csp", ContentSecurityPolicyTarget) { Seeds = GetContentSecurityPolicySeeds, Dictionary = ContentSecurityPolicyTokens },
+        new("webplatform-security-headers", SecurityHeaders) { Seeds = GetSecurityHeadersSeeds, Dictionary = SecurityHeadersTokens },
         new("webplatform-media-content-type", data => MediaContentTypeTarget(FuzzText.Decode(data))) { Seeds = GetMediaContentTypeSeeds, Dictionary = MediaContentTypeTokens },
         new("webplatform-webrtc-sdp", data => WebRtcSdpTarget(FuzzText.Decode(data))) { Seeds = GetSdpSeeds, Dictionary = SdpTokens },
         new("webplatform-webrtc-ice-candidate", data => WebRtcIceCandidateTarget(FuzzText.Decode(data))) { Seeds = GetIceCandidateSeeds, Dictionary = IceCandidateTokens },

@@ -186,11 +186,30 @@ internal sealed class BlockFormattingContextState
     /// </summary>
     public int StartRecording() => (_operations ??= []).Count;
 
-    /// <summary>Returns the operations recorded since an index returned by <see cref="StartRecording"/>.</summary>
-    public Operation[] GetRecordedOperations(int start) => _operations is null ? [] : CollectionsMarshal.AsSpan(_operations)[start..].ToArray();
+    /// <summary>
+    /// Returns the operations recorded since an index returned by <see cref="StartRecording"/>, and replaces them in the recording
+    /// by one <see cref="OperationKind.Replay"/> operation of the returned array: the recordings of the ancestors of the box
+    /// share the array instead of copying its operations. The recordings are nested (the layout of a box starts and ends its
+    /// recording, see <see cref="LayoutContext.LayoutBox"/>, the boxes it lays out record during its layout): the indexes of
+    /// the recordings in progress (the ones of the ancestors) are before the replaced operations.
+    /// </summary>
+    public Operation[] EndRecording(int start)
+    {
+        if (_operations is null)
+            return [];
+
+        var operations = CollectionsMarshal.AsSpan(_operations)[start..].ToArray();
+        if (operations.Length > 1)
+        {
+            _operations.RemoveRange(start + 1, operations.Length - 1);
+            _operations[start] = new Operation(OperationKind.Replay, 0, default, operations);
+        }
+
+        return operations;
+    }
 
     /// <summary>
-    /// Makes again the changes of the state recorded by the layout of a box (see <see cref="GetRecordedOperations"/>): the layout
+    /// Makes again the changes of the state recorded by the layout of a box (see <see cref="EndRecording"/>): the layout
     /// of a box in a context without float does not depend on its position, it changes the state relatively to it. The
     /// operations are recorded as one operation when the state is recorded.
     /// </summary>

@@ -183,6 +183,13 @@ public sealed partial record BrowsingContextOptions
     public Media.MediaCaptureBackend? MediaCapture { get; init; }
 
     /// <summary>
+    /// Gets or sets the host hooks of the Image Capture API (https://w3c.github.io/mediacapture-image/, <c>ImageCapture</c>):
+    /// <see cref="ImageCaptureOptions.Provider"/> is the photo capture of the platform (the photo capabilities, the photo
+    /// settings and the photos of the tracks). The default is null: the photos are the frames of the tracks.
+    /// </summary>
+    public ImageCaptureOptions? ImageCapture { get; init; }
+
+    /// <summary>
     /// Gets or sets the audio and video codecs of the browsing contexts and their workers (see
     /// <see cref="Media.MediaCodecBackend"/>): the decoders and the encoders of WebCodecs (<c>AudioDecoder</c>,
     /// <c>VideoDecoder</c>, <c>AudioEncoder</c>, <c>VideoEncoder</c>) and of <c>MediaRecorder</c>. The library implements
@@ -651,6 +658,14 @@ public sealed partial record BrowsingContextOptions
     /// battery status).
     /// </summary>
     public BatteryStatusOptions? BatteryStatus { get; init; }
+
+    /// <summary>
+    /// Gets or sets the host hooks of the Web NFC API (https://w3c-cg.github.io/web-nfc/, <c>NDEFReader</c>):
+    /// <see cref="WebNfcOptions.Provider"/> is the NFC adapter of the device, which reads and writes the tags. The <c>nfc</c>
+    /// permission is checked with <see cref="Permissions"/> and <see cref="RequestPermission"/>. The default is null: the
+    /// device has no NFC adapter, so the readers fail with a <c>NotSupportedError</c>.
+    /// </summary>
+    public WebNfcOptions? Nfc { get; init; }
 
     /// <summary>
     /// Gets or sets the host hooks of the Screen Wake Lock API (https://w3c.github.io/screen-wake-lock/,

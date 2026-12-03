@@ -199,7 +199,9 @@ Assert.Equal("""
 - A block mapping or sequence that replaces the value of a sequence item is written after the `-`. When a tab separates
   the `-` from the value, the separation becomes a space: a tab cannot be a part of the indentation of a block collection.
 - An entry added to a block mapping, or an item added to a block sequence, is written on new lines at the indentation
-  of the others. A removed entry or item removes its lines.
+  of the others. A removed entry or item removes its lines. When the removed entries were between an explicit key (`?`)
+  and an entry whose key is empty (a line that starts with `:`), a `?` line is added before that entry, so that its `:`
+  is not read as the value indicator of the explicit key.
 - The lines after a change that would become part of the block scalar before them, such as the ones after a removed
   item, are adjusted: the empty lines are removed and the comments are moved left. A block scalar that starts with a
   space or a line break is written in double quotes when it is written again by itself.

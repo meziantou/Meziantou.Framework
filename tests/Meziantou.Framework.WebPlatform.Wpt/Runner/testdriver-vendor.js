@@ -43,9 +43,13 @@
       return Promise.reject(new Error('set_permission() needs the name of the permission'));
     }
 
+    // The permission to control the pan, the tilt and the zoom of a camera ({ name: 'camera', panTiltZoom: true }) has its own
+    // state (PermissionStore.CameraPanTiltZoom)
+    const permission = name === 'camera' && params.descriptor.panTiltZoom === true ? 'camera-pan-tilt-zoom' : name;
+
     const state = String(params.state);
     const origin = params.origin === undefined || params.origin === null ? null : String(params.origin);
-    return new Promise(resolve => __wpt_set_permission(name, state, origin, resolve));
+    return new Promise(resolve => __wpt_set_permission(permission, state, origin, resolve));
   };
 
   // Global Privacy Control (https://w3c.github.io/gpc/#automation): the preference of the user of the runner

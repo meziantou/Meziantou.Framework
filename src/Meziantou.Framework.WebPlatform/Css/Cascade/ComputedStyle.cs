@@ -249,7 +249,7 @@ internal sealed partial class ComputedStyle
     /// Returns whether a property that is not inherited may have a value other than its initial value (see <see cref="MayHaveCascadedValue"/>);
     /// the values of a highlight pseudo-element and of a visited style may come from another style.
     /// </summary>
-    private bool MayHaveNonInheritedValue(string property) => IsHighlight || UnvisitedStyle is not null || MayHaveCascadedValue(property);
+    internal bool MayHaveNonInheritedValue(string property) => IsHighlight || UnvisitedStyle is not null || MayHaveCascadedValue(property);
 
     /// <summary>The computed font size in pixels.</summary>
     public double FontSize => double.IsNaN(_fontSize) ? _fontSize = CssValueComputer.ParsePixels(GetComputedValue("font-size")) ?? CssValueComputer.MediumFontSize : _fontSize;
@@ -1245,7 +1245,7 @@ internal sealed partial class ComputedStyle
                 return Default(property, inherit: true);
             case "revert" or "revert-layer" or "revert-rule" when cascaded.RollBackSubstitution is { } rollBack && rollbacks < MaxSubstitutionRollbacks:
                 // A keyword that results from the substitution rolls back the cascade from the declaration
-                return ComputeCascadedValue(property, rollBack(InfraAscii.ToAsciiLowercase(text)), inherited, rollbacks + 1);
+                return ComputeCascadedValue(property, rollBack.Invoke(InfraAscii.ToAsciiLowercase(text)), inherited, rollbacks + 1);
             case "unset" or "revert" or "revert-layer" or "revert-rule":
                 return Default(property, inherit: inherited);
         }
@@ -1703,7 +1703,7 @@ internal sealed partial class ComputedStyle
         {
             var keyword = InfraAscii.ToAsciiLowercase(substituted);
             if (cascaded.RollBackSubstitution is { } rollBack && rollbacks < MaxSubstitutionRollbacks && keyword is "revert" or "revert-layer" or "revert-rule")
-                return ComputeCustomProperty(name, rollBack(keyword), registration, rollbacks + 1, nullWhenInvalid);
+                return ComputeCustomProperty(name, rollBack.Invoke(keyword), registration, rollbacks + 1, nullWhenInvalid);
 
             if (TryResolveKeyword(name, substituted, registration, out keywordValue))
                 return keywordValue;
@@ -2292,11 +2292,9 @@ internal sealed partial class ComputedStyle
                 return packed.Set(property.Index, value);
             }
 
-            if (_array is null || _count == _array.Length)
-            {
-                Array.Resize(ref _array, _array is null ? 4 : MaxArrayLength);
-            }
-
+            // The array has its maximum length from the start: a style computes more than a few values (e.g. a value depends on
+            // the values of other properties, such as display on float and position), and growing it would allocate it twice
+            _array ??= new (CssPropertyEntry Property, string Value)[MaxArrayLength];
             _array[_count++] = (property, value);
             return value;
         }

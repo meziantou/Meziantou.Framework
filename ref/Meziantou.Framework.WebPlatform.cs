@@ -3971,6 +3971,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.HstsOptions? Hsts { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.HttpsUpgradeOptions? HttpsUpgrades { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.IdleDetectionOptions? IdleDetection { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.ImageCaptureOptions? ImageCapture { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.IndexedDBBackend? IndexedDB { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardLockOptions? KeyboardLock { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.KeyboardMapOptions? KeyboardMap { get => throw null; init { } }
@@ -3985,6 +3986,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.WebMidiOptions? Midi { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.NetworkErrorLoggingCache? NetworkErrorLogging { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.NetworkInformationOptions? NetworkInformation { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.WebNfcOptions? Nfc { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PendingInputOptions? PendingInput { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PermissionStore? Permissions { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PresentationOptions? Presentation { get => throw null; init { } }
@@ -9597,6 +9599,32 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.FileApi.Blob> TakePhoto(Meziantou.Framework.WebPlatform.Dom.PhotoSettings? photoSettings = null) => throw null;
     }
 
+    public sealed class ImageCaptureOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.ImageCaptureProvider? Provider { get => throw null; init { } }
+    }
+
+    public sealed class ImageCapturePhoto : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto>
+    {
+        public System.ReadOnlyMemory<byte> Data { get => throw null; init { } }
+        public string MimeType { get => throw null; init { } }
+        public ImageCapturePhoto(System.ReadOnlyMemory<byte> Data, string MimeType) { }
+        public void Deconstruct(out System.ReadOnlyMemory<byte> Data, out string MimeType) => throw null;
+        public bool Equals(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? other) => throw null;
+        public override bool Equals(object? obj) => throw null;
+        public override int GetHashCode() => throw null;
+        public override string ToString() => throw null;
+        public static bool operator ==(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? left, Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? right) => throw null;
+        public static bool operator !=(Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? left, Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto? right) => throw null;
+    }
+
+    public abstract class ImageCaptureProvider
+    {
+        public abstract Meziantou.Framework.WebPlatform.Dom.PhotoCapabilities? GetPhotoCapabilities(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track);
+        public abstract Meziantou.Framework.WebPlatform.Dom.PhotoSettings GetPhotoSettings(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track);
+        public abstract System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.ImageCapturePhoto> TakePhotoAsync(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack track, Meziantou.Framework.WebPlatform.Dom.PhotoSettings photoSettings);
+    }
+
     public sealed class ImageData
     {
         public Meziantou.Framework.WebPlatform.Dom.PredefinedColorSpace ColorSpace { get => throw null; }
@@ -11787,6 +11815,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Collections.Generic.IReadOnlyList<string> Languages { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.LockManager Locks { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.NavigatorLogin Login { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebNN.ML ML { get => throw null; }
         public int MaxTouchPoints { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.MediaCapabilities MediaCapabilities { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.MediaDevices MediaDevices { get => throw null; }
@@ -11860,6 +11889,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.NdefRecord> Records { get => throw null; }
         public NdefMessage(Meziantou.Framework.WebPlatform.Dom.NdefMessageInit messageInit) { }
+        public NdefMessage(System.Collections.Generic.IEnumerable<Meziantou.Framework.WebPlatform.Dom.NdefRecord> records) { }
     }
 
     public sealed class NdefMessageInit
@@ -11968,6 +11998,22 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public event System.EventHandler? StatusChanged;
         public virtual Meziantou.Framework.WebPlatform.Dom.NetworkConnectionStatus GetStatus() => throw null;
         protected void OnStatusChanged() { }
+    }
+
+    public class NfcProvider
+    {
+        public virtual System.Threading.Tasks.Task MakeReadOnlyAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext context, System.Threading.CancellationToken cancellationToken) => throw null;
+        public void ReadTag(string serialNumber, Meziantou.Framework.WebPlatform.Dom.NdefMessage message) { }
+        public void ReadTagFailed() { }
+        public virtual System.Threading.Tasks.Task StartScanAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext context, System.Threading.CancellationToken cancellationToken) => throw null;
+        public virtual System.Threading.Tasks.Task WriteAsync(Meziantou.Framework.WebPlatform.Dom.NfcWriteRequest request, System.Threading.CancellationToken cancellationToken) => throw null;
+    }
+
+    public sealed class NfcWriteRequest
+    {
+        public Meziantou.Framework.WebPlatform.Dom.CallbackContext Context { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.NdefMessage Message { get => throw null; }
+        public bool Overwrite { get => throw null; }
     }
 
     public abstract class Node : Meziantou.Framework.WebPlatform.Dom.EventTarget, Meziantou.Framework.WebPlatform.Dom.IXPathNSResolver, System.Xml.XPath.IXPathNavigable
@@ -13073,6 +13119,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class PermissionStore
     {
+        public const string CameraPanTiltZoom = "camera-pan-tilt-zoom";
         public Meziantou.Framework.WebPlatform.Dom.PermissionState GetState(string name, string origin) => throw null;
         public void SetState(string name, Meziantou.Framework.WebPlatform.Dom.PermissionState state) { }
         public void SetState(string name, string origin, Meziantou.Framework.WebPlatform.Dom.PermissionState state) { }
@@ -18022,6 +18069,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.MidiProvider? Provider { get => throw null; init { } }
     }
 
+    public sealed class WebNfcOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.NfcProvider? Provider { get => throw null; init { } }
+    }
+
     public sealed class WebPlatformFeatures : System.IEquatable<Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures>
     {
         public bool AnimationWorkletEnabled { get => throw null; init { } }
@@ -18627,6 +18679,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string Language { get => throw null; }
         public System.Collections.Generic.IReadOnlyList<string> Languages { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.LockManager Locks { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebNN.ML ML { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.MediaCapabilities MediaCapabilities { get => throw null; }
         public bool OnLine { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Permissions Permissions { get => throw null; }
@@ -21439,4 +21492,441 @@ namespace Meziantou.Framework.WebPlatform.WebCodecs
     }
 
     public delegate void WebCodecsErrorCallback(Meziantou.Framework.WebPlatform.Dom.DomException error);
+}
+namespace Meziantou.Framework.WebPlatform.WebNN
+{
+    public sealed class ML
+    {
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebNN.MLContext> CreateContext(Meziantou.Framework.WebPlatform.WebNN.MLContextOptions? options = null) => throw null;
+    }
+
+    public sealed class MLArgMinMaxOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public bool KeepDimensions { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType OutputDataType { get => throw null; init { } }
+    }
+
+    public sealed class MLBinarySupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? A { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? B { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLClampOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public object? MaxValue { get => throw null; init { } }
+        public object? MinValue { get => throw null; init { } }
+    }
+
+    public sealed class MLConcatSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Inputs { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLContext
+    {
+        public bool Accelerated { get => throw null; }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebNN.MLContextLostInfo> Lost { get => throw null; }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebNN.MLTensor> CreateConstantTensor(Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor descriptor, object inputData) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebNN.MLTensor> CreateTensor(Meziantou.Framework.WebPlatform.WebNN.MLTensorDescriptor descriptor) => throw null;
+        public void Destroy() { }
+        public void Dispatch(Meziantou.Framework.WebPlatform.WebNN.MLGraph graph, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.WebNN.MLTensor>> inputs, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.WebNN.MLTensor>> outputs) { }
+        public Meziantou.Framework.WebPlatform.WebNN.MLOpSupportLimits OpSupportLimits() => throw null;
+        public System.Threading.Tasks.Task<byte[]> ReadTensor(Meziantou.Framework.WebPlatform.WebNN.MLTensor tensor) => throw null;
+        public System.Threading.Tasks.Task ReadTensor(Meziantou.Framework.WebPlatform.WebNN.MLTensor tensor, object outputData) => throw null;
+        public void WriteTensor(Meziantou.Framework.WebPlatform.WebNN.MLTensor tensor, object inputData) { }
+    }
+
+    public sealed class MLContextLostInfo
+    {
+        public string? Message { get => throw null; init { } }
+    }
+
+    public sealed class MLContextOptions
+    {
+        public bool Accelerated { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLPowerPreference PowerPreference { get => throw null; init { } }
+    }
+
+    public sealed class MLCumulativeSumOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public bool Exclusive { get => throw null; init { } }
+        public bool Reversed { get => throw null; init { } }
+    }
+
+    public sealed class MLEluOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public double Alpha { get => throw null; init { } }
+    }
+
+    public sealed class MLGatherOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public uint Axis { get => throw null; init { } }
+    }
+
+    public sealed class MLGatherSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Indices { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Input { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLGemmOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public bool ATranspose { get => throw null; init { } }
+        public double Alpha { get => throw null; init { } }
+        public bool BTranspose { get => throw null; init { } }
+        public double Beta { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand? C { get => throw null; init { } }
+    }
+
+    public sealed class MLGemmSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? A { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? B { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? C { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLGraph
+    {
+        public void Destroy() { }
+    }
+
+    public sealed class MLGraphBuilder
+    {
+        public MLGraphBuilder(Meziantou.Framework.WebPlatform.WebNN.MLContext context) { }
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Abs(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Add(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ArgMax(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, uint axis, Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ArgMin(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, uint axis, Meziantou.Framework.WebPlatform.WebNN.MLArgMinMaxOptions? options = null) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.WebNN.MLGraph> Build(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.WebNN.MLOperand>> outputs) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Cast(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType dataType, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Ceil(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Clamp(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLClampOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Concat(System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebNN.MLOperand> inputs, uint axis, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Constant(Meziantou.Framework.WebPlatform.WebNN.MLTensor tensor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Constant(Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType dataType, object? value) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Constant(Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor descriptor, object buffer) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Cos(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand CumulativeSum(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, uint axis, Meziantou.Framework.WebPlatform.WebNN.MLCumulativeSumOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Div(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Elu(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLEluOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Equal(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Erf(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Exp(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Expand(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, System.Collections.Generic.IReadOnlyList<uint> newShape, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Floor(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Gather(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperand indices, Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand GatherElements(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperand indices, Meziantou.Framework.WebPlatform.WebNN.MLGatherOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand GatherND(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperand indices, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Gelu(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Gemm(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLGemmOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Greater(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand GreaterOrEqual(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand HardSigmoid(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLHardSigmoidOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand HardSwish(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Identity(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Input(string name, Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor descriptor) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand IsInfinite(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand IsNaN(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LeakyRelu(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLLeakyReluOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Lesser(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LesserOrEqual(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Linear(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLLinearOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Log(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LogicalAnd(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LogicalNot(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LogicalOr(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand LogicalXor(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Matmul(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Max(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Min(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Mul(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Neg(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand NotEqual(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Pad(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, System.Collections.Generic.IReadOnlyList<uint> beginningPadding, System.Collections.Generic.IReadOnlyList<uint> endingPadding, Meziantou.Framework.WebPlatform.WebNN.MLPadOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Pow(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Prelu(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperand slope, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Reciprocal(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceL1(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceL2(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceLogSum(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceLogSumExp(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceMax(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceMean(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceMin(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceProduct(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceSum(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand ReduceSumSquare(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReduceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Relu(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Reshape(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, System.Collections.Generic.IReadOnlyList<uint> newShape, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Reverse(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLReverseOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand RoundEven(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Sigmoid(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Sign(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Sin(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Slice(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, System.Collections.Generic.IReadOnlyList<uint> starts, System.Collections.Generic.IReadOnlyList<uint> sizes, Meziantou.Framework.WebPlatform.WebNN.MLSliceOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Softmax(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, uint axis, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Softplus(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Softsign(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebNN.MLOperand> Split(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, object? splits, Meziantou.Framework.WebPlatform.WebNN.MLSplitOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Sqrt(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Sub(Meziantou.Framework.WebPlatform.WebNN.MLOperand a, Meziantou.Framework.WebPlatform.WebNN.MLOperand b, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Tan(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Tanh(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Tile(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, System.Collections.Generic.IReadOnlyList<uint> repetitions, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Transpose(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLTransposeOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Triangular(Meziantou.Framework.WebPlatform.WebNN.MLOperand input, Meziantou.Framework.WebPlatform.WebNN.MLTriangularOptions? options = null) => throw null;
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperand Where(Meziantou.Framework.WebPlatform.WebNN.MLOperand condition, Meziantou.Framework.WebPlatform.WebNN.MLOperand trueValue, Meziantou.Framework.WebPlatform.WebNN.MLOperand falseValue, Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions? options = null) => throw null;
+    }
+
+    public sealed class MLHardSigmoidOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public double Alpha { get => throw null; init { } }
+        public double Beta { get => throw null; init { } }
+    }
+
+    public sealed class MLLeakyReluOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public double Alpha { get => throw null; init { } }
+    }
+
+    public sealed class MLLinearOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public double Alpha { get => throw null; init { } }
+        public double Beta { get => throw null; init { } }
+    }
+
+    public sealed class MLLogicalNotSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? A { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLOpSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Abs { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Add { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ArgMax { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ArgMin { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Cast { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Ceil { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Clamp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLConcatSupportLimits? Concat { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Constant { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Cos { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? CumulativeSum { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Div { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Elu { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Equal { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Erf { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Exp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Expand { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Floor { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLGatherSupportLimits? Gather { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLGatherSupportLimits? GatherElements { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLGatherSupportLimits? GatherND { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Gelu { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLGemmSupportLimits? Gemm { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Greater { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? GreaterOrEqual { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? HardSigmoid { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? HardSwish { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Identity { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Input { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLLogicalNotSupportLimits? IsInfinite { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLLogicalNotSupportLimits? IsNaN { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? LeakyRelu { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Lesser { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? LesserOrEqual { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Linear { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Log { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? LogicalAnd { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLLogicalNotSupportLimits? LogicalNot { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? LogicalOr { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? LogicalXor { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Matmul { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Max { get => throw null; init { } }
+        public ulong MaxTensorByteLength { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Min { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Mul { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Neg { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? NotEqual { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Pad { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Pow { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLPreluSupportLimits? Prelu { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Reciprocal { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceL1 { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceL2 { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceLogSum { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceLogSumExp { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceMax { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceMean { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceMin { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceProduct { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceSum { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? ReduceSumSquare { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Relu { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Reshape { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Reverse { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? RoundEven { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Sigmoid { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Sign { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Sin { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Slice { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Softmax { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Softplus { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Softsign { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSplitSupportLimits? Split { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Sqrt { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLBinarySupportLimits? Sub { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Tan { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Tanh { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Tile { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Transpose { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLSingleInputSupportLimits? Triangular { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLWhereSupportLimits? Where { get => throw null; init { } }
+    }
+
+    public sealed class MLOperand
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType DataType { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<uint> Shape { get => throw null; }
+    }
+
+    public enum MLOperandDataType
+    {
+        Float32 = 0,
+        Float16 = 1,
+        Int32 = 2,
+        Uint32 = 3,
+        Int64 = 4,
+        Uint64 = 5,
+        Int8 = 6,
+        Uint8 = 7,
+        Bfloat16 = 8,
+        Float8e4m3 = 9,
+    }
+
+    public class MLOperandDescriptor
+    {
+        public required Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType DataType { get => throw null; init { } }
+        public required System.Collections.Generic.IReadOnlyList<uint> Shape { get => throw null; init { } }
+    }
+
+    public class MLOperatorOptions
+    {
+        public string Label { get => throw null; init { } }
+    }
+
+    public sealed class MLPadOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLPaddingMode Mode { get => throw null; init { } }
+        public object? Value { get => throw null; init { } }
+    }
+
+    public enum MLPaddingMode
+    {
+        Constant = 0,
+        Edge = 1,
+        Reflection = 2,
+    }
+
+    public enum MLPowerPreference
+    {
+        Default = 0,
+        HighPerformance = 1,
+        LowPower = 2,
+    }
+
+    public sealed class MLPreluSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Input { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Slope { get => throw null; init { } }
+    }
+
+    public sealed class MLRankRange
+    {
+        public uint Max { get => throw null; init { } }
+        public uint Min { get => throw null; init { } }
+    }
+
+    public sealed class MLReduceOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public System.Collections.Generic.IReadOnlyList<uint>? Axes { get => throw null; init { } }
+        public bool KeepDimensions { get => throw null; init { } }
+    }
+
+    public sealed class MLReverseOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public System.Collections.Generic.IReadOnlyList<uint>? Axes { get => throw null; init { } }
+    }
+
+    public sealed class MLSingleInputSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Input { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+    }
+
+    public sealed class MLSliceOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public System.Collections.Generic.IReadOnlyList<uint>? Strides { get => throw null; init { } }
+    }
+
+    public sealed class MLSplitOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public uint Axis { get => throw null; init { } }
+    }
+
+    public sealed class MLSplitSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Input { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Outputs { get => throw null; init { } }
+    }
+
+    public sealed class MLTensor
+    {
+        public bool Constant { get => throw null; }
+        public Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType DataType { get => throw null; }
+        public bool Readable { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<uint> Shape { get => throw null; }
+        public bool Writable { get => throw null; }
+        public void Destroy() { }
+    }
+
+    public sealed class MLTensorDescriptor : Meziantou.Framework.WebPlatform.WebNN.MLOperandDescriptor
+    {
+        public bool Readable { get => throw null; init { } }
+        public bool Writable { get => throw null; init { } }
+    }
+
+    public sealed class MLTensorLimits
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.WebNN.MLOperandDataType>? DataTypes { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLRankRange? RankRange { get => throw null; init { } }
+    }
+
+    public sealed class MLTransposeOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public System.Collections.Generic.IReadOnlyList<uint>? Permutation { get => throw null; init { } }
+    }
+
+    public sealed class MLTriangularOptions : Meziantou.Framework.WebPlatform.WebNN.MLOperatorOptions
+    {
+        public int Diagonal { get => throw null; init { } }
+        public bool Upper { get => throw null; init { } }
+    }
+
+    public sealed class MLWhereSupportLimits
+    {
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Condition { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? FalseValue { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? Output { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.WebNN.MLTensorLimits? TrueValue { get => throw null; init { } }
+    }
 }

@@ -423,6 +423,161 @@ public sealed class WebAudioTests : IDisposable
         Assert.Equal(-1, output[312..].IndexOfAnyExcept(0f));
     }
 
+#pragma warning disable CA5394 // The values are reproducible (seeded), not secret
+    [Theory]
+    [InlineData(128u, 1u, 1u)]
+    [InlineData(128u, 1u, 2u)]
+    [InlineData(128u, 2u, 2u)]
+    [InlineData(128u, 4u, 2u)]
+    [InlineData(1u, 2u, 2u)]
+    [InlineData(2u, 1u, 2u)]
+    [InlineData(37u, 2u, 1u)]
+    [InlineData(256u, 2u, 2u)]
+    public void ConvolverNode_WithALongResponse_ComputesTheConvolution(uint renderQuantumSize, uint responseChannels, uint inputChannels)
+    {
+        // A response of more than 64 frames is convolved by partitions of a render quantum, in the frequency domain
+        const int ResponseLength = 1000;
+        const int InputLength = 700;
+        var context = new OfflineAudioContext(new OfflineAudioContextOptions { NumberOfChannels = 2, Length = 2048, SampleRate = 8000, RenderSizeHint = renderQuantumSize });
+        var random = new Random(42);
+        var response = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = responseChannels, Length = ResponseLength, SampleRate = 8000 });
+        for (var channel = 0; channel < responseChannels; channel++)
+        {
+            var samples = response.GetChannelData(channel);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (random.NextSingle() - 0.5f) * MathF.Exp(-4f * i / ResponseLength);
+            }
+        }
+
+        var input = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = inputChannels, Length = InputLength, SampleRate = 8000 });
+        for (var channel = 0; channel < inputChannels; channel++)
+        {
+            var samples = input.GetChannelData(channel);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = random.NextSingle() - 0.5f;
+            }
+        }
+
+        var convolver = new ConvolverNode(context, new ConvolverOptions { Buffer = response, DisableNormalization = true });
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = input });
+        source.Connect(convolver).Connect(context.Destination);
+        source.Start();
+
+        var output = Render(context);
+
+        // https://webaudio.github.io/web-audio-api/#Convolution-channel-configurations: the left output is the left input
+        // convolved with the first channel of the response (plus the right input convolved with the third one in true stereo)
+        double Convolve(int inputChannel, int responseChannel, int n)
+        {
+            var inputSamples = input.GetChannelData(Math.Min(inputChannel, (int)inputChannels - 1));
+            var responseSamples = response.GetChannelData(responseChannel);
+            var sum = 0.0;
+            for (var k = Math.Max(0, n - InputLength + 1); k <= Math.Min(n, ResponseLength - 1); k++)
+            {
+                sum += responseSamples[k] * (double)inputSamples[n - k];
+            }
+
+            return sum;
+        }
+
+        for (var channel = 0; channel < 2; channel++)
+        {
+            var samples = output.GetChannelData(channel);
+            for (var n = 0; n < samples.Length; n++)
+            {
+                var expected = responseChannels switch
+                {
+                    1 => Convolve(channel, 0, n),
+                    2 => Convolve(channel, channel, n),
+                    _ => Convolve(0, channel, n) + Convolve(1, channel + 2, n),
+                };
+
+                Assert.True(Math.Abs(samples[n] - expected) < 1e-5, $"Channel {channel}, sample {n}: {samples[n]} instead of {expected}");
+            }
+
+            Assert.Equal(-1, samples[(InputLength + ResponseLength - 1)..].IndexOfAnyExcept(0f));
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(64)]
+    [InlineData(256)]
+    [InlineData(2048)]
+    public void Fft_ComputesTheValuesOfTheRadix2Algorithm(int size)
+    {
+        // The vectorized butterflies do the operations of the scalar algorithm: the results are the same, bit for bit
+        var random = new Random(size);
+        foreach (var inverse in new[] { false, true })
+        {
+            var real = new double[size];
+            var imaginary = new double[size];
+            for (var i = 0; i < size; i++)
+            {
+                real[i] = random.NextDouble() - 0.5;
+                imaginary[i] = i % 3 == 0 ? 0 : random.NextDouble() - 0.5;
+            }
+
+            var expectedReal = real.ToArray();
+            var expectedImaginary = imaginary.ToArray();
+            ScalarFft(expectedReal, expectedImaginary, inverse);
+
+            Fft.Get(size).Transform(real, imaginary, inverse);
+
+            Assert.Equal(expectedReal.Select(BitConverter.DoubleToInt64Bits), real.Select(BitConverter.DoubleToInt64Bits));
+            Assert.Equal(expectedImaginary.Select(BitConverter.DoubleToInt64Bits), imaginary.Select(BitConverter.DoubleToInt64Bits));
+        }
+
+        static void ScalarFft(double[] real, double[] imaginary, bool inverse)
+        {
+            var n = real.Length;
+            var bits = System.Numerics.BitOperations.Log2((uint)n);
+            for (var i = 0; i < n; i++)
+            {
+                var j = 0;
+                for (var b = 0; b < bits; b++)
+                {
+                    j |= ((i >> b) & 1) << (bits - 1 - b);
+                }
+
+                if (j > i)
+                {
+                    (real[i], real[j]) = (real[j], real[i]);
+                    (imaginary[i], imaginary[j]) = (imaginary[j], imaginary[i]);
+                }
+            }
+
+            var sign = inverse ? 1.0 : -1.0;
+            for (var length = 2; length <= n; length <<= 1)
+            {
+                var half = length >> 1;
+                var step = n / length;
+                for (var start = 0; start < n; start += length)
+                {
+                    for (var k = 0; k < half; k++)
+                    {
+                        var wr = Math.Cos(2 * Math.PI * (k * step) / n);
+                        var wi = sign * Math.Sin(2 * Math.PI * (k * step) / n);
+                        var a = start + k;
+                        var b = a + half;
+                        var xr = (real[b] * wr) - (imaginary[b] * wi);
+                        var xi = (real[b] * wi) + (imaginary[b] * wr);
+                        real[b] = real[a] - xr;
+                        imaginary[b] = imaginary[a] - xi;
+                        real[a] += xr;
+                        imaginary[a] += xi;
+                    }
+                }
+            }
+        }
+    }
+#pragma warning restore CA5394
+
     [Fact]
     public void WaveShaperNode_MapsTheInputWithTheCurve()
     {

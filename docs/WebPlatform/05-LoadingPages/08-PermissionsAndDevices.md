@@ -17,6 +17,7 @@ the device in a test, or to connect the API to your application.
 | [Vibrate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Vibrate) | `navigator.vibrate()` | Nothing vibrates |
 | [Geolocation](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Geolocation) | `navigator.geolocation` | The position is unavailable |
 | [MediaCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCapture) | `navigator.mediaDevices.getUserMedia()`, `enumerateDevices()`, `getDisplayMedia()`, `selectAudioOutput()`, `setSinkId()` | There is no camera, microphone, speaker nor screen: `getUserMedia()` fails with a `NotFoundError` |
+| [ImageCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ImageCapture) | `ImageCapture.takePhoto()`, `getPhotoCapabilities()`, `getPhotoSettings()` | The photos are the frames of the tracks, at their size, without flash nor red-eye reduction |
 | [MediaKeysStorage](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaKeysStorage) | The `persistent-license` sessions of `navigator.requestMediaKeySystemAccess()` (Clear Key) | The sessions are stored in memory, for the browsing contexts of the group |
 | [ShowNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ShowNotification), [CloseNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.CloseNotification) | `new Notification()`, `registration.showNotification()` | The notifications are displayed nowhere |
 | [Badging](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Badging) | `navigator.setAppBadge()`, `navigator.clearAppBadge()` | The badge is shown nowhere |
@@ -41,6 +42,7 @@ the device in a test, or to connect the API to your application.
 | [Midi](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Midi) | `navigator.requestMIDIAccess()` (Web MIDI) | There is no MIDI port |
 | [Presentation](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Presentation) | `navigator.presentation` and `PresentationRequest` (Presentation API) | There is no presentation display |
 | [Contacts](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Contacts) | `navigator.contacts` (Contact Picker) | No contact property is supported |
+| [Nfc](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Nfc) | `NDEFReader` (Web NFC) | There is no NFC adapter: `scan()`, `write()` and `makeReadOnly()` fail with a `NotSupportedError` |
 | [WebAuthentication](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WebAuthentication) | `navigator.credentials.create()`, `navigator.credentials.get()` and `PublicKeyCredential` (passkeys and security keys) | There is no authenticator: the ceremonies fail with a `NotAllowedError` |
 | [KeyboardMap](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.KeyboardMap) | `navigator.keyboard.getLayoutMap()` | A US QWERTY keyboard |
 | [MediaSession](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaSession) | `navigator.mediaSession` | The media session is shown nowhere |
@@ -254,6 +256,70 @@ seeked, once a [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBa
 `MediaRecorder` records the streams with the codecs of a codec backend (see
 [Audio and video codecs](10-AudioAndVideoCodecs.md#record-a-stream)). The audio of the media elements is not decoded (the
 media backend gives no audio), so `createMediaElementSource()` outputs silence.
+
+### Photos and camera controls
+
+`ImageCapture` (Image Capture) grabs the frames of a video track and takes photos. Without a provider, a photo is the
+current frame of the track, encoded as PNG at the size of the track. A camera with a photo mode (photos larger than its
+frames, a flash, red-eye reduction) is an
+[ImageCaptureProvider](cref:Meziantou.Framework.WebPlatform.Dom.ImageCaptureProvider), set in
+[ImageCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ImageCapture):
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_ImageCapture;format=md-fenced-code-block;dedent=true -->
+```csharp
+var camera = new PhotoCamera();
+var options = new BrowsingContextOptions
+{
+    MediaCapture = new SolidColorCamera(),
+    ImageCapture = new ImageCaptureOptions { Provider = camera },
+    Permissions = GrantedPermissions("camera"),
+};
+```
+<!-- endref -->
+
+The provider returns the photo capabilities of the source of a track, or null when it cannot take photos (the
+`ImageCapture` then uses the frames of the track), its current photo settings, and the photos:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_ImageCaptureProvider;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The photo mode of a camera: photos larger than its frames, with a flash
+private sealed class PhotoCamera : ImageCaptureProvider
+{
+    public PhotoSettings? LastSettings { get; private set; }
+
+    public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new()
+    {
+        RedEyeReduction = RedEyeReduction.Controllable,
+        ImageWidth = new MediaSettingsRange { Min = 640, Max = 4000, Step = 1 },
+        ImageHeight = new MediaSettingsRange { Min = 480, Max = 3000, Step = 1 },
+        FillLightMode = [FillLightMode.Auto, FillLightMode.Flash],
+    };
+
+    public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new() { ImageWidth = 4000, ImageHeight = 3000, RedEyeReduction = false, FillLightMode = FillLightMode.Auto };
+
+    public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings)
+    {
+        LastSettings = photoSettings;
+        return Task.FromResult(new ImageCapturePhoto(new byte[] { 0xFF, 0xD8, 0xFF }, "image/jpeg"));
+    }
+}
+```
+<!-- endref -->
+
+- As in the browsers, `takePhoto()` is rejected with a `NotSupportedError` when its settings are outside the photo
+  capabilities that `getPhotoCapabilities()` returned to the page (a size out of range, a flash mode that is not listed,
+  a red-eye reduction that cannot be chosen). A photo task that fails rejects the promise with an `UnknownError`.
+- The other controls of a camera are constrainable properties of its tracks: `whiteBalanceMode`, `exposureMode`,
+  `focusMode`, `pointsOfInterest`, `exposureCompensation`, `exposureTime`, `colorTemperature`, `iso`, `brightness`,
+  `contrast`, `saturation`, `sharpness`, `focusDistance`, `pan`, `tilt`, `zoom` and `torch`. Declare them in the
+  capabilities and the default settings of the [MediaCaptureDevice](cref:Meziantou.Framework.WebPlatform.Media.MediaCaptureDevice):
+  `applyConstraints()` selects their values, and the source gets them in `OnSettingsChanged`. As in the browsers, a value
+  between two steps of a range is accepted.
+- The `pan`, `tilt` and `zoom` of a camera are only exposed to the tracks created while the page has the permission to
+  control them (the descriptor `{ name: "camera", panTiltZoom: true }`): grant
+  [CameraPanTiltZoom](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore.CameraPanTiltZoom) in the
+  [PermissionStore](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore). The other tracks do not have them in their
+  capabilities and their settings, and a required constraint on them is rejected with an `OverconstrainedError`.
 
 ### Audio output devices
 
@@ -1409,9 +1475,61 @@ var options = new BrowsingContextOptions
 
 ## NFC
 
-The library has no NFC adapter, as a device without NFC: `new NDEFReader()` works, but `scan()`, `write()` and
-`makeReadOnly()` are rejected with a `NotSupportedError` once the `nfc` permission is granted (with a `NotAllowedError`
-before, and with an `InvalidStateError` in a frame).
+`NDEFReader` reads and writes the NFC tags through the NFC adapter of an
+[NfcProvider](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider). The readers need the `nfc` permission:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_Nfc;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The NFC adapter of the device: the scans, writes and make read-only operations of the pages succeed
+var nfc = new NfcProvider();
+
+var permissions = new PermissionStore();
+permissions.SetState("nfc", PermissionState.Granted);
+var options = new BrowsingContextOptions
+{
+    Permissions = permissions,
+    Nfc = new WebNfcOptions { Provider = nfc },
+};
+```
+<!-- endref -->
+
+Once a page calls `scan()`, deliver the tags that come in proximity: the readers that are scanning fire their events,
+until the signal of the scan is aborted. They ignore the tags while their document is hidden:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_NfcReadTag;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A tag comes in proximity: the readers that are scanning fire a reading event with its message
+nfc.ReadTag("04:a2:3b:1c", new NdefMessage(new NdefMessageInit
+{
+    Records = [new NdefRecordInit { RecordType = "text", Data = "Hello" }],
+}));
+
+// A tag that cannot be read: the readers fire a readingerror event
+nfc.ReadTagFailed();
+```
+<!-- endref -->
+
+By default, `write()` and `makeReadOnly()` succeed, and the message is written nowhere. Override the methods of the
+provider to use a real adapter, or to simulate a tag:
+
+- [StartScanAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.StartScanAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext,System.Threading.CancellationToken))
+  starts the scan of a reader. Its token is canceled when the scan stops.
+- [WriteAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.WriteAsync(Meziantou.Framework.WebPlatform.Dom.NfcWriteRequest,System.Threading.CancellationToken))
+  receives the validated message of `write()` (a string is a `text` record, bytes are a `mime` record), and whether it
+  may replace the message of the tag (`Overwrite`). Complete the task once the message is written.
+- [MakeReadOnlyAsync](cref:Meziantou.Framework.WebPlatform.Dom.NfcProvider.MakeReadOnlyAsync(Meziantou.Framework.WebPlatform.Dom.CallbackContext,System.Threading.CancellationToken))
+  makes the next tag read-only.
+
+A new `write()` or `makeReadOnly()` of the window aborts the pending one, whose token is canceled, as is the token of
+an operation whose signal is aborted. To fail an operation, fail the task with a
+[DomException](cref:Meziantou.Framework.WebPlatform.Dom.DomException) whose name is the error of the page:
+`NotReadableError` (NFC is disabled), `NotSupportedError` (the tag does not support NDEF), `NotAllowedError` (the tag
+has a message that may not be replaced), `NetworkError` (the transfer failed). Another exception is a
+`NotReadableError` for a scan, and a `NetworkError` for the other operations.
+
+Without provider, the device has no NFC adapter: `scan()`, `write()` and `makeReadOnly()` are rejected with a
+`NotSupportedError` once the `nfc` permission is granted. In all cases, they are rejected with a `NotAllowedError`
+without the permission, and with an `InvalidStateError` in a frame.
 
 The NDEF messages and records themselves work, in the pages and in .NET:
 [NdefMessage](cref:Meziantou.Framework.WebPlatform.Dom.NdefMessage) and

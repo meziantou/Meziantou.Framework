@@ -1085,28 +1085,37 @@ internal static class ValueMatcher
     /// </summary>
     public static bool ContainsSubstitutionFunction(IEnumerable<CssComponentValue> values)
     {
+        // (the values are usually a list: its items are enumerated without boxing an enumerator)
+        if (values is List<CssComponentValue> list)
+            return ContainsSubstitutionFunction(CollectionsMarshal.AsSpan(list));
+
         foreach (var value in values)
         {
-            switch (value)
-            {
-                case CssFunction function:
-                    if (InfraAscii.ToAsciiLowercase(function.Name) is "var" or "env" or "attr" or "inherit" or "ident" or "if" or "random-item" || IsDashedFunction(function.Name))
-                        return true;
-
-                    if (ContainsSubstitutionFunction(function.Value))
-                        return true;
-
-                    break;
-                case CssSimpleBlock block:
-                    if (ContainsSubstitutionFunction(block.Value))
-                        return true;
-
-                    break;
-            }
+            if (IsOrContainsSubstitutionFunction(value))
+                return true;
         }
 
         return false;
     }
+
+    /// <inheritdoc cref="ContainsSubstitutionFunction(IEnumerable{CssComponentValue})"/>
+    public static bool ContainsSubstitutionFunction(ReadOnlySpan<CssComponentValue> values)
+    {
+        foreach (var value in values)
+        {
+            if (IsOrContainsSubstitutionFunction(value))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsOrContainsSubstitutionFunction(CssComponentValue value) => value switch
+    {
+        CssFunction function => InfraAscii.ToAsciiLowercase(function.Name) is "var" or "env" or "attr" or "inherit" or "ident" or "if" or "random-item" || IsDashedFunction(function.Name) || ContainsSubstitutionFunction(CollectionsMarshal.AsSpan(function.Value)),
+        CssSimpleBlock block => ContainsSubstitutionFunction(CollectionsMarshal.AsSpan(block.Value)),
+        _ => false,
+    };
 
     /// <summary>
     /// Returns the content of the {} block that wraps an argument of a function

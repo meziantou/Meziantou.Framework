@@ -53,6 +53,7 @@ public sealed class HostDeviceApisTests : IDisposable
             Vibrate = options.Vibrate,
             Geolocation = options.Geolocation,
             MediaCapture = options.MediaCapture,
+            ImageCapture = options.ImageCapture,
             MediaBackend = options.MediaBackend,
             MediaCodecs = options.MediaCodecs,
             ShowNotification = options.ShowNotification,
@@ -76,6 +77,7 @@ public sealed class HostDeviceApisTests : IDisposable
             Midi = options.Midi,
             Presentation = options.Presentation,
             Contacts = options.Contacts,
+            Nfc = options.Nfc,
             WebAuthentication = options.WebAuthentication,
             UserAgentUI = options.UserAgentUI,
             Sensors = options.Sensors,
@@ -2861,6 +2863,216 @@ public sealed class HostDeviceApisTests : IDisposable
         var document = Load("<script>new NDEFReader().write('text', { signal: AbortSignal.abort('stop') }).then(() => document.title = 'written', e => document.title = e);</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc") });
 
         Assert.Equal("stop", Run(document));
+    }
+
+    private const string NfcScanScript = """
+        <script>
+        window.reader = new NDEFReader();
+        window.controller = new AbortController();
+        reader.onreading = e => document.title += `|${e.serialNumber}:${e.message.records.map(r => r.recordType + '=' + new TextDecoder().decode(r.data)).join(',')}`;
+        reader.onreadingerror = () => document.title += '|error';
+        reader.scan({ signal: controller.signal }).then(() => document.title = 'scanning', e => document.title = e.name);
+        </script>
+        """;
+
+    [Fact]
+    public void NdefReader_Scan_FiresTheReadingsOfTheProvider()
+    {
+        #region WebPlatform_Nfc
+        // The NFC adapter of the device: the scans, writes and make read-only operations of the pages succeed
+        var nfc = new NfcProvider();
+
+        var permissions = new PermissionStore();
+        permissions.SetState("nfc", PermissionState.Granted);
+        var options = new BrowsingContextOptions
+        {
+            Permissions = permissions,
+            Nfc = new WebNfcOptions { Provider = nfc },
+        };
+        #endregion
+
+        var document = Load(NfcScanScript, options);
+        Assert.Equal("scanning", Run(document));
+
+        #region WebPlatform_NfcReadTag
+        // A tag comes in proximity: the readers that are scanning fire a reading event with its message
+        nfc.ReadTag("04:a2:3b:1c", new NdefMessage(new NdefMessageInit
+        {
+            Records = [new NdefRecordInit { RecordType = "text", Data = "Hello" }],
+        }));
+
+        // A tag that cannot be read: the readers fire a readingerror event
+        nfc.ReadTagFailed();
+        #endregion
+
+        // An unformatted tag has an empty message
+        nfc.ReadTag("", new NdefMessage([]));
+        Assert.Equal("scanning|04:a2:3b:1c:text=Hello|error|:", Run(document));
+
+        // The scan stops once its signal is aborted, and another one can start
+        Run(document, "controller.abort(); document.title = 'aborted'");
+        nfc.ReadTag("01", new NdefMessage([]));
+        Assert.Equal("aborted", Run(document));
+        Assert.Equal("scanning again", Run(document, "reader.scan().then(() => document.title = 'scanning again')"));
+    }
+
+    [Fact]
+    public void NdefReader_Scan_SecondScanIsRejected()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load(NfcScanScript, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("scanning", Run(document));
+        Assert.Equal("InvalidStateError", Run(document, "reader.scan().catch(e => document.title = e.name)"));
+        Assert.False(provider.ScanToken.IsCancellationRequested);
+
+        Run(document, "controller.abort()");
+        Assert.True(provider.ScanToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void NdefReader_Write_SendsTheMessageToTheProvider()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            reader.write('Hello')
+              .then(() => reader.write(new Uint8Array([1, 2, 3]), { overwrite: false }))
+              .then(() => reader.write({ records: [{ recordType: 'url', data: 'https://example.com/a b' }, { recordType: 'example.com:product', data: { records: [{ recordType: 'empty' }] } }] }))
+              .then(() => document.title = 'written', e => document.title = e.name);
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("written", Run(document));
+        Assert.Equal(3, provider.Writes.Count);
+
+        var text = Assert.Single(provider.Writes[0].Message.Records);
+        Assert.Equal("text", text.RecordType);
+        Assert.Equal("Hello", Encoding.UTF8.GetString(text.Data!.Value.Span));
+        Assert.True(provider.Writes[0].Overwrite);
+
+        var mime = Assert.Single(provider.Writes[1].Message.Records);
+        Assert.Equal("application/octet-stream", mime.MediaType);
+        Assert.Equal([1, 2, 3], mime.Data!.Value.ToArray());
+        Assert.False(provider.Writes[1].Overwrite);
+
+        Assert.Equal("https://example.com/a%20b", Encoding.UTF8.GetString(provider.Writes[2].Message.Records[0].Data!.Value.Span));
+        Assert.Equal("empty", Assert.Single(provider.Writes[2].Message.Records[1].ToRecords()!).RecordType);
+    }
+
+    [Fact]
+    public void NdefReader_Write_InvalidMessageIsRejected()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            Promise.allSettled([reader.write({ records: [] }), reader.write({ records: [{ recordType: 'url', data: 'not a url' }] })])
+              .then(results => document.title = results.map(r => r.reason.name).join());
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("TypeError,SyntaxError", Run(document));
+        Assert.Empty(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_Write_ReplacesThePendingWrite()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            reader.write('first').then(() => document.title += '|first', e => document.title += '|first:' + e.name);
+            reader.write('second').then(() => document.title += '|second', e => document.title += '|second:' + e.name);
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("|first:AbortError", Run(document));
+        Assert.Equal(2, provider.Writes.Count);
+        Assert.True(provider.WriteTokens[0].IsCancellationRequested);
+        Assert.False(provider.WriteTokens[1].IsCancellationRequested);
+
+        provider.PendingWrite!.SetResult();
+        Assert.Equal("|first:AbortError|second", Run(document));
+    }
+
+    [Fact]
+    public void NdefReader_ProviderErrors_RejectThePromises()
+    {
+        var provider = new ManualNfcProvider { ScanError = new DomException("NFC is disabled", "NotReadableError"), WriteError = new InvalidOperationException("The tag moved away") };
+        var document = Load("""
+            <script>
+            const reader = new NDEFReader();
+            Promise.allSettled([reader.scan(), reader.write('text')])
+              .then(results => document.title = results.map(r => r.reason.name).join());
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("NotReadableError,NetworkError", Run(document));
+    }
+
+    [Fact]
+    public void NdefReader_MakeReadOnly_UsesTheProvider()
+    {
+        var provider = new ManualNfcProvider();
+        var document = Load("""
+            <script>
+            const controller = new AbortController();
+            new NDEFReader().makeReadOnly({ signal: controller.signal }).then(() => document.title = 'done', e => document.title = e.name);
+            window.abort = () => controller.abort();
+            </script>
+            """, new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        Assert.Equal("", Run(document));
+        Assert.Equal("AbortError", Run(document, "abort()"));
+        Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
+    }
+
+    private sealed class ManualNfcProvider : NfcProvider
+    {
+        public bool CompleteWrites { get; init; }
+
+        public Exception? ScanError { get; init; }
+
+        public Exception? WriteError { get; init; }
+
+        public List<NfcWriteRequest> Writes { get; } = [];
+
+        public List<CancellationToken> WriteTokens { get; } = [];
+
+        public TaskCompletionSource? PendingWrite { get; private set; }
+
+        public CancellationToken ScanToken { get; private set; }
+
+        public CancellationToken MakeReadOnlyToken { get; private set; }
+
+        public override Task StartScanAsync(CallbackContext context, CancellationToken cancellationToken)
+        {
+            ScanToken = cancellationToken;
+            return ScanError is null ? Task.CompletedTask : Task.FromException(ScanError);
+        }
+
+        public override Task WriteAsync(NfcWriteRequest request, CancellationToken cancellationToken)
+        {
+            if (WriteError is not null)
+                throw WriteError;
+
+            Writes.Add(request);
+            WriteTokens.Add(cancellationToken);
+            if (CompleteWrites)
+                return Task.CompletedTask;
+
+            PendingWrite = new TaskCompletionSource();
+            return PendingWrite.Task;
+        }
+
+        public override Task MakeReadOnlyAsync(CallbackContext context, CancellationToken cancellationToken)
+        {
+            MakeReadOnlyToken = cancellationToken;
+            return new TaskCompletionSource().Task;
+        }
     }
 
     // Web Authentication
@@ -5976,6 +6188,176 @@ public sealed class HostDeviceApisTests : IDisposable
             """);
 
         Assert.Equal("OperationError,InvalidStateError,OperationError,InvalidStateError", await RunAsync(document));
+    }
+
+    #region WebPlatform_ImageCaptureProvider
+    // The photo mode of a camera: photos larger than its frames, with a flash
+    private sealed class PhotoCamera : ImageCaptureProvider
+    {
+        public PhotoSettings? LastSettings { get; private set; }
+
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new()
+        {
+            RedEyeReduction = RedEyeReduction.Controllable,
+            ImageWidth = new MediaSettingsRange { Min = 640, Max = 4000, Step = 1 },
+            ImageHeight = new MediaSettingsRange { Min = 480, Max = 3000, Step = 1 },
+            FillLightMode = [FillLightMode.Auto, FillLightMode.Flash],
+        };
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new() { ImageWidth = 4000, ImageHeight = 3000, RedEyeReduction = false, FillLightMode = FillLightMode.Auto };
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings)
+        {
+            LastSettings = photoSettings;
+            return Task.FromResult(new ImageCapturePhoto(new byte[] { 0xFF, 0xD8, 0xFF }, "image/jpeg"));
+        }
+    }
+    #endregion
+
+    [Fact]
+    public async Task ImageCapture_TheProviderTakesThePhotos()
+    {
+        #region WebPlatform_ImageCapture
+        var camera = new PhotoCamera();
+        var options = new BrowsingContextOptions
+        {
+            MediaCapture = new SolidColorCamera(),
+            ImageCapture = new ImageCaptureOptions { Provider = camera },
+            Permissions = GrantedPermissions("camera"),
+        };
+        #endregion
+
+        var document = Load("""
+            <script>
+              async function run() {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const capture = new ImageCapture(stream.getVideoTracks()[0]);
+                const capabilities = await capture.getPhotoCapabilities();
+                const settings = await capture.getPhotoSettings();
+                const photo = await capture.takePhoto({ imageWidth: 2000, fillLightMode: 'flash', redEyeReduction: true });
+                const errors = [];
+                for (const photoSettings of [{ imageWidth: 5000 }, { imageHeight: 100 }, { fillLightMode: 'off' }]) {
+                  await capture.takePhoto(photoSettings).catch(e => errors.push(e.name));
+                }
+
+                document.title = [capabilities.redEyeReduction, capabilities.imageWidth.max, capabilities.fillLightMode.join('/'), settings.imageWidth, photo.type, photo.size, errors.join('/')].join();
+              }
+
+              run();
+            </script>
+            """, options);
+
+        Assert.Equal("controllable,4000,auto/flash,4000,image/jpeg,3,NotSupportedError/NotSupportedError/NotSupportedError", await RunAsync(document));
+        Assert.Equal(2000, camera.LastSettings?.ImageWidth);
+        Assert.Equal(FillLightMode.Flash, camera.LastSettings?.FillLightMode);
+        Assert.True(camera.LastSettings?.RedEyeReduction);
+    }
+
+    [Fact]
+    public async Task ImageCapture_WithoutPhotoCapabilities_UsesTheFramesOfTheTrack()
+    {
+        // The settings are checked against the photo capabilities that the page got
+        var document = Load("""
+            <canvas width=4 height=2></canvas>
+            <script>
+              async function run() {
+                const canvas = document.querySelector('canvas');
+                canvas.getContext('bitmaprenderer').transferFromImageBitmap(await createImageBitmap(new ImageData(4, 2)));
+                const capture = new ImageCapture(canvas.captureStream().getVideoTracks()[0]);
+                const before = await capture.takePhoto({ imageWidth: 100 }).then(p => p.type, e => e.name);
+                const capabilities = await capture.getPhotoCapabilities();
+                const after = await capture.takePhoto({ imageWidth: 100 }).then(p => p.type, e => e.name);
+                document.title = [before, capabilities.imageWidth.max, capabilities.redEyeReduction, after].join();
+              }
+
+              run();
+            </script>
+            """, new BrowsingContextOptions { ImageCapture = new ImageCaptureOptions { Provider = new NoPhotoCamera() } });
+
+        Assert.Equal("image/png,4,never,NotSupportedError", await RunAsync(document));
+    }
+
+    private sealed class NoPhotoCamera : ImageCaptureProvider
+    {
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => null;
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => throw new InvalidOperationException();
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public async Task ImageCapture_AFailedPhotoRejectsWithUnknownError()
+    {
+        var document = Load("""
+            <canvas width=4 height=2></canvas>
+            <script>
+              new ImageCapture(document.querySelector('canvas').captureStream().getVideoTracks()[0]).takePhoto().catch(e => document.title = e.name);
+            </script>
+            """, new BrowsingContextOptions { ImageCapture = new ImageCaptureOptions { Provider = new FailingPhotoCamera() } });
+
+        Assert.Equal("UnknownError", await RunAsync(document));
+    }
+
+    private sealed class FailingPhotoCamera : ImageCaptureProvider
+    {
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new();
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new();
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings) => Task.FromException<ImageCapturePhoto>(new IOException("The camera is busy"));
+    }
+
+    // A camera that can pan and zoom
+    private sealed class PanTiltZoomCamera : MediaCaptureBackend
+    {
+        private static readonly MediaCaptureDevice Camera = new()
+        {
+            Id = "ptz",
+            Kind = MediaDeviceKind.VideoInput,
+            Capabilities = new MediaTrackCapabilities { Pan = new MediaSettingsRange { Min = -180, Max = 180, Step = 10 }, Zoom = new MediaSettingsRange { Min = 1, Max = 4, Step = 0.5 }, Torch = [false, true] },
+            DefaultSettings = new MediaTrackSettings { Width = 640, Height = 480, Pan = 0, Zoom = 1, Torch = false },
+            VideoModes = [new MediaCaptureVideoMode(640, 480, 30)],
+        };
+
+        public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Camera];
+
+        public override MediaCaptureSource StartCapture(MediaCaptureRequest request) => new Source(request);
+
+        private sealed class Source(MediaCaptureRequest request) : MediaCaptureSource(request);
+    }
+
+    private const string PanTiltZoomScript = """
+        async function run() {
+          const track = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0];
+          const capabilities = track.getCapabilities();
+          const exact = await track.applyConstraints({ zoom: { exact: 2.3 } }).then(() => track.getSettings().zoom, e => e.name + ':' + e.constraint);
+          await track.applyConstraints({ advanced: [{ pan: 45 }, { torch: true }] });
+          const settings = track.getSettings();
+          const clone = track.clone().getSettings();
+          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan].join();
+        }
+
+        run();
+        """;
+
+    [Fact]
+    public async Task PanTiltZoom_IsHiddenWithoutThePermission()
+    {
+        var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = GrantedPermissions("camera") });
+
+        Assert.Equal("false,false,true,OverconstrainedError:zoom,,", await RunAsync(document));
+    }
+
+    [Fact]
+    public async Task PanTiltZoom_IsExposedWithThePermission()
+    {
+        var permissions = GrantedPermissions("camera");
+        permissions.SetState(PermissionStore.CameraPanTiltZoom, PermissionState.Granted);
+        var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = permissions });
+
+        // The values between two steps of a range are accepted, as in the browsers
+        Assert.Equal("true,true,true,2.3,45,45", await RunAsync(document));
     }
 
     [Fact]

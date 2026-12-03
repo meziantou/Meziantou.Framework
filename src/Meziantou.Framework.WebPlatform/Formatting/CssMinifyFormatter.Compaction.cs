@@ -96,7 +96,8 @@ public sealed partial class CssMinifyFormatter
             }
 
             if (kind == CssTextKind.Value && shortenColors && token.Type == CssTokenType.Function && InfraAscii.EqualsIgnoreAsciiCase(token.Value, "rgb") &&
-                TryReadRgbComponents(tokens, i + 1, out var red, out var green, out var blue, out var endIndex))
+                TryReadRgbComponents(tokens, i + 1, out var red, out var green, out var blue, out var endIndex) &&
+                !ContinuesHashName(input, tokens[endIndex].End))
             {
                 WriteHexColor(output, red, green, blue);
                 lastChar = '\0';
@@ -199,6 +200,20 @@ public sealed partial class CssMinifyFormatter
 
             return index < tokens.Count;
         }
+    }
+
+    /// <summary>
+    /// Whether the text at <paramref name="position"/>, which follows the closing parenthesis of <c>rgb()</c>, would continue
+    /// the name of a hash token: "rgb(1,2,3)a" is written "rgb(1,2,3)a", as "#010203a" is a single hash token (fuzz regression).
+    /// </summary>
+    private static bool ContinuesHashName(string input, int position)
+    {
+        if (position >= input.Length)
+            return false;
+
+        var c = input[position];
+        // A surrogate pair is a code point above U+FFFF, which is an identifier code point
+        return c == '\\' || char.IsSurrogate(c) || CssTokenizer.IsIdentCodePoint(c);
     }
 
     /// <summary>Writes <c>#rrggbb</c>, or <c>#rgb</c> when each component is written with two identical hexadecimal digits.</summary>

@@ -52,6 +52,13 @@ public partial class MediaStreamTrack : EventTarget
     /// <summary>The current settings of the track, by name.</summary>
     internal IReadOnlyDictionary<string, object> Settings => _settings;
 
+    /// <summary>
+    /// Whether the <c>pan</c>, <c>tilt</c> and <c>zoom</c> of the source are hidden from the track: it was created without
+    /// the permission to control them (https://w3c.github.io/mediacapture-image/#pan). Its capabilities and its settings do
+    /// not have them, and its constraints on them are constraints on properties that the source does not have.
+    /// </summary>
+    internal bool HidesPanTiltZoom { get; set; }
+
     /// <summary>The current settings of the track, with the values that follow the state of the source (e.g. the size of a canvas).</summary>
     internal IReadOnlyDictionary<string, object> LiveSettings
     {
@@ -178,6 +185,7 @@ public partial class MediaStreamTrack : EventTarget
     public MediaStreamTrack Clone()
     {
         var clone = CreateClone(GlobalScope.Current ?? _global);
+        clone.HidesPanTiltZoom = HidesPanTiltZoom;
         clone.Enabled = Enabled;
         clone._contentHint = _contentHint;
         if (ReadyState == MediaStreamTrackState.Ended)
@@ -226,7 +234,26 @@ public partial class MediaStreamTrack : EventTarget
     /// </summary>
     /// <seealso href="https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getcapabilities"/>
     [IdlMember("getCapabilities", "https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getcapabilities")]
-    public MediaTrackCapabilities GetCapabilities() => Source.GetCapabilities();
+    public MediaTrackCapabilities GetCapabilities()
+    {
+        var capabilities = Source.GetCapabilities();
+        if (!HidesPanTiltZoom || capabilities is { Pan: null, Tilt: null, Zoom: null })
+            return capabilities;
+
+        var values = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var property in MediaTrackConstrainableProperty.All)
+        {
+            if (!IsPanTiltZoom(property.Name) && property.GetCapability(capabilities) is { } capability)
+            {
+                values[property.Name] = capability;
+            }
+        }
+
+        return MediaTrackConstrainableProperty.CreateCapabilities(values);
+    }
+
+    /// <summary>Whether a property is the <c>pan</c>, the <c>tilt</c> or the <c>zoom</c> of a camera.</summary>
+    private static bool IsPanTiltZoom(string name) => name is "pan" or "tilt" or "zoom";
 
     /// <summary>Returns the constraints applied by the most recent successful <see cref="ApplyConstraints"/> (https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getconstraints).</summary>
     /// <seealso href="https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-getconstraints"/>
@@ -242,6 +269,9 @@ public partial class MediaStreamTrack : EventTarget
         {
             Source.UpdateSettings(_settings);
         }
+
+        if (HidesPanTiltZoom && _settings.Keys.Any(IsPanTiltZoom))
+            return MediaTrackConstrainableProperty.CreateSettings(_settings.Where(pair => !IsPanTiltZoom(pair.Key)).ToDictionary(StringComparer.Ordinal));
 
         return MediaTrackConstrainableProperty.CreateSettings(_settings);
     }
@@ -273,11 +303,28 @@ public partial class MediaStreamTrack : EventTarget
         string failedConstraint;
         if (Source.GetModelForTrack(this) is { } model)
         {
+            if (HidesPanTiltZoom)
+            {
+                model = model.WithoutProperties(IsPanTiltZoom);
+            }
+
             // The settings that the source can give to the track without breaking its other tracks (a conflict rejects the
             // call before the track and the source change)
             var selection = MediaTrackConstraintProcessing.SelectSettings(model, constraints, Source.FixedValues);
             settings = selection.Settings;
             failedConstraint = selection.FailedConstraint;
+
+            // The hidden properties keep their values
+            if (settings is not null && HidesPanTiltZoom)
+            {
+                foreach (var (name, value) in _settings)
+                {
+                    if (IsPanTiltZoom(name))
+                    {
+                        settings[name] = value;
+                    }
+                }
+            }
         }
         else
         {

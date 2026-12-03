@@ -234,6 +234,7 @@ namespace Meziantou.Framework.JavaScriptEngine
         public bool EnableCompilation { get => throw null; set { } }
         public bool EnableV8StackTraceApi { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsHost? Host { get => throw null; set { } }
+        public long MaxBigIntBitLength { get => throw null; set { } }
         public long? MaxStatements { get => throw null; set { } }
         public long? MemoryLimit { get => throw null; set { } }
         public Meziantou.Framework.JavaScriptEngine.JsModuleLoader? ModuleLoader { get => throw null; set { } }

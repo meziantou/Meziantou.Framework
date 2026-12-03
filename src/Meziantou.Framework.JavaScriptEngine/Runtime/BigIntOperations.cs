@@ -5,8 +5,45 @@ namespace Meziantou.Framework.JavaScriptEngine;
 /// <summary>The BigInt type (https://tc39.es/ecma262/#sec-numeric-types-bigint) and the conversions between BigInt values and the other types.</summary>
 internal static class BigIntOperations
 {
-    /// <summary>The maximum number of bits of a BigInt value (the limit of V8): larger results throw a RangeError.</summary>
-    public const long MaxBitLength = 1L << 30;
+    /// <summary>
+    /// The maximum number of bits of a BigInt value (<see cref="JsEngineOptions.MaxBigIntBitLength"/> of the engine of the
+    /// current thread, 2^30 by default): larger results throw a RangeError.
+    /// </summary>
+    public static long MaxBitLength => JsEngine.Current?.Options.MaxBigIntBitLength ?? JsEngineOptions.DefaultMaxBigIntBitLength;
+
+    /// <summary>Throws the RangeError of a result larger than <see cref="MaxBitLength"/>.</summary>
+    public static BigInteger ThrowSizeExceeded() => ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
+
+    /// <summary>The value, or a RangeError when it has more than <see cref="MaxBitLength"/> bits.</summary>
+    private static BigInteger CheckSize(BigInteger value)
+    {
+        // The limit is at least 64 bits: a smaller value is always valid
+        var bitLength = (long)value.GetBitLength();
+        if (bitLength > JsEngineOptions.MinMaxBigIntBitLength && bitLength > MaxBitLength)
+            return ThrowSizeExceeded();
+
+        return value;
+    }
+
+    /// <summary>
+    /// The value of digits in a radix (2, 8, 10 or 16) without sign nor separators, or a RangeError when it has more than
+    /// <see cref="MaxBitLength"/> bits. The size is checked before the digits are parsed: the cost of parsing decimal
+    /// digits grows faster than their number.
+    /// </summary>
+    public static BigInteger Parse(ReadOnlySpan<char> digits, int radix)
+    {
+        var firstSignificant = digits.IndexOfAnyExcept('0');
+        if (firstSignificant >= 0)
+        {
+            // The value has at least (n - 1) \u00D7 log2(radix) + 1 bits for n significant digits (3.32 < log2(10)). The margin
+            // of one bit covers the negative values, whose bit length can be one less than the one of their magnitude.
+            var bitsPerDigit = radix == 10 ? 3.32 : BitOperations.Log2((uint)radix);
+            if ((digits.Length - firstSignificant - 1) * bitsPerDigit > MaxBitLength + 1)
+                return ThrowSizeExceeded();
+        }
+
+        return CheckSize(BigIntAlgorithms.Parse(digits, radix));
+    }
 
     // ------------------------------------------------------------------------------------------------------------------
     // Conversions
@@ -65,7 +102,7 @@ internal static class BigIntOperations
         if (!NumberBuiltins.IsIntegralNumber(number))
             return ThrowHelper.ThrowRangeError<BigInteger>($"The number {NumberFormatting.ToString(number)} cannot be converted to a BigInt because it is not an integer");
 
-        return new BigInteger(number);
+        return CheckSize(new BigInteger(number));
     }
 
     /// <summary>ToBigInt(argument)</summary>
@@ -127,8 +164,9 @@ internal static class BigIntOperations
         if (value.Sign >= 0 && (long)value.GetBitLength() <= bits)
             return value;
 
+        // The result of a negative value has the given number of bits
         if (bits > MaxBitLength)
-            return ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
+            return ThrowSizeExceeded();
 
         return value & ((BigInteger.One << (int)bits) - 1);
     }
@@ -158,20 +196,30 @@ internal static class BigIntOperations
         if (@base == BigInteger.MinusOne)
             return exponent.IsEven ? BigInteger.One : BigInteger.MinusOne;
 
-        // |base| >= 2: the result has at least (bitLength(|base|) - 1) \u00D7 exponent + 1 bits
-        if (exponent >= MaxBitLength || (((long)BigInteger.Abs(@base).GetBitLength() - 1) * (long)exponent) + 1 > MaxBitLength)
-            return ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
+        // |base| >= 2: the result has floor(log2(|base|) \u00D7 exponent) + 1 bits. The size is checked before the result is
+        // computed: the cost of the exponentiation grows faster than the size of the result. The margin of two bits covers
+        // the rounding of the logarithm and the negative results, whose bit length can be one less than the one of their
+        // magnitude; the size of a result within the margin is checked once it is computed.
+        var maxBitLength = MaxBitLength;
+        if (exponent >= maxBitLength)
+            return ThrowSizeExceeded();
 
-        return BigIntAlgorithms.Pow(@base, (int)exponent);
+        var magnitude = BigInteger.Abs(@base);
+        if (BigInteger.Log(magnitude, 2) * (double)exponent > maxBitLength + 2)
+            return ThrowSizeExceeded();
+
+        return CheckSize(BigIntAlgorithms.Pow(@base, (int)exponent));
     }
 
     /// <summary>BigInt::multiply(x, y)</summary>
     public static BigInteger Multiply(BigInteger x, BigInteger y)
     {
-        if ((long)x.GetBitLength() + (long)y.GetBitLength() > MaxBitLength)
-            return ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
+        // The product has at least bitLength(x) + bitLength(y) - 1 bits (one less for a negative power of two)
+        var bitLength = (long)x.GetBitLength() + (long)y.GetBitLength();
+        if (bitLength > JsEngineOptions.MinMaxBigIntBitLength && bitLength > MaxBitLength + 2)
+            return ThrowSizeExceeded();
 
-        return BigIntAlgorithms.Multiply(x, y);
+        return CheckSize(BigIntAlgorithms.Multiply(x, y));
     }
 
     /// <summary>BigInt::divide(x, y): truncated toward zero.</summary>
@@ -193,10 +241,10 @@ internal static class BigIntOperations
     }
 
     /// <summary>BigInt::add(x, y)</summary>
-    public static BigInteger Add(BigInteger x, BigInteger y) => x + y;
+    public static BigInteger Add(BigInteger x, BigInteger y) => CheckSize(x + y);
 
     /// <summary>BigInt::subtract(x, y)</summary>
-    public static BigInteger Subtract(BigInteger x, BigInteger y) => x - y;
+    public static BigInteger Subtract(BigInteger x, BigInteger y) => CheckSize(x - y);
 
     /// <summary>BigInt::leftShift(x, y): a negative y shifts to the right (rounding toward -Infinity).</summary>
     public static BigInteger LeftShift(BigInteger x, BigInteger y)
@@ -213,8 +261,10 @@ internal static class BigIntOperations
             return x >> (int)-y;
         }
 
-        if (y > MaxBitLength || (long)x.GetBitLength() + (long)y > MaxBitLength)
-            return ThrowHelper.ThrowRangeError<BigInteger>("Maximum BigInt size exceeded");
+        // The result has bitLength(x) + y bits
+        var maxBitLength = MaxBitLength;
+        if (y > maxBitLength || (long)x.GetBitLength() + (long)y > maxBitLength)
+            return ThrowSizeExceeded();
 
         JsEngine.EnsureCurrentCanAllocate(((long)x.GetBitLength() + (long)y) / 8);
         return x << (int)y;

@@ -143,11 +143,16 @@ internal sealed class PdfModificationAnalyzer
     /// <summary>
     /// Gets a value indicating whether an object is part of the structure of the file, whatever its value: a
     /// cross-reference stream, or an object stream that contains objects of the document. A stream that declares such a
-    /// type in place of another object is a change of this object.
+    /// type in place of another object is a change of this object, and so is a stream that the document uses (the content
+    /// of a page, an appearance, a signature, ...), whatever type it declares: a reader uses it as what the document
+    /// references it for.
     /// </summary>
     private bool IsFileStructure(int number, PdfObject value, PdfObject? oldValue)
     {
         if (GetType(value) is not { } type || (oldValue is not (null or PdfNull) && GetType(oldValue) != type))
+            return false;
+
+        if (_signedMap.IsUsed(number) || _currentMap.IsUsed(number))
             return false;
 
         return type == "XRef" || _objectStreams.Contains(number);
@@ -532,5 +537,8 @@ internal sealed class PdfModificationAnalyzer
 
         /// <summary>Gets a value indicating whether all the objects that paint the pages were found.</summary>
         public bool IsComplete { get; private set; }
+
+        /// <summary>Gets a value indicating whether the document uses an object: it paints a page, or it is a page, a field, an annotation, or what they reference.</summary>
+        public bool IsUsed(int number) => PageContents.Contains(number) || Pages.Contains(number) || AnnotationArrays.Contains(number) || Known.ContainsKey(number) || number == _catalogNumber;
     }
 }

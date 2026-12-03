@@ -655,8 +655,18 @@ public sealed partial class MediaDevices : EventTarget
 
         var source = new CaptureDeviceTrackSource(this, candidate.Device, capture, candidate.Model, candidate.Settings, candidate.FixedValues, clock);
         _sources.Add(source);
-        return new MediaStreamTrack(_window, source, constraints, new Dictionary<string, object>(candidate.Settings, StringComparer.Ordinal));
+        return new MediaStreamTrack(_window, source, constraints, new Dictionary<string, object>(candidate.Settings, StringComparer.Ordinal))
+        {
+            // https://w3c.github.io/mediacapture-image/#pan: the pan, the tilt and the zoom of a camera are exposed to the tracks
+            // created with the permission to control them
+            HidesPanTiltZoom = candidate.Device.Kind == MediaDeviceKind.VideoInput && !HasPanTiltZoomPermission(),
+        };
     }
+
+    /// <summary>Whether the document has the permission to control the pan, the tilt and the zoom of the cameras (<see cref="PermissionStore.CameraPanTiltZoom"/>).</summary>
+    private bool HasPanTiltZoomPermission()
+        => Permissions.GetPermissionState(_window, "camera") != PermissionState.Denied
+            && Permissions.GetPermissionState(_window, PermissionStore.CameraPanTiltZoom) == PermissionState.Granted;
 }
 
 // Media Capture and Streams (https://w3c.github.io/mediacapture-main/#navigator-interface-extensions)

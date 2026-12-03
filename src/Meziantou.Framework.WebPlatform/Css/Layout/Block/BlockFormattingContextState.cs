@@ -187,7 +187,7 @@ internal sealed class BlockFormattingContextState
     public int StartRecording() => (_operations ??= []).Count;
 
     /// <summary>Returns the operations recorded since an index returned by <see cref="StartRecording"/>.</summary>
-    public Operation[] GetRecordedOperations(int start) => _operations is null ? [] : _operations.GetRange(start, _operations.Count - start).ToArray();
+    public Operation[] GetRecordedOperations(int start) => _operations is null ? [] : CollectionsMarshal.AsSpan(_operations)[start..].ToArray();
 
     /// <summary>
     /// Makes again the changes of the state recorded by the layout of a box (see <see cref="GetRecordedOperations"/>): the layout

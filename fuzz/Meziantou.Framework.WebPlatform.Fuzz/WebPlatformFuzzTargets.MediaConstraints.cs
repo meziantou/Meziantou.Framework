@@ -48,10 +48,11 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     /// <summary>
-    /// Applies the constraints of the input (a JSON object) to a camera and to a microphone: the selected settings satisfy the
-    /// required constraints of the basic constraint set and are in the capabilities of the device, the fitness distance is a
-    /// finite non-negative number, a failure names a required constraint of the basic set (or none), and the result does not
-    /// depend on the run.
+    /// Applies the constraints of the input (a JSON object) to a camera and to a microphone, and to the camera of a track
+    /// without the permission to control its pan, tilt and zoom: the selected settings satisfy the required constraints of the
+    /// basic constraint set and are in the capabilities of the device, the fitness distance is a finite non-negative number,
+    /// a failure names a required constraint of the basic set (or none), and the result does not depend on the run. The
+    /// hidden pan, tilt and zoom are never selected, and a required constraint on them cannot be satisfied.
     /// </summary>
     public static void MediaConstraints(ReadOnlySpan<byte> data)
     {
@@ -74,16 +75,29 @@ public static partial class WebPlatformFuzzTargets
             return;
         }
 
-        foreach (var device in (ReadOnlySpan<MediaCaptureDevice>)[FuzzCamera, FuzzMicrophone])
+        static bool IsPanTiltZoom(string name) => name is "pan" or "tilt" or "zoom";
+
+        foreach (var (device, hidesPanTiltZoom) in (ReadOnlySpan<(MediaCaptureDevice, bool)>)[(FuzzCamera, false), (FuzzMicrophone, false), (FuzzCamera, true)])
         {
             var kind = device.Kind == MediaDeviceKind.AudioInput ? MediaTrackKinds.Audio : MediaTrackKinds.Video;
             var model = MediaTrackSourceModel.Create(kind, device.Capabilities, device.DefaultSettings, device.VideoModes);
+            if (hidesPanTiltZoom)
+            {
+                model = model.WithoutProperties(IsPanTiltZoom);
+            }
+
             var fixedValues = new Dictionary<string, object>(StringComparer.Ordinal) { ["deviceId"] = device.Id, ["groupId"] = "group" };
             var result = MediaTrackConstraintProcessing.SelectSettings(model, constraints, fixedValues);
             var again = MediaTrackConstraintProcessing.SelectSettings(model, constraints, fixedValues);
             FuzzAssert.Equal(Describe(result.Settings), Describe(again.Settings), "SelectSettings is not deterministic");
 
             var basic = MediaTrackConstraintProcessing.Normalize(constraints, bareValuesAreExact: false);
+            if (hidesPanTiltZoom)
+            {
+                FuzzAssert.True(result.Settings is null || !basic.Exists(pair => IsPanTiltZoom(pair.Key) && pair.Value.IsRequired), "A required constraint on the hidden pan, tilt or zoom is satisfied");
+                FuzzAssert.True(result.Settings is null || !result.Settings.Keys.Any(IsPanTiltZoom), "The hidden pan, tilt or zoom is selected");
+            }
+
             if (result.Settings is not { } settings)
             {
                 FuzzAssert.True(result.FailedConstraint.Length == 0 || basic.Exists(pair => pair.Key == result.FailedConstraint && pair.Value.IsRequired), $"The failed constraint '{result.FailedConstraint}' is not a required constraint of the basic set");
@@ -247,6 +261,8 @@ public static partial class WebPlatformFuzzTargets
             """{"sampleRate":{"ideal":16000},"channelCount":2,"latency":{"max":0.05}}""",
             """{"deviceId":{"exact":"camera"},"groupId":"group"}""",
             """{"zoom":true,"advanced":[{"pan":true},{"torch":true},{"zoom":{"exact":2.5}}]}""",
+            """{"zoom":{"exact":3.141592}}""",
+            """{"pan":{"ideal":8},"advanced":[{"zoom":3.141592,"torch":true}]}""",
         ];
         for (var i = 0; i < seeds.Length; i++)
         {

@@ -591,8 +591,15 @@ Media Capture and Streams (https://w3c.github.io/mediacapture-main/) is implemen
   `BrowsingContextOptions.ShowFilePicker`: the library does not capture them.
 - **From elements**: `canvas.captureStream()` (`CanvasCaptureMediaStreamTrack`), `video.captureStream()` and
   `audio.captureStream()` (the audio of the resources is not decoded; the tracks of the capture are removed when the resource of
-  the element is reset), `ImageCapture` (`grabFrame()`, `takePhoto()` as PNG, `getPhotoCapabilities()` and `getPhotoSettings()`,
-  which are rejected with an `OperationError` when the track is stopped before their task), and the Web Audio `MediaStream` nodes.
+  the element is reset), `ImageCapture` (`grabFrame()`, `takePhoto()`, `getPhotoCapabilities()` and `getPhotoSettings()`,
+  which are rejected with an `OperationError` when the track is stopped before their task: the photos come from the
+  `ImageCaptureProvider` of `BrowsingContextOptions.ImageCapture` when it has photo capabilities for the track, else they
+  are the frames of the track as PNG; `takePhoto()` is rejected with a `NotSupportedError` when its settings are outside
+  the photo capabilities the page got, as in the browsers), and the Web Audio `MediaStream` nodes.
+- **Image Capture constraints**: the `pan`, `tilt` and `zoom` of a camera are hidden from the tracks created without the
+  `{ name: "camera", panTiltZoom: true }` permission (`PermissionStore.CameraPanTiltZoom`): their capabilities and settings
+  do not have them, and a required constraint on them is rejected with an `OverconstrainedError`. The values between two
+  steps of a `MediaSettingsRange` are accepted, as in the browsers.
 - **Not implemented**: `MediaRecorder`, the transfer of the tracks (`postMessage()`), the insertable streams
   (`MediaStreamTrackProcessor`, `VideoTrackGenerator`), `BrowserCaptureMediaStreamTrack` (`cropTo()`, `restrictTo()`).
 

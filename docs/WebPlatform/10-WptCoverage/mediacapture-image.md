@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of mediacapture-image, and w
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11 | 23 | 0 | 48% |
+| [Stable](#stable-tests) | 21 | 23 | 0 | 91% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **12** | **24** | **0** | **50%** |
+| **All** | **22** | **24** | **0** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST RUNNER**: 12
+- **TEST BUG**: 2
 
 ## Stable tests
 
@@ -30,24 +30,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ImageCapture-grabFrame.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-grabFrame.https.html) | Pass | 1 / 1 |  |  |
 | [`ImageCapture-track.https.html`](https://wpt.fyi/results/mediacapture-image/ImageCapture-track.https.html) | Pass | 1 / 1 |  |  |
 | [`MediaStreamTrack-applyConstraints-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-fast.html) | Pass | 3 / 3 |  |  |
-| [`MediaStreamTrack-applyConstraints-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-getSettings.https.html) | Error | 0 / 4 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`MediaStreamTrack-applyConstraints-reject.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-reject.https.html) | Error | 24 / 48 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints.https.html) | Fail | 0 / 1 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`MediaStreamTrack-clone.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-clone.https.html) | Error | 0 / 3 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`MediaStreamTrack-applyConstraints-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-getSettings.https.html) | Pass | 4 / 4 |  |  |
+| [`MediaStreamTrack-applyConstraints-reject.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints-reject.https.html) | Pass | 48 / 48 |  |  |
+| [`MediaStreamTrack-applyConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-applyConstraints.https.html) | Pass | 1 / 1 |  |  |
+| [`MediaStreamTrack-clone.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-clone.https.html) | Fail | 2 / 3 | TEST BUG | the test expects the `torch` capability to be a boolean, as in Chromium: it is a `sequence<boolean>` in the specification and the IDL of WPT (https://w3c.github.io/mediacapture-image/#dom-mediatrackcapabilities-torch), so the library returns `[false, true]` (the subtest that compares the capabilities of a clone compares two arrays with `assert_equals`; 1 subtest of 3) |
 | [`MediaStreamTrack-getCapabilities-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities-fast.html) | Pass | 1 / 1 |  |  |
-| [`MediaStreamTrack-getCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities.https.html) | Error | 2 / 4 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`MediaStreamTrack-getConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getConstraints.https.html) | Error | 16 / 32 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`MediaStreamTrack-getCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getCapabilities.https.html) | Fail | 2 / 4 | TEST BUG | the test expects the `torch` capability to be a boolean, as in Chromium: it is a `sequence<boolean>` in the specification and the IDL of WPT (https://w3c.github.io/mediacapture-image/#dom-mediatrackcapabilities-torch), so the library returns `[false, true]` (2 subtests of 4) |
+| [`MediaStreamTrack-getConstraints.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getConstraints.https.html) | Pass | 32 / 32 |  |  |
 | [`MediaStreamTrack-getSettings-fast.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings-fast.html) | Pass | 1 / 1 |  |  |
-| [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings.https.html) | Error | 2 / 4 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`MediaStreamTrack-getSettings.https.html`](https://wpt.fyi/results/mediacapture-image/MediaStreamTrack-getSettings.https.html) | Pass | 4 / 4 |  |  |
 | [`detached-HTMLCanvasElement.html`](https://wpt.fyi/results/mediacapture-image/detached-HTMLCanvasElement.html) | Pass | 1 / 1 |  |  |
-| [`getPhotoCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoCapabilities.https.html) | Fail | 2 / 3 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`getPhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoSettings.https.html) | Fail | 2 / 3 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`getPhotoCapabilities.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoCapabilities.https.html) | Pass | 3 / 3 |  |  |
+| [`getPhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/getPhotoSettings.https.html) | Pass | 3 / 3 |  |  |
 | [`getusermedia.https.html`](https://wpt.fyi/results/mediacapture-image/getusermedia.https.html) | Pass | 9 / 9 |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/mediacapture-image/idlharness.https.window.js) | Pass | 29 / 29 |  |  |
-| [`takePhoto-reject.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-reject.https.html) | Error | 0 / 6 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
-| [`takePhoto-with-PhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-with-PhotoSettings.https.html) | Fail | 0 / 1 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`takePhoto-reject.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-reject.https.html) | Pass | 6 / 6 |  |  |
+| [`takePhoto-with-PhotoSettings.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto-with-PhotoSettings.https.html) | Pass | 1 / 1 |  |  |
 | [`takePhoto-without-PhotoCapabilities.https.window.js`](https://wpt.fyi/results/mediacapture-image/takePhoto-without-PhotoCapabilities.https.window.js) | Pass | 1 / 1 |  |  |
-| [`takePhoto.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto.https.html) | Error | 1 / 3 | TEST RUNNER | the test needs the `ImageCaptureTest` mock of the platform image capture of Chromium (`/resources/chromium/mock-imagecapture.js`, MojoJS): it is not defined, and loading `/resources/test-only-api.js` once per subtest declares `isChromiumBased` twice |
+| [`takePhoto.https.html`](https://wpt.fyi/results/mediacapture-image/takePhoto.https.html) | Pass | 3 / 3 |  |  |
 
 ## Crash tests
 

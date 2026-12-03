@@ -82,7 +82,17 @@ internal sealed class CompiledCode
     /// at the same indexes. They are created when the interpreter runs the function the first time, so that the functions
     /// that are not interpreted do not have them.
     /// </summary>
-    public Instr[] Interpreted => _interpreted ?? CreateInterpreted();
+    public Instr[] Interpreted
+    {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        get => _interpreted ?? CreateInterpreted();
+    }
+
+    /// <summary>
+    /// The instructions of a function whose frame the interpreter returns to: the interpreter created them when it called the
+    /// function (a field read, without the check of <see cref="Interpreted"/>).
+    /// </summary>
+    public Instr[] InterpretedOfCaller => _interpreted!;
 
     public BranchTarget[] BranchTables { get; set; } = [];
 

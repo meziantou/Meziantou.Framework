@@ -80,6 +80,21 @@ internal sealed class MediaTrackSourceModel
         };
     }
 
+    /// <summary>The model without some properties: the constraints on them are constraints on properties that the source does not have.</summary>
+    public MediaTrackSourceModel WithoutProperties(Func<string, bool> excluded)
+    {
+        if (!Capabilities.Keys.Any(excluded) && !Defaults.Keys.Any(excluded))
+            return this;
+
+        return new MediaTrackSourceModel
+        {
+            Kind = Kind,
+            Capabilities = Capabilities.Where(pair => !excluded(pair.Key)).ToDictionary(StringComparer.Ordinal),
+            Defaults = Defaults.Where(pair => !excluded(pair.Key)).ToDictionary(StringComparer.Ordinal),
+            VideoModes = VideoModes,
+        };
+    }
+
     /// <summary>The capabilities dictionary of the source (with the given device and group identifiers).</summary>
     public MediaTrackCapabilities CreateCapabilities(string? deviceId, string? groupId)
     {
@@ -728,7 +743,8 @@ internal static class MediaTrackConstraintProcessing
                 AddNumbers(range.Min ?? 0, range.Max ?? double.MaxValue, isInteger: property.ValueType == MediaTrackValueType.Integer);
                 break;
             case MediaSettingsRange range:
-                AddNumbers(range.Min ?? 0, range.Max ?? double.MaxValue, isInteger: false, range.Step);
+                // As in the browsers, the values between two steps of the range are accepted
+                AddNumbers(range.Min ?? 0, range.Max ?? double.MaxValue, isInteger: false);
                 break;
             case IReadOnlyList<string> list:
                 values.AddRange(list);
@@ -769,7 +785,7 @@ internal static class MediaTrackConstraintProcessing
             }
         }
 
-        void AddNumbers(double min, double max, bool isInteger, double? step = null)
+        void AddNumbers(double min, double max, bool isInteger)
         {
             if (min > max)
                 return;
@@ -802,11 +818,6 @@ internal static class MediaTrackConstraintProcessing
 
             void AddNumber(double number)
             {
-                if (step is > 0)
-                {
-                    number = min + (Math.Round((number - min) / step.Value, MidpointRounding.AwayFromZero) * step.Value);
-                }
-
                 number = Math.Clamp(number, min, max);
                 if (isInteger)
                 {

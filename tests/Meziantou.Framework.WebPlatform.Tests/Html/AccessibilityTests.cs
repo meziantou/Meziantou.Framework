@@ -135,6 +135,11 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<style>div { counter-reset: n 3 } button::before { counter-increment: n; content: '' / counter(n, upper-roman) }</style><div><button>a</button><button id=target>b</button></div>", "V b")]
     [InlineData("<div id=target role=dialog><div><h2>Title</h2></div><h3>Other</h3></div>", "Title")]
     [InlineData("<div id=target role=group><h2>Title</h2></div>", "")]
+    [InlineData("<button id=target aria-label='  Save\t\n  now  '>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save  now'>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save&#xC;now'>x</button>", "Save now")]
+    [InlineData("<button id=target aria-label='Save&#xA0; now'>x</button>", "Save\u00A0 now")]
+    [InlineData("<button id=target aria-label=' '>Edit</button>", "Edit")]
     public void ComputedName(string html, string expected) => Assert.Equal(expected, Get(html).ComputedName);
 
     [Fact]
@@ -170,6 +175,73 @@ public sealed class AccessibilityTests : IDisposable
         var owner = (InternalsElement)((HtmlElement)document.QuerySelector("x-owner")!).CustomElement!;
         owner.Internals.AriaOwnsElements = [document.GetElementById("moved")!];
         Assert.Equal("Save", target.ComputedName);
+    }
+
+    [Fact]
+    public void ComputedName_AriaOwnsRemovedAfterAComputation()
+    {
+        var target = Get("<h2 id=target>Save <span id=moved>now</span></h2><div id=owner aria-owns=moved></div>");
+        Assert.Equal("Save", target.ComputedName);
+
+        target.OwnerDocument!.GetElementById("owner")!.RemoveAttribute("aria-owns");
+        Assert.Equal("Save now", target.ComputedName);
+    }
+
+    [Fact]
+    public void ComputedName_AriaOwnsOfTheFirstOwnerInTreeOrder()
+    {
+        var first = Get("<button id=target aria-owns=extra>A</button><button id=second aria-owns=extra>B</button><span id=extra>X</span>");
+        var document = first.OwnerDocument!;
+        var second = document.GetElementById("second")!;
+        Assert.Equal(("AX", "B"), (first.ComputedName, second.ComputedName));
+
+        first.ParentNode!.InsertBefore(second, first);
+        Assert.Equal(("A", "BX"), (first.ComputedName, second.ComputedName));
+    }
+
+    [Fact]
+    public void ComputedName_AriaOwnsOfAnOwnerHiddenByAStyleRule()
+    {
+        var target = Get("<style></style><h2 id=target>Save <span id=moved>now</span></h2><div id=owner aria-owns=moved></div>");
+        Assert.Equal("Save", target.ComputedName);
+
+        var document = target.OwnerDocument!;
+        ((HtmlStyleElement)document.QuerySelector("style")!).Sheet!.InsertRule("#owner { display: none }", 0);
+        Assert.Equal("Save now", target.ComputedName);
+    }
+
+    [Fact]
+    public void ComputedName_AriaOwnsElementsOfElementInternalsInADocumentWithAriaOwns()
+    {
+        var target = Get("<h2 id=target>Save <span id=moved>now</span></h2><x-owner></x-owner><div aria-owns=none></div>");
+        var document = target.OwnerDocument!;
+        document.DefaultView!.CustomElements.Define("x-owner", new CustomElementConstructor(element => new InternalsElement(element)));
+        var owner = (InternalsElement)((HtmlElement)document.QuerySelector("x-owner")!).CustomElement!;
+        Assert.Equal("Save now", target.ComputedName);
+
+        owner.Internals.AriaOwnsElements = [document.GetElementById("moved")!];
+        Assert.Equal("Save", target.ComputedName);
+
+        owner.Internals.AriaOwnsElements = null;
+        Assert.Equal("Save now", target.ComputedName);
+    }
+
+    [Fact]
+    public void ComputedName_AriaOwnsInAShadowTree()
+    {
+        // The owners of the light tree come before the owners of the shadow tree of their host
+        var target = Get("<div id=host><button id=target aria-owns=extra>A</button></div><span id=extra>X</span>");
+        var document = target.OwnerDocument!;
+        var shadowRoot = document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadowRoot.InnerHtml = "<slot></slot><button id=inner>B</button>";
+        var inner = shadowRoot.GetElementById("inner")!;
+
+        // (the ID references of the shadow tree do not reach the light tree: the element is set explicitly)
+        inner.AriaOwnsElements = [document.GetElementById("extra")!];
+        Assert.Equal(("AX", "B"), (target.ComputedName, inner.ComputedName));
+
+        target.RemoveAttribute("aria-owns");
+        Assert.Equal(("A", "BX"), (target.ComputedName, inner.ComputedName));
     }
 
     private sealed class InternalsElement : CustomElement

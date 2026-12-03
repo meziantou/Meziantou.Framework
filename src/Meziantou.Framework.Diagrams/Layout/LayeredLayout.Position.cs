@@ -108,8 +108,6 @@ internal static partial class LayeredLayout
 
     private static IEnumerable<LayoutNode> Predecessors(LayoutNode node) => node.InEdges.Select(edge => edge.V);
 
-    private static IEnumerable<LayoutNode> Successors(LayoutNode node) => node.OutEdges.Select(edge => edge.W);
-
     /// <summary>Marks the segments that cross an inner segment (between two dummy nodes), which must not be aligned.</summary>
     private static void FindType1Conflicts(List<List<LayoutNode>> layering, HashSet<(int, int)> conflicts)
     {
@@ -146,6 +144,12 @@ internal static partial class LayeredLayout
         }
     }
 
+    /// <summary>
+    /// Marks the inner segments that cross a border segment of a cluster. As in dagre, the nodes between two borders of a rank
+    /// are checked against the positions of these borders, and each border starts a scan to the end of the rank, which marks
+    /// the predecessors on the left of the border. A node is in all the scans of the borders on its left, so it is checked once,
+    /// against the rightmost of these positions, instead of scanning the rest of the rank at each node (quadratic in the rank).
+    /// </summary>
     private static void FindType2Conflicts(List<List<LayoutNode>> layering, HashSet<(int, int)> conflicts)
     {
         for (var layerIndex = 1; layerIndex < layering.Count; layerIndex++)
@@ -153,24 +157,21 @@ internal static partial class LayeredLayout
             var north = layering[layerIndex - 1];
             var south = layering[layerIndex];
             var previousNorthPosition = -1;
-            var nextNorthPosition = 0;
+            var maxNorthPosition = 0;
             var southPosition = 0;
             for (var southLookahead = 0; southLookahead < south.Count; southLookahead++)
             {
                 var v = south[southLookahead];
-                if (v.Dummy is DummyKind.Border)
+                if (v.Dummy is DummyKind.Border && v.InEdges.Count > 0)
                 {
-                    var predecessor = Predecessors(v).FirstOrDefault();
-                    if (predecessor is not null)
-                    {
-                        nextNorthPosition = predecessor.Order;
-                        Scan(south, southPosition, southLookahead, previousNorthPosition, nextNorthPosition);
-                        southPosition = southLookahead;
-                        previousNorthPosition = nextNorthPosition;
-                    }
+                    var nextNorthPosition = v.InEdges[0].V.Order;
+                    Scan(south, southPosition, southLookahead, previousNorthPosition, nextNorthPosition);
+                    southPosition = southLookahead;
+                    previousNorthPosition = nextNorthPosition;
+                    maxNorthPosition = Math.Max(maxNorthPosition, nextNorthPosition);
                 }
 
-                Scan(south, southPosition, south.Count, nextNorthPosition, north.Count);
+                Scan(south, southLookahead, southLookahead + 1, maxNorthPosition, north.Count);
             }
         }
 
@@ -182,8 +183,9 @@ internal static partial class LayeredLayout
                 if (!v.IsDummy)
                     continue;
 
-                foreach (var u in Predecessors(v))
+                foreach (var edge in v.InEdges)
                 {
+                    var u = edge.V;
                     if (u.IsDummy && (u.Order < previousNorthBorder || u.Order > nextNorthBorder))
                     {
                         AddConflict(conflicts, u, v);
@@ -208,19 +210,38 @@ internal static partial class LayeredLayout
             }
         }
 
+        // The distinct neighbors of a node, sorted by position, the first occurrence first for equal positions
+        var neighbors = new List<(int Position, int Index, LayoutNode Node)>();
+        var seen = new HashSet<LayoutNode>();
         foreach (var layer in layering)
         {
             var previousIndex = -1;
             foreach (var v in layer)
             {
-                var neighbors = (useUpperNeighbors ? Predecessors(v) : Successors(v)).Where(position.ContainsKey).Distinct().OrderBy(w => position[w]).ToList();
+                neighbors.Clear();
+                var edges = useUpperNeighbors ? v.InEdges : v.OutEdges;
+                foreach (var edge in edges)
+                {
+                    var neighbor = useUpperNeighbors ? edge.V : edge.W;
+                    if (position.TryGetValue(neighbor, out var neighborPosition) && (edges.Count is 1 || seen.Add(neighbor)))
+                    {
+                        neighbors.Add((neighborPosition, neighbors.Count, neighbor));
+                    }
+                }
+
+                if (edges.Count > 1)
+                {
+                    seen.Clear();
+                    neighbors.Sort((a, b) => a.Position != b.Position ? a.Position.CompareTo(b.Position) : a.Index.CompareTo(b.Index));
+                }
+
                 if (neighbors.Count is 0)
                     continue;
 
                 var middle = (neighbors.Count - 1) / 2.0;
                 for (int i = (int)Math.Floor(middle), last = (int)Math.Ceiling(middle); i <= last; i++)
                 {
-                    var w = neighbors[i];
+                    var w = neighbors[i].Node;
                     if (align[v] == v && previousIndex < position[w] && !HasConflict(conflicts, v, w))
                     {
                         align[w] = v;

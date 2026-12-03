@@ -706,13 +706,7 @@ internal static partial class LayeredLayout
             cluster.Y = minY + (cluster.Height / 2);
         }
 
-        foreach (var node in graph.Nodes.ToArray())
-        {
-            if (node.Dummy is DummyKind.Border)
-            {
-                graph.RemoveNode(node);
-            }
-        }
+        graph.RemoveLeafNodes(node => node.Dummy is DummyKind.Border);
     }
 
     private static void TranslateGraph(LayoutGraph graph)

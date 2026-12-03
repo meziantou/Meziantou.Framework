@@ -672,7 +672,6 @@
       "Stringification of xrSessionEvent": "FAIL",
       "Stringification of xrWebGLLayer": "FAIL",
       "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique": "FAIL",
-      "WebGLRenderingContext interface: operation makeXRCompatible()": "FAIL",
       "WebGLRenderingContextBase interface: webGLRenderingContextBase must inherit property \"makeXRCompatible()\" with the proper type": "FAIL",
       "XRBoundedReferenceSpace interface object length": "FAIL",
       "XRBoundedReferenceSpace interface object name": "FAIL",

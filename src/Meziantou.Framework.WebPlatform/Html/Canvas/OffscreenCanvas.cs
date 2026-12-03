@@ -133,33 +133,32 @@ public sealed partial class OffscreenCanvas : EventTarget, IStructuredTransferab
 
         var global = RelevantGlobal ?? GlobalScope.Current;
         var operations = global?.ScriptEngine?.GetScriptValueOperations(global) ?? Scripting.DotNetScriptValueOperations.Instance;
-        if (operations.IsNullOrUndefined(options))
-        {
-            options = null;
-        }
-
+        // The options are converted by every call, also when the context exists (their getters are called each time)
+        var isWebGL = contextId is OffscreenRenderingContextId.WebGL or OffscreenRenderingContextId.WebGL2;
+        var value = operations.IsNullOrUndefined(options) ? null : options;
+        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         switch (RenderingContext)
         {
             case null when contextId == OffscreenRenderingContextId.TwoD:
             {
-                var settings = operations.ToCanvasRenderingContext2DSettings(options);
-                if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings) is not { } bitmap)
+                if (CanvasContexts.CreateBitmap(RelevantGlobal, backend: null, (int)Math.Min(_width, int.MaxValue), (int)Math.Min(_height, int.MaxValue), settings!) is not { } bitmap)
                     return null;
 
-                RenderingContext = new OffscreenCanvasRenderingContext2D(this, bitmap, settings);
+                RenderingContext = new OffscreenCanvasRenderingContext2D(this, bitmap, settings!);
                 return RenderingContext;
             }
 
             case null when contextId == OffscreenRenderingContextId.BitmapRenderer:
-                RenderingContext = new ImageBitmapRenderingContext(this, operations.ToCanvasRenderingContext2DSettings(options).Alpha);
+                RenderingContext = new ImageBitmapRenderingContext(this, settings!.Alpha);
                 return RenderingContext;
 
             case null when contextId == OffscreenRenderingContextId.WebGL:
-                RenderingContext = new WebGLRenderingContext(this, operations.ToWebGLContextAttributes(options));
+                RenderingContext = new WebGLRenderingContext(this, attributes!);
                 return RenderingContext;
 
             case null when contextId == OffscreenRenderingContextId.WebGL2:
-                RenderingContext = new WebGL2RenderingContext(this, operations.ToWebGLContextAttributes(options));
+                RenderingContext = new WebGL2RenderingContext(this, attributes!);
                 return RenderingContext;
 
             case WebGLRenderingContext context when contextId == OffscreenRenderingContextId.WebGL:

@@ -63,30 +63,34 @@ public partial class HtmlCanvasElement : ICanvasHost
         if (IsPlaceholder)
             throw new DomException("The canvas has transferred its control to an OffscreenCanvas", "InvalidStateError");
 
+        // The options are converted by every call, also when the context exists (their getters are called each time)
         var operations = GetScriptValueOperations();
+        var isWebGL = contextId is "webgl" or "experimental-webgl" or "webgl2";
+        var value = operations.IsNullOrUndefined(options) ? null : options;
+        var settings = isWebGL ? null : operations.ToCanvasRenderingContext2DSettings(value);
+        var attributes = isWebGL ? operations.ToWebGLContextAttributes(value) : null;
         switch (RenderingContext)
         {
             case null when contextId == "2d":
             {
-                var settings = operations.ToCanvasRenderingContext2DSettings(operations.IsNullOrUndefined(options) ? null : options);
                 var global = RelevantGlobal ?? GlobalScope.Current;
-                if (CanvasContexts.CreateBitmap(global, NodeDocument.RenderingBackend ?? global?.Options.RenderingBackend, (int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue), settings) is not { } bitmap)
+                if (CanvasContexts.CreateBitmap(global, NodeDocument.RenderingBackend ?? global?.Options.RenderingBackend, (int)Math.Min(Width, int.MaxValue), (int)Math.Min(Height, int.MaxValue), settings!) is not { } bitmap)
                     return null;
 
-                RenderingContext = new CanvasRenderingContext2D(this, bitmap, settings);
+                RenderingContext = new CanvasRenderingContext2D(this, bitmap, settings!);
                 return RenderingContext;
             }
 
             case null when contextId == "bitmaprenderer":
-                RenderingContext = new ImageBitmapRenderingContext(this, operations.ToCanvasRenderingContext2DSettings(operations.IsNullOrUndefined(options) ? null : options).Alpha);
+                RenderingContext = new ImageBitmapRenderingContext(this, settings!.Alpha);
                 return RenderingContext;
 
             case null when contextId is "webgl" or "experimental-webgl":
-                RenderingContext = new WebGLRenderingContext(this, operations.ToWebGLContextAttributes(operations.IsNullOrUndefined(options) ? null : options));
+                RenderingContext = new WebGLRenderingContext(this, attributes!);
                 return RenderingContext;
 
             case null when contextId == "webgl2":
-                RenderingContext = new WebGL2RenderingContext(this, operations.ToWebGLContextAttributes(operations.IsNullOrUndefined(options) ? null : options));
+                RenderingContext = new WebGL2RenderingContext(this, attributes!);
                 return RenderingContext;
 
             case CanvasRenderingContext2D context when contextId == "2d":

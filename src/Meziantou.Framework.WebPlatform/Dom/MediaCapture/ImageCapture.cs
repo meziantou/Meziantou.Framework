@@ -98,12 +98,17 @@ public sealed class PhotoSettings
 
 /// <summary>
 /// Takes photos and grabs frames of a video track (https://w3c.github.io/mediacapture-image/#imagecaptureapi). The photos
-/// are the current frame of the track, encoded as PNG at the size of the track: the capture backend has no photo mode.
+/// come from the <see cref="ImageCaptureProvider"/> of the browsing context (<see cref="BrowsingContextOptions.ImageCapture"/>)
+/// when it has photo capabilities for the track; otherwise, they are the current frame of the track, encoded as PNG at the
+/// size of the track.
 /// </summary>
 /// <seealso href="https://w3c.github.io/mediacapture-image/#dom-imagecapture"/>
 [IdlInterface("ImageCapture", "https://w3c.github.io/mediacapture-image/#dom-imagecapture")]
 public sealed class ImageCapture
 {
+    /// <summary>The photo capabilities returned by the last call to <see cref="GetPhotoCapabilities"/>, which the settings of the photos must respect.</summary>
+    private PhotoCapabilities? _knownCapabilities;
+
     /// <summary>Creates the image capture of a video track.</summary>
     /// <param name="videoTrack">The video track.</param>
     /// <exception cref="DomException">A <c>NotSupportedError</c>: the track is not a video track.</exception>
@@ -123,12 +128,19 @@ public sealed class ImageCapture
     [IdlMember("track", "https://w3c.github.io/mediacapture-image/#dom-imagecapture-track")]
     public MediaStreamTrack Track { get; }
 
+    /// <summary>The global object whose event loop settles the promises.</summary>
+    private GlobalScope? Global => GlobalScope.Current ?? Track.RelevantGlobal;
+
+    /// <summary>The provider of the photos of the browsing context, or null.</summary>
+    private ImageCaptureProvider? Provider => Global?.Options.ImageCapture?.Provider;
+
     /// <summary>
-    /// Takes a photo (https://w3c.github.io/mediacapture-image/#dom-imagecapture-takephoto): the current frame of the track,
-    /// as a PNG image. The task fails with an <c>InvalidStateError</c> when the track is not live, with an
-    /// <see cref="OverconstrainedError"/> when the settings are not in the photo capabilities (the size of the photos is the
-    /// size of the track, there is no flash and no red-eye reduction), and with an <c>UnknownError</c> when the track has no
-    /// frame.
+    /// Takes a photo (https://w3c.github.io/mediacapture-image/#dom-imagecapture-takephoto): the photo of the
+    /// <see cref="ImageCaptureProvider"/> when it has photo capabilities for the track, else the current frame of the track
+    /// as a PNG image. The task fails with an <c>InvalidStateError</c> when the track is not live, with a
+    /// <c>NotSupportedError</c> when the settings are outside the photo capabilities that <see cref="GetPhotoCapabilities"/>
+    /// returned (as in the browsers), and with an <c>UnknownError</c> when the photo cannot be taken (e.g. the track has no
+    /// frame, or the provider failed).
     /// </summary>
     /// <param name="photoSettings">The settings of the photo.</param>
     /// <seealso href="https://w3c.github.io/mediacapture-image/#dom-imagecapture-takephoto"/>
@@ -138,8 +150,11 @@ public sealed class ImageCapture
         if (Track.ReadyState != MediaStreamTrackState.Live)
             return Task.FromException<Blob>(DomException.InvalidState("The track is not live"));
 
-        if (photoSettings is not null && GetUnsupportedPhotoSetting(photoSettings) is { } setting)
-            return Task.FromException<Blob>(new OverconstrainedError(setting, "The photo setting is not in the photo capabilities"));
+        if (photoSettings is not null && _knownCapabilities is { } capabilities && GetUnsupportedPhotoSetting(capabilities, photoSettings) is { } setting)
+            return Task.FromException<Blob>(DomException.NotSupported($"The photo setting '{setting}' is not in the photo capabilities"));
+
+        if (Provider is { } provider && Global is { } global && provider.GetPhotoCapabilities(Track) is not null)
+            return TakeProviderPhoto(provider, global, photoSettings ?? new PhotoSettings());
 
         if (Track.GetVideoFrame() is not { } frame)
             return Task.FromException<Blob>(new DomException("The track has no frame", "UnknownError"));
@@ -151,7 +166,43 @@ public sealed class ImageCapture
         return Task.FromResult(Blob.Create(data, mimeType));
     }
 
-    /// <summary>Returns the capabilities of the photos: their size is the size of the track (https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotocapabilities).</summary>
+    /// <summary>Takes the photo of the provider: the promise is settled by a task of the event loop.</summary>
+    private Task<Blob> TakeProviderPhoto(ImageCaptureProvider provider, GlobalScope global, PhotoSettings photoSettings)
+    {
+        Task<ImageCapturePhoto> photo;
+        try
+        {
+            photo = provider.TakePhotoAsync(Track, photoSettings);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            photo = Task.FromException<ImageCapturePhoto>(exception);
+        }
+
+        var result = new TaskCompletionSource<Blob>();
+        _ = photo.ContinueWith(
+            task => global.QueueGlobalTask(() =>
+            {
+                if (task.IsCompletedSuccessfully && task.Result is { } value)
+                {
+                    result.TrySetResult(Blob.Create(value.Data.ToArray(), value.MimeType));
+                }
+                else
+                {
+                    result.TrySetException(new DomException("The photo cannot be taken", "UnknownError"));
+                }
+            }),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return result.Task;
+    }
+
+    /// <summary>
+    /// Returns the capabilities of the photos (https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotocapabilities):
+    /// the ones of the <see cref="ImageCaptureProvider"/>, else photos of the size of the track, without flash nor red-eye
+    /// reduction.
+    /// </summary>
     /// <seealso href="https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotocapabilities"/>
     [IdlMember("getPhotoCapabilities", "https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotocapabilities")]
     public Task<PhotoCapabilities> GetPhotoCapabilities()
@@ -161,18 +212,16 @@ public sealed class ImageCapture
 
         return GatherFromTrack(() =>
         {
-            var (width, height) = GetSize();
-            return new PhotoCapabilities
-            {
-                RedEyeReduction = Dom.RedEyeReduction.Never,
-                ImageWidth = new MediaSettingsRange { Min = width, Max = width, Step = 1 },
-                ImageHeight = new MediaSettingsRange { Min = height, Max = height, Step = 1 },
-                FillLightMode = [],
-            };
+            var capabilities = Provider?.GetPhotoCapabilities(Track) ?? GetDefaultCapabilities();
+            _knownCapabilities = capabilities;
+            return capabilities;
         });
     }
 
-    /// <summary>Returns the settings of the photos (https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotosettings).</summary>
+    /// <summary>
+    /// Returns the settings of the photos (https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotosettings): the
+    /// ones of the <see cref="ImageCaptureProvider"/>, else the size of the track.
+    /// </summary>
     /// <seealso href="https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotosettings"/>
     [IdlMember("getPhotoSettings", "https://w3c.github.io/mediacapture-image/#dom-imagecapture-getphotosettings")]
     public Task<PhotoSettings> GetPhotoSettings()
@@ -182,6 +231,9 @@ public sealed class ImageCapture
 
         return GatherFromTrack(() =>
         {
+            if (Provider is { } provider && provider.GetPhotoCapabilities(Track) is not null)
+                return provider.GetPhotoSettings(Track);
+
             var (width, height) = GetSize();
             return new PhotoSettings { ImageWidth = width, ImageHeight = height, RedEyeReduction = false };
         });
@@ -193,7 +245,7 @@ public sealed class ImageCapture
     /// </summary>
     private Task<T> GatherFromTrack<T>(Func<T> gather)
     {
-        if ((GlobalScope.Current ?? Track.RelevantGlobal) is not { } global)
+        if (Global is not { } global)
             return Task.FromResult(gather());
 
         var completion = new TaskCompletionSource<T>();
@@ -229,20 +281,41 @@ public sealed class ImageCapture
         return Task.FromResult(new ImageBitmap(new BitmapPixels(frame.Width, frame.Height, frame.Pixels.ToArray())));
     }
 
-    /// <summary>The name of a setting that the photo capabilities do not allow, or null.</summary>
-    private string? GetUnsupportedPhotoSetting(PhotoSettings photoSettings)
+    /// <summary>The photo capabilities of a track without <see cref="ImageCaptureProvider"/>: its frames, at its size.</summary>
+    private PhotoCapabilities GetDefaultCapabilities()
     {
         var (width, height) = GetSize();
-        if (photoSettings.ImageWidth is { } imageWidth && imageWidth != width)
+        return new PhotoCapabilities
+        {
+            RedEyeReduction = Dom.RedEyeReduction.Never,
+            ImageWidth = new MediaSettingsRange { Min = width, Max = width, Step = 1 },
+            ImageHeight = new MediaSettingsRange { Min = height, Max = height, Step = 1 },
+            FillLightMode = [],
+        };
+    }
+
+    /// <summary>
+    /// The name of a setting that the photo capabilities do not allow, or null: a size outside the range, a flash mode that
+    /// is not in the list, or a red-eye reduction that cannot be chosen (the camera never or always reduces the red eyes).
+    /// </summary>
+    internal static string? GetUnsupportedPhotoSetting(PhotoCapabilities capabilities, PhotoSettings photoSettings)
+    {
+        if (photoSettings.ImageWidth is { } imageWidth && capabilities.ImageWidth is { } widthRange && !IsInRange(imageWidth, widthRange))
             return "imageWidth";
 
-        if (photoSettings.ImageHeight is { } imageHeight && imageHeight != height)
+        if (photoSettings.ImageHeight is { } imageHeight && capabilities.ImageHeight is { } heightRange && !IsInRange(imageHeight, heightRange))
             return "imageHeight";
 
-        if (photoSettings.FillLightMode is not null)
+        if (photoSettings.FillLightMode is { } fillLightMode && capabilities.FillLightMode is { } fillLightModes && !fillLightModes.Contains(fillLightMode))
             return "fillLightMode";
 
-        return photoSettings.RedEyeReduction is true ? "redEyeReduction" : null;
+        return (photoSettings.RedEyeReduction, capabilities.RedEyeReduction) switch
+        {
+            (true, Dom.RedEyeReduction.Never) or (false, Dom.RedEyeReduction.Always) => "redEyeReduction",
+            _ => null,
+        };
+
+        static bool IsInRange(double value, MediaSettingsRange range) => (range.Min is not { } min || value >= min) && (range.Max is not { } max || value <= max);
     }
 
     private (double Width, double Height) GetSize()
@@ -251,3 +324,46 @@ public sealed class ImageCapture
         return (settings.Width ?? 0, settings.Height ?? 0);
     }
 }
+
+/// <summary>The host hooks of the Image Capture API (https://w3c.github.io/mediacapture-image/, <see cref="BrowsingContextOptions.ImageCapture"/>).</summary>
+public sealed class ImageCaptureOptions
+{
+    /// <summary>
+    /// Gets or sets the photo capture of the platform (the photo mode of the cameras), used by <c>ImageCapture.takePhoto()</c>,
+    /// <c>getPhotoCapabilities()</c> and <c>getPhotoSettings()</c>. A provider can be shared by several browsing contexts.
+    /// The default is null: the photos are the frames of the tracks, at their size, without flash nor red-eye reduction.
+    /// </summary>
+    public ImageCaptureProvider? Provider { get; init; }
+}
+
+/// <summary>
+/// The photo capture of the platform (https://w3c.github.io/mediacapture-image/#imagecaptureapi): the photo capabilities,
+/// the photo settings and the photos of the sources of the video tracks (e.g. the photo mode of a camera, which takes
+/// photos larger than its frames, with a flash). The methods are called on the thread of the event loop of the document.
+/// </summary>
+public abstract class ImageCaptureProvider
+{
+    /// <summary>
+    /// Returns the photo capabilities of the source of a video track, or null when the source cannot take photos: the
+    /// <c>ImageCapture</c> then uses the frames of the track.
+    /// </summary>
+    /// <param name="track">The live video track.</param>
+    public abstract PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track);
+
+    /// <summary>Returns the current photo settings of the source of a track that has photo capabilities.</summary>
+    /// <param name="track">The live video track.</param>
+    public abstract PhotoSettings GetPhotoSettings(MediaStreamTrack track);
+
+    /// <summary>
+    /// Takes a photo with the source of a track that has photo capabilities. The settings are in the photo capabilities
+    /// when the page got them (<c>getPhotoCapabilities()</c>). A failed task rejects the promise with an <c>UnknownError</c>.
+    /// </summary>
+    /// <param name="track">The live video track.</param>
+    /// <param name="photoSettings">The settings of the photo (the members that are null are not set).</param>
+    public abstract Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings);
+}
+
+/// <summary>A photo taken by an <see cref="ImageCaptureProvider"/>: the encoded image, given to the page as a <c>Blob</c>.</summary>
+/// <param name="Data">The bytes of the encoded image.</param>
+/// <param name="MimeType">The type of the image (e.g. <c>image/jpeg</c>).</param>
+public sealed record ImageCapturePhoto(ReadOnlyMemory<byte> Data, string MimeType);

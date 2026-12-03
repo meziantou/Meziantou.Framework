@@ -183,6 +183,13 @@ public sealed partial record BrowsingContextOptions
     public Media.MediaCaptureBackend? MediaCapture { get; init; }
 
     /// <summary>
+    /// Gets or sets the host hooks of the Image Capture API (https://w3c.github.io/mediacapture-image/, <c>ImageCapture</c>):
+    /// <see cref="ImageCaptureOptions.Provider"/> is the photo capture of the platform (the photo capabilities, the photo
+    /// settings and the photos of the tracks). The default is null: the photos are the frames of the tracks.
+    /// </summary>
+    public ImageCaptureOptions? ImageCapture { get; init; }
+
+    /// <summary>
     /// Gets or sets the audio and video codecs of the browsing contexts and their workers (see
     /// <see cref="Media.MediaCodecBackend"/>): the decoders and the encoders of WebCodecs (<c>AudioDecoder</c>,
     /// <c>VideoDecoder</c>, <c>AudioEncoder</c>, <c>VideoEncoder</c>) and of <c>MediaRecorder</c>. The library implements

@@ -49,25 +49,25 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,430 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,440 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,784 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,337** | **65,315** | **321** | **94%** |
+| **All** | **61,347** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,146
+- **TEST BUG**: 1,148
 - **NOT IMPLEMENTED**: 2,515
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
   - `media`: 16
   - `user-input`: 144
-- **TEST RUNNER**: 102
+- **TEST RUNNER**: 90
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -287,7 +287,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediacapture-extensions`](mediacapture-extensions.md) | 12 | 13 | 1 | 100% |
 | [`mediacapture-fromelement`](mediacapture-fromelement.md) | 10 | 11 | 0 | 91% |
 | [`mediacapture-handle`](mediacapture-handle.md) | 1 | 1 | 0 | 100% |
-| [`mediacapture-image`](mediacapture-image.md) | 11 | 23 | 0 | 48% |
+| [`mediacapture-image`](mediacapture-image.md) | 21 | 23 | 0 | 91% |
 | [`mediacapture-insertable-streams`](mediacapture-insertable-streams.md) | 12 | 18 | 0 | 67% |
 | [`mediacapture-record`](mediacapture-record.md) | 18 | 21 | 0 | 86% |
 | [`mediacapture-region`](mediacapture-region.md) | 1 | 1 | 0 | 100% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,430** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,440** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 

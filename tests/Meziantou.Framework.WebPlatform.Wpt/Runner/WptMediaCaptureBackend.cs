@@ -9,7 +9,8 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// that plays a tone, its speakers (the audio output of the same group), and a screen, a window and a tab for
 /// <c>getDisplayMedia()</c>. The media only depend on the virtual clock of the test.
 /// </summary>
-internal sealed class WptMediaCaptureBackend : MediaCaptureBackend
+/// <param name="imageCapture">The platform image capture of the Image Capture tests, whose mock sets the properties of the camera, or null.</param>
+internal sealed class WptMediaCaptureBackend(WptImageCapture? imageCapture = null) : MediaCaptureBackend
 {
     /// <summary>The frequency of the tone of the microphone, in Hz.</summary>
     public const double ToneFrequency = 440;
@@ -106,13 +107,13 @@ internal sealed class WptMediaCaptureBackend : MediaCaptureBackend
         },
     };
 
-    public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Microphone, Camera, Speaker];
+    public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Microphone, imageCapture is { IsActive: true } ? imageCapture.CreateCamera(Camera) : Camera, Speaker];
 
     // The "user" picks the only audio output
     public override MediaCaptureDevice? SelectAudioOutput(AudioOutputRequest request) => request.Devices[0];
 
     public override MediaCaptureSource StartCapture(MediaCaptureRequest request)
-        => request.Device.Kind == MediaDeviceKind.AudioInput ? new ToneSource(request) : new PatternSource(request);
+        => request.Device.Kind == MediaDeviceKind.AudioInput ? new ToneSource(request) : new PatternSource(request, request.Device.Id == Camera.Id ? imageCapture : null);
 
     public override DisplayCaptureSelection? SelectDisplaySurface(DisplayCaptureRequest request)
     {
@@ -167,7 +168,7 @@ internal sealed class WptMediaCaptureBackend : MediaCaptureBackend
     /// The camera and the screens: vertical color bars (white, yellow, cyan, green, magenta, red, blue, black) and a white
     /// square that moves one pixel to the right at each frame, on the top of the frame.
     /// </summary>
-    private sealed class PatternSource(MediaCaptureRequest request) : MediaCaptureSource(request)
+    private sealed class PatternSource(MediaCaptureRequest request, WptImageCapture? imageCapture) : MediaCaptureSource(request)
     {
         private static readonly byte[][] BarColors =
         [
@@ -176,6 +177,9 @@ internal sealed class WptMediaCaptureBackend : MediaCaptureBackend
 
         private MediaVideoFrame? _lastFrame;
         private long _lastFrameIndex = -1;
+
+        // The settings of the camera of the Image Capture tests are recorded by the mock (setPhotoOptions())
+        protected override void OnSettingsChanged(MediaTrackSettings settings) => imageCapture?.OnCameraSettingsChanged(settings);
 
         public override MediaVideoFrame? GetVideoFrame(TimeSpan timestamp)
         {

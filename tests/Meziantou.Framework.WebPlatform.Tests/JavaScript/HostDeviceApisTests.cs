@@ -53,6 +53,7 @@ public sealed class HostDeviceApisTests : IDisposable
             Vibrate = options.Vibrate,
             Geolocation = options.Geolocation,
             MediaCapture = options.MediaCapture,
+            ImageCapture = options.ImageCapture,
             MediaBackend = options.MediaBackend,
             MediaCodecs = options.MediaCodecs,
             ShowNotification = options.ShowNotification,
@@ -5976,6 +5977,176 @@ public sealed class HostDeviceApisTests : IDisposable
             """);
 
         Assert.Equal("OperationError,InvalidStateError,OperationError,InvalidStateError", await RunAsync(document));
+    }
+
+    #region WebPlatform_ImageCaptureProvider
+    // The photo mode of a camera: photos larger than its frames, with a flash
+    private sealed class PhotoCamera : ImageCaptureProvider
+    {
+        public PhotoSettings? LastSettings { get; private set; }
+
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new()
+        {
+            RedEyeReduction = RedEyeReduction.Controllable,
+            ImageWidth = new MediaSettingsRange { Min = 640, Max = 4000, Step = 1 },
+            ImageHeight = new MediaSettingsRange { Min = 480, Max = 3000, Step = 1 },
+            FillLightMode = [FillLightMode.Auto, FillLightMode.Flash],
+        };
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new() { ImageWidth = 4000, ImageHeight = 3000, RedEyeReduction = false, FillLightMode = FillLightMode.Auto };
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings)
+        {
+            LastSettings = photoSettings;
+            return Task.FromResult(new ImageCapturePhoto(new byte[] { 0xFF, 0xD8, 0xFF }, "image/jpeg"));
+        }
+    }
+    #endregion
+
+    [Fact]
+    public async Task ImageCapture_TheProviderTakesThePhotos()
+    {
+        #region WebPlatform_ImageCapture
+        var camera = new PhotoCamera();
+        var options = new BrowsingContextOptions
+        {
+            MediaCapture = new SolidColorCamera(),
+            ImageCapture = new ImageCaptureOptions { Provider = camera },
+            Permissions = GrantedPermissions("camera"),
+        };
+        #endregion
+
+        var document = Load("""
+            <script>
+              async function run() {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const capture = new ImageCapture(stream.getVideoTracks()[0]);
+                const capabilities = await capture.getPhotoCapabilities();
+                const settings = await capture.getPhotoSettings();
+                const photo = await capture.takePhoto({ imageWidth: 2000, fillLightMode: 'flash', redEyeReduction: true });
+                const errors = [];
+                for (const photoSettings of [{ imageWidth: 5000 }, { imageHeight: 100 }, { fillLightMode: 'off' }]) {
+                  await capture.takePhoto(photoSettings).catch(e => errors.push(e.name));
+                }
+
+                document.title = [capabilities.redEyeReduction, capabilities.imageWidth.max, capabilities.fillLightMode.join('/'), settings.imageWidth, photo.type, photo.size, errors.join('/')].join();
+              }
+
+              run();
+            </script>
+            """, options);
+
+        Assert.Equal("controllable,4000,auto/flash,4000,image/jpeg,3,NotSupportedError/NotSupportedError/NotSupportedError", await RunAsync(document));
+        Assert.Equal(2000, camera.LastSettings?.ImageWidth);
+        Assert.Equal(FillLightMode.Flash, camera.LastSettings?.FillLightMode);
+        Assert.True(camera.LastSettings?.RedEyeReduction);
+    }
+
+    [Fact]
+    public async Task ImageCapture_WithoutPhotoCapabilities_UsesTheFramesOfTheTrack()
+    {
+        // The settings are checked against the photo capabilities that the page got
+        var document = Load("""
+            <canvas width=4 height=2></canvas>
+            <script>
+              async function run() {
+                const canvas = document.querySelector('canvas');
+                canvas.getContext('bitmaprenderer').transferFromImageBitmap(await createImageBitmap(new ImageData(4, 2)));
+                const capture = new ImageCapture(canvas.captureStream().getVideoTracks()[0]);
+                const before = await capture.takePhoto({ imageWidth: 100 }).then(p => p.type, e => e.name);
+                const capabilities = await capture.getPhotoCapabilities();
+                const after = await capture.takePhoto({ imageWidth: 100 }).then(p => p.type, e => e.name);
+                document.title = [before, capabilities.imageWidth.max, capabilities.redEyeReduction, after].join();
+              }
+
+              run();
+            </script>
+            """, new BrowsingContextOptions { ImageCapture = new ImageCaptureOptions { Provider = new NoPhotoCamera() } });
+
+        Assert.Equal("image/png,4,never,NotSupportedError", await RunAsync(document));
+    }
+
+    private sealed class NoPhotoCamera : ImageCaptureProvider
+    {
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => null;
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => throw new InvalidOperationException();
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public async Task ImageCapture_AFailedPhotoRejectsWithUnknownError()
+    {
+        var document = Load("""
+            <canvas width=4 height=2></canvas>
+            <script>
+              new ImageCapture(document.querySelector('canvas').captureStream().getVideoTracks()[0]).takePhoto().catch(e => document.title = e.name);
+            </script>
+            """, new BrowsingContextOptions { ImageCapture = new ImageCaptureOptions { Provider = new FailingPhotoCamera() } });
+
+        Assert.Equal("UnknownError", await RunAsync(document));
+    }
+
+    private sealed class FailingPhotoCamera : ImageCaptureProvider
+    {
+        public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new();
+
+        public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new();
+
+        public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings) => Task.FromException<ImageCapturePhoto>(new IOException("The camera is busy"));
+    }
+
+    // A camera that can pan and zoom
+    private sealed class PanTiltZoomCamera : MediaCaptureBackend
+    {
+        private static readonly MediaCaptureDevice Camera = new()
+        {
+            Id = "ptz",
+            Kind = MediaDeviceKind.VideoInput,
+            Capabilities = new MediaTrackCapabilities { Pan = new MediaSettingsRange { Min = -180, Max = 180, Step = 10 }, Zoom = new MediaSettingsRange { Min = 1, Max = 4, Step = 0.5 }, Torch = [false, true] },
+            DefaultSettings = new MediaTrackSettings { Width = 640, Height = 480, Pan = 0, Zoom = 1, Torch = false },
+            VideoModes = [new MediaCaptureVideoMode(640, 480, 30)],
+        };
+
+        public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Camera];
+
+        public override MediaCaptureSource StartCapture(MediaCaptureRequest request) => new Source(request);
+
+        private sealed class Source(MediaCaptureRequest request) : MediaCaptureSource(request);
+    }
+
+    private const string PanTiltZoomScript = """
+        async function run() {
+          const track = (await navigator.mediaDevices.getUserMedia({ video: true })).getVideoTracks()[0];
+          const capabilities = track.getCapabilities();
+          const exact = await track.applyConstraints({ zoom: { exact: 2.3 } }).then(() => track.getSettings().zoom, e => e.name + ':' + e.constraint);
+          await track.applyConstraints({ advanced: [{ pan: 45 }, { torch: true }] });
+          const settings = track.getSettings();
+          const clone = track.clone().getSettings();
+          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan].join();
+        }
+
+        run();
+        """;
+
+    [Fact]
+    public async Task PanTiltZoom_IsHiddenWithoutThePermission()
+    {
+        var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = GrantedPermissions("camera") });
+
+        Assert.Equal("false,false,true,OverconstrainedError:zoom,,", await RunAsync(document));
+    }
+
+    [Fact]
+    public async Task PanTiltZoom_IsExposedWithThePermission()
+    {
+        var permissions = GrantedPermissions("camera");
+        permissions.SetState(PermissionStore.CameraPanTiltZoom, PermissionState.Granted);
+        var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = permissions });
+
+        // The values between two steps of a range are accepted, as in the browsers
+        Assert.Equal("true,true,true,2.3,45,45", await RunAsync(document));
     }
 
     [Fact]

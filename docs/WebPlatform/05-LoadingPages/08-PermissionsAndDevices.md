@@ -17,6 +17,7 @@ the device in a test, or to connect the API to your application.
 | [Vibrate](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Vibrate) | `navigator.vibrate()` | Nothing vibrates |
 | [Geolocation](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Geolocation) | `navigator.geolocation` | The position is unavailable |
 | [MediaCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCapture) | `navigator.mediaDevices.getUserMedia()`, `enumerateDevices()`, `getDisplayMedia()`, `selectAudioOutput()`, `setSinkId()` | There is no camera, microphone, speaker nor screen: `getUserMedia()` fails with a `NotFoundError` |
+| [ImageCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ImageCapture) | `ImageCapture.takePhoto()`, `getPhotoCapabilities()`, `getPhotoSettings()` | The photos are the frames of the tracks, at their size, without flash nor red-eye reduction |
 | [MediaKeysStorage](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaKeysStorage) | The `persistent-license` sessions of `navigator.requestMediaKeySystemAccess()` (Clear Key) | The sessions are stored in memory, for the browsing contexts of the group |
 | [ShowNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ShowNotification), [CloseNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.CloseNotification) | `new Notification()`, `registration.showNotification()` | The notifications are displayed nowhere |
 | [Badging](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Badging) | `navigator.setAppBadge()`, `navigator.clearAppBadge()` | The badge is shown nowhere |
@@ -254,6 +255,70 @@ seeked, once a [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBa
 `MediaRecorder` records the streams with the codecs of a codec backend (see
 [Audio and video codecs](10-AudioAndVideoCodecs.md#record-a-stream)). The audio of the media elements is not decoded (the
 media backend gives no audio), so `createMediaElementSource()` outputs silence.
+
+### Photos and camera controls
+
+`ImageCapture` (Image Capture) grabs the frames of a video track and takes photos. Without a provider, a photo is the
+current frame of the track, encoded as PNG at the size of the track. A camera with a photo mode (photos larger than its
+frames, a flash, red-eye reduction) is an
+[ImageCaptureProvider](cref:Meziantou.Framework.WebPlatform.Dom.ImageCaptureProvider), set in
+[ImageCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ImageCapture):
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_ImageCapture;format=md-fenced-code-block;dedent=true -->
+```csharp
+var camera = new PhotoCamera();
+var options = new BrowsingContextOptions
+{
+    MediaCapture = new SolidColorCamera(),
+    ImageCapture = new ImageCaptureOptions { Provider = camera },
+    Permissions = GrantedPermissions("camera"),
+};
+```
+<!-- endref -->
+
+The provider returns the photo capabilities of the source of a track, or null when it cannot take photos (the
+`ImageCapture` then uses the frames of the track), its current photo settings, and the photos:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_ImageCaptureProvider;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The photo mode of a camera: photos larger than its frames, with a flash
+private sealed class PhotoCamera : ImageCaptureProvider
+{
+    public PhotoSettings? LastSettings { get; private set; }
+
+    public override PhotoCapabilities? GetPhotoCapabilities(MediaStreamTrack track) => new()
+    {
+        RedEyeReduction = RedEyeReduction.Controllable,
+        ImageWidth = new MediaSettingsRange { Min = 640, Max = 4000, Step = 1 },
+        ImageHeight = new MediaSettingsRange { Min = 480, Max = 3000, Step = 1 },
+        FillLightMode = [FillLightMode.Auto, FillLightMode.Flash],
+    };
+
+    public override PhotoSettings GetPhotoSettings(MediaStreamTrack track) => new() { ImageWidth = 4000, ImageHeight = 3000, RedEyeReduction = false, FillLightMode = FillLightMode.Auto };
+
+    public override Task<ImageCapturePhoto> TakePhotoAsync(MediaStreamTrack track, PhotoSettings photoSettings)
+    {
+        LastSettings = photoSettings;
+        return Task.FromResult(new ImageCapturePhoto(new byte[] { 0xFF, 0xD8, 0xFF }, "image/jpeg"));
+    }
+}
+```
+<!-- endref -->
+
+- As in the browsers, `takePhoto()` is rejected with a `NotSupportedError` when its settings are outside the photo
+  capabilities that `getPhotoCapabilities()` returned to the page (a size out of range, a flash mode that is not listed,
+  a red-eye reduction that cannot be chosen). A photo task that fails rejects the promise with an `UnknownError`.
+- The other controls of a camera are constrainable properties of its tracks: `whiteBalanceMode`, `exposureMode`,
+  `focusMode`, `pointsOfInterest`, `exposureCompensation`, `exposureTime`, `colorTemperature`, `iso`, `brightness`,
+  `contrast`, `saturation`, `sharpness`, `focusDistance`, `pan`, `tilt`, `zoom` and `torch`. Declare them in the
+  capabilities and the default settings of the [MediaCaptureDevice](cref:Meziantou.Framework.WebPlatform.Media.MediaCaptureDevice):
+  `applyConstraints()` selects their values, and the source gets them in `OnSettingsChanged`. As in the browsers, a value
+  between two steps of a range is accepted.
+- The `pan`, `tilt` and `zoom` of a camera are only exposed to the tracks created while the page has the permission to
+  control them (the descriptor `{ name: "camera", panTiltZoom: true }`): grant
+  [CameraPanTiltZoom](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore.CameraPanTiltZoom) in the
+  [PermissionStore](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore). The other tracks do not have them in their
+  capabilities and their settings, and a required constraint on them is rejected with an `OverconstrainedError`.
 
 ### Audio output devices
 

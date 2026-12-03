@@ -236,6 +236,68 @@ public sealed class CustomizableSelectTests : IDisposable
     }
 
     [Fact]
+    public void SelectedContentOfAMultipleSelect_ContainsAClonedOptionPerOption()
+    {
+        var document = Load("<select multiple size=1><button><selectedcontent></selectedcontent></button><option id=one selected>one<option id=two>two<option id=three selected>three</select>");
+        var select = Select(document);
+        var selectedContent = document.QuerySelector("selectedcontent")!;
+
+        Assert.Equal("<option id=\"one\" selected=\"\">one</option><option id=\"two\">two</option><option id=\"three\" selected=\"\">three</option>", selectedContent.InnerHtml);
+        Assert.Equal(3u, select.Options.Length);
+        Assert.Equal(["one", "three"], select.SelectedOptions.Select(option => ((HtmlOptionElement)option).Text));
+
+        // The clones that are not selected are hidden
+        var clones = selectedContent.Children.ToArray();
+        var window = document.DefaultView!;
+        Assert.Equal("none", window.GetComputedStyle(clones[1]).GetPropertyValue("display"));
+        Assert.NotEqual("none", window.GetComputedStyle(clones[0]).GetPropertyValue("display"));
+
+        // Only the selectedness of the clones is kept up to date: they are not replaced
+        select.Options[1]!.Selected = true;
+        select.Options[0]!.Selected = false;
+        select.Options[1]!.TextContent = "TWO";
+        Assert.Equal(clones, selectedContent.Children.ToArray());
+        Assert.Equal([false, true, true], clones.Select(clone => ((HtmlOptionElement)clone).Selected));
+        Assert.Equal("two", clones[1].TextContent);
+        Assert.Equal("none", window.GetComputedStyle(clones[0]).GetPropertyValue("display"));
+
+        // Inserting an option clones the options again, in a microtask
+        var four = document.CreateElement("option");
+        four.TextContent = "four";
+        select.AppendChild(four);
+        Assert.Equal(3u, selectedContent.ChildElementCount);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["one", "TWO", "three", "four"], selectedContent.Children.Select(clone => clone.TextContent));
+    }
+
+    [Fact]
+    public void SelectedContent_FollowsTheMultipleAttribute()
+    {
+        var document = Load("<select><button><selectedcontent></selectedcontent></button><option>one<option selected>two</select>");
+        var select = Select(document);
+        var selectedContent = document.QuerySelector("selectedcontent")!;
+        Assert.Equal("two", selectedContent.InnerHtml);
+
+        select.SetAttribute("multiple", "");
+        Assert.Equal("<option>one</option><option selected=\"\">two</option>", selectedContent.InnerHtml);
+
+        // Moving an option changes the order of the clones
+        select.MoveBefore(select.Options[1]!, select.Options[0]);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["two", "one"], selectedContent.Children.Select(clone => clone.TextContent));
+
+        select.RemoveAttribute("multiple");
+        Assert.Equal("two", selectedContent.InnerHtml);
+    }
+
+    [Fact]
+    public void SelectedContentOfAMultipleSelect_IsFilledWhenTheSelectIsParsed()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><select multiple><button><selectedcontent></selectedcontent></button><option selected>one</option><option>two</option></select>");
+        Assert.Equal("<option selected=\"\">one</option><option>two</option>", document.QuerySelector("selectedcontent")!.InnerHtml);
+    }
+
+    [Fact]
     public void ListBoxWithBaseAppearance_TogglesTheOptions()
     {
         var document = Load("<button id=before>b</button><select multiple>" + Options + "</select><select size=3 id=single>" + Options.Replace("id=", "class=", StringComparison.Ordinal) + "</select>", "<style>body { margin: 0 } select { appearance: base-select }</style>");

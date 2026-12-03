@@ -223,6 +223,7 @@ public static partial class WebPlatformFuzzTargets
     {
         var document = HtmlDocumentParser.ParseDocument(input);
         CheckParsedNodes(document);
+        CheckSelectedContentsOfMultipleSelects(document);
         var html = document.DocumentElement?.OuterHtml ?? "";
         _ = document.ToHtml(new HtmlPrettyFormatter());
         _ = document.ToHtml(new HtmlMinifyFormatter());
@@ -282,6 +283,30 @@ public static partial class WebPlatformFuzzTargets
         // The tag id of each element is the one of a linear search of the well-known names (the parser looks up the name in a
         // hash table, from the token, the string or the characters), and the child text content of each node is the
         // concatenation of the data of its Text children (the parser does not copy the data of a single child)
+        // https://html.spec.whatwg.org/multipage/form-elements.html#clone-multiple-options-into-a-selectedcontent: once parsed,
+        // the selectedcontent elements of a connected multiple select contain a clone of each of its options, in order, with
+        // their selectedness (a document without an event loop clones them again after each mutation of its options)
+        static void CheckSelectedContentsOfMultipleSelects(Document document)
+        {
+            foreach (var select in document.QuerySelectorAll("select[multiple]").OfType<HtmlSelectElement>())
+            {
+                var options = select.GetListOfOptions();
+                foreach (var selectedContent in select.QuerySelectorAll("selectedcontent").OfType<HtmlSelectedContentElement>())
+                {
+                    if (selectedContent.Disabled)
+                        continue;
+
+                    var clones = selectedContent.ChildNodes.OfType<HtmlOptionElement>().ToList();
+                    FuzzAssert.Equal(options.Count, selectedContent.ChildNodes.Count, "The number of children of the selectedcontent element of a multiple select");
+                    for (var i = 0; i < clones.Count; i++)
+                    {
+                        FuzzAssert.True(ReferenceEquals(options[i], clones[i].SourceOption), $"The source option of the clone #{i}");
+                        FuzzAssert.Equal(options[i].Selectedness, clones[i].Selectedness, $"The selectedness of the clone #{i}");
+                    }
+                }
+            }
+        }
+
         static void CheckParsedNodes(Document document)
         {
             var nodes = new Stack<Node>();

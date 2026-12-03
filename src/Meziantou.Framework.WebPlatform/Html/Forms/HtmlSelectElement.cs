@@ -235,7 +235,16 @@ public partial class HtmlSelectElement
         {
             _hasPendingSelectednessUpdate = false;
             RunSelectednessSettingAlgorithm();
-            UpdateDescendantSelectedContentElements();
+
+            // The selectedcontent elements of a multiple select contain a clone of each option: they are cloned again
+            if (IsMultiple)
+            {
+                QueueSelectedContentUpdate();
+            }
+            else
+            {
+                UpdateDescendantSelectedContentElements();
+            }
         }
     }
 
@@ -272,15 +281,44 @@ public partial class HtmlSelectElement
 
     internal bool HasPendingSelectedContentUpdate => _selectedContentUpdateQueued || _selectedContentUpdatePending;
 
+    /// <summary>Whether the element is on the stack of open elements of an HTML or XML parser.</summary>
+    internal bool IsOnStackOfOpenElements { get; private set; }
+
+    /// <summary>Called by the HTML and XML parsers when the element is pushed onto their stack of open elements.</summary>
+    internal void OnPushedOntoStackOfOpenElements() => IsOnStackOfOpenElements = true;
+
+    /// <summary>
+    /// Called by the HTML and XML parsers when the element is popped off their stack of open elements: the children parsed steps
+    /// (https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element) clone the options of a multiple select,
+    /// which are not cloned while it is being parsed.
+    /// </summary>
+    internal void OnPoppedOffStackOfOpenElements()
+    {
+        IsOnStackOfOpenElements = false;
+        if (IsMultiple)
+        {
+            CloneOptionsIntoDescendantSelectedContentElements();
+        }
+    }
+
     /// <summary>Leaves the update of the descendant selectedcontent elements to the post-connection steps of an inserted option.</summary>
     internal void SetSelectedContentUpdatePending() => _selectedContentUpdatePending = true;
 
-    /// <summary>Queues a microtask to update the descendant selectedcontent elements, unless one is already queued (synchronously in a document without an event loop).</summary>
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/form-elements.html#queue-an-update-of-a-select's-descendant-selectedcontent-elements:
+    /// queues a microtask to update the descendant selectedcontent elements, unless one is already queued (synchronously in a
+    /// document without an event loop).
+    /// </summary>
     internal void QueueSelectedContentUpdate()
     {
+        // The options of a multiple select are cloned once its children are parsed
+        if (IsMultiple && IsOnStackOfOpenElements)
+            return;
+
         if (NodeDocument.EventLoop is not { } eventLoop)
         {
-            UpdateDescendantSelectedContentElements();
+            _selectedContentUpdateQueued = true;
+            PerformPendingSelectedContentUpdate();
             return;
         }
 
@@ -288,23 +326,65 @@ public partial class HtmlSelectElement
             return;
 
         _selectedContentUpdateQueued = true;
-        eventLoop.QueueMicrotask(() =>
-        {
-            if (_selectedContentUpdateQueued)
-            {
-                UpdateDescendantSelectedContentElements();
-            }
-        });
+        eventLoop.QueueMicrotask(PerformPendingSelectedContentUpdate);
     }
 
-    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#update-a-select's-descendant-selectedcontent-elements</summary>
+    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#perform-a-select's-pending-selectedcontent-update</summary>
+    internal void PerformPendingSelectedContentUpdate()
+    {
+        if (!HasPendingSelectedContentUpdate)
+            return;
+
+        if (IsMultiple)
+        {
+            CloneOptionsIntoDescendantSelectedContentElements();
+        }
+        else
+        {
+            UpdateDescendantSelectedContentElements();
+        }
+    }
+
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/form-elements.html#update-a-select's-descendant-selectedcontent-elements: for a
+    /// multiple select, only the selectedness of the cloned options is updated, and the pending update is left as it is.
+    /// </summary>
     internal void UpdateDescendantSelectedContentElements()
+    {
+        if (IsMultiple)
+        {
+            foreach (var selectedContent in GetDescendantSelectedContentElements())
+            {
+                selectedContent.UpdateClonedOptionsSelectedness();
+            }
+
+            return;
+        }
+
+        _selectedContentUpdateQueued = false;
+        _selectedContentUpdatePending = false;
+        foreach (var selectedContent in GetDescendantSelectedContentElements())
+        {
+            selectedContent.Update(this);
+        }
+    }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#clone-a-select's-options-into-its-descendant-selectedcontent-elements</summary>
+    internal void CloneOptionsIntoDescendantSelectedContentElements()
     {
         _selectedContentUpdateQueued = false;
         _selectedContentUpdatePending = false;
-        if (IsMultiple)
+        if (IsOnStackOfOpenElements)
             return;
 
+        foreach (var selectedContent in GetDescendantSelectedContentElements())
+        {
+            selectedContent.CloneOptions(this);
+        }
+    }
+
+    private List<HtmlSelectedContentElement> GetDescendantSelectedContentElements()
+    {
         var selectedContents = new List<HtmlSelectedContentElement>();
         for (var node = FirstChild; node is not null; node = node.GetNextInTreeOrder(this))
         {
@@ -314,10 +394,7 @@ public partial class HtmlSelectElement
             }
         }
 
-        foreach (var selectedContent in selectedContents)
-        {
-            selectedContent.Update(this);
-        }
+        return selectedContents;
     }
 
     /// <summary>
@@ -425,6 +502,12 @@ public partial class HtmlSelectElement
             }
 
             ResetSelectedness(hasChanged: true);
+
+            // The selectedcontent elements of a multiple select contain a clone of each option
+            if (oldValue is null)
+            {
+                CloneOptionsIntoDescendantSelectedContentElements();
+            }
         }
     }
 }
@@ -471,6 +554,12 @@ public partial class HtmlOptionElement
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#cached-nearest-ancestor-select-element</summary>
     internal HtmlSelectElement? CachedNearestAncestorSelect { get; private set; }
 
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/form-elements.html#source-option: the option of a multiple select that this
+    /// element is a clone of, in a selectedcontent element (it is not copied when this element is cloned).
+    /// </summary>
+    internal HtmlOptionElement? SourceOption { get; set; }
+
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#concept-option-disabled</summary>
     internal bool IsDisabled
     {
@@ -501,9 +590,7 @@ public partial class HtmlOptionElement
         Element? ancestorOptgroup = null;
         for (var ancestor = element.ParentElement; ancestor is not null; ancestor = ancestor.ParentElement)
         {
-            // The options in a selectedcontent are clones (deviation from the specification, which loops forever when the clone
-            // contains a selected option, e.g. <option>a<span><option selected>, as it is then the selected option of the select):
-            // https://github.com/whatwg/html/issues/13038
+            // The options cloned into a selectedcontent are not associated with the select
             if (ancestor.IsHtmlNamespace && ancestor.TagId is TagId.Datalist or TagId.Hr or TagId.Option or TagId.Selectedcontent)
                 return null;
 
@@ -538,9 +625,11 @@ public partial class HtmlOptionElement
                 continue;
 
             // While the children of a node are replaced, the selects that lose options are reset once all the children are removed
+            // The selectedcontent elements of a multiple select contain a clone of each option: they are updated whatever the
+            // selectedness of the option
             if (ReferenceEquals(select, oldSelect) && NodeDocument.DeferSelectRemovalResets(select))
             {
-                if (Selectedness)
+                if (Selectedness || select.IsMultiple)
                 {
                     result.Add(select);
                 }
@@ -552,7 +641,7 @@ public partial class HtmlOptionElement
                 continue;
 
             var hasChanged = select.RunSelectednessSettingAlgorithm();
-            if (Selectedness || hasChanged)
+            if (Selectedness || hasChanged || select.IsMultiple)
             {
                 result.Add(select);
             }
@@ -567,12 +656,20 @@ public partial class HtmlOptionElement
         DeselectOtherOptionsOfNewSelect();
 
         // The update of the selectedcontent elements is left to the post-connection steps, which run once the tree is in a
-        // consistent state (they do not run in a disconnected tree)
+        // consistent state (they do not run in a disconnected tree). The options of a multiple select are cloned in a
+        // microtask, so that inserting options one after another does not clone all of them each time.
         if (IsConnected)
         {
             foreach (var changedSelect in UpdateNearestAncestorSelect())
             {
-                changedSelect.SetSelectedContentUpdatePending();
+                if (changedSelect.IsMultiple)
+                {
+                    changedSelect.QueueSelectedContentUpdate();
+                }
+                else
+                {
+                    changedSelect.SetSelectedContentUpdatePending();
+                }
             }
         }
         else
@@ -585,7 +682,7 @@ public partial class HtmlOptionElement
     internal override void PostConnectionSteps()
     {
         base.PostConnectionSteps();
-        if (CachedNearestAncestorSelect is { HasPendingSelectedContentUpdate: true } select)
+        if (CachedNearestAncestorSelect is { IsMultiple: false, HasPendingSelectedContentUpdate: true } select)
         {
             select.UpdateDescendantSelectedContentElements();
         }
@@ -616,7 +713,16 @@ public partial class HtmlOptionElement
     {
         base.MovingSteps(isSubtreeRoot, oldAncestor);
         DeselectOtherOptionsOfNewSelect();
-        QueueSelectedContentUpdates(UpdateNearestAncestorSelect());
+        var selects = UpdateNearestAncestorSelect();
+
+        // Moving an option within a multiple select can change the order of its options, which its selectedcontent elements
+        // reflect (moving an ancestor of the select does not)
+        if (CachedNearestAncestorSelect is { IsMultiple: true } newSelect && newSelect.IsInclusiveAncestorOf(oldAncestor) && !selects.Contains(newSelect))
+        {
+            selects.Add(newSelect);
+        }
+
+        QueueSelectedContentUpdates(selects);
     }
 
     internal override void RemovingSteps(bool isSubtreeRoot, Node oldAncestor)
@@ -636,8 +742,9 @@ public partial class HtmlOptionElement
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#update-descendant-selectedcontent-elements-for-an-option</summary>
     internal void UpdateDescendantSelectedContentElements()
     {
+        // The options of a multiple select are cloned when the parser finishes parsing the children of the select
         var select = CachedNearestAncestorSelect;
-        if (select is null || !Selectedness)
+        if (select is null || select.IsMultiple || !Selectedness)
             return;
 
         select.UpdateDescendantSelectedContentElements();
@@ -738,12 +845,24 @@ public partial class HtmlSelectedContentElement
         var select = RecalculateDisabledness();
         if (select is { HasPendingSelectedContentUpdate: true })
         {
-            select.UpdateDescendantSelectedContentElements();
+            select.PerformPendingSelectedContentUpdate();
             return;
         }
 
-        if (!pending || Disabled || select is null || select.IsMultiple)
+        if (!pending || Disabled || select is null)
             return;
+
+        // The insertion steps queue an update of the select, which clones all the options of a multiple select into each of
+        // its selectedcontent elements (they do nothing while the select is being parsed)
+        if (select.IsMultiple)
+        {
+            if (!select.IsOnStackOfOpenElements)
+            {
+                select.CloneOptionsIntoDescendantSelectedContentElements();
+            }
+
+            return;
+        }
 
         Update(select);
     }
@@ -766,7 +885,7 @@ public partial class HtmlSelectedContentElement
         var oldSelect = _nearestSelectAncestor;
         var wasDisabled = Disabled;
         var select = RecalculateDisabledness();
-        if (Disabled || select is null || select.IsMultiple)
+        if (Disabled || select is null)
             return;
 
         // The content is up to date when the element stays in the same select (e.g. an ancestor of the select is moved)
@@ -806,15 +925,66 @@ public partial class HtmlSelectedContentElement
 
         // Clone an option into a selectedcontent (https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option-into-a-selectedcontent)
         var fragment = new DocumentFragment(option.NodeDocument);
+        CloneOptionChildren(option, fragment);
+        ReplaceAll(fragment);
+    }
+
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/form-elements.html#clone-multiple-options-into-a-selectedcontent: the element
+    /// contains a clone of every option of the multiple select, with the selectedness of its option (the user agent style
+    /// sheet hides the clones that do not match :checked).
+    /// </summary>
+    internal void CloneOptions(HtmlSelectElement select)
+    {
+        _postConnectionUpdatePending = false;
+
+        // See Update for the custom element reactions
+        using var reactionsScope = CEReactionsScope.EnterWithoutPush();
+        var fragment = new DocumentFragment(NodeDocument);
+        foreach (var option in select.GetListOfOptions())
+        {
+            var optionClone = (HtmlOptionElement)option.Clone(document: null, subtree: false, parent: null, fallbackRegistry: null);
+            optionClone.SourceOption = option;
+            optionClone.Selectedness = option.Selectedness;
+            CloneOptionChildren(option, optionClone);
+            fragment.AppendChildCore(optionClone);
+        }
+
+        ReplaceAll(fragment);
+    }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#update-the-selectedness-of-a-selectedcontent's-cloned-options</summary>
+    internal void UpdateClonedOptionsSelectedness()
+    {
+        var changed = false;
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child is HtmlOptionElement { SourceOption: { } sourceOption } clone && clone.Selectedness != sourceOption.Selectedness)
+            {
+                clone.Selectedness = sourceOption.Selectedness;
+                changed = true;
+            }
+        }
+
+        // The clones that are not selected are hidden (select selectedcontent > option:not(:checked))
+        if (changed)
+        {
+            NodeDocument.InvalidateLayout(rebuildBoxTree: true);
+        }
+    }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#clone-an-option's-children</summary>
+    private static void CloneOptionChildren(HtmlOptionElement option, Node target)
+    {
         for (var child = option.FirstChild; child is not null; child = child.NextSibling)
         {
-            fragment.AppendChildCore(child.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null));
+            target.AppendChildCore(child.Clone(document: null, subtree: true, parent: null, fallbackRegistry: null));
         }
 
         // The script, frame, iframe, embed and object elements of the clone (shadow trees included) are removed before the
-        // fragment is inserted: they would run their scripts again or create nested navigables
+        // clone is inserted: they would run their scripts again or create nested navigables
         List<Node>? omitted = null;
-        foreach (var node in fragment.ShadowIncludingInclusiveDescendants())
+        foreach (var node in target.ShadowIncludingInclusiveDescendants())
         {
             if (node is HtmlScriptElement or SvgScriptElement or HtmlFrameElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement)
             {
@@ -829,8 +999,6 @@ public partial class HtmlSelectedContentElement
                 node.ParentNode?.RemoveChildCore(node, suppressObservers: true);
             }
         }
-
-        ReplaceAll(fragment);
     }
 }
 

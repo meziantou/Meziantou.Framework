@@ -93,4 +93,25 @@ public sealed class MediaFileDetectionTests
             File.Delete(tempFile);
         }
     }
+
+    [Fact]
+    public void DetectFormat_Id3v2DeclaringAMissingFooter_DetectsTheFormatRightAfterTheTag()
+    {
+        // The header declares a footer that is not there: the FLAC stream starts right after the tag, and "MAC ", 10 bytes
+        // further, is in the content of a metadata block
+        byte[] file =
+        [
+            .. "ID3"u8, 0x04, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
+            .. "fLaC"u8, 0x82, 0x00, 0x00, 0x06, 0x00, 0x20, .. "MAC "u8,
+            0x66, 0xAA,
+        ];
+
+        Assert.Equal(MediaFormat.Flac, MediaFile.DetectFormat(new MemoryStream(file)));
+
+        using var output = new MemoryStream();
+        var result = MediaFile.WriteTags(new MemoryStream(file), output, new MediaTagInfo { Title = "Title" }, MediaFormat.Flac);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
+        output.Position = 0;
+        Assert.Equal(MediaFormat.Flac, MediaFile.DetectFormat(output));
+    }
 }

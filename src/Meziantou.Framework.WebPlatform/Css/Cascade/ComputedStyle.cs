@@ -2292,11 +2292,9 @@ internal sealed partial class ComputedStyle
                 return packed.Set(property.Index, value);
             }
 
-            if (_array is null || _count == _array.Length)
-            {
-                Array.Resize(ref _array, _array is null ? 4 : MaxArrayLength);
-            }
-
+            // The array has its maximum length from the start: a style computes more than a few values (e.g. a value depends on
+            // the values of other properties, such as display on float and position), and growing it would allocate it twice
+            _array ??= new (CssPropertyEntry Property, string Value)[MaxArrayLength];
             _array[_count++] = (property, value);
             return value;
         }

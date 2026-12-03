@@ -4425,6 +4425,49 @@ public sealed class TdsServerProtocolTests
         Assert.Equal(50001u, RawTdsConnection.GetErrorNumber(payload));
     }
 
+    [Fact]
+    public async Task RawClient_BulkCopy_Tds71_UsesTheLayoutOfTds71()
+    {
+        var loads = new ConcurrentQueue<TdsBulkLoadContext>();
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        options.BulkLoadHandler = new TdsBulkLoadHandler
+        {
+            GetTableColumns = (context, cancellationToken) => ValueTask.FromResult<IReadOnlyList<TdsColumn>?>([new TdsColumn("Id", TdsColumnType.Int32, isNullable: false), new TdsColumn("Name", TdsColumnType.NVarChar), new TdsColumn("Doc", TdsColumnType.Xml)]),
+            LoadRows = (context, cancellationToken) =>
+            {
+                loads.Enqueue(context);
+                return ValueTask.FromResult(TdsBulkLoadResult.Success());
+            },
+        };
+        using var server = new TdsServer(options, (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success()), (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await server.StartAsync();
+
+        using var client = await RawTdsConnection.ConnectAsync(Assert.Single(server.Ports));
+        await client.SendMessageAsync(0x10, RawTdsConnection.CreateLogin7("sa", "Password123!", "master", packetSize: 4096, tdsVersion: 0x71000001));
+        _ = await client.ReadMessageAsync();
+
+        // The columns of the table: a 2-byte user type, nvarchar(4000), and ntext for the xml column, which TDS 7.1 does not have
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("select @@trancount; SET FMTONLY ON select * from [dbo].[T] SET FMTONLY OFF exec ..sp_tablecollations_100 N'[dbo].[T]'"));
+        var (_, metadata) = await client.ReadMessageAsync();
+        Assert.Null(RawTdsConnection.GetErrorNumber(metadata));
+        var columnMetadata = metadata.AsSpan(metadata.AsSpan().IndexOf((byte)0xFD) + 9);
+        Assert.Equal([0x81, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x02, (byte)'I', 0x00, (byte)'d', 0x00, 0x00, 0x00, 0x01, 0x00, 0xE7, 0x40, 0x1F], columnMetadata[..20].ToArray());
+
+        await client.SendMessageAsync(0x01, RawTdsConnection.CreateSqlBatch("insert bulk [dbo].[T] ([Id] Int)"));
+        var (_, insertBulk) = await client.ReadMessageAsync();
+        Assert.Null(RawTdsConnection.GetErrorNumber(insertBulk));
+
+        // COLMETADATA with a 2-byte user type, a row, and a DONE token with a 4-byte row count
+        await client.SendMessageAsync(0x07, [0x81, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x02, (byte)'I', 0x00, (byte)'d', 0x00, 0xD1, 0x2A, 0x00, 0x00, 0x00, 0xFD, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        var (_, done) = await client.ReadMessageAsync();
+        Assert.Equal([0xFD, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00], done);
+
+        var load = Assert.Single(loads);
+        Assert.Equal("T", load.TableName);
+        Assert.Equal(42, Assert.Single(Assert.Single(load.Rows)));
+    }
+
     [Theory]
     [InlineData("Optional")]
     [InlineData("True")]

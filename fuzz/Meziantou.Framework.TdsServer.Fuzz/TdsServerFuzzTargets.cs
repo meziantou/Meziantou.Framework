@@ -125,6 +125,8 @@ public static partial class TdsServerFuzzTargets
         new("tds-query-engine-rpc", QueryEngineRpc) { Seeds = GetQueryEngineRpcSeeds, Dictionary = [.. MessageTokens, .. QueryEngineRpcTokens] },
         new("tds-response-serializer", ResponseSerializer) { Seeds = GetResponseSerializerSeeds },
         new("tds-streamed-response", StreamedResponse) { Seeds = GetStreamedResponseSeeds },
+        new("tds-bulk-load", BulkLoad) { Seeds = GetBulkLoadSeeds, Dictionary = BulkLoadTokens },
+        new("tds-bulk-copy-command", BulkCopyCommand) { Seeds = GetBulkCopyCommandSeeds, Dictionary = BulkCopyCommandTokens },
     ];
 
     /// <summary>The input is everything the client sends on the connection.</summary>
@@ -135,7 +137,7 @@ public static partial class TdsServerFuzzTargets
         using var output = new MemoryStream();
         try
         {
-            RunConnection(options, logger, data.ToArray(), output);
+            RunConnection(options, logger, data.ToArray(), output, new BulkLoadRecorder());
         }
         catch (InvalidDataException)
         {
@@ -236,7 +238,7 @@ public static partial class TdsServerFuzzTargets
         // FEATUREEXT came with TDS 7.4: an older client does not get JSONSUPPORT
         var protocol = new TdsClientProtocol(tdsVersion, IsJsonSupported: asksForJson && tdsVersion >= TdsClientProtocol.Tds74);
 
-        var expectedResponses = new List<byte>();
+        var expectedResponses = new List<(byte Type, byte[] Payload)>();
         while (!data.IsEmpty)
         {
             var header = FuzzInput.ReadByte(ref data);
@@ -253,21 +255,22 @@ public static partial class TdsServerFuzzTargets
             var payload = data[..Math.Min(length, data.Length)];
             data = data[payload.Length..];
             TdsWire.WriteMessage(input, packetType, payload, chunkSize, extraStatus: (header & 0x40) != 0 ? (byte)0x08 : (byte)0x00);
-            expectedResponses.Add(packetType);
+            expectedResponses.Add((packetType, payload.ToArray()));
 
             // An ATTENTION right after a request, as a client that cancels it sends
             if ((header & 0x80) != 0)
             {
                 TdsWire.WriteMessage(input, TdsWire.Attention, []);
-                expectedResponses.Add(TdsWire.Attention);
+                expectedResponses.Add((TdsWire.Attention, []));
             }
         }
 
         var logger = new RecordingLogger();
         using var output = new MemoryStream();
+        var bulkLoads = new BulkLoadRecorder();
 
         // The framing is valid and every message fits in MaxMessageSize, so nothing may escape
-        RunConnection(options, logger, [.. input], output);
+        RunConnection(options, logger, [.. input], output, bulkLoads);
         CheckLogs(logger);
         var responses = CheckResponses(output.ToArray(), Math.Min(options.PacketSize, 4096), answersPreLogin: true, protocol: protocol);
         FuzzAssert.Equal(expectedResponses.Count + 2, responses.Count, "Each message must get exactly one response");
@@ -289,10 +292,12 @@ public static partial class TdsServerFuzzTargets
             FuzzAssert.True(loginResponse.FeatureAcks is null, "A login without FEATUREEXT, or older than TDS 7.4, must not get a FEATUREEXTACK token");
         }
 
+        var bulkCopy = new BulkCopyChecker(protocol, bulkLoads);
         for (var i = 0; i < expectedResponses.Count; i++)
         {
             var response = responses[i + 2].Payload;
-            switch (expectedResponses[i])
+            var (requestType, requestPayload) = expectedResponses[i];
+            switch (requestType)
             {
                 case TdsWire.Attention:
                     FuzzAssert.True(response.AsSpan().SequenceEqual(TdsResponseSerializer.CreateAttentionResponse(protocol)), "An ATTENTION must be acknowledged with DONE_ATTN");
@@ -301,6 +306,15 @@ public static partial class TdsServerFuzzTargets
                 case TdsWire.SqlBatch or TdsWire.Rpc:
                     // The echo handler cannot fail, so an error token means that the request parser or the serializer threw
                     FuzzAssert.False(IsError(response), "A request got an error response");
+                    if (requestType is TdsWire.SqlBatch)
+                    {
+                        bulkCopy.CheckSqlBatch(requestPayload, response);
+                    }
+
+                    break;
+
+                case TdsWire.BulkLoad:
+                    bulkCopy.CheckBulkLoad(requestPayload, response);
                     break;
 
                 case TdsWire.TransactionManager:
@@ -309,10 +323,12 @@ public static partial class TdsServerFuzzTargets
                     break;
 
                 default:
-                    FuzzAssert.True(IsError(response), $"The unsupported packet type {expectedResponses[i]} must get an error response");
+                    FuzzAssert.True(IsError(response), $"The unsupported packet type {requestType} must get an error response");
                     break;
             }
         }
+
+        bulkCopy.CheckAllHandled();
     }
 
     /// <summary>
@@ -1121,17 +1137,18 @@ public static partial class TdsServerFuzzTargets
                     var value = column < resultSet.Rows[row].Count ? resultSet.Rows[row][column] : null;
                     var expected = value is null ? null : GetWireValue(expectedColumn.ColumnType, value, scale, protocol);
                     var actual = decodedResultSet.Rows[row][column];
-                    var isEqual = (expected, actual) switch
-                    {
-                        (byte[] expectedBytes, byte[] actualBytes) => expectedBytes.AsSpan().SequenceEqual(actualBytes),
-                        (DateTimeOffset expectedOffset, DateTimeOffset actualOffset) => expectedOffset == actualOffset && expectedOffset.Offset == actualOffset.Offset,
-                        _ => Equals(expected, actual),
-                    };
-                    FuzzAssert.True(isEqual, $"The value {FuzzAssert.Format(value)} of the {expectedColumn.ColumnType} column {expectedColumn.Name} must be decoded as {FuzzAssert.Format(expected)}, not {FuzzAssert.Format(actual)}");
+                    FuzzAssert.True(AreWireValuesEqual(expected, actual),$"The value {FuzzAssert.Format(value)} of the {expectedColumn.ColumnType} column {expectedColumn.Name} must be decoded as {FuzzAssert.Format(expected)}, not {FuzzAssert.Format(actual)}");
                 }
             }
         }
     }
+
+    private static bool AreWireValuesEqual(object? expected, object? actual) => (expected, actual) switch
+    {
+        (byte[] expectedBytes, byte[] actualBytes) => expectedBytes.AsSpan().SequenceEqual(actualBytes),
+        (DateTimeOffset expectedOffset, DateTimeOffset actualOffset) => expectedOffset == actualOffset && expectedOffset.Offset == actualOffset.Offset,
+        _ => Equals(expected, actual),
+    };
 
     /// <summary>Gets the value a client decodes from a column of the type, as <see cref="TdsWire.ReadTabularResult"/> represents it.</summary>
     private static object GetWireValue(TdsColumnType columnType, object value, byte scale, TdsClientProtocol protocol)
@@ -1194,16 +1211,17 @@ public static partial class TdsServerFuzzTargets
         };
     }
 
-    private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output)
+    private static void RunConnection(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
     {
         // The handlers complete synchronously and the streams are in memory, so the request never runs concurrently with
         // a read: the connection is over, and nothing is left running, once ProcessAsync returns
-        RunConnectionAsync(options, logger, input, output).GetAwaiter().GetResult();
+        RunConnectionAsync(options, logger, input, output, bulkLoads).GetAwaiter().GetResult();
     }
 
-    private static async Task RunConnectionAsync(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output)
+    private static async Task RunConnectionAsync(TdsServerOptions options, RecordingLogger logger, byte[] input, MemoryStream output, BulkLoadRecorder bulkLoads)
     {
         var authenticated = false;
+        options.BulkLoadHandler = bulkLoads.CreateHandler();
         var closedCount = 0;
         options.ConnectionClosedHandler = (context, cancellationToken) =>
         {
@@ -1524,6 +1542,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("tds71-login-denied", [.. preLogin, .. TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("guest", "deny", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds71))]);
         yield return Seed("tds71-rpc", [.. preLogin, .. tds71Login, .. TdsWire.Message(TdsWire.Rpc, TdsWire.RpcPayload("dbo.GetTotal", TdsWire.Parameter("", TdsWire.NVarChar("West")), TdsWire.Parameter("", TdsWire.IntN(4, null), status: 1)))]);
         yield return Seed("tds72-sql-batch", [.. preLogin, .. TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master", tdsVersion: TdsClientProtocol.Tds72)), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload("SELECT 1"))]);
+        yield return Seed("bulk-copy", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload(SqlClientMetadataQuery)), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload(SqlClientInsertBulk)), .. TdsWire.Message(TdsWire.BulkLoad, Convert.FromHexString(SqlClientBulkLoad), chunkSize: 100)]);
     }
 
     private static IEnumerable<FuzzSeed> GetMessagesSeeds()
@@ -1556,20 +1575,29 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("long-text", CreateMessagesInput(0, (0x00, TdsWire.SqlBatchPayload(new string('x', 300) + "\u00E9\U0001F600"))));
         yield return Seed("mixed", CreateMessagesInput(3, (0x02, []), (0x03, [0x01]), (0x40, TdsWire.SqlBatchPayload("SELECT 2")), (0x01, TdsWire.RpcPayload(13))));
         yield return Seed("transaction", CreateMessagesInput(3, (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x02, 0x02, 0x74, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x09, 0x00, 0x02, 0x73, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x08, 0x00, 0x02, 0x73, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x07, 0x00, 0x00, 0x01, 0x00, 0x00]), (0x03, [.. TdsWire.AllHeaders(), 0x05, 0x00, 0x00, 0x00])));
+        foreach (var seed in GetBulkCopyMessagesSeeds())
+        {
+            yield return seed;
+        }
     }
 
     private static FuzzSeed Seed(string name, byte[] data) => new(name, data);
 
     private static byte[] CreateMessagesInput(byte packetSize, params (byte Header, byte[] Payload)[] messages)
     {
+        return CreateMessagesInput(packetSize, [.. messages.Select(message => (message.Header, (byte?)null, message.Payload))]);
+    }
+
+    /// <summary>Creates an input of tds-messages. A raw packet type is the transaction manager, unless the message has another one.</summary>
+    private static byte[] CreateMessagesInput(byte packetSize, params (byte Header, byte? PacketType, byte[] Payload)[] messages)
+    {
         var result = new List<byte> { packetSize };
-        foreach (var (header, payload) in messages)
+        foreach (var (header, packetType, payload) in messages)
         {
             result.Add(header);
             if ((header & 0x03) == 3)
             {
-                // A raw packet type: the transaction manager
-                result.Add(TdsWire.TransactionManager);
+                result.Add(packetType ?? TdsWire.TransactionManager);
             }
 
             result.Add((byte)payload.Length);

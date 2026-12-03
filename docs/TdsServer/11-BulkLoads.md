@@ -99,6 +99,8 @@ rows in one batch, unless `SqlBulkCopy.BatchSize` is set.
 The server does not apply the options: they describe what the client asked for. [TdsBulkLoadResult.Success](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadResult.Success)
 accepts the batch, and the server reports its row count to the client.
 
+The server also reads the bulk loads of the clients of TDS 7.1, in the layout of their TDS version. Their text columns are described as `nvarchar(4000)` and `ntext`, as TDS 7.1 has no `(max)` types.
+
 ## Reject a batch
 
 Return [TdsBulkLoadResult.FromError](cref:Meziantou.Framework.Tds.Handler.TdsBulkLoadResult.FromError) to reject the rows, for instance on a duplicate key: `WriteToServer` throws a

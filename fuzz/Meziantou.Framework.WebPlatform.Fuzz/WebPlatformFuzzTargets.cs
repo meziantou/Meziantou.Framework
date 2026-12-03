@@ -664,7 +664,19 @@ public static partial class WebPlatformFuzzTargets
                     break;
             }
 
-            _ = document.Evaluate(input, document, type: XPathResult.OrderedNodeSnapshotType).SnapshotLength;
+            var snapshot = document.Evaluate(input, document, type: XPathResult.OrderedNodeSnapshotType);
+
+            // The iterator, the snapshot and the first node of the same expression return the same nodes in the same order
+            var iterator = document.Evaluate(input, document, type: XPathResult.OrderedNodeIteratorType);
+            var first = document.Evaluate(input, document, type: XPathResult.FirstOrderedNodeType);
+            FuzzAssert.True(ReferenceEquals(first.SingleNodeValue, snapshot.SnapshotItem(0)), "The first ordered node is the first node of the snapshot");
+            for (var i = 0u; i < snapshot.SnapshotLength; i++)
+            {
+                FuzzAssert.True(ReferenceEquals(snapshot.SnapshotItem(i), iterator.IterateNext()), "The iterator and the snapshot return the same nodes");
+            }
+
+            FuzzAssert.True(snapshot.SnapshotItem(snapshot.SnapshotLength) is null, "The snapshot has no node past its length");
+            FuzzAssert.True(iterator.IterateNext() is null, "The iterator and the snapshot have the same length");
         }
         catch (DomException)
         {

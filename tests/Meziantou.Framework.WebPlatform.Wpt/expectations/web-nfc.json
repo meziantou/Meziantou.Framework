@@ -6,89 +6,16 @@
     "total": 5
   },
   "web-nfc/NDEFReader_make-read-only.https.window.js": {
-    "harness": "ERROR",
-    "total": 14,
-    "failures": {
-      "NDEFReader.makeReadOnly should fail if no implementation for NFC Mojo interface is available.": "FAIL",
-      "NDEFReader.makeReadOnly should fail if request is aborted before makeReadOnly happends.": "FAIL",
-      "NDEFReader.makeReadOnly should fail if signal is already aborted.": "FAIL",
-      "NDEFReader.makeReadOnly should fail if user permission is not granted.": "FAIL",
-      "NDEFReader.makeReadOnly should fail when NFC HW is disabled.": "FAIL",
-      "NDEFReader.makeReadOnly should fail when NFC HW is not supported.": "FAIL",
-      "NDEFReader.makeReadOnly should fail when the NFC device coming up does not expose NDEF technology.": "FAIL",
-      "NDEFReader.makeReadOnly should fail with NetworkError when NFC data transfer fails.": "FAIL",
-      "NDEFReader.makeReadOnly should replace all previously configured makeReadOnly operations.": "FAIL",
-      "NDEFReader.makeReadOnly should succeed when NFC HW is enabled": "FAIL",
-      "NDEFReader.makeReadOnly signals are independent.": "FAIL",
-      "NDEFReader.write should fail if signal is not an AbortSignal.": "FAIL",
-      "Synchronously signaled abort.": "FAIL",
-      "Test that WebNFC API is not accessible from iframe context.": "FAIL"
-    }
+    "total": 14
   },
   "web-nfc/NDEFReader_scan.https.html": {
-    "harness": "ERROR",
-    "total": 18,
-    "failures": {
-      "NDEFReader.scan returns smart-poster record correctly.": "FAIL",
-      "NDEFReader.scan should fail if NFC HW is disabled.": "FAIL",
-      "NDEFReader.scan should fail if NFC HW is not supported.": "FAIL",
-      "NDEFReader.scan should fail if no implementation for NFC Mojo interface.": "FAIL",
-      "NDEFReader.scan should fail if user permission is not granted.": "FAIL",
-      "NDEFRecord.toRecords returns its embedded records correctly.": "FAIL",
-      "Test that NDEFReader can not get any reading events once the signal aborts.": "FAIL",
-      "Test that NDEFReader.onreading should be fired on an unformatted NFC tag with empty records array for NDEFMessage.": "FAIL",
-      "Test that NDEFReader.onreadingerror should be fired if the NFC tag does not expose NDEF technology.": "FAIL",
-      "Test that NDEFReader.scan can be started after the previous scan is aborted.": "FAIL",
-      "Test that NDEFReader.scan rejects if NDEFScanOptions.signal aborts right after the scan invocation.": "FAIL",
-      "Test that NDEFReader.scan rejects if NDEFScanOptions.signal is already aborted.": "FAIL",
-      "Test that NDEFReader.scan rejects if signal is not an AbortSignal.": "FAIL",
-      "Test that NDEFReader.scan rejects if there is already an ongoing scan.": "FAIL",
-      "Test that NDEFReader.scan signals are independant.": "FAIL",
-      "Test that WebNFC API is not accessible from iframe context.": "FAIL",
-      "Test that nfc watch success if NFC HW is enabled.": "FAIL",
-      "Test that reading message with multiple records should succeed.": "FAIL"
-    }
+    "total": 18
   },
   "web-nfc/NDEFReader_scan_iframe.https.html": {
-    "total": 1,
-    "failures": {
-      "Test that NDEFReader.scan is not suspended if iframe gains focus.": "FAIL"
-    }
+    "total": 1
   },
   "web-nfc/NDEFReader_write.https.html": {
-    "harness": "ERROR",
-    "total": 29,
-    "failures": {
-      "Check that default NDEFWriteOptions values are correctly set.": "FAIL",
-      "Check that provided NDEFWriteOptions values are correctly converted.": "FAIL",
-      "NDEFReader.write NDEFMessage containing embedded records.": "FAIL",
-      "NDEFReader.write NDEFMessage containing smart-poster record.": "FAIL",
-      "NDEFReader.write NDEFMessage containing text, mime, unknown, url, absolute-url and external records with default NDEFWriteOptions.": "FAIL",
-      "NDEFReader.write should fail if abort write request before write happends.": "FAIL",
-      "NDEFReader.write should fail if no implementation for NFC Mojo interface is available.": "FAIL",
-      "NDEFReader.write should fail if signal is not an AbortSignal.": "FAIL",
-      "NDEFReader.write should fail if signal's aborted flag is set.": "FAIL",
-      "NDEFReader.write should fail if user permission is not granted.": "FAIL",
-      "NDEFReader.write should fail when NFC HW is disabled.": "FAIL",
-      "NDEFReader.write should fail when NFC HW is not supported.": "FAIL",
-      "NDEFReader.write should fail when the NFC device coming up does not expose NDEF technology.": "FAIL",
-      "NDEFReader.write should fail when there are NDEF records on the NFC device and NDEFWriteOptions.overwrite is false.": "FAIL",
-      "NDEFReader.write should fail with NetworkError when NFC data transfer fails.": "FAIL",
-      "NDEFReader.write should replace all previously configured write operations.": "FAIL",
-      "NDEFReader.write should succeed to overwrite the existing data when the NDEFWriteOptions.overwrite is true.": "FAIL",
-      "NDEFReader.write should succeed to write data to an unformatted NFC device when the NDEFWriteOptions.overwrite is false.": "FAIL",
-      "NDEFReader.write should succeed when NFC HW is enabled": "FAIL",
-      "NDEFReader.write signals are independent.": "FAIL",
-      "NDEFReader.write with 'empty' record should succeed.": "FAIL",
-      "Synchronously signaled abort.": "FAIL",
-      "Test that NDEFReader.write succeeds when message is ArrayBuffer.": "FAIL",
-      "Test that NDEFReader.write succeeds when message is ArrayBufferView.": "FAIL",
-      "Test that NDEFReader.write succeeds when message is DOMString.": "FAIL",
-      "Test that WebNFC API is not accessible from iframe context.": "FAIL",
-      "Test that mediaType should be set to 'application/octet-stream' if NDEFRecordInit.record's recordType is 'mime' and NDEFRecordInit.record's mediaType is undefined.": "FAIL",
-      "Test that promise is rejected with SyntaxError if NDEFMessageSource contains invalid records.": "FAIL",
-      "Test that promise is rejected with TypeError if NDEFMessageSource is invalid.": "FAIL"
-    }
+    "total": 29
   },
   "web-nfc/NDEFReadingEvent_constructor.https.window.js": {
     "total": 6

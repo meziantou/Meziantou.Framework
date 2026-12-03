@@ -87,6 +87,7 @@ internal sealed partial class WptTestRunner
     [
         ("battery-status/", "mock-battery-monitor.js"),
         ("idle-detection/", "mock-idle-detection.js"),
+        ("web-nfc/", "nfc-mock.js"),
     ];
 
     /// <summary>The testdriver vendor implementation of the runner (Runner/testdriver-vendor.js).</summary>
@@ -167,6 +168,9 @@ internal sealed partial class WptTestRunner
 
     /// <summary>The idle state of the Idle Detection tests, set by the handlers of expect(addMonitor) (Runner/mock-idle-detection.js).</summary>
     private readonly IdleStateProvider _idle = new();
+
+    /// <summary>The NFC adapter of the Web NFC tests, driven by the MockNFC class of Runner/nfc-mock.js.</summary>
+    private readonly WptNfcProvider _nfc = new();
 
     /// <summary>The overrides of the viewport set by the WebDriver BiDi commands of the test driver.</summary>
     private readonly WptViewportOverrides _viewportOverrides = new();
@@ -366,6 +370,9 @@ internal sealed partial class WptTestRunner
 
                 // The idle state set by the idle monitor of the Idle Detection tests (Runner/mock-idle-detection.js)
                 IdleDetection = _test.RelativePath.StartsWith("idle-detection/", StringComparison.Ordinal) ? new IdleDetectionOptions { Provider = _idle } : null,
+
+                // The NFC adapter driven by the NFC mock of the Web NFC tests (Runner/nfc-mock.js)
+                Nfc = _test.RelativePath.StartsWith("web-nfc/", StringComparison.Ordinal) ? new WebNfcOptions { Provider = _nfc } : null,
 
                 // The virtual authenticators of test_driver.add_virtual_authenticator()
                 WebAuthentication = new WebAuthenticationOptions { Authenticators = _authenticators },
@@ -1965,6 +1972,9 @@ internal sealed partial class WptTestRunner
             };
             return adapter.Undefined;
         });
+
+        // Runner/nfc-mock.js
+        _nfc.DefineTestApi(realm);
     }
 
     /// <summary>Initializes the global object of a realm with the functions the test runner provides (it runs in the realm).</summary>

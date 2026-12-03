@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Scripting;
@@ -78,6 +79,18 @@ public sealed class NdefMessage
     {
         ArgumentNullException.ThrowIfNull(messageInit);
         Records = NdefRecordFactory.ForCurrentGlobal().CreateMessage(messageInit, NdefRecordFactory.NoContext, recordsDepth: 0);
+    }
+
+    /// <summary>
+    /// Creates a message from records, e.g. the message of a tag that an <see cref="NfcProvider"/> reads. Unlike the records of
+    /// an <see cref="NdefMessageInit"/>, the list can be empty: the message of an unformatted tag.
+    /// </summary>
+    /// <param name="records">The records of the message.</param>
+    [NotInIdl("The .NET constructor of the messages of the tags, which can be empty")]
+    public NdefMessage(IEnumerable<NdefRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        Records = [.. records];
     }
 
     /// <summary>Gets the records of the message.</summary>
@@ -217,6 +230,14 @@ public sealed class NdefReadingEvent : Event
         Message = new NdefMessage(readingEventInitDict.Message);
     }
 
+    // The reading event of an NDEFReader: the message of the tag can be empty
+    internal NdefReadingEvent(string serialNumber, NdefMessage message)
+        : base("reading", new EventInit())
+    {
+        SerialNumber = serialNumber;
+        Message = message;
+    }
+
     /// <summary>Gets the serial number of the tag, or the empty string.</summary>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreadingevent-serialnumber"/>
     [IdlMember("serialNumber", "https://w3c-cg.github.io/web-nfc/#dom-ndefreadingevent-serialnumber")]
@@ -267,9 +288,10 @@ public sealed class NdefMakeReadOnlyOptions
 }
 
 /// <summary>
-/// Reads and writes the NFC tags of a window (https://w3c-cg.github.io/web-nfc/#the-ndefreader-object). The library has no NFC
-/// adapter: as on a device without NFC, <see cref="Scan"/>, <see cref="Write"/> and <see cref="MakeReadOnly"/> fail with a
-/// <c>NotSupportedError</c> once the window is allowed to use NFC.
+/// Reads and writes the NFC tags of a window (https://w3c-cg.github.io/web-nfc/#the-ndefreader-object), through the
+/// <see cref="NfcProvider"/> of its browsing context (<see cref="WebNfcOptions.Provider"/>). Without a provider, as on a device
+/// without NFC, <see cref="Scan"/>, <see cref="Write"/> and <see cref="MakeReadOnly"/> fail with a <c>NotSupportedError</c>
+/// once the window is allowed to use NFC.
 /// </summary>
 /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader"/>
 [IdlInterface("NDEFReader", "https://w3c-cg.github.io/web-nfc/#dom-ndefreader")]
@@ -277,7 +299,15 @@ public sealed class NdefReader : EventTarget
 {
     private const string PermissionName = "nfc";
 
+    // The pending write and make read-only operations of the windows (https://w3c-cg.github.io/web-nfc/#dfn-pending-write-tuple
+    // and https://w3c-cg.github.io/web-nfc/#dfn-pending-makereadonly-tuple): a new operation aborts the pending one
+    private static readonly ConditionalWeakTable<Window, NfcPendingOperations> PendingOperations = new();
+
     private readonly Window _window;
+
+    // The current scan (https://w3c-cg.github.io/web-nfc/#dfn-state: null when the state is "idle")
+    private NfcOperation? _scan;
+    private bool _scanning;
 
     /// <summary>Creates a reader for the current window.</summary>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader-constructor"/>
@@ -295,6 +325,8 @@ public sealed class NdefReader : EventTarget
         ArgumentNullException.ThrowIfNull(window);
         _window = window;
     }
+
+    internal override GlobalScope? RelevantGlobal => _window;
 
     /// <summary>Gets or sets the event handler of the <c>reading</c> event (<see cref="NdefReadingEvent"/>).</summary>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader-onreading"/>
@@ -314,21 +346,29 @@ public sealed class NdefReader : EventTarget
         set => SetEventHandler("readingerror", value);
     }
 
+    private NfcProvider? Provider => _window.Options.Nfc?.Provider;
+
     /// <summary>
-    /// Starts listening to the NFC tags (https://w3c-cg.github.io/web-nfc/#the-scan-method). The task fails with an
-    /// <c>InvalidStateError</c> <see cref="DomException"/> when the window is not the window of a top-level browsing context,
-    /// with the abort reason of the signal when it is aborted, with a <c>NotAllowedError</c> when the <c>nfc</c> permission is
-    /// not granted, and else with a <c>NotSupportedError</c>: the library has no NFC adapter. A prerendering document starts
-    /// the scan once it is activated (https://wicg.github.io/nav-speculation/prerendering.html#patch-web-nfc).
+    /// Starts listening to the NFC tags (https://w3c-cg.github.io/web-nfc/#the-scan-method): the reader fires a <c>reading</c>
+    /// event (<see cref="NdefReadingEvent"/>) for each tag that the <see cref="NfcProvider"/> reads (<see cref="NfcProvider.ReadTag"/>),
+    /// and a <c>readingerror</c> event for each tag it cannot read (<see cref="NfcProvider.ReadTagFailed"/>), while its document
+    /// is visible, until the signal is aborted. The task fails with an <c>InvalidStateError</c> <see cref="DomException"/> when
+    /// the window is not the window of a top-level browsing context or the reader is already scanning, with the abort reason of
+    /// the signal when it is aborted, with a <c>NotAllowedError</c> when the <c>nfc</c> permission is not granted, with a
+    /// <c>NotSupportedError</c> when there is no provider, and with the error of <see cref="NfcProvider.StartScanAsync"/>. A
+    /// prerendering document starts the scan once it is activated (https://wicg.github.io/nav-speculation/prerendering.html#patch-web-nfc).
     /// </summary>
     /// <param name="options">The signal that stops the scan.</param>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader-scan"/>
     [IdlMember("scan", "https://w3c-cg.github.io/web-nfc/#dom-ndefreader-scan")]
-    public Task Scan(NdefScanOptions? options = null) => Document.DelayWhilePrerendering(_window, () => Start(options?.Signal));
+    public Task Scan(NdefScanOptions? options = null) => Document.DelayWhilePrerendering(_window, () => StartScan(options?.Signal));
 
     /// <summary>
-    /// Writes a message to an NFC tag (https://w3c-cg.github.io/web-nfc/#the-write-method). The task fails as the task of
-    /// <see cref="Scan"/>: the library has no NFC adapter. A prerendering document writes once it is activated.
+    /// Writes a message to an NFC tag (https://w3c-cg.github.io/web-nfc/#the-write-method), through
+    /// <see cref="NfcProvider.WriteAsync"/>; a pending write of the window fails with an <c>AbortError</c>. The task fails as the
+    /// task of <see cref="Scan"/>, with a <see cref="TypeErrorException"/> or a <c>SyntaxError</c> <see cref="DomException"/>
+    /// when the message is invalid (see <see cref="NdefMessage(NdefMessageInit)"/>), and with the error of
+    /// <see cref="NfcProvider.WriteAsync"/>. A prerendering document writes once it is activated.
     /// </summary>
     /// <param name="message">The message: a string (a <c>text</c> record), bytes (a <c>mime</c> record), or an <see cref="NdefMessageInit"/>.</param>
     /// <param name="options">Whether the message of the tag is replaced, and the signal that aborts the write.</param>
@@ -337,43 +377,309 @@ public sealed class NdefReader : EventTarget
     public Task Write(object? message, NdefWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return Document.DelayWhilePrerendering(_window, () => Start(options?.Signal));
+        return Document.DelayWhilePrerendering(_window, () => StartWrite(message, options?.Overwrite ?? true, options?.Signal));
     }
 
     /// <summary>
-    /// Makes an NFC tag permanently read-only (https://w3c-cg.github.io/web-nfc/#the-makereadonly-method). The task fails as the
-    /// task of <see cref="Scan"/>: the library has no NFC adapter.
+    /// Makes an NFC tag permanently read-only (https://w3c-cg.github.io/web-nfc/#the-makereadonly-method), through
+    /// <see cref="NfcProvider.MakeReadOnlyAsync"/>; a pending make read-only operation of the window fails with an
+    /// <c>AbortError</c>. The task fails as the task of <see cref="Scan"/>, and with the error of <see cref="NfcProvider.MakeReadOnlyAsync"/>.
     /// </summary>
     /// <param name="options">The signal that aborts the operation.</param>
     /// <seealso href="https://w3c-cg.github.io/web-nfc/#dom-ndefreader-makereadonly"/>
     [IdlMember("makeReadOnly", "https://w3c-cg.github.io/web-nfc/#dom-ndefreader-makereadonly")]
-    public Task MakeReadOnly(NdefMakeReadOnlyOptions? options = null) => Start(options?.Signal);
+    public Task MakeReadOnly(NdefMakeReadOnlyOptions? options = null) => Document.DelayWhilePrerendering(_window, () => StartMakeReadOnly(options?.Signal));
 
-    // The first steps of the scan, write and make read-only algorithms, up to the NFC adapter, which the library does not have
-    private Task Start(AbortSignal? signal)
+    /// <summary>The provider read a tag: the reading event is fired by a task, if the reader is still scanning. Called from any thread.</summary>
+    internal void OnTagRead(NfcOperation scan, string serialNumber, NdefMessage message)
     {
-        var document = _window.Document;
-        if (!document.IsFullyActive || document.BrowsingContext is not { Parent: null })
-            return Task.FromException(DomException.InvalidState("NFC can only be used by the active document of a top-level browsing context"));
-
-        if (signal is { Aborted: true })
-            return Task.FromException(signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason));
-
-        var result = new TaskCompletionSource();
-        signal?.AddAbortAlgorithm(() => result.TrySetException(signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason)));
-
-        // In parallel: obtain the permission (https://w3c-cg.github.io/web-nfc/#dfn-obtain-permission), then the NFC adapter
         _window.QueueGlobalTask(() =>
         {
-            if (Permissions.RequestPermissionToUse(_window, PermissionName) != PermissionState.Granted)
+            if (IsScanning(scan))
             {
-                result.TrySetException(DomException.NotAllowed("The nfc permission is not granted"));
+                FireEvent(new NdefReadingEvent(serialNumber, new NdefMessage(message.Records)));
+            }
+        });
+    }
+
+    /// <summary>The provider failed to read a tag: the readingerror event is fired by a task, if the reader is still scanning. Called from any thread.</summary>
+    internal void OnTagReadFailed(NfcOperation scan)
+    {
+        _window.QueueGlobalTask(() =>
+        {
+            if (IsScanning(scan))
+            {
+                FireEvent(new Event("readingerror"));
+            }
+        });
+    }
+
+    // https://w3c-cg.github.io/web-nfc/#dfn-nfc-is-suspended: the readings of a hidden document are dropped
+    private bool IsScanning(NfcOperation scan) => _scan == scan && _scanning && _window.Document.IsFullyActive && !_window.Document.Hidden;
+
+    // The steps of the scan method
+    private Task StartScan(AbortSignal? signal)
+    {
+        if (CheckTopLevel() is { } error)
+            return Task.FromException(error);
+
+        if (_scan is not null)
+            return Task.FromException(DomException.InvalidState("The reader is already scanning"));
+
+        if (signal is { Aborted: true })
+            return Task.FromException(GetAbortReason(signal));
+
+        var scan = new NfcOperation(onSettled: null);
+        _scan = scan;
+        signal?.AddAbortAlgorithm(() =>
+        {
+            scan.Abort(GetAbortReason(signal));
+            StopScan(scan);
+        });
+
+        _window.QueueGlobalTask(() =>
+        {
+            if (scan.IsCompleted)
+                return;
+
+            if (CheckPermission() is { } permissionError)
+            {
+                StopScan(scan);
+                scan.Abort(permissionError);
                 return;
             }
 
-            result.TrySetException(DomException.NotSupported("There is no NFC adapter"));
+            var provider = Provider!;
+            Task started;
+            try
+            {
+                started = provider.StartScanAsync(CallbackContext.For(_window), scan.CancellationToken);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                started = Task.FromException(exception);
+            }
+
+            ContinueOnEventLoop(started, task =>
+            {
+                if (scan.IsCompleted)
+                    return;
+
+                if (!task.IsCompletedSuccessfully)
+                {
+                    StopScan(scan);
+                    scan.Abort(GetProviderError(task, "NotReadableError", "The NFC adapter cannot read the tags"));
+                    return;
+                }
+
+                _scanning = true;
+                provider.Register(this, scan);
+                scan.Complete();
+            });
         });
-        return result.Task;
+
+        return scan.Task;
+    }
+
+    private void StopScan(NfcOperation scan)
+    {
+        if (_scan != scan)
+            return;
+
+        _scan = null;
+        scan.Cancel();
+        if (_scanning)
+        {
+            _scanning = false;
+            Provider?.Unregister(this);
+        }
+    }
+
+    // The steps of the write method
+    private Task StartWrite(object message, bool overwrite, AbortSignal? signal)
+    {
+        if (CheckTopLevel() is { } error)
+            return Task.FromException(error);
+
+        if (signal is { Aborted: true })
+            return Task.FromException(GetAbortReason(signal));
+
+        // As in Chromium, the message is created before the permission is requested: an invalid message fails whether NFC is
+        // allowed or not
+        NdefMessage output;
+        try
+        {
+            output = new NdefMessage(NdefRecordFactory.ForCurrentGlobal().CreateMessageSource(message));
+        }
+        catch (Exception exception) when (exception is TypeErrorException or DomException)
+        {
+            return Task.FromException(exception);
+        }
+
+        return Start(signal, (provider, pending, operation) =>
+        {
+            pending.Write?.Abort(new DomException("The write operation was replaced by another one", "AbortError"));
+            pending.Write = operation;
+            return provider.WriteAsync(new NfcWriteRequest(CallbackContext.For(_window), output, overwrite), operation.CancellationToken);
+        }, "NetworkError", "The message cannot be written to the tag");
+    }
+
+    // The steps of the makeReadOnly method
+    private Task StartMakeReadOnly(AbortSignal? signal)
+    {
+        if (CheckTopLevel() is { } error)
+            return Task.FromException(error);
+
+        if (signal is { Aborted: true })
+            return Task.FromException(GetAbortReason(signal));
+
+        return Start(signal, (provider, pending, operation) =>
+        {
+            pending.MakeReadOnly?.Abort(new DomException("The make read-only operation was replaced by another one", "AbortError"));
+            pending.MakeReadOnly = operation;
+            return provider.MakeReadOnlyAsync(CallbackContext.For(_window), operation.CancellationToken);
+        }, "NetworkError", "The tag cannot be made read-only");
+    }
+
+    // The steps of the write and makeReadOnly methods once the arguments are checked: the abort signal, the permission, the
+    // NFC adapter, then the operation of the provider
+    private Task Start(AbortSignal? signal, Func<NfcProvider, NfcPendingOperations, NfcOperation, Task> start, string errorName, string errorMessage)
+    {
+        var pending = PendingOperations.GetValue(_window, _ => new NfcPendingOperations());
+
+        // The operation is no longer pending once it is settled
+        var operation = new NfcOperation(pending.Clear);
+        signal?.AddAbortAlgorithm(() => operation.Abort(GetAbortReason(signal)));
+
+        _window.QueueGlobalTask(() =>
+        {
+            if (operation.IsCompleted)
+                return;
+
+            if (CheckPermission() is { } permissionError)
+            {
+                operation.Abort(permissionError);
+                return;
+            }
+
+            Task task;
+            try
+            {
+                task = start(Provider!, pending, operation);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                task = Task.FromException(exception);
+            }
+
+            ContinueOnEventLoop(task, task =>
+            {
+                if (task.IsCompletedSuccessfully)
+                {
+                    operation.Complete();
+                }
+                else
+                {
+                    operation.Abort(GetProviderError(task, errorName, errorMessage));
+                }
+            });
+        });
+
+        return operation.Task;
+    }
+
+    private DomException? CheckTopLevel()
+    {
+        var document = _window.Document;
+        if (!document.IsFullyActive || document.BrowsingContext is not { Parent: null })
+            return DomException.InvalidState("NFC can only be used by the active document of a top-level browsing context");
+
+        return null;
+    }
+
+    // https://w3c-cg.github.io/web-nfc/#dfn-obtain-permission, then the NFC adapter
+    private DomException? CheckPermission()
+    {
+        if (Permissions.RequestPermissionToUse(_window, PermissionName) != PermissionState.Granted)
+            return DomException.NotAllowed("The nfc permission is not granted");
+
+        if (Provider is null)
+            return DomException.NotSupported("There is no NFC adapter");
+
+        return null;
+    }
+
+    private void ContinueOnEventLoop(Task task, Action<Task> continuation)
+    {
+        _ = task.ContinueWith(
+            task => _window.QueueGlobalTask(() => continuation(task)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    // The errors of the provider are DOMException objects (NotReadableError, NotSupportedError, NetworkError...): another
+    // exception is the given error
+    private static Exception GetProviderError(Task task, string errorName, string errorMessage)
+        => task.Exception?.InnerException as DomException ?? new DomException(errorMessage, errorName);
+
+    private static Exception GetAbortReason(AbortSignal signal) => signal.AbortReason as Exception ?? new AbortSignalException(signal.AbortReason);
+}
+
+/// <summary>A scan, write or make read-only operation of an <see cref="NdefReader"/>: its promise, and the cancellation of the operation of the provider.</summary>
+#pragma warning disable CA1001 // The cancellation source has no timer: it allocates no handle, and the provider can read its token after the operation ends
+internal sealed class NfcOperation(Action<NfcOperation>? onSettled)
+#pragma warning restore CA1001
+{
+    private readonly TaskCompletionSource _result = new();
+    private readonly CancellationTokenSource _cancellation = new();
+
+    public Task Task => _result.Task;
+
+    public bool IsCompleted => _result.Task.IsCompleted;
+
+    public CancellationToken CancellationToken => _cancellation.Token;
+
+    public void Complete()
+    {
+        if (_result.TrySetResult())
+        {
+            onSettled?.Invoke(this);
+        }
+    }
+
+    /// <summary>Rejects the promise and cancels the operation of the provider, unless the operation is settled.</summary>
+    public void Abort(Exception error)
+    {
+        if (_result.TrySetException(error))
+        {
+            onSettled?.Invoke(this);
+            Cancel();
+        }
+    }
+
+    /// <summary>Cancels the operation of the provider (a scan stops).</summary>
+    public void Cancel() => _cancellation.Cancel();
+}
+
+/// <summary>The pending write and make read-only operations of a window.</summary>
+internal sealed class NfcPendingOperations
+{
+    public NfcOperation? Write { get; set; }
+
+    public NfcOperation? MakeReadOnly { get; set; }
+
+    public void Clear(NfcOperation operation)
+    {
+        if (Write == operation)
+        {
+            Write = null;
+        }
+
+        if (MakeReadOnly == operation)
+        {
+            MakeReadOnly = null;
+        }
     }
 }
 
@@ -422,6 +728,25 @@ internal sealed class NdefRecordFactory(IScriptValueOperations operations, strin
 
         CheckCreatedRecords(output, context);
         return output;
+    }
+
+    /// <summary>
+    /// The steps that create an NDEF message, given an NDEFMessageSource (the message of <c>NDEFReader.write()</c>): a string is a
+    /// <c>text</c> record, bytes are a <c>mime</c> record, and an NDEFMessageInit is the records of the message.
+    /// </summary>
+    public IReadOnlyList<NdefRecord> CreateMessageSource(object source)
+    {
+        if (source is NdefMessageInit messageInit)
+            return CreateMessage(messageInit, NoContext, recordsDepth: 0);
+
+        if (operations.IsString(source))
+            return [CreateRecord(new NdefRecordInit { RecordType = "text", Data = source }, NoContext, recordsDepth: 0)];
+
+        var bytes = source is JsBufferSource buffer ? buffer.Bytes.ToArray() : GetBytes(source);
+        if (bytes is not null)
+            return [CreateRecord(new NdefRecordInit { RecordType = "mime", Data = bytes }, NoContext, recordsDepth: 0)];
+
+        return CreateMessage(operations.ToNdefMessageInit(source), NoContext, recordsDepth: 0);
     }
 
     /// <summary>The steps that create an NDEF record.</summary>

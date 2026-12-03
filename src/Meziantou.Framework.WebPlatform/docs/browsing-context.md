@@ -3857,11 +3857,17 @@ flag of `WebPlatformFeatures` that hides it (see [Disabling features](#disabling
   language of the document, the smart poster rules (one `url` record, at most one `:t`, `:s` and `:act` record, a 4-byte
   size and a 1-byte action, as in Chromium) and the limit of 32 nested messages. `toRecords()` returns the records of a
   nested message; the NDEF messages are not serialized, so a record created from a nested message has no `data`, and a
-  payload given as bytes is not parsed (`toRecords()` returns null). `NDEFReader` has no NFC adapter: `scan()`,
-  `write()` and `makeReadOnly()` reject with an `InvalidStateError` outside the active document of a top-level browsing
-  context, with the abort reason of their signal, with a `NotAllowedError` when the `nfc` permission is not granted
-  (asked with `RequestPermission`), and else with a `NotSupportedError`. A prerendering document calls `scan()` and
-  `write()` once it is activated.
+  payload given as bytes is not parsed (`toRecords()` returns null). `NDEFReader` uses the NFC adapter of
+  `Nfc.Provider` (an `NfcProvider`): `scan()` fires a `reading` event for each tag that the provider reads (`ReadTag`)
+  and a `readingerror` event for each tag it cannot read (`ReadTagFailed`), while the document is visible and until the
+  signal is aborted; `write()` sends the message (a string is a `text` record, bytes a `mime` record) to `WriteAsync`,
+  and `makeReadOnly()` calls `MakeReadOnlyAsync`; a new write or make read-only operation of the window aborts the
+  pending one with an `AbortError`. They reject with an `InvalidStateError` outside the active document of a top-level
+  browsing context (and `scan()` while the reader is scanning), with the abort reason of their signal, with a
+  `TypeError` or a `SyntaxError` for an invalid message, with a `NotAllowedError` when the `nfc` permission is not
+  granted (asked with `RequestPermission`), with a `NotSupportedError` without provider, and with the `DOMException` of
+  the provider (another exception is a `NotReadableError` for a scan, a `NetworkError` else). A prerendering document
+  calls `scan()`, `write()` and `makeReadOnly()` once it is activated.
 - **CPU Performance** ([CPU Performance API](https://wicg.github.io/cpu-performance/)): `navigator.cpuPerformance` (secure
   contexts) is the performance tier of the number of processors of the machine (1 for one processor, 2 up to 4, 3 up to
   10, 4 above), without adjustment for the model of the CPU.

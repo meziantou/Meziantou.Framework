@@ -35,6 +35,7 @@ public static class HumanReadableSerializerFuzzTargets
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("human-readable-serializer-text", SerializeText) { Seeds = GetSeeds, Dictionary = Tokens },
+        .. HumanReadableSerializerGraphFuzzTargets.All,
     ];
 
     private static HumanReadableSerializerOptions CreateOptions(bool showInvisibleCharacters)

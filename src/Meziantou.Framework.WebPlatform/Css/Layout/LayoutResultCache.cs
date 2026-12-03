@@ -108,7 +108,7 @@ internal static class LayoutResultCache
         entry.Space = space with { BlockFormattingContext = null };
         entry.ParticipatesInBlockFormattingContext = blockFormattingContext is not null;
         entry.StartMargins = state.StartMargins;
-        entry.Operations = blockFormattingContext?.GetRecordedOperations(state.OperationStart);
+        entry.Operations = blockFormattingContext?.EndRecording(state.OperationStart);
         entry.Fragment = fragment;
         entry.FragmentState = fragment.SaveStateForReuse();
         entry.Generation = context.Engine.LayoutCacheGeneration;

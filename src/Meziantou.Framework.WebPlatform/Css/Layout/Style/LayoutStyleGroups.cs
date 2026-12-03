@@ -54,6 +54,21 @@ internal sealed class LayoutStyleGroupTable
         if (style.PseudoElement is null && style.Element.NodeDocument.GetScopedViewTransition(style.Element) is { FrozenFrame: not null })
             return Share(new BoxModelStyle(style, zoom));
 
+        // A style that declares none of the properties has the initial box model (e.g. most inline boxes and many block boxes):
+        // its values are not computed (interpolate-size, the only inherited property, is)
+        if (!MayHaveBoxModelValues(style))
+        {
+            var allowKeywords = style.GetComputedValue("interpolate-size") == "allow-keywords";
+            ref var initial = ref allowKeywords ? ref _initialBoxModelAllowKeywords : ref _initialBoxModel;
+            if (initial.BoxModel is null || !initial.Zoom.Equals(zoom))
+            {
+                var initialValues = new string?[BoxModelStyle.ValueCount];
+                initial = (Share(new BoxModelStyle(BoxModelStyle.GetValues(style, initialValues), zoom)), zoom);
+            }
+
+            return initial.BoxModel;
+        }
+
         var values = _boxModelValues;
         BoxModelStyle.GetValues(style, values);
         if (_lastBoxModel is { } last && zoom.Equals(_lastBoxModelZoom) && values.AsSpan().SequenceEqual(_lastBoxModelValues, ReferenceEqualityComparer.Instance))
@@ -65,6 +80,22 @@ internal sealed class LayoutStyleGroupTable
         _lastBoxModel = result;
         return result;
     }
+
+    // The box models of the styles that declare none of their properties (see GetBoxModel), by value of interpolate-size, and the zoom they were built with
+    private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModel;
+    private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModelAllowKeywords;
+
+    /// <summary>
+    /// Returns whether a declaration or an animation may set a property of the box model other than interpolate-size (see
+    /// <see cref="BoxModelStyle.GetValues"/>), or their flow-relative equivalents: these properties are not inherited, so they
+    /// have their initial values otherwise.
+    /// </summary>
+    private static bool MayHaveBoxModelValues(ComputedStyle style)
+        => style.MayHaveNonInheritedValue("width")
+            || style.MayHaveCascadedValueStartingWith("margin", "padding", "border")
+            || style.MayHaveCascadedValueStartingWith("height", "min-", "max-")
+            || style.MayHaveCascadedValueStartingWith("inline-size", "block-size", "aspect-ratio")
+            || style.MayHaveCascadedValueStartingWith("contain-intrinsic-", "width");
 }
 
 /// <summary>The box model (https://drafts.csswg.org/css-box-4/, https://drafts.csswg.org/css-sizing-3/): sizes, margins, paddings and borders.</summary>
@@ -232,9 +263,56 @@ internal sealed record InsetStyle
     public int? ZIndex { get; }
 }
 
+/// <summary>
+/// The properties a group of layout properties (e.g. <see cref="TextLayoutStyle"/>) is built from, with whether they are
+/// inherited: a style whose properties have the computed values of its parent uses the group of its parent (see
+/// <see cref="HasValuesOfParent"/>), without computing them.
+/// </summary>
+internal sealed class LayoutStyleGroupProperties
+{
+    private readonly (string Name, bool Inherited)[] _properties;
+
+    public LayoutStyleGroupProperties(params string[] names)
+    {
+        _properties = new (string Name, bool Inherited)[names.Length];
+        for (var i = 0; i < names.Length; i++)
+        {
+            _properties[i] = (names[i], CssPropertyRegistry.Get(names[i])!.Inherited);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the properties have the same computed values in a style and in its parent, without computing them: no
+    /// declaration nor animation sets them on the style (the inherited properties have the values of the parent), nor on the
+    /// parent for the properties that are not inherited (both have the initial value).
+    /// </summary>
+    public bool HasValuesOfParent(ComputedStyle style, ComputedStyle parent)
+    {
+        foreach (var (name, inherited) in _properties)
+        {
+            if (style.MayHaveNonInheritedValue(name) || (!inherited && parent.MayHaveNonInheritedValue(name)))
+                return false;
+        }
+
+        return true;
+    }
+}
+
 /// <summary>The properties of the inline layout (https://drafts.csswg.org/css-inline-3/) and of the text (https://drafts.csswg.org/css-text-4/).</summary>
 internal sealed record TextLayoutStyle
 {
+    /// <summary>
+    /// The properties whose computed values the constructor reads (see <see cref="LayoutStyle.Text"/>, which uses the text style
+    /// of the parent when the properties have the same values).
+    /// </summary>
+    internal static readonly LayoutStyleGroupProperties Properties = new(
+        "text-align-all", "text-align-last", "text-justify", "text-indent", "text-wrap-style", "text-fit", "white-space-trim", "word-break",
+        "overflow-wrap", "line-break", "hyphens", "hyphenate-character", "letter-spacing", "word-spacing", "tab-size", "alignment-baseline",
+        "baseline-shift", "baseline-source", "list-style-position", "text-combine-upright", "text-spacing-trim", "text-autospace",
+        "text-autospace-size", "word-space-transform", "hanging-punctuation", "hyphenate-limit-chars", "hyphenate-limit-lines",
+        "hyphenate-limit-last", "text-box-trim", "text-box-edge", "line-fit-edge", "ruby-position", "ruby-align", "ruby-overhang",
+        "text-emphasis-style", "text-emphasis-position");
+
     internal TextLayoutStyle(ComputedStyle style, double zoom, double fontSize)
     {
         TextAlign = LayoutKeywords.ParseTextAlign(style.GetComputedValue("text-align-all"));
@@ -717,6 +795,14 @@ internal sealed class TableLayoutStyle
 /// <summary>The properties of the multi-column layout (https://drafts.csswg.org/css-multicol-1/) and of the fragmentation (https://drafts.csswg.org/css-break-4/).</summary>
 internal sealed record FragmentationStyle
 {
+    /// <summary>
+    /// The properties whose computed values the constructor reads (see <see cref="LayoutStyle.Fragmentation"/>, which uses the
+    /// fragmentation style of the parent when the properties have the same values).
+    /// </summary>
+    internal static readonly LayoutStyleGroupProperties Properties = new(
+        "column-count", "column-width", "column-fill", "column-span", "column-height", "column-wrap", "break-before", "break-after",
+        "break-inside", "orphans", "widows", "box-decoration-break");
+
     internal FragmentationStyle(ComputedStyle style, double zoom)
     {
         ColumnCount = int.TryParse(style.GetComputedValue("column-count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) ? count : null;

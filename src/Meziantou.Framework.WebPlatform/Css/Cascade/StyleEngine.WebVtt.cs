@@ -144,7 +144,7 @@ internal sealed partial class StyleEngine
         }
 
         blocks.Sort(MatchedBlock.Compare);
-        var cascaded = ComputeCascadedValues(blocks);
+        var cascaded = ComputeCascadedValues(blocks, out _);
         shared = ReferenceEquals(cascaded, EmptyCascadedValues);
         return cascaded;
     }

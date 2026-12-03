@@ -47,7 +47,7 @@ public static class Formatter
         try
         {
             var loadOptions = options.PreserveSingleLineElements ? LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo : LoadOptions.PreserveWhitespace;
-            var source = XDocument.Parse(text, loadOptions);
+            var source = XDocument.Parse(NormalizeLineBreaks(text), loadOptions);
             EscapeCarriageReturns(source);
             var layout = new Layout(options, options.PreserveSingleLineElements ? FindSingleLineElements(document, text) : null);
             layout.LayOutDocument(source);
@@ -81,6 +81,18 @@ public static class Formatter
             // "xmlns", and reports them with an ArgumentException.
             return document;
         }
+    }
+
+    // An XML processor turns each "\r\n" and each lone "\r" into "\n" before parsing (XML 1.0, section 2.11), but XmlReader
+    // does not do it in the internal subset of the document type: it can keep a "\r", or turn "\r\r\n" into "\r\n", so each
+    // pass would change the line breaks of an entity value. Normalizing them first does not change the line and column of
+    // the elements, as XmlReader counts each line break as one line.
+    private static string NormalizeLineBreaks(string text)
+    {
+        if (!text.Contains('\r', StringComparison.Ordinal))
+            return text;
+
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
     }
 
     /// <summary>Finds the elements written on a single line, by the line and column of their name as <see cref="IXmlLineInfo"/> reports them.</summary>

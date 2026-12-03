@@ -900,9 +900,9 @@
     "kind": "github-files",
     "repo": "whatwg/html",
     "ref": "main",
-    "commit": "30f7046075a1c19999caef3a52388f64d96acad7",
+    "commit": "f95ac1c156e982940eceb6cfe030090693ea0b6e",
     "files": {
-      "source": "b4cfc082bf0607100cb15c840d2c1255adcfedec0ccb22bf2e940d58a026cee8"
+      "source": "ca5184e32a7a730a19130f3872ec1528fd892b6b3bb22dbceefdd19ca0120c0f"
     }
   },
   "css-parsing-tests": {

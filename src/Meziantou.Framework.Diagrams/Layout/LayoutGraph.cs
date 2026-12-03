@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Meziantou.Framework.Diagrams.Layout;
 
 /// <summary>A compound multigraph laid out in layers, as dagre does: nodes, edges, and clusters that contain nodes.</summary>
@@ -75,6 +77,62 @@ internal sealed class LayoutGraph
         Edges.Remove(edge);
         edge.V.OutEdges.Remove(edge);
         edge.W.InEdges.Remove(edge);
+    }
+
+    /// <summary>
+    /// Removes the nodes without children that match <paramref name="match"/>, and their edges, as <see cref="RemoveNode"/> does
+    /// for each of them, in a time linear in the size of the graph.
+    /// </summary>
+    internal void RemoveLeafNodes(Func<LayoutNode, bool> match)
+    {
+        var removed = new HashSet<LayoutNode>();
+        foreach (var node in Nodes)
+        {
+            if (match(node))
+            {
+                Debug.Assert(node.Children.Count is 0);
+                removed.Add(node);
+            }
+        }
+
+        if (removed.Count is 0)
+            return;
+
+        var parents = new HashSet<LayoutNode>();
+        foreach (var node in removed)
+        {
+            foreach (var edge in node.InEdges)
+            {
+                if (!removed.Contains(edge.V))
+                {
+                    edge.V.OutEdges.Remove(edge);
+                }
+            }
+
+            foreach (var edge in node.OutEdges)
+            {
+                if (!removed.Contains(edge.W))
+                {
+                    edge.W.InEdges.Remove(edge);
+                }
+            }
+
+            node.InEdges.Clear();
+            node.OutEdges.Clear();
+            if (node.Parent is { } parent)
+            {
+                parents.Add(parent);
+                node.Parent = null;
+            }
+        }
+
+        foreach (var parent in parents)
+        {
+            parent.Children.RemoveAll(removed.Contains);
+        }
+
+        Edges.RemoveAll(edge => removed.Contains(edge.V) || removed.Contains(edge.W));
+        Nodes.RemoveAll(removed.Contains);
     }
 
     internal void RemoveNode(LayoutNode node)

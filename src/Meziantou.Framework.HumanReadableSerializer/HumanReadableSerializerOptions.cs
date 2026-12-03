@@ -73,6 +73,7 @@ public sealed record HumanReadableSerializerOptions
         IncludeFields = options.IncludeFields;
         IncludeObsoleteMembers = options.IncludeObsoleteMembers;
         DefaultIgnoreCondition = options.DefaultIgnoreCondition;
+        CycleHandling = options.CycleHandling;
     }
 
     /// <summary>Gets or creates serialization data for the current serialization scope.</summary>
@@ -188,6 +189,18 @@ public sealed record HumanReadableSerializerOptions
 
     /// <summary>Gets or sets whether to include members marked with the Obsolete attribute.</summary>
     public bool IncludeObsoleteMembers
+    {
+        get;
+        set
+        {
+            VerifyMutable();
+            field = value;
+        }
+    }
+
+    /// <summary>Gets or sets how an object that refers to one of the objects containing it is handled.</summary>
+    /// <remarks>An instance referenced from several places that do not contain each other is not a cycle, and is written each time.</remarks>
+    public HumanReadableCycleHandling CycleHandling
     {
         get;
         set

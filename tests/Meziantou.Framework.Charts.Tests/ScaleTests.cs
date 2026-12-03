@@ -419,6 +419,42 @@ public sealed class ScaleTests
     }
 
     [Fact]
+    public void SizeScale_InfiniteValuesHaveNoSize()
+    {
+        // An infinite value is left out of the domain, so a domain of infinite values only has no maximum
+        var infinite = ScaleResolver.ResolveSize(null, [ChannelValues.FromNumbers([double.PositiveInfinity])])!;
+        Assert.Equal(0, infinite.Map(double.PositiveInfinity));
+        Assert.Equal(0, infinite.Map(1));
+
+        var finite = ScaleResolver.ResolveSize(new SizeScale { MaxRadius = 10 }, [ChannelValues.FromNumbers([100, double.PositiveInfinity])])!;
+        Assert.Equal(10, finite.Map(100));
+        Assert.Equal(0, finite.Map(double.PositiveInfinity));
+        Assert.Equal(0, finite.Map(double.NaN));
+
+        // A bubble whose size is infinite is not drawn, rather than drawn with a radius of NaN
+        var plot = new Plot();
+        plot.Add(new DotMark<(string X, string Y, double Size)>([("d", "a", double.PositiveInfinity)], row => row.X, row => row.Y) { Size = row => row.Size });
+        var groups = new Stack<SceneGroup>([plot.CreateScene().Root]);
+        var circles = new List<SceneCircle>();
+        while (groups.TryPop(out var group))
+        {
+            foreach (var child in group.Children)
+            {
+                if (child is SceneGroup nested)
+                {
+                    groups.Push(nested);
+                }
+                else if (child is SceneCircle circle)
+                {
+                    circles.Add(circle);
+                }
+            }
+        }
+
+        Assert.Empty(circles);
+    }
+
+    [Fact]
     public void PointScale_Headroom()
     {
         // 1.5 steps before the first point and 0.25 after the last one: 100 = (2 + 1.5 + 0.25) steps

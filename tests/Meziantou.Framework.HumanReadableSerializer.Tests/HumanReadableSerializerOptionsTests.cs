@@ -164,6 +164,7 @@ public sealed class HumanReadableSerializerOptionsTests
     {
         var options = new HumanReadableSerializerOptions
         {
+            CycleHandling = HumanReadableCycleHandling.WriteMarker,
             DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingNull,
             DictionaryKeyOrder = StringComparer.Ordinal,
             IncludeFields = true,
@@ -176,6 +177,7 @@ public sealed class HumanReadableSerializerOptionsTests
 
         var clone = options with { };
 
+        Assert.Equal(HumanReadableCycleHandling.WriteMarker, clone.CycleHandling);
         Assert.Equal(HumanReadableIgnoreCondition.WhenWritingNull, clone.DefaultIgnoreCondition);
         Assert.Equal(StringComparer.Ordinal, clone.DictionaryKeyOrder);
         Assert.Equal(true, clone.IncludeFields);
@@ -302,6 +304,7 @@ public sealed class HumanReadableSerializerOptionsTests
         [nameof(HumanReadableSerializerOptions.DictionaryKeyOrder)] = options => options.DictionaryKeyOrder = StringComparer.Ordinal,
         [nameof(HumanReadableSerializerOptions.IncludeFields)] = options => options.IncludeFields = true,
         [nameof(HumanReadableSerializerOptions.IncludeObsoleteMembers)] = options => options.IncludeObsoleteMembers = true,
+        [nameof(HumanReadableSerializerOptions.CycleHandling)] = options => options.CycleHandling = HumanReadableCycleHandling.WriteMarker,
         [nameof(HumanReadableSerializerOptions.DefaultIgnoreCondition)] = options => options.DefaultIgnoreCondition = HumanReadableIgnoreCondition.WhenWritingNull,
         ["Converters.Add"] = options => options.Converters.Add(new DummyConverter()),
         ["Converters.Insert"] = options => options.Converters.Insert(0, new DummyConverter()),
@@ -504,6 +507,69 @@ public sealed class HumanReadableSerializerOptionsTests
         // Non-public members are serialized when they have [HumanReadableInclude]
         [HumanReadableInclude]
         internal int Revision { get; set; }
+    }
+    #endregion
+
+    [Fact]
+    public void Documentation_Cycles()
+    {
+        #region HumanReadableSerializer_CycleUsage
+        var manager = new Employee { Name = "Grace" };
+        var employee = new Employee { Name = "Ada", Manager = manager };
+        manager.Reports.Add(employee);
+
+        // By default, a cycle throws an exception that gives its path
+        var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(manager));
+        Assert.Equal("Cycle detected: $.Reports[0].Manager refers to $ (Employee).", exception.Message);
+
+        // WriteMarker writes the path of the object instead
+        var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+        Assert.Equal("""
+            Name: Grace
+            Manager: <null>
+            Reports:
+              - Name: Ada
+                Manager: <cycle: $>
+                Reports: []
+            """, HumanReadableSerializer.Serialize(manager, options));
+        #endregion
+    }
+
+    [Fact]
+    public void Documentation_SharedInstance()
+    {
+        #region HumanReadableSerializer_SharedInstance
+        var manager = new Employee { Name = "Grace" };
+        var team = new[]
+        {
+            new Employee { Name = "Ada", Manager = manager },
+            new Employee { Name = "Alan", Manager = manager },
+        };
+
+        // The same manager is written for each employee: it is shared, but does not contain the employees
+        Assert.Equal("""
+            - Name: Ada
+              Manager:
+                Name: Grace
+                Manager: <null>
+                Reports: []
+              Reports: []
+            - Name: Alan
+              Manager:
+                Name: Grace
+                Manager: <null>
+                Reports: []
+              Reports: []
+            """, HumanReadableSerializer.Serialize(team));
+        #endregion
+    }
+
+    #region HumanReadableSerializer_CycleType
+    private sealed class Employee
+    {
+        public string? Name { get; set; }
+        public Employee? Manager { get; set; }
+        public List<Employee> Reports { get; } = [];
     }
     #endregion
 

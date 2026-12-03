@@ -49,19 +49,19 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,449 | 30,265 | 78 | 94% |
+| [Stable](#stable-tests) | 28,448 | 30,265 | 78 | 94% |
 | [Tentative](#tentative-tests) | 1,784 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,356** | **65,315** | **322** | **94%** |
+| **All** | **61,355** | **65,315** | **322** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,148
-- **NOT IMPLEMENTED**: 2,510
+- **TEST BUG**: 1,151
+- **NOT IMPLEMENTED**: 2,508
 - **REQUIRES**: 181
   - `layout`: 21
   - `media`: 16
@@ -249,7 +249,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/meta`](html/meta.md) | 1 | 1 | 0 | 100% |
 | [`html/obsolete`](html/obsolete.md) | 15 | 15 | 0 | 100% |
 | [`html/rendering`](html/rendering.md) | 148 | 154 | 0 | 96% |
-| [`html/semantics`](html/semantics.md) | 2,141 | 2,233 | 33 | 97% |
+| [`html/semantics`](html/semantics.md) | 2,140 | 2,233 | 33 | 97% |
 | [`html/syntax`](html/syntax.md) | 105 | 107 | 0 | 98% |
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md) | 13 | 13 | 0 | 100% |
 | [`html/user-activation`](html/user-activation.md) | 44 | 52 | 0 | 85% |
@@ -415,7 +415,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,449** | **30,265** | **78** | **94%** |
+| **Total (341 sections)** | **28,448** | **30,265** | **78** | **94%** |
 
 ## Tentative tests
 

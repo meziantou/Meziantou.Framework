@@ -75,13 +75,14 @@ internal sealed partial class StyleEngine
     /// natural size of the list box is a row of that height per row, see <see cref="Layout.FormControlSizing"/>; the rows are
     /// as wide as the widest one and do not wrap, see <see cref="Layout.FormControlContents"/>). A selected option is
     /// highlighted; as in Chrome, the highlight of the options of a focused list box cannot be overridden by the author, and
-    /// the options of a group have the weight of the list box.
+    /// the options of a group have the weight of the list box. As in the rules of the base appearance, the options cloned into
+    /// a selectedcontent element are not rows (they are not options of the select).
     /// </summary>
     private const string SelectListBoxNativeAppearanceStyleSheet = """
-        select option { min-block-size: max(1lh, 1.2em); padding-block: 0 1px; padding-inline: 2px; }
+        select option:not(selectedcontent option) { min-block-size: max(1lh, 1.2em); padding-block: 0 1px; padding-inline: 2px; }
         select optgroup option { font-weight: normal; }
-        select option:checked { background-color: light-dark(#cecece, #545454); }
-        select:focus option:checked {
+        select option:not(selectedcontent option):checked { background-color: light-dark(#cecece, #545454); }
+        select:focus option:not(selectedcontent option):checked {
           background-color: SelectedItem !important;
           color: SelectedItemText !important;
         }

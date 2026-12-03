@@ -690,6 +690,14 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<style>@layer { #target { --x: a; width: 1px } } @layer { #target { --x: var(--u, revert-layer); width: var(--u, revert-layer) } }</style><div id=target></div>", "--x", "a")]
     [InlineData("<style>@layer { #target { --x: a; width: 1px } } @layer { #target { --x: var(--u, revert-layer); width: var(--u, revert-layer) } }</style><div id=target></div>", "width", "1px")]
     [InlineData("<style>#target { width: 1px } #target { width: var(--u, revert-rule) }</style><div id=target></div>", "width", "1px")]
+    // The elements substitute the same declared values (parsed once) with their own custom properties
+    [InlineData("<style>div { width: var(--w); height: calc(var(--w) * 2) }</style><div style='--w: 1px'><div style='--w: 2px'></div></div><div id=target style='--w: 3px'></div>", "width", "3px")]
+    [InlineData("<style>div { width: var(--w); height: calc(var(--w) * 2) }</style><div style='--w: 1px'><div style='--w: 2px'></div></div><div id=target style='--w: 3px'></div>", "height", "6px")]
+    [InlineData("<style>div { width: var(--w, 4px) }</style><div style='--w: 1px'></div><div id=target></div>", "width", "4px")]
+    // The value is computed after the cascades of the following elements, which match other blocks
+    [InlineData("<style>@layer { div { width: 1px } } @layer { #target { width: var(--u, revert-layer) } } .b { width: 3px } .c { width: 4px }</style><div id=target></div><div class=b></div><div class='b c' style='width: 5px'></div>", "width", "1px")]
+    [InlineData("<style>@layer { div { width: 1px } } @layer { #target { width: var(--u, revert-layer) } } .b { width: 3px } .c { width: 4px }</style><div id=target style='--v: 1'></div><div class=b></div><div class='b c' style='width: 5px'></div>", "width", "1px")]
+    [InlineData("<style>div { width: 1px } #target { width: 2px } #target { width: var(--u, revert-rule) } .b { width: 3px }</style><div id=target></div><div class=b><div class=b></div></div>", "width", "2px")]
     [InlineData("<div id=target data-n='--i' style='--i: url(\"a.png\"); background-image: var(attr(data-n type(*)))'></div>", "background-image", "none")] // attr()-taint in a URL
     [InlineData("<div id=target data-u='a.png' style='--i: attr(data-u); background-image: image-set(var(--i))'></div>", "background-image", "none")]
     [InlineData("<div id=target data-n='--i' style='--i: url(\"https://a.test/a.png\"); --j: var(attr(data-n type(*)))'></div>", "--j", "url(\"https://a.test/a.png\")")]

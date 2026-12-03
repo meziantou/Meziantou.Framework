@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,141 | 2,233 | 33 | 97% |
+| [Stable](#stable-tests) | 2,140 | 2,233 | 33 | 97% |
 | [Tentative](#tentative-tests) | 63 | 227 | 33 | 32% |
 | [Reftests](#reftests) | 334 | 439 | 69 | 90% |
 | [Crash tests](#crash-tests) | 144 | 146 | 2 | 100% |
-| **All** | **2,682** | **3,045** | **137** | **92%** |
+| **All** | **2,681** | **3,045** | **137** | **92%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1
-- **TEST BUG**: 57
-- **NOT IMPLEMENTED**: 301
+- **TEST BUG**: 60
+- **NOT IMPLEMENTED**: 299
 - **REQUIRES**: 2
   - `layout`: 1
   - `media`: 1
@@ -1213,7 +1213,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-option-optgroup-client-rects.html) | Pass | 12 / 12 |  |  |
 | [`forms/the-select-element/customizable-select-listbox/select-listbox-typeahead.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/select-listbox-typeahead.optional.html) | Pass | 2 / 2 |  |  |
 | [`forms/the-select-element/customizable-select-listbox/selectedcontent-listbox.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-listbox/selectedcontent-listbox.html) | Pass | 1 / 1 |  |  |
-| [`forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-restore.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-restore.optional.html) | Fail | 0 / 1 | NOT IMPLEMENTED | `<selectedcontent>` of a `<select multiple>` (a proposal, whatwg/html#12430 is not merged): as the HTML Standard specifies, the update of the descendant `selectedcontent` elements returns early for the multiple selects |
+| [`forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-restore.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple-restore.optional.html) | Fail | 0 / 1 | TEST BUG | the test expects the `selectedcontent` element of a `<select multiple>` to contain a `div` element per selected option (the first implementation of Chromium): the HTML Standard (whatwg/html#12430) clones every option into it, and the user agent style sheet hides the clones that are not selected |
 | [`forms/the-select-element/customizable-select/base-appearance-inheritance.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/base-appearance-inheritance.html) | Pass | 1 / 1 |  |  |
 | [`forms/the-select-element/customizable-select/button-in-popover.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/button-in-popover.html) | Pass | 2 / 2 |  |  |
 | [`forms/the-select-element/customizable-select/checkmark-animation.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/checkmark-animation.html) | Pass | 1 / 1 |  |  |
@@ -1295,7 +1295,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/customizable-select/selectedcontent-parser-script-runs-once.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-runs-once.html) | Pass | 1 / 1 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-queued-update.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html) | Pass | 11 / 11 |  |  |
 | [`forms/the-select-element/customizable-select/selectedcontent-restore.optional.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-restore.optional.html) | Pass | 2 / 2 |  |  |
-| [`forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html) | Pass | 3 / 3 |  |  |
+| [`forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html) | Fail | 2 / 3 | TEST BUG | "selectedcontent moved into a select that becomes multiple before the microtask runs is not updated." expects the `selectedcontent` element of a `<select multiple>` not to be updated: since whatwg/html#12430, adding the `multiple` attribute clones the options of the select into its `selectedcontent` elements |
 | [`forms/the-select-element/customizable-select/selectedcontent.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/selectedcontent.html) | Fail | 10 / 11 | TEST BUG | the updated subtest expects `option.selected = true` on the selected option to leave the `selectedcontent` unchanged; the setter of the HTML Standard asks for a reset, which updates the descendant `selectedcontent` elements of the select whether or not the selectedness changed (https://html.spec.whatwg.org/multipage/form-elements.html#ask-for-a-reset) |
 | [`forms/the-select-element/customizable-select/switch-picker-appearance.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/switch-picker-appearance.html) | Pass | 9 / 9 |  |  |
 | [`forms/the-select-element/inserted-or-removed.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/inserted-or-removed.html) | Pass | 5 / 5 |  |  |
@@ -2358,7 +2358,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/the-select-element/customizable-select-multiple-popup/select-multiple-popup-keyboard-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/select-multiple-popup-keyboard-behavior.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the multi-select drop-down box (`<select multiple size=1>`: the specification lets the platform render it as a list box, which the library does; whatwg/html#8189): it has no picker |
 | [`forms/the-select-element/customizable-select-multiple-popup/select-multiple-popup-mouse-behavior.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/select-multiple-popup-mouse-behavior.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the multi-select drop-down box (`<select multiple size=1>`: the specification lets the platform render it as a list box, which the library does; whatwg/html#8189): it has no picker |
 | [`forms/the-select-element/customizable-select-multiple-popup/select-multiple-validity-invalidation.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/select-multiple-validity-invalidation.tentative.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the multi-select drop-down box (`<select multiple size=1>`: the specification lets the platform render it as a list box, which the library does; whatwg/html#8189): it has no picker |
-| [`forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple.tentative.html) | Fail | 0 / 2 | NOT IMPLEMENTED | `<selectedcontent>` of a `<select multiple>` (a proposal, whatwg/html#12430 is not merged): as the HTML Standard specifies, the update of the descendant `selectedcontent` elements returns early for the multiple selects |
+| [`forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select-multiple-popup/selectedcontent-multiple.tentative.html) | Fail | 0 / 2 | TEST BUG | the test expects the `selectedcontent` element of a `<select multiple>` to contain a `div` element per selected option (the first implementation of Chromium): the HTML Standard (whatwg/html#12430) clones every option into it, and the user agent style sheet hides the clones that are not selected |
 | [`forms/the-select-element/customizable-select/select-click-picker-light-dismiss.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-click-picker-light-dismiss.tentative.html) | Pass | 1 / 1 |  |  |
 | [`forms/the-select-element/customizable-select/select-input-parsing.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-input-parsing.tentative.html) | Fail | 0 / 4 | NOT IMPLEMENTED | the customizable select parser rule keeping `<input>` inside `<select>` when no option precedes it or when it is nested in another element |
 | [`forms/the-select-element/customizable-select/select-picker-popover-open-invalid.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-select-element/customizable-select/select-picker-popover-open-invalid.tentative.html) | Pass | 2 / 2 |  |  |

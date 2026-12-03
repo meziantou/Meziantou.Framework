@@ -77,6 +77,54 @@ public sealed class XPathTests
         Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => result.IterateNext()).Name);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1023)]
+    [InlineData(1024)]
+    [InlineData(1025)]
+    [InlineData(2048)]
+    [InlineData(5000)]
+    public void NodeSetResults_KeepAllNodesInDocumentOrder(int count)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><ul>" + string.Concat(Enumerable.Range(0, count).Select(i => $"<li id={i}></li>")) + "</ul>");
+
+        var snapshot = document.Evaluate("//li", document, type: XPathResult.OrderedNodeSnapshotType);
+        var iterator = document.Evaluate("//li", document, type: XPathResult.OrderedNodeIteratorType);
+        var first = document.Evaluate("//li", document, type: XPathResult.FirstOrderedNodeType);
+        Assert.Equal((uint)count, snapshot.SnapshotLength);
+        for (var i = 0; i < count; i++)
+        {
+            var expectedId = i.ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(expectedId, ((Element)snapshot.SnapshotItem((uint)i)!).Id);
+            Assert.Equal(expectedId, ((Element)iterator.IterateNext()!).Id);
+        }
+
+        Assert.Null(snapshot.SnapshotItem((uint)count));
+        Assert.Null(snapshot.SnapshotItem(uint.MaxValue));
+        Assert.Null(iterator.IterateNext());
+        Assert.Null(iterator.IterateNext());
+        Assert.Equal(count is 0 ? null : "0", ((Element?)first.SingleNodeValue)?.Id);
+    }
+
+    [Fact]
+    public void NodeSetResults_AfterTheDocumentChanges()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><ul>" + string.Concat(Enumerable.Repeat("<li></li>", 1500)) + "</ul>");
+        var snapshot = document.Evaluate("//li", document, type: XPathResult.OrderedNodeSnapshotType);
+        var iterator = document.Evaluate("//li", document, type: XPathResult.OrderedNodeIteratorType);
+        var last = (Element)snapshot.SnapshotItem(1499)!;
+        Assert.NotNull(iterator.IterateNext());
+
+        last.Remove();
+
+        Assert.Equal(1500u, snapshot.SnapshotLength);
+        Assert.Same(last, snapshot.SnapshotItem(1499));
+        Assert.Null(last.ParentNode);
+        Assert.True(iterator.InvalidIteratorState);
+        Assert.Equal("InvalidStateError", Assert.Throws<DomException>(() => iterator.IterateNext()).Name);
+    }
+
     [Fact]
     public void TextNodesAreMerged()
     {

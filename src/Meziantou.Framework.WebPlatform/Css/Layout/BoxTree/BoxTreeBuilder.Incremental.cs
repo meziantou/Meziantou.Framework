@@ -403,7 +403,7 @@ internal sealed partial class BoxTreeBuilder
 
     /// <summary>Returns whether a style sets, resets or increments a counter, or is the style of a list item, or has style containment (see <see cref="CssCounters"/>).</summary>
     private static bool HasCounterOperations(ComputedStyle style)
-        => style.GetComputedValue("counter-reset") != "none" || style.GetComputedValue("counter-increment") != "none" || style.GetComputedValue("counter-set") != "none"
+        => CssCounters.GetCounterProperty(style, "counter-reset") != "none" || CssCounters.GetCounterProperty(style, "counter-increment") != "none" || CssCounters.GetCounterProperty(style, "counter-set") != "none"
             || IsListItem(style) || style.Layout.HasStyleContainment;
 
     private static bool IsListItem(ComputedStyle style) => style.GetComputedValue("display").Contains("list-item", StringComparison.Ordinal);

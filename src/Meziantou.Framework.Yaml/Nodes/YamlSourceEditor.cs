@@ -676,6 +676,7 @@ internal static class YamlSourceEditor
         // Kept and added entries
         var pending = new StringBuilder();
         var pendingEnd = BlockEnd.None;
+        var previousKept = -1;
         for (var i = 0; i < mapping.Count; i++)
         {
             var (key, value) = mapping[i];
@@ -684,6 +685,7 @@ internal static class YamlSourceEditor
             {
                 pending.Append(' ', entryColumn).Append(EmitEntry(key, value, entryColumn)).Append('\n');
                 pendingEnd = BlockEndOf(value ?? key, source);
+                previousKept = -1;
                 continue;
             }
 
@@ -696,6 +698,18 @@ internal static class YamlSourceEditor
                 edits.Add(new Edit(position, position, pending.ToString(), pendingEnd));
                 pending.Clear();
             }
+            else if (previousKept >= 0 && previousKept != k - 1 && source[entryStarts[previousKept]] == '?' && StartsWithEmptyKey(source, entryStarts[k]))
+            {
+                // The entries between an explicit key and an entry whose key is empty were removed: the ':' of that entry
+                // would be read as the indicator of the value of the explicit key. A '?' gives the entry its own empty key.
+                if (!StartsLine(source, entryStarts[k]))
+                    return false;
+
+                var position = LineStart(source, entryStarts[k]);
+                edits.Add(new Edit(position, position, new string(' ', ColumnOf(source, entryStarts[k])) + "?\n"));
+            }
+
+            previousKept = k;
 
             AddNodeEdits(key, source, inFlow: false, edits);
             if (ReferenceEquals(value, values[k]))
@@ -1003,6 +1017,9 @@ internal static class YamlSourceEditor
 
         static bool IsSeparation(char c) => c is ' ' or '\t' or '\n' or '\r' or ByteOrderMark;
     }
+
+    // Whether an entry starts with the ':' of an empty implicit key, rather than with a plain scalar such as ":a"
+    private static bool StartsWithEmptyKey(string source, int index) => source[index] == ':' && (index + 1 == source.Length || source[index + 1] is ' ' or '\t' or '\n' or '\r');
 
     private static bool StartsLine(string source, int index) => source.AsSpan(LineStart(source, index), index - LineStart(source, index)).IsWhiteSpace();
 

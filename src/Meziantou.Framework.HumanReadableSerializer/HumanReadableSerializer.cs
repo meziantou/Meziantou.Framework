@@ -61,14 +61,19 @@ public static class HumanReadableSerializer
             // Converters can recurse without writing an object or an array (e.g. a converter forwarding to an inner value),
             // which MaxDepth does not detect. A cycle would then end with a StackOverflowException, which kills the process.
             writer.EnterValue();
+            object? previousPendingValue = null;
             try
             {
+                // A value already being written by one of its parents is a cycle
+                if (!writer.TryBeginValue(value, out previousPendingValue))
+                    return;
+
                 var converter = options.GetConverter(type);
                 converter.WriteValue(writer, value, type, options);
             }
             finally
             {
-                writer.ExitValue();
+                writer.ExitValue(previousPendingValue);
             }
         }
     }

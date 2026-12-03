@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of mediacapture-record, and 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 18 | 21 | 0 | 86% |
+| [Stable](#stable-tests) | 20 | 21 | 0 | 95% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **18** | **21** | **0** | **86%** |
+| **All** | **20** | **21** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3
+- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
@@ -37,12 +37,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`MediaRecorder-events-and-exceptions.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-events-and-exceptions.html) | Pass | 16 / 16 |  |  |
 | [`MediaRecorder-mimetype.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-mimetype.html) | Pass | 261 / 261 |  |  |
 | [`MediaRecorder-pause-resume.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-pause-resume.html) | Pass | 74 / 74 |  |  |
-| [`MediaRecorder-peerconnection-no-sink.https.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-peerconnection-no-sink.https.html) | Error | 0 / 0 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) |
-| [`MediaRecorder-peerconnection.https.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-peerconnection.https.html) | Error | 0 / 44 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) |
+| [`MediaRecorder-peerconnection-no-sink.https.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-peerconnection-no-sink.https.html) | Pass | 3 / 3 |  |  |
+| [`MediaRecorder-peerconnection.https.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-peerconnection.https.html) | Pass | 82 / 82 |  |  |
 | [`MediaRecorder-requestData.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-requestData.html) | Pass | 6 / 6 |  |  |
 | [`MediaRecorder-start.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-start.html) | Pass | 1 / 1 |  |  |
 | [`MediaRecorder-stop.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-stop.html) | Pass | 176 / 176 |  |  |
 | [`MediaRecorder-video-key-frame-distance.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-video-key-frame-distance.html) | Pass | 2 / 2 |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-record/idlharness.window.js) | Pass | 60 / 60 |  |  |
 | [`legacy/MediaRecorder-canvas-media-source-legacy.https.html`](https://wpt.fyi/results/mediacapture-record/legacy/MediaRecorder-canvas-media-source-legacy.https.html) | Pass | 16 / 16 |  |  |
-| [`passthrough/MediaRecorder-passthrough.https.html`](https://wpt.fyi/results/mediacapture-record/passthrough/MediaRecorder-passthrough.https.html) | Fail | 0 / 5 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) |
+| [`passthrough/MediaRecorder-passthrough.https.html`](https://wpt.fyi/results/mediacapture-record/passthrough/MediaRecorder-passthrough.https.html) | Fail | 2 / 5 | NOT IMPLEMENTED | the passthrough of the encoded media of a remote WebRTC track: the frames are not encoded, so the recorder encodes them with its default codec; the statistics of WebRTC (`getStats()`) |

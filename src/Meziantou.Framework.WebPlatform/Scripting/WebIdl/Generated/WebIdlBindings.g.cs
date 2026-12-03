@@ -574,6 +574,24 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["ProximitySensor"] = Binding_ProximitySensor<TAdapter, TValue>.Binding,
             ["PublicKeyCredential"] = Binding_PublicKeyCredential<TAdapter, TValue>.Binding,
             ["QuotaExceededError"] = Binding_QuotaExceededError<TAdapter, TValue>.Binding,
+            ["RTCCertificate"] = Binding_RTCCertificate<TAdapter, TValue>.Binding,
+            ["RTCDataChannel"] = Binding_RTCDataChannel<TAdapter, TValue>.Binding,
+            ["RTCDataChannelEvent"] = Binding_RTCDataChannelEvent<TAdapter, TValue>.Binding,
+            ["RTCDtlsTransport"] = Binding_RTCDtlsTransport<TAdapter, TValue>.Binding,
+            ["RTCError"] = Binding_RTCError<TAdapter, TValue>.Binding,
+            ["RTCErrorEvent"] = Binding_RTCErrorEvent<TAdapter, TValue>.Binding,
+            ["RTCIceCandidate"] = Binding_RTCIceCandidate<TAdapter, TValue>.Binding,
+            ["RTCIceCandidatePair"] = Binding_RTCIceCandidatePair<TAdapter, TValue>.Binding,
+            ["RTCIceTransport"] = Binding_RTCIceTransport<TAdapter, TValue>.Binding,
+            ["RTCPeerConnection"] = Binding_RTCPeerConnection<TAdapter, TValue>.Binding,
+            ["RTCPeerConnectionIceErrorEvent"] = Binding_RTCPeerConnectionIceErrorEvent<TAdapter, TValue>.Binding,
+            ["RTCPeerConnectionIceEvent"] = Binding_RTCPeerConnectionIceEvent<TAdapter, TValue>.Binding,
+            ["RTCRtpReceiver"] = Binding_RTCRtpReceiver<TAdapter, TValue>.Binding,
+            ["RTCRtpSender"] = Binding_RTCRtpSender<TAdapter, TValue>.Binding,
+            ["RTCRtpTransceiver"] = Binding_RTCRtpTransceiver<TAdapter, TValue>.Binding,
+            ["RTCSctpTransport"] = Binding_RTCSctpTransport<TAdapter, TValue>.Binding,
+            ["RTCSessionDescription"] = Binding_RTCSessionDescription<TAdapter, TValue>.Binding,
+            ["RTCTrackEvent"] = Binding_RTCTrackEvent<TAdapter, TValue>.Binding,
             ["RadioNodeList"] = Binding_RadioNodeList<TAdapter, TValue>.Binding,
             ["Range"] = Binding_Range<TAdapter, TValue>.Binding,
             ["RelativeOrientationSensor"] = Binding_RelativeOrientationSensor<TAdapter, TValue>.Binding,
@@ -1139,6 +1157,45 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredentialUserEntity dictionaryDom_PublicKeyCredentialUserEntity:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PublicKeyCredentialUserEntity(r, dictionaryDom_PublicKeyCredentialUserEntity);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcAnswerOptions dictionaryDom_RtcAnswerOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcAnswerOptions(r, dictionaryDom_RtcAnswerOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit dictionaryDom_RtcDataChannelEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDataChannelEventInit(r, dictionaryDom_RtcDataChannelEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit dictionaryDom_RtcErrorEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcErrorEventInit(r, dictionaryDom_RtcErrorEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcLocalIceCandidateInit dictionaryDom_RtcLocalIceCandidateInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcLocalIceCandidateInit(r, dictionaryDom_RtcLocalIceCandidateInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcOfferOptions dictionaryDom_RtcOfferOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcOfferOptions(r, dictionaryDom_RtcOfferOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceErrorEventInit dictionaryDom_RtcPeerConnectionIceErrorEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcPeerConnectionIceErrorEventInit(r, dictionaryDom_RtcPeerConnectionIceErrorEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionIceEventInit dictionaryDom_RtcPeerConnectionIceEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcPeerConnectionIceEventInit(r, dictionaryDom_RtcPeerConnectionIceEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodecParameters dictionaryDom_RtcRtpCodecParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodecParameters(r, dictionaryDom_RtcRtpCodecParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters dictionaryDom_RtcRtpEncodingParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpEncodingParameters(r, dictionaryDom_RtcRtpEncodingParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiveParameters dictionaryDom_RtcRtpReceiveParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpReceiveParameters(r, dictionaryDom_RtcRtpReceiveParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters dictionaryDom_RtcRtpSendParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpSendParameters(r, dictionaryDom_RtcRtpSendParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSynchronizationSource dictionaryDom_RtcRtpSynchronizationSource:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpSynchronizationSource(r, dictionaryDom_RtcRtpSynchronizationSource);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcTrackEventInit dictionaryDom_RtcTrackEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcTrackEventInit(r, dictionaryDom_RtcTrackEventInit);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SanitizerElementNamespaceWithAttributes dictionaryDom_SanitizerElementNamespaceWithAttributes:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SanitizerElementNamespaceWithAttributes(r, dictionaryDom_SanitizerElementNamespaceWithAttributes);
@@ -1947,6 +2004,69 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.RouterSourceDict dictionaryDom_RouterSourceDict:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RouterSourceDict(r, dictionaryDom_RouterSourceDict);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcCertificateExpiration dictionaryDom_RtcCertificateExpiration:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcCertificateExpiration(r, dictionaryDom_RtcCertificateExpiration);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration dictionaryDom_RtcConfiguration:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcConfiguration(r, dictionaryDom_RtcConfiguration);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit dictionaryDom_RtcDataChannelInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDataChannelInit(r, dictionaryDom_RtcDataChannelInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsFingerprint dictionaryDom_RtcDtlsFingerprint:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDtlsFingerprint(r, dictionaryDom_RtcDtlsFingerprint);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit dictionaryDom_RtcErrorInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcErrorInit(r, dictionaryDom_RtcErrorInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateInit dictionaryDom_RtcIceCandidateInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcIceCandidateInit(r, dictionaryDom_RtcIceCandidateInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceParameters dictionaryDom_RtcIceParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcIceParameters(r, dictionaryDom_RtcIceParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer dictionaryDom_RtcIceServer:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcIceServer(r, dictionaryDom_RtcIceServer);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcLocalSessionDescriptionInit dictionaryDom_RtcLocalSessionDescriptionInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcLocalSessionDescriptionInit(r, dictionaryDom_RtcLocalSessionDescriptionInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcOfferAnswerOptions dictionaryDom_RtcOfferAnswerOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcOfferAnswerOptions(r, dictionaryDom_RtcOfferAnswerOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpParameters dictionaryDom_RtcRtcpParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtcpParameters(r, dictionaryDom_RtcRtcpParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities dictionaryDom_RtcRtpCapabilities:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCapabilities(r, dictionaryDom_RtcRtpCapabilities);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec dictionaryDom_RtcRtpCodec:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodec(r, dictionaryDom_RtcRtpCodec);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpCodingParameters dictionaryDom_RtcRtpCodingParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodingParameters(r, dictionaryDom_RtcRtpCodingParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpContributingSource dictionaryDom_RtcRtpContributingSource:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpContributingSource(r, dictionaryDom_RtcRtpContributingSource);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionCapability dictionaryDom_RtcRtpHeaderExtensionCapability:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionCapability(r, dictionaryDom_RtcRtpHeaderExtensionCapability);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpHeaderExtensionParameters dictionaryDom_RtcRtpHeaderExtensionParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpHeaderExtensionParameters(r, dictionaryDom_RtcRtpHeaderExtensionParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpParameters dictionaryDom_RtcRtpParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpParameters(r, dictionaryDom_RtcRtpParameters);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverInit dictionaryDom_RtcRtpTransceiverInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpTransceiverInit(r, dictionaryDom_RtcRtpTransceiverInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit dictionaryDom_RtcSessionDescriptionInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSessionDescriptionInit(r, dictionaryDom_RtcSessionDescriptionInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions dictionaryDom_RtcSetParameterOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSetParameterOptions(r, dictionaryDom_RtcSetParameterOptions);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SanitizerAttributeNamespace dictionaryDom_SanitizerAttributeNamespace:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SanitizerAttributeNamespace(r, dictionaryDom_SanitizerAttributeNamespace);
                 return true;
@@ -2652,6 +2772,69 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.RouterSourceKind enumDom_RouterSourceKind:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RouterSourceKind(enumDom_RouterSourceKind));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy enumDom_RtcBundlePolicy:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcBundlePolicy(enumDom_RtcBundlePolicy));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState enumDom_RtcDataChannelState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcDataChannelState(enumDom_RtcDataChannelState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransportState enumDom_RtcDtlsTransportState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcDtlsTransportState(enumDom_RtcDtlsTransportState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcErrorDetailType enumDom_RtcErrorDetailType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcErrorDetailType(enumDom_RtcErrorDetailType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceCandidateType enumDom_RtcIceCandidateType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceCandidateType(enumDom_RtcIceCandidateType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceComponent enumDom_RtcIceComponent:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceComponent(enumDom_RtcIceComponent));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceConnectionState enumDom_RtcIceConnectionState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceConnectionState(enumDom_RtcIceConnectionState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceGathererState enumDom_RtcIceGathererState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceGathererState(enumDom_RtcIceGathererState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceGatheringState enumDom_RtcIceGatheringState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceGatheringState(enumDom_RtcIceGatheringState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceProtocol enumDom_RtcIceProtocol:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceProtocol(enumDom_RtcIceProtocol));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceRole enumDom_RtcIceRole:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceRole(enumDom_RtcIceRole));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceServerTransportProtocol enumDom_RtcIceServerTransportProtocol:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceServerTransportProtocol(enumDom_RtcIceServerTransportProtocol));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceTcpCandidateType enumDom_RtcIceTcpCandidateType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceTcpCandidateType(enumDom_RtcIceTcpCandidateType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportPolicy enumDom_RtcIceTransportPolicy:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceTransportPolicy(enumDom_RtcIceTransportPolicy));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcIceTransportState enumDom_RtcIceTransportState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcIceTransportState(enumDom_RtcIceTransportState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState enumDom_RtcPeerConnectionState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPeerConnectionState(enumDom_RtcPeerConnectionState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy enumDom_RtcRtcpMuxPolicy:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtcpMuxPolicy(enumDom_RtcRtcpMuxPolicy));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection enumDom_RtcRtpTransceiverDirection:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpTransceiverDirection(enumDom_RtcRtpTransceiverDirection));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcSctpTransportState enumDom_RtcSctpTransportState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSctpTransportState(enumDom_RtcSctpTransportState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcSdpType enumDom_RtcSdpType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSdpType(enumDom_RtcSdpType));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState enumDom_RtcSignalingState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSignalingState(enumDom_RtcSignalingState));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RunningStatus enumDom_RunningStatus:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RunningStatus(enumDom_RunningStatus));
                 return true;
@@ -3011,6 +3194,12 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionList> taskSystem_Threading_Tasks_Task_Dom_PresentationConnectionList_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_PresentationConnectionList_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate> taskSystem_Threading_Tasks_Task_Dom_RtcCertificate_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_RtcCertificate_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit> taskSystem_Threading_Tasks_Task_Dom_RtcSessionDescriptionInit_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_RtcSessionDescriptionInit_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSessionDescriptionInit(r, dictionaryValue) : r.Adapter.Null));
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.ScreenDetails> taskSystem_Threading_Tasks_Task_Dom_ScreenDetails_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_ScreenDetails_, static (r, v) => r.Wrap(v));

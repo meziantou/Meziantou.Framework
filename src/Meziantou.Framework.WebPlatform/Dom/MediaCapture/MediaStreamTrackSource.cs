@@ -97,6 +97,12 @@ internal abstract class MediaStreamTrackSource
     /// </summary>
     public virtual bool PushesMedia => false;
 
+    /// <summary>
+    /// Whether a muted track of the source renders black frames, so that a media element has data to play. The track of an
+    /// <c>RTCRtpReceiver</c> has none until it received its first media.
+    /// </summary>
+    public virtual bool HasMediaWhenMuted => true;
+
     /// <summary>Pushes a frame to the sinks of the tracks (they clone it to keep it).</summary>
     protected void DeliverVideoFrame(WebCodecs.VideoFrame frame)
     {

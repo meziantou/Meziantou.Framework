@@ -25,4 +25,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`RTCIceTransport-extension.https.html`](https://wpt.fyi/results/webrtc-ice/RTCIceTransport-extension.https.html) | Error | 0 / 20 | NOT IMPLEMENTED | WebRTC |
+| [`RTCIceTransport-extension.https.html`](https://wpt.fyi/results/webrtc-ice/RTCIceTransport-extension.https.html) | Fail | 0 / 31 | NOT IMPLEMENTED | the constructor of `RTCIceTransport` and `gather()` (https://w3c.github.io/webrtc-ice/) |

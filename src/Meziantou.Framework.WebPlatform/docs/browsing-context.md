@@ -1523,6 +1523,26 @@ message, is an asynchronous operation of its event loop (`DomEventLoop.HasPendin
 document are closed with the `1001` code (going away) when the document is unloaded, and the WebSockets of a worker when
 the worker ends. The `WebSocketStream` proposal is not implemented, and neither are the WebSockets over HTTP/2.
 
+## WebRTC
+
+When a script engine is configured, the windows can create peer connections (https://w3c.github.io/webrtc-pc/, the .NET
+classes `RtcPeerConnection`, `RtcRtpTransceiver`, `RtcDataChannel`, ... of `Dom/WebRtc/`). The offer/answer negotiation
+(JSEP) parses and serializes the SDP documents (`Sdp.cs`); the operations of a connection are chained and complete in tasks
+of the event loop. The network is emulated in the process (`RtcNetwork`): each connection gathers one host candidate on the
+loopback address, and two connections connect when they have exchanged their descriptions and one of them knows a
+candidate of the other (matched by the ICE username fragments). The ICE, DTLS and SCTP transports then go through their
+states, the DTLS handshake checks the fingerprint of the remote description, the data channels open and deliver their
+messages by tasks, and the remote tracks play the media of the sent tracks (unmuted while the remote sender sends). One
+transport is shared by all the media descriptions. When the remote username fragment names no connection of the process and
+the connection has a remote candidate, `BrowsingContextOptions.WebRtc.Provider` (`RtcNetworkProvider`, `RtcNetworkProvider.cs`)
+connects it to a peer of the application (`RtcRemotePeer`): the ICE transport is checking until the provider returns, then
+fails or connects; the DTLS transport connects without checking the fingerprint (the provider authenticates the peer); the
+data channels and their messages go to the `On...` methods of the peer, and the peer opens channels, sends messages and
+plays media (`RtcRemoteMediaSource`, pulled by the remote tracks) by queuing tasks. As in Chromium, a document with a connection that is not closed is not
+kept in the back/forward cache (`rtc`). Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
+transfer of the data channels, the ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
+reads only the descriptions).
+
 ## WebTransport
 
 When a script engine is configured, the scripts of the secure contexts can open WebTransport sessions
@@ -1810,7 +1830,8 @@ Chromium) restrict the connections of a document or a worker to a list of URL pa
   its `Allow-Connection-Allowlist-From` header is `*` or the serialized origin of the request, or its `Connection-Allowlist`
   header satisfies the requirement (its patterns are patterns of the required allowlist, and it blocks the redirects and WebRTC
   when the requirement does). The document enforces the required allowlist unless one of its enforced allowlists satisfies it.
-- Not implemented: WebRTC (the `webrtc` parameter only matters to the embedded enforcement), the host checks of
+- Not implemented: the `webrtc` parameter does not block the peer connections (it only matters to the embedded
+  enforcement), the host checks of
   the DNS prefetches and the preconnects (the library has none), and the remote validation of the WebAuthn RP IDs.
 
 ### Policy inheritance

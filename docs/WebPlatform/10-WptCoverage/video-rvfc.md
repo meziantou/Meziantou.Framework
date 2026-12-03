@@ -31,5 +31,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`request-video-frame-callback-during-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-during-xr-session.https.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebXR Device API and WebGL (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
 | [`request-video-frame-callback-parallel.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-parallel.html) | Pass | 2 / 2 |  |  |
 | [`request-video-frame-callback-repeating.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-repeating.html) | Pass | 2 / 2 |  |  |
-| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) |
+| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the RTP metadata (`rtpTimestamp`, `receiveTime`) of the video frames of a WebRTC track in `requestVideoFrameCallback()` |
 | [`request-video-frame-callback.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback.html) | Pass | 5 / 5 |  |  |

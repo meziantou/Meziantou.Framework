@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 875 | 902 | 0 | 97% |
+| [Stable](#stable-tests) | 878 | 902 | 0 | 97% |
 | [Tentative](#tentative-tests) | 8 | 15 | 0 | 53% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **891** | **925** | **0** | **96%** |
+| **All** | **894** | **925** | **0** | **97%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1
 - **TEST BUG**: 11
-- **NOT IMPLEMENTED**: 15
+- **NOT IMPLEMENTED**: 12
 - **OUT OF SCOPE**: 7
 
 ## Stable tests
@@ -891,11 +891,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`wasm-unsafe-eval/script-src-spv-asynch.any.js`](https://wpt.fyi/results/content-security-policy/wasm-unsafe-eval/script-src-spv-asynch.any.js) | Pass | 6 / 6 |  |  |
 | [`wasm-unsafe-eval/script-src-unsafe-eval-allows-wasm.any.js`](https://wpt.fyi/results/content-security-policy/wasm-unsafe-eval/script-src-unsafe-eval-allows-wasm.any.js) | Pass | 15 / 15 |  |  |
 | [`wasm-unsafe-eval/script-src-wasm-unsafe-eval-allows-wasm.any.js`](https://wpt.fyi/results/content-security-policy/wasm-unsafe-eval/script-src-wasm-unsafe-eval-allows-wasm.any.js) | Pass | 15 / 15 |  |  |
-| [`webrtc/webrtc-allowed-default-src-none.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-default-src-none.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) and the `webrtc` directive |
-| [`webrtc/webrtc-allowed-explicit.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-explicit.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) and the `webrtc` directive |
-| [`webrtc/webrtc-allowed-nopolicy.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-nopolicy.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) and the `webrtc` directive |
-| [`webrtc/webrtc-blocked-explicit.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-blocked-explicit.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) and the `webrtc` directive |
-| [`webrtc/webrtc-blocked-unknown.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-blocked-unknown.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebRTC (`RTCPeerConnection`) and the `webrtc` directive |
+| [`webrtc/webrtc-allowed-default-src-none.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-default-src-none.html) | Pass | 1 / 1 |  |  |
+| [`webrtc/webrtc-allowed-explicit.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-explicit.html) | Pass | 1 / 1 |  |  |
+| [`webrtc/webrtc-allowed-nopolicy.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-allowed-nopolicy.html) | Pass | 1 / 1 |  |  |
+| [`webrtc/webrtc-blocked-explicit.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-blocked-explicit.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `webrtc` directive of CSP (https://w3c.github.io/webappsec-csp/#directive-webrtc): `webrtc 'block'` does not block the ICE connections |
+| [`webrtc/webrtc-blocked-unknown.html`](https://wpt.fyi/results/content-security-policy/webrtc/webrtc-blocked-unknown.html) | Fail | 0 / 1 | NOT IMPLEMENTED | the `webrtc` directive of CSP (https://w3c.github.io/webappsec-csp/#directive-webrtc): `webrtc 'block'` does not block the ICE connections |
 | [`worker-src/dedicated-child.sub.html`](https://wpt.fyi/results/content-security-policy/worker-src/dedicated-child.sub.html) | Pass | 2 / 2 |  |  |
 | [`worker-src/dedicated-fallback.sub.html`](https://wpt.fyi/results/content-security-policy/worker-src/dedicated-fallback.sub.html) | Pass | 2 / 2 |  |  |
 | [`worker-src/dedicated-list.sub.html`](https://wpt.fyi/results/content-security-policy/worker-src/dedicated-list.sub.html) | Pass | 2 / 2 |  |  |

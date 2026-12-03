@@ -180,184 +180,73 @@
     "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection-no-sink.https.html": {
-    "harness": "ERROR",
-    "total": 0
+    "total": 3
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=audio&mimeType=''": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"audio \"mimeType \"''\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"audio \"mimeType \"''\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=audio&mimeType=audio/mp4;codecs=opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"audio \"mimeType \"audio/mp4;codecs=opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"audio \"mimeType \"audio/mp4;codecs=opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=audio&mimeType=audio/webm;codecs=opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"audio \"mimeType \"audio/webm;codecs=opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"audio \"mimeType \"audio/webm;codecs=opus\"": "NOTRUN"
-    }
+    "total": 2
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video&mimeType=''": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video \"mimeType \"''\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video \"mimeType \"''\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video&mimeType=video/mp4;codecs=vp9": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video \"mimeType \"video/mp4;codecs=vp9\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video \"mimeType \"video/mp4;codecs=vp9\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video&mimeType=video/webm;codecs=vp8": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video \"mimeType \"video/webm;codecs=vp8\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video \"mimeType \"video/webm;codecs=vp8\"": "NOTRUN"
-    }
+    "total": 2
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video&mimeType=video/webm;codecs=vp9": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video \"mimeType \"video/webm;codecs=vp9\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video \"mimeType \"video/webm;codecs=vp9\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=''": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"''\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"''\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=av01,mp4a.40.2": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=av01,mp4a.40.2\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=av01,mp4a.40.2\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=av01,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=av01,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=av01,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=avc1.64003E,mp4a.40.2": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=avc1.64003E,mp4a.40.2\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=avc1.64003E,mp4a.40.2\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=avc3.64003E,mp4a.40.2": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=avc3.64003E,mp4a.40.2\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=avc3.64003E,mp4a.40.2\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=hev1.1.6.L186.B0,mp4a.40.2": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=hev1.1.6.L186.B0,mp4a.40.2\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=hev1.1.6.L186.B0,mp4a.40.2\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=hev1.1.6.L186.B0,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=hev1.1.6.L186.B0,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=hev1.1.6.L186.B0,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=hvc1.1.6.L186.B0,mp4a.40.2": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=hvc1.1.6.L186.B0,mp4a.40.2\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=hvc1.1.6.L186.B0,mp4a.40.2\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=hvc1.1.6.L186.B0,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=hvc1.1.6.L186.B0,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=hvc1.1.6.L186.B0,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/mp4;codecs=vp9,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/mp4;codecs=vp9,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/mp4;codecs=vp9,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/webm;codecs=vp8,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/webm;codecs=vp8,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/webm;codecs=vp8,opus\"": "NOTRUN"
-    }
+    "total": 2
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/webm;codecs=vp9,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/webm;codecs=vp9,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/webm;codecs=vp9,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/x-matroska;codecs=hev1.1.6.L186.B0,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/x-matroska;codecs=hev1.1.6.L186.B0,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/x-matroska;codecs=hev1.1.6.L186.B0,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-peerconnection.https.html?kinds=video,audio&mimeType=video/x-matroska;codecs=hvc1.1.6.L186.B0,opus": {
-    "harness": "ERROR",
-    "total": 2,
-    "failures": {
-      "PeerConnection MediaRecorder gets ondata on stopping tracks, kinds \"video,audio \"mimeType \"video/x-matroska;codecs=hvc1.1.6.L186.B0,opus\"": "NOTRUN",
-      "PeerConnection MediaRecorder receives data after onstart, kinds \"video,audio \"mimeType \"video/x-matroska;codecs=hvc1.1.6.L186.B0,opus\"": "NOTRUN"
-    }
+    "total": 4
   },
   "mediacapture-record/MediaRecorder-requestData.html": {
     "total": 6
@@ -470,8 +359,6 @@
   "mediacapture-record/passthrough/MediaRecorder-passthrough.https.html": {
     "total": 5,
     "failures": {
-      "PeerConnection passthrough MediaRecorder receives VP8 after onstart with a audio/video stream.": "FAIL",
-      "PeerConnection passthrough MediaRecorder receives VP8 after onstart with a video stream.": "FAIL",
       "PeerConnection passthrough MediaRecorder receives VP9 after onstart with a audio/video stream.": "FAIL",
       "PeerConnection passthrough MediaRecorder receives VP9 after onstart with a video stream.": "FAIL",
       "PeerConnection passthrough MediaRecorder should be prepared to handle the codec switching from VP8 to VP9": "FAIL"

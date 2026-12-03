@@ -668,6 +668,14 @@ public sealed partial record BrowsingContextOptions
     public WebNfcOptions? Nfc { get; init; }
 
     /// <summary>
+    /// Gets or sets the host hooks of WebRTC (https://w3c.github.io/webrtc-pc/, <c>RTCPeerConnection</c>):
+    /// <see cref="WebRtcOptions.Provider"/> connects the connections of the pages to the peers that are not in the process.
+    /// The default is null: the connections of the process connect to each other, and a connection whose remote peer is not
+    /// in the process does not connect (its ICE transport stays <c>new</c>).
+    /// </summary>
+    public WebRtcOptions? WebRtc { get; init; }
+
+    /// <summary>
     /// Gets or sets the host hooks of the Screen Wake Lock API (https://w3c.github.io/screen-wake-lock/,
     /// <c>navigator.wakeLock</c>): <see cref="WakeLockOptions.Acquire"/> and <see cref="WakeLockOptions.Release"/> keep the
     /// screen on. The <c>screen-wake-lock</c> permission is checked with <see cref="Permissions"/> and

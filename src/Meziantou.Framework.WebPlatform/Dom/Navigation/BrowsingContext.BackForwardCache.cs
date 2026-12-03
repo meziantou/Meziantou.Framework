@@ -97,6 +97,12 @@ public sealed partial class BrowsingContext
                 AddReason(reasons, "masked");
             }
 
+            // As in Chromium, a document with a peer connection that is not closed is not cached
+            if (RtcPeerConnection.HasOpenConnections(window))
+            {
+                AddReason(reasons, "rtc");
+            }
+
             // As in Chromium, a document whose keyboard is locked is not cached (the tests use it to disable the cache)
             if (window.NavigatorOrNull?.KeyboardOrNull is { IsLocked: true })
             {

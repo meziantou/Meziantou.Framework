@@ -15,7 +15,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// the copies of frames to memory that overlaps them; the optimal line breaking of text layouts; the texts drawn from glyph masks; the text watermarks; the ICC profiles that the color conversions read (named colors, the
 /// processing elements of iccMAX profiles); the options of the WebP encoder that change its pixels or its output
 /// (bit-depth dithering, sharp YUV, non-seekable animations); and the layers of JPEG XL images and the regions of its
-/// optimized animations. The inputs of the processing targets are small images whose pixel format, size, frames and
+/// optimized animations; and the decoders of the other formats (<see cref="DecoderChecks"/>). The inputs of the processing targets are small images whose pixel format, size, frames and
 /// bytes come from the fuzzer, followed by the options of the operation.
 /// </summary>
 public static partial class ImagingFuzzTargets
@@ -96,6 +96,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-color-label", ColorLabelTarget) { Seeds = GetColorLabelSeeds, Dictionary = Tokens },
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
+        .. GetDecoderTargets(),
     ];
 
     /// <summary>

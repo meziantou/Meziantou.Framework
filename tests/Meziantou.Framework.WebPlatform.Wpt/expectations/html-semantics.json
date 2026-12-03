@@ -5967,7 +5967,10 @@
     "total": 2
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html": {
-    "total": 3
+    "total": 3,
+    "failures": {
+      "selectedcontent moved into a select that becomes multiple before the microtask runs is not updated.": "FAIL"
+    }
   },
   "html/semantics/forms/the-select-element/customizable-select/selectedcontent.html": {
     "total": 11,

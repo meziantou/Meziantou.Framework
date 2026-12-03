@@ -19,6 +19,22 @@ public sealed class HumanReadableTextWriter
     private int _valueDepth;
     private string? _pendingArrayItemSeparator;
 
+    // Cycle detection: the objects and arrays being written, from the root to the current one.
+    // A cycle is a value that is already on this path. A visited set would also reject an instance
+    // shared by two branches of the graph, which is not a cycle.
+    private PathFrame[] _path = [];
+    private int _pathCount;
+
+    // The value whose converter is running and has not started an object or an array yet. StartObject/StartArray
+    // push it on the path, so the value is tracked only when it is written as an object or an array, not as a scalar.
+    private object? _pendingValue;
+
+    // The location of the next object or array in its parent, set by WritePropertyName and StartArrayItem.
+    // Only references are stored, so the path text is built only when a cycle is found.
+    private string? _pendingPropertyName;
+    private string? _pendingItemLabel;
+    private int _pendingItemIndex = -1;
+
     private WriterContext _context;
 
     /// <summary>Initializes a new instance of the <see cref="HumanReadableTextWriter"/> class.</summary>
@@ -289,6 +305,9 @@ public sealed class HumanReadableTextWriter
         Write(propertyName, showInvisibleCharacters: true);
         Write(":");
         _context = WriterContext.PropertyName;
+        _pendingPropertyName = propertyName;
+        _pendingItemLabel = null;
+        _pendingItemIndex = -1;
     }
 
     internal void EnterValue()
@@ -301,7 +320,157 @@ public sealed class HumanReadableTextWriter
         _valueDepth++;
     }
 
-    internal void ExitValue() => _valueDepth--;
+    internal void ExitValue(object? previousPendingValue)
+    {
+        _valueDepth--;
+        _pendingValue = previousPendingValue;
+
+        // The location applies to the value that was just written, not to a later object written without a property name or an item
+        _pendingPropertyName = null;
+        _pendingItemLabel = null;
+        _pendingItemIndex = -1;
+    }
+
+    internal bool IsPendingValue(object? value) => _pendingValue == value;
+
+    internal void RestorePendingValue(object? previousPendingValue) => _pendingValue = previousPendingValue;
+
+    // For a converter that writes the value it is converting a second time, as another type (e.g. the parts of a multipart content)
+    internal void SetPendingValue(object value) => _pendingValue = value;
+
+    /// <summary>Checks that <paramref name="value"/> is not already being written by one of its parents, and makes it the pending value.</summary>
+    /// <returns><see langword="true"/> when the converter must write the value; <see langword="false"/> when a cycle marker was written instead.</returns>
+    internal bool TryBeginValue(object? value, out object? previousPendingValue)
+    {
+        previousPendingValue = _pendingValue;
+
+        // Strings and boxed value types cannot be part of a cycle: a box is a new instance each time
+        if (value is null or string || value.GetType().IsValueType)
+        {
+            _pendingValue = null;
+            return true;
+        }
+
+        for (var i = _pathCount - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_path[i].Value, value))
+            {
+                ReportCycle(value, i);
+                _pendingValue = null;
+                return false;
+            }
+        }
+
+        _pendingValue = value;
+        return true;
+    }
+
+    private void ReportCycle(object value, int targetIndex)
+    {
+        var targetPath = GetPathText(targetIndex + 1, appendPending: false);
+        if (_options.CycleHandling is HumanReadableCycleHandling.WriteMarker)
+        {
+            Write("<cycle: " + targetPath + ">");
+            WriteNewLine();
+            return;
+        }
+
+        var currentPath = GetPathText(_pathCount, appendPending: true);
+        throw new HumanReadableSerializerException($"Cycle detected: {currentPath} refers to {targetPath} ({GetShortTypeName(value.GetType())}).");
+    }
+
+    // The full name of a type (namespace and declaring types) makes the message hard to read, and the path already locates the value
+    private static string GetShortTypeName(Type type)
+    {
+        if (type.IsArray)
+            return GetShortTypeName(type.GetElementType()!) + "[" + new string(',', type.GetArrayRank() - 1) + "]";
+
+        if (type == typeof(object))
+            return "object";
+
+        if (type == typeof(string))
+            return "string";
+
+        if (!type.IsGenericType)
+            return type.Name;
+
+        var name = type.Name;
+        var arityIndex = name.IndexOf('`', StringComparison.Ordinal);
+        if (arityIndex >= 0)
+        {
+            name = name[..arityIndex];
+        }
+
+        return name + "<" + string.Join(", ", type.GenericTypeArguments.Select(GetShortTypeName)) + ">";
+    }
+
+    private string GetPathText(int frameCount, bool appendPending)
+    {
+        var sb = new StringBuilder("$");
+
+        // The root frame has no location
+        for (var i = 1; i < frameCount; i++)
+        {
+            ref readonly var frame = ref _path[i];
+            AppendSegment(sb, frame.PropertyName, frame.ItemLabel, frame.ItemIndex);
+        }
+
+        if (appendPending)
+        {
+            AppendSegment(sb, _pendingPropertyName, _pendingItemLabel, _pendingItemIndex);
+        }
+
+        return sb.ToString();
+
+        static void AppendSegment(StringBuilder sb, string? propertyName, string? itemLabel, int itemIndex)
+        {
+            if (propertyName is not null)
+            {
+                if (propertyName.Length > 0 && propertyName.AsSpan().IndexOfAnyExcept(PropertyNameCharacters) < 0)
+                {
+                    sb.Append('.').Append(propertyName);
+                }
+                else
+                {
+                    sb.Append("[\"").Append(propertyName.Replace("\"", "\\\"", StringComparison.Ordinal)).Append("\"]");
+                }
+            }
+            else if (!string.IsNullOrEmpty(itemLabel))
+            {
+                sb.Append('[').Append(itemLabel).Append(']');
+            }
+            else if (itemIndex >= 0)
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"[{itemIndex}]");
+            }
+        }
+    }
+
+    private static readonly SearchValues<char> PropertyNameCharacters = SearchValues.Create("_0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+
+    private void PushPath()
+    {
+        if (_pathCount == _path.Length)
+        {
+            Array.Resize(ref _path, Math.Max(8, _path.Length * 2));
+        }
+
+        _path[_pathCount++] = new PathFrame(_pendingValue, _pendingPropertyName, _pendingItemLabel, _pendingItemIndex);
+
+        // The value and its location are consumed: an object nested directly in this one is not the same value
+        _pendingValue = null;
+        _pendingPropertyName = null;
+        _pendingItemLabel = null;
+        _pendingItemIndex = -1;
+    }
+
+    private void PopPath()
+    {
+        if (_pathCount > 0)
+        {
+            _path[--_pathCount] = default;
+        }
+    }
 
     private void IncrementDepth()
     {
@@ -317,6 +486,7 @@ public sealed class HumanReadableTextWriter
     public void StartObject()
     {
         IncrementDepth();
+        PushPath();
         if (_text.Length > 0 && _context != WriterContext.ArrayItemStart)
         {
             WriteNewLine();
@@ -333,6 +503,7 @@ public sealed class HumanReadableTextWriter
     public void EndObject()
     {
         _depth--;
+        PopPath();
         _scopes.Pop().Dispose();
     }
 
@@ -346,6 +517,7 @@ public sealed class HumanReadableTextWriter
     public void StartArray()
     {
         IncrementDepth();
+        PushPath();
         if (_text.Length > 0 && _context != WriterContext.ArrayItemStart)
         {
             WriteNewLine();
@@ -362,6 +534,7 @@ public sealed class HumanReadableTextWriter
     public void EndArray()
     {
         _depth--;
+        PopPath();
         _scopes.Pop().Dispose();
     }
 
@@ -375,6 +548,10 @@ public sealed class HumanReadableTextWriter
     /// <param name="index">An optional index or label for the array item.</param>
     public void StartArrayItem(string? index = null)
     {
+        _pendingPropertyName = null;
+        _pendingItemLabel = index;
+        _pendingItemIndex = _pathCount > 0 ? _path[_pathCount - 1].NextItemIndex++ : -1;
+
         if (string.IsNullOrEmpty(index))
         {
             // Same output as the general case below, without allocating the marker strings
@@ -426,6 +603,24 @@ public sealed class HumanReadableTextWriter
 
             _writer._context = WriterContext.NewLine;
         }
+    }
+
+    private struct PathFrame
+    {
+        public PathFrame(object? value, string? propertyName, string? itemLabel, int itemIndex)
+        {
+            Value = value;
+            PropertyName = propertyName;
+            ItemLabel = itemLabel;
+            ItemIndex = itemIndex;
+        }
+
+        // null when the object or array is not tracked (a value type, or a converter that did not go through the serializer)
+        public object? Value { get; }
+        public string? PropertyName { get; }
+        public string? ItemLabel { get; }
+        public int ItemIndex { get; }
+        public int NextItemIndex { get; set; }
     }
 
     private enum WriterContext

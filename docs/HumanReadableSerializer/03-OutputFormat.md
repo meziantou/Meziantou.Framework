@@ -105,5 +105,83 @@ Assert.Equal("Name: Ada \r\nNotes:\r\n  line1\tend\r\n  line2", HumanReadableSer
 
 ## Depth and cycles
 
-[MaxDepth](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.MaxDepth) (64 by default) limits how deep objects and collections can be nested. A deeper value, or an object graph
-with a cycle, throws a [HumanReadableSerializerException](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerException) instead of running out of stack.
+An object that refers to one of the objects containing it, such as an employee whose manager lists them in its reports,
+is a cycle. By default, it throws a [HumanReadableSerializerException](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerException) whose message gives the path of the value, the
+path of the object it refers to (`$` is the value passed to `Serialize`) and the type of that object.
+Set [CycleHandling](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.CycleHandling) to [WriteMarker](cref:Meziantou.Framework.HumanReadable.HumanReadableCycleHandling.WriteMarker) to write `<cycle: path>` instead:
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_CycleType;format=md-fenced-code-block;dedent=true -->
+```csharp
+private sealed class Employee
+{
+    public string? Name { get; set; }
+    public Employee? Manager { get; set; }
+    public List<Employee> Reports { get; } = [];
+}
+```
+<!-- endref -->
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_CycleUsage;format=md-fenced-code-block;dedent=true -->
+```csharp
+var manager = new Employee { Name = "Grace" };
+var employee = new Employee { Name = "Ada", Manager = manager };
+manager.Reports.Add(employee);
+
+// By default, a cycle throws an exception that gives its path
+var exception = Assert.Throws<HumanReadableSerializerException>(() => HumanReadableSerializer.Serialize(manager));
+Assert.Equal("Cycle detected: $.Reports[0].Manager refers to $ (Employee).", exception.Message);
+
+// WriteMarker writes the path of the object instead
+var options = new HumanReadableSerializerOptions { CycleHandling = HumanReadableCycleHandling.WriteMarker };
+Assert.Equal("""
+    Name: Grace
+    Manager: <null>
+    Reports:
+      - Name: Ada
+        Manager: <cycle: $>
+        Reports: []
+    """, HumanReadableSerializer.Serialize(manager, options));
+```
+<!-- endref -->
+
+An instance referenced from several places that do not contain each other is not a cycle: it is written in full each
+time.
+
+<!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/HumanReadableSerializerOptionsTests.cs;region=HumanReadableSerializer_SharedInstance;format=md-fenced-code-block;dedent=true -->
+```csharp
+var manager = new Employee { Name = "Grace" };
+var team = new[]
+{
+    new Employee { Name = "Ada", Manager = manager },
+    new Employee { Name = "Alan", Manager = manager },
+};
+
+// The same manager is written for each employee: it is shared, but does not contain the employees
+Assert.Equal("""
+    - Name: Ada
+      Manager:
+        Name: Grace
+        Manager: <null>
+        Reports: []
+      Reports: []
+    - Name: Alan
+      Manager:
+        Name: Grace
+        Manager: <null>
+        Reports: []
+      Reports: []
+    """, HumanReadableSerializer.Serialize(team));
+```
+<!-- endref -->
+
+- A path is made of property names (`.Manager`, or `["my key"]` when the name is not an identifier, such as a
+  dictionary key with a space) and item indexes (`[0]`). The entries of a non-generic dictionary, such as a
+  `Hashtable`, are items with a `Key` and a `Value`: `$[0].Value`.
+- Strings and values written on one line are never part of a cycle. Structs are not tracked, but the objects they
+  reference are: `$.Pair.Owner refers to $`.
+- A converter takes part in the detection when it writes the nested values with `HumanReadableSerializer.Serialize`
+  or calls a converter derived from [HumanReadableConverter\<T\>](cref:Meziantou.Framework.HumanReadable.HumanReadableConverter{T}). See [Converters](05-Converters.md#write-an-object-or-a-list).
+
+[MaxDepth](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptions.MaxDepth) (64 by default) limits how deep objects and collections can be nested. A deeper value throws a
+[HumanReadableSerializerException](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerException) instead of running out of stack. It also stops a cycle that the detection
+cannot see, such as a converter that walks a graph without writing the nested values through the serializer.

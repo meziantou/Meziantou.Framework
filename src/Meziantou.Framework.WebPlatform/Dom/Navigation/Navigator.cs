@@ -34,12 +34,18 @@ public sealed partial class Navigator
 
     /// <summary>
     /// Gets the maximum number of simultaneous touch contacts of the device (https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints):
-    /// 1 when the device has a touch screen (<see cref="ViewportOptions.HasTouch"/>, as the touch emulation of Chromium), 0
-    /// otherwise (the touch pointers are injected by the host application, see <see cref="UserInput"/>).
+    /// <see cref="ViewportOptions.MaxTouchPoints"/> when it is set, otherwise 1 when the device has a touch screen
+    /// (<see cref="ViewportOptions.HasTouch"/>, as the touch emulation of Chromium), 0 otherwise (the touch pointers are injected
+    /// by the host application, see <see cref="UserInput"/>).
     /// </summary>
     /// <seealso href="https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints"/>
     [IdlMember("maxTouchPoints", "https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints")]
-    public int MaxTouchPoints => _window.BrowsingContext?.Top.Viewport is { HasTouch: true } ? 1 : 0;
+    public int MaxTouchPoints => _window.BrowsingContext?.Top.Viewport switch
+    {
+        { MaxTouchPoints: > 0 and var maxTouchPoints } => maxTouchPoints,
+        { HasTouch: true } => 1,
+        _ => 0,
+    };
 
     /// <summary>https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-appcodename</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-appcodename"/>

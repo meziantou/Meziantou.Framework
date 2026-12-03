@@ -78,6 +78,17 @@ internal sealed partial class WptTestRunner
     /// <summary>The WebUSB Testing API of the runner (Runner/webusb-test.js), defined in the realms of the WebUSB tests.</summary>
     private static readonly Lazy<string> WebUsbTestScript = new(() => WptFiles.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "Runner", "webusb-test.js")));
 
+    /// <summary>
+    /// The mocks of Chromium (/resources/chromium/*.js, on MojoJS) that the runner replaces with its own modules (Runner/*.js), by
+    /// the directory of the tests that use them: the helpers of these tests import the mock when MojoInterfaceInterceptor
+    /// exists (isChromiumBased of /resources/test-only-api.js), which the runner defines in their windows.
+    /// </summary>
+    private static readonly (string Directory, string Mock)[] ChromiumMocks =
+    [
+        ("battery-status/", "mock-battery-monitor.js"),
+        ("idle-detection/", "mock-idle-detection.js"),
+    ];
+
     /// <summary>The testdriver vendor implementation of the runner (Runner/testdriver-vendor.js).</summary>
     private static readonly Lazy<string> TestDriverVendorScript = new(() => WptFiles.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "Runner", "testdriver-vendor.js")));
 
@@ -147,6 +158,15 @@ internal sealed partial class WptTestRunner
 
     /// <summary>The fake USB devices of the WebUSB Testing API (navigator.usb.test).</summary>
     private readonly WptUsbProvider _usb = new();
+
+    /// <summary>The battery status of the Battery Status tests, set by mockBatteryMonitor.setBatteryStatus() (Runner/mock-battery-monitor.js).</summary>
+    private readonly BatteryStatusProvider _battery = new();
+
+    /// <summary>The idle state of the Idle Detection tests, set by the handlers of expect(addMonitor) (Runner/mock-idle-detection.js).</summary>
+    private readonly IdleStateProvider _idle = new();
+
+    /// <summary>The overrides of the viewport set by the WebDriver BiDi commands of the test driver.</summary>
+    private readonly WptViewportOverrides _viewportOverrides = new();
 
     /// <summary>The contacts of the Contact Picker tests, set by WebContactsTest.setSelectedContacts().</summary>
     private readonly WptContactsProvider _contacts = new();
@@ -337,6 +357,12 @@ internal sealed partial class WptTestRunner
                 // class for the Contact Picker tests
                 Midi = _test.RelativePath.StartsWith("webmidi/", StringComparison.Ordinal) ? new WebMidiOptions { Provider = WptMidi.CreateProvider() } : null,
                 Contacts = _test.RelativePath.StartsWith("contacts/", StringComparison.Ordinal) ? new ContactsOptions { Provider = _contacts } : null,
+
+                // The battery status set by the battery monitor of the Battery Status tests (Runner/mock-battery-monitor.js)
+                BatteryStatus = _test.RelativePath.StartsWith("battery-status/", StringComparison.Ordinal) ? new BatteryStatusOptions { Provider = _battery } : null,
+
+                // The idle state set by the idle monitor of the Idle Detection tests (Runner/mock-idle-detection.js)
+                IdleDetection = _test.RelativePath.StartsWith("idle-detection/", StringComparison.Ordinal) ? new IdleDetectionOptions { Provider = _idle } : null,
 
                 // The virtual authenticators of test_driver.add_virtual_authenticator()
                 WebAuthentication = new WebAuthenticationOptions { Authenticators = _authenticators },
@@ -1858,6 +1884,58 @@ internal sealed partial class WptTestRunner
         adapter.DefineOwnProperty(realm.Global, adapter.FromString("TestUtils"), JsPropertyDescriptor<TValue>.Data(testUtils, writable: true, enumerable: false, configurable: true));
     }
 
+    /// <summary>Returns the file name of the runner's replacement of a mock of Chromium used by the test, or null.</summary>
+    private string? GetChromiumMock()
+    {
+        foreach (var (directory, mock) in ChromiumMocks)
+        {
+            if (_test.RelativePath.StartsWith(directory, StringComparison.Ordinal))
+                return mock;
+        }
+
+        return null;
+    }
+
+    /// <summary>Defines MojoInterfaceInterceptor and the functions of the replacements of the mocks of Chromium (ChromiumMocks).</summary>
+    private void DefineChromiumMockApi<TAdapter, TValue>(WebIdlRealm<TAdapter, TValue> realm)
+        where TAdapter : struct, IJsAdapter<TValue>
+        where TValue : class
+    {
+        var adapter = realm.Adapter;
+
+        void Define(string name, int length, JsHostFunction<TValue> function)
+            => adapter.DefineOwnProperty(realm.Global, adapter.FromString(name), JsPropertyDescriptor<TValue>.Data(adapter.CreateFunction(name, length, function), writable: true, enumerable: false, configurable: true));
+
+        realm.EvaluateBuiltIn("Object.defineProperty(self, 'MojoInterfaceInterceptor', { value: class MojoInterfaceInterceptor {}, writable: true, enumerable: false, configurable: true });");
+
+        // Runner/mock-battery-monitor.js: the times are in seconds (infinite when unknown)
+        Define("__wpt_battery_set", 4, (_, args) =>
+        {
+            static TimeSpan? ToTime(double seconds) => double.IsFinite(seconds) ? TimeSpan.FromSeconds(seconds) : null;
+
+            _battery.Status = new BatteryStatus
+            {
+                Charging = adapter.ToBoolean(args[0]),
+                ChargingTime = ToTime(adapter.ToNumber(args[1])),
+                DischargingTime = ToTime(adapter.ToNumber(args[2])),
+                Level = adapter.ToNumber(args[3]),
+            };
+            return adapter.Undefined;
+        });
+
+        // Runner/mock-idle-detection.js: an idle user is idle whatever the threshold of the detector (the last interaction is
+        // as old as possible)
+        Define("__wpt_idle_set", 2, (_, args) =>
+        {
+            _idle.Status = new IdleStatus
+            {
+                LastInteractionTime = adapter.ToBoolean(args[0]) ? DateTimeOffset.MinValue : null,
+                IsScreenLocked = adapter.ToBoolean(args[1]),
+            };
+            return adapter.Undefined;
+        });
+    }
+
     /// <summary>Initializes the global object of a realm with the functions the test runner provides (it runs in the realm).</summary>
     internal void SetupGlobals<TAdapter, TValue>(WebIdlRealm<TAdapter, TValue> realm)
         where TAdapter : struct, IJsAdapter<TValue>
@@ -1885,6 +1963,12 @@ internal sealed partial class WptTestRunner
         if (_test.RelativePath.StartsWith("contacts/", StringComparison.Ordinal) && realm.Window is not null)
         {
             _contacts.DefineTestApi(realm);
+        }
+
+        // The mocks of Chromium that the runner replaces (ChromiumMocks)
+        if (GetChromiumMock() is not null && realm.Window is not null)
+        {
+            DefineChromiumMockApi(realm);
         }
 
         // The legacy Web Bluetooth Testing API of Chromium (navigator.bluetooth.test, on MojoJS), which bluetooth_test() of
@@ -2031,6 +2115,24 @@ internal sealed partial class WptTestRunner
 
             return adapter.Undefined;
         });
+        Define("__wpt_set_viewport_override", 2, (_, args) =>
+        {
+            // The overrides of the WebDriver BiDi commands (see testdriver-vendor.js), set after the tasks that are already queued:
+            // the command completes once the documents ran a rendering update with the new viewport
+            using var json = JsonDocument.Parse(adapter.ToString(args[0]));
+            _viewportOverrides.Apply(json.RootElement);
+            var completion = CreateCompletion(args[1], args[1]);
+            QueueTask(() =>
+            {
+                if (realm.Window.BrowsingContext is { } browsingContext)
+                {
+                    browsingContext.Top.Viewport = _viewportOverrides.Create(browsingContext.Top.Options.Viewport ?? ViewportOptions.Default);
+                }
+
+                QueueTask(() => completion(null));
+            });
+            return adapter.Undefined;
+        });
         Define("__wpt_freeze", 2, (_, args) =>
         {
             // The top-level browsing context is frozen, as by the Chromium driver (Page.setWebLifecycleState)
@@ -2111,7 +2213,9 @@ internal sealed partial class WptTestRunner
                     _screenOrientation.ClearOrientationOverride();
                 }
 
-                QueueTask(() => completion(null));
+                // The screen orientation change steps run in a task queued by the provider, which queues the task that updates
+                // the attributes of the ScreenOrientation objects: the command completes after it
+                QueueTask(() => QueueTask(() => completion(null)));
             });
             return adapter.Undefined;
         });
@@ -2290,23 +2394,35 @@ internal sealed partial class WptTestRunner
             });
             return adapter.Undefined;
         });
-        Define("__wpt_set_permission", 3, (_, args) =>
+        Define("__wpt_set_permission", 4, (_, args) =>
         {
             var name = adapter.ToString(args[0]);
             var state = adapter.ToString(args[1]);
-            var completion = CreateCompletion(args[2], args[2]);
+            var origin = realm.IsNullOrUndefined(args[2]) ? null : adapter.ToString(args[2]);
+            var completion = CreateCompletion(args[3], args[3]);
 
             // As a WebDriver command, the permission is set after the tasks that are already queued (e.g. the task that
             // resolves a pending navigator.permissions.query()), without waiting for a timer
             QueueTask(() =>
             {
-                _permissions[name] = state;
-                _permissionStore.SetState(name, state switch
+                var permissionState = state switch
                 {
                     "granted" => PermissionState.Granted,
                     "denied" => PermissionState.Denied,
                     _ => PermissionState.Prompt,
-                });
+                };
+
+                // The state of a permission of an origin (permissions.setPermission of WebDriver BiDi), or of every origin
+                if (origin is not null)
+                {
+                    _permissionStore.SetState(name, origin, permissionState);
+                }
+                else
+                {
+                    _permissions[name] = state;
+                    _permissionStore.SetState(name, permissionState);
+                }
+
                 completion(null);
             });
             return adapter.Undefined;
@@ -2640,6 +2756,9 @@ internal sealed partial class WptTestRunner
 
         if (path == "/resources/testdriver-vendor.js")
             return new DocumentResource(TestDriverVendorScript.Value) { Headers = [new("Content-Type", "text/javascript")] };
+
+        if (path.StartsWith("/resources/chromium/", StringComparison.Ordinal) && GetChromiumMock() is { } mock && path == "/resources/chromium/" + mock)
+            return new DocumentResource(WptFiles.ReadAllText(Path.Combine(WptPaths.Root, "tests", "Meziantou.Framework.WebPlatform.Wpt", "Runner", mock))) { Headers = [new("Content-Type", "text/javascript")] };
 
         // resources/WebIDLParser.js is a symbolic link to the webidl2 parser in the WPT repository (the symbolic links are not materialized)
         if (path == "/resources/WebIDLParser.js")

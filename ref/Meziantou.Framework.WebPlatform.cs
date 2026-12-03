@@ -17766,6 +17766,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool HasTouch { get => throw null; init { } }
         public double Height { get => throw null; init { } }
         public bool IsMobile { get => throw null; init { } }
+        public int MaxTouchPoints { get => throw null; init { } }
         public string MediaType { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PreferredColorScheme PreferredColorScheme { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PreferredContrast PreferredContrast { get => throw null; init { } }

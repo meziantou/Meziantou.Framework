@@ -9,24 +9,23 @@ description: "The results of the web-platform-tests of battery-status, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 9 | 17 | 0 | 53% |
+| [Stable](#stable-tests) | 12 | 17 | 0 | 71% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **9** | **17** | **0** | **53%** |
+| **All** | **12** | **17** | **0** | **71%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2
-- **TEST RUNNER**: 6
+- **TEST BUG**: 5
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`api-defined.https.html`](https://wpt.fyi/results/battery-status/api-defined.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
+| [`api-defined.https.html`](https://wpt.fyi/results/battery-status/api-defined.https.html) | Pass | 1 / 1 |  |  |
 | [`battery-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/battery-status/battery-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 2 / 2 |  |  |
 | [`battery-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/battery-status/battery-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 2 / 2 |  |  |
 | [`battery-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/battery-status/battery-allowed-by-permissions-policy.https.sub.html) | Pass | 3 / 3 |  |  |
@@ -37,9 +36,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`battery-promise-window.https.html`](https://wpt.fyi/results/battery-status/battery-promise-window.https.html) | Pass | 1 / 1 |  |  |
 | [`battery-promise.https.html`](https://wpt.fyi/results/battery-status/battery-promise.https.html) | Pass | 2 / 2 |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/battery-status/idlharness.https.window.js) | Pass | 39 / 39 |  |  |
-| [`multiple-promises-after-resolve.https.html`](https://wpt.fyi/results/battery-status/multiple-promises-after-resolve.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
-| [`multiple-promises.https.html`](https://wpt.fyi/results/battery-status/multiple-promises.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
+| [`multiple-promises-after-resolve.https.html`](https://wpt.fyi/results/battery-status/multiple-promises-after-resolve.https.html) | Fail | 0 / 1 | TEST BUG | expects the behavior of Chromium, which resolves the promise of `getBattery()` once the battery monitor reported a first status: the test calls `getBattery()`, then sets the status of the monitor, and expects the resolved `BatteryManager` to have it. The specification resolves the promise at once, with the status known when the `BatteryManager` is created; a change of the status updates it in a task of the battery status task source (https://w3c.github.io/battery/#dfn-update-the-battery-status-and-notify), after the reactions of the promise |
+| [`multiple-promises.https.html`](https://wpt.fyi/results/battery-status/multiple-promises.https.html) | Fail | 0 / 1 | TEST BUG | expects the behavior of Chromium, which resolves the promise of `getBattery()` once the battery monitor reported a first status: the test calls `getBattery()`, then sets the status of the monitor, and expects the resolved `BatteryManager` to have it. The specification resolves the promise at once, with the status known when the `BatteryManager` is created; a change of the status updates it in a task of the battery status task source (https://w3c.github.io/battery/#dfn-update-the-battery-status-and-notify), after the reactions of the promise |
 | [`no-leak-on-detached-use.https.html`](https://wpt.fyi/results/battery-status/no-leak-on-detached-use.https.html) | Fail | 0 / 2 | TEST BUG | expects the behavior of Chromium: `getBattery()` returns `undefined` for a closed window, and a promise resolved with `undefined` for a detached frame; the specification returns a promise, rejected with a `NotAllowedError` for the document of a detached frame (it is not allowed to use the `battery` feature) |
-| [`page-visibility.https.html`](https://wpt.fyi/results/battery-status/page-visibility.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
-| [`promise-with-eventlisteners.https.html`](https://wpt.fyi/results/battery-status/promise-with-eventlisteners.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
-| [`restricted-level-precision.https.html`](https://wpt.fyi/results/battery-status/restricted-level-precision.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the battery monitor (`/resources/chromium/mock-battery-monitor.js`); the battery status of the library is set by the host with `BatteryStatusProvider`, which the unit tests cover |
+| [`page-visibility.https.html`](https://wpt.fyi/results/battery-status/page-visibility.https.html) | Fail | 0 / 1 | TEST BUG | expects the timing of Chromium, which queries the battery monitor again (asynchronously) when the page becomes visible: the test sets the status while the page is hidden, restores the page, sets another status, and expects the first `levelchange` event to report the second one. The library reads the status again when the document becomes visible, so the first event reports the status set while the page was hidden (the specification does not define the behavior of the hidden pages) |
+| [`promise-with-eventlisteners.https.html`](https://wpt.fyi/results/battery-status/promise-with-eventlisteners.https.html) | Pass | 1 / 1 |  |  |
+| [`restricted-level-precision.https.html`](https://wpt.fyi/results/battery-status/restricted-level-precision.https.html) | Pass | 1 / 1 |  |  |

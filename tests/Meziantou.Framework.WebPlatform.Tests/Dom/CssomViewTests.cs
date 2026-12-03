@@ -563,6 +563,19 @@ public sealed class CssomViewTests : IDisposable
         Assert.Equal(0, window.Navigator.MaxTouchPoints);
     }
 
+    [Fact]
+    public void MaxTouchPoints_OverridesTheTouchScreen()
+    {
+        var window = Load("<p>a</p>", new ViewportOptions { HasTouch = true, MaxTouchPoints = 5 }).DefaultView!;
+        Assert.Equal(5, window.Navigator.MaxTouchPoints);
+
+        window = Load("<p>a</p>", new ViewportOptions { MaxTouchPoints = 2 }).DefaultView!;
+        Assert.Equal(2, window.Navigator.MaxTouchPoints);
+        Assert.True(window.MatchMedia("(pointer: fine) and (hover: hover)").Matches);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ViewportOptions { MaxTouchPoints = -1 });
+    }
+
     [Theory]
     [InlineData("", 980, 1668.5128205128206, 0.3979591836734694)]
     [InlineData("<meta name=viewport content='width=device-width, initial-scale=1'>", 390, 664, 1)]

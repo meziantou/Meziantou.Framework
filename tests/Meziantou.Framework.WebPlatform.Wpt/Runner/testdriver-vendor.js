@@ -44,7 +44,8 @@
     }
 
     const state = String(params.state);
-    return new Promise(resolve => __wpt_set_permission(name, state, resolve));
+    const origin = params.origin === undefined || params.origin === null ? null : String(params.origin);
+    return new Promise(resolve => __wpt_set_permission(name, state, origin, resolve));
   };
 
   // Global Privacy Control (https://w3c.github.io/gpc/#automation): the preference of the user of the runner
@@ -248,16 +249,21 @@
     return Promise.reject('error: Action bidi.session.subscribe not implemented');
   };
 
-  // permissions.setPermission (https://w3c.github.io/permissions/#webdriver-bidi-command-permissions-setPermission): as
-  // set_permission, the state is set for every origin
+  // permissions.setPermission (https://w3c.github.io/permissions/#webdriver-bidi-command-permissions-setPermission): the
+  // state is set for the given origin, or for every origin
   internal.bidi.permissions.set_permission = function (params) {
-    return internal.set_permission({ descriptor: params && params.descriptor, state: params && params.state });
+    return internal.set_permission({ descriptor: params && params.descriptor, state: params && params.state, origin: params && params.origin });
   };
 
   // emulation.setGeolocationOverride (https://w3c.github.io/webdriver-bidi/#command-emulation-setGeolocationOverride): the
   // position of the GeolocationProvider of the runner (an error makes it unavailable; no coordinates nor error restores it)
   internal.bidi.emulation.set_geolocation_override = function (params) {
     const coordinates = params && params.coordinates;
+    if (coordinates && params.error) {
+      // An invalid argument error of WebDriver BiDi: the coordinates and the error are exclusive
+      throw new Error('invalid argument: set_geolocation_override() cannot set both coordinates and an error');
+    }
+
     const optional = value => (value === null || value === undefined ? NaN : Number(value));
     return new Promise(resolve => __wpt_set_geolocation_override(
       !!coordinates,
@@ -281,6 +287,52 @@
       orientation ? String(orientation.natural) : '',
       orientation ? String(orientation.type) : '',
       resolve));
+  };
+
+  // The overrides of the viewport of the top-level browsing context (BrowsingContext.Viewport): each command sets its own
+  // overrides (a null value or a missing one removes them), as WebDriver BiDi, and completes once the documents see them
+  const setViewportOverride = (overrides) => new Promise(resolve => __wpt_set_viewport_override(JSON.stringify(overrides), resolve));
+
+  // browsingContext.setViewport (https://w3c.github.io/webdriver-bidi/#command-browsingContext-setViewport): the device pixel
+  // ratio (the size of the viewport of the runner is fixed)
+  internal.bidi.browsing_context.set_viewport = function (params) {
+    const overrides = {};
+    if (params && params.devicePixelRatio !== undefined) {
+      overrides.devicePixelRatio = params.devicePixelRatio === null ? null : Number(params.devicePixelRatio);
+    }
+
+    return setViewportOverride(overrides);
+  };
+
+  // emulation.setMediaFeaturesOverride: the features of the preferences of the user (prefers-color-scheme...)
+  internal.bidi.emulation.set_media_features_override = function (params) {
+    const features = {};
+    if (params && params.features) {
+      for (const [name, value] of Object.entries(params.features)) {
+        features[name] = value === null || value === undefined ? null : String(value);
+      }
+    }
+
+    return setViewportOverride({ mediaFeatures: features, resetMediaFeatures: !params || !params.features });
+  };
+
+  // emulation.setScrollbarTypeOverride: overlay scrollbars take no space, as on macOS and the mobile devices
+  internal.bidi.emulation.set_scrollbar_type_override = function (params) {
+    const type = params && params.scrollbarType;
+    return setViewportOverride({ overlayScrollbars: type === null || type === undefined ? null : type === 'overlay' });
+  };
+
+  // emulation.setTouchOverride: the maximum number of touch points of a touch screen (no maxTouchPoints removes the override)
+  internal.bidi.emulation.set_touch_override = function (params) {
+    const value = params && params.maxTouchPoints;
+    return setViewportOverride({ maxTouchPoints: value === null || value === undefined ? null : Number(value) });
+  };
+
+  // emulation.setViewportMetaOverride: the viewport meta element of the top-level document sets the size of its layout
+  // viewport, as on a mobile device
+  internal.bidi.emulation.set_viewport_meta_override = function (params) {
+    const value = params && params.viewportMeta;
+    return setViewportOverride({ viewportMeta: value === null || value === undefined ? null : !!value });
   };
 
   // The virtual sensors (https://w3c.github.io/sensors/#automation) of the DeviceSensorProvider of the runner: the readings

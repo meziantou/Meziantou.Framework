@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of idle-detection, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 7 | 10 | 0 | 70% |
+| [Stable](#stable-tests) | 9 | 10 | 0 | 90% |
 | [Tentative](#tentative-tests) | 1 | 2 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **8** | **12** | **0** | **67%** |
+| **All** | **10** | **12** | **0** | **83%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1
-- **TEST RUNNER**: 3
+- **TEST RUNNER**: 1
 
 ## Stable tests
 
@@ -34,8 +34,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`idle-detection-disabled-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/idle-detection/idle-detection-disabled-by-permissions-policy.https.sub.html) | Fail | 4 / 6 | TEST BUG | expects a `SecurityError` (Chromium); the specification rejects `start()` with a `NotAllowedError` when the document is not allowed to use the `idle-detection` feature |
 | [`idlharness-worker.https.window.js`](https://wpt.fyi/results/idle-detection/idlharness-worker.https.window.js) | Pass | 22 / 22 |  |  |
 | [`idlharness.https.window.js`](https://wpt.fyi/results/idle-detection/idlharness.https.window.js) | Pass | 21 / 21 |  |  |
-| [`interceptor.https.html`](https://wpt.fyi/results/idle-detection/interceptor.https.html) | Fail | 0 / 10 | TEST RUNNER | needs the Chromium MojoJS mock of the idle detection service (`/resources/chromium/mock-idle-detection.js`, `expect(addMonitor)`); the idle state of the library is set by the host with `IdleStateProvider`, which the unit tests cover |
-| [`page-visibility.https.html`](https://wpt.fyi/results/idle-detection/page-visibility.https.html) | Fail | 0 / 1 | TEST RUNNER | needs the Chromium MojoJS mock of the idle detection service (`/resources/chromium/mock-idle-detection.js`, `expect(addMonitor)`); the idle state of the library is set by the host with `IdleStateProvider`, which the unit tests cover |
+| [`interceptor.https.html`](https://wpt.fyi/results/idle-detection/interceptor.https.html) | Pass | 10 / 10 |  |  |
+| [`page-visibility.https.html`](https://wpt.fyi/results/idle-detection/page-visibility.https.html) | Pass | 1 / 1 |  |  |
 
 ## Tentative tests
 

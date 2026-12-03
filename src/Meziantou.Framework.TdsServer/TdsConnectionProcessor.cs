@@ -29,8 +29,9 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     private TdsTransactionManager? _transactions;
     private TdsConnectionClosedContext? _connectionClosedContext;
 
-    // Whether the client negotiated JSONSUPPORT in LOGIN7, so it can read the json type. Set before the login response.
-    private bool _isJsonSupported;
+    // The TDS version negotiated with the client, and whether it negotiated JSONSUPPORT in LOGIN7, so it can read the
+    // json type. Set once LOGIN7 is read, before any response to it.
+    private TdsClientProtocol _protocol = TdsClientProtocol.Latest;
 
     public TdsConnectionProcessor(
         TdsServerOptions options,
@@ -103,7 +104,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             if (preLoginPacket.Type != TdsPacketType.PreLogin)
             {
                 _logger.LogDebug("Unexpected first TDS packet type {PacketType}", preLoginPacket.Type);
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login sequence"), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login sequence", _protocol), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -132,7 +133,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Failed to parse PRELOGIN payload");
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login packet"), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid pre-login packet", _protocol), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -157,7 +158,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             var loginPacket = await TdsPacketReader.ReadAsync(input, _options.MaxMessageSize, cancellationToken).ConfigureAwait(false);
             if (loginPacket is null || loginPacket.Type != TdsPacketType.Login7)
             {
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Missing LOGIN7 packet"), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Missing LOGIN7 packet", _protocol), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -165,11 +166,14 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             try
             {
                 login = TdsLoginParser.Parse(loginPacket.Payload);
+                // FEATUREEXT, which carries JSONSUPPORT, came with TDS 7.4: an older client cannot read the json type
+                var tdsVersion = TdsClientProtocol.Negotiate(login.TdsVersion);
+                _protocol = new TdsClientProtocol(tdsVersion, IsJsonSupported: login.JsonSupportVersion > 0 && tdsVersion >= TdsClientProtocol.Tds74);
             }
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "Failed to parse LOGIN7 payload");
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid login packet"), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(18456, "Invalid login packet", _protocol), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -194,7 +198,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
             if (!authenticationResult.IsAuthenticated)
             {
-                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateLoginError(authenticationResult), cancellationToken).ConfigureAwait(false);
+                await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateLoginError(authenticationResult, _protocol), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -206,7 +210,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
                 RemoteEndPoint = remoteEndPoint,
                 UserContext = authenticationResult.UserContext,
             };
-            _transactions = new TdsTransactionManager(_options.TransactionHandler, _connectionId, remoteEndPoint, authenticationResult.UserContext);
+            _transactions = new TdsTransactionManager(_options.TransactionHandler, _connectionId, remoteEndPoint, authenticationResult.UserContext, _protocol);
 
             if (negotiationResult.Value.DowngradeAfterLogin && usingTls)
             {
@@ -221,8 +225,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             // The packet size that the login response announces applies to the messages that follow it
             var usesMars = TdsSmpConnection.IsMarsRequested(preLoginPacket.Payload);
             var packetSize = TdsPacketSize.Negotiate(_options.PacketSize, login.PacketSize, usingTls, usesMars);
-            _isJsonSupported = login.JsonSupportVersion > 0;
-            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize, login.JsonSupportVersion), cancellationToken).ConfigureAwait(false);
+            await writer.WriteAsync(TdsPacketType.TabularResult, CreateLoginSuccessResponse(authenticationResult, packetSize, _protocol.IsJsonSupported ? login.JsonSupportVersion : (byte)0), cancellationToken).ConfigureAwait(false);
 
             if (usesMars)
             {
@@ -322,7 +325,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
                 if (packet.Type == TdsPacketType.Attention)
                 {
-                    await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateAttentionResponse(), cancellationToken).ConfigureAwait(false);
+                    await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateAttentionResponse(_protocol), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -334,14 +337,14 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
 
                 if (packet.Type != TdsPacketType.SqlBatch && packet.Type != TdsPacketType.Rpc && packet.Type != TdsPacketType.BulkLoad)
                 {
-                    await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(50001, $"Unsupported packet type: {packet.Type}"), cancellationToken).ConfigureAwait(false);
+                    await writer.WriteAsync(TdsPacketType.TabularResult, TdsResponseSerializer.CreateProtocolError(50001, $"Unsupported packet type: {packet.Type}", _protocol), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 // The request runs and sends its response while the connection keeps reading, so an ATTENTION packet
                 // sent by the client in the middle of a long query is seen instead of waiting behind it. AbandonRequest
                 // takes over the ownership of the cancellation token source, hence the null assignments.
-                response = new TdsResponseWriter(writer, writeCancellationTokenSource.Token);
+                response = new TdsResponseWriter(writer, _protocol, writeCancellationTokenSource.Token);
                 var requestCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
@@ -439,7 +442,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Unhandled exception in transaction handler");
-            return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, new TdsQueryError
+            return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, _protocol, new TdsQueryError
             {
                 Number = 50002,
                 Message = "Unhandled transaction handler exception",
@@ -451,13 +454,13 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
     private async Task ProcessRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, TdsResponseWriter response, CancellationToken cancellationToken)
     {
         var rowEnds = new List<int>();
-        var (payload, streamedResult) = await ExecuteRequestAsync(packet, remoteEndPoint, userContext, session, transactionId, response.PayloadSizePerPacket, rowEnds, cancellationToken).ConfigureAwait(false);
+        var (payload, streamedResult, requestParameters) = await ExecuteRequestAsync(packet, remoteEndPoint, userContext, session, transactionId, response.PayloadSizePerPacket, rowEnds, cancellationToken).ConfigureAwait(false);
         if (streamedResult is not null)
         {
             // Rows that complete synchronously, sent to a client that reads them fast enough, would keep the connection
             // from reading the packets of the client
             await Task.Yield();
-            await TdsStreamedResponse.WriteAsync(response, streamedResult, isRpc: packet.Type == TdsPacketType.Rpc, _isJsonSupported, _logger, cancellationToken).ConfigureAwait(false);
+            await TdsStreamedResponse.WriteAsync(response, streamedResult, isRpc: packet.Type == TdsPacketType.Rpc, _logger, cancellationToken, requestParameters).ConfigureAwait(false);
         }
         else
         {
@@ -465,21 +468,24 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
         }
     }
 
-    /// <summary>Runs a request and returns its response: either the whole response, or a result whose rows are streamed.</summary>
-    private async Task<(byte[] Response, TdsQueryResult? StreamedResult)> ExecuteRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, int payloadSizePerPacket, List<int> rowEnds, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs a request and returns its response: either the whole response, or a result whose rows are streamed, and the
+    /// parameters of the request, which give the ordinals of the output parameters.
+    /// </summary>
+    private async Task<(byte[] Response, TdsQueryResult? StreamedResult, IReadOnlyList<TdsQueryParameter>? RequestParameters)> ExecuteRequestAsync(TdsPacket packet, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsSessionState session, long? transactionId, int payloadSizePerPacket, List<int> rowEnds, CancellationToken cancellationToken)
     {
         var isRpc = packet.Type == TdsPacketType.Rpc;
         try
         {
             if (packet.Type == TdsPacketType.BulkLoad)
             {
-                return (await ExecuteBulkLoadAsync(packet, remoteEndPoint, userContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false), null);
+                return (await ExecuteBulkLoadAsync(packet, remoteEndPoint, userContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false), null, null);
             }
 
             var queryContext = TdsQueryRequestParser.Parse(packet, _connectionId, remoteEndPoint, userContext, transactionId);
             if (await TryExecuteBulkCopyCommandAsync(queryContext, session, payloadSizePerPacket, cancellationToken).ConfigureAwait(false) is { } bulkCopyResponse)
             {
-                return (bulkCopyResponse, null);
+                return (bulkCopyResponse, null, null);
             }
 
             TdsQueryResult queryResult;
@@ -505,8 +511,8 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             }
 
             return TdsStreamedResponse.IsStreamed(queryResult)
-                ? ([], queryResult)
-                : (TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, _isJsonSupported, isRpc, rowEnds), null);
+                ? ([], queryResult, queryContext.Parameters)
+                : (TdsResponseSerializer.CreateQueryResponse(queryResult, payloadSizePerPacket, _protocol, isRpc, rowEnds, queryContext.Parameters), null, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -514,7 +520,7 @@ internal sealed partial class TdsConnectionProcessor : IAsyncDisposable
             // or a value that does not match its declared column type must not drop the connection.
             _logger.LogError(ex, "Failed to build the TDS response");
             rowEnds.Clear();
-            return (CreateErrorResponse(50005, "Failed to build the query response", payloadSizePerPacket), null);
+            return (CreateErrorResponse(50005, "Failed to build the query response", payloadSizePerPacket), null, null);
         }
     }
 

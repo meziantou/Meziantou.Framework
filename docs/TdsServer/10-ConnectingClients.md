@@ -4,7 +4,8 @@ description: The connection strings and client APIs that work with the server, f
 ---
 
 The server speaks the protocol of SQL Server, so clients connect with their usual SQL Server API. The library is tested
-with `Microsoft.Data.SqlClient`; this page uses it.
+with `Microsoft.Data.SqlClient`, which this page uses, and with the ODBC drivers of SQL Server (see
+[Connect with ODBC](#connect-with-odbc)).
 
 ## Connection strings
 
@@ -164,10 +165,22 @@ Assert.Equal("Alice", name);
 The query handler receives the name in [ProcedureName](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.ProcedureName) and the parameters in [Parameters](cref:Meziantou.Framework.Tds.Handler.TdsQueryContext.Parameters). With the
 [query engine](07-QueryEngine.md#stored-procedures), the call runs the delegate registered under that name.
 
+## Connect with ODBC
+
+Applications such as Visual FoxPro, Access and Excel connect through an ODBC driver. The library is tested with the
+`SQL Server` driver, which is part of Windows. It speaks an older version of the protocol, TDS 7.1, so it reads the
+date and time types as text (see [Column types](06-ReturningResults.md#column-types)). The tests also run with
+`ODBC Driver 17 for SQL Server` and `ODBC Driver 18 for SQL Server` on the machines where they are installed. A
+connection string names the driver, the host and port of the server, and the credentials the authentication handler
+receives:
+`Driver={SQL Server};Server=127.0.0.1,1433;Database=Sales;Uid=app;Pwd=...`.
+
+`ODBC Driver 18 for SQL Server` encrypts the connection by default. Add `Encrypt=no` when the server has no
+certificate, or configure one (see [Encryption](09-Encryption.md)).
+
 ## What clients see
 
 - `ExecuteNonQuery` returns -1: the server does not report the number of affected rows.
-- Output parameters and return values are not set: the server does not return them.
 - After an error returned by the server, `SqlClient` closes the connection. See
   [Return an error](06-ReturningResults.md#return-an-error).
 - `BeginTransaction` fails with "Unsupported packet type": the server has no transactions.

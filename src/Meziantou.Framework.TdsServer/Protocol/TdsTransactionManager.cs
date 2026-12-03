@@ -21,6 +21,7 @@ internal sealed class TdsTransactionManager : IDisposable
     private static long s_lastTransactionId;
 
     private readonly TdsTransactionDelegate? _handler;
+    private readonly TdsClientProtocol _protocol;
     private readonly string _connectionId;
     private readonly EndPoint _remoteEndPoint;
     private readonly ClaimsPrincipal? _userContext;
@@ -31,9 +32,10 @@ internal sealed class TdsTransactionManager : IDisposable
     // 0 when there is no transaction: identifiers start at 1.
     private long _transactionId;
 
-    public TdsTransactionManager(TdsTransactionDelegate? handler, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext)
+    public TdsTransactionManager(TdsTransactionDelegate? handler, string connectionId, EndPoint remoteEndPoint, ClaimsPrincipal? userContext, TdsClientProtocol protocol)
     {
         _handler = handler;
+        _protocol = protocol;
         _connectionId = connectionId;
         _remoteEndPoint = remoteEndPoint;
         _userContext = userContext;
@@ -65,7 +67,7 @@ internal sealed class TdsTransactionManager : IDisposable
     {
         if (!TryParse(payload, out var request))
         {
-            return TdsResponseSerializer.CreateProtocolError(50001, "Unsupported transaction manager request");
+            return TdsResponseSerializer.CreateProtocolError(50001, "Unsupported transaction manager request", _protocol);
         }
 
         return request.RequestType switch
@@ -73,7 +75,7 @@ internal sealed class TdsTransactionManager : IDisposable
             BeginTransactionRequest => await BeginAsync(request, cancellationToken).ConfigureAwait(false),
             CommitTransactionRequest or RollbackTransactionRequest => await EndAsync(request, cancellationToken).ConfigureAwait(false),
             SaveTransactionRequest => await SaveAsync(request, cancellationToken).ConfigureAwait(false),
-            _ => TdsResponseSerializer.CreateProtocolError(50001, $"Unsupported transaction manager request: {request.RequestType}"),
+            _ => TdsResponseSerializer.CreateProtocolError(50001, $"Unsupported transaction manager request: {request.RequestType}", _protocol),
         };
     }
 
@@ -122,7 +124,7 @@ internal sealed class TdsTransactionManager : IDisposable
         }
 
         Begin(transactionId, request.Name);
-        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: transactionId);
+        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: transactionId, _protocol);
     }
 
     private async ValueTask<byte[]> EndAsync(TransactionRequest request, CancellationToken cancellationToken)
@@ -152,7 +154,7 @@ internal sealed class TdsTransactionManager : IDisposable
             }
 
             _savepoints.RemoveRange(savepointIndex + 1, _savepoints.Count - savepointIndex - 1);
-            return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null);
+            return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, _protocol);
         }
 
         var error = await InvokeHandlerAsync(commit ? TdsTransactionRequestType.Commit : TdsTransactionRequestType.Rollback, transactionId, _transactionName, savepointName: null, IsolationLevel.Unspecified, cancellationToken).ConfigureAwait(false);
@@ -173,14 +175,14 @@ internal sealed class TdsTransactionManager : IDisposable
             var beginError = await InvokeHandlerAsync(TdsTransactionRequestType.Begin, nextTransactionId, request.NewName, savepointName: null, request.IsolationLevel, cancellationToken).ConfigureAwait(false);
             if (beginError is not null)
             {
-                return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, begunTransactionId: null, beginError);
+                return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, begunTransactionId: null, _protocol, beginError);
             }
 
             Begin(nextTransactionId, request.NewName);
             newTransactionId = nextTransactionId;
         }
 
-        return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, newTransactionId);
+        return TdsResponseSerializer.CreateTransactionResponse(transactionId, commit, newTransactionId, _protocol);
     }
 
     private async ValueTask<byte[]> SaveAsync(TransactionRequest request, CancellationToken cancellationToken)
@@ -202,7 +204,7 @@ internal sealed class TdsTransactionManager : IDisposable
         }
 
         _savepoints.Add(request.Name);
-        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null);
+        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, _protocol);
     }
 
     private void Begin(long transactionId, string? name)
@@ -239,14 +241,14 @@ internal sealed class TdsTransactionManager : IDisposable
         };
     }
 
-    private static byte[] CreateError(uint number, string message)
+    private byte[] CreateError(uint number, string message)
     {
         return CreateError(new TdsQueryError { Number = number, Message = message });
     }
 
-    private static byte[] CreateError(TdsQueryError error)
+    private byte[] CreateError(TdsQueryError error)
     {
-        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, error);
+        return TdsResponseSerializer.CreateTransactionResponse(endedTransactionId: null, committed: false, begunTransactionId: null, _protocol, error);
     }
 
     private static bool TryParse(byte[] payload, out TransactionRequest request)

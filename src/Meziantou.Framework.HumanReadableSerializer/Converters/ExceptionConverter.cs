@@ -4,10 +4,12 @@ using Meziantou.Framework.HumanReadable.Utils;
 
 namespace Meziantou.Framework.HumanReadable.Converters;
 
-// Writes an exception without the members that depend on the machine, the build or the runtime: the stack trace
-// (file paths, line numbers, and frames that change with inlining and compiler-generated names), TargetSite, Source, HResult and HelpLink.
-internal sealed class ExceptionConverter : HumanReadableConverter
+// Writes an exception without the members that depend on the machine: the file paths and line numbers of the stack trace,
+// TargetSite, Source, HResult and HelpLink.
+internal sealed class ExceptionConverter(bool includeStackTrace) : HumanReadableConverter
 {
+    public bool IncludeStackTrace { get; } = includeStackTrace;
+
     private static readonly HashSet<string> ExceptionMemberNames = new(StringComparer.Ordinal)
     {
         nameof(Exception.Data),
@@ -53,7 +55,28 @@ internal sealed class ExceptionConverter : HumanReadableConverter
             WriteMember(writer, exception, members, nameof(Exception.InnerException), options);
         }
 
+        if (IncludeStackTrace)
+        {
+            WriteStackTrace(writer, exception, members);
+        }
+
         writer.EndObject();
+    }
+
+    // The frames are written without their file path and line number, which depend on the machine and change with every edit of the source file
+    private static void WriteStackTrace(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo[] members)
+    {
+        var member = Array.Find(members, member => member.Name == nameof(Exception.StackTrace));
+        if (member is null || !member.TryGetValue(exception, out var value) || value is null)
+            return;
+
+        var stackTrace = new StackTrace(exception, fNeedFileInfo: false).ToString();
+        var lines = stackTrace.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length is 0)
+            return;
+
+        writer.WritePropertyName(nameof(Exception.StackTrace));
+        writer.WriteValue(string.Join('\n', lines));
     }
 
     private static void WriteMember(HumanReadableTextWriter writer, Exception exception, HumanReadableMemberInfo[] members, string name, HumanReadableSerializerOptions options)

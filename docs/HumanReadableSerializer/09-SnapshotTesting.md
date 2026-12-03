@@ -76,7 +76,7 @@ internal static class SnapshotConfiguration
   ([Members](04-Members.md#order-members-and-dictionary-keys)).
 - Skip the members that change on every run, such as ids and timestamps, with [IgnoreMember](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.IgnoreMember), or write them with a
   converter ([Members](04-Members.md#configure-types-you-do-not-own), [Converters](05-Converters.md)).
-- Write exceptions without their stack trace with [AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)
+- Write exceptions without the file paths and line numbers of their stack trace with [AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)
   ([Output format](03-OutputFormat.md#exceptions)). The default serializers of `Meziantou.Framework.SnapshotTesting`
   and `Meziantou.Framework.InlineSnapshotTesting` already do.
 - Exclude or rewrite the HTTP headers that change ([HTTP messages](07-HttpMessages.md#hide-or-rewrite-headers)).

@@ -105,16 +105,25 @@ those whose keys have different types (`1` and `"1"` would look the same), and t
 ## Exceptions
 
 By default, an exception is written as any other object, with all its public properties, including its stack trace.
-[AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter) writes only what does not depend on the machine or the build: the type of the exception, its message,
-the properties of the derived type (such as `ParamName`), its `Data` when it is not empty, and its inner exception, or
-the `InnerExceptions` of an `AggregateException`:
+[AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter) writes only what does not depend on the machine: the type of the exception, its message, the
+properties of the derived type (such as `ParamName`), its `Data` when it is not empty, its inner exception, or the
+`InnerExceptions` of an `AggregateException`, and its stack trace without file paths and line numbers:
 
 <!-- ref:../../tests/Meziantou.Framework.HumanReadableSerializer.Tests/SerializerTests.cs;region=HumanReadableSerializer_ExceptionConverter;format=md-fenced-code-block;dedent=true -->
 ```csharp
 var options = new HumanReadableSerializerOptions();
 options.AddExceptionConverter();
 
-var exception = new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+Exception exception;
+try
+{
+    throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+}
+catch (InvalidOperationException ex)
+{
+    exception = ex;
+}
+
 var output = HumanReadableSerializer.Serialize(exception, options);
 Assert.Equal("""
     Type: System.InvalidOperationException
@@ -123,13 +132,16 @@ Assert.Equal("""
       Type: System.ArgumentException
       Message: bad arg (Parameter 'name')
       ParamName: name
+    StackTrace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_DocumentationExample()
     """, output);
 ```
 <!-- endref -->
 
-The stack trace is not written: it contains file paths and line numbers, and its frames change with the build
-configuration, as the JIT inlines methods in Release builds, and with the runtime version. `TargetSite`, `Source`,
-`HResult` and `HelpLink` are not written either. A `TargetInvocationException` is replaced by its inner exception, with
+Each frame of the stack trace is written as `at Namespace.Type.Method(parameters)`, without the path of the source file
+and the line number, so editing the file or building on another machine does not change the output. The frames can
+still change with the build configuration, as the JIT inlines methods in Release builds, and with the runtime version.
+Call `AddExceptionConverter(includeStackTrace: false)` to leave the stack trace out. `TargetSite`, `Source`, `HResult`
+and `HelpLink` are not written. A `TargetInvocationException` is replaced by its inner exception, with
 or without this converter.
 
 ## Invisible characters and line endings

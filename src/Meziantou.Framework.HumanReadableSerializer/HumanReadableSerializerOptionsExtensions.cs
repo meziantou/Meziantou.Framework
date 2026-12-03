@@ -122,30 +122,47 @@ public static class HumanReadableSerializerOptionsExtensions
         options.AddFieldAttribute(field => type.IsAssignableFrom(field.FieldType), new HumanReadableIgnoreAttribute());
     }
 
-    /// <summary>Configures the options to write exceptions without the members that depend on the machine, the build or the runtime.</summary>
+    /// <summary>Configures the options to write exceptions without the members that depend on the machine.</summary>
     /// <param name="options">The serialization options.</param>
     /// <returns>The serialization options.</returns>
     /// <remarks>
     /// <para>
     /// An exception is written as its <c>Type</c>, its <see cref="Exception.Message"/>, the members declared by the derived types (for example <see cref="ArgumentException.ParamName"/>
-    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, and its <see cref="Exception.InnerException"/>.
+    /// or <see cref="AggregateException.InnerExceptions"/>), its <see cref="Exception.Data"/> when it is not empty, its <see cref="Exception.InnerException"/>, and its stack trace.
     /// </para>
     /// <para>
-    /// The stack trace is not written: it contains file paths and line numbers, and its frames change with the build configuration (inlining) and the runtime version.
-    /// <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>, <see cref="Exception.HResult"/> and <see cref="Exception.HelpLink"/> are not written either.
+    /// The frames of the stack trace are written without their file path and line number. <see cref="Exception.TargetSite"/>, <see cref="Exception.Source"/>,
+    /// <see cref="Exception.HResult"/> and <see cref="Exception.HelpLink"/> are not written.
     /// </para>
-    /// <para>Calling this method several times has no additional effect.</para>
+    /// <para>A later call replaces the configuration of the previous calls.</para>
     /// </remarks>
-    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options)
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options) => AddExceptionConverter(options, includeStackTrace: true);
+
+    /// <summary>Configures the options to write exceptions without the members that depend on the machine.</summary>
+    /// <param name="options">The serialization options.</param>
+    /// <param name="includeStackTrace">Whether to write the stack trace, without the file paths and line numbers of its frames.</param>
+    /// <returns>The serialization options.</returns>
+    /// <remarks>
+    /// <para>
+    /// The frames of the stack trace depend on the build configuration, as the JIT inlines methods in Release builds, and on the runtime version.
+    /// Set <paramref name="includeStackTrace"/> to <see langword="false"/> when the output must not change between them.
+    /// </para>
+    /// <para>A later call replaces the configuration of the previous calls.</para>
+    /// </remarks>
+    public static HumanReadableSerializerOptions AddExceptionConverter(this HumanReadableSerializerOptions options, bool includeStackTrace)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         options.VerifyMutable();
-        if (!options.Converters.Any(converter => converter is ExceptionConverter))
+        for (var i = options.Converters.Count - 1; i >= 0; i--)
         {
-            options.Converters.Add(new ExceptionConverter());
+            if (options.Converters[i] is ExceptionConverter)
+            {
+                options.Converters.RemoveAt(i);
+            }
         }
 
+        options.Converters.Add(new ExceptionConverter(includeStackTrace));
         return options;
     }
 }

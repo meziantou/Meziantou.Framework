@@ -18,6 +18,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Xml;
 using Meziantou.Framework.HumanReadable.Converters;
 using Meziantou.Framework.HumanReadableSerializer.FSharp.Tests;
@@ -3491,7 +3492,16 @@ public sealed partial class SerializerTests : SerializerTestsBase
     [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
     public void ExceptionConverter()
     {
-        var exception = CatchException(() => throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name")));
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
         var options = new HumanReadableSerializerOptions().AddExceptionConverter();
 
         AssertSerialization(exception, options, """
@@ -3501,6 +3511,71 @@ public sealed partial class SerializerTests : SerializerTestsBase
               Type: System.ArgumentException
               Message: bad arg (Parameter 'name')
               ParamName: name
+            StackTrace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter()
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_WithoutStackTrace()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter(includeStackTrace: false);
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            """);
+    }
+
+    [Fact]
+    public void ExceptionConverter_StackTraceOfSeveralFrames()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+
+        var output = HumanReadableSerializer.Serialize(exception, options);
+
+        Assert.StartsWith("""
+            Type: System.InvalidOperationException
+            Message: nested
+            StackTrace:
+              at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ThrowFromNestedMethod()
+            """, output, StringComparison.Ordinal);
+        Assert.DoesNotContain(":line ", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(".cs", output, StringComparison.Ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowFromNestedMethod() => throw new InvalidOperationException("nested");
+
+    [Fact]
+    public void ExceptionConverter_IgnoreStackTraceMember()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed");
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter();
+        options.IgnoreMember<Exception>(exception => exception.StackTrace!);
+
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: Something failed
             """);
     }
 
@@ -3512,7 +3587,16 @@ public sealed partial class SerializerTests : SerializerTestsBase
         var options = new HumanReadableSerializerOptions();
         options.AddExceptionConverter();
 
-        var exception = new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
         var output = HumanReadableSerializer.Serialize(exception, options);
         Assert.Equal("""
             Type: System.InvalidOperationException
@@ -3521,6 +3605,7 @@ public sealed partial class SerializerTests : SerializerTestsBase
               Type: System.ArgumentException
               Message: bad arg (Parameter 'name')
               ParamName: name
+            StackTrace: at Meziantou.Framework.HumanReadable.Tests.SerializerTests.ExceptionConverter_DocumentationExample()
             """, output);
         #endregion
     }
@@ -3641,23 +3726,14 @@ public sealed partial class SerializerTests : SerializerTestsBase
     [Fact]
     public void ExceptionConverter_AddSeveralTimes()
     {
-        var options = new HumanReadableSerializerOptions().AddExceptionConverter().AddExceptionConverter();
+        var exception = Assert.Throws<InvalidOperationException>(ThrowFromNestedMethod);
+        var options = new HumanReadableSerializerOptions().AddExceptionConverter().AddExceptionConverter(includeStackTrace: false);
 
-        Assert.HasCount(1, options.Converters);
-    }
-
-    private static Exception CatchException(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex)
-        {
-            return ex;
-        }
-
-        throw new InvalidOperationException("The action did not throw");
+        Assert.Single(options.Converters);
+        AssertSerialization(exception, options, """
+            Type: System.InvalidOperationException
+            Message: nested
+            """);
     }
 
     private sealed record ComplexDictionaryKey(int Id);

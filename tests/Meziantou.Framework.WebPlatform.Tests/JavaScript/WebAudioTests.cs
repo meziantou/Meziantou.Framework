@@ -423,6 +423,86 @@ public sealed class WebAudioTests : IDisposable
         Assert.Equal(-1, output[312..].IndexOfAnyExcept(0f));
     }
 
+#pragma warning disable CA5394 // The values are reproducible (seeded), not secret
+    [Theory]
+    [InlineData(128u, 1u, 1u)]
+    [InlineData(128u, 1u, 2u)]
+    [InlineData(128u, 2u, 2u)]
+    [InlineData(128u, 4u, 2u)]
+    [InlineData(1u, 2u, 2u)]
+    [InlineData(2u, 1u, 2u)]
+    [InlineData(37u, 2u, 1u)]
+    [InlineData(256u, 2u, 2u)]
+    public void ConvolverNode_WithALongResponse_ComputesTheConvolution(uint renderQuantumSize, uint responseChannels, uint inputChannels)
+    {
+        // A response of more than 64 frames is convolved by partitions of a render quantum, in the frequency domain
+        const int ResponseLength = 1000;
+        const int InputLength = 700;
+        var context = new OfflineAudioContext(new OfflineAudioContextOptions { NumberOfChannels = 2, Length = 2048, SampleRate = 8000, RenderSizeHint = renderQuantumSize });
+        var random = new Random(42);
+        var response = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = responseChannels, Length = ResponseLength, SampleRate = 8000 });
+        for (var channel = 0; channel < responseChannels; channel++)
+        {
+            var samples = response.GetChannelData(channel);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (random.NextSingle() - 0.5f) * MathF.Exp(-4f * i / ResponseLength);
+            }
+        }
+
+        var input = new AudioBuffer(new AudioBufferOptions { NumberOfChannels = inputChannels, Length = InputLength, SampleRate = 8000 });
+        for (var channel = 0; channel < inputChannels; channel++)
+        {
+            var samples = input.GetChannelData(channel);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = random.NextSingle() - 0.5f;
+            }
+        }
+
+        var convolver = new ConvolverNode(context, new ConvolverOptions { Buffer = response, DisableNormalization = true });
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = input });
+        source.Connect(convolver).Connect(context.Destination);
+        source.Start();
+
+        var output = Render(context);
+
+        // https://webaudio.github.io/web-audio-api/#Convolution-channel-configurations: the left output is the left input
+        // convolved with the first channel of the response (plus the right input convolved with the third one in true stereo)
+        double Convolve(int inputChannel, int responseChannel, int n)
+        {
+            var inputSamples = input.GetChannelData(Math.Min(inputChannel, (int)inputChannels - 1));
+            var responseSamples = response.GetChannelData(responseChannel);
+            var sum = 0.0;
+            for (var k = Math.Max(0, n - InputLength + 1); k <= Math.Min(n, ResponseLength - 1); k++)
+            {
+                sum += responseSamples[k] * (double)inputSamples[n - k];
+            }
+
+            return sum;
+        }
+
+        for (var channel = 0; channel < 2; channel++)
+        {
+            var samples = output.GetChannelData(channel);
+            for (var n = 0; n < samples.Length; n++)
+            {
+                var expected = responseChannels switch
+                {
+                    1 => Convolve(channel, 0, n),
+                    2 => Convolve(channel, channel, n),
+                    _ => Convolve(0, channel, n) + Convolve(1, channel + 2, n),
+                };
+
+                Assert.True(Math.Abs(samples[n] - expected) < 1e-5, $"Channel {channel}, sample {n}: {samples[n]} instead of {expected}");
+            }
+
+            Assert.Equal(-1, samples[(InputLength + ResponseLength - 1)..].IndexOfAnyExcept(0f));
+        }
+    }
+
+#pragma warning restore CA5394
+
     [Fact]
     public void WaveShaperNode_MapsTheInputWithTheCurve()
     {

@@ -466,7 +466,7 @@ internal static partial class DecoderChecks
     }
 
     /// <summary>A stream over bytes that returns at most a few bytes per read, and that can refuse to seek.</summary>
-    private sealed class ShortReadStream(byte[] data, int maxBytesPerRead, bool seekable) : Stream
+    internal sealed class ShortReadStream(byte[] data, int maxBytesPerRead, bool seekable) : Stream
     {
         private readonly MemoryStream _inner = new(data, writable: false);
 

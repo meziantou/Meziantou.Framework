@@ -1,7 +1,7 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <!--
     SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
-    JPEG 2000 and OpenEXR files. Meziantou.Framework.Imaging.FuzzTests also fuzzes the codecs, with mutations of the golden corpus. See fuzz/README.md.
+    JPEG 2000 and OpenEXR files, their decoding options, the auxiliary images of a file and the .cube color lookup tables. Meziantou.Framework.Imaging.FuzzTests also fuzzes the codecs, with mutations of the golden corpus. See fuzz/README.md.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -41,6 +41,10 @@
     <!-- The seeds of imaging-jxl-layers-load, after the layered files it generates: the JPEG XL files of the golden corpus -->
     <JpegXlSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jxl\*.jxl" />
     <EmbeddedResource Include="@(JpegXlSeed)" LogicalName="Seeds/jxl/%(Filename)%(Extension)" Link="Seeds\jxl\%(Filename)%(Extension)" />
+
+    <!-- The seeds of imaging-auxiliary-images that have a gain map: the AVIF files with a tone map item and the Ultra HDR JPEG files of the decoder tests -->
+    <SeedGainMap Include="..\..\tests\Meziantou.Framework.Imaging.Avif.Tests\GainMaps\*.avif;..\..\tests\Meziantou.Framework.Imaging.Jpeg.Tests\GainMaps\*.jpg" />
+    <EmbeddedResource Include="@(SeedGainMap)" LogicalName="Seeds/gainmaps/%(Filename)%(Extension)" Link="Seeds\gainmaps\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

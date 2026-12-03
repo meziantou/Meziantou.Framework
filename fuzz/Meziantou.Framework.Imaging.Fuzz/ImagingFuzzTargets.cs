@@ -97,6 +97,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-frame-copy", FrameCopyTarget) { Seeds = GetFrameCopySeeds, Dictionary = Tokens },
         new("imaging-opacity", OpacityTarget) { Seeds = GetOpacitySeeds, Dictionary = Tokens },
         .. GetDecoderTargets(),
+        .. GetParserTargets(),
     ];
 
     /// <summary>

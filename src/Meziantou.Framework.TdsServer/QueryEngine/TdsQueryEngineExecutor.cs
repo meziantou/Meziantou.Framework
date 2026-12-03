@@ -2115,9 +2115,18 @@ internal sealed partial class TdsQueryEngineExecutor
     /// Converts the value of an operator to the type its context expects. A value that can be NULL (a scalar subquery that
     /// returns no row, a nullable column) keeps a nullable type, as a scalar subquery does: converting it to the non-nullable
     /// type would read the value of NULL (fuzz regression: <c>WHERE Id &lt;&gt; +(SELECT ...)</c> with an empty subquery).
+    /// The NULL literal of an operand has the type <see cref="object"/>: it becomes a NULL constant of the target type
+    /// instead of being unboxed, so the comparisons see a NULL (fuzz regression: <c>WHERE 1 = +NULL</c>).
     /// </summary>
     private static Expression ConvertToTargetType(Expression value, Type targetType)
-        => ConvertExpression(value, IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType);
+    {
+        if (IsNullConstant(value))
+        {
+            return Expression.Constant(value: null, MakeNullableType(targetType));
+        }
+
+        return ConvertExpression(value, IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType);
+    }
 
     private Expression BuildUnaryScalar(SqlUnaryScalarExpression expression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, Type? targetType)
     {
@@ -2125,6 +2134,9 @@ internal sealed partial class TdsQueryEngineExecutor
         Expression result = expression.Operator switch
         {
             SqlUnaryScalarOperatorType.Positive => value,
+
+            // The negation of NULL is NULL
+            SqlUnaryScalarOperatorType.Negative when IsNullConstant(value) => value,
             SqlUnaryScalarOperatorType.Negative when IsNumericType(GetNonNullableType(value.Type)) => Expression.Negate(value),
             SqlUnaryScalarOperatorType.Negative => throw new TdsQueryEngineException("The unary minus operator requires a numeric operand."),
             _ => throw new TdsQueryEngineException($"Unary scalar operator '{expression.Operator}' is not supported."),

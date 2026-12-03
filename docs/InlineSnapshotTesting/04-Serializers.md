@@ -10,7 +10,10 @@ which writes objects as readable, YAML-like text and suits most cases.
 
 By default, properties with a default value (`null`, `0`, `false`) are omitted and obsolete members are skipped. JSON
 and XML values are indented, the attributes of XML elements are ordered, and the converters for HTTP messages and their
-headers are registered.
+headers are registered. Exceptions are written with their type, message, the properties of their derived type, their
+non-empty `Data` and their inner exceptions, but without their stack trace, `TargetSite`, `Source` and `HResult`, so
+the snapshot does not depend on the machine or the build configuration
+([AddExceptionConverter](cref:Meziantou.Framework.HumanReadable.HumanReadableSerializerOptionsExtensions.AddExceptionConverter)).
 
 ## Configure the human-readable serializer
 

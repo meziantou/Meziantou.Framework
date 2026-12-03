@@ -62,6 +62,30 @@ public sealed class SnapshotSerializerTests
     }
 
     [Fact]
+    [SuppressMessage("Usage", "MA0015:Specify the parameter name in ArgumentException", Justification = "The exception is not thrown by a method")]
+    public void HumanReadable_Exception()
+    {
+        Exception exception;
+        try
+        {
+            throw new InvalidOperationException("Something failed", new ArgumentException("bad arg", "name"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            exception = ex;
+        }
+
+        InlineSnapshot.WithSettings(Settings).Validate(HumanReadableSnapshotSerializer.DefaultInstance.Serialize(exception), """
+            Type: System.InvalidOperationException
+            Message: Something failed
+            InnerException:
+              Type: System.ArgumentException
+              Message: bad arg (Parameter 'name')
+              ParamName: name
+            """);
+    }
+
+    [Fact]
     public void HumanReadable()
     {
         InlineSnapshot.WithSettings(Settings).Validate(HumanReadableSnapshotSerializer.DefaultInstance.Serialize(new Sample()), """

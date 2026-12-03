@@ -152,7 +152,12 @@ internal static class CanvasContexts
     }
 
     /// <summary>Returns how the colors of the bitmap of a context that are brighter than the white are serialized.</summary>
-    public static CanvasToneMappingMode GetToneMapping(object? context) => context is CanvasRenderingContext2DBase context2D ? context2D.Settings.ToneMapping.Mode : CanvasToneMappingMode.Standard;
+    public static CanvasToneMappingMode GetToneMapping(object? context) => context switch
+    {
+        CanvasRenderingContext2DBase context2D => context2D.Settings.ToneMapping.Mode,
+        WebGLRenderingContextBase webgl => webgl.ToneMapping,
+        _ => CanvasToneMappingMode.Standard,
+    };
 
     /// <summary>Returns a <c>data:</c> URL of an image file (https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-todataurl).</summary>
     public static string ToDataUrl((byte[] Data, string MimeType)? file) => file is var (data, mimeType) ? string.Create(CultureInfo.InvariantCulture, $"data:{mimeType};base64,{Convert.ToBase64String(data)}") : "data:,";

@@ -762,6 +762,7 @@ public partial class HtmlCanvasElement
     {
         CanvasRenderingContext2D context => context.Bitmap.IsOriginClean ? context.Bitmap.GetSnapshot() : null,
         ImageBitmapRenderingContext => null,
+        WebGLRenderingContextBase context when NodeDocument.RenderingBackend is { } backend => context.GetBitmap() is { IsOriginClean: true } pixels ? pixels.GetPaintImage(backend) : null,
         _ => PlaceholderFrame is { Pixels.IsOriginClean: true } frame ? frame.Image : null,
     };
 

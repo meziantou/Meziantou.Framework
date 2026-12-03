@@ -420,12 +420,12 @@ public enum OffscreenRenderingContextId
     [IdlMember("bitmaprenderer", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-bitmaprenderer")]
     BitmapRenderer,
 
-    /// <summary>A WebGL context (not supported).</summary>
+    /// <summary>A WebGL context (<see cref="WebGLRenderingContext"/>).</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgl"/>
     [IdlMember("webgl", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgl")]
     WebGL,
 
-    /// <summary>A WebGL 2 context (not supported).</summary>
+    /// <summary>A WebGL 2 context (<see cref="WebGL2RenderingContext"/>).</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgl2"/>
     [IdlMember("webgl2", "https://html.spec.whatwg.org/multipage/canvas.html#dom-offscreenrenderingcontextid-webgl2")]
     WebGL2,

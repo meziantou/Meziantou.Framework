@@ -9,24 +9,23 @@ description: "The results of the web-platform-tests of density-size-correction, 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1 | 2 | 0 | 50% |
+| [Stable](#stable-tests) | 2 | 2 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 18 | 20 | 0 | 90% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **19** | **22** | **0** | **86%** |
+| **All** | **20** | **22** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2
-- **NOT IMPLEMENTED**: 1
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`density-corrected-image-in-canvas.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-in-canvas.html) | Error | 2 / 5 | NOT IMPLEMENTED | WebGL (`getContext("webgl")` returns null): the 2 subtests of the 2D context pass (the source rectangle of `drawImage()` is in the density-corrected pixels), the 3 WebGL subtests fail |
+| [`density-corrected-image-in-canvas.html`](https://wpt.fyi/results/density-size-correction/density-corrected-image-in-canvas.html) | Pass | 5 / 5 |  |  |
 | [`density-corrected-natural-size.html`](https://wpt.fyi/results/density-size-correction/density-corrected-natural-size.html) | Pass | 1 / 1 |  |  |
 
 ## Reftests

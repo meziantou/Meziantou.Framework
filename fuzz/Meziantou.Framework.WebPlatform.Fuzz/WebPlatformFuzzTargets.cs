@@ -168,6 +168,8 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-screen-details", ScreenDetailsTarget) { Seeds = GetScreenDetailsSeeds },
         new("webplatform-hid-report-descriptor", HidReportDescriptorTarget) { Seeds = GetHidReportDescriptorSeeds },
         new("webplatform-midi-messages", MidiMessagesTarget) { Seeds = GetMidiMessagesSeeds },
+        new("webplatform-glsl", GlslShaders) { Seeds = () => GetSeeds("glsl"), Dictionary = GlslTokens },
+        new("webplatform-s3tc", S3tcBlocks) { Seeds = GetS3tcBlocksSeeds },
         new("webplatform-accessibility", data => AccessibilityProperties(FuzzText.Decode(data.Length > AccessibilityMaxLength ? data[..AccessibilityMaxLength] : data))) { Seeds = GetAccessibilitySeeds, Dictionary = AccessibilityTokens },
     ];
 

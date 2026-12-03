@@ -219,7 +219,7 @@
     "reftest": "FAIL"
   },
   "css/css-viewport/zoom/iframe-zoom-webgl-fills-frame.html": {
-    "reftest": "TIMEOUT"
+    "reftest": "PASS"
   },
   "css/css-viewport/zoom/iframe-zoom.sub.html": {
     "reftest": "PASS"

@@ -755,6 +755,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     internal static readonly string[] Enum_WakeLockType_Values = new[] { "screen" };
 
+    internal static readonly string[] Enum_WebGLPowerPreference_Values = new[] { "default", "low-power", "high-performance" };
+
     internal static readonly string[] Enum_WebTransportErrorSource_Values = new[] { "stream", "session" };
 
     internal static readonly string[] Enum_WindowAudioPreferenceEnum_Values = new[] { "system", "window", "exclude" };
@@ -5494,6 +5496,32 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return result;
     }
 
+    internal static TValue FromDictionary_Dom_WebGLContextAttributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.WebGLContextAttributes value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "alpha", r.FromBoolean(value.Alpha));
+        r.SetMember(result, "antialias", r.FromBoolean(value.Antialias));
+        r.SetMember(result, "depth", r.FromBoolean(value.Depth));
+        r.SetMember(result, "desynchronized", r.FromBoolean(value.Desynchronized));
+        r.SetMember(result, "failIfMajorPerformanceCaveat", r.FromBoolean(value.FailIfMajorPerformanceCaveat));
+        r.SetMember(result, "powerPreference", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_WebGLPowerPreference(value.PowerPreference)));
+        r.SetMember(result, "premultipliedAlpha", r.FromBoolean(value.PremultipliedAlpha));
+        r.SetMember(result, "preserveDrawingBuffer", r.FromBoolean(value.PreserveDrawingBuffer));
+        r.SetMember(result, "stencil", r.FromBoolean(value.Stencil));
+        r.SetMember(result, "xrCompatible", r.FromBoolean(value.XRCompatible));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_WebGLContextEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.WebGLContextEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "statusMessage", r.FromString(value.StatusMessage));
+        return result;
+    }
+
     internal static TValue FromDictionary_Dom_WebSocketCloseInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.WebSocketCloseInfo value)
     {
         var result = r.CreateObject();
@@ -7764,6 +7792,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static string FromEnum_Dom_WakeLockType(global::Meziantou.Framework.WebPlatform.Dom.WakeLockType value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.WakeLockType.Screen => "screen",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_WebGLPowerPreference(global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.Default => "default",
+        global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.LowPower => "low-power",
+        global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.HighPerformance => "high-performance",
         _ => value.ToString(),
     };
 
@@ -16603,6 +16639,64 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         };
     }
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.WebGLContextAttributes ToDictionary_Dom_WebGLContextAttributes(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "WebGLContextAttributes");
+        var m0_value = r.GetDictionaryMember(value, "alpha");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)true : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "antialias");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)true : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "depth");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)true : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "desynchronized");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
+        var m4_value = r.GetDictionaryMember(value, "failIfMajorPerformanceCaveat");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)false : r.ToBoolean(m4_value);
+        var m5_value = r.GetDictionaryMember(value, "powerPreference");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"default" : r.ToEnumerationValue(m5_value, "WebGLPowerPreference", WebIdlHelpers<TAdapter, TValue>.Enum_WebGLPowerPreference_Values);
+        var m6_value = r.GetDictionaryMember(value, "premultipliedAlpha");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (bool)true : r.ToBoolean(m6_value);
+        var m7_value = r.GetDictionaryMember(value, "preserveDrawingBuffer");
+        var m7 = r.Adapter.IsUndefined(m7_value) ? (bool)false : r.ToBoolean(m7_value);
+        var m8_value = r.GetDictionaryMember(value, "stencil");
+        var m8 = r.Adapter.IsUndefined(m8_value) ? (bool)false : r.ToBoolean(m8_value);
+        var m9_value = r.GetDictionaryMember(value, "xrCompatible");
+        var m9 = r.Adapter.IsUndefined(m9_value) ? (bool)false : r.ToBoolean(m9_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.WebGLContextAttributes
+        {
+            Alpha = m0,
+            Antialias = m1,
+            Depth = m2,
+            Desynchronized = m3,
+            FailIfMajorPerformanceCaveat = m4,
+            PowerPreference = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_WebGLPowerPreference(m5),
+            PremultipliedAlpha = m6,
+            PreserveDrawingBuffer = m7,
+            Stencil = m8,
+            XRCompatible = m9,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.WebGLContextEventInit ToDictionary_Dom_WebGLContextEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "WebGLContextEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "statusMessage");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"" : r.ToDomString(m3_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.WebGLContextEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            StatusMessage = m3,
+        };
+    }
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.WebSocketCloseInfo ToDictionary_Dom_WebSocketCloseInfo(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "WebSocketCloseInfo");
@@ -19180,6 +19274,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference ToEnum_Dom_WebGLPowerPreference(string value) => value switch
+    {
+        "default" => global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.Default,
+        "low-power" => global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.LowPower,
+        "high-performance" => global::Meziantou.Framework.WebPlatform.Dom.WebGLPowerPreference.HighPerformance,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.WebTransportErrorSource ToEnum_Dom_WebTransportErrorSource(string value) => value switch
     {
         "stream" => global::Meziantou.Framework.WebPlatform.Dom.WebTransportErrorSource.Stream,
@@ -20335,6 +20437,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         throw r.CreateTypeError("The value cannot be converted to (WindowProxy or MessagePort or ServiceWorker)?");
     }
 
+    /// <summary>(Uint32Array or sequence&lt;unsigned long&gt;)</summary>
+    internal static object? ToUnion_45aae6e4(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.TryToBufferSource(value, 512u, true) is { } buffer) return buffer;
+            if (r.HasIterator(value)) return r.ToSequence<uint>(value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
+        }
+        throw r.CreateTypeError("The value cannot be converted to (Uint32Array or sequence<unsigned long>)");
+    }
+
     /// <summary>(unsigned long or sequence&lt;unsigned long&gt;)</summary>
     internal static object? ToUnion_4bfa8986(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20689,6 +20802,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         throw r.CreateTypeError("The value cannot be converted to (sequence<sequence<ByteString>> or record<ByteString, ByteString>)");
     }
 
+    /// <summary>(Float32Array or sequence&lt;unrestricted float&gt;)</summary>
+    internal static object? ToUnion_8696d5d6(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.TryToBufferSource(value, 8192u, true) is { } buffer) return buffer;
+            if (r.HasIterator(value)) return r.ToSequence<float>(value, static (r, e) => r.ToFloat(e, restricted: false));
+        }
+        throw r.CreateTypeError("The value cannot be converted to (Float32Array or sequence<unrestricted float>)");
+    }
+
     /// <summary>(boolean or DOMString)</summary>
     internal static object? ToUnion_86c4fd0e(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -20849,6 +20973,25 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         throw r.CreateTypeError("The value cannot be converted to ((HTMLImageElement or SVGImageElement) or HTMLVideoElement or HTMLCanvasElement or ImageBitmap or OffscreenCanvas or VideoFrame or CSSImageValue)");
+    }
+
+    /// <summary>(ImageBitmap or ImageData or HTMLImageElement or HTMLCanvasElement or HTMLVideoElement or OffscreenCanvas or VideoFrame)</summary>
+    internal static object? ToUnion_b55bb78a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.ImageBitmap) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.ImageData) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlImageElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.HtmlVideoElement) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) return platformObject;
+            if (platformObject is global::Meziantou.Framework.WebPlatform.WebCodecs.VideoFrame) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (ImageBitmap or ImageData or HTMLImageElement or HTMLCanvasElement or HTMLVideoElement or OffscreenCanvas or VideoFrame)");
     }
 
     /// <summary>(TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString)</summary>
@@ -21283,6 +21426,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         }
         if (r.Adapter.IsNumber(value)) return r.ToDouble(value, restricted: false);
         return r.ToDomString(value);
+    }
+
+    /// <summary>(Int32Array or sequence&lt;long&gt;)</summary>
+    internal static object? ToUnion_f63a448f(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.TryToBufferSource(value, 256u, true) is { } buffer) return buffer;
+            if (r.HasIterator(value)) return r.ToSequence<int>(value, static (r, e) => r.ToLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None));
+        }
+        throw r.CreateTypeError("The value cannot be converted to (Int32Array or sequence<long>)");
     }
 
     /// <summary>(DOMString or AudioSinkOptions)</summary>

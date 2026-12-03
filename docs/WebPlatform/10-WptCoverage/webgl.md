@@ -9,54 +9,54 @@ description: "The results of the web-platform-tests of webgl, and why the tests 
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 0 | 25 | 0 | 0% |
+| [Stable](#stable-tests) | 24 | 25 | 0 | 96% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 0 | 2 | 0 | 0% |
+| [Reftests](#reftests) | 2 | 2 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **1** | **28** | **0** | **4%** |
+| **All** | **27** | **28** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 27
+- **TEST BUG**: 1
 
 ## Stable tests
 
 | Test | Result | Subtests | Kind | Description |
 |---|---|--:|---|---|
-| [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`compressedTexImage2D.html`](https://wpt.fyi/results/webgl/compressedTexImage2D.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`compressedTexSubImage2D.html`](https://wpt.fyi/results/webgl/compressedTexSubImage2D.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`copyTexImage2D-unsized-effective-format.html`](https://wpt.fyi/results/webgl/copyTexImage2D-unsized-effective-format.html) | Fail | 0 / 5 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`drawingBufferToneMapping.html`](https://wpt.fyi/results/webgl/drawingBufferToneMapping.html) | Fail | 0 / 8 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`framebuffer-initial-state.html`](https://wpt.fyi/results/webgl/framebuffer-initial-state.html) | Fail | 0 / 4 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`framebuffer-without-color-attachment.html`](https://wpt.fyi/results/webgl/framebuffer-without-color-attachment.html) | Fail | 0 / 6 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`getParameter-stencil-masks.html`](https://wpt.fyi/results/webgl/getParameter-stencil-masks.html) | Fail | 0 / 5 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`getParameter-texture-binding-webgl1.html`](https://wpt.fyi/results/webgl/getParameter-texture-binding-webgl1.html) | Fail | 1 / 5 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`getUniformLocation-uniform-block-member.html`](https://wpt.fyi/results/webgl/getUniformLocation-uniform-block-member.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`idlharness.any.js`](https://wpt.fyi/results/webgl/idlharness.any.js) | Fail | 8 / 4,198 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`stencilMaskSeparate-front-and-back.html`](https://wpt.fyi/results/webgl/stencilMaskSeparate-front-and-back.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texImage-half-float-type.html`](https://wpt.fyi/results/webgl/texImage-half-float-type.html) | Fail | 0 / 4 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texImage2D-image-not-loaded.html`](https://wpt.fyi/results/webgl/texImage2D-image-not-loaded.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texImage2D-source-ignores-unpack-alignment.html`](https://wpt.fyi/results/webgl/texImage2D-source-ignores-unpack-alignment.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texImage2D.html`](https://wpt.fyi/results/webgl/texImage2D.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texImage3D-size-limits.html`](https://wpt.fyi/results/webgl/texImage3D-size-limits.html) | Fail | 0 / 4 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texStorage-format-checks.html`](https://wpt.fyi/results/webgl/texStorage-format-checks.html) | Fail | 0 / 5 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texSubImage2D-format-and-type.html`](https://wpt.fyi/results/webgl/texSubImage2D-format-and-type.html) | Fail | 0 / 7 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texSubImage2D-region-size.html`](https://wpt.fyi/results/webgl/texSubImage2D-region-size.html) | Fail | 0 / 4 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`texSubImage2D.html`](https://wpt.fyi/results/webgl/texSubImage2D.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`uniformMatrixNfv.html`](https://wpt.fyi/results/webgl/uniformMatrixNfv.html) | Fail | 0 / 3 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`vertexAttrib-keeps-array-type.html`](https://wpt.fyi/results/webgl/vertexAttrib-keeps-array-type.html) | Fail | 0 / 16 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
-| [`webgl2-drawing-buffer-bits.html`](https://wpt.fyi/results/webgl/webgl2-drawing-buffer-bits.html) | Fail | 0 / 2 | NOT IMPLEMENTED | WebGL: `getContext('webgl')` and `getContext('webgl2')` return null |
+| [`bufferSubData.html`](https://wpt.fyi/results/webgl/bufferSubData.html) | Pass | 1 / 1 |  |  |
+| [`compressed-tex-sub-image-2d-without-base-image.html`](https://wpt.fyi/results/webgl/compressed-tex-sub-image-2d-without-base-image.html) | Pass | 1 / 1 |  |  |
+| [`compressedTexImage2D.html`](https://wpt.fyi/results/webgl/compressedTexImage2D.html) | Pass | 4 / 4 |  |  |
+| [`compressedTexSubImage2D.html`](https://wpt.fyi/results/webgl/compressedTexSubImage2D.html) | Pass | 4 / 4 |  |  |
+| [`copyTexImage2D-unsized-effective-format.html`](https://wpt.fyi/results/webgl/copyTexImage2D-unsized-effective-format.html) | Pass | 5 / 5 |  |  |
+| [`drawingBufferToneMapping.html`](https://wpt.fyi/results/webgl/drawingBufferToneMapping.html) | Pass | 8 / 8 |  |  |
+| [`framebuffer-initial-state.html`](https://wpt.fyi/results/webgl/framebuffer-initial-state.html) | Pass | 4 / 4 |  |  |
+| [`framebuffer-without-color-attachment.html`](https://wpt.fyi/results/webgl/framebuffer-without-color-attachment.html) | Pass | 6 / 6 |  |  |
+| [`getParameter-stencil-masks.html`](https://wpt.fyi/results/webgl/getParameter-stencil-masks.html) | Pass | 5 / 5 |  |  |
+| [`getParameter-texture-binding-webgl1.html`](https://wpt.fyi/results/webgl/getParameter-texture-binding-webgl1.html) | Pass | 5 / 5 |  |  |
+| [`getUniformLocation-uniform-block-member.html`](https://wpt.fyi/results/webgl/getUniformLocation-uniform-block-member.html) | Pass | 2 / 2 |  |  |
+| [`idlharness.any.js`](https://wpt.fyi/results/webgl/idlharness.any.js) | Fail | 4,192 / 4,198 | TEST BUG | 3 subtests: the "member names are unique" checks of idlharness run on the IDL alone and report the overloaded operations of the mixins (`bufferData` of `WebGLRenderingContextOverloads` and `WebGL2RenderingContextOverloads`, `texImage3D` of `WebGL2RenderingContextBase`) as duplicate members |
+| [`stencilMaskSeparate-front-and-back.html`](https://wpt.fyi/results/webgl/stencilMaskSeparate-front-and-back.html) | Pass | 2 / 2 |  |  |
+| [`texImage-half-float-type.html`](https://wpt.fyi/results/webgl/texImage-half-float-type.html) | Pass | 4 / 4 |  |  |
+| [`texImage2D-image-not-loaded.html`](https://wpt.fyi/results/webgl/texImage2D-image-not-loaded.html) | Pass | 1 / 1 |  |  |
+| [`texImage2D-source-ignores-unpack-alignment.html`](https://wpt.fyi/results/webgl/texImage2D-source-ignores-unpack-alignment.html) | Pass | 2 / 2 |  |  |
+| [`texImage2D.html`](https://wpt.fyi/results/webgl/texImage2D.html) | Pass | 1 / 1 |  |  |
+| [`texImage3D-size-limits.html`](https://wpt.fyi/results/webgl/texImage3D-size-limits.html) | Pass | 4 / 4 |  |  |
+| [`texStorage-format-checks.html`](https://wpt.fyi/results/webgl/texStorage-format-checks.html) | Pass | 5 / 5 |  |  |
+| [`texSubImage2D-format-and-type.html`](https://wpt.fyi/results/webgl/texSubImage2D-format-and-type.html) | Pass | 7 / 7 |  |  |
+| [`texSubImage2D-region-size.html`](https://wpt.fyi/results/webgl/texSubImage2D-region-size.html) | Pass | 4 / 4 |  |  |
+| [`texSubImage2D.html`](https://wpt.fyi/results/webgl/texSubImage2D.html) | Pass | 1 / 1 |  |  |
+| [`uniformMatrixNfv.html`](https://wpt.fyi/results/webgl/uniformMatrixNfv.html) | Pass | 3 / 3 |  |  |
+| [`vertexAttrib-keeps-array-type.html`](https://wpt.fyi/results/webgl/vertexAttrib-keeps-array-type.html) | Pass | 16 / 16 |  |  |
+| [`webgl2-drawing-buffer-bits.html`](https://wpt.fyi/results/webgl/webgl2-drawing-buffer-bits.html) | Pass | 2 / 2 |  |  |
 
 ## Reftests
 
 | Test | Result | Variants | Kind | Description |
 |---|---|--:|---|---|
-| [`blitFramebuffer-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/blitFramebuffer-presents-drawing-buffer.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl2')` returns null, so nothing is drawn |
-| [`clearBufferfv-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/clearBufferfv-presents-drawing-buffer.html) | Fail | 0 / 1 | NOT IMPLEMENTED | WebGL: `getContext('webgl2')` returns null, so nothing is drawn |
+| [`blitFramebuffer-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/blitFramebuffer-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |
+| [`clearBufferfv-presents-drawing-buffer.html`](https://wpt.fyi/results/webgl/clearBufferfv-presents-drawing-buffer.html) | Pass | 1 / 1 |  |  |
 
 ## Crash tests
 

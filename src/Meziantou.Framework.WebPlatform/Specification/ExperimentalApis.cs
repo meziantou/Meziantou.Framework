@@ -98,4 +98,7 @@ internal static class ExperimentalApis
 
     /// <summary>The <c>allow</c> member of <c>WorkerOptions</c>: the permissions policy of the dedicated workers (https://github.com/w3c/webappsec-permissions-policy/issues/207).</summary>
     public const string WorkerAllow = "WEBPLATEXP0030";
+
+    /// <summary><c>drawingBufferToneMapping()</c> of the WebGL contexts, which Chromium implements: the tone mapping of the drawing buffer (https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md).</summary>
+    public const string WebGLDrawingBufferToneMapping = "WEBPLATEXP0031";
 }

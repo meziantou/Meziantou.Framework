@@ -533,7 +533,7 @@ public sealed class TdsServerProtocolTests
         for (var paddingLength = 0; paddingLength < Math.Min(payloadSizePerPacket, 8000); paddingLength++)
         {
             var result = CreatePaddedLongTextResult(paddingLength, expected);
-            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, isJsonSupported: true).AsSpan();
+            var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket, new TdsClientProtocol(TdsClientProtocol.Tds74, IsJsonSupported: true)).AsSpan();
 
             var position = LongTextOffset + paddingLength;
             Assert.Equal(expected.Length * 2, (int)BinaryPrimitives.ReadInt64LittleEndian(response[position..]));

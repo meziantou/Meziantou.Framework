@@ -4,7 +4,10 @@ namespace Meziantou.Framework.Tds.Protocol;
 
 internal static class TdsLoginParser
 {
+    // The fixed part of LOGIN7 ends with ibChangePassword, cchChangePassword and cbSSPILong since TDS 7.2
     private const int FixedLength = 94;
+    private const int Tds71FixedLength = 86;
+    private const int TdsVersionOffset = 4;
     private const int PacketSizeOffset = 8;
     private const int OptionFlags2Offset = 25;
     private const byte IntegratedSecurityFlag = 0x80;
@@ -18,7 +21,13 @@ internal static class TdsLoginParser
 
     public static TdsLoginRequest Parse(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length < FixedLength)
+        if (payload.Length < Tds71FixedLength)
+        {
+            throw new InvalidDataException("Invalid LOGIN7 payload.");
+        }
+
+        var tdsVersion = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(TdsVersionOffset, 4));
+        if (tdsVersion >= TdsClientProtocol.Tds72 && payload.Length < FixedLength)
         {
             throw new InvalidDataException("Invalid LOGIN7 payload.");
         }
@@ -36,6 +45,7 @@ internal static class TdsLoginParser
             ApplicationName = applicationName,
             Database = database,
             Sspi = sspi,
+            TdsVersion = tdsVersion,
             PacketSize = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(PacketSizeOffset, 4)),
             IsIntegratedSecurity = (payload[OptionFlags2Offset] & IntegratedSecurityFlag) != 0,
             JsonSupportVersion = ReadJsonSupportVersion(payload),
@@ -145,7 +155,7 @@ internal static class TdsLoginParser
 
         var offset = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(78, 2));
         int length = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(80, 2));
-        if (length == ushort.MaxValue)
+        if (length == ushort.MaxValue && payload.Length >= FixedLength)
         {
             // A token of 64 KiB or more stores its length in cbSSPILong, at the end of the fixed part.
             var longLength = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(90, 4));

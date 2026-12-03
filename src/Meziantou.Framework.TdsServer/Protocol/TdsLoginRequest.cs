@@ -12,6 +12,9 @@ internal sealed class TdsLoginRequest
 
     public byte[] Sspi { get; init; } = [];
 
+    /// <summary>Gets the TDS version the client speaks, such as 0x74000004 for TDS 7.4.</summary>
+    public uint TdsVersion { get; init; }
+
     /// <summary>Gets the packet size the client asks for. 0 leaves the choice to the server.</summary>
     public uint PacketSize { get; init; }
 

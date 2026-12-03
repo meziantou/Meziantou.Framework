@@ -9,7 +9,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="Microsoft.SqlServer.Management.SqlParser" Version="181.0.0" />
+    <PackageReference Include="System.Data.Odbc" Version="11.0.0" />
     <ProjectReference Include="../../src/Meziantou.Framework.TdsServer/Meziantou.Framework.TdsServer.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="SqlServerResponses/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

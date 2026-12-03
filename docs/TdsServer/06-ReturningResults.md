@@ -102,6 +102,11 @@ The type of a column sets the SQL Server type the client receives, and how the v
   output parameter, as `json` only to the clients that ask for it when they log in (the JSONSUPPORT feature of LOGIN7),
   such as `Microsoft.Data.SqlClient` 6.1 and later. The other clients, such as `Microsoft.Data.SqlClient` 5.x or tedious
   (Node.js), get the same text as `nvarchar(max)`.
+- The server speaks the version of the protocol (TDS) of each client, from TDS 7.1 to 7.4, and, as SQL Server does,
+  sends the newer types in a form an older client reads. Before TDS 7.3 (the `SQL Server` ODBC driver of Windows, for
+  instance), [Date](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Date), [Time](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Time), [DateTime2](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTime2) and [DateTimeOffset](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.DateTimeOffset) columns are sent as `nvarchar` text, such as
+  `2026-12-02 15:30:45.0000000 +01:00`. Before TDS 7.2, the text values longer than 8,000 bytes, [Xml](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Xml) and [Json](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Json)
+  are sent as `ntext`, and the binary values longer than 8,000 bytes as `image`.
 
 A value that cannot be converted to the type of its column (a text in an [Int32](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Int32) column, for instance) makes the
 server return the error 50005 "Failed to build the query response" instead of the result sets (after the previous rows

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Tds.Protocol;
 
 namespace Meziantou.Framework.TdsServer.Fuzz;
 
@@ -73,15 +74,15 @@ internal static class TdsWire
     }
 
     /// <summary>
-    /// A LOGIN7 payload: the 94-byte fixed part, then the variable-length fields it points to. With
+    /// A LOGIN7 payload: the fixed part (94 bytes, 86 before TDS 7.2), then the variable-length fields it points to. With
     /// <paramref name="featureExtension"/> (the features and their terminator), ibExtension points to the offset of the
     /// FEATUREEXT block, which ends the payload.
     /// </summary>
-    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096, byte[]? featureExtension = null)
+    public static byte[] Login7Payload(string? userName, string? password, string? applicationName, string? database, byte[]? sspi = null, uint packetSize = 4096, byte[]? featureExtension = null, uint tdsVersion = TdsClientProtocol.Tds74)
     {
-        var fixedPart = new byte[94];
+        var fixedPart = new byte[tdsVersion >= TdsClientProtocol.Tds72 ? 94 : 86];
         var data = new List<byte>();
-        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(4), 0x74000004); // TDS 7.4
+        BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(4), tdsVersion);
         BinaryPrimitives.WriteUInt32LittleEndian(fixedPart.AsSpan(8), packetSize);
         AddString(40, userName, obfuscate: false);
         AddString(44, password, obfuscate: true);
@@ -89,14 +90,14 @@ internal static class TdsWire
         AddString(68, database, obfuscate: false);
         if (sspi is { Length: > 0 })
         {
-            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(78), (ushort)(94 + data.Count));
+            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(78), (ushort)(fixedPart.Length + data.Count));
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(80), (ushort)sspi.Length);
             data.AddRange(sspi);
         }
 
         if (featureExtension is not null)
         {
-            var extensionOffset = 94 + data.Count;
+            var extensionOffset = fixedPart.Length + data.Count;
             fixedPart[27] = 0x10; // OptionFlags3: fExtension
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(56), (ushort)extensionOffset);
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(58), 4);
@@ -123,7 +124,7 @@ internal static class TdsWire
                 }
             }
 
-            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(offsetIndex), (ushort)(94 + data.Count));
+            BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(offsetIndex), (ushort)(fixedPart.Length + data.Count));
             BinaryPrimitives.WriteUInt16LittleEndian(fixedPart.AsSpan(offsetIndex + 2), (ushort)value.Length);
             data.AddRange(bytes);
         }
@@ -364,11 +365,12 @@ internal static class TdsWire
     /// Decodes the tokens of a tabular result as a client reads them, failing on anything a client could not read:
     /// an unknown token, a length that overruns the token or the message, a value that does not match its TYPE_INFO.
     /// When <paramref name="payloadSizePerPacket"/> is set, the chunks of a PLP value must not span two packets, and those
-    /// that start a packet hold a single byte. When <paramref name="isJsonSupported"/> is <see langword="false"/>, the
-    /// client did not negotiate JSONSUPPORT, so it cannot read the json type.
+    /// that start a packet hold a single byte. The tokens and the types are the ones a client of <paramref name="protocol"/>
+    /// reads (TDS 7.4 with JSONSUPPORT by default), until a LOGINACK token announces another TDS version.
     /// </summary>
-    public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null, bool isJsonSupported = true)
+    public static DecodedTabularResult ReadTabularResult(ReadOnlySpan<byte> message, int? payloadSizePerPacket = null, TdsClientProtocol? protocol = null)
     {
+        var client = protocol ?? new TdsClientProtocol(TdsClientProtocol.Tds74, IsJsonSupported: true);
         var result = new DecodedTabularResult();
         var reader = new Reader(message);
         DecodedResultSet? resultSet = null;
@@ -385,7 +387,7 @@ internal static class TdsWire
                     var text = body.ReadUtf16(body.ReadUInt16() * 2);
                     _ = body.ReadUtf16(body.ReadByte() * 2); // server name
                     _ = body.ReadUtf16(body.ReadByte() * 2); // procedure name
-                    _ = body.ReadUInt32(); // line number
+                    _ = client.IsTds72OrLater ? body.ReadUInt32() : body.ReadUInt16(); // line number
                     FuzzAssert.True(body.IsEmpty, $"The 0x{token:X2} token is longer than its fields");
                     if (token is 0xAA)
                     {
@@ -401,13 +403,16 @@ internal static class TdsWire
                 case 0xAD:
                     var loginAck = new Reader(reader.ReadBytes(reader.ReadUInt16()));
                     _ = loginAck.ReadByte(); // interface
-                    _ = loginAck.ReadUInt32(); // TDS version
+                    var tdsVersion = BinaryPrimitives.ReadUInt32BigEndian(loginAck.ReadBytes(4));
                     var programName = loginAck.ReadUtf16(loginAck.ReadByte() * 2);
                     var major = loginAck.ReadByte();
                     var minor = loginAck.ReadByte();
                     var build = BinaryPrimitives.ReadUInt16BigEndian(loginAck.ReadBytes(2));
                     FuzzAssert.True(loginAck.IsEmpty, "The LOGINACK token is longer than its fields");
                     result.LoginAck = (programName, new Version(major, minor, build));
+                    result.TdsVersion = tdsVersion;
+                    FuzzAssert.Equal(TdsClientProtocol.Negotiate(tdsVersion), tdsVersion, $"The LOGINACK token announces the unknown TDS version 0x{tdsVersion:X8}");
+                    client = client with { TdsVersion = tdsVersion };
                     break;
 
                 case 0xAE:
@@ -442,9 +447,15 @@ internal static class TdsWire
                     var columnCount = reader.ReadUInt16();
                     for (var i = 0; i < columnCount; i++)
                     {
-                        _ = reader.ReadUInt32(); // user type
+                        _ = client.IsTds72OrLater ? reader.ReadUInt32() : reader.ReadUInt16(); // user type
                         var flags = reader.ReadUInt16();
-                        var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0, isJsonSupported);
+                        var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0, client);
+                        if (column.Type is 0x63 or 0x22)
+                        {
+                            // The table of a text column, a US_VARCHAR before TDS 7.2
+                            _ = reader.ReadUtf16(reader.ReadUInt16() * 2);
+                        }
+
                         column.Name = reader.ReadUtf16(reader.ReadByte() * 2);
                         resultSet.Columns.Add(column);
                     }
@@ -469,19 +480,22 @@ internal static class TdsWire
 
                 case 0xAC:
                     // RETURNVALUE
-                    _ = reader.ReadUInt16(); // ordinal
+                    // The ordinal of the parameter, or before TDS 7.2, the length of the rest of the token
+                    var ordinalOrLength = reader.ReadUInt16();
+                    var returnValueStart = reader.Position;
                     _ = reader.ReadUtf16(reader.ReadByte() * 2); // name
                     _ = reader.ReadByte(); // status
-                    _ = reader.ReadUInt32(); // user type
+                    _ = client.IsTds72OrLater ? reader.ReadUInt32() : reader.ReadUInt16(); // user type
                     var returnValueFlags = reader.ReadUInt16();
-                    var returnValueColumn = ReadTypeInfo(ref reader, (returnValueFlags & 0x0001) != 0, isJsonSupported);
+                    var returnValueColumn = ReadTypeInfo(ref reader, (returnValueFlags & 0x0001) != 0, client);
                     _ = ReadValue(ref reader, returnValueColumn, payloadSizePerPacket);
+                    FuzzAssert.True(client.IsTds72OrLater || ordinalOrLength == reader.Position - returnValueStart, $"The RETURNVALUE token announces {ordinalOrLength} bytes, not the {reader.Position - returnValueStart} of its fields");
                     break;
 
                 case 0xFD or 0xFE or 0xFF:
                     var status = reader.ReadUInt16();
                     _ = reader.ReadUInt16(); // current command
-                    var rowCount = reader.ReadUInt64();
+                    var rowCount = client.IsTds72OrLater ? reader.ReadUInt64() : reader.ReadUInt32();
                     result.DoneStatuses.Add(status);
                     if (resultSet is not null)
                     {
@@ -503,9 +517,12 @@ internal static class TdsWire
         return result;
     }
 
-    private static DecodedColumn ReadTypeInfo(ref Reader reader, bool isNullable, bool isJsonSupported)
+    private static DecodedColumn ReadTypeInfo(ref Reader reader, bool isNullable, TdsClientProtocol client)
     {
         var type = reader.ReadByte();
+        FuzzAssert.True(client.IsTds73OrLater || type is not (0x28 or 0x29 or 0x2A or 0x2B), $"The type 0x{type:X2} of TDS 7.3 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
+        FuzzAssert.True(client.IsTds72OrLater || type is not (0xF1 or 0xF4), $"The type 0x{type:X2} of TDS 7.2 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
+        FuzzAssert.True(!client.IsTds72OrLater || type is not (0x63 or 0x22), $"The server sends the text type 0x{type:X2} only to a client older than TDS 7.2");
         var column = new DecodedColumn { Type = type, IsNullable = isNullable };
         switch (type)
         {
@@ -548,16 +565,29 @@ internal static class TdsWire
                 column.Length = 0xFFFF;
                 break;
             case 0xF4:
-                FuzzAssert.True(isJsonSupported, "The json type must not be sent to a client that did not negotiate JSONSUPPORT");
+                FuzzAssert.True(client.IsJsonSupported, "The json type must not be sent to a client that did not negotiate JSONSUPPORT");
                 column.Length = 0xFFFF;
                 break;
             case 0xA5:
                 column.Length = reader.ReadUInt16();
+                FuzzAssert.True(client.IsTds72OrLater || column.Length is not 0xFFFF, "The (max) types must not be sent to a client older than TDS 7.2");
                 break;
             case 0xE7:
                 column.Length = reader.ReadUInt16();
                 _ = reader.ReadBytes(5); // collation
                 FuzzAssert.True(column.Length is 0xFFFF || (column.Length <= 8000 && column.Length % 2 == 0), $"Invalid nvarchar length {column.Length}");
+                FuzzAssert.True(client.IsTds72OrLater || column.Length is not 0xFFFF, "The (max) types must not be sent to a client older than TDS 7.2");
+                break;
+            case 0x63:
+                // ntext, as SQL Server declares it
+                column.Length = (int)reader.ReadUInt32();
+                _ = reader.ReadBytes(5); // collation
+                FuzzAssert.Equal(int.MaxValue - 1, column.Length, "Invalid ntext length");
+                break;
+            case 0x22:
+                // image, as SQL Server declares it
+                column.Length = (int)reader.ReadUInt32();
+                FuzzAssert.Equal(int.MaxValue, column.Length, "Invalid image length");
                 break;
             default:
                 throw new FuzzAssertionException($"Unexpected column type 0x{type:X2}");
@@ -591,6 +621,20 @@ internal static class TdsWire
             case 0xF1 or 0xF4:
                 var document = ReadPlp(ref reader, payloadSizePerPacket);
                 return document is null ? null : column.Type is 0xF1 ? ReadUtf16(document) : Encoding.UTF8.GetString(document);
+            case 0x63 or 0x22:
+                // A text pointer (16 bytes, 0 for NULL), a timestamp (8 bytes), then the length of the value and the value
+                var textPointerLength = reader.ReadByte();
+                if (textPointerLength is 0)
+                    return null;
+
+                FuzzAssert.Equal(16, (int)textPointerLength, "Invalid text pointer length");
+                _ = reader.ReadBytes(16 + 8);
+                var text = reader.ReadBytes((int)reader.ReadUInt32());
+                if (column.Type is 0x22)
+                    return text.ToArray();
+
+                FuzzAssert.True(text.Length % 2 == 0, "An ntext value must have an even number of bytes");
+                return ReadUtf16(text);
             case 0xA5 or 0xE7:
                 byte[]? bytes;
                 if (column.Length is 0xFFFF)
@@ -815,6 +859,9 @@ internal static class TdsWire
         public List<ushort> DoneStatuses { get; } = [];
 
         public (string ProgramName, Version Version)? LoginAck { get; set; }
+
+        /// <summary>The TDS version that the LOGINACK token announces.</summary>
+        public uint? TdsVersion { get; set; }
 
         /// <summary>The packet size that the login response announces.</summary>
         public int? PacketSize { get; set; }

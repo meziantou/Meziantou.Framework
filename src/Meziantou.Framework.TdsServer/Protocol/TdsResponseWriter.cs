@@ -23,18 +23,23 @@ internal sealed class TdsResponseWriter
     private volatile bool _isBuffered;
 
     /// <param name="packetWriter">The writer of the session.</param>
+    /// <param name="protocol">The protocol negotiated with the client.</param>
     /// <param name="writeCancellationToken">
     /// A token that cancels the packets being written. It is not the token of the request, because a packet cut in the
     /// middle makes the connection unusable.
     /// </param>
-    public TdsResponseWriter(TdsPacketWriter packetWriter, CancellationToken writeCancellationToken)
+    public TdsResponseWriter(TdsPacketWriter packetWriter, TdsClientProtocol protocol, CancellationToken writeCancellationToken)
     {
         _packetWriter = packetWriter;
+        Protocol = protocol;
         _writeCancellationToken = writeCancellationToken;
         _tokenWriter = new BinaryWriter(_buffer, Encoding.Unicode, leaveOpen: true);
     }
 
     public int PayloadSizePerPacket => _packetWriter.PayloadSizePerPacket;
+
+    /// <summary>Gets the protocol negotiated with the client, which determines the layout of the tokens.</summary>
+    public TdsClientProtocol Protocol { get; }
 
     /// <summary>Gets a value indicating whether the whole response is known, so the rest only depends on the client.</summary>
     public bool IsBuffered => _isBuffered;
@@ -122,7 +127,7 @@ internal sealed class TdsResponseWriter
             }
 
             _isEnded = true;
-            TdsResponseSerializer.WriteAttentionAcknowledgment(_tokenWriter);
+            TdsResponseSerializer.WriteAttentionAcknowledgment(_tokenWriter, Protocol);
             _tokenWriter.Flush();
             await SendBufferAsync(onlyFullPackets: false, endOfMessage: true).ConfigureAwait(false);
         }

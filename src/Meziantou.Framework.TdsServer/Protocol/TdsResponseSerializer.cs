@@ -57,7 +57,8 @@ internal static class TdsResponseSerializer
     private static readonly byte[] DefaultCollation = [0x09, 0x04, 0xD0, 0x00, 0x34];
 
     /// <param name="jsonSupportVersion">The version of JSONSUPPORT that the client asks for, or 0 when it does not ask for it.</param>
-    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize, byte jsonSupportVersion)
+    /// <param name="protocol">The protocol negotiated with the client.</param>
+    public static byte[] CreateLoginSuccess(TdsAuthenticationResult authenticationResult, string programName, Version serverVersion, int packetSize, byte jsonSupportVersion, TdsClientProtocol protocol)
     {
         ArgumentNullException.ThrowIfNull(authenticationResult);
 
@@ -74,19 +75,19 @@ internal static class TdsResponseSerializer
         }
 
         WriteCollationEnvironmentChangeToken(writer, DefaultCollation);
-        WriteLoginAckToken(writer, programName, serverVersion);
+        WriteLoginAckToken(writer, programName, serverVersion, protocol.TdsVersion);
         if (jsonSupportVersion > 0)
         {
             WriteFeatureExtAckToken(writer, Math.Min(jsonSupportVersion, MaxJsonSupportVersion));
         }
 
         WriteEnvironmentChangeToken(writer, EnvChangePacketSize, packetSize.ToString(CultureInfo.InvariantCulture), oldValue: DefaultPacketSize);
-        WriteDoneToken(writer, status: DoneFinal, rowCount: 0);
+        WriteDoneToken(writer, protocol, status: DoneFinal, rowCount: 0);
         writer.Flush();
         return stream.ToArray();
     }
 
-    public static byte[] CreateLoginError(TdsAuthenticationResult authenticationResult)
+    public static byte[] CreateLoginError(TdsAuthenticationResult authenticationResult, TdsClientProtocol protocol)
     {
         ArgumentNullException.ThrowIfNull(authenticationResult);
 
@@ -95,23 +96,25 @@ internal static class TdsResponseSerializer
 
         WriteErrorToken(
             writer,
+            protocol,
             authenticationResult.ErrorNumber,
             authenticationResult.ErrorState,
             authenticationResult.ErrorClass,
             authenticationResult.ErrorMessage ?? "Login failed");
 
-        WriteDoneToken(writer, status: DoneError, rowCount: 0);
+        WriteDoneToken(writer, protocol, status: DoneError, rowCount: 0);
         writer.Flush();
         return stream.ToArray();
     }
 
-    public static byte[] CreateProtocolError(uint errorNumber, string message)
+    /// <param name="protocol">The protocol negotiated with the client, or <see cref="TdsClientProtocol.Latest"/> before its login is read.</param>
+    public static byte[] CreateProtocolError(uint errorNumber, string message, TdsClientProtocol protocol)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
 
-        WriteErrorToken(writer, errorNumber, state: 1, @class: 16, message);
-        WriteDoneToken(writer, status: DoneError, rowCount: 0);
+        WriteErrorToken(writer, protocol, errorNumber, state: 1, @class: 16, message);
+        WriteDoneToken(writer, protocol, status: DoneError, rowCount: 0);
         writer.Flush();
         return stream.ToArray();
     }
@@ -119,13 +122,14 @@ internal static class TdsResponseSerializer
     /// <summary>Creates the whole response of a query.</summary>
     /// <param name="result">The result, without streamed rows or result sets.</param>
     /// <param name="payloadSizePerPacket">The number of payload bytes each TDS packet can carry.</param>
-    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
+    /// <param name="protocol">The protocol negotiated with the client.</param>
     /// <param name="isRpc">Whether the request is an RPC.</param>
     /// <param name="rowEnds">
     /// When not <see langword="null"/>, receives positions in the response that follow a row, at least a packet apart, where
     /// the response can be interrupted.
     /// </param>
-    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, bool isJsonSupported, bool isRpc = false, List<int>? rowEnds = null)
+    /// <param name="requestParameters">The parameters of the RPC request, which give the ordinals of the output parameters.</param>
+    public static byte[] CreateQueryResponse(TdsQueryResult result, int payloadSizePerPacket, TdsClientProtocol protocol, bool isRpc = false, List<int>? rowEnds = null, IReadOnlyList<TdsQueryParameter>? requestParameters = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -134,19 +138,19 @@ internal static class TdsResponseSerializer
 
         if (result.Error is not null)
         {
-            WriteError(writer, result.Error);
+            WriteError(writer, result.Error, protocol);
             writer.Flush();
             return stream.ToArray();
         }
 
-        WriteInfoMessages(writer, result);
+        WriteInfoMessages(writer, result, protocol);
 
         var lastRowEnd = 0L;
         for (var i = 0; i < result.ResultSets.Count; i++)
         {
             var resultSet = result.ResultSets[i];
-            var columns = GetColumns(resultSet, isJsonSupported);
-            WriteColumnMetadata(writer, columns);
+            var columns = GetColumns(resultSet, protocol);
+            WriteColumnMetadata(writer, columns, protocol);
             foreach (var row in resultSet.Rows)
             {
                 WriteRow(writer, columns, row, payloadSizePerPacket);
@@ -157,38 +161,38 @@ internal static class TdsResponseSerializer
                 }
             }
 
-            WriteResultSetDone(writer, result, hasNextResultSet: i + 1 < result.ResultSets.Count, (ulong)resultSet.Rows.Count, isRpc);
+            WriteResultSetDone(writer, result, hasNextResultSet: i + 1 < result.ResultSets.Count, (ulong)resultSet.Rows.Count, isRpc, protocol);
         }
 
-        WriteTrailer(writer, result, hasResultSets: result.ResultSets.Count > 0, payloadSizePerPacket, isJsonSupported, isRpc);
+        WriteTrailer(writer, result, hasResultSets: result.ResultSets.Count > 0, payloadSizePerPacket, protocol, isRpc, requestParameters);
         writer.Flush();
         return stream.ToArray();
     }
 
-    public static void WriteInfoMessages(BinaryWriter writer, TdsQueryResult result)
+    public static void WriteInfoMessages(BinaryWriter writer, TdsQueryResult result, TdsClientProtocol protocol)
     {
         foreach (var message in result.InfoMessages)
         {
-            WriteInfoToken(writer, message);
+            WriteInfoToken(writer, protocol, message);
         }
     }
 
     /// <summary>Writes the tokens that end a response with an error.</summary>
-    public static void WriteError(BinaryWriter writer, TdsQueryError error)
+    public static void WriteError(BinaryWriter writer, TdsQueryError error, TdsClientProtocol protocol)
     {
-        WriteErrorToken(writer, error.Number, error.State, error.Class, error.Message);
-        WriteDoneToken(writer, status: DoneError, rowCount: 0);
+        WriteErrorToken(writer, protocol, error.Number, error.State, error.Class, error.Message);
+        WriteDoneToken(writer, protocol, status: DoneError, rowCount: 0);
     }
 
     /// <summary>Writes the token that acknowledges an attention, and ends the response it interrupts.</summary>
-    public static void WriteAttentionAcknowledgment(BinaryWriter writer)
+    public static void WriteAttentionAcknowledgment(BinaryWriter writer, TdsClientProtocol protocol)
     {
-        WriteDoneToken(writer, status: DoneAttention, rowCount: 0);
+        WriteDoneToken(writer, protocol, status: DoneAttention, rowCount: 0);
     }
 
     /// <summary>Gets the columns of a result set and how their values are sent, which depends on the rows unless they are streamed.</summary>
-    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
-    public static EncodedColumn[] GetColumns(TdsResultSet resultSet, bool isJsonSupported)
+    /// <param name="protocol">The protocol negotiated with the client, which determines the types it can read.</param>
+    public static EncodedColumn[] GetColumns(TdsResultSet resultSet, TdsClientProtocol protocol)
     {
         if (resultSet.StreamedRows is not null && resultSet.Rows.Count > 0)
         {
@@ -201,22 +205,30 @@ internal static class TdsResponseSerializer
             var columnIndex = i;
             var column = resultSet.Columns[i];
             var values = resultSet.StreamedRows is null ? resultSet.Rows.Select(row => columnIndex < row.Count ? row[columnIndex] : null) : null;
-            result[i] = new EncodedColumn(column, GetColumnEncoding(column, values, isJsonSupported));
+            result[i] = new EncodedColumn(column, GetColumnEncoding(column, values, protocol));
         }
 
         return result;
     }
 
-    public static void WriteColumnMetadata(BinaryWriter writer, EncodedColumn[] columns)
+    public static void WriteColumnMetadata(BinaryWriter writer, EncodedColumn[] columns, TdsClientProtocol protocol)
     {
         writer.Write((byte)0x81);
         writer.Write((ushort)columns.Length);
         foreach (var (column, encoding) in columns)
         {
-            writer.Write((uint)0);
-            var flags = column.IsNullable ? (ushort)0x0001 : (ushort)0x0000;
+            WriteUserType(writer, protocol);
+
+            // fNullable, and fCaseSen for xml, as SQL Server sends it
+            var flags = (ushort)((column.IsNullable ? 0x0001 : 0x0000) | (column.ColumnType is TdsColumnType.Xml ? 0x0002 : 0x0000));
             writer.Write(flags);
             WriteTypeInfo(writer, column, encoding);
+            if (encoding.LegacyType is not LegacyType.None and not LegacyType.NVarChar)
+            {
+                // TableName, for text, ntext and image: a US_VARCHAR before TDS 7.2. The column belongs to no table.
+                writer.Write((ushort)0);
+            }
+
             WriteBVarChar(writer, column.Name);
         }
     }
@@ -234,17 +246,18 @@ internal static class TdsResponseSerializer
 
     /// <summary>Writes the token that ends a result set.</summary>
     /// <param name="hasNextResultSet">Whether another result set follows this one.</param>
-    public static void WriteResultSetDone(BinaryWriter writer, TdsQueryResult result, bool hasNextResultSet, ulong rowCount, bool isRpc)
+    public static void WriteResultSetDone(BinaryWriter writer, TdsQueryResult result, bool hasNextResultSet, ulong rowCount, bool isRpc, TdsClientProtocol protocol)
     {
         var hasMoreResults = hasNextResultSet || HasTrailer(result, hasResultSets: true, isRpc);
         var status = (ushort)((hasMoreResults ? DoneMore : DoneFinal) | DoneCount);
-        WriteDoneToken(writer, isRpc ? DoneInProcToken : DoneToken, status, CurCmdSelect, rowCount);
+        WriteDoneToken(writer, protocol, isRpc ? DoneInProcToken : DoneToken, status, CurCmdSelect, rowCount);
     }
 
     /// <summary>Writes what follows the result sets, if anything: the return value, the output parameters and the row count.</summary>
     /// <param name="hasResultSets">Whether the response has at least one result set.</param>
-    /// <param name="isJsonSupported">Whether the client negotiated JSONSUPPORT, so it can read the json type.</param>
-    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, bool hasResultSets, int payloadSizePerPacket, bool isJsonSupported, bool isRpc)
+    /// <param name="protocol">The protocol negotiated with the client.</param>
+    /// <param name="requestParameters">The parameters of the RPC request, which give the ordinals of the output parameters.</param>
+    public static void WriteTrailer(BinaryWriter writer, TdsQueryResult result, bool hasResultSets, int payloadSizePerPacket, TdsClientProtocol protocol, bool isRpc, IReadOnlyList<TdsQueryParameter>? requestParameters)
     {
         if (!HasTrailer(result, hasResultSets, isRpc))
         {
@@ -257,14 +270,70 @@ internal static class TdsResponseSerializer
             writer.Write(returnValue);
         }
 
+        var ordinals = GetOutputParameterOrdinals(result.OutputParameters, requestParameters);
         for (var i = 0; i < result.OutputParameters.Count; i++)
         {
-            WriteReturnValueToken(writer, result.OutputParameters[i], ordinal: (ushort)i, payloadSizePerPacket, isJsonSupported);
+            WriteReturnValueToken(writer, result.OutputParameters[i], ordinals[i].Ordinal, ordinals[i].IsUnnamed, payloadSizePerPacket, protocol);
         }
 
         var status = result.RecordsAffected is not null ? DoneCount : DoneFinal;
         var rowCount = result.RecordsAffected is { } recordsAffected ? (ulong)Math.Max(recordsAffected, 0) : 0;
-        WriteDoneToken(writer, isRpc ? DoneProcToken : DoneToken, status, CurCmdNone, rowCount);
+        WriteDoneToken(writer, protocol, isRpc ? DoneProcToken : DoneToken, status, CurCmdNone, rowCount);
+    }
+
+    /// <summary>
+    /// Returns the ordinal of each output parameter: the position of its parameter in the RPC request, as SQL Server sends
+    /// it. Some clients find the parameter by its ordinal, such as the SQL Server ODBC driver of Windows, whose parameters
+    /// have no name. An output parameter is the request parameter of the same name, or else the next output parameter of
+    /// the request that has none. Without one, the ordinal is the position in <see cref="TdsQueryResult.OutputParameters"/>.
+    /// As SQL Server does, the output parameter of a request parameter that has no name has no name either.
+    /// </summary>
+    private static (ushort Ordinal, bool IsUnnamed)[] GetOutputParameterOrdinals(Collection<TdsOutputParameter> outputParameters, IReadOnlyList<TdsQueryParameter>? requestParameters)
+    {
+        var ordinals = new (ushort Ordinal, bool IsUnnamed)[outputParameters.Count];
+        var isUsed = new bool[requestParameters?.Count ?? 0];
+        var unmatched = new List<int>();
+        for (var i = 0; i < outputParameters.Count; i++)
+        {
+            var index = -1;
+            for (var j = 0; j < isUsed.Length && index < 0; j++)
+            {
+                if (!isUsed[j] && requestParameters![j].Name.Length > 0 && string.Equals(requestParameters[j].Name.TrimStart('@'), outputParameters[i].Name.TrimStart('@'), StringComparison.OrdinalIgnoreCase))
+                {
+                    index = j;
+                }
+            }
+
+            if (index < 0)
+            {
+                unmatched.Add(i);
+                continue;
+            }
+
+            isUsed[index] = true;
+            ordinals[i] = ((ushort)index, false);
+        }
+
+        foreach (var i in unmatched)
+        {
+            var index = -1;
+            for (var j = 0; j < isUsed.Length && index < 0; j++)
+            {
+                if (!isUsed[j] && requestParameters![j].IsOutput && requestParameters[j].Name.Length is 0)
+                {
+                    index = j;
+                }
+            }
+
+            if (index >= 0)
+            {
+                isUsed[index] = true;
+            }
+
+            ordinals[i] = index >= 0 ? ((ushort)index, true) : ((ushort)i, false);
+        }
+
+        return ordinals;
     }
 
     /// <summary>
@@ -285,7 +354,7 @@ internal static class TdsResponseSerializer
     /// <param name="committed">Whether <paramref name="endedTransactionId"/> was committed rather than rolled back.</param>
     /// <param name="begunTransactionId">The transaction the request began, if any.</param>
     /// <param name="error">The error that ends the request, if any.</param>
-    public static byte[] CreateTransactionResponse(long? endedTransactionId, bool committed, long? begunTransactionId, TdsQueryError? error = null)
+    public static byte[] CreateTransactionResponse(long? endedTransactionId, bool committed, long? begunTransactionId, TdsClientProtocol protocol, TdsQueryError? error = null)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
@@ -303,12 +372,12 @@ internal static class TdsResponseSerializer
 
         if (error is not null)
         {
-            WriteErrorToken(writer, error.Number, error.State, error.Class, error.Message);
-            WriteDoneToken(writer, status: DoneError, rowCount: 0);
+            WriteErrorToken(writer, protocol, error.Number, error.State, error.Class, error.Message);
+            WriteDoneToken(writer, protocol, status: DoneError, rowCount: 0);
         }
         else
         {
-            WriteDoneToken(writer, status: DoneFinal, rowCount: 0);
+            WriteDoneToken(writer, protocol, status: DoneFinal, rowCount: 0);
         }
         writer.Flush();
         return stream.ToArray();
@@ -339,31 +408,52 @@ internal static class TdsResponseSerializer
         }
     }
 
-    private static void WriteReturnValueToken(BinaryWriter writer, TdsOutputParameter parameter, ushort ordinal, int payloadSizePerPacket, bool isJsonSupported)
+    private static void WriteReturnValueToken(BinaryWriter writer, TdsOutputParameter parameter, ushort ordinal, bool isUnnamed, int payloadSizePerPacket, TdsClientProtocol protocol)
     {
         var name = parameter.Name.StartsWith('@', StringComparison.Ordinal) ? parameter.Name : "@" + parameter.Name;
         var value = parameter.Value is DBNull ? null : parameter.Value;
 
         // Output parameters are always nullable, so they use the nullable variants of the types.
         var column = new TdsColumn(name, parameter.Type, isNullable: true);
-        var encoding = GetColumnEncoding(column, value is null ? [] : [value], isJsonSupported);
+        var encoding = GetColumnEncoding(column, value is null ? [] : [value], protocol);
 
         writer.Write((byte)0xAC); // RETURNVALUE
-        writer.Write(ordinal);
-        WriteBVarChar(writer, name);
-        writer.Write((byte)0x01); // fByRefValue: output parameter
-        writer.Write((uint)0); // UserType
-        writer.Write((ushort)0x0001); // Flags: nullable
-        WriteTypeInfo(writer, column, encoding);
-        WriteColumnValue(writer, column, encoding, payloadSizePerPacket, value);
+        if (protocol.IsTds72OrLater)
+        {
+            writer.Write(ordinal);
+            WriteBody(writer);
+            return;
+        }
+
+        // Before TDS 7.2, the token starts with the length of what follows instead of the ordinal. The SQL Server ODBC
+        // driver of Windows reports "Unknown token received from SQL Server" when it is not.
+        using var stream = new MemoryStream();
+        using (var bodyWriter = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true))
+        {
+            WriteBody(bodyWriter);
+        }
+
+        writer.Write(checked((ushort)stream.Length));
+        writer.Write(stream.GetBuffer(), 0, (int)stream.Length);
+
+        void WriteBody(BinaryWriter writer)
+        {
+            // As SQL Server does, the output parameter of a request parameter that has no name has no name either.
+            WriteBVarChar(writer, isUnnamed ? "" : name);
+            writer.Write((byte)0x01); // fByRefValue: output parameter
+            WriteUserType(writer, protocol);
+            writer.Write((ushort)0x0001); // Flags: nullable
+            WriteTypeInfo(writer, column, encoding);
+            WriteColumnValue(writer, column, encoding, payloadSizePerPacket, value);
+        }
     }
 
-    public static byte[] CreateAttentionResponse()
+    public static byte[] CreateAttentionResponse(TdsClientProtocol protocol)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.Unicode, leaveOpen: true);
 
-        WriteAttentionAcknowledgment(writer);
+        WriteAttentionAcknowledgment(writer, protocol);
         writer.Flush();
         return stream.ToArray();
     }
@@ -374,9 +464,58 @@ internal static class TdsResponseSerializer
     /// framing. When <paramref name="values"/> is <see langword="null"/>, the values are not known yet.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A client that did not negotiate JSONSUPPORT cannot read the json type (0xF4), so JSON is sent as nvarchar(max), as
     /// SQL Server does.
+    /// </para>
+    /// <para>
+    /// As SQL Server does for a client of an older TDS version, the date, time, datetime2 and datetimeoffset types of TDS
+    /// 7.3 are sent as nvarchar before TDS 7.3, and the max types and xml as ntext and image before TDS 7.2.
+    /// </para>
     /// </remarks>
+    private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values, TdsClientProtocol protocol)
+    {
+        if (!protocol.IsTds73OrLater && GetLegacyTemporalFormat(column.ColumnType) is { } format)
+        {
+            return new ColumnEncoding(UsePartialLength: false, Scale: 0, (ushort)(format.Length * sizeof(char)), LegacyType: LegacyType.NVarChar);
+        }
+
+        var encoding = GetColumnEncoding(column, values, protocol.IsJsonSupported);
+        if (!protocol.IsTds72OrLater && (encoding.UsePartialLength || column.ColumnType is TdsColumnType.Xml))
+        {
+            return encoding with { UsePartialLength = false, LegacyType = column.ColumnType is TdsColumnType.Binary ? LegacyType.Image : LegacyType.NText };
+        }
+
+        return encoding;
+    }
+
+    /// <summary>
+    /// Returns the format of the text that replaces a type of TDS 7.3 for an older client, the format of SQL Server, and
+    /// the length of the text, or <see langword="null"/> when the type is not one of them.
+    /// </summary>
+    private static (string Format, int Length)? GetLegacyTemporalFormat(TdsColumnType columnType)
+    {
+        return columnType switch
+        {
+            TdsColumnType.Date => ("yyyy-MM-dd", 10),
+            TdsColumnType.Time => (@"hh\:mm\:ss\.fffffff", 16),
+            TdsColumnType.DateTime2 => ("yyyy-MM-dd HH:mm:ss.fffffff", 27),
+            TdsColumnType.DateTimeOffset => ("yyyy-MM-dd HH:mm:ss.fffffff zzz", 34),
+            _ => null,
+        };
+    }
+
+    private static string FormatLegacyTemporal(object value, TdsColumnType columnType)
+    {
+        var format = GetLegacyTemporalFormat(columnType)!.Value.Format;
+        return columnType switch
+        {
+            TdsColumnType.Time => ToTimeSpan(value).ToString(format, CultureInfo.InvariantCulture),
+            TdsColumnType.DateTimeOffset => ToDateTimeOffset(value).ToString(format, CultureInfo.InvariantCulture),
+            _ => ToDateTime(value).ToString(format, CultureInfo.InvariantCulture),
+        };
+    }
+
     private static ColumnEncoding GetColumnEncoding(TdsColumn column, IEnumerable<object?>? values, bool isJsonSupported)
     {
         if (column.ColumnType is TdsColumnType.Json && !isJsonSupported)
@@ -457,12 +596,15 @@ internal static class TdsResponseSerializer
         return Encoding.Unicode.GetByteCount(ConvertToSqlText(value, column.ColumnType)) > MaxVariableColumnLength;
     }
 
-    private static void WriteLoginAckToken(BinaryWriter writer, string programName, Version serverVersion)
+    private static void WriteLoginAckToken(BinaryWriter writer, string programName, Version serverVersion, uint tdsVersion)
     {
         using var bodyStream = new MemoryStream();
         using var bodyWriter = new BinaryWriter(bodyStream, Encoding.Unicode, leaveOpen: true);
         bodyWriter.Write((byte)0x01); // SQL_DFLT
-        WriteUInt32BigEndian(bodyWriter, 0x74000004u);
+
+        // The negotiated version: the SQL Server ODBC driver of Windows, which speaks TDS 7.1, rejects a server that
+        // answers with another version ("SQL Server version 6.5 and all previous versions are no longer supported").
+        WriteUInt32BigEndian(bodyWriter, tdsVersion);
 
         // SQL Server follows the program name with two NUL characters (MS-TDS 4.4), which are dropped when they do not fit
         WriteBVarChar(bodyWriter, programName + "\0\0");
@@ -501,7 +643,7 @@ internal static class TdsResponseSerializer
         WriteToken(writer, token: 0xE3, bodyStream);
     }
 
-    private static void WriteInfoToken(BinaryWriter writer, string message)
+    private static void WriteInfoToken(BinaryWriter writer, TdsClientProtocol protocol, string message)
     {
         using var bodyStream = new MemoryStream();
         using var bodyWriter = new BinaryWriter(bodyStream, Encoding.Unicode, leaveOpen: true);
@@ -511,13 +653,13 @@ internal static class TdsResponseSerializer
         WriteUsVarChar(bodyWriter, Truncate(message, MaxTokenMessageLength));
         WriteBVarChar(bodyWriter, "TdsServer");
         WriteBVarChar(bodyWriter, string.Empty);
-        bodyWriter.Write((uint)1);
+        WriteLineNumber(bodyWriter, protocol, lineNumber: 1);
         bodyWriter.Flush();
 
         WriteToken(writer, token: 0xAB, bodyStream);
     }
 
-    private static void WriteErrorToken(BinaryWriter writer, uint number, byte state, byte @class, string message)
+    private static void WriteErrorToken(BinaryWriter writer, TdsClientProtocol protocol, uint number, byte state, byte @class, string message)
     {
         using var bodyStream = new MemoryStream();
         using var bodyWriter = new BinaryWriter(bodyStream, Encoding.Unicode, leaveOpen: true);
@@ -527,27 +669,80 @@ internal static class TdsResponseSerializer
         WriteUsVarChar(bodyWriter, Truncate(message, MaxTokenMessageLength));
         WriteBVarChar(bodyWriter, "TdsServer");
         WriteBVarChar(bodyWriter, string.Empty);
-        bodyWriter.Write((uint)1);
+        WriteLineNumber(bodyWriter, protocol, lineNumber: 1);
         bodyWriter.Flush();
 
         WriteToken(writer, token: 0xAA, bodyStream);
     }
 
-    private static void WriteDoneToken(BinaryWriter writer, ushort status, ulong rowCount)
+    private static void WriteDoneToken(BinaryWriter writer, TdsClientProtocol protocol, ushort status, ulong rowCount)
     {
-        WriteDoneToken(writer, DoneToken, status, CurCmdNone, rowCount);
+        WriteDoneToken(writer, protocol, DoneToken, status, CurCmdNone, rowCount);
     }
 
-    private static void WriteDoneToken(BinaryWriter writer, byte token, ushort status, ushort currentCommand, ulong rowCount)
+    private static void WriteDoneToken(BinaryWriter writer, TdsClientProtocol protocol, byte token, ushort status, ushort currentCommand, ulong rowCount)
     {
         writer.Write(token);
         writer.Write(status);
         writer.Write(currentCommand);
-        writer.Write(rowCount);
+
+        // DoneRowCount is a ULONGLONG since TDS 7.2, and a ULONG before
+        if (protocol.IsTds72OrLater)
+        {
+            writer.Write(rowCount);
+        }
+        else
+        {
+            writer.Write((uint)Math.Min(rowCount, uint.MaxValue));
+        }
+    }
+
+    /// <summary>Writes the LineNumber of ERROR and INFO: a LONG since TDS 7.2, and a USHORT before.</summary>
+    private static void WriteLineNumber(BinaryWriter writer, TdsClientProtocol protocol, ushort lineNumber)
+    {
+        if (protocol.IsTds72OrLater)
+        {
+            writer.Write((uint)lineNumber);
+        }
+        else
+        {
+            writer.Write(lineNumber);
+        }
+    }
+
+    /// <summary>Writes the UserType of a column or of a RETURNVALUE: 0, as a ULONG since TDS 7.2, and a USHORT before.</summary>
+    private static void WriteUserType(BinaryWriter writer, TdsClientProtocol protocol)
+    {
+        if (protocol.IsTds72OrLater)
+        {
+            writer.Write((uint)0);
+        }
+        else
+        {
+            writer.Write((ushort)0);
+        }
     }
 
     private static void WriteTypeInfo(BinaryWriter writer, TdsColumn column, ColumnEncoding encoding)
     {
+        switch (encoding.LegacyType)
+        {
+            case LegacyType.NVarChar:
+                writer.Write((byte)0xE7); // NVARCHAR
+                writer.Write(encoding.DeclaredLength);
+                writer.Write(DefaultCollation);
+                return;
+            case LegacyType.NText:
+                writer.Write((byte)0x63); // NTEXT
+                writer.Write(int.MaxValue - 1); // the maximum length of SQL Server, in bytes
+                writer.Write(DefaultCollation);
+                return;
+            case LegacyType.Image:
+                writer.Write((byte)0x22); // IMAGE
+                writer.Write(int.MaxValue);
+                return;
+        }
+
         switch (column.ColumnType)
         {
             case TdsColumnType.TinyInt:
@@ -710,6 +905,19 @@ internal static class TdsResponseSerializer
         {
             WriteNullValue(writer, column, encoding);
             return;
+        }
+
+        switch (encoding.LegacyType)
+        {
+            case LegacyType.NVarChar:
+                WriteVariableLength(writer, Encoding.Unicode.GetBytes(FormatLegacyTemporal(value, column.ColumnType)), column, encoding);
+                return;
+            case LegacyType.NText:
+                WriteTextPointerValue(writer, Encoding.Unicode.GetBytes(ConvertToSqlText(value, column.ColumnType)));
+                return;
+            case LegacyType.Image:
+                WriteTextPointerValue(writer, value as byte[] ?? Encoding.UTF8.GetBytes(value.ToString() ?? string.Empty));
+                return;
         }
 
         switch (column.ColumnType)
@@ -886,6 +1094,16 @@ internal static class TdsResponseSerializer
 
     private static void WriteNullValue(BinaryWriter writer, TdsColumn column, ColumnEncoding encoding)
     {
+        switch (encoding.LegacyType)
+        {
+            case LegacyType.NVarChar:
+                writer.Write(column.IsNullable ? (ushort)0xFFFF : (ushort)0);
+                return;
+            case LegacyType.NText or LegacyType.Image:
+                writer.Write((byte)0); // no text pointer
+                return;
+        }
+
         if (encoding.UsePartialLength)
         {
             WritePartiallyLengthPrefixedNull(writer);
@@ -1248,9 +1466,38 @@ internal static class TdsResponseSerializer
         writer.Write(ulong.MaxValue);
     }
 
+    /// <summary>
+    /// Writes a value of text, ntext or image: a text pointer (B_VARBYTE of 16 bytes), a timestamp (8 bytes), the length
+    /// of the data (LONG) and the data. The value is not stored, so the pointer and the timestamp are zeros.
+    /// </summary>
+    private static void WriteTextPointerValue(BinaryWriter writer, byte[] payload)
+    {
+        writer.Write((byte)16);
+        writer.Write(stackalloc byte[16 + 8]);
+        writer.Write(payload.Length);
+        writer.Write(payload);
+    }
+
     /// <summary>A column, and how its values are sent.</summary>
     public readonly record struct EncodedColumn(TdsColumn Column, ColumnEncoding Encoding);
 
     /// <param name="IsJsonSentAsText">Whether a json column is sent as nvarchar(max), because the client cannot read the json type.</param>
-    public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength, bool IsJsonSentAsText = false);
+    /// <param name="LegacyType">The type the column is sent as, because the TDS version of the client does not have its type.</param>
+    public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength, bool IsJsonSentAsText = false, LegacyType LegacyType = LegacyType.None);
+
+    /// <summary>The type of an older TDS version a column is sent as, when the TDS version of the client does not have its type.</summary>
+    public enum LegacyType
+    {
+        /// <summary>The column is sent as its own type.</summary>
+        None,
+
+        /// <summary>A date, time, datetime2 or datetimeoffset column, sent as nvarchar before TDS 7.3.</summary>
+        NVarChar,
+
+        /// <summary>A max column, json or xml, sent as ntext before TDS 7.2.</summary>
+        NText,
+
+        /// <summary>A varbinary(max) column, sent as image before TDS 7.2.</summary>
+        Image,
+    }
 }

@@ -194,6 +194,31 @@ public partial class JsObject
         return length <= PooledStorageMaxLength && (long)length * elementSize >= PooledStorageMinBytes && BitOperations.IsPow2(length);
     }
 
+    /// <summary>
+    /// Gets the length of the storage of the dense elements of an object that starts with <paramref name="length"/>
+    /// elements, with room for a growth.
+    /// </summary>
+    /// <remarks>
+    /// The large storages have the sizes of the array pools (as <see cref="TrySetElement"/>), except when that size would
+    /// move a storage of the small object heap to the large object heap (10,000 references take 80,000 bytes, and 16,384
+    /// take 131,072): the storage is then the largest one of the small object heap. A rented storage of an array that is
+    /// not grown is never returned, so each of them is a new allocation that counts toward a gen2 collection
+    /// (JSON.parse of an array of 10,000 objects ran a gen2 collection every few calls).
+    /// </remarks>
+    private static int GetInitialStorageLength(int length, int elementSize)
+    {
+        if (length is < PooledStorageMinBytes / 16 or >= PooledStorageMaxLength)
+            return length;
+
+        var rounded = (int)BitOperations.RoundUpToPowerOf2((uint)length);
+        if ((long)rounded * elementSize < PooledStorageMinBytes)
+            return rounded;
+
+        // The array header is part of the size that the threshold of the large object heap applies to
+        var smallObjectHeapLength = (PooledStorageMinBytes - 32) / elementSize;
+        return length <= smallObjectHeapLength ? smallObjectHeapLength : rounded;
+    }
+
     private static T[] AllocateStorage<T>(int length, int elementSize)
     {
         JsEngine.EnsureCurrentCanAllocate((long)length * elementSize);
@@ -306,12 +331,6 @@ public partial class JsObject
             return;
 
         var length = values.Length;
-        if (length is >= PooledStorageMinBytes / 16 and < PooledStorageMaxLength)
-        {
-            // The large storages have the sizes of the array pools (as TrySetElement)
-            length = (int)BitOperations.RoundUpToPowerOf2((uint)length);
-        }
-
         var numberCount = 0;
         foreach (var value in values)
         {
@@ -323,7 +342,7 @@ public partial class JsObject
 
         if (numberCount == values.Length)
         {
-            var numbers = AllocateStorage<double>(length, elementSize: 8);
+            var numbers = AllocateStorage<double>(GetInitialStorageLength(length, elementSize: 8), elementSize: 8);
             for (var i = 0; i < values.Length; i++)
             {
                 var number = values[i].NumberValue;
@@ -335,7 +354,7 @@ public partial class JsObject
         }
         else if (numberCount == 0)
         {
-            var cells = AllocateStorage<CellSlot>(length, elementSize: 8);
+            var cells = AllocateStorage<CellSlot>(GetInitialStorageLength(length, elementSize: 8), elementSize: 8);
             for (var i = 0; i < values.Length; i++)
             {
                 cells[i] = new CellSlot(values[i].Cell);
@@ -346,7 +365,7 @@ public partial class JsObject
         }
         else
         {
-            var mixed = AllocateStorage<JsValue>(length, elementSize: 16);
+            var mixed = AllocateStorage<JsValue>(GetInitialStorageLength(length, elementSize: 16), elementSize: 16);
             values.CopyTo(mixed);
             _elements = mixed;
             _elementKind = ElementKind.Mixed;
@@ -531,19 +550,12 @@ public partial class JsObject
         if (count == 0)
             return;
 
-        var length = count;
-        if (length is >= PooledStorageMinBytes / 16 and < PooledStorageMaxLength)
-        {
-            // The large storages have the sizes of the array pools (as TrySetElement)
-            length = (int)BitOperations.RoundUpToPowerOf2((uint)length);
-        }
-
         start += source._elementStart;
         switch (source._elementKind)
         {
             case ElementKind.Number:
                 {
-                    var numbers = AllocateStorage<double>(length, elementSize: 8);
+                    var numbers = AllocateStorage<double>(GetInitialStorageLength(count, elementSize: 8), elementSize: 8);
                     ((double[])source._elements!).AsSpan(start, count).CopyTo(numbers);
                     _elements = numbers;
                     break;
@@ -551,7 +563,7 @@ public partial class JsObject
 
             case ElementKind.Reference:
                 {
-                    var cells = AllocateStorage<CellSlot>(length, elementSize: 8);
+                    var cells = AllocateStorage<CellSlot>(GetInitialStorageLength(count, elementSize: 8), elementSize: 8);
                     ((CellSlot[])source._elements!).AsSpan(start, count).CopyTo(cells);
                     _elements = cells;
                     break;
@@ -559,7 +571,7 @@ public partial class JsObject
 
             default:
                 {
-                    var mixed = AllocateStorage<JsValue>(length, elementSize: 16);
+                    var mixed = AllocateStorage<JsValue>(GetInitialStorageLength(count, elementSize: 16), elementSize: 16);
                     ((JsValue[])source._elements!).AsSpan(start, count).CopyTo(mixed);
                     _elements = mixed;
                     break;

@@ -470,6 +470,24 @@ internal sealed unsafe partial class Machine
             Array.Copy(stack, source, stack, destination, count);
         }
     }
+
+    /// <summary>
+    /// Moves the <paramref name="arity"/> values at the top of the operand stack to <paramref name="height"/> (the values a
+    /// branch keeps), and returns the new top.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int KeepValues(Slot[] stack, int sp, int height, int arity)
+    {
+        CopySlots(stack, sp - arity, height, arity);
+        return height + arity;
+    }
+
+    /// <summary>
+    /// The first slot of the operands of a frame (after its locals). The interpreter computes it when a branch keeps values,
+    /// instead of keeping it in a local: the loop has more registers for the values it uses at each instruction.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int OperandBase(CodeFunction function, int fp) => fp + function.Code.Locals.Length;
 }
 
 /// <summary>The .NET code of a function of an instance: its arguments are at <c>fp</c> on the stack of the machine, where it writes its results; <c>depth</c> is the number of frames of .NET code with this one.</summary>

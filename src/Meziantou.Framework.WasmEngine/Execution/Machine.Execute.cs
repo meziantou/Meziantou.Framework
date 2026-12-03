@@ -11,11 +11,10 @@ internal sealed unsafe partial class Machine
     [SkipLocalsInit]
     private void Execute(CodeFunction function, int fp, int entryFrames)
     {
-        var code = function.Code;
-        var instrs = code.Interpreted;
+        // The code of the function is read from the function when needed: a local would take a register from the loop
+        var instrs = function.Code.Interpreted;
         var instance = function.Instance;
-        var sp = EnterFrame(code, fp);
-        var ob = sp;
+        var sp = EnterFrame(function.Code, fp);
         var stack = _stack;
         var pc = 0;
         var arity = 0;
@@ -58,8 +57,7 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.BrCopy:
-                    CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                    sp = ob + ins.I2 + ins.I1;
+                    sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                     if (ins.I0 < pc)
                     {
                         pc = ins.I0;
@@ -75,8 +73,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -95,9 +92,8 @@ internal sealed unsafe partial class Machine
                     sp--;
                     var index = (uint)stack[sp].A;
                     var count = ins.I1;
-                    var target = code.BranchTables[ins.I0 + (int)Math.Min(index, (uint)(count - 1))];
-                    CopySlots(stack, sp - target.Arity, ob + target.Height, target.Arity);
-                    sp = ob + target.Height + target.Arity;
+                    var target = function.Code.BranchTables[ins.I0 + (int)Math.Min(index, (uint)(count - 1))];
+                    sp = KeepValues(stack, sp, OperandBase(function, fp) + target.Height, target.Arity);
                     if (target.Pc < pc)
                     {
                         pc = target.Pc;
@@ -571,8 +567,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -595,8 +590,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -622,8 +616,7 @@ internal sealed unsafe partial class Machine
                     {
                         if (ins.L0 != 0)
                         {
-                            CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                            sp = ob + ins.I2 + ins.I1;
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
 
                         if (ins.I0 < pc)
@@ -1169,8 +1162,7 @@ internal sealed unsafe partial class Machine
             // br_if (I0) and, when L0 is not 0, the values it keeps (I1 values at the height I2)
             if (ins.L0 != 0)
             {
-                CopySlots(stack, sp - ins.I1, ob + ins.I2, ins.I1);
-                sp = ob + ins.I2 + ins.I1;
+                sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
             }
 
             if (ins.I0 < pc)
@@ -1185,7 +1177,7 @@ internal sealed unsafe partial class Machine
         BackEdge:
             // A loop: the host can interrupt it, and a loop that runs many times continues in .NET code (OSR)
             CheckInterrupt();
-            if (++code.BackEdgeCount >= _osrThreshold && TryOsr(function, fp, pc, out exception))
+            if (++function.Code.BackEdgeCount >= _osrThreshold && TryOsr(function, fp, pc, out exception))
             {
                 stack = _stack;
                 if (exception is not null)
@@ -1195,7 +1187,7 @@ internal sealed unsafe partial class Machine
                     goto HandleException;
                 }
 
-                arity = code.Results.Length;
+                arity = function.Code.Results.Length;
                 sp = fp + arity;
                 goto DoReturn;
             }
@@ -1203,20 +1195,22 @@ internal sealed unsafe partial class Machine
             continue;
 
         DoCall:
-            if (callee is CodeFunction interpreted && interpreted.Code.Compiled is null && !(ShouldCompile(interpreted.Code) && CompileForCall(interpreted)))
+            if (callee is CodeFunction interpreted)
             {
-                PushFrame(function, pc, fp);
-                fp = sp - interpreted.DefinedType.Parameters.Length;
-                function = interpreted;
-                code = interpreted.Code;
-                instrs = code.Interpreted;
-                instance = interpreted.Instance;
-                sp = EnterFrame(code, fp);
-                ob = sp;
-                stack = _stack;
-                pc = 0;
-                CheckInterrupt();
-                continue;
+                var calleeCode = interpreted.Code;
+                if (calleeCode.Compiled is null && !(ShouldCompile(calleeCode) && CompileForCall(interpreted)))
+                {
+                    PushFrame(function, pc, fp);
+                    fp = sp - interpreted.DefinedType.Parameters.Length;
+                    function = interpreted;
+                    instrs = calleeCode.Interpreted;
+                    instance = interpreted.Instance;
+                    sp = EnterFrame(calleeCode, fp);
+                    stack = _stack;
+                    pc = 0;
+                    CheckInterrupt();
+                    continue;
+                }
             }
 
             {
@@ -1234,18 +1228,20 @@ internal sealed unsafe partial class Machine
             {
                 var parameterCount = callee!.DefinedType.Parameters.Length;
                 CopySlots(stack, sp - parameterCount, fp, parameterCount);
-                if (callee is CodeFunction tailInterpreted && tailInterpreted.Code.Compiled is null && !(ShouldCompile(tailInterpreted.Code) && CompileForCall(tailInterpreted)))
+                if (callee is CodeFunction tailInterpreted)
                 {
-                    function = tailInterpreted;
-                    code = tailInterpreted.Code;
-                    instrs = code.Interpreted;
-                    instance = tailInterpreted.Instance;
-                    sp = EnterFrame(code, fp);
-                    ob = sp;
-                    stack = _stack;
-                    pc = 0;
-                    CheckInterrupt();
-                    continue;
+                    var calleeCode = tailInterpreted.Code;
+                    if (calleeCode.Compiled is null && !(ShouldCompile(calleeCode) && CompileForCall(tailInterpreted)))
+                    {
+                        function = tailInterpreted;
+                        instrs = calleeCode.Interpreted;
+                        instance = tailInterpreted.Instance;
+                        sp = EnterFrame(calleeCode, fp);
+                        stack = _stack;
+                        pc = 0;
+                        CheckInterrupt();
+                        continue;
+                    }
                 }
 
                 exception = CallExternal(callee, fp, fp + parameterCount, instance);
@@ -1272,21 +1268,19 @@ internal sealed unsafe partial class Machine
                 ref var frame = ref _frames[--_frameCount];
                 function = frame.Function;
                 frame.Function = null!;
-                code = function.Code;
-                instrs = code.Interpreted;
+                instrs = function.Code.InterpretedOfCaller;
                 instance = function.Instance;
                 pc = frame.Pc;
                 fp = frame.Fp;
-                ob = fp + code.Locals.Length;
                 continue;
             }
 
         HandleException:
             while (true)
             {
-                if (!unwindCurrentFrame && FindHandler(code, instance, pc - 1, exception!, out var clause))
+                if (!unwindCurrentFrame && FindHandler(function.Code, instance, pc - 1, exception!, out var clause))
                 {
-                    sp = ob + clause.Height;
+                    sp = OperandBase(function, fp) + clause.Height;
                     var payload = exception!.Payload;
                     switch (clause.Kind)
                     {
@@ -1316,12 +1310,10 @@ internal sealed unsafe partial class Machine
                 ref var frame = ref _frames[--_frameCount];
                 function = frame.Function;
                 frame.Function = null!;
-                code = function.Code;
-                instrs = code.Interpreted;
+                instrs = function.Code.InterpretedOfCaller;
                 instance = function.Instance;
                 pc = frame.Pc;
                 fp = frame.Fp;
-                ob = fp + code.Locals.Length;
             }
         }
     }

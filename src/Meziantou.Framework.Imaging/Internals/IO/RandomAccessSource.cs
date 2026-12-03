@@ -8,13 +8,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <remarks>
 /// A malformed offset or count fails with <see cref="InvalidImageContentException"/> instead of reading out of range or
 /// allocating an unbounded buffer, and a file whose offsets jump back and forth cannot make a decoder read an unbounded
-/// number of bytes from a bounded file.
+/// number of bytes from a bounded file. When the input was charged as a whole, the bytes read beyond its length (ranges
+/// read more than once) are bounded by a separate budget of the same size, so that the input length stays enough for the
+/// encoded-byte limit.
 /// </remarks>
 internal sealed class RandomAccessSource
 {
     private readonly RandomAccessInput _input;
     private readonly ImageCodecContext _context;
-    private readonly bool _chargeReads;
+    private readonly RereadBudget? _rereads;
     private readonly long _origin;
 
     /// <summary>Creates a view of an input for one operation.</summary>
@@ -23,7 +25,9 @@ internal sealed class RandomAccessSource
     /// <param name="format">The format reported in exceptions.</param>
     /// <param name="chargeReads">
     /// <see langword="false"/> when the bytes of the input were already charged to the encoded-byte limit (the whole-input
-    /// buffering path of <see cref="WholeInputParser{TResult}"/>), so that they are not counted twice.
+    /// buffering path of <see cref="WholeInputParser{TResult}"/>), so that they are not counted twice. The bytes read beyond
+    /// <see cref="Length"/> are still bounded by <see cref="ImageResourceLimits.MaxEncodedBytes"/>, so that a file whose
+    /// ranges overlap cannot make a decoder read an unbounded number of bytes.
     /// </param>
     public RandomAccessSource(RandomAccessInput input, ImageCodecContext context, ImageFormat format, bool chargeReads = true)
     {
@@ -31,7 +35,7 @@ internal sealed class RandomAccessSource
         ArgumentNullException.ThrowIfNull(context);
         _input = input;
         _context = context;
-        _chargeReads = chargeReads;
+        _rereads = chargeReads ? null : new RereadBudget(input.Length, context.Limits.MaxEncodedBytes);
         Format = format;
         Length = input.Length;
     }
@@ -40,7 +44,7 @@ internal sealed class RandomAccessSource
     {
         _input = parent._input;
         _context = parent._context;
-        _chargeReads = parent._chargeReads;
+        _rereads = parent._rereads;
         _origin = parent._origin + offset;
         Format = format;
         Length = length;
@@ -78,9 +82,9 @@ internal sealed class RandomAccessSource
             return;
 
         _context.CancellationToken.ThrowIfCancellationRequested();
-        if (charge && _chargeReads)
+        if (charge)
         {
-            _context.Tracker.ChargeEncodedBytes(destination.Length);
+            ChargeRead(destination.Length);
         }
 
         _input.Read(_origin + offset, destination);
@@ -153,13 +157,25 @@ internal sealed class RandomAccessSource
             return true;
 
         _context.CancellationToken.ThrowIfCancellationRequested();
-        if (charge && _chargeReads)
+        if (charge)
         {
-            _context.Tracker.ChargeEncodedBytes(length);
+            ChargeRead(length);
         }
 
         span = _input.GetSpan(_origin + offset, (int)length);
         return true;
+    }
+
+    private void ChargeRead(long count)
+    {
+        if (_rereads is null)
+        {
+            _context.Tracker.ChargeEncodedBytes(count);
+        }
+        else
+        {
+            _rereads.Charge(count);
+        }
     }
 
     /// <summary>Determines whether a range is entirely inside the input.</summary>
@@ -176,5 +192,27 @@ internal sealed class RandomAccessSource
     {
         if (!IsInRange(offset, length))
             throw new InvalidImageContentException(string.Create(CultureInfo.InvariantCulture, $"The {ImageFormatNames.Get(Format)} data references bytes {offset} to {(offset < 0 || length < 0 ? offset : offset + length)} of a {Length}-byte input."), Format);
+    }
+
+    /// <summary>
+    /// The reads of an input charged as a whole, shared by a source and its views: the first <c>length</c> bytes read are
+    /// free, and the bytes read beyond them must not exceed <c>limit</c>.
+    /// </summary>
+    private sealed class RereadBudget(long length, long limit)
+    {
+        private long _read;
+
+        /// <summary>Charges the bytes of a read.</summary>
+        /// <param name="count">The number of bytes read (non-negative).</param>
+        /// <exception cref="ImageResourceLimitException">The bytes read beyond the input length exceed the limit; nothing is charged.</exception>
+        public void Charge(long count)
+        {
+            var read = _read + count;
+            var reread = read - length;
+            if (reread > limit)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.EncodedBytes, limit, reread);
+
+            _read = read;
+        }
     }
 }

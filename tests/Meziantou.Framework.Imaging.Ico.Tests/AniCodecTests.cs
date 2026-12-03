@@ -414,12 +414,12 @@ public sealed class AniCodecTests
     {
         var data = new AniFileBuilder { Title = "0123456789" }.AddFrame(Cursor(PixelsA)).Build();
 
-        // The string and its terminator
-        using (Image.Load(data, Limits(new ImageResourceLimits { MaxMetadataBytes = 11 })))
+        // The string and its terminator, and 64 bytes for its text entry
+        using (Image.Load(data, Limits(new ImageResourceLimits { MaxMetadataBytes = 75 })))
         {
         }
 
-        Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxMetadataBytes = 10 }))).Kind);
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxMetadataBytes = 74 }))).Kind);
         Assert.Equal(ImageResourceLimitKind.EncodedBytes, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxEncodedBytes = 64 }))).Kind);
     }
 

@@ -341,16 +341,10 @@
     "total": 3
   },
   "infrastructure/server/http2-websocket.sub.h2.any.js": {
-    "total": 1,
-    "failures": {
-      "WSS over h2": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/server/http2-websocket.sub.h2.any.js#dedicatedworker": {
-    "total": 1,
-    "failures": {
-      "WSS over h2": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/server/order-of-metas.any.js": {
     "total": 5
@@ -374,10 +368,7 @@
     "total": 2
   },
   "infrastructure/server/subdomain-flag.www.sub.window.js": {
-    "total": 1,
-    "failures": {
-      "Use of .www. file name flag implies www subdomain": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/server/test-pac.sub.html": {
     "total": 2,
@@ -405,20 +396,10 @@
     "total": 1
   },
   "infrastructure/server/wpt-server-http.sub.html": {
-    "total": 29,
-    "failures": {
-      "H2 protocol, no subdomain": "FAIL",
-      "HTTP protocol, no subdomain, port #1": "FAIL",
-      "HTTP protocol, no subdomain, port #2": "FAIL",
-      "HTTPS protocol, no subdomain": "FAIL"
-    }
+    "total": 29
   },
   "infrastructure/server/wpt-server-websocket.sub.html": {
-    "total": 12,
-    "failures": {
-      "WS protocol, no subdomain": "FAIL",
-      "WSS protocol, no subdomain": "FAIL"
-    }
+    "total": 12
   },
   "infrastructure/server/wpt-server-wpt-flags.sub.html?no_flag": {
     "total": 1
@@ -529,17 +510,10 @@
     "total": 1
   },
   "infrastructure/testdriver/bidi/browsing_context/set_viewport.https.html": {
-    "total": 2,
-    "failures": {
-      "resolution media queries reflect a BiDi devicePixelRatio override": "FAIL",
-      "window.devicePixelRatio reflects a BiDi devicePixelRatio override": "FAIL"
-    }
+    "total": 2
   },
   "infrastructure/testdriver/bidi/emulation/set_geolocation_override.https.html": {
-    "total": 3,
-    "failures": {
-      "cannot set `coordinates` and `error` simultaneously": "FAIL"
-    }
+    "total": 3
   },
   "infrastructure/testdriver/bidi/emulation/set_locale_override.https.html": {
     "total": 1,
@@ -548,22 +522,13 @@
     }
   },
   "infrastructure/testdriver/bidi/emulation/set_media_features_override.https.html": {
-    "total": 1,
-    "failures": {
-      "emulate media features and clear override": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/bidi/emulation/set_screen_orientation_override.https.html": {
-    "total": 1,
-    "failures": {
-      "emulate screen orientation and clear override": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/bidi/emulation/set_scrollbar_type_override.https.html": {
-    "total": 1,
-    "failures": {
-      "emulate scrollbar type and clear override": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/bidi/emulation/set_text_layout_mode_override.https.html": {
     "total": 1,
@@ -572,22 +537,13 @@
     }
   },
   "infrastructure/testdriver/bidi/emulation/set_touch_override.https.html": {
-    "total": 1,
-    "failures": {
-      "emulate touch and clear override": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/bidi/emulation/set_viewport_meta_override.https.html": {
-    "total": 1,
-    "failures": {
-      "emulate viewport meta and clear override": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/bidi/permissions/set_permission.https.html": {
-    "total": 3,
-    "failures": {
-      "Grant Permissions for different origins": "FAIL"
-    }
+    "total": 3
   },
   "infrastructure/testdriver/bidi/speculation/prefetch_status_updated.https.html": {
     "total": 3,

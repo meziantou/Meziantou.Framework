@@ -38,10 +38,26 @@ public sealed record ViewportOptions
     /// <summary>
     /// Gets or sets whether the device has a touch screen as its primary pointing device, as the <c>hasTouch</c> option of
     /// Playwright: the <c>pointer</c> and <c>any-pointer</c> media features are <c>coarse</c>, <c>hover</c> and
-    /// <c>any-hover</c> are <c>none</c>, and <c>navigator.maxTouchPoints</c> is 1. The default is false (a mouse: <c>fine</c>
-    /// and <c>hover</c>).
+    /// <c>any-hover</c> are <c>none</c>, and <c>navigator.maxTouchPoints</c> is 1 (see <see cref="MaxTouchPoints"/>). The default
+    /// is false (a mouse: <c>fine</c> and <c>hover</c>).
     /// </summary>
     public bool HasTouch { get; init; }
+
+    /// <summary>
+    /// Gets or sets the maximum number of simultaneous touch contacts of the touch screen (<c>navigator.maxTouchPoints</c>), as
+    /// the <c>emulation.setTouchOverride</c> command of WebDriver BiDi. The default is 0: 1 when the device has a touch screen
+    /// (<see cref="HasTouch"/>), 0 otherwise. A positive value does not change the media features (see <see cref="HasTouch"/>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int MaxTouchPoints
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets whether the viewport is the one of a mobile device, as the <c>isMobile</c> option of Playwright: the

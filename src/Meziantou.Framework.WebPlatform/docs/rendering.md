@@ -151,6 +151,7 @@ viewport and of the browsing context:
 | `ViewportOptions.DevicePixelRatio` | `deviceScaleFactor` | The device pixel ratio (the `resolution` media feature; the size of the screenshots) |
 | `ViewportOptions.ScreenWidth`, `ScreenHeight` | `screen` | The size of the screen (`device-width`, `device-height`, `screen.width`); the viewport by default |
 | `ViewportOptions.HasTouch` | `hasTouch` | `pointer`/`any-pointer: coarse`, `hover`/`any-hover: none`, `navigator.maxTouchPoints` 1 |
+| `ViewportOptions.MaxTouchPoints` | — | `navigator.maxTouchPoints` (when it is positive) |
 | `ViewportOptions.IsMobile` | `isMobile` | The `viewport` meta element sets the layout viewport and the scale of the top-level document (see below), overlay scrollbars, mobile client hints |
 | `BrowsingContextOptions.UserAgent` | `userAgent` | `navigator.userAgent`, the user agent of the reports, the `User-Agent` header of the requests |
 | `ViewportOptions.PreferredColorScheme` | `colorScheme` | `prefers-color-scheme` |

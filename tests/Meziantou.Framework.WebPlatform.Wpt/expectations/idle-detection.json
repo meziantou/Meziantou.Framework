@@ -37,24 +37,9 @@
     "total": 21
   },
   "idle-detection/interceptor.https.html": {
-    "total": 10,
-    "failures": {
-      "A start() that has been aborted can be retried": "FAIL",
-      "Calling abort() after start() makes it fail": "FAIL",
-      "Calling abort() before start() makes it fail": "FAIL",
-      "Calling start() after abort(): re-starting monitor.": "FAIL",
-      "Calling start() and abort() multiple times": "FAIL",
-      "IdleDetector.onchange": "FAIL",
-      "locked screen": "FAIL",
-      "start()": "FAIL",
-      "updates once": "FAIL",
-      "updates twice": "FAIL"
-    }
+    "total": 10
   },
   "idle-detection/page-visibility.https.html": {
-    "total": 1,
-    "failures": {
-      "Page visibility.": "FAIL"
-    }
+    "total": 1
   }
 }

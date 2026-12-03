@@ -1,9 +1,6 @@
 {
   "battery-status/api-defined.https.html": {
-    "total": 1,
-    "failures": {
-      "verify basic getBattery API support": "FAIL"
-    }
+    "total": 1
   },
   "battery-status/battery-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html": {
     "total": 2
@@ -64,15 +61,9 @@
     }
   },
   "battery-status/promise-with-eventlisteners.https.html": {
-    "total": 1,
-    "failures": {
-      "event listeners fire as specified": "FAIL"
-    }
+    "total": 1
   },
   "battery-status/restricted-level-precision.https.html": {
-    "total": 1,
-    "failures": {
-      "battery level is reported with restricted precision": "FAIL"
-    }
+    "total": 1
   }
 }

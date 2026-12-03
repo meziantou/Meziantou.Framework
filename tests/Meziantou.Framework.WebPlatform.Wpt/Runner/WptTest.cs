@@ -78,10 +78,12 @@ internal sealed record WptTest(string RelativePath, WptTestKind Kind, string Var
 
             // The tests whose name or variant has the "https" flag, and the tests run in a service worker, are served over HTTPS (https://web-platform-tests.org/writing-tests/file-names.html),
             // and the tests with the "h2" flag of a variant (wpt_flags=h2) by the HTTP/2 server, as in tools/manifest/item.py
+            // The tests with the "www" flag are served from the www subdomain (the subdomain property of tools/manifest/item.py)
             var flags = Path.GetFileName(RelativePath).Split('.').Concat(GetVariantFlags()).ToList();
-            var origin = flags.Contains("h2", StringComparer.Ordinal) ? "https://web-platform.test:9000/"
-                : flags.Contains("https", StringComparer.Ordinal) || Kind is WptTestKind.AnyJsServiceWorker or WptTestKind.AnyJsServiceWorkerModule ? "https://web-platform.test:8443/"
-                : "http://web-platform.test:8000/";
+            var host = flags.Contains("www", StringComparer.Ordinal) ? "www.web-platform.test" : "web-platform.test";
+            var origin = flags.Contains("h2", StringComparer.Ordinal) ? "https://" + host + ":9000/"
+                : flags.Contains("https", StringComparer.Ordinal) || Kind is WptTestKind.AnyJsServiceWorker or WptTestKind.AnyJsServiceWorkerModule ? "https://" + host + ":8443/"
+                : "http://" + host + ":8000/";
             return origin + path + Variant;
         }
     }

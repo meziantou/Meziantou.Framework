@@ -192,7 +192,8 @@ internal static partial class WptServer
 
     private static string? Evaluate(string expression, Url url, IReadOnlyList<KeyValuePair<string, string>> requestHeaders)
     {
-        if (expression is "host")
+        // The host of the server, and the host that the browser uses to reach it (browser_host of the configuration of wptserve)
+        if (expression is "host" or "browser_host")
             return Domain;
 
         // header_or_default(name, default): the value of the header of the request, else the default value

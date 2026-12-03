@@ -49,25 +49,25 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,282 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,299 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,966 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,186** | **65,315** | **321** | **94%** |
+| **All** | **61,203** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 105
-- **TEST BUG**: 1,143
+- **TEST BUG**: 1,146
 - **NOT IMPLEMENTED**: 2,642
 - **REQUIRES**: 185
   - `hardware`: 4
   - `layout`: 21
   - `media`: 16
   - `user-input`: 144
-- **TEST RUNNER**: 131
+- **TEST RUNNER**: 111
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`background-fetch`](background-fetch.md) | 0 | 13 | 0 | 0% |
 | [`background-sync`](background-sync.md) | 0 | 1 | 0 | 0% |
 | [`badging`](badging.md) | 3 | 5 | 0 | 60% |
-| [`battery-status`](battery-status.md) | 9 | 17 | 0 | 53% |
+| [`battery-status`](battery-status.md) | 12 | 17 | 0 | 71% |
 | [`beacon`](beacon.md) | 16 | 16 | 0 | 100% |
 | [`bluetooth`](bluetooth.md) | 154 | 157 | 0 | 98% |
 | [`captured-mouse-events`](captured-mouse-events.md) | 4 | 4 | 0 | 100% |
@@ -255,12 +255,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md) | 13 | 13 | 0 | 100% |
 | [`html/user-activation`](html/user-activation.md) | 44 | 52 | 0 | 85% |
 | [`html/webappapis`](html/webappapis.md) | 337 | 341 | 1 | 99% |
-| [`idle-detection`](idle-detection.md) | 7 | 10 | 0 | 70% |
+| [`idle-detection`](idle-detection.md) | 9 | 10 | 0 | 90% |
 | [`imagebitmap-renderingcontext`](imagebitmap-renderingcontext.md) | 14 | 14 | 0 | 100% |
 | [`import-maps`](import-maps.md) | 49 | 49 | 0 | 100% |
 | [`IndexedDB`](IndexedDB.md) | 229 | 229 | 0 | 100% |
 | [`inert`](inert.md) | 28 | 29 | 0 | 97% |
-| [`infrastructure`](infrastructure.md) | 66 | 106 | 0 | 62% |
+| [`infrastructure`](infrastructure.md) | 78 | 106 | 0 | 74% |
 | [`input-device-capabilities`](input-device-capabilities.md) | 0 | 1 | 0 | 0% |
 | [`input-events`](input-events.md) | 16 | 18 | 0 | 89% |
 | [`installedapp`](installedapp.md) | 0 | 2 | 0 | 0% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,282** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,299** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 

@@ -118,6 +118,8 @@ public sealed class CssMinifyFormatterTests
     [InlineData("a { @private { --x: f(\"b\\\"", "a{@private{--x:f(\"b\\\"\")}}")]
     [InlineData("a { --x: \"b\\\"", "a{--x:\"b\\\"\"}")]
     [InlineData("a { @apply --m(\"b", "a{@apply --m(\"b\");}")]
+    // A number of a link parameter rounded to 0 makes the gradient valid: it is written in its canonical form
+    [InlineData("a { background-image: url(\"a.svg\" param(--c: linear-gradient(red 1e-28, blue))) }", "a{background-image:url(\"a.svg\" param(--c: linear-gradient(red 0px,blue)))}")]
     public void Minify_MinifyingTheOutputDoesNotChangeIt(string css, string expected)
     {
         var minified = Minify(css);

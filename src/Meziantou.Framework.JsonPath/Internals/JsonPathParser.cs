@@ -581,7 +581,7 @@ internal ref struct JsonPathParser
 
             case JsonPathTokenKind.NumberLiteral:
                 {
-                    var value = new NumberLiteral(_current.NumberValue, _current.StringValue!);
+                    var value = new NumberLiteral(_current.NumberValue, _lexer.GetText(_current));
                     Advance();
                     return new LiteralComparable(value);
                 }
@@ -878,7 +878,7 @@ internal ref struct JsonPathParser
 
             case JsonPathTokenKind.NumberLiteral:
                 {
-                    var value = new NumberLiteral(_current.NumberValue, _current.StringValue!);
+                    var value = new NumberLiteral(_current.NumberValue, _lexer.GetText(_current));
                     Advance();
                     return FunctionArgument.FromLiteral(value);
                 }

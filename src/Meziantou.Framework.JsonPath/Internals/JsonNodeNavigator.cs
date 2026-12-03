@@ -101,6 +101,24 @@ internal sealed class JsonNodeNavigator : JsonPathNavigator<JsonNode>
         }
     }
 
+    // A JsonValue that wraps an object goes through GetProperties, which reads its serialized form
+    internal override bool HasIndexedProperties(JsonNode? value) => value is JsonObject;
+
+    internal override bool TryGetPropertyAt(JsonNode? value, int index, out JsonPathProperty<JsonNode> property)
+    {
+        // The count is read on every call, as GetProperties does
+        var obj = (JsonObject)value!;
+        if (index < obj.Count)
+        {
+            var member = obj.GetAt(index);
+            property = new JsonPathProperty<JsonNode>(member.Key, member.Value);
+            return true;
+        }
+
+        property = default;
+        return false;
+    }
+
     public override int GetArrayLength(JsonNode? value)
     {
         return AsContainer(value) is JsonArray array ? array.Count : 0;

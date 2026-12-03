@@ -30,6 +30,25 @@ public abstract class JsonPathNavigator<TValue>
     /// <returns>The object properties in enumeration order.</returns>
     public abstract IEnumerable<JsonPathProperty<TValue>> GetProperties(TValue? value);
 
+    /// <summary>Gets whether the properties of an object can be read by index with <see cref="TryGetPropertyAt"/>.</summary>
+    /// <param name="value">The object value.</param>
+    /// <remarks>
+    /// Reading the properties by index does not allocate an enumerator, which <see cref="GetProperties"/> does for every
+    /// object. The properties must be the ones <see cref="GetProperties"/> returns, in the same order.
+    /// </remarks>
+    internal virtual bool HasIndexedProperties(TValue? value) => false;
+
+    /// <summary>Gets a property of an object whose <see cref="HasIndexedProperties"/> is <see langword="true"/>.</summary>
+    /// <param name="value">The object value.</param>
+    /// <param name="index">The zero-based index of the property.</param>
+    /// <param name="property">When this method returns, contains the property if it exists.</param>
+    /// <returns><see langword="false"/> when <paramref name="index"/> is past the last property.</returns>
+    internal virtual bool TryGetPropertyAt(TValue? value, int index, out JsonPathProperty<TValue> property)
+    {
+        property = default;
+        return false;
+    }
+
     /// <summary>Gets an array length.</summary>
     /// <param name="value">The array value.</param>
     /// <returns>The array length.</returns>

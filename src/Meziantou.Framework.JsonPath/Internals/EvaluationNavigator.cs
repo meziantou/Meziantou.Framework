@@ -82,6 +82,23 @@ internal sealed class EvaluationNavigator<TValue> : JsonPathNavigator<TValue>
         }
     }
 
+    internal override bool HasIndexedProperties(TValue? value)
+    {
+        // Counts as the check GetProperties makes before the first property
+        Check();
+        return _inner.HasIndexedProperties(value);
+    }
+
+    internal override bool TryGetPropertyAt(TValue? value, int index, out JsonPathProperty<TValue> property)
+    {
+        // Checked once per property, as GetProperties does
+        if (!_inner.TryGetPropertyAt(value, index, out property))
+            return false;
+
+        Check();
+        return true;
+    }
+
     public override int GetArrayLength(TValue? value)
     {
         Check();

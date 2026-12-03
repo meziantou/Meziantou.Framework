@@ -79,7 +79,7 @@ internal sealed class LoopbackQuic : IAsyncDisposable
 
     // ECDSA P-256, valid 10 days: the certificates WebTransport accepts in serverCertificateHashes. Schannel needs a
     // key it can open, so the certificate is reloaded from a PKCS #12 export; with OpenSSL, MsQuic exports the key.
-    private static X509Certificate2 CreateCertificate()
+    internal static X509Certificate2 CreateCertificate()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);

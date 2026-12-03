@@ -86,6 +86,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-link-parameters", data => LinkParameters(FuzzText.Decode(data.Length > LinkParametersMaxLength ? data[..LinkParametersMaxLength] : data))) { Seeds = () => GetSeeds("link-parameters"), Dictionary = LinkParametersTokens },
         new("webplatform-xpath", data => XPath(FuzzText.Decode(data.Length > XPathMaxLength ? data[..XPathMaxLength] : data))) { Seeds = () => GetSeeds("xpath") },
         new("webplatform-xslt", Xslt) { Seeds = GetXsltSeeds, Dictionary = XsltTokens },
+        new("webplatform-sanitizer", data => Sanitizer(FuzzText.Decode(data))) { Seeds = GetSanitizerSeeds, Dictionary = SanitizerTokens },
         new("webplatform-url", data => Url(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url") },
         new("webplatform-urlencoded", UrlEncoded) { Seeds = GetUrlEncodedSeeds, Dictionary = UrlEncodedTokens },
         new("webplatform-ordered-set", OrderedSet) { Seeds = GetOrderedSetSeeds, Dictionary = OrderedSetTokens },

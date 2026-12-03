@@ -4,7 +4,9 @@ description: What the MsQuic and WebTransport packages do not do.
 ---
 
 - Only 64-bit processes are supported, and the packages do not run in the browser.
-- Client certificates are not supported.
+- Client certificates are not supported. A server whose `ServerAuthenticationOptions` sets `ClientCertificateRequired`
+  or a `RemoteCertificateValidationCallback` refuses the connection (the options throw an `ArgumentException`), so it
+  never accepts a client it was told to authenticate.
 - On Linux and macOS, the private key of the server certificate must be exportable (`X509KeyStorageFlags.Exportable`):
   MsQuic loads the certificate from a PKCS #12 export, as `System.Net.Quic` does.
 - MsQuic does not expose the TLS exporter, so the keying material of a session cannot be exported.

@@ -180,12 +180,7 @@
     "total": 3
   },
   "trusted-types/TrustedTypePolicyFactory-getAttributeType-event-handler-content-attributes.tentative.html": {
-    "total": 95,
-    "failures": {
-      "getAttributeType(\"dummy\", \"onbegin\", \"dummyNs\", attrNs)": "FAIL",
-      "getAttributeType(\"dummy\", \"onend\", \"dummyNs\", attrNs)": "FAIL",
-      "getAttributeType(\"dummy\", \"onrepeat\", \"dummyNs\", attrNs)": "FAIL"
-    }
+    "total": 95
   },
   "trusted-types/TrustedTypePolicyFactory-getAttributeType-namespace.html": {
     "total": 21
@@ -500,16 +495,7 @@
     "total": 264
   },
   "trusted-types/set-event-handlers-content-attributes.tentative.html": {
-    "total": 535,
-    "failures": {
-      "DIV.setAttribute(\"onbegin\", \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttribute(onbegin, \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttribute(onend, \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttribute(onrepeat, \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttributeNS(onbegin, \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttributeNS(onend, \"unsafe_handler()\") calls default policy": "FAIL",
-      "animation.setAttributeNS(onrepeat, \"unsafe_handler()\") calls default policy": "FAIL"
-    }
+    "total": 535
   },
   "trusted-types/setTimeout-setInterval-csp-tt-default-policy.html?default": {
     "total": 8

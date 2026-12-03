@@ -293,6 +293,15 @@ public sealed class TrustedTypesTests
         div.SetAttribute("onclick", policy.CreateScript("x()"));
         Assert.Equal("x()", div.GetAttribute("onclick"));
 
+        // The event handler content attributes of the SVG animation elements require TrustedScript
+        var animate = document.CreateElementNS("http://www.w3.org/2000/svg", "animate");
+        foreach (var attribute in new[] { "onbegin", "onend", "onrepeat" })
+        {
+            Assert.Throws<TypeErrorException>(() => animate.SetAttribute(attribute, "x()"));
+            Assert.Throws<TypeErrorException>(() => animate.SetAttributeNS(null, attribute, "x()"));
+            Assert.Null(animate.GetAttribute(attribute));
+        }
+
         // Setting the value of an existing attribute node applies Trusted Types
         Assert.Throws<TypeErrorException>(() => div.GetAttributeNode("onclick")!.Value = "y()");
         Assert.Equal("x()", div.GetAttribute("onclick"));

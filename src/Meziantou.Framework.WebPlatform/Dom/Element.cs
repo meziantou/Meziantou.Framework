@@ -634,21 +634,17 @@ public partial class Element : Node
         // https://svgwg.org/specs/animations/#InterfaceSVGAnimationElement
         if (this is SvgAnimationElement)
         {
-            switch (type)
+            foreach (var animationType in Html.EventHandlerContentAttributes.SvgAnimationTypes)
             {
-                case "begin":
-                    return "begin";
-                case "end":
-                    return "end";
-                case "repeat":
-                    return "repeat";
+                if (type.SequenceEqual(animationType))
+                    return animationType;
             }
         }
 
         // https://w3c.github.io/encrypted-media/#htmlmediaelement-extensions
         if (this is HtmlMediaElement)
         {
-            foreach (var encryptedMediaType in HtmlMediaElement.EncryptedMediaEventHandlerTypes)
+            foreach (var encryptedMediaType in Html.EventHandlerContentAttributes.EncryptedMediaTypes)
             {
                 if (type.SequenceEqual(encryptedMediaType))
                     return encryptedMediaType;

@@ -353,6 +353,26 @@ public sealed class MsQuicConnectionTests
         }));
     }
 
+    [Fact]
+    public void ServerOptions_ClientCertificatesAreRejected()
+    {
+        using var certificate = LoopbackQuic.CreateCertificate();
+        MsQuicServerConnectionOptions CreateOptions(Action<SslServerAuthenticationOptions>? configure = null)
+        {
+            var authenticationOptions = new SslServerAuthenticationOptions { ServerCertificate = certificate, ApplicationProtocols = [LoopbackQuic.Protocol] };
+            configure?.Invoke(authenticationOptions);
+            return new MsQuicServerConnectionOptions { ServerAuthenticationOptions = authenticationOptions };
+        }
+
+        MsQuicServerConnectionOptions.Validate(CreateOptions());
+
+        var required = Assert.Throws<ArgumentException>(() => MsQuicServerConnectionOptions.Validate(CreateOptions(options => options.ClientCertificateRequired = true)));
+        Assert.Contains(nameof(SslServerAuthenticationOptions.ClientCertificateRequired), required.Message, StringComparison.Ordinal);
+
+        var callback = Assert.Throws<ArgumentException>(() => MsQuicServerConnectionOptions.Validate(CreateOptions(options => options.RemoteCertificateValidationCallback = (_, clientCertificate, _, errors) => clientCertificate is not null && errors is SslPolicyErrors.None)));
+        Assert.Contains(nameof(SslServerAuthenticationOptions.RemoteCertificateValidationCallback), callback.Message, StringComparison.Ordinal);
+    }
+
     private static async Task<string> ReadToEndAsync(Stream stream)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);

@@ -33,7 +33,7 @@ Assert.Equal("<p>Hello</p>", page.Body!.InnerHtml);
 
 | Methods | Sanitized |
 | --- | --- |
-| [Element.SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), [Document.ParseHtml](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtml) | Always: the elements and attributes that can run scripts are removed, whatever the configuration |
+| [Element.SetHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtml), [Document.ParseHtml](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtml) | Always: the elements and attributes that can run scripts are removed, whatever the configuration. This includes every event handler attribute the library runs, such as `onbegin`, `onend` and `onrepeat` on the SVG animation elements |
 | [BeforeHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.BeforeHtml), [AfterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.AfterHtml), [ReplaceWithHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.ReplaceWithHtml), [AppendHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.AppendHtml)... | The same, for the positional insertions |
 | [Element.SetHtmlUnsafe](cref:Meziantou.Framework.WebPlatform.Dom.Element.SetHtmlUnsafe), [Document.ParseHtmlUnsafe](cref:Meziantou.Framework.WebPlatform.Dom.Document.ParseHtmlUnsafe) and the `...HtmlUnsafe` methods | Only by the configuration they are given |
 | [InnerHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InnerHtml), [OuterHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.OuterHtml), [InsertAdjacentHtml](cref:Meziantou.Framework.WebPlatform.Dom.Element.InsertAdjacentHtml) | Never: for trusted markup only |

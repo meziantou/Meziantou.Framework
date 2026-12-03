@@ -54,6 +54,21 @@ internal sealed class LayoutStyleGroupTable
         if (style.PseudoElement is null && style.Element.NodeDocument.GetScopedViewTransition(style.Element) is { FrozenFrame: not null })
             return Share(new BoxModelStyle(style, zoom));
 
+        // A style that declares none of the properties has the initial box model (e.g. most inline boxes and many block boxes):
+        // its values are not computed (interpolate-size, the only inherited property, is)
+        if (!MayHaveBoxModelValues(style))
+        {
+            var allowKeywords = style.GetComputedValue("interpolate-size") == "allow-keywords";
+            ref var initial = ref allowKeywords ? ref _initialBoxModelAllowKeywords : ref _initialBoxModel;
+            if (initial.BoxModel is null || !initial.Zoom.Equals(zoom))
+            {
+                var initialValues = new string?[BoxModelStyle.ValueCount];
+                initial = (Share(new BoxModelStyle(BoxModelStyle.GetValues(style, initialValues), zoom)), zoom);
+            }
+
+            return initial.BoxModel;
+        }
+
         var values = _boxModelValues;
         BoxModelStyle.GetValues(style, values);
         if (_lastBoxModel is { } last && zoom.Equals(_lastBoxModelZoom) && values.AsSpan().SequenceEqual(_lastBoxModelValues, ReferenceEqualityComparer.Instance))
@@ -65,6 +80,22 @@ internal sealed class LayoutStyleGroupTable
         _lastBoxModel = result;
         return result;
     }
+
+    // The box models of the styles that declare none of their properties (see GetBoxModel), by value of interpolate-size, and the zoom they were built with
+    private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModel;
+    private (BoxModelStyle? BoxModel, double Zoom) _initialBoxModelAllowKeywords;
+
+    /// <summary>
+    /// Returns whether a declaration or an animation may set a property of the box model other than interpolate-size (see
+    /// <see cref="BoxModelStyle.GetValues"/>), or their flow-relative equivalents: these properties are not inherited, so they
+    /// have their initial values otherwise.
+    /// </summary>
+    private static bool MayHaveBoxModelValues(ComputedStyle style)
+        => style.MayHaveNonInheritedValue("width")
+            || style.MayHaveCascadedValueStartingWith("margin", "padding", "border")
+            || style.MayHaveCascadedValueStartingWith("height", "min-", "max-")
+            || style.MayHaveCascadedValueStartingWith("inline-size", "block-size", "aspect-ratio")
+            || style.MayHaveCascadedValueStartingWith("contain-intrinsic-", "width");
 }
 
 /// <summary>The box model (https://drafts.csswg.org/css-box-4/, https://drafts.csswg.org/css-sizing-3/): sizes, margins, paddings and borders.</summary>

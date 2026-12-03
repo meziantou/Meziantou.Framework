@@ -651,6 +651,28 @@ public sealed class LayoutStyleTests : IDisposable
         Assert.Equal(3, Get("child").Fragmentation.Orphans);
     }
 
+    // A style that declares none of the properties of the box model has the initial box model, with the inherited interpolate-size;
+    // the flow-relative properties set the box model
+    [Fact]
+    public void Box_InitialValues()
+    {
+        var document = Parse("<div style='interpolate-size: allow-keywords'><span id=keywords></span><span id=keywords2></span></div><span id=initial></span>"
+            + "<div id=margin style='margin-inline-start: 5px'></div><div id=size style='inline-size: 10px; min-block-size: 3px'></div><div id=border style='border-block-start: 2px solid'></div>");
+        var engine = document.GetStyleEngine();
+        LayoutStyle Get(string id) => engine.GetStyle(document.GetElementById(id)!).Layout;
+
+        Assert.Equal(InterpolateSize.AllowKeywords, Get("keywords").Box.InterpolateSize);
+        Assert.Same(Get("keywords").Box, Get("keywords2").Box);
+        Assert.Equal(InterpolateSize.NumericOnly, Get("initial").Box.InterpolateSize);
+        Assert.Equal(SizeKind.Auto, Get("initial").Box.Width.Kind);
+        Assert.Equal(0, Get("initial").Box.Margin.Left.Resolve(100));
+        Assert.Equal(new Sides<double>(0, 0, 0, 0), Get("initial").Box.BorderWidth);
+        Assert.Equal(5, Get("margin").Box.Margin.Left.Resolve(100));
+        Assert.Equal(10, Get("size").Box.Width.TryResolve(100));
+        Assert.Equal(3, Get("size").Box.MinHeight.TryResolve(100));
+        Assert.Equal(2, Get("border").Box.BorderWidth.Top);
+    }
+
     [Fact]
     public void Overflow()
     {

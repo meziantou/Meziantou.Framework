@@ -247,6 +247,29 @@ public sealed class YamlStreamPreservingFormattingTests
         AssertSameData(stream, stream.ToStringPreservingFormatting());
     }
 
+    // The entries between an explicit key and an entry whose key is empty are removed: a '?' keeps the ':' of that entry
+    // from being read as the value indicator of the explicit key
+    [Theory]
+    [InlineData("?\n-\nq: |\n:\n", "q", "?\n-\n?\n:\n")]
+    [InlineData("?\n- a\nb: 1\n: v\n", "b", "?\n- a\n?\n: v\n")]
+    [InlineData("?\n- a\nb: 1\nc: 2\n: v\n", "b,c", "?\n- a\n?\n: v\n")]
+    [InlineData("- ?\n  - a\n  b: 1\n  : v\n", "b", "- ?\n  - a\n  ?\n  : v\n")]
+    [InlineData("?\n- a\nb: 1\n:x: v\n", "b", "?\n- a\n:x: v\n")]
+    public void ExplicitKey_RemovedEntriesBeforeAnEmptyKey_KeepsTheEmptyKey(string yaml, string removedKeys, string expected)
+    {
+        var stream = Load(yaml);
+        var mapping = (YamlMapping)(stream[0].Contents is YamlSequence sequence ? sequence[0] : stream[0].Contents!);
+        foreach (var removedKey in removedKeys.Split(','))
+        {
+            mapping.Remove(mapping.Keys.First(key => key is YamlValue { Value: var value } && value == removedKey));
+        }
+
+        var result = stream.ToStringPreservingFormatting();
+
+        Assert.Equal(expected, result);
+        AssertSameData(stream, result);
+    }
+
     // The entry has no ':' after which the value can be written: the mapping is written again
     [Theory]
     [InlineData("? a\n", "a: changed\n")]

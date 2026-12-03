@@ -6,11 +6,11 @@
 # - review:public-api: the pull request adds, deletes, renames or modifies a file of ref/, whatever the change.
 # eng/detect-pr-review-labels.cs compares the merge commit of the pull request with the target branch.
 #
-# pull_request_target gives a token that can write labels on the pull requests from forks too. It runs the workflow and
-# the scripts of the target branch: the files of the pull request must only be read, never built or run.
+# GitHub restricts pull_request_target on public repositories, so the workflow runs on pull_request. The token of a pull
+# request from a fork cannot write labels, so the pull requests from forks are not labeled.
 name: pr-review-labels
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 concurrency:
@@ -29,8 +29,9 @@ defaults:
 
 jobs:
   label:
-    # An edit only changes what the pull request merges into when it changes the target branch
-    if: github.event.action != 'edited' || github.event.changes.base
+    # An edit only changes what the pull request merges into when it changes the target branch.
+    # The token of a pull request from a fork cannot write labels.
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:

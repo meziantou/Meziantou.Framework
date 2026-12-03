@@ -566,6 +566,8 @@ public sealed class CssomTests
     [InlineData("link-parameters: param(--a: f(a\\ ) [a\\ ] (a\\ ))")] // An escaped space at the end of a function or a block
     [InlineData("link-parameters: param(--a: var(--b, a\\ ))")] // An escaped space at the end of the fallback of var()
     [InlineData("link-parameters: param(--a: \\\n)")] // A \ delimiter is followed by a newline
+    [InlineData("link-parameters: param(--a: linear-gradient(red 1e-28, blue) rotate(1e-28))")] // A number rounded to 0 makes the function valid: it is written in its canonical form
+    [InlineData("background-image: url(\"a.svg\" param(--a: linear-gradient(red 0.0000001, blue)))")]
     public void Serialization_IsParsedAsTheSameValue(string style)
     {
         var element = CreateElement(style);

@@ -178,7 +178,16 @@ internal static class CssLinkParameters
         if (ValueMatcher.ContainsSubstitutionFunction(value) && !ValueMatcher.AreSubstitutionFunctionsValid(value))
             return null;
 
-        return new CssLinkParameter(name, type, CssSerializer.SerializeValue(value, property: null));
+        // The serialization rounds the numbers to 6 decimals, which can make a function valid where it was not, and valid
+        // functions are written in their canonical form: rotate(1e-28) is written rotate(0), which is then written rotate(0deg).
+        // The rounded serialization is serialized again, so that the value is the same when its serialization is parsed (fuzz regression)
+        var serialized = CssSerializer.SerializeValue(value, property: null);
+        if (CssSerializer.ContainsRoundedNumber(value))
+        {
+            serialized = CssSerializer.SerializeValue(CssParser.ParseListOfComponentValues(serialized), property: null);
+        }
+
+        return new CssLinkParameter(name, type, serialized);
     }
 
     /// <summary>

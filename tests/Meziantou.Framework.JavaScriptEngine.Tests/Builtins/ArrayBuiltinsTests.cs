@@ -481,6 +481,63 @@ public sealed class ArrayBuiltinsTests
         }
     }
 
+    [Theory]
+    [InlineData(5311)]
+    [InlineData(5312)]
+    [InlineData(8192)]
+    [InlineData(8193)]
+    [InlineData(10621)]
+    [InlineData(10622)]
+    [InlineData(16384)]
+    [InlineData(20000)]
+    public void Dense_LargeArraysCreatedAtTheirLength_Grow(int length)
+    {
+        // JSON.parse and slice create the storage of the elements at once (numbers, references and mixed values), then
+        // the arrays grow beyond its capacity
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            const n = {{length}};
+            const numbers = JSON.parse(JSON.stringify(Array.from({ length: n }, (_, i) => i)));
+            const objects = JSON.parse(JSON.stringify(Array.from({ length: n }, (_, i) => ({ i }))));
+            const mixed = JSON.parse(JSON.stringify(Array.from({ length: n }, (_, i) => i % 2 ? i : 'v' + i)));
+            const copies = [numbers.slice(1), objects.slice(1), mixed.slice(1)];
+            const parts = [];
+            for (const a of [numbers, objects, mixed, ...copies]) {
+              const initialLength = a.length;
+              for (let i = 0; i < 20000; i++) a.push(-i);
+              parts.push([initialLength, a.length, JSON.stringify(a[0]), JSON.stringify(a[initialLength - 1]), a[initialLength], a[a.length - 1], a.indexOf(-1), (a.length) in a].join());
+            }
+            parts.join(' / ')
+            """);
+        Assert.Equal(
+            string.Join(" / ", [
+                Format(length, "0", Last(length - 1, isObject: false, isMixed: false)),
+                Format(length, """{"i":0}""", Last(length - 1, isObject: true, isMixed: false)),
+                Format(length, "\"v0\"", Last(length - 1, isObject: false, isMixed: true)),
+                Format(length - 1, "1", Last(length - 1, isObject: false, isMixed: false)),
+                Format(length - 1, """{"i":1}""", Last(length - 1, isObject: true, isMixed: false)),
+                Format(length - 1, "1", Last(length - 1, isObject: false, isMixed: true)),
+            ]),
+            result.AsString());
+
+        static string Last(int i, bool isObject, bool isMixed) => isObject ? $$"""{"i":{{i}}}""" : isMixed && i % 2 == 0 ? $"\"v{i}\"" : i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        static string Format(int initialLength, string first, string last) => FormattableString.Invariant($"{initialLength},{initialLength + 20000},{first},{last},0,-19999,{initialLength + 1},false");
+    }
+
+    [Fact]
+    public void Dense_JsonParseOfAnArrayOfObjects_DoesNotRoundTheStorageToTheLargeObjectHeap()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("JSON.parse(JSON.stringify(Array.from({ length: 10000 }, (_, i) => ({ i }))))");
+        using (engine.Enter())
+        {
+            // 10,000 references fit in the small object heap: a storage of 16,384 would not
+            var capacity = result.AsObject().DenseCapacity;
+            Assert.InRange(capacity, 10000, 10621);
+        }
+    }
+
     [Fact]
     public void Sparse_Iteration_ScalesLinearly()
     {

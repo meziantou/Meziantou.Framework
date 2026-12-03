@@ -329,7 +329,7 @@ internal static class Barcode2DLocator
                     continue;
 
                 var modules = Sample(image, transform, size, size);
-                if (HasBullseye(modules) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+                if (HasBullseye(modules) && (compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
                     return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
 
                 if (layers > 2 && scale is 1 && size * moduleSize * 0.01 < 0.25)
@@ -366,7 +366,7 @@ internal static class Barcode2DLocator
                 return null;
 
             var modules = Sample(image, transform, size, size);
-            if (HasBullseye(modules) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
+            if (HasBullseye(modules) && (compact || HasReferenceGrid(modules)) && Barcode2DDecoder.TryDecode(modules, Barcode2DType.Aztec, out var result))
                 return new Barcode2DImageResult(result, OrderCorners([transform.Transform(0, 0), transform.Transform(size, 0), transform.Transform(size, size), transform.Transform(0, size)]));
         }
 
@@ -398,6 +398,42 @@ internal static class Barcode2DLocator
         }
 
         return errors <= MaximumErrors;
+    }
+
+    /// <summary>
+    /// Indicates whether the sampled modules have the reference grid of a full-range symbol outside its 15x15 core: every
+    /// 16th row and column from the center has alternating modules, dark where they are an even number of modules from the
+    /// center. The decoder does not read them, and the mode message can declare as few as 1 or 2 check codewords: without
+    /// this check, modules sampled on a wrong grid can have their mode message and their data corrected to a wrong text. A
+    /// fifth of the modules can be wrong: the grid can be damaged.
+    /// </summary>
+    private static bool HasReferenceGrid(bool[,] modules)
+    {
+        var size = modules.GetLength(0);
+        var center = size / 2;
+        var count = 0;
+        var errors = 0;
+        for (var y = 0; y < size; y++)
+        {
+            var dy = Math.Abs(y - center);
+            for (var x = 0; x < size; x++)
+            {
+                var dx = Math.Abs(x - center);
+                var isRow = dy % 16 is 0;
+                var isColumn = dx % 16 is 0;
+                if ((!isRow && !isColumn) || Math.Max(dx, dy) <= 7)
+                    continue;
+
+                var isDark = isRow ? dx % 2 is 0 : dy % 2 is 0;
+                count++;
+                if (modules[y, x] != isDark)
+                {
+                    errors++;
+                }
+            }
+        }
+
+        return errors <= count / 5;
     }
 
     private static bool HasOrientationMarks(BinaryImage image, PointD center, PointD u, PointD v, double moduleSize, int radius)

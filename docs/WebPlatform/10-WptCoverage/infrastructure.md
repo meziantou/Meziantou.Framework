@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of infrastructure, and why t
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 78 | 106 | 0 | 74% |
+| [Stable](#stable-tests) | 87 | 106 | 0 | 82% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 38 | 61 | 0 | 62% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **120** | **171** | **0** | **70%** |
+| **All** | **129** | **171** | **0** | **75%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **NOT IMPLEMENTED**: 1
-- **TEST RUNNER**: 21
+- **TEST RUNNER**: 12
 - **OUT OF SCOPE**: 29
 
 ## Stable tests
@@ -33,9 +33,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`assumptions/html-elements.html`](https://wpt.fyi/results/infrastructure/assumptions/html-elements.html) | Pass | 11 / 11 |  |  |
 | [`assumptions/non-local-ports.sub.window.js`](https://wpt.fyi/results/infrastructure/assumptions/non-local-ports.sub.window.js) | Fail | 4 / 5 | NOT IMPLEMENTED | Local Network Access: a fetch from the `http-public` address space to a local address is not blocked |
 | [`assumptions/non-secure-context.any.js`](https://wpt.fyi/results/infrastructure/assumptions/non-secure-context.any.js) | Pass | 4 / 4 |  |  |
-| [`channels/test_call.html`](https://wpt.fyi/results/infrastructure/channels/test_call.html) | Timeout | 0 / 1 | TEST RUNNER | the message channels of `/resources/channel.sub.js` need the WebSocket handler of the WPT server (`/msg_channel`), which is not emulated |
-| [`channels/test_postMessage.html`](https://wpt.fyi/results/infrastructure/channels/test_postMessage.html) | Timeout | 0 / 1 | TEST RUNNER | the message channels of `/resources/channel.sub.js` need the WebSocket handler of the WPT server (`/msg_channel`), which is not emulated |
-| [`channels/test_serialize.html`](https://wpt.fyi/results/infrastructure/channels/test_serialize.html) | Timeout | 0 / 24 | TEST RUNNER | the message channels of `/resources/channel.sub.js` need the WebSocket handler of the WPT server (`/msg_channel`), which is not emulated |
+| [`channels/test_call.html`](https://wpt.fyi/results/infrastructure/channels/test_call.html) | Pass | 1 / 1 |  |  |
+| [`channels/test_postMessage.html`](https://wpt.fyi/results/infrastructure/channels/test_postMessage.html) | Pass | 1 / 1 |  |  |
+| [`channels/test_serialize.html`](https://wpt.fyi/results/infrastructure/channels/test_serialize.html) | Pass | 24 / 24 |  |  |
 | [`expected-fail/failing-test.html`](https://wpt.fyi/results/infrastructure/expected-fail/failing-test.html) | Fail | 0 / 1 | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/timeout.html`](https://wpt.fyi/results/infrastructure/expected-fail/timeout.html) | Timeout | 0 / 1 | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`expected-fail/uncaught-exception-following-subtest.html`](https://wpt.fyi/results/infrastructure/expected-fail/uncaught-exception-following-subtest.html) | Error | 1 / 1 | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
@@ -63,7 +63,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`testdriver/actions/crossOrigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/crossOrigin.sub.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/elementPosition.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementPosition.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/elementTiming.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/elementTiming.html) | Pass | 1 / 1 |  |  |
-| [`testdriver/actions/eventOrder.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/eventOrder.html) | Fail | 1 / 2 | TEST RUNNER | two mouse pointer sources pressed in the same tick: the test driver only fires the `mousedown` of the source pressed first in the call order (`b`), where WebDriver performs the actions of a tick in the order of the input sources (`a`, then `b`) |
+| [`testdriver/actions/eventOrder.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/eventOrder.html) | Fail | 1 / 2 | TEST RUNNER | the mouse pointer sources of the test driver share the one mouse of the library (`UserInput.Mouse`): the moves of the first tick leave it on `b`, and the press of the second source is the press of a button that is already pressed, so only the `mousedown` of `b` fires, where WebDriver tracks the position and the buttons of each source (`a`, then `b`) |
 | [`testdriver/actions/iframe.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/iframe.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/mouseClickCount.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/mouseClickCount.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/multiDevice.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiDevice.html) | Pass | 1 / 1 |  |  |
@@ -74,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`testdriver/actions/multiTouchPointsTwoTouchStarts.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsTwoTouchStarts.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/multiTouchPointsWithPause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/multiTouchPointsWithPause.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/pause.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/pause.html) | Pass | 1 / 1 |  |  |
-| [`testdriver/actions/penPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEventProperties.html) | Fail | 0 / 1 | TEST RUNNER | a `pointerMove` action without properties keeps the properties of the previous `pointerDown` (a pressure of 0.36) instead of the default ones of WebDriver (a pressure of 0.5) |
+| [`testdriver/actions/penPointerEventProperties.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEventProperties.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/penPointerEvents.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/penPointerEvents.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/popup.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/popup.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/actions/textEditCommands.html`](https://wpt.fyi/results/infrastructure/testdriver/actions/textEditCommands.html) | Pass | 1 / 1 |  |  |
@@ -112,9 +112,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`testdriver/click_nested.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/click_nested_crossorigin.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/click_nested_crossorigin.sub.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/click_window.html`](https://wpt.fyi/results/infrastructure/testdriver/click_window.html) | Pass | 1 / 1 |  |  |
-| [`testdriver/create_window.html`](https://wpt.fyi/results/infrastructure/testdriver/create_window.html) | Fail | 0 / 2 | TEST RUNNER | `test_driver.create_window()` is not implemented by testdriver-vendor.js |
+| [`testdriver/create_window.html`](https://wpt.fyi/results/infrastructure/testdriver/create_window.html) | Pass | 2 / 2 |  |  |
 | [`testdriver/delete_all_cookies.html`](https://wpt.fyi/results/infrastructure/testdriver/delete_all_cookies.html) | Pass | 2 / 2 |  |  |
-| [`testdriver/file_upload.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/file_upload.sub.html) | Fail | 0 / 1 | TEST RUNNER | the `file_upload.py` handler of the WPT server is not emulated |
+| [`testdriver/file_upload.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/file_upload.sub.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/generate_test_report.html`](https://wpt.fyi/results/infrastructure/testdriver/generate_test_report.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/get_all_cookies.sub.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/get_all_cookies.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_all_cookies.sub.https.html) | Pass | 1 / 1 |  |  |
@@ -122,10 +122,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`testdriver/get_named_cookie.sub.https.html`](https://wpt.fyi/results/infrastructure/testdriver/get_named_cookie.sub.https.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/key-source-pause.html`](https://wpt.fyi/results/infrastructure/testdriver/key-source-pause.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/minimize_restore_popup.html`](https://wpt.fyi/results/infrastructure/testdriver/minimize_restore_popup.html) | Pass | 1 / 1 |  |  |
-| [`testdriver/navigate.html`](https://wpt.fyi/results/infrastructure/testdriver/navigate.html) | Fail | 0 / 2 | TEST RUNNER | `test_driver.create_window()` and `test_driver.navigate()` are not implemented by testdriver-vendor.js |
-| [`testdriver/refresh.html`](https://wpt.fyi/results/infrastructure/testdriver/refresh.html) | Fail | 0 / 1 | TEST RUNNER | `test_driver.create_window()` is not implemented by testdriver-vendor.js |
+| [`testdriver/navigate.html`](https://wpt.fyi/results/infrastructure/testdriver/navigate.html) | Pass | 2 / 2 |  |  |
+| [`testdriver/refresh.html`](https://wpt.fyi/results/infrastructure/testdriver/refresh.html) | Pass | 1 / 1 |  |  |
 | [`testdriver/send_keys.html`](https://wpt.fyi/results/infrastructure/testdriver/send_keys.html) | Pass | 1 / 1 |  |  |
-| [`testdriver/set_get_window_rect.html`](https://wpt.fyi/results/infrastructure/testdriver/set_get_window_rect.html) | Fail | 0 / 2 | TEST RUNNER | `test_driver.set_window_rect()` does not move or resize the window: the viewport of the runner has a fixed size |
+| [`testdriver/set_get_window_rect.html`](https://wpt.fyi/results/infrastructure/testdriver/set_get_window_rect.html) | Pass | 2 / 2 |  |  |
 | [`testdriver/set_permission.https.html`](https://wpt.fyi/results/infrastructure/testdriver/set_permission.https.html) | Pass | 2 / 2 |  |  |
 | [`testdriver/virtual_authenticator.html`](https://wpt.fyi/results/infrastructure/testdriver/virtual_authenticator.html) | Pass | 8 / 8 |  |  |
 | [`testharness/full.stop/full-stop.html`](https://wpt.fyi/results/infrastructure/testharness/full.stop/full-stop.html) | Pass | 1 / 1 |  |  |

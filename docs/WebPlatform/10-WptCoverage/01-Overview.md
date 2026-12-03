@@ -49,11 +49,11 @@ The features of `REQUIRES`:
 
 | Group | Passing | Tests | Disabled | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 28,299 | 30,265 | 77 | 94% |
+| [Stable](#stable-tests) | 28,308 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
 | [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,204** | **65,315** | **321** | **94%** |
+| **All** | **61,213** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
@@ -67,7 +67,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
   - `layout`: 21
   - `media`: 16
   - `user-input`: 144
-- **TEST RUNNER**: 110
+- **TEST RUNNER**: 101
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -260,7 +260,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`import-maps`](import-maps.md) | 49 | 49 | 0 | 100% |
 | [`IndexedDB`](IndexedDB.md) | 229 | 229 | 0 | 100% |
 | [`inert`](inert.md) | 28 | 29 | 0 | 97% |
-| [`infrastructure`](infrastructure.md) | 78 | 106 | 0 | 74% |
+| [`infrastructure`](infrastructure.md) | 87 | 106 | 0 | 82% |
 | [`input-device-capabilities`](input-device-capabilities.md) | 0 | 1 | 0 | 0% |
 | [`input-events`](input-events.md) | 16 | 18 | 0 | 89% |
 | [`installedapp`](installedapp.md) | 0 | 2 | 0 | 0% |
@@ -416,7 +416,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 6 | 6 | 0 | 100% |
 | [`xhr`](xhr.md) | 327 | 330 | 0 | 99% |
 | [`xml`](xml.md) | 12 | 12 | 0 | 100% |
-| **Total (341 sections)** | **28,299** | **30,265** | **77** | **94%** |
+| **Total (341 sections)** | **28,308** | **30,265** | **77** | **94%** |
 
 ## Tentative tests
 

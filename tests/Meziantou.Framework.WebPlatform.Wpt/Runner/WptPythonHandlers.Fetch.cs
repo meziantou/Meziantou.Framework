@@ -199,6 +199,13 @@ internal static partial class WptPythonHandlers
 
         ["/fetch/local-network-access/resources/target.py"] = LocalNetworkAccessTarget,
 
+        // The file of a form uploaded with the file selected by test_driver.send_keys()
+        ["/infrastructure/testdriver/file_upload.py"] = (request, response, _) =>
+        {
+            var file = request.Post.Find(field => field.Key == "file_input").Value.File;
+            response.Content = file is not null && file.Data.Span.SequenceEqual("File to upload\n"u8) ? "PASS" : "FAIL";
+        },
+
         // fetch/api/resources
         ["/fetch/api/resources/redirect.py"] = FetchRedirect,
         ["/fetch/nosniff/resources/js.py"] = NosniffJs,

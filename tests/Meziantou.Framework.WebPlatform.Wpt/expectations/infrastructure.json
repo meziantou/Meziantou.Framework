@@ -42,48 +42,13 @@
     "total": 2
   },
   "infrastructure/channels/test_call.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "call method": "NOTRUN"
-    }
+    "total": 1
   },
   "infrastructure/channels/test_postMessage.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "postMessage method": "NOTRUN"
-    }
+    "total": 1
   },
   "infrastructure/channels/test_serialize.html": {
-    "harness": "TIMEOUT",
-    "total": 24,
-    "failures": {
-      "Serialize -Infinity": "NOTRUN",
-      "Serialize Date": "NOTRUN",
-      "Serialize Error": "NOTRUN",
-      "Serialize Infinity": "NOTRUN",
-      "Serialize NaN": "NOTRUN",
-      "Serialize RegExp": "NOTRUN",
-      "Serialize RemoteObject": "NOTRUN",
-      "Serialize TypeError": "NOTRUN",
-      "Serialize array": "NOTRUN",
-      "Serialize bigint": "NOTRUN",
-      "Serialize cyclic array": "NOTRUN",
-      "Serialize cyclic map": "NOTRUN",
-      "Serialize cyclic object": "NOTRUN",
-      "Serialize false": "NOTRUN",
-      "Serialize int": "NOTRUN",
-      "Serialize map": "NOTRUN",
-      "Serialize nested array": "NOTRUN",
-      "Serialize nested object": "NOTRUN",
-      "Serialize null": "TIMEOUT",
-      "Serialize object": "NOTRUN",
-      "Serialize set": "NOTRUN",
-      "Serialize string": "NOTRUN",
-      "Serialize true": "NOTRUN",
-      "Serialize undefined": "NOTRUN"
-    }
+    "total": 24
   },
   "infrastructure/crash-tests/crashtests/test.html": {
     "crashtest": "PASS"
@@ -459,10 +424,7 @@
     "total": 1
   },
   "infrastructure/testdriver/actions/penPointerEventProperties.html": {
-    "total": 1,
-    "failures": {
-      "TestDriver actions: pointerevent properties of pen type": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/actions/penPointerEvents.html": {
     "total": 1
@@ -595,20 +557,13 @@
     "total": 1
   },
   "infrastructure/testdriver/create_window.html": {
-    "total": 2,
-    "failures": {
-      "create_window returns a distinct handle for each created window": "FAIL",
-      "create_window returns a window handle": "FAIL"
-    }
+    "total": 2
   },
   "infrastructure/testdriver/delete_all_cookies.html": {
     "total": 2
   },
   "infrastructure/testdriver/file_upload.sub.html": {
-    "total": 1,
-    "failures": {
-      "File upload using testdriver": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/generate_test_report.html": {
     "total": 1
@@ -632,27 +587,16 @@
     "total": 1
   },
   "infrastructure/testdriver/navigate.html": {
-    "total": 2,
-    "failures": {
-      "navigate accepts a WebDriver window handle as the context": "FAIL",
-      "navigate accepts a WindowProxy as the context": "FAIL"
-    }
+    "total": 2
   },
   "infrastructure/testdriver/refresh.html": {
-    "total": 1,
-    "failures": {
-      "refresh reloads the document of the given context": "FAIL"
-    }
+    "total": 1
   },
   "infrastructure/testdriver/send_keys.html": {
     "total": 1
   },
   "infrastructure/testdriver/set_get_window_rect.html": {
-    "total": 2,
-    "failures": {
-      "Window Position": "FAIL",
-      "Window Size": "FAIL"
-    }
+    "total": 2
   },
   "infrastructure/testdriver/set_permission.https.html": {
     "total": 2

@@ -322,5 +322,23 @@
         "pattern": "(?i).*<selectedcontent\\b.*<option\\b.*"
       }
     ]
+  },
+  {
+    "reason": "Chromium deviation: Chromium does not clone the options of a select element that has the multiple attribute into its selectedcontent elements (whatwg/html#12430, https://issues.chromium.org/issues/483769482): they stay empty",
+    "differences": [
+      "seeds/5.html"
+    ],
+    "reproductions": [
+      {
+        "mode": "document",
+        "input": "<select multiple><button><selectedcontent></selectedcontent></button><option>a"
+      }
+    ],
+    "patterns": [
+      {
+        "mode": "",
+        "pattern": "(?i).*<select\\b[^>]*\\bmultiple\\b.*<selectedcontent\\b.*<option\\b.*"
+      }
+    ]
   }
 ]

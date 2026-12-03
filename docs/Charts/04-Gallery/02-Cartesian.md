@@ -220,7 +220,8 @@ plot.XAxis.Grid = true;
 ## Bubble chart
 
 The [Size](cref:Meziantou.Framework.Charts.DotMark{T}.Size) channel goes through the size scale: the area of a dot is
-proportional to its value. A legend of nested circles explains the sizes, next to the legend of the colors.
+proportional to its value. A legend of nested circles explains the sizes, next to the legend of the colors. A dot whose
+size is missing, zero, negative or infinite is not drawn: an infinite size does not extend the domain of the size scale.
 
 <!-- ref:../../../tests/Meziantou.Framework.Charts.Tests/CartesianChartTests.cs;region=Charts_BubbleChart;format=md-fenced-code-block;dedent=true -->
 ```csharp

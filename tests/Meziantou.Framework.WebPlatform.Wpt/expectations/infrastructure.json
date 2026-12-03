@@ -206,7 +206,7 @@
     "reftest": "PASS"
   },
   "infrastructure/reftest/reftest.www.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "infrastructure/reftest/reftest_fuzzy_1.html": {
     "reftest": "PASS"

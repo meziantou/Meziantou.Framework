@@ -51,9 +51,9 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 28,299 | 30,265 | 77 | 94% |
 | [Tentative](#tentative-tests) | 1,782 | 3,084 | 172 | 61% |
-| [Reftests](#reftests) | 28,966 | 29,798 | 70 | 97% |
+| [Reftests](#reftests) | 28,967 | 29,798 | 70 | 97% |
 | [Crash tests](#crash-tests) | 2,156 | 2,168 | 2 | 99.5% |
-| **All** | **61,203** | **65,315** | **321** | **94%** |
+| **All** | **61,204** | **65,315** | **321** | **94%** |
 
 ## Failure reasons
 
@@ -67,7 +67,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
   - `layout`: 21
   - `media`: 16
   - `user-input`: 144
-- **TEST RUNNER**: 111
+- **TEST RUNNER**: 110
 - **OUT OF SCOPE**: 114
 - **FLAKY**: 1
 
@@ -701,7 +701,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`html/semantics`](html/semantics.md#reftests) | 334 | 439 | 69 | 90% |
 | [`html/syntax`](html/syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`html/the-xhtml-syntax`](html/the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| [`infrastructure`](infrastructure.md#reftests) | 37 | 61 | 0 | 61% |
+| [`infrastructure`](infrastructure.md#reftests) | 38 | 61 | 0 | 62% |
 | [`intersection-observer`](intersection-observer.md#reftests) | 1 | 1 | 0 | 100% |
 | [`jpegxl`](jpegxl.md#reftests) | 47 | 51 | 0 | 92% |
 | [`mathml`](mathml.md#reftests) | 272 | 283 | 0 | 96% |
@@ -724,7 +724,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 0 | 2 | 0 | 0% |
 | [`webvtt`](webvtt.md#reftests) | 193 | 253 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (130 sections)** | **28,966** | **29,798** | **70** | **97%** |
+| **Total (130 sections)** | **28,967** | **29,798** | **70** | **97%** |
 
 ## Crash tests
 

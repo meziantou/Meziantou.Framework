@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of infrastructure, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 78 | 106 | 0 | 74% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 37 | 61 | 0 | 61% |
+| [Reftests](#reftests) | 38 | 61 | 0 | 62% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **119** | **171** | **0** | **70%** |
+| **All** | **120** | **171** | **0** | **70%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **NOT IMPLEMENTED**: 1
-- **TEST RUNNER**: 22
+- **TEST RUNNER**: 21
 - **OUT OF SCOPE**: 29
 
 ## Stable tests
@@ -157,7 +157,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reftest/legacy/reftest_cycle_fail.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_fail.html) | Fail | 0 / 1 | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/legacy/reftest_cycle_fail_0-ref.html`](https://wpt.fyi/results/infrastructure/reftest/legacy/reftest_cycle_fail_0-ref.html) | Fail | 0 / 1 | OUT OF SCOPE | fails by design in every browser: the test checks that the WPT runner reports a failing subtest, a harness error or a timeout (the expectations of `infrastructure/metadata`) |
 | [`reftest/reftest.https.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.https.html) | Pass | 1 / 1 |  |  |
-| [`reftest/reftest.www.sub.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.www.sub.html) | Fail | 0 / 1 | TEST RUNNER | the `.www.` flag of the file names (the test is loaded from the `www` subdomain) is not emulated |
+| [`reftest/reftest.www.sub.html`](https://wpt.fyi/results/infrastructure/reftest/reftest.www.sub.html) | Pass | 1 / 1 |  |  |
 | [`reftest/reftest_fuzzy_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_1.html) | Pass | 1 / 1 |  |  |
 | [`reftest/reftest_fuzzy_no_differences.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences.html) | Pass | 1 / 1 |  |  |
 | [`reftest/reftest_fuzzy_no_differences_1.html`](https://wpt.fyi/results/infrastructure/reftest/reftest_fuzzy_no_differences_1.html) | Pass | 1 / 1 |  |  |

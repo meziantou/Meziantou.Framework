@@ -25,8 +25,8 @@ there is no TURN server:
   sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. The layers of a
   simulcast sender all carry the full track.
 
-The connections can be in different pages or browsing contexts of the process. A connection of a page cannot connect to
-a peer outside of the process.
+The connections can be in different pages or browsing contexts of the process. A connection whose remote peer is not in
+the process connects only through a provider (see below); without one, it does not connect.
 
 As in Chromium, a page with a connection that is not closed is not kept in the back/forward cache: the reason reported by
 `notRestoredReasons` is `rtc`.
@@ -63,9 +63,124 @@ Assert.Equal("HELLO connected", context.Document.Title);
 ```
 <!-- endref -->
 
+## Connect to a peer outside of the process
+
+`BrowsingContextOptions.WebRtc` connects the pages to the peers of your application: a WebRTC stack, a media server, or a
+scripted peer in a test. The library still negotiates the descriptions: the page exchanges them with its own signaling, as
+in a browser, so your signaling server sees the offer of the page and returns the answer of your peer. When the remote
+description names a peer that is not in the process and the connection has a remote candidate,
+`RtcNetworkProvider.ConnectAsync` gets the descriptions, the ICE username fragments, the DTLS fingerprints and roles, and
+the remote candidates, and returns the `RtcRemotePeer` that plays the remote end:
+
+- The connection is `checking` until the task completes. It is `connected` when the task returns a peer, and `failed` when
+  it returns null or fails. The DTLS fingerprint is not checked: your provider authenticates the peer.
+- The peer gets the data channels of the page (`OnDataChannelOpened`, negotiated channels included), their messages
+  (`OnMessageReceived`) and their closing (`OnDataChannelClosed`), and the closing of the connection (`OnClosed`). These
+  methods run on the thread of the event loop.
+- The peer opens channels (`OpenDataChannel`: the page gets a `datachannel` event), sends text and binary messages
+  (`RtcRemoteDataChannel.Send`), closes channels, and closes the connection (`Close`). These methods can be called from any
+  thread: their effects are queued as tasks of the event loop.
+- `SetMediaSource` sends media on a media description: the remote track of the page whose `mid` matches is unmuted, and its
+  sinks (a `video` element, `ImageCapture`, `MediaRecorder`, Web Audio) pull the frames and samples of your
+  `RtcRemoteMediaSource`.
+
+The event loop does not wait for the task of the provider: if you run it until it is idle, run it again once the task
+completes. The media that the page sends is not given to the peer.
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcRemotePeerTypes;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The remote peer of the page: it answers the messages of the page, and opens a channel of its own
+private sealed class EchoPeer : RtcRemotePeer
+{
+    protected override void OnDataChannelOpened(RtcRemoteDataChannel channel)
+    {
+        OpenDataChannel("from-remote")?.Send("welcome");
+    }
+
+    protected override void OnMessageReceived(RtcRemoteDataChannel channel, ReadOnlyMemory<byte> data, bool isText)
+    {
+        channel.Send("echo: " + System.Text.Encoding.UTF8.GetString(data.Span));
+    }
+}
+
+// Connects the connections of the pages to the peers outside of the process
+private sealed class EchoNetwork : RtcNetworkProvider
+{
+    public override Task<RtcRemotePeer?> ConnectAsync(RtcConnectionRequest request, CancellationToken cancellationToken)
+    {
+        // request.RemoteUsernameFragment identifies the peer of the answer, request.RemoteCandidates its addresses
+        return Task.FromResult<RtcRemotePeer?>(new EchoPeer());
+    }
+}
+
+// The signaling server of the page: GET /signal?offer=... returns the answer of the remote peer
+private sealed class SignalingServer : DocumentLoader
+{
+    public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+    {
+        var query = new Uri(request.Url).Query;
+        var offer = Uri.UnescapeDataString(query["?offer=".Length..]);
+        return ValueTask.FromResult<DocumentResource?>(new DocumentResource(CreateAnswer(offer)));
+    }
+
+    // The answer of the remote peer: its ICE credentials, its DTLS role and its candidate
+    private static string CreateAnswer(string offer)
+    {
+        var lines = offer.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Select(line => line switch
+        {
+            _ when line.StartsWith("a=ice-ufrag:", StringComparison.Ordinal) => "a=ice-ufrag:remote",
+            _ when line.StartsWith("a=ice-pwd:", StringComparison.Ordinal) => "a=ice-pwd:remotepasswordremotepassword",
+            "a=setup:actpass" => "a=setup:active",
+            "a=recvonly" => "a=sendonly",
+            _ => line,
+        });
+        return string.Join("\r\n", lines) + "\r\na=candidate:1 1 udp 2122260223 192.0.2.1 50000 typ host\r\n";
+    }
+}
+```
+<!-- endref -->
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/WebRtcTests.cs;region=WebPlatform_WebRtcRemotePeer;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var engine = new JavaScriptScriptEngine();
+using var context = new BrowsingContext(new BrowsingContextOptions
+{
+    ScriptEngine = engine,
+    DocumentLoader = new SignalingServer(),
+    WebRtc = new WebRtcOptions { Provider = new EchoNetwork() },
+});
+
+await context.NavigateAsync("https://example.com/", _ => """
+    <script>
+      const log = [];
+      const show = text => { log.push(text); document.title = log.join(', ') + ' (' + pc.connectionState + ')'; };
+      const pc = new RTCPeerConnection();
+      pc.ondatachannel = e => e.channel.onmessage = m => show(e.channel.label + ': ' + m.data);
+
+      const channel = pc.createDataChannel('chat');
+      channel.onopen = () => channel.send('hello');
+      channel.onmessage = e => show(e.data);
+
+      (async () => {
+        await pc.setLocalDescription();
+        const answer = await fetch('/signal?offer=' + encodeURIComponent(pc.localDescription.sdp));
+        await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
+      })();
+    </script>
+    """);
+
+await context.EventLoop.RunUntilIdleAsync();
+Assert.Equal("from-remote: welcome, echo: hello (connected)", context.Document.Title);
+```
+<!-- endref -->
+
+## Certificates and ICE servers
+
 `RTCPeerConnection.generateCertificate()` creates the certificates of the connections (ECDSA P-256 and RSASSA-PKCS1-v1_5
 with SHA-256). The ICE servers of the configuration are validated (the URLs of RFC 7064 and RFC 7065, the credentials of
 the TURN servers), but they are not contacted.
 
-The statistics (`getStats()`), DTMF, the encoded transforms, the transfer of the data channels to workers and the ICE
-failures (consent freshness, unreachable candidates) are not implemented.
+## Not implemented
+
+The statistics (`getStats()`), DTMF, the encoded transforms, the transfer of the data channels to workers, the ICE failures
+(consent freshness, unreachable candidates) and the media sent to an `RtcRemotePeer` are not implemented.

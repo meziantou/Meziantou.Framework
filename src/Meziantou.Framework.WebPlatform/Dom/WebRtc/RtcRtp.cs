@@ -653,39 +653,60 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     }
 
     private bool _hasReceivedMedia;
+    private TimeProvider? _clock;
+    private long _remoteMediaStart;
 
     /// <summary>The sender of the remote peer whose media the source plays, or null.</summary>
     public RtcRtpSender? RemoteSender { get; private set; }
+
+    /// <summary>The media of a peer outside of the process (<see cref="RtcRemotePeer.SetMediaSource"/>) that the source plays, or null.</summary>
+    public RtcRemoteMediaSource? RemoteMediaSource { get; private set; }
 
     private MediaStreamTrackSource? RemoteSource => RemoteSender?.Track?.Source;
 
     public override bool HasMediaWhenMuted => _hasReceivedMedia;
 
-    public void SetRemoteSender(RtcRtpSender? sender)
+    public void SetRemoteSender(RtcRtpSender? sender) => SetRemoteSender(sender, remoteMediaSource: null, clock: null);
+
+    public void SetRemoteSender(RtcRtpSender? sender, RtcRemoteMediaSource? remoteMediaSource, TimeProvider? clock)
     {
         RemoteSender = sender;
-        _hasReceivedMedia |= sender is not null;
+        if (!ReferenceEquals(RemoteMediaSource, remoteMediaSource) && remoteMediaSource is not null && clock is not null)
+        {
+            _clock = clock;
+            _remoteMediaStart = clock.GetTimestamp();
+        }
+
+        RemoteMediaSource = remoteMediaSource;
+        var receives = sender is not null || remoteMediaSource is not null;
+        _hasReceivedMedia |= receives;
         if (!IsStopped)
         {
-            SetMuted(sender is null);
+            SetMuted(!receives);
         }
     }
+
+    private TimeSpan RemoteMediaElapsed => _clock is null ? TimeSpan.Zero : _clock.GetElapsedTime(_remoteMediaStart);
 
     public void End() => EndAllTracks();
 
     public override Dictionary<string, object> GetInitialSettings() => new(StringComparer.Ordinal) { ["deviceId"] = "", ["groupId"] = "" };
 
-    public override MediaVideoFrame? GetVideoFrame() => RemoteSource?.GetVideoFrame();
+    public override MediaVideoFrame? GetVideoFrame() => RemoteMediaSource is { } media ? media.GetVideoFrame(RemoteMediaElapsed) : RemoteSource?.GetVideoFrame();
 
-    public override int AudioChannelCount => RemoteSource?.AudioChannelCount ?? 1;
+    public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? RemoteSource?.AudioChannelCount ?? 1;
 
-    public override int AudioSampleRate => RemoteSource?.AudioSampleRate ?? 48000;
+    public override int AudioSampleRate => RemoteMediaSource?.AudioSampleRate ?? RemoteSource?.AudioSampleRate ?? 48000;
 
-    public override long AudioPosition => RemoteSource?.AudioPosition ?? 0;
+    public override long AudioPosition => RemoteMediaSource is { } media ? (long)(RemoteMediaElapsed.TotalSeconds * media.AudioSampleRate) : RemoteSource?.AudioPosition ?? 0;
 
     public override void ReadAudio(long position, Span<float> destination)
     {
-        if (RemoteSource is { } source)
+        if (RemoteMediaSource is { } media)
+        {
+            media.ReadAudio(position, destination);
+        }
+        else if (RemoteSource is { } source)
         {
             source.ReadAudio(position, destination);
         }

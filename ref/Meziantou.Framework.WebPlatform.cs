@@ -4023,6 +4023,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.WakeLockOptions? WakeLock { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.WebAssembly.WebAssemblyRuntime? WebAssemblyRuntime { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.WebAuthenticationOptions? WebAuthentication { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.WebRtcOptions? WebRtc { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.XsltOptions Xslt { get => throw null; init { } }
         public bool Equals(Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions? other) => throw null;
         public override bool Equals(object? obj) => throw null;
@@ -14191,6 +14192,19 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy RtcpMuxPolicy { get => throw null; init { } }
     }
 
+    public sealed class RtcConnectionRequest
+    {
+        public Meziantou.Framework.WebPlatform.Dom.CallbackContext Context { get => throw null; }
+        public bool? IsDtlsClient { get => throw null; }
+        public string LocalDescription { get => throw null; }
+        public string LocalFingerprint { get => throw null; }
+        public string LocalUsernameFragment { get => throw null; }
+        public System.Collections.Generic.IReadOnlyList<string> RemoteCandidates { get => throw null; }
+        public string RemoteDescription { get => throw null; }
+        public string? RemoteFingerprint { get => throw null; }
+        public string RemoteUsernameFragment { get => throw null; }
+    }
+
     public sealed class RtcDataChannel : Meziantou.Framework.WebPlatform.Dom.EventTarget
     {
         public Meziantou.Framework.WebPlatform.Dom.BinaryType BinaryType { get => throw null; set { } }
@@ -14468,6 +14482,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.RtcSdpType? Type { get => throw null; init { } }
     }
 
+    public abstract class RtcNetworkProvider
+    {
+        public abstract System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcRemotePeer?> ConnectAsync(Meziantou.Framework.WebPlatform.Dom.RtcConnectionRequest request, System.Threading.CancellationToken cancellationToken);
+    }
+
     public class RtcOfferAnswerOptions
     {
     }
@@ -14569,6 +14588,40 @@ namespace Meziantou.Framework.WebPlatform.Dom
         New = 3,
         Connecting = 4,
         Connected = 5,
+    }
+
+    public sealed class RtcRemoteDataChannel
+    {
+        public ushort Id { get => throw null; }
+        public bool IsClosed { get => throw null; }
+        public string Label { get => throw null; }
+        public bool Negotiated { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRemotePeer Peer { get => throw null; }
+        public string Protocol { get => throw null; }
+        public void Close() { }
+        public void Send(System.ReadOnlySpan<byte> data) { }
+        public void Send(string message) { }
+    }
+
+    public abstract class RtcRemoteMediaSource
+    {
+        public virtual int AudioChannelCount { get => throw null; }
+        public virtual int AudioSampleRate { get => throw null; }
+        public virtual Meziantou.Framework.WebPlatform.Media.MediaVideoFrame? GetVideoFrame(System.TimeSpan timestamp) => throw null;
+        public virtual void ReadAudio(long position, System.Span<float> destination) { }
+    }
+
+    public abstract class RtcRemotePeer
+    {
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRemoteDataChannel> DataChannels { get => throw null; }
+        public bool IsClosed { get => throw null; }
+        public void Close() { }
+        protected virtual void OnClosed() { }
+        protected virtual void OnDataChannelClosed(Meziantou.Framework.WebPlatform.Dom.RtcRemoteDataChannel channel) { }
+        protected virtual void OnDataChannelOpened(Meziantou.Framework.WebPlatform.Dom.RtcRemoteDataChannel channel) { }
+        protected virtual void OnMessageReceived(Meziantou.Framework.WebPlatform.Dom.RtcRemoteDataChannel channel, System.ReadOnlyMemory<byte> data, bool isText) { }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRemoteDataChannel? OpenDataChannel(string label, string protocol = "", ushort? id = null) => throw null;
+        public void SetMediaSource(string mid, Meziantou.Framework.WebPlatform.Dom.RtcRemoteMediaSource? source) { }
     }
 
     public enum RtcRtcpMuxPolicy
@@ -18803,6 +18856,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public override string ToString() => throw null;
         public static bool operator ==(Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures? left, Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures? right) => throw null;
         public static bool operator !=(Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures? left, Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures? right) => throw null;
+    }
+
+    public sealed class WebRtcOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcNetworkProvider? Provider { get => throw null; init { } }
     }
 
     public sealed class WebSerialOptions

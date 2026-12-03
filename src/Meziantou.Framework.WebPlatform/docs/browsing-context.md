@@ -1533,9 +1533,15 @@ loopback address, and two connections connect when they have exchanged their des
 candidate of the other (matched by the ICE username fragments). The ICE, DTLS and SCTP transports then go through their
 states, the DTLS handshake checks the fingerprint of the remote description, the data channels open and deliver their
 messages by tasks, and the remote tracks play the media of the sent tracks (unmuted while the remote sender sends). One
-transport is shared by all the media descriptions. As in Chromium, a document with a connection that is not closed is not
+transport is shared by all the media descriptions. When the remote username fragment names no connection of the process and
+the connection has a remote candidate, `BrowsingContextOptions.WebRtc.Provider` (`RtcNetworkProvider`, `RtcNetworkProvider.cs`)
+connects it to a peer of the application (`RtcRemotePeer`): the ICE transport is checking until the provider returns, then
+fails or connects; the DTLS transport connects without checking the fingerprint (the provider authenticates the peer); the
+data channels and their messages go to the `On...` methods of the peer, and the peer opens channels, sends messages and
+plays media (`RtcRemoteMediaSource`, pulled by the remote tracks) by queuing tasks. As in Chromium, a document with a connection that is not closed is not
 kept in the back/forward cache (`rtc`). Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
-transfer of the data channels, the ICE failures and the peer-reflexive candidates.
+transfer of the data channels, the ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
+reads only the descriptions).
 
 ## WebTransport
 

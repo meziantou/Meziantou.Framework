@@ -1395,7 +1395,14 @@ public sealed partial class RtcPeerConnection
         foreach (var transceiver in _transceivers)
         {
             RtcRtpSender? source = null;
-            if (!IsClosed && transceiver.Mid is { } mid && !transceiver.Stopped && !transceiver.Stopping && Receives(transceiver.NegotiatedDirection)
+            RtcRemoteMediaSource? remoteSource = null;
+            if (!IsClosed && transceiver.Mid is { } remoteMid && !transceiver.Stopped && !transceiver.Stopping && Receives(transceiver.NegotiatedDirection)
+                && _transport is { State: RtcDtlsTransportState.Connected } && Network.RemotePeer is { } remotePeer)
+            {
+                // A peer outside of the process: the media of the application
+                remoteSource = remotePeer.GetMediaSource(remoteMid);
+            }
+            else if (!IsClosed && transceiver.Mid is { } mid && !transceiver.Stopped && !transceiver.Stopping && Receives(transceiver.NegotiatedDirection)
                 && _transport is { State: RtcDtlsTransportState.Connected } && Network.Peer is { IsClosed: false } peer)
             {
                 // A simulcast layer that the remote description sends as a media description of its own (its mid is the rid of the layer)
@@ -1408,14 +1415,14 @@ public sealed partial class RtcPeerConnection
             }
 
             var receiver = transceiver.Receiver;
-            if (!ReferenceEquals(receiver.Source.RemoteSender, source))
+            if (!ReferenceEquals(receiver.Source.RemoteSender, source) || !ReferenceEquals(receiver.Source.RemoteMediaSource, remoteSource))
             {
-                if (source is not null)
+                if (source is not null || remoteSource is not null)
                 {
                     receiver.ReceivingSince = _global.ToRelativeHighResolutionTime(_global.EventLoop.GetTimestamp());
                 }
 
-                receiver.Source.SetRemoteSender(source);
+                receiver.Source.SetRemoteSender(source, remoteSource, _global.EventLoop.TimeProvider);
             }
         }
     }
